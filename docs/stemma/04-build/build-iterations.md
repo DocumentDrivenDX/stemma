@@ -255,12 +255,17 @@ Fixed:
   quotation.
 - A quotation whose text was missing was reported as changed. It now says the
   text cannot be read.
+- HTML conversion did not read a DocBook footnote marker, as on postgresql.org,
+  as a marker, and where no paragraph held it read it as a note body. The first
+  case raised a `source.footnotes` finding. The converter's rules are now
+  version 2, so a fresh-conversion comparison made with version 1 is stale until
+  it is run again.
 
 Not fixed:
 
-- HTML conversion reads a footnote reference marker such as
-  `<a class="footnote">`, as on postgresql.org, as a note body, which raises a
-  `source.footnotes` finding.
+- Footnotes marked up as kramdown does, as on pgbouncer.org, are not read as
+  footnotes: the marker stays in the text as ordinary characters, and the note,
+  a list item with the role `doc-endnote`, stays a list item in the main text.
 - Piping `ingest` into `head` ends in an `EPIPE` error with a stack trace.
 - Quotation marks inside a quotation stay double in notes. Not examined: whether
   the fix is a rendering rule alone.

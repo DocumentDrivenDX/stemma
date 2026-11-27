@@ -394,7 +394,7 @@
       "pdfjs-dist": "6.5.438",
       "sqlite": "(removed)",
       "stemma": "0.0.19",
-      "stemma-convert": "1"
+      "stemma-convert": "2"
     },
     "unreviewed": [],
     "verification": []

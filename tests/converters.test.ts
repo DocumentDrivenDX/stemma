@@ -171,6 +171,32 @@ describe("text-native converters (FR-84)", () => {
     expect(made.identity).toMatchObject({ title: "Invented Epub", identifiers: [{ scheme: "isbn", value: "9780000000002" }] });
   });
 
+  test("DocBook footnote markers are markers, and only the note is a note", () => {
+    // The shape DocBook's HTML stylesheets give, as on postgresql.org: marker and note share the class "footnote".
+    const made = convertHtml('<html><body><p>One value. <a href="#ftn.n1" class="footnote"><sup class="footnote" id="n1">[7]</sup></a> More.</p>' +
+      '<table><tr><td>cell<a href="#ftn.n2" class="footnote"><sup class="footnote" id="n2">[a]</sup></a></td></tr></table>' +
+      // A marker that no paragraph holds.
+      '<div><a href="#ftn.n3" class="footnote"><sup class="footnote" id="n3">[8]</sup></a></div>' +
+      '<div class="footnotes"><hr><div id="ftn.n1" class="footnote"><p><a href="#n1" class="para"><sup class="para">[7]</sup></a> The first note.</p></div>' +
+      '<div id="ftn.n2" class="footnote"><p><a href="#n2" class="para"><sup class="para">[a]</sup></a> The table note.</p></div>' +
+      '<div id="ftn.n3" class="footnote"><p><a href="#n3" class="para"><sup class="para">[8]</sup></a> The last note.</p></div></div></body></html>');
+    expect(blocksOf(made).map((b) => [b.role, b.label])).toEqual([
+      ["paragraph", undefined], ["table", undefined], ["paragraph", undefined], ["footnote", "7"], ["footnote", "a"], ["footnote", "8"],
+    ]);
+    expect(blocksOf(made).slice(0, 3).map((b) => b.content)).toEqual([
+      'One value. <!--stemma:fnref label="7"-->[7]<!--/stemma:fnref--> More.',
+      '| cell<!--stemma:fnref label="a"-->[a]<!--/stemma:fnref--> |',
+      '<!--stemma:fnref label="8"-->[8]<!--/stemma:fnref-->',
+    ]);
+    expect(mainOf(made)).not.toContain("[");
+  });
+
+  test("a link of the class footnote to a place in the page is never a note body", () => {
+    // kramdown's marker. Its notes are not read as notes, so it stays text rather than an unpaired marker.
+    const made = convertHtml('<html><body><div><a href="#fn:1" class="footnote" rel="footnote">1</a></div></body></html>');
+    expect(blocksOf(made).map((b) => [b.role, b.content])).toEqual([["paragraph", "1"]]);
+  });
+
   test("DOCX styles give roles, footnotes are paired, deletions and field codes are left out", () => {
     const p = (text: string, style = "") => `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ""}<w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
     const docx = zip({

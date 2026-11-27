@@ -136,14 +136,13 @@ from those seven works cannot be checked from this repository alone.
 
 ## What the check finds
 
-With all the text present, the project is **not checked clean**: two findings
-are open, and this version of Stemma does not run two kinds of check that apply
+With all the text present, the project is **not checked clean**: one finding
+is open, and this version of Stemma does not run two kinds of check that apply
 (your own claims presented as quotations, and claim-support records).
 
 | Finding | Where | Why it is open |
 |---|---|---|
 | `meta.source` | `pg96notes` | The captured page's title is the general "PostgreSQL: Release Notes". Stemma compares the record with that title and with the first parts of the converted page, which are navigation, so it finds neither the record's title nor its author, year or series there. The page does state "Release 9.6" and the date 2016-09-29 further down. The record was not changed to match the page title, which would make the reference worse |
-| `source.footnotes` | `pg18json` | The page has one footnote, 7. Conversion captured the note's body but not its marker as a marker: the page marks it with a link of the class `footnote`, which the converter reads as a note rather than a reference to one. The marker's characters and the note's words are both in the text. No quotation comes from the note |
 
 Checked results mean only that those checks found nothing wrong. No check says
 that a source supports the sentence that cites it. The 14 claims, with their

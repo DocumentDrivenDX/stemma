@@ -40,7 +40,7 @@ export interface Converted {
 export class Unconvertible extends Error {}
 
 /** Version of Stemma's own converter rules; recorded as a tool of every conversion. */
-export const CONVERTER_VERSION = "1";
+export const CONVERTER_VERSION = "2";
 export const converterTool = { name: "stemma-convert", version: CONVERTER_VERSION };
 
 export const block = (role: string, content: string, more: Partial<Block> = {}): Block => ({ role, content, ...more });

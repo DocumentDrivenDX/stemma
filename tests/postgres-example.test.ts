@@ -84,7 +84,7 @@ describe("a copy of the PostgreSQL example as it is published", () => {
     }
   });
 
-  test("has valid records, and open only two problems and what the missing text leaves unchecked", () => {
+  test("has valid records, and open only one problem and what the missing text leaves unchecked", () => {
     const { code, report } = check(published);
     expect(code).toBe(1);
     expect(report.body.label).not.toBe("checked_clean");
@@ -92,7 +92,7 @@ describe("a copy of the PostgreSQL example as it is published", () => {
     expect(records.length).toBeGreaterThan(0);
     expect(records.filter((r) => r.outcome !== "pass")).toEqual([]);
     const open = report.body.results.filter((r) => r.open);
-    expect(open.filter((r) => r.outcome === "fail").map((r) => r.check).sort()).toEqual(["meta.source", "source.footnotes"]);
+    expect(open.filter((r) => r.outcome === "fail").map((r) => r.check).sort()).toEqual(["meta.source"]);
     expect(open.filter((r) => r.outcome === "unverifiable").length).toBe(155);
     // Nothing is called damaged: each of the works left out is reported once as not held.
     const notHeld = open.filter((r) => r.check === "source.pages");
@@ -117,9 +117,9 @@ describe.skipIf(!ALL_TEXT_HERE)("the PostgreSQL example with all its text", () =
     copyExample(EXAMPLE, project, { withText: true });
   });
 
-  test("has two problems open and nothing that could not be checked", () => {
+  test("has one problem open and nothing that could not be checked", () => {
     const { report } = check(project);
-    expect(report.body.results.filter((r) => r.open).map((r) => `${r.outcome} ${r.check}`).sort()).toEqual(["fail meta.source", "fail source.footnotes"]);
+    expect(report.body.results.filter((r) => r.open).map((r) => `${r.outcome} ${r.check}`).sort()).toEqual(["fail meta.source"]);
     expect(report.body.not_run.length).toBe(2);
   });
 

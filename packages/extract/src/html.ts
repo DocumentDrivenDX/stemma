@@ -17,9 +17,15 @@ const has = (e: Element, attr: string, ...values: string[]) => tokensOf(e.attrs[
 const isBoilerplate = (e: Element) => /^pg-(header|footer|machine-header)$/.test(e.attrs.id ?? "") || has(e, "class", "pg-boilerplate", "pgheader", "pgfooter");
 const isPageMarker = (e: Element) =>
   has(e, "epub:type", "pagebreak") || e.attrs.role === "doc-pagebreak" || has(e, "class", "pagenum", "pageno", "page-number");
-const isNoteBody = (e: Element) =>
-  has(e, "epub:type", "footnote", "endnote", "rearnote") || e.attrs.role === "doc-footnote" || has(e, "class", "footnote", "footnote-item");
-const isNoteRef = (e: Element) => e.name === "a" && (has(e, "epub:type", "noteref") || e.attrs.role === "doc-noteref" || has(e, "class", "footnote-ref", "fnanchor", "noteref"));
+// DocBook gives a note and the link to it the class "footnote", as do other
+// generators. A link of that class to a place in the page points at a note.
+const isFootnoteLink = (e: Element) => e.name === "a" && has(e, "class", "footnote") && (e.attrs.href ?? "").startsWith("#");
+/** DocBook's marker: such a link around a superscript of the same class. */
+const isDocBookNoteRef = (e: Element) => isFootnoteLink(e) && [...elements(e)].some((c) => c.name === "sup" && has(c, "class", "footnote"));
+const isNoteBody = (e: Element) => !isFootnoteLink(e) &&
+  (has(e, "epub:type", "footnote", "endnote", "rearnote") || e.attrs.role === "doc-footnote" || has(e, "class", "footnote", "footnote-item"));
+const isNoteRef = (e: Element) => isDocBookNoteRef(e) ||
+  (e.name === "a" && (has(e, "epub:type", "noteref") || e.attrs.role === "doc-noteref" || has(e, "class", "footnote-ref", "fnanchor", "noteref")));
 
 const markerLabel = (e: Element): string => {
   const stated = e.attrs.title ?? e.attrs["aria-label"] ?? textOf(e);

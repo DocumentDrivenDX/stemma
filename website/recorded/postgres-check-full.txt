@@ -1,6 +1,6 @@
 $ stemma check --all --project $PROJECTS/postgres-web-apps
-OPEN FINDINGS: 2 problem(s), 0 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
-Checked the whole project: 1019 result(s) passed.
+OPEN FINDINGS: 1 problem(s), 0 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
+Checked the whole project: 1054 result(s) passed.
 
 1. PROBLEM: The source record disagrees with what the captured copy states about itself.  [meta.source]
    Why it matters: A reference with the wrong author, title or year points readers to the wrong work, and is a common sign of an invented or confused citation.
@@ -22,16 +22,6 @@ Checked the whole project: 1019 result(s) passed.
        venue result: not found in what the copy states or in its title page text
        finding key: ca24987ff5530c3a86db2138633f269f86298cef7dfb2de8763e25a9db7cfaf6
        explained by model claude-sonnet-5-5 (ann-jw9dbw4kb5sasm35grwm): The page's own title is the general 'PostgreSQL: Release Notes', and the parts taken as its title page are navigation. The converted text states 'E.25. Release 9.6' and 'Release date: 2016-09-29' in section 4. A model's reading, not a person's review.
-
-2. PROBLEM: A note has no marker in the text of its page or section.  [source.footnotes]
-   Why it matters: A marker without its note, or a note without its marker, suggests text was lost or put in the wrong stream in conversion.
-   What to do: Compare the page with the original. If the note continues from an earlier page, mark its block continued.
-   - txt-t7p2y2hxdtsg7e4whwp7
-       file: sources/pg18json/source.md
-       where: the text
-       note label: 7
-       finding key: d7853929243575b9f21aaa11e6609db6b6f061f55498e8e07971317fd21088c5
-       explained by model claude-sonnet-5-5 (ann-qg899cezk1pwmxnejytz): The stored HTML marks footnote 7's marker with a link and a superscript of class 'footnote', which the converter treats as a note body and not as a note reference. The marker's characters and the note's words are both in the text, and no quotation comes from the note. A model's reading, not a person's review.
 
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
    - not compared with a catalogue: no lookup that found the work is saved: figma2024, notion2021, pavlo2023, pg18arch, pg18connections, pg18ha, pg18hot, pg18isolation, pg18json, pg18standby, pg18vacuum, pg19notes, pg96notes, pgbouncer, ports2012, sentry2015, wu2017

@@ -1,6 +1,6 @@
 $ stemma check --all --project $PROJECTS/postgres-web-apps-trial
-OPEN FINDINGS: 4 problem(s), 155 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
-Checked the whole project: 769 result(s) passed.
+OPEN FINDINGS: 3 problem(s), 155 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
+Checked the whole project: 804 result(s) passed.
 
 1. COULD NOT CHECK: A locator could not be checked: the text of this source is not in this copy of the project.  [locator.extent, 4 places]
    Why it matters: Until the locator can be compared with the work's pages or extent, a wrong one would go unnoticed.
@@ -570,17 +570,7 @@ Checked the whole project: 769 result(s) passed.
    - psg-zymf2tqz7twm518df057
        passage file: records/passages/psg-zymf2tqz7twm518df057.json
 
-28. PROBLEM: A note has no marker in the text of its page or section.  [source.footnotes]
-   Why it matters: A marker without its note, or a note without its marker, suggests text was lost or put in the wrong stream in conversion.
-   What to do: Compare the page with the original. If the note continues from an earlier page, mark its block continued.
-   - txt-t7p2y2hxdtsg7e4whwp7
-       file: sources/pg18json/source.md
-       where: the text
-       note label: 7
-       finding key: d7853929243575b9f21aaa11e6609db6b6f061f55498e8e07971317fd21088c5
-       explained by model claude-sonnet-5-5 (ann-qg899cezk1pwmxnejytz): The stored HTML marks footnote 7's marker with a link and a superscript of class 'footnote', which the converter treats as a note body and not as a note reference. The marker's characters and the note's words are both in the text, and no quotation comes from the note. A model's reading, not a person's review.
-
-29. COULD NOT CHECK: The text of this cited source is not in this copy of the project, so this citation could not be checked.  [source.held, 4 places]
+28. COULD NOT CHECK: The text of this cited source is not in this copy of the project, so this citation could not be checked.  [source.held, 4 places]
    Why it matters: Without the source's text in the project, nobody can compare this citation with the source, so it is unchecked.
    What to do: See the source.pages finding for that source file. `ingest --fetch` fetches the original again and writes the text if it converts to exactly what the manifest records; `ingest --originals <dir>` does the same from a copy you have.
    - cit-0bp6k5hy18g5sb43f5jy
@@ -604,7 +594,7 @@ Checked the whole project: 769 result(s) passed.
        source file: records/sources/src-nen925hmc37x2yzp9231.json
        source text: sources/pavlo2023/source.md
 
-30. COULD NOT CHECK: The text of this cited source is not in this copy of the project, so this citation could not be checked.  [source.held, 3 places]
+29. COULD NOT CHECK: The text of this cited source is not in this copy of the project, so this citation could not be checked.  [source.held, 3 places]
    Why it matters: Without the source's text in the project, nobody can compare this citation with the source, so it is unchecked.
    What to do: See the source.pages finding for that source file. `ingest --fetch` fetches the original again and writes the text if it converts to exactly what the manifest records; `ingest --originals <dir>` does the same from a copy you have.
    - cit-0k1b957qfvznvkvj6e4y
@@ -623,7 +613,7 @@ Checked the whole project: 769 result(s) passed.
        source file: records/sources/src-v9mg0p5d9mcmyyedvwek.json
        source text: sources/notion2021/source.md
 
-31. COULD NOT CHECK: The text of this cited source is not in this copy of the project, so this citation could not be checked.  [source.held, 4 places]
+30. COULD NOT CHECK: The text of this cited source is not in this copy of the project, so this citation could not be checked.  [source.held, 4 places]
    Why it matters: Without the source's text in the project, nobody can compare this citation with the source, so it is unchecked.
    What to do: See the source.pages finding for that source file. `ingest --fetch` fetches the original again and writes the text if it converts to exactly what the manifest records; `ingest --originals <dir>` does the same from a copy you have.
    - cit-7qhn7167yz9esc2vd8ea
@@ -647,7 +637,7 @@ Checked the whole project: 769 result(s) passed.
        source file: records/sources/src-bhya83cxjbhya1bpxjg5.json
        source text: sources/figma2024/source.md
 
-32. COULD NOT CHECK: The text of this cited source is not in this copy of the project, so this citation could not be checked.  [source.held, 4 places]
+31. COULD NOT CHECK: The text of this cited source is not in this copy of the project, so this citation could not be checked.  [source.held, 4 places]
    Why it matters: Without the source's text in the project, nobody can compare this citation with the source, so it is unchecked.
    What to do: See the source.pages finding for that source file. `ingest --fetch` fetches the original again and writes the text if it converts to exactly what the manifest records; `ingest --originals <dir>` does the same from a copy you have.
    - cit-gkq1201f65nbes55f3h7
@@ -671,7 +661,7 @@ Checked the whole project: 769 result(s) passed.
        source file: records/sources/src-h7njqhwyqcz4hesxe37z.json
        source text: sources/wu2017/source.md
 
-33. COULD NOT CHECK: The text of this cited source is not in this copy of the project, so this citation could not be checked.  [source.held, 3 places]
+32. COULD NOT CHECK: The text of this cited source is not in this copy of the project, so this citation could not be checked.  [source.held, 3 places]
    Why it matters: Without the source's text in the project, nobody can compare this citation with the source, so it is unchecked.
    What to do: See the source.pages finding for that source file. `ingest --fetch` fetches the original again and writes the text if it converts to exactly what the manifest records; `ingest --originals <dir>` does the same from a copy you have.
    - cit-jjxrsykp4z3v37cdgg50
@@ -690,7 +680,7 @@ Checked the whole project: 769 result(s) passed.
        source file: records/sources/src-927xc3h01n3ns1ewxfjg.json
        source text: sources/sentry2015/source.md
 
-34. COULD NOT CHECK: The text of this cited source is not in this copy of the project, so this citation could not be checked.  [source.held]
+33. COULD NOT CHECK: The text of this cited source is not in this copy of the project, so this citation could not be checked.  [source.held]
    Why it matters: Without the source's text in the project, nobody can compare this citation with the source, so it is unchecked.
    What to do: See the source.pages finding for that source file. `ingest --fetch` fetches the original again and writes the text if it converts to exactly what the manifest records; `ingest --originals <dir>` does the same from a copy you have.
    - cit-mc4serk0cckhz9w73yea
@@ -699,7 +689,7 @@ Checked the whole project: 769 result(s) passed.
        source file: records/sources/src-y7k7tzzv3s40j0p1e5tq.json
        source text: sources/pgbouncer/source.md
 
-35. COULD NOT CHECK: The text of this cited source is not in this copy of the project, so this citation could not be checked.  [source.held]
+34. COULD NOT CHECK: The text of this cited source is not in this copy of the project, so this citation could not be checked.  [source.held]
    Why it matters: Without the source's text in the project, nobody can compare this citation with the source, so it is unchecked.
    What to do: See the source.pages finding for that source file. `ingest --fetch` fetches the original again and writes the text if it converts to exactly what the manifest records; `ingest --originals <dir>` does the same from a copy you have.
    - cit-zg4zm968e73e8n2et6cb
@@ -708,7 +698,7 @@ Checked the whole project: 769 result(s) passed.
        source file: records/sources/src-8jrmssahm9f1stb929c7.json
        source text: sources/ports2012/source.md
 
-36. COULD NOT CHECK: The source's text is not held here: its manifest is present and none of its page or section files is. Nothing shows that anything is damaged.  [source.pages, 7 places]
+35. COULD NOT CHECK: The source's text is not held here: its manifest is present and none of its page or section files is. Nothing shows that anything is damaged.  [source.pages, 7 places]
    Why it matters: Quotations, pages and anything else that rests on this text cannot be checked in this copy of the project.
    What to do: Fetch it again with `ingest --fetch --actor <kind>:<name>`, which asks the recorded addresses, or give a copy of the original with `ingest --originals <dir>`. The text is written only if it is exactly what the manifest records. If you keep the text elsewhere, or it was typed or recognized by another tool, copy it back.
    - txt-0rfw84rtpxz3jxy7g3bn
