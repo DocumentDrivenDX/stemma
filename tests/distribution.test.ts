@@ -1,0 +1,84 @@
+// The two launchers and the hosted workflows, read as text (SD-010; ADR-007).
+// Nothing here runs PowerShell or a workflow.
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { ISOLATION_FLAGS, PINNED_BUN } from "../packages/cli/src/runtime.ts";
+import { LAUNCHERS } from "../scripts/build.ts";
+import { ROOT } from "./helpers.ts";
+
+const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
+
+describe("the PowerShell launcher says what the shell launcher says", () => {
+  const sh = read("scripts/stemma.sh");
+  const ps1 = read("scripts/stemma.ps1");
+
+  test("the same Bun, from the same address, with the same Windows digest", () => {
+    expect(ps1).toContain(`$version = '${PINNED_BUN}'`);
+    const windows = /platform=(windows-x64-baseline)\n\s+integrity='([^']+)'/.exec(sh)!;
+    expect(ps1).toContain(`$platform = '${windows[1]}'`);
+    expect(ps1).toContain(`$integrity = '${windows[2]}'`);
+    const address = /url="(https:[^"]+)"/.exec(sh)![1]!;
+    expect(ps1).toContain(`$url = "${address}"`);
+  });
+
+  test("Bun is started with every isolation flag, and the data directory is passed on", () => {
+    expect(ps1).toContain(`$isolation = @(${ISOLATION_FLAGS.map((f) => `'${f}'`).join(", ")})`);
+    expect(ps1).toContain("STEMMA_DATA = $data");
+  });
+
+  test("it checks the digest before it unpacks, fetches nothing for `mcp`, and changes no setting of the computer", () => {
+    expect(ps1.indexOf("$actual -cne $integrity")).toBeGreaterThan(0);
+    expect(ps1.indexOf("$actual -cne $integrity")).toBeLessThan(ps1.indexOf("'-xzf'"));
+    expect(ps1.indexOf("$rest[0] -ceq 'mcp') { Stop-Stemma")).toBeLessThan(ps1.indexOf("DownloadFile("));
+    for (const never of [/Set-ExecutionPolicy/i, /-ExecutionPolicy/i, /SetEnvironmentVariable/i, /\$env:\w+\s*=[^=]/i, /Set-ItemProperty|HKLM:|HKCU:/i]) {
+      expect(ps1).not.toMatch(never);
+    }
+  });
+
+  test("it is ASCII, which Windows PowerShell reads as written", () => {
+    expect(/^[\x09\x0a\x20-\x7e]*$/.test(ps1)).toBe(true);
+  });
+
+  test("the plugin ships both, and the skill says when to use each", () => {
+    expect([...LAUNCHERS]).toEqual(["scripts/stemma.sh", "scripts/stemma.ps1"]);
+    const skill = read("skills/stemma/SKILL.md");
+    expect(skill).toContain('powershell -NoProfile -File "${CLAUDE_PLUGIN_ROOT}\\scripts\\stemma.ps1" "${CLAUDE_PLUGIN_DATA}" <command>');
+    expect(skill).not.toMatch(/-ExecutionPolicy/i);
+  });
+});
+
+describe("hosted runs are for release tags only, and advisory (ADR-007)", () => {
+  interface Workflow { on: unknown; permissions?: unknown; jobs: Record<string, { needs?: unknown; permissions?: unknown; steps: { run?: string; uses?: string }[] }> }
+  const names = readdirSync(join(ROOT, ".github/workflows"));
+  const workflow = (name: string) => Bun.YAML.parse(read(`.github/workflows/${name}`)) as Workflow;
+
+  test("every workflow starts only when a release tag is pushed", () => {
+    expect(names.sort()).toEqual(["publish.yml", "rebuild-report.yml", "tests.yml"]);
+    for (const name of names) expect([name, workflow(name).on]).toEqual([name, { push: { tags: ["v*"] } }]);
+  });
+
+  test("every action is pinned to a commit", () => {
+    for (const name of names) {
+      for (const step of Object.values(workflow(name).jobs).flatMap((job) => job.steps)) {
+        if (step.uses) expect(step.uses).toMatch(/@[0-9a-f]{40}$/);
+      }
+    }
+  });
+
+  test("publishing depends on no other job and no other workflow", () => {
+    const publish = workflow("publish.yml");
+    for (const job of Object.values(publish.jobs)) expect(job.needs).toBeUndefined();
+    // What it does, not what its comments say: it runs no test.
+    expect(JSON.stringify(publish)).not.toMatch(/workflow_run|tests\.yml|dev\.sh (?:tests|all|check)/);
+  });
+
+  test("the test workflow can publish and push nothing, and runs on all three systems", () => {
+    const tests = workflow("tests.yml");
+    expect(tests.permissions).toEqual({ contents: "read" });
+    for (const job of Object.values(tests.jobs)) expect([job.permissions, job.needs]).toEqual([undefined, undefined]);
+    const text = read(".github/workflows/tests.yml");
+    expect(text).not.toMatch(/secrets\.|github\.token|git push|\bgh |publish-plugin|upload-artifact|create-github-app-token/);
+    for (const system of ["ubuntu-24.04", "macos-15", "windows-2025"]) expect(text).toContain(system);
+  });
+});

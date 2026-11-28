@@ -28,6 +28,7 @@ export const FAST: string[] = [
   "conversion-rules",
   "converters",
   "diagrams",
+  "distribution",
   "example",
   "graph",
   "highlight",

@@ -46,6 +46,7 @@ and the obligations the agent has toward the command line and the records.
 | `skills/stemma/modes/<mode>.md` | Instructions loaded for a mode |
 | `skills/stemma/prompts/support/<version>.md` | Versioned claim-support prompt; a released version is never edited |
 | `scripts/stemma.sh` | The launcher: sets up the pinned Bun in the plugin data directory and runs the command line |
+| `scripts/stemma.ps1` | The same launcher for Windows PowerShell, used where there is no `sh` (D) |
 | `dist/stemma.js` | The bundled command line; needs only the pinned Bun. Not committed to the Stemma repository; present in a release tree |
 | `skills/stemma/voices/<profile id>/<version>.md` | A shipped voice profile; read-only, and a released version is never edited |
 | `templates/` | Files `init` copies into a project |
@@ -179,6 +180,14 @@ The skill runs every command through the launcher, with the host's plugin root
 and plugin data paths, and absolute `--project` and file paths:
 
 `sh "${CLAUDE_PLUGIN_ROOT}/scripts/stemma.sh" "${CLAUDE_PLUGIN_DATA}" <command> …`
+
+On Windows where there is no `sh`, it runs them with the same arguments through
+`powershell -NoProfile -File "${CLAUDE_PLUGIN_ROOT}\scripts\stemma.ps1"
+"${CLAUDE_PLUGIN_DATA}" <command> …`. What this section requires of the launcher
+holds for both. The skill MUST NOT change or bypass PowerShell's execution policy
+unless the author asks; where the policy refuses the script, nothing was checked.
+The MCP server is declared as a `sh` command (A), so it does not start there.
+This launcher has not been run.
 
 The launcher uses the plugin root as the working directory and passes all three
 isolation flags (CONTRACT-002 A). It MUST obtain the pinned Bun only from its

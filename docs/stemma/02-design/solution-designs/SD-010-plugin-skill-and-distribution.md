@@ -72,7 +72,7 @@ that is not in the Stemma repository.
 **Selected Approach**: The DocumentDrivenDX/plugins repository's marketplace
 file, named `documentdrivendx`, lists `stemma` at `./plugins/stemma`.
 `dev.sh publish-plugin <checkout>` copies the release tree (manifest, skill,
-launcher, bundle, library data, license) there, changes nothing else, and
+launchers, bundle, library data, license) there, changes nothing else, and
 commits and pushes nothing. Publishing is the owner's push of a release tag
 `v<version>`: a GitHub Actions workflow (`.github/workflows/publish.yml`) checks
 that the tag names the manifest's version, builds, runs that command, and
@@ -126,6 +126,12 @@ An **observation** is one result for a host and operating system: passed, failed
   digest before unpacking, extracts only the program, moves it into place, and
   confirms its version. A failure exits 4, says that nothing was checked, and
   leaves nothing unpacked. It writes only inside the data directory.
+- **BR-1014** — Windows without Git Bash: `scripts/stemma.ps1` does what the
+  shell launcher does under BR-1007, in Windows PowerShell 5.1 or PowerShell 7,
+  with the same pin, digest, isolation flags, and data directory. It passes each
+  argument to Bun as one argument, changes no setting and never the execution
+  policy, and fetches nothing for `mcp`. It does not answer the MCP protocol
+  before setup. The skill uses it only where there is no `sh`.
 - **BR-1008** — Permissions: setup runs only as a command Claude issues. The
   skill declares no `allowed-tools`, the plugin ships no hook and no `bin/`
   directory (claude.ai and Cowork do not install a plugin that has one), and
@@ -182,7 +188,7 @@ The tool record covers every tool and bundled library that can change a result, 
 - **Interfaces**: Reads host command-line output; runs CONTRACT-002 commands.
 - **Owned by TDs**: US-086.
 
-The harness runs locally during development and in one workflow triggered only by release tags, which stops nothing. A desktop app with no automated route gets a recorded hand check or "not observed". A seeded broken component that still lists as installed must produce "failed". In the tested Claude Code version, folder validation missed broken hooks and manifest validation caught them; the harness still requires a load and run.
+The harness runs locally during development. A workflow triggered only by release tags (`.github/workflows/tests.yml`) runs the tests on Linux, macOS, and Windows, and on Windows the PowerShell launcher; it does not run the harness, publishes and pushes nothing, and stops nothing: publishing depends on no job of it. A desktop app with no automated route gets a recorded hand check or "not observed". A seeded broken component that still lists as installed must produce "failed". In the tested Claude Code version, folder validation missed broken hooks and manifest validation caught them; the harness still requires a load and run.
 
 **Runtime configuration.** On Bun 1.4.5 (macOS), `bunfig.toml` and `.env` in the working directory were loaded even with `--no-install`; adding `--no-env-file --config=/dev/null` stopped both. The invocation uses all three flags, starts in the plugin root, and passes absolute paths (CONTRACT-002 A); the guard exits 4 without `--no-install`. A seeded-file test covers SEC-014. Windows is untested. The author's own global Bun settings and environment, such as `BUN_OPTIONS`, are outside this control.
 
@@ -239,10 +245,11 @@ Layered configuration files from `typescript-bun` are not used: CONTRACT-002 fix
 ### Gaps
 
 - [ ] DST-01 and DST-06: shown only with the command-line tool and a local stand-in repository.
-- [ ] RUN-02 on Windows: the launcher needs Git Bash; Claude Code without it uses PowerShell, which this launcher does not support.
+- [ ] RUN-02 on Windows: `scripts/stemma.ps1` is the launcher for a session without Git Bash (BR-1014). It has never been run: tests only read it. Whether Bun on Windows accepts `--config=/dev/null`, as both launchers pass it, is unknown. A computer whose PowerShell execution policy refuses scripts, as Windows client systems ship, needs the author's word before anything changes that. The MCP server is declared as a `sh` command, so without Git Bash the Stemma tools do not start, and the commands are used instead.
 - [ ] RUN-01: nothing has run on Linux, Windows, or any desktop app. Those cells stay "not observed". On Linux the harness exercises the command line only; no desktop-app integration is promised there in v1.
 - [ ] RUN-02: no musl Linux build is selected.
-- [ ] RUN-03: Typst will be set up the same way as Bun, by the launcher; not built.
+- [ ] RUN-03: Typst is pinned and set up by the command line, not the launcher: the first `build report --pdf` fetches it into the plugin data directory and checks it against its pinned digest (`packages/publish/src/typst.ts`). Only the macOS arm64 build has been run.
+- [ ] TST-05: the release-tag test workflow lists systems and hosts as observed or not in its run summary. It runs the tests and, on Windows, the PowerShell launcher; it installs into no agent host. It has not run yet.
 - [ ] RUN-03: no contract defines the tool record, which `doctor` compares with installed tools.
 - [ ] PER-01 and PER-02: `Project.persona` (CONTRACT-001) holds name, explanation level, and checkpoints only; any further persona default needs a field before the P1 work.
 - [ ] The ChatGPT install route stays open (FEAT-010).

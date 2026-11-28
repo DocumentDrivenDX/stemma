@@ -1,0 +1,114 @@
+# Runs the project's tests on Linux, macOS and Windows on each release tag
+# (ADR-007; FR-78). It is advisory: nothing waits on it, and publish.yml does not
+# depend on it, so a failure here stops no release. A failure is still a defect to
+# fix or to state at release. It publishes and pushes nothing, needs no secret or
+# key, and calls no model.
+#
+# On Windows it also sets up the pinned Bun with the PowerShell launcher and runs
+# the built command line through it, in Windows PowerShell.
+#
+# Not run here: plugin-check (it needs an agent host), docs-check and e2e (they
+# need browsers), and tests that need a browser, which the test run names.
+name: tests
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  posix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Type check and every test
+        id: tests
+        run: ./scripts/dev.sh tests
+      - name: Say what was and was not observed
+        if: ${{ !cancelled() }}
+        env:
+          SYSTEM: ${{ matrix.os }}
+          TESTS: ${{ steps.tests.outcome }}
+        run: |
+          {
+            echo "| On $SYSTEM | Result |"
+            echo "|---|---|"
+            echo "| Type check and tests | $TESTS |"
+            echo "| Install into an agent host (plugin-check) | not observed |"
+            echo "| Claude Code and desktop apps | not observed |"
+          } >> "$GITHUB_STEP_SUMMARY"
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      BUN_INSTALL_CACHE_DIR: ${{ github.workspace }}\.tools\bun-cache
+    steps:
+      # The files are compared by digest, so they are checked out as committed.
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The PowerShell launcher sets up the pinned Bun
+        id: setup
+        shell: powershell
+        run: |
+          powershell -NoProfile -File scripts\stemma.ps1 "$env:GITHUB_WORKSPACE\.tools" setup
+          exit $LASTEXITCODE
+      - name: Build, and install the pinned development packages
+        id: build
+        shell: bash
+        run: |
+          bun="./.tools/bun-1.4.5/bun.exe"
+          "$bun" install --frozen-lockfile --ignore-scripts --registry=https://registry.npmjs.org
+          "$bun" --no-install --no-env-file --config=/dev/null scripts/build.ts
+      - name: The PowerShell launcher runs the built command line
+        id: launcher
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: powershell
+        run: |
+          $launcher = "$env:GITHUB_WORKSPACE\dist\release\scripts\stemma.ps1"
+          $data = "$env:GITHUB_WORKSPACE\.tools"
+          $project = "$env:RUNNER_TEMP\a reef"
+          foreach ($command in @(@('doctor'), @('init', '--project', $project), @('check', '--project', $project))) {
+            powershell -NoProfile -File $launcher $data @command
+            # 1 says that a check has something open, which a new project may.
+            if ($LASTEXITCODE -gt 1) { exit $LASTEXITCODE }
+          }
+          exit 0
+      - name: Type check
+        id: typecheck
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: ./.tools/bun-1.4.5/bun.exe --no-install --no-env-file --config=/dev/null node_modules/typescript/bin/tsc --project tsconfig.json
+      - name: Every test
+        id: tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: ./.tools/bun-1.4.5/bun.exe --no-install --no-env-file --config=/dev/null test ./tests --preload ./tests/cleanup.ts --parallel --timeout=30000
+      - name: Say what was and was not observed
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          SETUP: ${{ steps.setup.outcome }}
+          LAUNCHER: ${{ steps.launcher.outcome }}
+          TYPECHECK: ${{ steps.typecheck.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+        run: |
+          {
+            echo "| On Windows | Result |"
+            echo "|---|---|"
+            echo "| PowerShell launcher: setup | $SETUP |"
+            echo "| PowerShell launcher: commands | $LAUNCHER |"
+            echo "| Type check | $TYPECHECK |"
+            echo "| Tests | $TESTS |"
+            echo "| The shell launcher under Git Bash | not observed |"
+            echo "| Install into an agent host (plugin-check) | not observed |"
+            echo "| Claude Code and desktop apps | not observed |"
+          } >> "$GITHUB_STEP_SUMMARY"

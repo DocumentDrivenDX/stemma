@@ -333,6 +333,19 @@ directory two levels above this file, and use a directory of this plugin's own,
 outside the project, as the data directory. Do not call `bun` yourself and do not
 use another copy of Bun.
 
+**Windows without Git Bash.** Where there is no `sh`, run every command through
+the PowerShell launcher, which takes the same arguments:
+
+```powershell
+powershell -NoProfile -File "${CLAUDE_PLUGIN_ROOT}\scripts\stemma.ps1" "${CLAUDE_PLUGIN_DATA}" <command> --project "<absolute project path>"
+```
+
+Put quotation marks around an argument that holds a space, a comma or a
+quotation mark. If PowerShell refuses to run the script because of its execution
+policy, say so and that nothing was checked. Do not change or bypass the policy
+unless the author asks you to. The Stemma tools your host starts need `sh`, so
+without Git Bash use the commands.
+
 **First use.** The launcher needs Bun 1.4.5. If its data directory has none, it
 fetches that version from the npm registry, checks it against a pinned SHA-512
 digest, and keeps it in the plugin's data directory. It changes nothing else.

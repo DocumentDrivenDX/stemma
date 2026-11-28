@@ -8,6 +8,9 @@ import { buildServed, buildTemplate, explorerLicenses, pdfScripts, servedLicense
 
 const root = join(import.meta.dir, "..");
 
+/** The scripts the release tree holds: for a POSIX shell, and for Windows PowerShell where there is none. */
+export const LAUNCHERS = ["scripts/stemma.sh", "scripts/stemma.ps1"] as const;
+
 /**
  * What the PDF reader loads at run time, shipped beside the built command line
  * and loaded by a path relative to it (BR-1003), with the licenses (BR-1004).
@@ -96,9 +99,9 @@ if (import.meta.main) {
   cpSync(join(dist, "explorer-licenses"), join(release, "dist/explorer-licenses"), { recursive: true });
   cpSync(join(dist, "licenses"), join(release, "dist/licenses"), { recursive: true });
   cpSync(join(root, "skills"), join(release, "skills"), { recursive: true });
-  // The launcher is the only script the plugin ships.
+  // The launchers are the only scripts the plugin ships.
   mkdirSync(join(release, "scripts"));
-  cpSync(join(root, "scripts/stemma.sh"), join(release, "scripts/stemma.sh"));
+  for (const launcher of LAUNCHERS) cpSync(join(root, launcher), join(release, launcher));
   cpSync(join(root, "LICENSE"), join(release, "LICENSE"));
   cpSync(join(root, ".claude-plugin/plugin.json"), join(release, ".claude-plugin/plugin.json"));
   console.log(`built ${built}\nrelease tree ${release}`);

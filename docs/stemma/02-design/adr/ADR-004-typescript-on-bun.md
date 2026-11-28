@@ -65,9 +65,10 @@ It would require writing a PDF text reader and a citation formatter.
 **Good**: One language across checks and explorer; Bun runs TypeScript directly.
 
 **Trade-offs**: First use needs the network and a download of some tens of
-megabytes, which a host or sandbox may block. Windows needs a POSIX shell (Git
-Bash) for the launcher; a session without one is not covered. Changing the
-pinned version means changing every digest. Bun can fetch a missing package
+megabytes, which a host or sandbox may block. A Windows session without a POSIX
+shell (Git Bash) uses a second launcher, `scripts/stemma.ps1`, which has not been
+run, and does not start the MCP server (SD-010). Changing the pinned version
+means changing every digest, in both launchers. Bun can fetch a missing package
 while running, so runs must disable that. On macOS, Bun uses the system SQLite,
 so pinning Bun does not pin SQLite.
 
