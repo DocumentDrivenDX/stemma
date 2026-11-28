@@ -60,6 +60,34 @@ describe("site furniture (FR-103)", () => {
     expect(made.notes.join(" ")).toContain("one `article` element");
   });
 
+  test("a lone teaser or reader's comment in an article does not make the page's own text furniture", () => {
+    const real = "<h1>Real title</h1><p>The real article says at some length how the lock is taken, held and given back.</p>";
+    for (const [body, other] of [
+      [`<div id="content">${real}</div><div class="related"><article>A teaser.</article></div>`, "A teaser."],
+      [`<div class="essay">${real}</div><section id="comments"><article><p>A reader agrees.</p></article></section>`, "A reader agrees."],
+      // The teaser comes first, and does not hold most of the text.
+      [`<article><h2>A teaser</h2></article><div>${real}</div>`, "A teaser"],
+      // A comment longer than the essay still follows the essay's heading and paragraph.
+      [`<div><h1>Real title</h1><p>Short.</p></div><article><p>${"A very long comment. ".repeat(9)}</p></article>`, "A very long comment."],
+      // It holds most of what precedes nothing, but a paragraph stands before it.
+      [`<div><p>Real title</p></div><article>${"Long words. ".repeat(9)}</article>`, "Long words."],
+      // Nothing stands before it, and it holds half of the text or less.
+      ["<article>Same size</article><div>Same size</div>", "Same size"],
+    ] as const) {
+      const made = convertHtml(`<html><body><nav>Menu</nav>${body}<footer>End</footer></body></html>`);
+      expect(furnitureOf(made)).toEqual(["Menu", "End"]);
+      expect(mainOf(made)).toContain(other);
+      if (body.includes("Real title")) expect(mainOf(made)).toContain("Real title");
+      expect(made.parts.every((p) => p.undetermined.includes("site-furniture"))).toBe(true);
+      expect(made.notes.join(" ")).toContain("does not say with one");
+    }
+  });
+
+  test("a lone main is the content however little of the page's text it holds", () => {
+    const made = convertHtml(`<html><body><div><h2>Related</h2><p>${"Another post. ".repeat(9)}</p></div><main><p>Short.</p></main></body></html>`);
+    expect([mainOf(made), made.parts.flatMap((p) => p.undetermined)]).toEqual(["Short.", []]);
+  });
+
   test("with no single main or article, only what the markup marks is furniture and the rest is undetermined", () => {
     for (const body of [
       "<article><p>One.</p></article><article><p>Two.</p></article>",

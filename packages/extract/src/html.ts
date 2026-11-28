@@ -266,7 +266,7 @@ function furnitureNote(furniture: Furniture): string {
   if (furniture.content) {
     return `Everything outside the page's one \`${furniture.content}\` element, and its menus, sidebars, banners and footers, is kept and marked as site furniture, which never matches a quotation. Check that nothing of the page's own is marked.`;
   }
-  return "The page does not say with one `main` or `article` element where its content is, so only what is marked as navigation, a sidebar, a banner or a footer is marked as site furniture. The rest stays source text, undetermined: it may hold parts of the site.";
+  return "The page does not say with one `main` element, or one `article` element that holds most of its text, where its content is, so only what is marked as navigation, a sidebar, a banner or a footer is marked as site furniture. The rest stays source text, undetermined: it may hold parts of the site.";
 }
 
 function htmlIdentity(document: Element): Identity {

@@ -411,10 +411,20 @@ Class names and IDs never count.
   every element with the role `navigation`, `banner`, `complementary` or
   `contentinfo`; each with all it holds.
 - **The content element** is the page's one `main` element; with no `main`, its
-  one `article` that is not inside another. A `main` or `article` that is
-  furniture or inside it does not count, and neither does one that holds no text
-  of its own. Where there is a content element, everything outside it is site
-  furniture too.
+  one `article` that is not inside another, if that article stands for the page.
+  A `main` or `article` that is furniture or inside it does not count, and
+  neither does one that holds no text of its own. Where there is a content
+  element, everything outside it is site furniture too.
+- **A lone `article` stands for the page** only where both hold: it has more than
+  half of the page's characters outside furniture, white space not counted; and
+  no `h1` to `h6` or `p` element that holds such text comes before it outside it.
+  An `article` is any self-contained piece, so a teaser or a reader's comment
+  may be a page's only one. A lone `main` has no such condition: HTML defines it
+  as the page's dominant content, so the markup itself says where that is. A
+  condition on amounts of text would also let a longer list of related posts
+  outside it change the places and passages of the content. For a page with a
+  lone `article` and no `main` that can happen: a change to the rest of the site
+  that makes either condition fail leaves the page undetermined.
 - A note body that a note marker in the content links to is a footnote wherever
   it stands.
 - Furniture is kept as `boilerplate` blocks of basis `site-furniture`, a line for
@@ -434,7 +444,10 @@ The conversion's notes say which of these applied. The rules cannot see a list
 of related posts, a banner or a menu that the markup does not mark and that
 stands inside the content element, or anywhere in a page without one. A page
 that marks its own title or text as furniture loses it from what quotations
-match; the text is still in the source file.
+match; the text is still in the source file. So does a page whose `main` is not
+around its content. A lone `article` that holds most of the text can still be
+other than the page's own, where the page's text is in no heading or paragraph
+before it, such as text set straight in `div` elements.
 
 For markup, elements with roles that carry no stated meaning stay as paragraphs.
 Images become `figure` blocks holding their alternative text, or a statement

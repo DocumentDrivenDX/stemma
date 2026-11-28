@@ -54,10 +54,29 @@ export function siteFurniture(document: Element, rules: PageRules): Furniture {
   };
   find(document, [], false, false);
 
-  /** Whether an element holds any text that is not marked. */
-  const holdsText = (node: Element): boolean => node.children.some((c) => (typeof c === "string" ? c.trim() !== "" : !rules.skipped(c) && !marked.has(c) && holdsText(c)));
-  // One `main`, or with no `main` one `article` that is not inside another.
-  const one = mains.length === 1 ? mains[0] : mains.length === 0 && articles.length === 1 ? articles[0] : undefined;
+  /** How many characters other than white space an element holds that are not marked. */
+  const textLength = (node: Element): number => node.children.reduce<number>((sum, c) =>
+    sum + (typeof c === "string" ? c.replace(/\s+/g, "").length : rules.skipped(c) || marked.has(c) ? 0 : textLength(c)), 0);
+  const holdsText = (node: Element): boolean => textLength(node) > 0;
+  // An `article` is any self-contained piece, a teaser or a reader's comment as
+  // well as a page's own text. Alone it counts only where it holds most of the
+  // page's text and no heading or paragraph of the page comes before it.
+  const standsForPage = (path: Element[]): boolean => {
+    const article = path.at(-1)!;
+    let preceded = false;
+    /** Reads in page order up to the article, and says whether it was reached. */
+    const reach = (node: Element): boolean => node.children.some((c) => {
+      if (c === article) return true;
+      if (typeof c === "string" || rules.skipped(c) || marked.has(c)) return false;
+      if (!path.includes(c) && /^(?:p|h[1-6])$/.test(c.name) && holdsText(c)) preceded = true;
+      return reach(c);
+    });
+    reach(document);
+    return !preceded && textLength(article) * 2 > textLength(document);
+  };
+  // One `main`, which states that it holds the page's content. With no `main`,
+  // one `article` that is not inside another and stands for the page.
+  const one = mains.length === 1 ? mains[0] : mains.length === 0 && articles.length === 1 && standsForPage(articles[0]!) ? articles[0] : undefined;
   const content = one && holdsText(one.at(-1)!) ? one.at(-1)! : undefined;
   const outside = new Set<Element>(content ? one!.slice(0, -1) : []);
   for (const node of outside) {
