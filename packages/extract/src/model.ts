@@ -1,6 +1,6 @@
 // What every converter returns, and the builder that divides markup and text
 // into pages (where the source marks them) or sections (CONTRACT-007 I).
-import { type Block, encodeText } from "@stemma/records";
+import { type Block, encodeText, rulesFor } from "@stemma/records";
 import type { Removal } from "./stamps.ts";
 
 export interface Identity {
@@ -39,9 +39,23 @@ export interface Converted {
 
 export class Unconvertible extends Error {}
 
-/** Version of Stemma's own converter rules; recorded as a tool of every conversion. */
-export const CONVERTER_VERSION = "2";
+/**
+ * Version of Stemma's own converter rules; recorded as a tool of every
+ * conversion. Version 3 changed HTML and Markdown only. Text recorded under an
+ * earlier version is made again with that version's rules (CONTRACT-007 I).
+ */
+export const CONVERTER_VERSION = "3";
 export const converterTool = { name: "stemma-convert", version: CONVERTER_VERSION };
+
+/**
+ * The rules an HTML or Markdown conversion applies when asked for a version, and
+ * the tool it then records. A version this build does not know gets the current
+ * rules; the part digests decide whether they make the same text.
+ */
+export function chosenRules(version: string = CONVERTER_VERSION): { exact: boolean; tool: { name: string; version: string } } {
+  const applied = rulesFor(version) ?? CONVERTER_VERSION;
+  return { exact: applied !== "2", tool: { name: "stemma-convert", version: applied } };
+}
 
 export const block = (role: string, content: string, more: Partial<Block> = {}): Block => ({ role, content, ...more });
 /** A block of plain, unescaped text. */

@@ -1,7 +1,9 @@
 // Plain text, a library's plain text with its header (Project Gutenberg), and
 // Markdown.
 import { type Block, encodeText, inline } from "@stemma/records";
-import { type Converted, converterTool, type Identity, PartBuilder, block, chapterOf, cleanText, textBlock, Unconvertible } from "./model.ts";
+import { CODE_LINE, CODE_SPAN, setCodeApart } from "./markdown-code.ts";
+import { type Converted, converterTool, type Identity, PartBuilder, block, chapterOf, chosenRules, cleanText, textBlock, Unconvertible } from "./model.ts";
+import { LOST } from "./preformatted.ts";
 
 const START = /^\*\*\* ?START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*$/im;
 const END = /^\*\*\* ?END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*$/im;
@@ -109,7 +111,14 @@ const plainInline = (line: string): string => line
   .replace(/(?<![\w_])_(?=\S)(.+?)(?<=\S)_(?![\w_])/g, "$1")
   .replace(/`([^`]*)`/g, "$1");
 
-export function convertMarkdown(input: string): Converted {
+/** A row of dashes and colons with a pipe between two cells, which makes the line above it a table's heading row. */
+const DELIMITER_ROW = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$/;
+
+/** `version` is the recorded one, for text being made again; new text gets the current rules. */
+export function convertMarkdown(input: string, version?: string): Converted {
+  const rules = chosenRules(version);
+  const exact = rules.exact;
+  const lost = new Set<string>();
   let text = cleanText(input);
   if (!/\S/u.test(text)) throw new Unconvertible("There is no machine-readable text: it is empty or only white space.");
   const identity: Identity = {};
@@ -128,13 +137,29 @@ export function convertMarkdown(input: string): Converted {
     }
     if (Object.keys(identity).length > 0) identity.basis = "the file's front matter";
   }
-  text = text.replace(/<!--[\s\S]*?-->/g, "");
+  const apart = exact ? setCodeApart(text.split("\n"), lost) : undefined;
+  text = apart ? apart.lines.join("\n") : text.replace(/<!--[\s\S]*?-->/g, "");
   const defined = new Set([...text.matchAll(/^\[\^([^\]\s]+)\]:/gm)].map((m) => m[1]!));
+  /** Takes code spans out while the other marks are read, so that none is taken from inside one. */
+  const guarded = (value: string) => {
+    const spans: string[] = [];
+    const held = !exact ? value : value.replace(CODE_SPAN, (_, __, inner: string) => {
+      spans.push(/^ [\s\S]* $/.test(inner) && inner.trim() !== "" ? inner.slice(1, -1) : inner);
+      return `\u0002${spans.length - 1}\u0002`;
+    });
+    const back = (read: string, written: (code: string) => string) => read.replace(/\u0002(\d+)\u0002/g, (_, n: string) => written(spans[Number(n)]!));
+    return { held, back };
+  };
   const phrase = (value: string): string => {
-    const figures = [...value.matchAll(/!\[([^\]]*)\]\([^)]*\)/g)].map((m) => m[1]!);
+    const { held, back } = guarded(value);
+    const figures = [...held.matchAll(/!\[([^\]]*)\]\([^)]*\)/g)].map((m) => back(m[1]!, (code) => code));
     for (const alt of figures) pendingFigures.push(textBlock("figure", alt ? `Image with the alternative text: ${alt}` : "Image with no alternative text.", { by: "software:stemma-convert", basis: "markup" }));
-    return encodeText(plainInline(value)).replace(/\[\^([^\]\s]+)\]/g, (whole, label: string) =>
-      defined.has(label) ? inline("fnref", { label }, encodeText(label)) : whole);
+    return back(encodeText(plainInline(held)).replace(/\[\^([^\]\s]+)\]/g, (whole, label: string) =>
+      defined.has(label) ? inline("fnref", { label }, encodeText(label)) : whole), encodeText);
+  };
+  const headingText = (value: string): string => {
+    const { held, back } = guarded(value);
+    return back(plainInline(held), (code) => code);
   };
   const pendingFigures: Block[] = [];
   const builder = new PartBuilder(false);
@@ -153,16 +178,20 @@ export function convertMarkdown(input: string): Converted {
     };
     const heading = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
     const note = /^\[\^([^\]\s]+)\]:\s*(.*)$/.exec(line);
-    const starts = (l: string) => /^(#{1,6}\s|>|\||\[\^[^\]]+\]:|\s*(?:[-*+]|\d+[.)])\s|```)/.test(l);
+    const starts = (l: string) => /^(#{1,6}\s|>|\||\[\^[^\]]+\]:|\s*(?:[-*+]|\d+[.)])\s|```)/.test(l) || (exact && l.startsWith(CODE_LINE));
+    const pipeTable = exact && (/^ {0,3}\|/.test(line) || (line.includes("|") && DELIMITER_ROW.test(lines[i + 1] ?? "")));
     if (line.trim() === "") i++;
-    else if (heading) {
+    else if (apart && line.startsWith(CODE_LINE)) {
       i++;
-      builder.heading(block("heading", phrase(heading[2]!), { level: String(heading[1]!.length), ...markup }), plainInline(heading[2]!));
+      emit(block("preformatted", encodeText(apart.code[Number(line.slice(1))]!), markup));
+    } else if (heading) {
+      i++;
+      builder.heading(block("heading", phrase(heading[2]!), { level: String(heading[1]!.length), ...markup }), headingText(heading[2]!));
       for (const figure of pendingFigures.splice(0)) builder.add(figure);
     } else if (note) {
       const rest = take((l) => /^\s{2,}\S/.test(l)).slice(1);
       emit(block("footnote", phrase([note[2]!, ...rest.map((l) => l.trim())].join("\n")), { label: note[1]!, ...markup }));
-    } else if (line.startsWith("```")) {
+    } else if (!exact && line.startsWith("```")) {
       i++;
       const code: string[] = [];
       while (i < lines.length && !lines[i]!.startsWith("```")) code.push(lines[i++]!);
@@ -170,7 +199,12 @@ export function convertMarkdown(input: string): Converted {
       emit(block("paragraph", encodeText(code.join("\n")), markup));
     } else if (line.startsWith(">")) {
       emit(block("blockquote", phrase(take((l) => l.startsWith(">")).map((l) => l.replace(/^>\s?/, "")).join("\n")), markup));
-    } else if (line.startsWith("|")) {
+    } else if (pipeTable) {
+      const piped = /^ {0,3}\|/.test(line);
+      const rows = take((l) => (piped ? /^ {0,3}\|/.test(l) : l.includes("|") && !l.startsWith(CODE_LINE))).map((l) => phrase(l.trim()));
+      if (rows.some((row, n) => !(n === 1 && DELIMITER_ROW.test(row)) && !/^\|[ \t]*:?-+:?[ \t]*\|$/.test(row) && row.includes("-") && /^[\s|:-]+$/.test(row))) lost.add(LOST.dashes);
+      emit(block("table", rows.join("\n"), markup));
+    } else if (!exact && line.startsWith("|")) {
       emit(block("table", take((l) => l.startsWith("|")).map(phrase).join("\n"), markup));
     } else if (/^\s*(?:[-*+]|\d+[.)])\s/.test(line)) {
       const item = take((l) => /^\s{2,}\S/.test(l) && !/^\s*(?:[-*+]|\d+[.)])\s/.test(l));
@@ -181,7 +215,10 @@ export function convertMarkdown(input: string): Converted {
     }
   }
   return {
-    ...builder.build(), coverage: "all", identity, method: "markup", tools: [converterTool],
-    notes: ["Markdown syntax gives the structure; emphasis, link, and code marks are removed from the text, and images are described by their alternative text."],
+    ...builder.build(), coverage: "all", identity, method: "markup", tools: [rules.tool],
+    notes: [
+      "Markdown syntax gives the structure; emphasis, link, and code marks are removed from the text, and images are described by their alternative text.",
+      ...(lost.size > 0 ? [`Not kept as the file shows it: ${[...lost].join("; ")}.`] : []),
+    ],
   };
 }

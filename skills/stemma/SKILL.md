@@ -585,11 +585,16 @@ or a catalogue disagrees, show the author both values.
 changes, capture the version the author names and record it (`--source-version`,
 or `version` in a plan); never guess one.
 
-- **Code is not kept line for line.** Converting an HTML page turns preformatted
-  text (`<pre>`) into an ordinary paragraph: its line breaks and indentation are
-  collapsed into single spaces. Never present such a passage or quotation as an
-  exact code listing, command output or configuration file; tell the author, who
-  can check the original.
+- **Code and tables.** HTML and Markdown conversions by converter version 3
+  keep preformatted text and code line for line (`preformatted` blocks) and
+  tables as rows, with header rows marked. Read the conversion's notes: they say
+  what was not kept. The quotation rules and built reports do not yet treat or
+  print line breaks and spacing as part of a quotation, so never present a built
+  quotation as an exact code listing, command output or configuration file; show
+  the passage's own text. A source file whose manifest records `stemma-convert`
+  1 or 2 has preformatted text collapsed into ordinary paragraphs, and a PDF or
+  other format keeps no code layout: tell the author, who can check the
+  original, or convert it again.
 - **Paragraph numbers on a web page.** A page with no pages or numbered chapters
   is cited by a paragraph number counted over the whole captured page, menus,
   sidebars and footers included. It is not printed on the page, and another

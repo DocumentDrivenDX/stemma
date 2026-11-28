@@ -4,13 +4,29 @@
 // annotation.
 import { canonical, digest, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
 
-export const MAIN_ROLES = ["undetermined", "paragraph", "heading", "blockquote", "list-item", "table", "caption"];
+export const MAIN_ROLES = ["undetermined", "paragraph", "heading", "blockquote", "list-item", "preformatted", "table", "caption"];
 export const NOTE_ROLES = ["footnote"];
 export const FURNITURE_ROLES = ["running-head", "folio", "boilerplate"];
 export const ASIDE_ROLES = ["figure", "note"];
 export const BLOCK_ROLES = [...MAIN_ROLES, ...NOTE_ROLES, ...FURNITURE_ROLES, ...ASIDE_ROLES];
 /** Blocks that count as a paragraph for a paragraph locator. */
-export const PARAGRAPH_ROLES = ["paragraph", "blockquote", "list-item", "table"];
+export const PARAGRAPH_ROLES = ["paragraph", "blockquote", "list-item", "preformatted", "table"];
+
+// The converter rules that make again the text recorded under each version of
+// `stemma-convert` (CONTRACT-007 I). No code for version 1 is kept: version 2
+// rules give version 1 text wherever they can, and part digests decide.
+const CONVERSION_RULES: Record<string, string> = { "1": "2", "2": "2", "3": "3" };
+
+/** The rules to convert with for a recorded version; undefined for a version this build does not know. */
+export const rulesFor = (recorded: string): string | undefined => (Object.hasOwn(CONVERSION_RULES, recorded) ? CONVERSION_RULES[recorded] : undefined);
+
+/** The version of `stemma-convert` a source file's manifest records, if it records one. */
+export function recordedConverter(manifest: JsonObject): string | undefined {
+  const conversion = manifest.conversion as { tools?: unknown } | undefined;
+  const tools = Array.isArray(conversion?.tools) ? (conversion.tools as { name?: unknown; version?: unknown }[]) : [];
+  const found = tools.find((t) => t?.name === "stemma-convert")?.version;
+  return typeof found === "string" ? found : undefined;
+}
 
 const BLOCK_ATTRIBUTES = ["role", "level", "label", "continued", "column", "by", "basis"] as const;
 const INLINE_ATTRIBUTES: Record<string, string[]> = {

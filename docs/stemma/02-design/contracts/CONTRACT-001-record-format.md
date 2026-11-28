@@ -333,7 +333,9 @@ file's hash, and for each part a digest of what was compared (the part's text
 digest; for a reconversion, joined with its as-converted reading, so that
 marking a correction ends the run), the words compared, the words differing, agreement in thousandths, and the differing readings (up to 20
 a part, with the full count). It is current only while the part digests are
-unchanged and its tool versions match the current ones.
+unchanged and its tool versions match the current ones. For Stemma's own
+converter, a reconversion's version matches when it is the one whose rules this
+build applies to that source file's recorded version (CONTRACT-007 I).
 
 **Notes, claims, constructs, methods.** A note of type `extract` or
 `paraphrase` MUST name at least one passage. A record is in effect from the

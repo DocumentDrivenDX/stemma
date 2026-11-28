@@ -2,7 +2,8 @@
 // Page markers the source carries make pages; otherwise there are no pages.
 import { type Block, encodeText, inline } from "@stemma/records";
 import { type Element, elements, find, localName, textOf, tree } from "./markup.ts";
-import { type Converted, type Identity, PartBuilder, block, cleanText, converterTool, textBlock } from "./model.ts";
+import { type Converted, type Identity, PartBuilder, block, chosenRules, cleanText, textBlock } from "./model.ts";
+import { holds, laysOutCode, LINE_ELEMENTS, LOST, pipeRows, preText, type Reading, rowsOf } from "./preformatted.ts";
 
 const SKIP = new Set(["script", "style", "noscript", "template", "head", "iframe", "object", "svg", "form", "button", "select"]);
 const CONTAINERS = new Set(["#root", "html", "body", "div", "section", "article", "main", "header", "footer", "aside", "nav", "figure", "ul", "ol", "dl"]);
@@ -54,8 +55,18 @@ function markedPlaces(document: Element): Map<string, string> {
   return places;
 }
 
-/** The text of an element with note markers marked, and page markers reported as they pass. */
-function phrase(node: Element, onPage: (label: string) => void, figures: Block[]): string {
+/** What rules version 3 does that the rules before it do not. Absent, a page is read as before. */
+export interface Exact {
+  /** What could not be kept as the page shows it. */
+  lost: Set<string>;
+}
+
+/**
+ * The text of an element with note markers marked, and page markers reported as
+ * they pass. In a table cell, an element that starts a line is on its own line,
+ * so that what joins them can be reported.
+ */
+function phrase(node: Element, onPage: (label: string) => void, figures: Block[], exact?: Exact, cell = false): string {
   let out = "";
   for (const child of node.children) {
     if (typeof child === "string") out += encodeText(squeeze(cleanText(child)));
@@ -66,7 +77,12 @@ function phrase(node: Element, onPage: (label: string) => void, figures: Block[]
     else if (isNoteRef(child)) {
       const { text, label } = marker(child);
       out += inline("fnref", { label }, encodeText(text));
-    } else out += phrase(child, onPage, figures);
+    } else {
+      if (exact && child.name === "pre") exact.lost.add(LOST.flattened);
+      if (exact && cell && child.name === "table") exact.lost.add(LOST.nested);
+      const inner = phrase(child, onPage, figures, exact, cell);
+      out += cell && LINE_ELEMENTS.has(child.name) ? `\n${inner}\n` : inner;
+    }
   }
   return out;
 }
@@ -79,7 +95,7 @@ const figureOf = (image: Element): Block => {
 const tidy = (content: string) => content.split("\n").map((l) => l.trim()).join("\n").trim();
 
 /** Walks one document into the builder. */
-export function walkHtml(document: Element, builder: PartBuilder): void {
+export function walkHtml(document: Element, builder: PartBuilder, exact?: Exact): void {
   let loose: string[] = [];
   let figures: Block[] = [];
   const marked = markedPlaces(document);
@@ -101,6 +117,18 @@ export function walkHtml(document: Element, builder: PartBuilder): void {
     if (content) emit(block(role, content, { basis: "markup" }));
     breakNow();
   };
+  const reading: Reading = {
+    skipped: (e) => SKIP.has(e.name),
+    pageMarker: (e) => {
+      if (!isPageMarker(e)) return false;
+      onPage(markerLabel(e));
+      return true;
+    },
+    noteLabel: (e) => (isNoteRef(e) ? marker(e).label : undefined),
+    image: (e) => figures.push(figureOf(e)),
+  };
+  /** The elements whose layout must not be run into the text around them. */
+  const hasLayout = (e: Element) => exact !== undefined && holds(e, "pre", "table");
   const walk = (node: Element, role: string) => {
     for (const child of node.children) {
       if (typeof child === "string") {
@@ -110,7 +138,7 @@ export function walkHtml(document: Element, builder: PartBuilder): void {
       if (SKIP.has(child.name)) continue;
       if (isBoilerplate(child)) {
         flush(role);
-        const text = tidy(phrase(child, () => {}, []));
+        const text = tidy(phrase(child, () => {}, [], exact));
         if (text) emit(block("boilerplate", text, { basis: "markup" }));
       } else if (isPageMarker(child)) {
         flush(role);
@@ -118,31 +146,44 @@ export function walkHtml(document: Element, builder: PartBuilder): void {
         breakNow();
       } else if (isNoteBody(child)) {
         flush(role);
-        const text = tidy(phrase(child, onPage, figures));
+        const text = tidy(phrase(child, onPage, figures, exact));
         // The number the note prints, else its marker's, else the text of a link in it.
         const first = /^\[?([0-9]{1,4}|[*†‡§])\]?[.:)]?\s/.exec(text)?.[1] ?? marked.get(child.attrs.id ?? "") ?? find(child, "a").map((a) => squeeze(textOf(a)).trim().replace(/^\[|\]$/g, "")).find(Boolean);
         emit(block("footnote", text, { ...(first ? { label: first } : {}), basis: "markup" }));
       } else if (/^h[1-6]$/.test(child.name)) {
         flush(role);
-        const content = tidy(phrase(child, onPage, figures));
+        const content = tidy(phrase(child, onPage, figures, exact));
         breakNow();
         if (content) emit(block("heading", content, { level: child.name.slice(1), basis: "markup" }), squeeze(textOf(child)).trim());
+      } else if (exact && child.name === "pre") {
+        flush(role);
+        const content = preText(child, reading, exact.lost);
+        if (content.trim() !== "") emit(block("preformatted", content, { basis: "markup" }));
+        breakNow();
+      } else if (exact && child.name === "table" && laysOutCode(child)) {
+        flush(role);
+        exact.lost.add(LOST.layout);
+        for (const cell of rowsOf(child)[0]!.cells) {
+          walk(cell, role);
+          flush(role);
+        }
       } else if (child.name === "table") {
         flush(role);
-        for (const caption of find(child, "caption")) emit(block("caption", tidy(phrase(caption, onPage, figures)), { basis: "markup" }));
-        const rows = find(child, "tr").map((tr) => `| ${tr.children.filter((c): c is Element => typeof c !== "string" && (c.name === "td" || c.name === "th"))
-          .map((c) => tidy(phrase(c, onPage, figures)).replace(/\n/g, " ").replace(/\|/g, "\\|")).join(" | ")} |`);
-        emit(block("table", rows.join("\n"), { basis: "markup" }));
+        for (const caption of find(child, "caption")) emit(block("caption", tidy(phrase(caption, onPage, figures, exact)), { basis: "markup" }));
+        const rows = exact ? pipeRows(child, (c) => phrase(c, onPage, figures, exact, true), exact.lost)
+          : find(child, "tr").map((tr) => `| ${tr.children.filter((c): c is Element => typeof c !== "string" && (c.name === "td" || c.name === "th"))
+            .map((c) => tidy(phrase(c, onPage, figures)).replace(/\n/g, " ").replace(/\|/g, "\\|")).join(" | ")} |`).join("\n");
+        emit(block("table", rows, { basis: "markup" }));
         breakNow();
       } else if (Object.hasOwn(BLOCKS, child.name)) {
         flush(role);
         const mine = BLOCKS[child.name]!;
         // A quotation or list item that holds paragraphs keeps its own role.
-        if ([...elements(child)].some((e) => Object.hasOwn(BLOCKS, e.name))) {
+        if ([...elements(child)].some((e) => Object.hasOwn(BLOCKS, e.name)) || hasLayout(child)) {
           walk(child, mine);
           flush(mine);
         } else {
-          loose.push(phrase(child, onPage, figures));
+          loose.push(phrase(child, onPage, figures, exact));
           flush(mine === "paragraph" ? role : mine);
         }
       } else if (CONTAINERS.has(child.name)) {
@@ -151,8 +192,8 @@ export function walkHtml(document: Element, builder: PartBuilder): void {
         flush(role);
       } else if (child.name === "img") figures.push(figureOf(child));
       else if (child.name === "br") loose.push("\n");
-      else if (isNoteRef(child) || child.name === "a" || child.name === "sup" || child.name === "span" || child.name === "em" || child.name === "i" || child.name === "b" || child.name === "strong") {
-        loose.push(phrase({ name: "#inline", attrs: {}, children: [child] }, onPage, figures));
+      else if (!hasLayout(child) && (isNoteRef(child) || child.name === "a" || child.name === "sup" || child.name === "span" || child.name === "em" || child.name === "i" || child.name === "b" || child.name === "strong")) {
+        loose.push(phrase({ name: "#inline", attrs: {}, children: [child] }, onPage, figures, exact));
       } else walk(child, role);
     }
   };
@@ -183,14 +224,20 @@ function htmlIdentity(document: Element): Identity {
   return Object.keys(found).length > 0 ? { ...found, basis: "the document's title and meta elements" } : {};
 }
 
-export function convertHtml(source: string): Converted {
+/** `version` is the recorded one, for text being made again; new text gets the current rules. */
+export function convertHtml(source: string, version?: string): Converted {
+  const rules = chosenRules(version);
+  const exact: Exact | undefined = rules.exact ? { lost: new Set() } : undefined;
   const document = tree(source, true);
   const builder = new PartBuilder(hasPageMarkers(document));
-  walkHtml(document, builder);
+  walkHtml(document, builder, exact);
   const built = builder.build();
   return {
-    ...built, coverage: "all", identity: htmlIdentity(document), method: "markup", tools: [converterTool],
-    notes: ["Images are described by their alternative text; scripts, styles and linked files were neither run nor fetched."],
+    ...built, coverage: "all", identity: htmlIdentity(document), method: "markup", tools: [rules.tool],
+    notes: [
+      "Images are described by their alternative text; scripts, styles and linked files were neither run nor fetched.",
+      ...(exact && exact.lost.size > 0 ? [`Not kept as the page shows it: ${[...exact.lost].join("; ")}.`] : []),
+    ],
   };
 }
 

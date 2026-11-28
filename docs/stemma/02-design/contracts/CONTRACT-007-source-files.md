@@ -183,7 +183,8 @@ block. Text before the first block line is an error.
 | `heading` | A heading; `level` 1 to 6 when known | main |
 | `blockquote` | A quotation set off by the layout | main |
 | `list-item` | One list item | main |
-| `table` | A table as pipe rows; a delimiter row of `-`, `:`, and pipes is layout; a literal pipe in a cell is written `\|` | main |
+| `preformatted` | Text whose layout counts: code, command output, configuration, or any text the source marks as preformatted. Every line, indent, tab and space of the content is the source's own; only blank lines at the block's edges are not content | main |
+| `table` | A table as pipe rows; a delimiter row of `-`, `:`, and pipes is layout, and the rows above the first one are the table's header rows; a literal pipe in a cell is written `\|` | main |
 | `caption` | A caption | main |
 | `footnote` | A note body, of a footnote or an endnote; `label` is its marker; `continued="yes"` when it carries over from an earlier page | notes |
 | `running-head` | A running head or foot | furniture |
@@ -269,7 +270,8 @@ Either way the text is not used.
 
 **Restoring text that is not held.** Given the original, a converter may write
 the absent parts again. It converts with the settings the manifest records:
-whether the text was recognized, and the original's type. Page labels are in the
+whether the text was recognized, the original's type, and the converter version,
+which chooses the rules (I). Page labels are in the
 parts, not the manifest, so it tries each way it knows to set them: the page map
 and page-number data a supplied ingest plan names for that original, the labels
 proposed from the pages' own text, and no labels. It writes parts only when one
@@ -342,6 +344,60 @@ gives, is a note marker, and an element with the role `doc-endnote` is a note
 body. A note body that prints no number of its own takes the label of the first
 marker that links to its `id` in the same document.
 
+**Rules versions.** The manifest's `conversion.tools` records the version of
+Stemma's converter, `stemma-convert`. Whatever changes the part files an
+original gives is a new version. Converting an original again, to restore text
+(H) or to compare with it, uses the rules for the version the manifest records,
+and a comparison records the version whose rules it used. A comparison stays
+current under a newer build while that build still has those rules. A converter
+never changes an existing source file: an author gets newer rules for a source
+only by converting its original again, which writes another source file.
+
+| Recorded | Rules applied |
+|---|---|
+| `1`, `2` | Version 2. No code for version 1 is kept: version 2 differs from it only in the DocBook and kramdown note rules above, so version 1 text restores wherever those do not change it, and the part digests decide |
+| `3` | Version 3. It differs from version 2 only for HTML, XHTML and Markdown, as below; EPUB, whose documents are XHTML, keeps the version 2 rules |
+
+A version this build does not know is converted with its newest rules, and the
+part digests decide.
+
+**Code and tables (version 3).** In HTML and XHTML:
+
+- A `pre` element is one `preformatted` block with every line, indent, tab and
+  space of its text. A `br`, and an element a browser starts on a new line, end
+  a line. This holds inside a list item, a quotation, and a link.
+- A `table` is one `table` block. Its header rows are its first rows that are in
+  `thead` or hold only `th` cells; a delimiter row follows them. A table with no
+  such row has no delimiter row. Rows of a table inside a cell are not rows of
+  the outer table.
+- A table of one row, with no header cell and a `pre` in a cell, only lays code
+  out, as where line numbers stand beside it: its cells are read one after
+  another, and its `pre` elements are `preformatted` blocks.
+
+In Markdown:
+
+- Fenced code (three or more backticks or tildes) is one `preformatted` block
+  holding the lines between the fences, without up to as many leading spaces as
+  the opening fence has. A fence may be indented up to three spaces, or any
+  number inside a list item or a note; it may be in a quotation. A fence never
+  closed runs to the end. The language a fence names is not kept.
+- Indented code (four spaces or a tab) after a blank line, a heading or a code
+  block, and not after a list item or a note, is a `preformatted` block without
+  that indent. After a list item or a note, indented text is read as its text.
+- Nothing inside code is read as a comment, emphasis, a link, an image or a
+  note marker, and a code span's text is kept as written, without its marks.
+- A pipe table's heading row is the line before its delimiter row, with or
+  without pipes at the edges of the rows.
+
+What version 3 cannot keep is said in the conversion's notes, which the command
+prints and the manifest's `conversion.note` records: control characters, images
+inside preformatted text, preformatted text inside a heading, caption, note or
+table cell, line breaks within a cell, a table inside a cell, cells that span
+rows or columns, header cells below the header rows, a row holding only dashes
+or colons (which reads as layout), a one-row table read as its cells, a fence
+never closed, indented text read as a list item's or note's text, and
+preformatted text or tables written as HTML in Markdown.
+
 For markup, elements with roles that carry no stated meaning stay as paragraphs.
 Images become `figure` blocks holding their alternative text, or a statement
 that none is given. Scripts, styles, and external references are never run or
@@ -358,7 +414,8 @@ by a person (`manual`), as a transcription input (K).
   and blank lines at block and file edges. It never changes a stream.
 - A converter given the same original bytes, options, and tool versions MUST
   produce the same part files byte for byte. Part files hold no time, record ID,
-  or machine detail.
+  or machine detail. A rules version (I) is one of those options: a later build
+  that still has the rules MUST produce what the earlier build produced.
 
 ### K. Transcription input
 
@@ -441,6 +498,7 @@ note is in the notes stream, and the running head in the furniture stream.
 |---|---|---|
 | Format, round trip, escaping, streams | Tests over synthetic sources on one macOS system | Right-to-left and complex scripts; very large works; other systems |
 | Converters | Tests over synthetic PDF, DOCX, HTML, EPUB, Markdown, and Gutenberg-style text; the worked example converts real PDFs on one system | Real Gutenberg, EPUB, and DOCX files from the range of tools |
+| Rules versions, code and tables | Tests over invented pages: pinned version 2 output, restores under each recorded version, and version 3 code and tables | Real pages and Markdown files from the range of tools; PDF code and tables, which no rule keeps; a passage taken as lines or rows by name |
 | Download stamps | Tests over invented stamps in each of the four forms; one real `annual_reviews` stamp | The other three forms in real files; any other form, which is left in place |
 | Determinism | Repeat conversions compared byte for byte on one system | Across systems and runtime versions |
 
