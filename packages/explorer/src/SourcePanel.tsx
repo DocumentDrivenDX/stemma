@@ -66,6 +66,15 @@ function Work({ label, work }: { label: string; work: WorkName }) {
   );
 }
 
+/**
+ * One of Stemma's own messages, with a command it writes between backticks set as
+ * code (DESIGN.md UX-03). Never for text from a source or a record, whose
+ * backticks are its own.
+ */
+export const Prose = ({ value }: { value: string }) => (
+  <>{value.split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? <code key={i}><Text value={part} /></code> : <Text key={i} value={part} />))}</>
+);
+
 const Quoted = ({ label, value }: { label: string; value: string }) => (
   <div>
     <p><strong>{label}</strong></p>
@@ -173,7 +182,7 @@ function Passage({ passage, link }: { passage: SourceView; link: boolean }) {
 const Nothing = ({ state, why }: { state: SourceViewState; why: string }): ReactNode => (
   <div role="note" className="st:my-2 st:border st:border-warn st:bg-sunken st:p-2">
     <p><strong>{STATES[state] ?? state}. Nothing is highlighted.</strong></p>
-    <p><Text value={why} /></p>
+    <p><Prose value={why} /></p>
   </div>
 );
 
@@ -200,7 +209,7 @@ export function ViewBody({ found }: { found: Loaded & { view: SourceView } }) {
   const highlighted = view.state === "highlighted";
   return (
     <>
-      {highlighted ? <p><strong>{STATES.highlighted}.</strong> <Text value={view.why} /></p> : <Nothing state={view.state} why={view.why} />}
+      {highlighted ? <p><strong>{STATES.highlighted}.</strong> <Prose value={view.why} /></p> : <Nothing state={view.state} why={view.why} />}
       {view.work ? <Work label={view.kind === "passage" ? "Source" : "Cited work"} work={view.work} /> : null}
       {view.work?.part_of ? <Work label="Part of" work={view.work.part_of} /> : null}
       {view.citation?.key === undefined ? null : <p><strong>Citation key:</strong> <Text value={view.citation.key} /></p>}

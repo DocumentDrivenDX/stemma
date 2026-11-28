@@ -133,9 +133,10 @@ two byte for byte as written. Nothing is bundled on the author's machine. The pa
 content security policy is `default-src 'none'; script-src 'sha256-<script>';
 style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action
 'none'; base-uri 'none'`. arras routes in the URL fragment. The host folds the
-search text of each query under `search-fold` before arras reads it. A banner
-shows the project ID, audience, data identity, omission counts, the states not
-computed, warnings, and that support results are recorded model judgments. It
+search text of each query under `search-fold` before arras reads it. One app
+frame shows the project ID, audience, data identity and the views. The data
+notice under it shows omission counts, the states not computed, warnings, and
+that support results are recorded model judgments. It
 says that a time arras shows is when the page was opened. A module or graph that
 does not load is reported with the file and record.
 

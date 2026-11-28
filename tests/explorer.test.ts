@@ -162,9 +162,12 @@ describe.skipIf(!browser)("the explorer page from a local file", () => {
 
   test("US-090-AC4, AC5 the banner names the data, what is not shown, and what a support result is", async () => {
     const banner = page.getByRole("region", { name: "About this export" });
-    expect(await banner.getByTestId("data-identity").innerText()).toBe(out.manifest.data_identity.slice(0, 12));
+    // The app frame names the project, the audience and the data; the notice under it says the rest.
+    const frame = page.getByRole("region", { name: "Stemma", exact: true });
+    expect(await frame.getByTestId("data-identity").innerText()).toBe(out.manifest.data_identity.slice(0, 12));
+    expect(await frame.innerText()).toContain("fixtureshapes");
+    expect(await frame.innerText()).toContain("For the author");
     const text = await banner.innerText();
-    expect(text).toContain("fixtureshapes");
     expect(text).toContain("Support results are recorded model judgments, not verification.");
     expect(text).toContain("support_missing, support_stale, support_unsupported");
     expect(text).toContain("A record with no state has not been shown to be clear.");

@@ -8,7 +8,6 @@ import type { ManuscriptView } from "../../core/src/manuscript-view.ts";
 import type { PageSegment, SourceView } from "../../core/src/source-view.ts";
 import type { BannerData } from "../../graph/src/export.ts";
 import { Explorer } from "./app.tsx";
-import { Banner } from "./Banner.tsx";
 import { foldingClient } from "./client.ts";
 import { Manuscript } from "./Manuscript.tsx";
 import { Original, originalSource } from "./Original.tsx";
@@ -124,8 +123,7 @@ function Ready({ server, loaded, lost, pdf }: { server: Server; loaded: Loaded; 
   return (
     <ShowOriginal value={made.showOriginal}>
       <div className="stemma-page">
-        <Banner data={loaded.banner} served />
-        <Explorer client={made.client} schemaApi={noSchemaApi} getView={made.getView} search={made.search}
+        <Explorer banner={loaded.banner} served client={made.client} schemaApi={noSchemaApi} getView={made.getView} search={made.search}
           manuscript={loaded.manuscript ? (route) => <ServedManuscript read={made.read} route={route} getView={made.getView} /> : undefined} />
       </div>
     </ShowOriginal>
