@@ -27,6 +27,15 @@ tags and are advisory. Stemma's repository requires no CI job and no commit hook
 and its automation makes no paid model calls. A failing result is still a defect
 to fix or to state at release.
 
+Local checks have two tiers, because the full set takes well over a minute on the
+development machine. `./scripts/dev.sh check`, for use while working, must finish
+within 20 seconds: it runs the type check, the check that the examples' reports
+are current, and the test files that `tests/tiers.ts` lists as quick, and says
+what it did not run. `./scripts/dev.sh all` runs every check, and is run before
+merging to main and before a release. Each test file is listed in exactly one
+tier, which a test checks, and the full tier runs the whole test directory rather
+than a list.
+
 Each function is tested end to end through the command line first. A web
 interface is then tested with Playwright, which drives it in a real browser
 against the built bundle. No Playwright test or browser tool is added until

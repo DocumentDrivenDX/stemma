@@ -48,8 +48,12 @@ test("without headless Chromium, the check's last word is that the explorer page
     expect(said).not.toContain("NOT TESTED IN A BROWSER");
   }
   const script = readFileSync(join(ROOT, "scripts/dev.sh"), "utf8");
-  const check = script.slice(script.indexOf("\n  check)"), script.indexOf("\n  build)"));
-  expect(check.indexOf("run scripts/browser-note.ts")).toBeGreaterThan(check.indexOf("run test ./tests"));
+  // Both the quick check and the full tests say it, after their tests.
+  for (const [from, to, tests] of [["check", "tests", "run test $files"], ["tests", "all", "run test ./tests"]] as const) {
+    const part = script.slice(script.indexOf(`\n  ${from})`), script.indexOf(`\n  ${to})`));
+    expect(part.indexOf(tests)).toBeGreaterThan(-1);
+    expect(part.indexOf("run scripts/browser-note.ts")).toBeGreaterThan(part.indexOf(tests));
+  }
 });
 
 test("every package whose code is in the page ships its license", async () => {
