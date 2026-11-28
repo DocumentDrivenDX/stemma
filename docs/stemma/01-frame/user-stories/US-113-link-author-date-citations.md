@@ -50,6 +50,7 @@ Many manuscripts hold no reference-manager data: citations are ordinary text suc
 - [ ] **US-113-AC12** — Given a bracket with a citation beside other words, such as a pointer to a chapter, when takeover runs and an author in it is in a list, then the citation is linked or unresolved as usual, the other words stay beside it as typed, and any of them that hold a year are listed.
 - [ ] **US-113-AC13** — Given paragraphs after a reference list with no heading of their own that do not look like entries, when takeover runs, then they stay in the chapter, no source is made from them, and the report says where the list was taken to end.
 - [ ] **US-113-AC14** — Given a listed work named with its year in text left unlinked, when takeover and checks run, then that text is pointed out as a possible citation, and an uncited finding for the work says to look there before removing it.
+- [ ] **US-113-AC15** — Given a year alone after a citation in the same brackets, as in a second work by the same author, when takeover runs, then it is linked to that author's entry only where it matches exactly one; otherwise it stays after that citation, never in front of another, and is pointed out as a possible citation.
 
 ## Edge Cases
 

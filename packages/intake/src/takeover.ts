@@ -264,9 +264,15 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
   const citations: { id: string; position: string; as_found: string; source?: string; unresolved?: { reason: string; candidates: string[] } }[] = [];
   // Text left unlinked that holds a listed first author's family name and the entry's year may cite that work.
   const named = result.lists.flatMap((l) => l.entries.flatMap((e) => (e.status === "read" ? [{ e, source: byParagraph.get(e.paragraph)! }] : [])));
-  const leftAsText = (reason: string, text: string, position: string) => {
+  const unread = result.lists.flatMap((l) => l.entries.flatMap((e) => (e.status === "unread" ? [{ e, source: byParagraph.get(e.paragraph)! }] : [])));
+  /** `name` stands for the author where the text is years alone; an unread entry may then be the one meant too. */
+  const leftAsText = (reason: string, text: string, position: string, name?: string) => {
     const years = new Set(yearForms(text).map((y) => `${y.year}${y.suffix}`));
-    const candidates = named.filter(({ e }) => years.has(`${e.year}${e.suffix}`) && holdsWords(text, e.authors[0]!)).map((n) => n.source);
+    const candidates = [
+      ...named.filter(({ e }) => years.has(`${e.year}${e.suffix}`) &&
+        (name === undefined ? holdsWords(text, e.authors[0]!) : holdsWords(e.authors[0]!, name) || holdsWords(name, e.authors[0]!))),
+      ...(name === undefined ? [] : unread.filter(({ e }) => holdsWords(e.couldBe, name) && yearForms(e.couldBe).some((y) => years.has(`${y.year}${y.suffix}`)))),
+    ].map((n) => n.source);
     records.push(item("year_parenthesis", reason, { as_found: text, document_position: position, ...(candidates.length > 0 ? { candidates } : {}) }));
   };
   for (const bracket of result.brackets) {
@@ -275,7 +281,9 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
       leftAsText(bracket.reason satisfies UnlinkedReason, bracket.text, position);
       continue;
     }
-    for (const part of (bracket.kept ?? []).filter((k) => k.year)) leftAsText("kept_in_citation", part.text, position);
+    for (const part of (bracket.kept ?? []).filter((k) => k.year)) {
+      leftAsText(part.yearsOf === undefined ? "kept_in_citation" : "kept_year", part.text, position, part.yearsOf);
+    }
     const typed = asFound(paragraphs[bracket.paragraph]!.text, bracket);
     const items: Marked[] = bracket.items.map((cited, n) => {
       const id = newId("citation");
@@ -289,10 +297,17 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
       });
       // A lead-in belongs to its part: of several years in one part, the first carries it.
       const prefixed = cited.prefix !== undefined && bracket.items[n - 1]?.part !== cited.part;
-      // Kept words stay in place: before the next citation, or after the last one.
-      const since = bracket.items[n - 1]?.part ?? -1;
-      const before = (bracket.kept ?? []).filter((k) => k.part > since && k.part < cited.part).map((k) => `${k.text};`);
-      const after = n === bracket.items.length - 1 ? (bracket.kept ?? []).filter((k) => k.part > cited.part).map((k) => `; ${k.text}`) : [];
+      // Kept words stay in place. Between two citations they begin the later one, except that kept years,
+      // and whatever stands before them there, end the earlier one: years never come in front of another work.
+      const gap = (from: number, to: number) => {
+        const between = (bracket.kept ?? []).filter((k) => k.part > from && k.part < to);
+        const split = to === Infinity ? between.length : between.findLastIndex((k) => k.yearsOf !== undefined) + 1;
+        return { earlier: between.slice(0, split), later: between.slice(split) };
+      };
+      const previous = bracket.items[n - 1]?.part;
+      const next = bracket.items[n + 1]?.part;
+      const before = previous === cited.part ? [] : gap(previous ?? -1, cited.part).later.map((k) => `${k.text};`);
+      const after = next === cited.part ? [] : gap(cited.part, next ?? Infinity).earlier.map((k) => `; ${k.text}`);
       const prefix = [...before, ...(prefixed ? [cited.prefix!] : [])].join(" ");
       const suffix = `${cited.marker ?? ""}${after.join("")}`;
       return {

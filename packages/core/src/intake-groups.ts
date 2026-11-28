@@ -22,7 +22,7 @@ export interface OpenTakeover {
   repeats: { as_found: string; items: string[] }[];
   /** Bracketed years left as text. They ask for nothing, so they are counted and not grouped. */
   left_unlinked: { count: number; by_reason: Record<string, number> };
-  /** Those of them that hold a listed first author's family name and that entry's year, so may be citations. */
+  /** Those of them that may be citations: they name a listed first author and year, or are years kept apart from an author. */
   may_cite: TakeoverItem[];
 }
 
@@ -89,7 +89,8 @@ export function openTakeover(corpus: Corpus, batch?: string): OpenTakeover {
     const reason = String(file.data!.reason);
     if (category === "year_parenthesis") {
       unlinked[reason] = (unlinked[reason] ?? 0) + 1;
-      if (Array.isArray(file.data!.candidates)) mayCite.push(placed(file));
+      // Years kept apart from their author may cite a work even where no entry is found for them.
+      if (Array.isArray(file.data!.candidates) || reason === "kept_year") mayCite.push(placed(file));
       continue;
     }
     const key = `${category}\u0000${reason}`;

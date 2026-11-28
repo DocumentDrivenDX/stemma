@@ -906,3 +906,37 @@ describe("US-113: where a reference list starts and ends", () => {
     expect(lists.map((l) => [l.start, l.entries.length, l.serves.from])).toEqual([[3, 2, 0]]);
   });
 });
+
+describe("US-113: years alone after a citation", () => {
+  const entries = [
+    "Doe, Jane. 2001. Fords.", "Doe, Jane. 2005. Sluices.", "Doe, Jane. 2007. Culverts.", "Doe, Jane, and Ann Roe. 2008. Dams.",
+    "Roe, Ann. 2010. Weirs.",
+  ];
+  const read = (text: string) => {
+    const [b] = matchAuthorDate([chapter(entries, text)]).brackets;
+    return b!.state === "unlinked" ? `unlinked ${b!.reason}`
+      : `${b!.items.map((i) => `${i.whole} ${i.year}${i.locator ? ` p${i.locator}` : ""} ${i.state}${i.narrative ? " narrative" : ""}`).join(", ")} + ${(b!.kept ?? []).map((k) => `${k.text}${k.yearsOf ? ` (years of ${k.yearsOf})` : ""}`).join(" | ")}`;
+  };
+
+  test.each([
+    ["(Doe 2001; 2005)", "Doe 2001 linked, Doe 2005 linked + "],
+    ["(Doe 2001, 5; 2005, 7; 2007)", "Doe 2001 p5 linked, Doe 2005 p7 linked, Doe 2007 linked + "],
+    ["(see the map; Doe 2001; 2005)", "Doe 2001 linked, Doe 2005 linked + see the map"],
+    ["(Doe and Roe 2008; Doe 2001; 2005)", "Doe and Roe 2008 linked, Doe 2001 linked, Doe 2005 linked + "],
+    ["Doe (2001; see the map; Roe 2010) wrote.", "Doe 2001 linked narrative, Roe 2010 linked + see the map"],
+    // No entry by that author for the year, or none by exactly those names: the year is not taken as theirs.
+    ["(Doe 2001; 1850)", "Doe 2001 linked + 1850 (years of Doe)"],
+    ["(Doe 2001; 2008)", "Doe 2001 linked + 2008 (years of Doe)"],
+    ["(Roe 2010; 2005)", "Roe 2010 linked + 2005 (years of Roe)"],
+    ["(Doe 2001; 2005, 2099)", "Doe 2001 linked + 2005, 2099 (years of Doe)"],
+    // A year that does not match leaves a later one with the same author.
+    ["(Doe 2001; 1999; 2005)", "Doe 2001 linked, Doe 2005 linked + 1999 (years of Doe)"],
+    // Other words between the citation and the year: whose year it is cannot be told.
+    ["(Doe 2001; see the map; 2005)", "Doe 2001 linked + see the map | 2005 (years of Doe)"],
+  ])("%s", (text, expected) => expect(read(text)).toBe(expected));
+
+  // With no citation before them, they could only be written in front of another work's citation.
+  test.each(["(1850; Doe 2001)", "(2005; Roe 2010)", "(see the map; 2005; Doe 2001)"])("leaves the whole bracket as text: %s", (text) => {
+    expect(read(text)).toBe("unlinked mixed_parts");
+  });
+});

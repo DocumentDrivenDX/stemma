@@ -29,7 +29,7 @@ const unlinkedLine = ({ left_unlinked: left, may_cite: may }: OpenTakeover): str
   "They are not findings and do not change the label. Each is listed in the project's intake items.",
   "A work reported as never cited may be cited in this text, so look before removing it.",
   ...(may.length === 0 ? [] : [
-    `${may.length} of them name a listed first author and year, and may be citations. Check these by hand:`,
+    `${may.length} of them may be citations: each names a listed first author and year, or is a year kept apart from its author. Check these by hand:`,
     ...may.slice(0, PLACES).map((i) => `   - ${printable(i.position ?? i.id)}${i.as_found === undefined ? "" : `: ${short(i.as_found)}`}`),
     ...(may.length > PLACES ? [`   - and ${may.length - PLACES} more`] : []),
   ])]);
