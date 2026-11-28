@@ -1,7 +1,9 @@
 // Reads an original PDF in a process of its own (CONTRACT-002 B, "Reading a
 // PDF"). The process ends itself past a bound on its memory, so this one can
 // still say which file and which limit, and write nothing for it.
+import { PDF_MANUSCRIPT_LIMITS, type PdfFacts, type PdfFactsPort, PdfRefused } from "@stemma/core";
 import type { PdfLimits, PdfProblem, PdfText } from "@stemma/extract";
+import type { PdfFactsLimits, PdfFactsProblem } from "../../extract/src/pdf-facts.ts";
 
 /**
  * What the process is sent. `memory` is the resident bytes at which it ends
@@ -12,16 +14,23 @@ export interface ReadWork { bytes: Uint8Array; limits: PdfLimits; memory: number
 
 export type ReadReply = { text: PdfText } | { problem: PdfProblem | "too_much_memory" } | { failed: string };
 
+/** The same process reading the page facts of a manuscript (CONTRACT-003 I). */
+export interface FactsWork { job: "facts"; bytes: Uint8Array; limits: PdfFactsLimits; memory: number; loadedBefore?: boolean }
+
+export type FactsReply = { facts: PdfFacts } | { problem: PdfFactsProblem | "too_much_memory" } | { failed: string };
+
 /** How long past the reading's own time limit, which it looks at between pages, the process is ended. */
 const GRACE_MS = 10_000;
 
 let readBefore = false;
 
-export function readInOwnProcess(command: string[], given: ReadWork): Promise<ReadReply> {
-  const work: ReadWork = { loadedBefore: readBefore, ...given };
+export function readInOwnProcess(command: string[], given: ReadWork): Promise<ReadReply>;
+export function readInOwnProcess(command: string[], given: FactsWork): Promise<FactsReply>;
+export function readInOwnProcess(command: string[], given: ReadWork | FactsWork): Promise<ReadReply | FactsReply> {
+  const work: ReadWork | FactsWork = { loadedBefore: readBefore, ...given };
   readBefore = true;
   return new Promise((resolve) => {
-    let reply: ReadReply | undefined;
+    let reply: ReadReply | FactsReply | undefined;
     let late = false;
     // Whether this side ended it. One killed otherwise was ended by its memory guard, or by the system.
     let ended = false;
@@ -32,7 +41,7 @@ export function readInOwnProcess(command: string[], given: ReadWork): Promise<Re
     const child = Bun.spawn(command, {
       // What the PDF library prints goes where this command's own output goes.
       stdin: "ignore", stdout: "inherit", stderr: "inherit", serialization: "advanced",
-      ipc(message: ReadReply) {
+      ipc(message: ReadReply | FactsReply) {
         reply = message;
         end();
       },
@@ -54,3 +63,31 @@ export function readInOwnProcess(command: string[], given: ReadWork): Promise<Re
     }
   });
 }
+
+const MANUSCRIPT_PROBLEMS: Record<PdfFactsProblem | "too_much_memory", string> = {
+  encrypted: "This PDF is encrypted and needs a password, so it was not read. Export an unencrypted copy.",
+  damaged: "This PDF is damaged, has a page that cannot be read, or is not a PDF, so it was not read. Export a new copy.",
+  too_many_pages: `This PDF has more than the limit of ${PDF_MANUSCRIPT_LIMITS.pages} pages, so it was not read.`,
+  too_much_text: `This PDF's text is larger than the limit of ${PDF_MANUSCRIPT_LIMITS.text_bytes / 1048576} MiB, so it was not read.`,
+  too_many_pieces: `This PDF holds more than the limit of ${PDF_MANUSCRIPT_LIMITS.pieces} pieces of text, so it was not read.`,
+  too_many_annotations: `This PDF holds more than the limit of ${PDF_MANUSCRIPT_LIMITS.annotations} annotations, so it was not read.`,
+  too_slow: `Reading this PDF passed the time limit of ${PDF_MANUSCRIPT_LIMITS.milliseconds / 1000} seconds, so it was stopped.`,
+  too_much_memory: "Reading this PDF needed more memory than the limit, so it was stopped. It may be damaged or unusually heavy: save a new copy with another program, or split it.",
+};
+
+/**
+ * The port of `core` for a manuscript's page facts, joined to the PDF library:
+ * it reads them in a process of its own (`command` starts the reading worker),
+ * which is ended past the memory bound or the time limit.
+ */
+export const pdfFactsPort = (command: string[], limits = PDF_MANUSCRIPT_LIMITS): PdfFactsPort => async (bytes) => {
+  if (bytes.length > limits.file_bytes) {
+    throw new PdfRefused("input_limit", `The file is over the size limit of ${limits.file_bytes / 1048576} MiB, so it was not read.`);
+  }
+  const { memory_bytes: memory, file_bytes: _, ...bounds } = limits;
+  const reply = await readInOwnProcess(command, { job: "facts", bytes, memory, limits: bounds });
+  if ("facts" in reply) return reply.facts;
+  if ("failed" in reply) throw new Error(reply.failed);
+  const unreadable = reply.problem === "encrypted" || reply.problem === "damaged";
+  throw new PdfRefused(unreadable ? "pdf_unreadable" : "input_limit", MANUSCRIPT_PROBLEMS[reply.problem]);
+};

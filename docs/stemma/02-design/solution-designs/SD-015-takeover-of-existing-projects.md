@@ -82,8 +82,17 @@ author-date form. These choices fill what this design had left open
 
 ### PDF reader build plan (FR-95)
 
-Specified, not built. P1 to P4 need none of steps 4 to 6. Each step ends with its
-tests passing on invented files and `./scripts/dev.sh all` passing.
+P1 to P4 are built and tested on invented files and hand-made documents; P5 is
+not built, so `takeover` does not yet accept a PDF. P1 to P4 need none of steps
+4 to 6. Each step ends with its tests passing on invented files and
+`./scripts/dev.sh all` passing. As built, `extract` reads the page facts and the
+command line starts that reading in the process that reads originals, under its
+memory bound (`pdfFactsPort`); the reader is `readPdfLayout` in `intake`. P5
+must pass the reading's `document` to the matcher and the chapter writer with its
+marks, put its line places on origins, and say its list messages, reported
+items, comments, removed lines, and coverage statements in the intake report. It
+also publishes the PDF limits in `doctor`, and gives `uncertain_layout` and
+`citation_list_incomplete` items their labels and next steps.
 
 | Step | Build | Done when |
 |---|---|---|
@@ -170,8 +179,8 @@ entries with one name and has no entry-path or expansion-ratio check.
 layout reading of PDF manuscripts. `extract` still owns the PDF format.
 `intake` may not import another adapter or start a process, so `core` owns a
 port for page facts (lines with their places, page states, annotations, and
-other reported content) that `extract` implements, running the library in a
-child process; the command line joins the two. No ADR changes.
+other reported content). `extract` reads them with the library, and the command
+line runs that reading in a child process and joins the two. No ADR changes.
 
 ### PDF manuscripts
 
@@ -298,9 +307,10 @@ attributes. The caps on elements and open fields bound memory (assumption).
 For PDF files the caps are those of CONTRACT-003 I, "Limits and damage". They
 are no more than the source converter's (SD-002) because a manuscript is
 smaller than a library original (assumption). `readPdf` checks time only between
-pages and caps text only after a page is read, so the `extract` port runs the library in a
-child process that is stopped at the time limit. No memory cap or cap on expanded
-page data is designed.
+pages and caps text only after a page is read, so the reading runs in a child
+process that is stopped at the time limit and ends itself past 4 GiB of resident
+memory, as any reading of a PDF does (CONTRACT-002 B). No cap on expanded page
+data is checked before the library expands it.
 
 ## System Decomposition
 
@@ -445,7 +455,7 @@ Agent turns are in [UF-015](../flows/UF-015-takeover-rounds/UF-015.md) and follo
 
 ### Gaps
 
-- [ ] **PDF reading is untested and partly blind.** No PDF reader is built and no real producer's manuscript has been examined. Tracked changes, hidden or struck text, tables, block quotations, and text off the page cannot be detected or recovered, so a report with nothing listed does not show that the reading is right. A running head that fewer than three pages repeat can stay in the text.
+- [ ] **PDF reading is untested and partly blind.** The layout reader is built and tested on invented files only; `takeover` does not use it yet, and no real producer's manuscript has been examined. Its body size is the size of most characters, so a file whose notes hold more text than its body would be read with body lines as headings. Footnotes numbered from 1 that all stand on a file's last page are read as endnotes, and are reported as in doubt only where every marker is on that page too. A reference list whose entries all fit on one line each has no hanging line, so it links nothing. Tracked changes, hidden or struck text, tables, block quotations, and text off the page cannot be detected or recovered, so a report with nothing listed does not show that the reading is right. A running head that fewer than three pages repeat can stay in the text.
 - [ ] **PDF may link little.** Page breaks, hyphens, other list layouts, and any unread page withhold links. How much a real chapter loses is unknown; measure it before loosening a rule.
 - [ ] **Sentence places.** A taken-over sentence keeps its line places only if the import coordinator carries them into its origin; the origin's `document_position` form for PDF is page and line, to be fixed at P5.
 - [ ] **Some references are never checked.** Author-date citations in brackets that hold a year are now accounted for (BR-1523): unresolved ones are open findings, but left-unlinked ones are only listed. Citations with no bracketed year, unrecognized short forms the reader misreads as prose, and unclassified notes stay as text with no listing or check beyond the notes. An unclassified note left unsettled is listed by `rounds status` and the intake report only. Intake items with no citation are not findings, so a book can be labelled checked clean while they remain; text the reader never recognized stays invisible. The intake report must state each count and limit.
@@ -485,7 +495,7 @@ Agent turns are in [UF-015](../flows/UF-015-takeover-rounds/UF-015.md) and follo
 | A rule links an author-date citation to the wrong entry | M | H | One full match; unread entries block a link; hand-checked answer list |
 | A PDF layout rule joins or divides text wrongly with no mark, and a citation links wrongly | M | H | Withhold links at every doubtful join; seeded answer list with zero wrong links; private runs before any support claim |
 | PDF marks withhold so many links that the report is unusable | M | M | Count by reason; measure on real chapters; advise the Word file |
-| A hostile PDF exhausts memory | M | M | Size, page, text, and time caps; child process; no memory cap yet |
+| A hostile PDF exhausts memory | M | M | Size, page, text, and time caps; child process ended past its memory bound |
 | Real reference lists use layouts the reader cannot parse | H | H | Keep and list unread entries; citations that could name them stay unresolved; measure on pilot chapters |
 | German, author-date, or non-Latin notes go unrecognized | H | H | Report counts and limits; author review |
 | Markup cannot carry the pilot chapter's structure | M | H | Unconverted blocks and lost-style report; revise CONTRACT-006 |

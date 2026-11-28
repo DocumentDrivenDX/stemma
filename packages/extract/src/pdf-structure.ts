@@ -1,115 +1,24 @@
 // PDF structure, assigned only by the rules of CONTRACT-007 I. Each role records
 // the rule it rests on; everything else stays "undetermined", with its lines as
-// found. Nothing is invented, and the same input gives the same output.
+// found. Nothing is invented, and the same input gives the same output. The
+// rules that read lines are shared with the manuscript reader (core/pdf-layout).
 import { type Block, encodeText, inline } from "@stemma/records";
+import {
+  bodySize, columnSide, columnsOf, edgeLettersOf, edgesOf, lineSize, pairFootnotes, PDF_RULES, recurringHeads,
+} from "../../core/src/pdf-layout.ts";
 import type { PdfLine, PdfText } from "./index.ts";
 import { block, cleanText, type Converted, type ConvertedPart, converterTool, type Label, Unconvertible } from "./model.ts";
 
-export const PDF_RULES = {
-  edge_lines: 2, recurring_pages: 3, head_letters: 4, column_lines: 5, heading_ratio: 1.2, heading_characters: 120,
-  note_ratio: 0.92, marker_ratio: 0.8,
-};
+export { bodySize, PDF_RULES, recurringHeads };
 
-const lettersOf = (text: string) => text.normalize("NFKD").replace(/[^\p{L}]/gu, "").toLowerCase();
 const bare = (text: string) => text.trim().replace(/^[[(—–\s.-]+|[\])—–\s.-]+$/g, "");
-
-const edgesOf = (lines: PdfLine[]): number[] => {
-  const n = PDF_RULES.edge_lines;
-  return lines.map((_, i) => i).filter((i) => i < n || i >= lines.length - n);
-};
-
-/** Letters-only forms of edge lines that recur on at least three pages: running heads and feet. */
-export function recurringHeads(pages: PdfLine[][]): Set<string> {
-  const seen = new Map<string, number>();
-  for (const lines of pages) {
-    for (const key of new Set(edgesOf(lines).map((i) => lettersOf(lines[i]!.text)))) {
-      if (key.length >= PDF_RULES.head_letters) seen.set(key, (seen.get(key) ?? 0) + 1);
-    }
-  }
-  return new Set([...seen].filter(([, n]) => n >= PDF_RULES.recurring_pages).map(([key]) => key));
-}
-
-/** The size that most characters are set in. */
-export function bodySize(pages: PdfLine[][]): number {
-  const weight = new Map<number, number>();
-  for (const lines of pages) {
-    for (const item of lines.flatMap((l) => l.items)) {
-      const size = Math.round(item.size * 10) / 10;
-      weight.set(size, (weight.get(size) ?? 0) + item.text.length);
-    }
-  }
-  return [...weight].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 0;
-}
-
-const lineSize = (line: PdfLine): number => {
-  const longest = [...line.items].sort((a, b) => b.text.length - a.text.length)[0];
-  return longest?.size ?? 0;
-};
-
-const MARKER = /^(\d{1,3}|[*†‡§])$/;
-
-/** A small, raised marker inside a line of larger text. */
-function raisedMarkers(line: PdfLine): { at: number; label: string }[] {
-  const size = lineSize(line);
-  const main = line.items.find((i) => i.size === size);
-  if (!main) return [];
-  return line.items.flatMap((item, at) =>
-    item.size <= size * PDF_RULES.marker_ratio && item.y > main.y + size * 0.15 && MARKER.test(item.text.trim()) && at > 0
-      ? [{ at, label: item.text.trim() }] : []);
-}
 
 type Tagged = { line: PdfLine; role: string; basis?: string; label?: string; column?: string; markers?: { at: number; label: string }[] };
 
-/** Footnotes are assigned only where a raised marker and a small line at the foot begin with the same marker. */
 function pairNotes(body: Tagged[], size: number): void {
-  const raised = body.flatMap((t) => raisedMarkers(t.line).map((m) => ({ ...m, tagged: t })));
-  // A label raised more than once on the page may be an exponent or a repeated reference: it is not paired.
-  const candidates = raised.filter((c) => raised.filter((o) => o.label === c.label).length === 1);
-  if (candidates.length === 0) return;
-  let first = body.length;
-  while (first > 0 && lineSize(body[first - 1]!.line) <= size * PDF_RULES.note_ratio) first--;
-  const foot = body.slice(first);
-  const paired = new Set<string>();
-  let current: string | undefined;
-  for (const tagged of foot) {
-    const text = tagged.line.text.trimStart();
-    const found = candidates.find((c) => !paired.has(c.label) && !foot.includes(c.tagged) && text.startsWith(c.label));
-    if (found) {
-      current = found.label;
-      paired.add(current);
-    }
-    if (current) Object.assign(tagged, { role: "footnote", basis: "font-size", label: current });
-  }
-  for (const c of candidates) {
-    if (paired.has(c.label) && c.tagged.role !== "footnote") (c.tagged.markers ??= []).push({ at: c.at, label: c.label });
-  }
-}
-
-const inked = (line: PdfLine) => line.items.filter((i) => i.text.trim() !== "");
-
-/** Two columns only when no line crosses the gutter and each side holds enough lines. */
-function columnsOf(body: Tagged[], width: number): "1" | "2" | "undetermined" {
-  const span = (line: PdfLine) => ({
-    left: Math.min(...inked(line).map((i) => i.x)), right: Math.max(...inked(line).map((i) => i.x + i.width)),
-  });
-  let left = 0;
-  let right = 0;
-  let crossing = 0;
-  for (const { line } of body) {
-    const { left: from, right: to } = span(line);
-    if (to <= width * 0.52) left++;
-    else if (from >= width * 0.48) right++;
-    else crossing++;
-  }
-  if (crossing === 0 && left >= PDF_RULES.column_lines && right >= PDF_RULES.column_lines) return "2";
-  // Lines with a wide gap at the middle may be two columns the file wrote side by side: no claim is made.
-  // The reader fills a gap with a wide space of its own, so only pieces with ink are measured.
-  const gapped = body.filter(({ line }) => line.items.filter((i) => i.text.trim() !== "").sort((a, b) => a.x - b.x).some((item, i, all) => {
-    const next = all[i + 1];
-    return next !== undefined && next.x - (item.x + item.width) > width * 0.04 && item.x + item.width < width * 0.52 && next.x > width * 0.48;
-  })).length;
-  if (gapped >= PDF_RULES.column_lines) return "undetermined";
-  return body.length >= PDF_RULES.column_lines && crossing >= body.length * 0.8 ? "1" : "undetermined";
+  const found = pairFootnotes(body.map((t) => t.line), size);
+  for (const [i, label] of found.notes) Object.assign(body[i]!, { role: "footnote", basis: "font-size", label });
+  for (const marker of found.markers) (body[marker.line]!.markers ??= []).push({ at: marker.at, label: marker.label });
 }
 
 const lineText = (tagged: Tagged): string => {
@@ -160,12 +69,12 @@ export function structurePdf(read: PdfText, options: PdfStructureOptions): Conve
     const tagged: Tagged[] = lines.map((line, i) => {
       if (edges.has(i)) {
         if (label.label !== undefined && bare(line.text) === label.label) return { line, role: "folio", basis: "printed-label" };
-        if (heads.has(lettersOf(line.text))) return { line, role: "running-head", basis: "repeated-line" };
+        if (heads.has(edgeLettersOf(line.text))) return { line, role: "running-head", basis: "repeated-line" };
       }
       return { line, role: "undetermined" };
     });
     const body = tagged.filter((t) => t.role === "undetermined");
-    const columns = columnsOf(body, read.widths[index]!);
+    const columns = columnsOf(body.map((t) => t.line), read.widths[index]!);
     if (!options.recognized && size > 0) {
       pairNotes(body, size);
       for (const t of body) {
@@ -176,8 +85,7 @@ export function structurePdf(read: PdfText, options: PdfStructureOptions): Conve
     }
     let ordered = tagged;
     if (columns === "2") {
-      const side = (t: Tagged) => (Math.min(...t.line.items.map((i) => i.x)) < read.widths[index]! * 0.48 ? "1" : "2");
-      for (const t of body) if (t.role !== "footnote") t.column = side(t);
+      for (const t of body) if (t.role !== "footnote") t.column = columnSide(t.line, read.widths[index]!);
       // Left column, then right; heads stay where they were found, notes go last.
       const before = tagged.filter((t, i) => !body.includes(t) && i < lines.length / 2);
       const after = tagged.filter((t) => !body.includes(t) && !before.includes(t));

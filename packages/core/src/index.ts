@@ -35,4 +35,6 @@ export * from "./highlight.ts";
 export * from "./highlight-target.ts";
 export * from "./manuscript-view.ts";
 export * from "./intake-groups.ts";
+export * from "./pdf-layout.ts";
+export * from "./pdf-manuscript.ts";
 export { manuscriptFileResults } from "./checks/manuscript-files.ts";
