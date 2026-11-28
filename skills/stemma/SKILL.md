@@ -47,7 +47,7 @@ imitate the missing commands by editing record or source files in unchecked ways
 
 | Mode | What this version does |
 |---|---|
-| `takeover` | Takes over a Word chapter: [modes/takeover.md](modes/takeover.md). PDF manuscripts, reference libraries and resolution rounds are not built |
+| `takeover` | Takes over a Word chapter: [modes/takeover.md](modes/takeover.md). `import` and `export` move reference libraries in and out (see Reference libraries). PDF manuscripts, matching a chapter against a library at takeover (`--library`) and resolution rounds are not built |
 | `start` | Partly built: `init`. Recording a project's thesis, audience, scope and style is not built |
 | `research` | Partly built: capturing, finding and quoting sources, and research notes. Search records and admitting or rejecting sources are not built |
 | `note` | Partly built: passages, notes, claims and excerpts. Places and restriction marks are not built |
@@ -83,6 +83,31 @@ step when it is wanted, in any later session; do not hold one back for another.
   `position:` or `topic:` for a family of tags. A tag you choose is your
   classification: say so, and give `--from` what you based it on.
 - Never present what is not yet captured as a problem or a task.
+
+## Reference libraries
+
+`import` and `export` read and write CSL-JSON, BibLaTeX and RIS. BibTeX and
+EndNote library files are not read: ask the author to export one of the three
+from their reference manager. Support for all three is `untested` on files saved
+by real tools; say so, and ask them to look over the result.
+
+- **Import** makes one candidate source for each entry and keeps every native
+  field and comment. The library file is only read; leave it where it is. An
+  imported entry is what the file says, not a checked record, and no source is
+  held for it until you capture one. Report the keys given to no record, the
+  possible duplicates (never merged for them), and the notes on the file.
+  Preserved fields can hold paths on the author's computer, such as a reference
+  manager's `file` field. The report names these records: tell the author the
+  paths are in the record files and so go wherever the repository goes.
+- **Export** writes one new file and never overwrites one, so choose a new name.
+  `--batch <import id>` writes one imported library back; into its own format,
+  with no edits since, it holds the same information (layout and order may
+  differ). Without `--batch` it writes every source that is not retired.
+- **Always report the loss.** Say what the loss report lists as left out or
+  approximated, in groups. A library file cannot hold passages, notes, claims,
+  tags or the history of a record, and another format keeps none of the first
+  format's extra fields. The full list is in `.stemma/reports/`. Use
+  `--policy strict` only when the author wants no file unless nothing is lost.
 
 ## The pipeline you drive
 
@@ -286,6 +311,8 @@ Then run `doctor`. At session start in a project, read its `rules.md` and run
 |---|---|
 | `init` | Create a project in the `--project` directory; overwrites nothing |
 | `takeover <file.docx> [--actor <kind>:<name>] [--separate]` | Take one Word chapter into the project; the original is only read. Read [modes/takeover.md](modes/takeover.md) first |
+| `import <absolute file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` | Bring a reference library in as candidate sources; the file is only read. The same bytes again write nothing without `--again`. A fault names its line and nothing is written (see Reference libraries) |
+| `export --kind <csl-json\|biblatex\|ris> --out <new file> [--batch <import id>] [--policy report\|strict]` | Write sources as one library, with a report of what the file cannot hold. `--out` is taken from the project directory and never overwrites |
 | `record add <kind> --input <absolute file> --actor <person\|model\|software>:<name>` | Add a record, such as a `source`, `citation`, `claim`, or `note` |
 | `ingest --actor <kind>:<name> [--plan <file>] [--originals <dir>]... [--fetch] [--refresh-lookups]` | Stages 1 and 2: capture the plan's entries, compare every source file with a fresh conversion of its original, make listed lookups (with `--fetch`), and check. With `--fetch` it asks each original's locations in turn. Where a copy of the project has a source file's manifest but none of its text ("not held", which is not damage), it writes the text again from the original, only if every part matches the manifest. Safe to run again |
 | `source convert <original> --source <id> --acquired-at <time> --actor <kind>:<name> [--auto-pages] [--origin <text>] [--identity <file>]` | Convert one file the author supplies |

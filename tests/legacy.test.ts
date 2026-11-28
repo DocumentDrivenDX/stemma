@@ -1,7 +1,7 @@
 // US-015 and CONTRACT-003 B, C, G: the library codecs. Every name, title, and
 // entry here is invented.
 import { describe, expect, test } from "bun:test";
-import { replayBatch } from "../packages/intake/src/legacy-export.ts";
+import { exportLibrary } from "../packages/intake/src/legacy-export.ts";
 import { importLibrary, type ImportOptions, type ImportResult } from "../packages/intake/src/legacy-import.ts";
 import { texToText } from "../packages/intake/src/legacy-tex.ts";
 import { LEGACY_LIMITS, type LegacyFormat, type Limits } from "../packages/intake/src/legacy.ts";
@@ -45,6 +45,12 @@ function stored(records: JsonObject[]): JsonObject[] {
     return read.value as JsonObject;
   });
 }
+
+/** One batch exported into its own format, from records as a project loads them. */
+const replayBatch = (batch: JsonObject, sources: JsonObject[]) => exportLibrary({
+  format: batch.format as LegacyFormat, batch: String(batch.id),
+  records: [batch, ...sources].map((data) => ({ data, references: validateRecord(data, recordPath(String(data.kind), String(data.id))).references })),
+});
 
 /** Import, store, replay, and compare the information (CONTRACT-003 C). */
 function roundTrip(format: LegacyFormat, original: string) {
@@ -495,37 +501,23 @@ describe("CONTRACT-003 B: records, keys, duplicates, and repeats", () => {
 describe("CONTRACT-003 C, D: replay", () => {
   const text = "@book{a, title = {One}, x-shelf = {R4}}\n@book{b, title = {Two}}\n";
 
-  test("writes nothing when a record has been edited, and names where", () => {
-    const { batch, sources } = imported("biblatex", text);
-    const [a, b] = sources;
-    const edited = { ...a!, title: { value: "Changed" }, bib: [{ name: "publisher", value: { value: "New" } }], citation_key: "z", key_aliases: ["a"] };
-    expect(replayBatch(batch, [edited, b!])).toEqual({
-      status: "export_unsupported", edited: [{ record: String(a!.id), paths: ["title", "bib/publisher", "citation_key"] }],
-    });
-    const removed = { ...b! };
-    delete removed.title;
-    expect(replayBatch(batch, [a!, removed])).toMatchObject({ status: "export_unsupported", edited: [{ paths: ["title"] }] });
-    expect(replayBatch(batch, [a!, { ...b!, type: "report" }])).toMatchObject({ status: "export_unsupported", edited: [{ paths: ["type"] }] });
-  });
-
   test("leaves out retired records and reports record fields the format cannot hold", () => {
     const { batch, sources } = imported("biblatex", text);
     const [a, b] = sources;
     const result = replayBatch(batch, [{ ...b!, retired: { reason: "x" } }, { ...a!, tags: ["checked"] }]);
     if (result.status !== "written") throw new Error(result.status);
     expect(result.text).not.toContain("Two");
-    expect(result.loss).toEqual({
-      schema: "stemma.loss-report/0", target: "biblatex",
-      records: [
-        { record: String(b!.id), items: [{ path: "", class: "unrepresented", note: "A retired source is not exported." }] },
-        { record: String(a!.id), items: [{ path: "tags", class: "unrepresented" }] },
-      ],
-    });
+    expect(result.loss.schema).toBe("stemma.loss-report/0");
+    expect(result.loss.target).toBe("biblatex");
+    expect(new Map(result.loss.records.map((r) => [r.record, r.items]))).toEqual(new Map([
+      [String(b!.id), [{ path: "", class: "unrepresented", note: "A retired source is not exported." }]],
+      [String(a!.id), [{ path: "tags", class: "unrepresented" }]],
+    ]));
   });
 
   test("refuses a batch from another codec version", () => {
     const { batch, sources } = imported("biblatex", text);
-    expect(replayBatch({ ...batch, codec: { name: "stemma-biblatex", version: "99" } }, sources)).toEqual({ status: "codec_incompatible", version: "99" });
+    expect(replayBatch({ ...batch, codec: { name: "stemma-biblatex", version: "99" } }, sources)).toEqual({ status: "codec_incompatible", batch: String(batch.id), version: "99" });
   });
 
   test("withholds text that would not read back as what was preserved", () => {
@@ -533,7 +525,7 @@ describe("CONTRACT-003 C, D: replay", () => {
     const spoiled = structuredClone(sources);
     const field = list(legacy(spoiled[0]!).fields).find((f) => f.native_path === "x-shelf")!;
     field.value = "R4}, injected = {1";
-    expect(replayBatch(batch, spoiled)).toEqual({ status: "replay_mismatch" });
+    expect(replayBatch(batch, spoiled)).toEqual({ status: "export_mismatch" });
   });
 
   test("a character Unicode calls space is not trimmed from a comment", () => {

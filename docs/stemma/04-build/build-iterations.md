@@ -8,7 +8,7 @@ work in progress elsewhere and wait until it reaches `main`.
 |---|---|---|---|---|
 | 1 | Checks read the manuscript | FR-14, 15, 29, 35 (reader) | — | On main, with draft.marked, claim.inactive, cite.unlinked, quote.self and the .not-quote listing; invented files only |
 | 2 | Note and claim rules; `reviewed`/`unreviewed` | FR-20, 21, 23 | — | On main; an author's own edit still lapses a review mark (FR-23) |
-| 3 | Legacy exchange: BibLaTeX, CSL-JSON, RIS | FR-13 | — | Takeover strand; codecs on main but incomplete: no command calls them, takeover included; export only replays unedited records in the same format |
+| 3 | Legacy exchange: BibLaTeX, CSL-JSON, RIS | FR-13 | — | `import` and `export` built, with export of edited records, other formats, and the loss report; invented libraries only, so support is `untested`; takeover does not read a library (`--library`) |
 | 4 | Citation formatter | ADR-005 | — | On main |
 | 5 | Basic PDF build | FR-83, 39, 35 | 1, 4 | Report build on main; draft, camera-ready and reviewer builds not |
 | 6 | Takeover intake | FR-71, 92 | 3 | `takeover` reads a Word chapter and writes records; no libraries, footnote binding, embedded-field decoding, or `--again`; no file saved by real Word tested |

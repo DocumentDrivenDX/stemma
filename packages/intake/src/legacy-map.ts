@@ -33,21 +33,21 @@ const RIS_TYPES: Record<string, string> = {
   ENCYC: "entry-encyclopedia", DICT: "entry-dictionary", GEN: "document",
 };
 /** CSL 1.0.2 item types. */
-const CSL_TYPES = new Set(("article article-journal article-magazine article-newspaper bill book broadcast chapter classic collection "
+export const CSL_TYPES = new Set(("article article-journal article-magazine article-newspaper bill book broadcast chapter classic collection "
   + "dataset document entry entry-dictionary entry-encyclopedia event figure graphic hearing interview legal_case legislation "
   + "manuscript map motion_picture musical_score pamphlet paper-conference patent performance periodical personal_communication "
   + "post post-weblog regulation report review review-book software song speech standard thesis treaty webpage").split(" "));
-const CSL_NAMES = new Set(("author chair collection-editor compiler composer container-author contributor curator director editor "
+export const CSL_NAMES = new Set(("author chair collection-editor compiler composer container-author contributor curator director editor "
   + "editorial-director executive-producer guest host illustrator interviewer narrator organizer original-author performer producer "
   + "recipient reviewed-author script-writer series-creator translator").split(" "));
-const CSL_DATES = new Set("accessed available-date event-date original-date submitted".split(" "));
-const CSL_VARIABLES = new Set(("abstract annote archive archive_collection archive_location archive-place authority call-number "
+export const CSL_DATES = new Set("accessed available-date event-date original-date submitted".split(" "));
+export const CSL_VARIABLES = new Set(("abstract annote archive archive_collection archive_location archive-place authority call-number "
   + "chapter-number citation-label citation-number collection-number collection-title container-title container-title-short "
   + "dimensions division edition event event-title event-place genre issue jurisdiction keyword language license medium note "
   + "number number-of-pages number-of-volumes original-publisher original-publisher-place original-title page part part-title "
   + "printing publisher publisher-place references reviewed-genre reviewed-title scale section source status supplement "
   + "title-short URL version volume volume-title").split(" "));
-const CSL_IDENTIFIERS: Record<string, string> = { DOI: "doi", ISBN: "isbn", ISSN: "issn", PMID: "pmid", PMCID: "pmcid" };
+export const CSL_IDENTIFIERS: Record<string, string> = { DOI: "doi", ISBN: "isbn", ISSN: "issn", PMID: "pmid", PMCID: "pmcid" };
 
 class Builder {
   readonly record: JsonObject = {};
@@ -273,7 +273,7 @@ function risName(value: string): NameParts | undefined {
 
 // ---- BibLaTeX ----
 
-const BIBLATEX_BIB: [string, string[]][] = [
+export const BIBLATEX_BIB: [string, string[]][] = [
   ["container-title", ["journaltitle", "journal", "booktitle"]],
   ["publisher", ["publisher", "institution", "school", "organization"]],
   ["publisher-place", ["location", "address"]],
@@ -370,7 +370,7 @@ function mapBiblatex(type: string, fields: ParsedField[]): Mapped {
 
 // ---- RIS ----
 
-const RIS_BIB: [string, string[]][] = [
+export const RIS_BIB: [string, string[]][] = [
   ["container-title", ["T2", "JF", "JO", "JA"]],
   ["publisher", ["PB"]], ["publisher-place", ["CY"]], ["volume", ["VL"]], ["issue", ["IS"]], ["edition", ["ET"]],
   ["title-short", ["ST"]], ["abstract", ["AB", "N2"]], ["language", ["LA"]],

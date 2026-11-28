@@ -38,6 +38,10 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   takeover <file.docx> [--actor <kind>:<name>] [--separate]
              take one Word chapter into the project: records, an unverified graph and a Stemma copy;
              the original is only read. Run once for each file
+  import <file> --kind <csl-json|biblatex|ris> [--again] [--actor <kind>:<name>]
+             bring a reference library in as candidate sources, keeping every field; the file is only read
+  export --kind <csl-json|biblatex|ris> --out <new file> [--batch <import id>] [--policy report|strict]
+             write the project's sources as one library, with a report of what the file cannot hold
   record add <kind> --input <file|-> [--actor <kind>:<name>]
   resolve <source id>... --actor <kind>:<name> [--via crossref|internet_archive --identifier <value>]
   validate [paths]
