@@ -149,7 +149,7 @@ describe.skipIf(!ALL_TEXT_HERE)("the PostgreSQL example with all its text", () =
   test("has nothing open: no problem, and nothing that could not be checked", () => {
     const { report } = check(project);
     expect(report.body.results.filter((r) => r.open).map((r) => `${r.outcome} ${r.check}`).sort()).toEqual([]);
-    expect(report.body.not_run.length).toBe(1);
+    expect(report.body.not_run.length).toBe(0);
   });
 
   test("has a report whose generated files are current", () => {

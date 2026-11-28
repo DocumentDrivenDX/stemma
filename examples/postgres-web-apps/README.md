@@ -163,10 +163,9 @@ from those seven works cannot be checked from this repository alone.
 ## What the check finds
 
 With all the text present, the recorded run finds **no problem and nothing it
-could not check**. It was recorded by an earlier version of Stemma, which did not
-run the claim-support check and so did not call the project checked clean. The
-report also lists what was not covered, such as authors and venues that neither a
-captured page's title area nor a saved catalogue record shows.
+could not check**, so it calls the project checked clean. The report also lists
+what was not covered, such as authors and venues that neither a captured page's
+title area nor a saved catalogue record shows.
 
 Checked results mean only that those checks found nothing wrong. No check says
 that a source supports the sentence that cites it. No citation here is linked to

@@ -32,17 +32,15 @@
   "whether any source supports any sentence"
  ],
  "checks": {
-  "label": "open_findings",
+  "label": "checked_clean",
   "open": 0,
   "unreviewed": 17,
   "dismissed": 0,
   "confirmed": 0,
-  "could_not_check": 75,
+  "could_not_check": 89,
   "open_by_check": {},
   "dismissals": [],
-  "not_implemented": [
-   "support.current"
-  ]
+  "not_implemented": []
  },
  "quotations": [
   {
