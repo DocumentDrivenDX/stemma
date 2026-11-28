@@ -230,6 +230,15 @@ contract. An unresolved ID or cross-reference is reported.
 - In a narrative form the author's names stay in the prose and each item has
   `mode="suppress-author"`. How a note style typesets it is not settled (PRD
   open question on the pilot's citation style).
+- A reference-manager field that takeover writes (CONTRACT-003 F, "Embedded
+  fields") replaces its visible result with one cluster, one item per work, with
+  the data's locator, `prefix`, `suffix`, and `mode`.
+- A footnote or endnote written from typed references (CONTRACT-003 F, "Typed
+  notes") has its whole text replaced by one cluster, one item per part, with a
+  lead-in as `prefix` and a page as a `page` locator, so that the note holds
+  only citations. Any other note keeps its text as typed.
+- Each item of either has its own `citation` record, whose `as_found` keeps the
+  typed text it replaced.
 - A parenthesis left unlinked stays as text, escaped as B requires. So do the
   author's own bracketed working markers, other than those written as an item's
   `suffix`.

@@ -58,8 +58,8 @@ reader steps P1 to P5 are below.
 
 ### Takeover of a Word chapter as built
 
-Steps 1 to 6 are joined by `takeover <file.docx>` for a chapter that cites in
-author-date form. These choices fill what this design had left open
+Steps 1 to 6 are joined by `takeover <file.docx>`, with `--library` and
+`--again`. These choices fill what this design had left open
 (assumptions; CONTRACT-003 F and CONTRACT-006 F state the output).
 
 - **Coordinator.** A pure planner in `intake` takes the project's files and the
@@ -70,15 +70,65 @@ author-date form. These choices fill what this design had left open
 - **Write.** Files are staged under `.stemma/staging/`, a journal names the
   renames, and the next command finishes an interrupted write. A lock file
   admits one takeover at a time. Other writing commands do not take it yet.
-- **Reference list.** With no library read, BR-1507 and BR-1508 have nothing to
-  bind to, so each entry makes one provisional source and one intake item. A
-  key is the first author's family name folded to letters and digits, then the
-  year and suffix (`entry<n>` for an unread entry), made unique in the project.
-- **Not built.** `--library` and `--again` exit 2. Footnote binding (BR-1507 to
-  BR-1511), embedded-field decoding, library intake, chapter division inside a
-  file, PDF, and rounds are later steps. An author can settle an unresolved
-  citation now only by editing its key in the chapter file; its intake item
-  stays open.
+- **Order.** Libraries are read first, then the data of embedded fields, then
+  the reference list, then fields and typed notes in reading order, so that each
+  step can bind to what the ones before it made. All of it is one staged write.
+- **Libraries.** Each goes through the `import` codec. One difference: an entry
+  shown to be a work already held makes no second source (BR-1537). It is kept
+  whole in a `duplicate_candidate` item, and its values still help to find the
+  record. No earlier record is changed. Bytes already imported are not imported
+  again.
+- **Which work is which.** One comparison serves library entries and field data
+  (BR-1507). Two descriptions are the same work on an equal DOI, unless their
+  types and titles both differ; on an equal ISBN and equal title, since the
+  chapters of a book share its ISBN; or on equal title, first family name, and
+  year, with no stated conflict of type, container, volume, issue, or edition.
+  A conflict, or a shared ISBN under another title, is only possible: a new
+  record is made and the likeness is listed. A source made from a typed list
+  entry has no title; it is the same work as an entry whose title stands whole
+  in its text with the same first family name and year.
+- **Reference list.** An entry binds on an equal printed DOI, or when its first
+  family name and year equal a source's and the whole title stands in it, set
+  off by a full stop, brackets, or quotation marks (BR-1508). A bound entry
+  makes no source and no item; its typed text is kept in the batch's `losses` as
+  a `representation_change`. Where several sources fit, no further source is
+  made: the author gets the candidates, and its citations stay `?`. Otherwise
+  the entry makes one provisional source and one item, whose further candidates
+  are the sources of the same first author and year. A key is the first author's
+  family name folded to letters and digits, then the year and suffix
+  (`entry<n>` for an unread entry), made unique in the project.
+- **Fields.** A field is written as citations only when every work in its data
+  binds to one source with a key; its result lies in one paragraph that is not a
+  table or list; the matcher's linked brackets inside it do not name other
+  works; and its visible text agrees with its data. In body text the text must
+  also be wholly in brackets. Agreement means each work's author and year or
+  title, every page and affix of the data, and no other word or number; in a
+  note, a full reference for each work also agrees. Otherwise the text stays,
+  an item holds both, and a linked bracket that disagrees becomes `?`. A source
+  made from data alone is shared by every field that names the work. It keeps
+  the data's values as preserved fields, except any that look like a local path;
+  of an EndNote record only the bibliographic elements are read, because others
+  hold paths on the author's computer.
+- **Notes** (`note-binding/1`). A note of one paragraph with no field and no
+  linked author-date citation is split at semicolons. It is written as one
+  cluster only when every part binds and loses no word (BR-1538): a lead-in
+  (`See`, `See also`, `Cf.`) becomes the prefix; a full reference holds only the
+  record's authors before the title, and after it only the record's own
+  publication details, year, DOI or address, number labels, and a page; a short
+  form is family names, words that begin the title of one source cited earlier
+  (or its short title), and a page; `ibid.` follows BR-1510. Otherwise the note
+  stays as typed, with an item and candidates where a rule found any. A typed
+  reference that matches no source makes none: reading its fields would be
+  guessing.
+- **Reading again** (BR-1519). `--again` plans the same bytes as before, then
+  keeps only library records, as `import` would make them, and new intake items
+  for bindings the project neither holds nor has listed, retired citations and
+  settled items included. It writes no chapter, citation, claim, or setting, and
+  changes no file. Applying a binding is the author's edit.
+- **Not built.** Chapter division inside a file, PDF, and rounds are later
+  steps, as are provisional sources from typed references. An author can settle
+  an unresolved citation now only by editing its key in the chapter file; its
+  intake item stays open.
 
 ### PDF reader build plan (FR-95)
 
@@ -240,6 +290,8 @@ Shapes are CONTRACT-001. There is no round or session entity.
 - **BR-1509** — Short form: author family name and a short title that begins one earlier cited source's title, in document order, binds when exactly one qualifies.
 - **BR-1510** — Ibid.: `ibid.` or `Ibid.` binds only when the immediately preceding note in document order holds exactly one citation, that citation is bound, and the note has no unread reference-like text. A stated locator is taken from this note; otherwise the locator stays absent (assumption).
 - **BR-1536** — One note model (FR-96): a note is a footnote or an endnote. BR-1507 to BR-1511 apply to both; "preceding note" in BR-1510 means the one before it of the same kind, and for PDF endnotes the number before it in the same section. No step changes a note's kind.
+- **BR-1537** — One record for a work: takeover makes no source for a library entry, a list entry, or embedded data that a rule shows to be a work the project already holds. Where it cannot tell, it makes the record, merges nothing, and lists the likeness.
+- **BR-1538** — No words lost in a note or field: a typed reference or a field's result is replaced by a marker only when every word of it is accounted for. A binding that fails this is offered to the author and not written.
 - **BR-1511** — Everything else, including `a.a.O.`, `ebd.`, `op. cit.`, cross-note references, and any note the reader cannot classify, becomes an ambiguous or unclassified intake item with candidates where found. Model judgment never binds.
 
 **Reference lists and author-date citations** (the profile is CONTRACT-003 H)
@@ -264,7 +316,7 @@ Shapes are CONTRACT-001. There is no round or session entity.
 - **BR-1517** — The command takes the author's action and target. It records no annotation, edits no result, and captures no source.
 - **BR-1518** — Removal visibility: a claim left without a citation is reported by `takeover.removal` on every later check and build until it is cited again, rewritten, retired, or dismissed.
 - **BR-1519** — Reruns: identical bytes write nothing unless the author passes `--again` (CONTRACT-002 B). A changed original, told apart as BR-1534 says, becomes an `original_changed` item and is not applied. No rerun overwrites a choice or an edit in the Stemma copy; a rerun with `--again` follows the same rule (assumption).
-- **BR-1520** — Reference list: every entry of a reference list or bibliography section found in the manuscript is bound by the BR-1507 and BR-1508 rules or becomes a provisional source with an intake item, and is added to `bibliography_include` (CONTRACT-003 F). The list is not copied into the chapter files. The report states the count or that no list was found; lists are detected by CONTRACT-003 H, a rule to test on real files.
+- **BR-1520** — Reference list: every entry of a reference list or bibliography section found in the manuscript is bound by the BR-1507 and BR-1508 rules, goes to the author where several sources fit (BR-1537), or becomes a provisional source with an intake item. What it is bound to is added to `bibliography_include` (CONTRACT-003 F). The list is not copied into the chapter files. The report states the count or that no list was found; lists are detected by CONTRACT-003 H, a rule to test on real files.
 
 **PDF manuscripts** (the rules and numbers are CONTRACT-003 I)
 
@@ -467,7 +519,9 @@ Agent turns are in [UF-015](../flows/UF-015-takeover-rounds/UF-015.md) and follo
 - [ ] **Candidates from other chapters.** Takeover reads only the new file's reference lists, so entries of earlier chapters and of libraries are not offered as candidates (CONTRACT-003 H).
 - [ ] **The first `check` report is long.** On a synthetic chapter with 200 footnotes, 1,400 citations, and a 1,000-entry list, the text report ran to about 32,000 lines. Its summary of causes at the top is short; the lines below list every result. Takeover took 4 s and `check` 2 s on one macOS machine.
 - [ ] **Unattributed quotations.** Each is an open finding. How many a real chapter holds is unmeasured; takeover prints the count.
-- [ ] The Word reader does not decode embedded reference data (INT-04). Each Zotero, Mendeley, EndNote, or other citation field is detected and returned raw, so INT-04 is not met.
+- [ ] **Field decoding is untested.** The Zotero, Mendeley, and EndNote forms decoded come from research reading and invented files. No file any of those tools saved has been read, so INT-04 is not shown to be met. Citavi, Word's own citation fields, and bookmark citations are not decoded.
+- [ ] **Typed binding may bind little.** A note binds only to a source with a title and only with every word accounted for, so month dates, series, translators, subtitles the record lacks, and any comment keep a note as typed. How much a real chapter loses is unmeasured. A typed reference to a work no source describes makes no provisional source (GRF-01 is met for typed references only where a source exists).
+- [ ] **Reading again applies nothing.** `--again` lists new bindings for the author to apply by editing the chapter; no command applies one, and its earlier citation record is not updated.
 - [ ] Citations in tables are listed, not read, until the markup can carry them (PRD open question).
 - [ ] Whether check reports should count left-unlinked parentheses is open (PRD).
 - [ ] The pilot PDF formats Chicago notes; a manuscript that cites in author-date form may need another style (PRD open question; SD-008).

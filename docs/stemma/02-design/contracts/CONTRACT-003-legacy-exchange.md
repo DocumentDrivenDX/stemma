@@ -326,8 +326,8 @@ tests on files saved by real tools pass.
   is never paragraph text. Each field is returned with its instruction, any
   stored field data, and the place of its result. Zotero, Mendeley, EndNote,
   Citavi, and Word's own citation and bibliography fields, citation content
-  controls, and Zotero citation bookmarks are named by kind. **No embedded
-  reference data is decoded yet** (item 2), and every such field says so.
+  controls, and Zotero citation bookmarks are named by kind. The reader decodes
+  no embedded reference data; takeover does, as below.
 - **Reported content.** Text boxes, equations, symbol characters, text that
   Word generates (list numbers, page numbers, dates), image descriptions and
   other text held in attributes (WordArt text, link tooltips), embedded
@@ -359,20 +359,61 @@ tests on files saved by real tools pass.
 follows states what it writes where this contract leaves room, and where it
 does less (assumptions, tested on invented files only).
 
-- **Records.** One `import_batch`; one `chapter`; for each reference-list entry
-  one `source` (`candidate`; `parsed` with author family names and year, or
-  `raw` when unread; no title) with one `intake_item`, listed in
-  `bibliography_include`; one `citation` for each item of a linked or
-  unresolved bracket; one unreviewed `claim` for each sentence with a citation,
-  except a sentence that is only citations; and `intake_item` records. No
-  `agent`, `note`, `passage`, or `attestation` is made, and a quotation is held
-  on its citation record and in the chapter, not as a record of its own.
+- **Records.** One `import_batch`; one `chapter`; the records of each library;
+  for each reference-list entry that binds to no source (SD-015 BR-1508 and
+  BR-1537) one `source` (`candidate`; `parsed` with author family names and
+  year, or `raw` when unread; no title) with one `intake_item`; one `source`
+  for each work that embedded data alone describes; one `citation` for each
+  item of a linked or unresolved bracket, of a written field, and of a note
+  written from typed references; one unreviewed `claim` for each sentence with
+  a citation, except a sentence that is only citations; and `intake_item`
+  records. What list entries are bound to or made as is listed in
+  `bibliography_include`; a bound entry's typed text is a `representation_change`
+  in the batch's `losses`. No `agent`, `note`, `passage`, or `attestation` is
+  made, and a quotation is held on its citation record and in the chapter, not
+  as a record of its own.
+- **Libraries** (`--library`, repeatable). Each file is BibLaTeX (`.bib`,
+  `.biblatex`), CSL-JSON (`.json`), or RIS (`.ris`), told by its name's end,
+  read and imported as B states, with the takeover's actor, in the takeover's
+  one write. Bytes already imported in that format are not imported again; that
+  batch's sources are used. An entry that is a work the project already holds
+  (SD-015, "Which work is which", or an identical preserved entry) creates no
+  source: its batch's `losses` says so, and a `duplicate_candidate` item,
+  `library_entry_in_project`, holds the entry's text and names the sources.
+  This is the one exception to B2 at takeover, and C does not cover export of
+  such a batch. A new source that only might be another one gets a
+  `similar_source` item. A library that cannot be read writes nothing.
+- **Embedded fields** (item 2). Decoded, each **untested** on any file its tool
+  saved: a Zotero field `ADDIN ZOTERO_ITEM CSL_CITATION {JSON}`; a Mendeley
+  field `ADDIN CSL_CITATION {JSON}`; a Mendeley Cite content control whose tag
+  is `MENDELEY_CITATION_v3_` and base64 JSON; and an EndNote `ADDIN EN.CITE`
+  field with its XML in the instruction, in its field data (base64), or in the
+  data of a nested `EN.CITE.DATA` field. The JSON is read with the G caps on
+  size and a nesting depth of 64; the XML by the Word XML reader. Each work
+  binds by BR-1507, or makes a provisional source from the data. A field is
+  written or left by SD-015, "Fields". The report gives each variant, its
+  support level, and how many of its fields were written and left. A field of
+  another form or tool is listed as `reference_field` with why it was not
+  decoded. Items: `field_text_differs`, `field_list_differs`,
+  `field_several_sources`, `field_names_no_source`, `field_no_place`,
+  `field_no_citation_key` (none of these writes the field), and
+  `field_data_differs` (bound, and the data disagrees with the record). Each
+  holds the data's values, and the visible text where the field is not written.
+  A marker bracket that such a field contradicts is `?`,
+  `citation_field_differs`.
+- **Typed notes** (item 6). Profile `note-binding/1`: SD-015 BR-1508 to
+  BR-1511 and BR-1538, and SD-015, "Notes". The report lists every binding with
+  its place, rule, source, and typed text.
 - **Intake item reasons.** `ambiguous_reference`: `list_entry`,
-  `list_entry_unread`, and `citation_` followed by an H reason.
-  `unclassified_note`: `note_without_author_date`, for a note with no linked or
-  unresolved citation. `unread_content`: `table`, `note_not_in_text`,
-  `comment`, `reference_field` (each reference-manager field, not decoded), and
-  otherwise the reader's item kind. `year_parenthesis`: an H reason for text
+  `list_entry_unread`, `list_entry_several`, `citation_` followed by an H
+  reason or by `list_entry_several`, `no_citation_key`, or `field_differs`, the
+  field reasons above, and, for a note left as typed with candidates,
+  `note_reference_several`, `note_reference_words`, `note_reference_part`,
+  `note_ibid`, or `note_no_citation_key`. `unclassified_note`:
+  `note_without_author_date`, for any other note with no linked or unresolved
+  citation and no field. `unread_content`: `table`, `note_not_in_text`,
+  `comment`, `reference_field` (a reference or citation field whose data was not
+  used), and otherwise the reader's item kind. `year_parenthesis`: an H reason for text
   left unlinked, or, for a kept part that holds a year (H, "Account"),
   `kept_year` where the part is only years and `kept_in_citation` otherwise.
   Where the item's text holds a read entry's first family name and,
@@ -385,9 +426,24 @@ does less (assumptions, tested on invented files only).
 - **Counted and not copied.** Reported content with no text, and document
   properties and custom data, which can hold names and local paths, are counted
   in the batch's `losses` and the report; they get no intake item.
-- **Not done.** Items 2, 6, and 9: no embedded data is decoded and no typed
-  note, short form, or "ibid." is bound. Item 10 `--again` is not built.
-  Entries of other files' lists are not offered as candidates (H).
+- **Brackets inside a written field or note.** The account of H counts them;
+  their reading is not used, and the report counts them.
+- **Again** (item 10, I rule 1). On bytes already taken over, `--again` reads
+  them with the libraries now given. It MUST NOT change or remove any file, and
+  adds only library records, as above, and intake items on the earlier batch:
+  `again_list_entry` (a list entry that now binds to a source the first reading
+  did not give it), `again_citation` (a note or field that now binds, where no
+  citation of that batch at that place, retired ones included, names that
+  source), `again_field_data` (field data no source matches; no source is made),
+  and note and field items whose candidates are new. An item already saved,
+  retired or settled ones included, is not saved again, so a second run with
+  the same input adds nothing. Its report is saved as
+  `.stemma/reports/intake-<batch id>-again.json`. On bytes never taken over,
+  and not a changed original or repeated text, it writes nothing and fails with
+  `not_taken_over`.
+- **Not done.** Item 9. A typed reference that no source matches makes no
+  provisional source (item 5). Entries of other files' lists are not offered as
+  candidates (H).
 - **Report.** The counts of item 7 and H, the groups and exact repeats, linked
   citations to look at, quotations tied and not tied to a citation, what the
   chapter does not carry, and the reader's and takeover's limits.
@@ -1132,7 +1188,7 @@ edits one title and expects every other value to stay equal.
 | Preserve-native approach | A feasibility test on hand-written fixtures (18 BibLaTeX, 16 CSL-JSON, 15 RIS entries) kept the same information when regenerating with native values retained, and showed 43, 20, and 31 differences without them, on one system | Real library files. One author wrote fixtures and mapper; RIS was compared only by the spike's own parser |
 | Library import, and export after edits and across formats (B, D, E) | Tests over invented libraries written by the agent that wrote the code: each format round-trips unedited under the comparator of C; after edits, the edited values read back and the entry's other fields are unchanged; cross-format export of each pair carries the mapped values and lists the rest; the commands write a batch that `record.valid` accepts and never overwrite a file. Generated values are checked only by Stemma's own reader | Any file saved by a real tool, and whether a reference tool reads an edited or generated file as meant: all three formats are `untested` (A) |
 | Word intake | The Word reader of F (`packages/intake`) reads hand-built files holding invented text, written by the same agent that wrote the reader and these rules: its tests cover the revision view, notes, comments, fields, reported content, the account, damaged and hostile files, and the limits. An earlier package-free reader recovered all footnotes and embedded Zotero and EndNote references from other hand-built files; a short-form rule resolved 9 of 10 with none wrong and missed German "a.a.O." and author-date citations | Any file saved by Word, Zotero, Mendeley, EndNote, or another tool: Word support is untested. Decoding of embedded reference data (not built in the reader); field and content-control forms, which come from research reading; Mendeley fields at all. Run time and memory near the limits |
-| Word takeover | Tests over invented files built by the same agent: records, the chapter read back by the manuscript reader, `check` over the result, reruns, changed and repeated files, refusals, and an interrupted write finished by the next command. A throwaway fuzz run planned 12,000 random small chapters without a read-back difference, after it found two writer faults that are now fixed. One synthetic chapter with 200 footnotes and a 1,000-entry list took 4 s on one macOS machine | Any file saved by a real tool; any real manuscript; whether the report is usable; atomic writes on other file systems; Linux, Windows |
+| Word takeover | Tests over invented files built by the same agent: records, the chapter read back by the manuscript reader, `check` over the result, reruns, changed and repeated files, refusals, and an interrupted write finished by the next command. A throwaway fuzz run planned 12,000 random small chapters without a read-back difference, after it found two writer faults that are now fixed. One synthetic chapter with 200 footnotes and a 1,000-entry list took 4 s on one macOS machine, before libraries and note binding. Library binding, note binding, field decoding, and `--again` have tests over invented files, libraries, and field data built by the agent that wrote the rules | Any file saved by a real tool, reference managers included; any real manuscript; how many real notes bind, or whether any binds wrongly; whether the report is usable; atomic writes on other file systems; Linux, Windows |
 | PDF manuscript intake (I) | A probe of the pinned PDF library on one invented file showed that invisible, white, struck-through, and switched-off-layer text arrives unmarked; off-page text did not arrive; rendering modes, comment and form annotations, and attachment names are available apart from the text. The source converter's rules that I reuses have their own synthetic tests. The page facts, the reading process, the layout reader, the list rule, and the matcher's rules for marks are built (`packages/extract`, `packages/intake`) and tested on invented PDFs and hand-made documents, written by the same agent as the code and the guards it added: page states and refusals, a stop for memory, removed lines, footnotes, both forms of endnotes, line-end hyphens, split, spaced, and run-on lists against a hand-made answer list with no wrong link, and 600 seeded sets of marks that added no link | `takeover` of a PDF: the command does not accept one, so no record, Stemma copy, or intake report is made from a PDF, and neither the file comparison nor the quotation rule exists. A ligature is tested by changing a reading's text, not in a PDF that maps one. Any PDF from a real producer: PDF manuscript support is untested, and how much of a real chapter the guards withhold is unmeasured. Linux and Windows |
 | Author-date profile (H) | `packages/intake` reads lists and links citations by these rules over a neutral document; its tests use invented text from the same agent that wrote the rules and code, including a seeded set with no wrong link. Earlier, a throwaway script on one private set of drafts, matching only the first family name and first year against each file's list, found exactly one entry for most parts it could read as author and year. Later, a developer script ran these rules on one private set of older drafts, adding forms between runs, including working markers with and without a comma before them: most bracketed years linked, and hand checks of samples of the links found none wrong. Some marker texts say the linked work is a stand-in or in doubt, or the linked entry is itself a placeholder. Those runs used the rules of `author-date/0`. A run of `author-date/1` on the same drafts found no wrong link among those it added, but leaving later authors of unknown surname length unread lost correct links, mostly for ordinary names; `author-date/2`, which keeps each form instead, restored those links on the same drafts, and a check of the changed links found none wrong; most longer forms it kept were a middle name before the surname, and two authors with a separator missing between them can read as one, which that run did not find in the entries holding longer forms A later trial of `takeover` on private Word files, some saved by Word and most naming no producer, with `author-date/2`, found real citations left as text inside brackets that also held other words, text after a list taken for entries and left out of the copy, and lists under other titles not found. `author-date/3` changed those three rules. A second trial on the same files found the missed citations and lists read and the lost text kept, saw no wrong source in an automated screen and a reading of the newly written citations, and found second works given as a year alone left unlinked, some written ahead of another work's citation. `author-date/4` changes how years alone are read. Its tests use invented text; it has not been run on those files | Whether every link there is correct, or any link against the cited work; how the rules do on other manuscripts; how `author-date/4` does on any real file; Word reading and list detection beyond those trials |
 

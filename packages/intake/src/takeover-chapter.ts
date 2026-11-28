@@ -5,7 +5,6 @@ import type { CitationItem as Marked, OutBlock, OutChapter, OutNote } from "@ste
 import { tidy } from "@stemma/manuscript";
 import type { Document, Location, Paragraph } from "./document.ts";
 import type { ReferenceList } from "./lists.ts";
-import type { Bracket } from "./match.ts";
 
 type NoteKind = "footnote" | "endnote";
 
@@ -76,10 +75,14 @@ export function forMatching(document: Document, found: Layout): Document {
   return { ...document, paragraphs: document.paragraphs.map((p, i) => (detached.has(i) ? { ...p, location: "table" as Location } : p)) };
 }
 
-/** What a citation marker is made from. */
-export interface Marking { bracket: Bracket; items: Marked[] }
+/**
+ * What a citation marker is made from: the text it replaces, which is an
+ * author-date bracket, a reference-manager field's result, or a note that is
+ * only typed references.
+ */
+export interface Marking { bracket: { start: number; end: number }; items: Marked[] }
 
-/** One paragraph as plain text with its events: each marked bracket leaves the text and becomes a cluster. */
+/** One paragraph as plain text with its events: each marked stretch leaves the text and becomes a cluster. */
 export function proseBlock(paragraph: Paragraph, marked: Marking[], known: (label: string) => boolean): Extract<OutBlock, { kind: "text" }> | undefined {
   const cuts = [...marked].sort((a, b) => a.bracket.start - b.bracket.start);
   let text = "";

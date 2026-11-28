@@ -47,7 +47,7 @@ imitate the missing commands by editing record or source files in unchecked ways
 
 | Mode | What this version does |
 |---|---|
-| `takeover` | Takes over a Word chapter: [modes/takeover.md](modes/takeover.md). `import` and `export` move reference libraries in and out (see Reference libraries). PDF manuscripts, matching a chapter against a library at takeover (`--library`) and resolution rounds are not built |
+| `takeover` | Takes over a Word chapter, with any reference libraries: [modes/takeover.md](modes/takeover.md). `import` and `export` move reference libraries in and out (see Reference libraries). PDF manuscripts and resolution rounds are not built |
 | `start` | Partly built: `init`. Recording a project's thesis, audience, scope and style is not built |
 | `research` | Partly built: capturing, finding and quoting sources, research notes, and recording the author's decision to admit or reject a source. Search records are not built |
 | `note` | Partly built: passages, notes, claims and excerpts. Places and restriction marks are not built |
@@ -348,7 +348,7 @@ Then run `doctor`. At session start in a project, read its `rules.md` and run
 | Command | Use |
 |---|---|
 | `init` | Create a project in the `--project` directory; overwrites nothing |
-| `takeover <file.docx> [--actor <kind>:<name>] [--separate]` | Take one Word chapter into the project; the original is only read. Read [modes/takeover.md](modes/takeover.md) first |
+| `takeover <file.docx> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]` | Take one Word chapter into the project; the originals are only read. Read [modes/takeover.md](modes/takeover.md) first |
 | `import <absolute file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` | Bring a reference library in as candidate sources; the file is only read. The same bytes again write nothing without `--again`. A fault names its line and nothing is written (see Reference libraries) |
 | `export --kind <csl-json\|biblatex\|ris> --out <new file> [--batch <import id>] [--policy report\|strict]` | Write sources as one library, with a report of what the file cannot hold. `--out` is taken from the project directory and never overwrites |
 | `record add <kind> --input <absolute file> --actor <person\|model\|software>:<name>` | Add a record, such as a `source`, `citation`, `claim`, or `note` |
