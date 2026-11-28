@@ -175,10 +175,12 @@ function run(name: string) {
   const text = recorded(name);
   const line = must(/^OPEN FINDINGS: (\d+) problem\(s\), (\d+) could not be checked, (\d+) kind\(s\) of check this version does not run\..*$/m.exec(text), `'s run ${name} no longer lists open findings`);
   must(text.includes("\nNOT CHECKED: "), `'s run ${name} no longer says what was not checked`);
+  // A run with no finding has none to stop at: its first lines then end at the first blank line.
+  const first = text.indexOf("\n\n1. ");
   return {
     text, line: line[0], problems: Number(line[1]), unchecked: Number(line[2]), notRun: Number(line[3]),
-    /** The report as printed from its first line to its first finding. */
-    head: text.slice(0, text.indexOf("\n\n1. ")),
+    /** The report as printed from its first line to its first finding, if it has one. */
+    head: text.slice(0, first >= 0 ? first : text.indexOf("\n\n")),
     findings: findings(text),
   };
 }
