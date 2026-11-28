@@ -1,0 +1,27 @@
+// What each file in this folder gives main.ts: its group's options, help lines,
+// and commands. Adding a group is a new file and one line in main.ts's list.
+import type { Options } from "../context.ts";
+
+export const STRING = { type: "string" } as const;
+export const FLAG = { type: "boolean" } as const;
+export const LIST = { type: "string", multiple: true } as const;
+
+export interface Command {
+  /** The options it takes beyond --project and --format. */
+  options: (keyof Options)[];
+  /** The most arguments it takes. Left out where it takes any number, or says so itself. */
+  args?: number;
+  run: (options: Options, rest: string[]) => number | Promise<number>;
+}
+
+export interface CommandGroup {
+  name: string;
+  /** How each option of these commands is parsed. Groups that share an option declare it alike. */
+  options: Partial<Record<keyof Options | "help", typeof STRING | typeof FLAG | typeof LIST>>;
+  /** Its lines of the --help text, in order. */
+  usage: string[];
+  /** Keyed by the command as typed: one word, or two. */
+  commands: Record<string, Command>;
+  /** Commands CONTRACT-002 B names that this version does not have yet: a first word with all that follows it, or two words. */
+  notYet?: string[];
+}
