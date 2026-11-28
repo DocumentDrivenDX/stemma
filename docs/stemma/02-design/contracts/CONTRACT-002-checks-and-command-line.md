@@ -401,7 +401,11 @@ source that has one or is cited or listed. Values compare after case, diacritics
 hyphens, and white space are folded, and a letter followed by a digit is read
 as two words, so that a note mark set against a name does not hide it. A title matches when it equals the other,
 or equals the other's main title before a colon or full stop; `meta.source`
-also accepts the record title found as consecutive words on a title page. Each
+also accepts the record title found as consecutive words on a title page. The
+title page is the parts that the copy's identity names. Where it names none, it
+is the first two parts with text and every part with a level-1 heading that holds
+the record's title as consecutive words: on a web page, menus can come before the
+work's own heading. Each
 author's family name must appear among the stated contributors or on a title
 page. The year must be the stated issue year or appear on a title page, in figures or as a roman numeral; a venue
 is compared only when the record names one. A field the lookup does not state is

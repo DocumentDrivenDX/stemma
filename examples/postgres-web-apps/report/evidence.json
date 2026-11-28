@@ -33,14 +33,12 @@
  ],
  "checks": {
   "label": "open_findings",
-  "open": 1,
+  "open": 0,
   "unreviewed": 17,
   "dismissed": 0,
   "confirmed": 0,
-  "could_not_check": 31,
-  "open_by_check": {
-   "meta.source": 1
-  },
+  "could_not_check": 32,
+  "open_by_check": {},
   "dismissals": [],
   "not_implemented": [
    "quote.self",

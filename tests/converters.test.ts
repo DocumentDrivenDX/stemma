@@ -191,8 +191,20 @@ describe("text-native converters (FR-84)", () => {
     expect(mainOf(made)).not.toContain("[");
   });
 
+  test("kramdown footnotes are markers and notes, paired by the link when the note prints no number", () => {
+    // The shape kramdown gives, as on pgbouncer.org: the note's number is the list's, and is not printed in it.
+    const note = (n: number, words: string) => `<li id="fn:${n}" role="doc-endnote"><p>${words} <a href="#fnref:${n}" class="reversefootnote" role="doc-backlink">&#8617;</a></p></li>`;
+    const mark = (n: number, shown: number) => `<sup id="fnref:${n}" role="doc-noteref"><a href="#fn:${n}" class="footnote" rel="footnote">${shown}</a></sup>`;
+    const made = convertHtml(`<html><body><table><tr><td>Parameters ${mark(0, 1)}</td></tr></table><p>Yes ${mark(1, 2)}</p>` +
+      `<div class="footnotes" role="doc-endnotes"><ol>${note(0, 'See <a href="/config.html">the settings</a>.')}${note(1, "Set a value.")}</ol></div></body></html>`);
+    const blocks = made.parts.flatMap((part) => part.blocks);
+    expect(blocks.map((b) => [b.role, b.label])).toEqual([["table", undefined], ["paragraph", undefined], ["footnote", "1"], ["footnote", "2"]]);
+    expect(blocks[0]!.content).toContain('<!--stemma:fnref label="1"-->1<!--/stemma:fnref-->');
+    expect(blocks[1]!.content).toBe('Yes <!--stemma:fnref label="2"-->2<!--/stemma:fnref-->');
+  });
+
   test("a link of the class footnote to a place in the page is never a note body", () => {
-    // kramdown's marker. Its notes are not read as notes, so it stays text rather than an unpaired marker.
+    // With neither a superscript nor a role, nothing says it is a marker, so it stays text.
     const made = convertHtml('<html><body><div><a href="#fn:1" class="footnote" rel="footnote">1</a></div></body></html>');
     expect(blocksOf(made).map((b) => [b.role, b.content])).toEqual([["paragraph", "1"]]);
   });

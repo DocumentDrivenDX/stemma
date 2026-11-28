@@ -29,6 +29,22 @@ describe("metadata and identifiers (FR-86)", () => {
     expect(verdicts(wrong.book.check(), "meta.source")).toEqual(["fail mismatch"]);
   });
 
+  test("a web page's own heading shows its title and date, past the menus it opens with", () => {
+    const page = (heading: string) => '<html><head><title>Invented Project: Release Notes</title></head><body><h2>Menu</h2><p>Home</p><h2>Links</h2><p>Manuals</p>' +
+      `<h1>${heading}</h1><p>Release date: 1850-09-29</p></body></html>`;
+    const checked = (heading: string) => {
+      const book = new Book();
+      const source = book.source("notes1850", { title: { value: "Release 9.6" }, issued: { edtf: "1850" }, contributions: [] });
+      book.convert(book.file("notes.html", page(heading)), source);
+      return of(book.check(), "meta.source")[0]!;
+    };
+    const found = checked("E.25. Release 9.6");
+    expect([found.outcome, evidence(found, "title_page_parts")]).toEqual(["pass", ["index 0, 1, 2"]]);
+    // A heading that gives another title is not read as the title page.
+    const other = checked("E.25. Release 9.5");
+    expect([other.outcome, other.reason_code, evidence(other, "title_page_parts")]).toEqual(["fail", "mismatch", ["index 0, 1"]]);
+  });
+
   /** A captured book whose title page gives no year, as recognition may leave one. */
   function undated(year: string) {
     const book = new Book();

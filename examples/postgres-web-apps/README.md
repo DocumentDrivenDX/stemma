@@ -136,13 +136,12 @@ from those seven works cannot be checked from this repository alone.
 
 ## What the check finds
 
-With all the text present, the project is **not checked clean**: one finding
-is open, and this version of Stemma does not run two kinds of check that apply
-(your own claims presented as quotations, and claim-support records).
-
-| Finding | Where | Why it is open |
-|---|---|---|
-| `meta.source` | `pg96notes` | The captured page's title is the general "PostgreSQL: Release Notes". Stemma compares the record with that title and with the first parts of the converted page, which are navigation, so it finds neither the record's title nor its author, year or series there. The page does state "Release 9.6" and the date 2016-09-29 further down. The record was not changed to match the page title, which would make the reference worse |
+With all the text present, the check finds **no problem and nothing it could
+not check**. The project is still **not called checked clean**, because this
+version of Stemma does not run two kinds of check that apply: your own claims
+presented as quotations, and claim-support records. The report also lists what
+was not covered, such as authors and venues that neither a captured page's title
+area nor a saved catalogue record shows.
 
 Checked results mean only that those checks found nothing wrong. No check says
 that a source supports the sentence that cites it. The 14 claims, with their

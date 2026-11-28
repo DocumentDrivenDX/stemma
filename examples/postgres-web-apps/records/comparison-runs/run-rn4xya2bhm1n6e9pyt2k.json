@@ -1,13 +1,13 @@
 {
   "against": "a fresh conversion of the original with the recorded settings",
   "created": {
-    "at": "2026-11-27T22:25:34Z",
+    "at": "2026-11-28T19:12:12Z",
     "by": {
       "kind": "model",
       "name": "claude-sonnet-5-5"
     }
   },
-  "id": "run-tdd5qmqythydyb9cdtzx",
+  "id": "run-rn4xya2bhm1n6e9pyt2k",
   "independent": false,
   "kind": "comparison_run",
   "method": "reconversion",
@@ -50,12 +50,12 @@
       "differences": [],
       "differing_words": 0,
       "index": 4,
-      "sha256": "16b2376d3a795f4ec84a90ef423a6c9c05ce118d54c01d1b8d9b8f3cd7a1792b",
-      "words": 180
+      "sha256": "b1c00ed80e5207c32afc74fe57746b9fa1adbce4a3f4709f9293d2a1940ac490",
+      "words": 178
     }
   ],
   "run": {
-    "at": "2026-11-27T22:25:34.179Z",
+    "at": "2026-11-28T19:12:12.399Z",
     "by": {
       "kind": "model",
       "name": "claude-sonnet-5-5"

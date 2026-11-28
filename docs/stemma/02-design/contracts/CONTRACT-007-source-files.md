@@ -337,6 +337,11 @@ DocBook's HTML stylesheets give, it is a note marker (`fnref`). Otherwise the
 class alone does not make it one, and its text stays as it is unless another
 rule reads it as a marker.
 
+A superscript with the role `doc-noteref` that holds a link, the form kramdown
+gives, is a note marker, and an element with the role `doc-endnote` is a note
+body. A note body that prints no number of its own takes the label of the first
+marker that links to its `id` in the same document.
+
 For markup, elements with roles that carry no stated meaning stay as paragraphs.
 Images become `figure` blocks holding their alternative text, or a statement
 that none is given. Scripts, styles, and external references are never run or

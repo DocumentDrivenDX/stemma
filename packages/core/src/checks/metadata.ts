@@ -4,7 +4,7 @@
 // disagreement is a problem; the checks do not decide which side is right. A
 // detail that nothing here shows or contradicts is coverage: it is reported and
 // asks nothing of anyone. What a model says it read is not evidence here.
-import { type Corpus, fromRoman, idOf, isObject, isRetired, type JsonObject, type LoadedFile, toRoman } from "@stemma/records";
+import { blockText, type Corpus, fromRoman, idOf, isObject, isRetired, type JsonObject, type LoadedFile, toRoman } from "@stemma/records";
 import { result } from "../findings.ts";
 import { SourceTexts, type TextView } from "../matching/texts.ts";
 import type { Evidence, Result } from "../report.ts";
@@ -184,12 +184,21 @@ const location = (name: string, value: string): Evidence => ({ name, class: "loc
 
 type Status = "agrees" | "differs" | "not_found";
 
-/** The parts that show the title page: those the copy's identity names, else the first two with text. */
-function titlePages(view: TextView): { indexes: number[]; text: string; raw: string } {
+/** Whether one of a part's level-1 headings holds these folded words. */
+const headedBy = (part: TextView["parts"][number], words: string): boolean =>
+  part.part.blocks.some((b) => b.role === "heading" && b.level === "1" && holds(foldName(blockText(b)), words));
+
+/**
+ * The parts that show the title page: those the copy's identity names. Where it
+ * names none, the first two with text, and any whose level-1 heading holds the
+ * record's title, since a web page may open with menus.
+ */
+function titlePages(view: TextView, title: string): { indexes: number[]; text: string; raw: string } {
   const identity = isObject(view.loaded.manifest.data!.identity) ? view.loaded.manifest.data!.identity : {};
   const named = Array.isArray(identity.title_pages) ? identity.title_pages.map(Number) : [];
+  const opening = view.parts.filter((p) => p.streams.main !== "" || p.streams.furniture !== "").slice(0, 2);
   const parts = named.length > 0 ? view.parts.filter((p) => named.includes(p.index))
-    : view.parts.filter((p) => p.streams.main !== "" || p.streams.furniture !== "").slice(0, 2);
+    : view.parts.filter((p) => opening.includes(p) || headedBy(p, foldName(title)));
   const raw = parts.map((p) => `${p.streams.furniture}\n${p.streams.main}`).join("\n");
   return { indexes: parts.map((p) => p.index), text: foldName(raw), raw };
 }
@@ -221,7 +230,7 @@ export function imprintYears(text: string): string[] {
 /** One record against one copy: its stated identity, and its title page text. */
 export function againstCopy(record: Described, view: TextView): { statuses: Map<Field, Status>; evidence: Evidence[] } {
   const identity = isObject(view.loaded.manifest.data!.identity) ? view.loaded.manifest.data!.identity : {};
-  const pages = titlePages(view);
+  const pages = titlePages(view, record.title ?? "");
   const statuses = new Map<Field, Status>();
   const evidence: Evidence[] = [
     location("source_text", view.loaded.manifest.path),

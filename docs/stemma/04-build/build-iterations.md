@@ -298,12 +298,15 @@ Fixed:
   case raised a `source.footnotes` finding. The converter's rules are now
   version 2, so a fresh-conversion comparison made with version 1 is stale until
   it is run again.
+- Footnotes marked up as kramdown does, as on pgbouncer.org, were not read as
+  footnotes. They are now, also under version 2 of the converter's rules.
+- Where a captured web page opened with menus, `meta.source` looked for the
+  record's details only in them, and reported a disagreement with the page's
+  general HTML title. It now also reads the part whose level-1 heading holds the
+  record's title.
 
 Not fixed:
 
-- Footnotes marked up as kramdown does, as on pgbouncer.org, are not read as
-  footnotes: the marker stays in the text as ordinary characters, and the note,
-  a list item with the role `doc-endnote`, stays a list item in the main text.
 - Piping `ingest` into `head` ends in an `EPIPE` error with a stack trace.
 - Quotation marks inside a quotation stay double in notes. Not examined: whether
   the fix is a rendering rule alone.
