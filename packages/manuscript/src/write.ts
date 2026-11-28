@@ -219,6 +219,13 @@ export function verifyChapter(read: Chapter, written: Written): string[] {
   const missing = meant.findIndex((m, i) => m !== found[i]);
   if (missing >= 0) problems.push("a block does not read back as its own text");
 
+  // The writer writes paragraphs, headings, claim spans, citations and note markers. Anything else
+  // read back means some of the text was taken for markup.
+  const taken = read.blocks.some((b) => b.quoted || b.list || b.inline.some((e) =>
+    e.type === "reference" || e.type === "index"
+    || (e.type === "open" && (e.format.type !== "span" || e.format.mark !== "claim" || e.format.lang !== undefined || e.format.dir !== undefined))));
+  if (taken || read.anchors.length > 0 || read.body.some((node) => node.type !== "block")) problems.push("text reads as markup that was not written");
+
   const item = (c: CitationItem) => JSON.stringify([c.id, c.key, c.locator?.label, c.locator?.value, c.prefix?.replace(/\s+/g, " "), c.suffix?.replace(/\s+/g, " "), c.mode]);
   const wanted = written.items.map(item).sort();
   const got = read.citations.map(item).sort();

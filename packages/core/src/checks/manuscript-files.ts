@@ -1,13 +1,47 @@
 // What record.valid says about a manuscript (CONTRACT-006, Error Semantics): a
-// chapter file the reader refuses, which no check could read, and a citation or
-// claim ID in a chapter that names no record. Neither repeats manuscript text.
-import type { Corpus } from "@stemma/records";
+// chapter file the reader refuses, which no check could read, a citation or
+// claim ID in a chapter that names no record, and a cross-reference or an
+// anchor ID that cannot name one place. None repeats manuscript text.
+import { compareCodePoints, type Corpus } from "@stemma/records";
+import type { Chapter, Position } from "@stemma/manuscript";
 import { result } from "../findings.ts";
 import type { Result } from "../report.ts";
 import { hasManuscript } from "./bibliography.ts";
 import { manuscriptOf, positionOf } from "./cited.ts";
 
 const CHECK = "record.valid";
+
+/**
+ * Cross-references name headings, figures, tables and alternatives sections in
+ * any chapter. While a chapter file cannot be read, a target found in none is
+ * not called missing: it may be in that file.
+ */
+function crossReferenceResults(chapters: Chapter[], someUnread: boolean): Result[] {
+  const anchors = new Map<string, { path: string; at: Position }[]>();
+  for (const chapter of chapters) {
+    for (const anchor of chapter.anchors) anchors.set(anchor.id, [...anchors.get(anchor.id) ?? [], { path: chapter.path, at: anchor }]);
+  }
+  const out: Result[] = [...anchors].filter(([, places]) => places.length > 1)
+    .sort(([a], [b]) => compareCodePoints(a, b))
+    .map(([id, places]) => result({
+      check: CHECK, outcome: "fail", reason: "anchor_repeated", subject: places[1]!.path, locus: `manuscript#anchor#${id}`,
+      evidence: [...places.map((p) => positionOf(p.path, p.at)), { name: "anchor", class: "location", value: id }],
+    }));
+
+  for (const chapter of chapters) {
+    const missing = new Map<string, Position[]>();
+    for (const reference of chapter.references) {
+      if (!anchors.has(reference.id)) missing.set(reference.id, [...missing.get(reference.id) ?? [], reference]);
+    }
+    out.push(...[...missing].map(([id, places]) => result({
+      check: CHECK, outcome: someUnread ? "unverifiable" : "fail",
+      reason: someUnread ? "cross_reference_unread" : "cross_reference_unresolved",
+      subject: chapter.path, locus: `${chapter.id}#cross-reference#${id}`,
+      evidence: [...places.map((at) => positionOf(chapter.path, at)), { name: "points_at", class: "location", value: id }],
+    })));
+  }
+  return out;
+}
 
 export function manuscriptFileResults(corpus: Corpus): Result[] {
   if (!hasManuscript(corpus)) return [];
@@ -21,6 +55,8 @@ export function manuscriptFileResults(corpus: Corpus): Result[] {
     evidence: [{ name: "file", class: "location", value: path },
       { name: "coverage", class: "metadata", value: "files under manuscript/ that are not .md chapter files were not read" }],
   })));
+
+  out.push(...crossReferenceResults(chapters, problems.length > 0));
 
   // A record that cannot be read has its own finding, so its ID is not called missing.
   const unreadable = new Set(corpus.records.filter((f) => f.state !== "ok").map((f) => f.path.replace(/^.*\//, "").replace(/\.json$/, "")));

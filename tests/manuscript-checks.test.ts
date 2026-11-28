@@ -80,6 +80,57 @@ describe("quotations in a chapter file", () => {
   });
 });
 
+describe("lists, tables, captions, alternatives and cross-references", () => {
+  const FIGURE = `::: figure {#fig-reef sha256="${"a".repeat(64)}" media="image/png"}`;
+
+  test("quotations and figures in a list item, a cell and a caption are checked against their own citation", () => {
+    const { results } = run(corpus([
+      "# A chapter", "",
+      '- It says "nothing more is known".[@volume1850 page="2"]',
+      '- It says "nothing more was known".[@volume1850 page="2"]', "",
+      "::: table {#tbl-reef}", "| What it says |", "|---|", '| "The islets were few."[@volume1850 page="2"] |', ":::", "",
+      FIGURE, 'It counts 731 islets.[@volume1850 page="2"]', ":::", "",
+      "::: alternatives {#alt-reef}", 'Another reading: "no such words here".[@volume1850 page="2"]', ":::", "",
+    ].join("\n")));
+    expect(Object.fromEntries(of(results, "quote.present").map((r) => [value(r, "cited_text"), r.outcome]))).toEqual({
+      "nothing more is known": "pass", "nothing more was known": "fail", "The islets were few.": "pass", "no such words here": "fail",
+    });
+    expect(of(results, "quote.page").map((r) => value(r, "cited_text"))).toContain("The islets were few.");
+    expect(of(results, "number.present").map((r) => [value(r, "not_found"), r.outcome])).toEqual([["731", "fail"]]);
+    expect(of(results, "cite.key")).toHaveLength(4 + 1);
+  });
+
+  test("a quotation in a cell is not given the citation in the caption", () => {
+    const { results } = run(corpus([
+      "::: table {#tbl-reef}", "| What it says |", "|---|", '| "nothing more is known" |', "", 'From one survey.[@volume1850 page="2"]', ":::", "",
+    ].join("\n")));
+    expect(verdicts(results, "quote.present")).toEqual([["unverifiable", "unattributed_quotation"]]);
+  });
+
+  test("a cross-reference to no place, and an ID used twice, are findings that stop no other check", () => {
+    const other = "manuscript/chp-bbbbbbbbbbbb.md";
+    const { results } = run(corpus(
+      '# One {#sec-one}\n\nSee [](#sec-two){.ref form="number"} and [](#tbl-lost){.ref form="page"}, then [](#tbl-lost){.ref form="number"}.[@volume1850 page="2"]\n',
+      { files: { [other]: "# Two {#sec-two}\n\n## One again {#sec-one}\n" } }));
+    const found = of(results, "record.valid").filter((r) => r.open);
+    expect(found.map((r) => [r.reason_code, r.outcome, r.subject]).sort()).toEqual([
+      ["anchor_repeated", "fail", other], ["cross_reference_unresolved", "fail", PATH],
+    ]);
+    const lost = found.find((r) => r.reason_code === "cross_reference_unresolved")!;
+    expect(value(lost, "points_at")).toBe("tbl-lost");
+    expect(lost.evidence.filter((e) => e.name === "manuscript_position")).toHaveLength(2);
+    expect([lost.message, lost.why, lost.suggestions[0]].every(Boolean)).toBe(true);
+    expect(verdicts(results, "cite.key")).toEqual([["pass", undefined]]);
+  });
+
+  test("while a chapter file cannot be read, a target found in none is not called missing", () => {
+    const { results } = run(corpus('See [](#sec-elsewhere){.ref form="number"}.\n', { files: { "manuscript/chp-bbbbbbbbbbbb.md": "<br>\n" } }));
+    expect(of(results, "record.valid").filter((r) => r.open).map((r) => [r.reason_code, r.outcome]).sort()).toEqual([
+      ["cross_reference_unread", "unverifiable"], ["manuscript_unsupported", "unverifiable"],
+    ]);
+  });
+});
+
 describe("footnotes and endnotes", () => {
   // Each note has something a check reports or passes. All words are invented.
   const text = (labels: string[]) => {

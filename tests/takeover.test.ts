@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { planTakeover } from "../packages/intake/src/index.ts";
-import { readManuscript, tidy, verifyChapter, writeChapter } from "../packages/manuscript/src/index.ts";
+import { type Chapter, readManuscript, tidy, verifyChapter, writeChapter } from "../packages/manuscript/src/index.ts";
 import { randomToken, readProject, withWriteLock, writeStaged } from "../packages/workspace/src/index.ts";
 import { ROOT, temporary, zip } from "./helpers.ts";
 
@@ -340,7 +340,16 @@ describe("a staged write happens whole or not at all (BR-1501)", () => {
 });
 
 describe("the writer's text reads back as it was (CONTRACT-006 B)", () => {
-  const pieces = [..."ab C.d, 12) -#>+=|~:*_`[]{}<>@^&!\\\"'“”()/?\n", "amp;", "![", "[^1]", ":::", "1. ", " . ", "  ", "<!--", "&#38;", "{#sec-x}", "\u00a0", "\u3000", "\\!"];
+  const pieces = [..."ab C.d, 12) -#>+=|~:*_`[]{}<>@^&!\\\"'“”()/?\n", "amp;", "![", "[^1]", ":::", "1. ", " . ", "  ", "<!--", "&#38;", "{#sec-x}", "\u00a0", "\u3000", "\\!", "[]{.index term=\"x\"}", "[](#sec-x)", "| a |\n|---|\n", "::: table {#tbl-x}\n", "  \n"];
+
+  test("a reading with structure or inline marks that were not written does not pass", () => {
+    const written = writeChapter({ blocks: [{ kind: "text", text: "one two", events: [] }], notes: [] }, () => "clm-00000000000000000001");
+    const chapter = (text: string): Chapter => readManuscript([{ path: "manuscript/chp-00000000000000000001.md", bytes: new TextEncoder().encode(text) }]).chapters[0]!;
+    expect(verifyChapter(chapter("one two\n"), written)).toEqual([]);
+    for (const text of ["- one two\n", "one *two*\n", "one two[]{.index term=\"x\"}\n", "::: alternatives {#alt-x}\none two\n:::\n"]) {
+      expect(verifyChapter(chapter(text), written)).toEqual(["text reads as markup that was not written"]);
+    }
+  });
 
   test("after a typed backslash, a `!` before a marker is not an image, and a heading may end in a non-breaking space", () => {
     for (const [text, level] of [["a\\!", undefined], ["A heading \u00a0", 2]] as const) {

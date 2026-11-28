@@ -2,7 +2,8 @@
 // pure: it reads bytes it is given, and checks no reference against records.
 //
 // Where the contract is silent, this reader assumes:
-// - a block quote's attribute line stands directly above the quote;
+// - a block quote's attribute line may stand directly above the quote, as well
+//   as under it;
 // - `cite` on a block quote counts the citations in the quote, or in the
 //   introducing sentence when the quote has none;
 // - a citation after the space that follows a sentence belongs to that sentence;
@@ -10,10 +11,11 @@
 // - character references such as `&amp;` are refused, like other unlisted syntax.
 import { compareCodePoints, decodeUtf8, isRecordId, normalizeSentence, sha256, type SourceFile } from "@stemma/records";
 import { spanAttributes } from "./attributes.ts";
-import { type Line, type QuoteGroup, type RawBlock, readBlocks } from "./blocks.ts";
-import { type Inline, readInline, type Span } from "./inline.ts";
+import { type Line, type QuoteGroup, type RawBlock, type RawNode, readBlocks } from "./blocks.ts";
+import { type Cluster, type Inline, type Piecewise, readInline, type Span } from "./inline.ts";
 import {
-  a, type Chapter, type Citation, malformed, type Manuscript, type ManuscriptProblem, noteKindOf, type Position, Refusal, type Sentence, unsupported,
+  a, type Chapter, type Citation, type InlineEvent, type Language, malformed, type Manuscript, type ManuscriptProblem, type Node, noteKindOf,
+  type Position, Refusal, type Sentence, unsupported,
 } from "./model.ts";
 import { doubleQuotes, type Range, splitSentences } from "./sentences.ts";
 
@@ -48,22 +50,29 @@ function readChapter(path: string, id: string, source: string): Chapter {
   const lines: Line[] = source.split("\n").map((text, i) => ({ text, line: i + 1, column: 1 }));
   const raw = readBlocks(lines);
   const chapter: Chapter = {
-    path, id, blocks: [], sentences: [], citations: [], quotations: [], claims: [], needsSource: [], notQuotes: [], unpairedQuoteMarks: [],
+    path, id, blocks: [], body: [], notes: [], anchors: [], references: [], indexEntries: [],
+    sentences: [], citations: [], quotations: [], claims: [], needsSource: [], notQuotes: [], unpairedQuoteMarks: [],
   };
+  const indexes = new Map<RawBlock, number>();
 
   const parse = (block: RawBlock): Parsed => {
     const index = chapter.blocks.length;
+    indexes.set(block, index);
     const inline: Inline = block.kind === "unconverted"
-      ? { text: block.lines.map((l) => l.text).join("\n"), clusters: [], markers: [], spans: [], positionAt: () => block }
+      ? {
+        text: block.lines.map((l) => l.text).join("\n"), clusters: [], markers: [], spans: [], references: [], entries: [], events: [],
+        positionAt: () => block,
+      }
       : readInline(block.lines);
     chapter.blocks.push({
-      kind: block.kind, line: block.line, column: block.column, quoted: block.quote !== undefined, list: block.list, text: inline.text,
+      kind: block.kind, line: block.line, column: block.column, quoted: block.quote !== undefined, list: block.list, text: inline.text, inline: [],
       ...(block.level ? { level: block.level } : {}), ...(block.id ? { id: block.id } : {}),
       ...(block.note ? { note: block.note, noteKind: noteKindOf(block.note) } : {}),
     });
     const marked = inline.spans.filter((s) => s.attributes.mark === "quote");
     // Unconverted text is carried, not read, so it has no sentences.
-    const ranges = block.kind === "unconverted" ? [] : splitSentences(inline.text, [...marked, ...doubleQuotes(inline.text).pairs]);
+    const ranges = block.kind === "unconverted" ? []
+      : splitSentences(inline.text, [...marked, ...doubleQuotes(inline.text).pairs], inline.references.map((r) => r.offset));
     // A block that holds only citations still needs a sentence to carry them.
     if (ranges.length === 0 && (inline.clusters.length > 0 || inline.markers.length > 0)) ranges.push({ start: 0, end: inline.text.length });
     return { raw: block, index, inline, ranges, sentences: [] };
@@ -91,6 +100,8 @@ function readChapter(path: string, id: string, source: string): Chapter {
 
   const placed: Placed[] = [];
   const referenced = new Set<string>();
+  /** The citations each cluster became, as indexes into the chapter's. */
+  const clustered = new Map<Cluster, number[]>();
   const attach = (target: Sentence, item: Citation | Parsed["inline"]["clusters"][number]["items"][number], at: Position): Citation => {
     const citation: Citation = { ...item, line: at.line, column: at.column, sentence: chapter.sentences.indexOf(target), ordinal: 0 };
     citation.ordinal = target.citations.filter(
@@ -103,7 +114,7 @@ function readChapter(path: string, id: string, source: string): Chapter {
   /** Clusters and note markers of one block, in reading order. */
   const walk = (parsed: Parsed, carrier?: { sentence: Sentence; block: number; offset: number }) => {
     const events = [
-      ...parsed.inline.clusters.map((c) => ({ offset: c.offset, line: c.line, column: c.column, cluster: c })),
+      ...parsed.inline.clusters.map((c) => ({ offset: c.offset, line: c.line, column: c.column, cluster: c, found: c })),
       ...parsed.inline.markers.map((m) => ({ offset: m.offset, line: m.line, column: m.column, marker: m })),
     ].sort((a, b) => a.line - b.line || a.column - b.column);
     for (const event of events) {
@@ -111,9 +122,12 @@ function readChapter(path: string, id: string, source: string): Chapter {
         sentence: parsed.sentences[sentenceAt(parsed.ranges, event.offset)]!, block: parsed.index, offset: event.offset,
       };
       if ("cluster" in event) {
+        const made: number[] = [];
         for (const item of event.cluster.items) {
+          made.push(chapter.citations.length);
           placed.push({ citation: attach(here.sentence, item, event), places: [{ block: here.block, offset: here.offset }] });
         }
+        clustered.set(event.found, made);
         continue;
       }
       const { label } = event.marker;
@@ -150,6 +164,78 @@ function readChapter(path: string, id: string, source: string): Chapter {
     const found = chapter.sentences.indexOf(sentence);
     return found < 0 ? undefined : found;
   };
+
+  /** The sentence something with no text of its own stands in, or right after. */
+  const standsIn = (parsed: Parsed, offset: number): { sentence?: number } => {
+    const n = parsed.ranges.findIndex((r) => offset <= r.end);
+    const sentence = parsed.sentences[n < 0 ? parsed.sentences.length - 1 : n];
+    const found = sentence === undefined ? -1 : chapter.sentences.indexOf(sentence);
+    return found < 0 ? {} : { sentence: found };
+  };
+  const shown = (event: Piecewise): InlineEvent => {
+    const { offset } = event;
+    switch (event.type) {
+      case "cluster": return { type: "citations", offset, citations: clustered.get(event.cluster)! };
+      case "marker": return { type: "note", offset, note: event.marker.label, noteKind: noteKindOf(event.marker.label) };
+      case "reference": return { type: "reference", offset, id: event.reference.id, form: event.reference.form };
+      case "index": {
+        const { line: _, column: __, offset: ___, ...term } = event.entry;
+        return { type: "index", offset, ...term };
+      }
+      default: return event;
+    }
+  };
+  for (const parsed of all) {
+    chapter.blocks[parsed.index]!.inline = parsed.inline.events.map(shown);
+    for (const { offset, ...reference } of parsed.inline.references) {
+      chapter.references.push({ ...reference, block: parsed.index, ...standsIn(parsed, offset) });
+    }
+    for (const { offset, ...entry } of parsed.inline.entries) {
+      chapter.indexEntries.push({ ...entry, block: parsed.index, ...standsIn(parsed, offset) });
+    }
+  }
+
+  const languageOf = (group: QuoteGroup): Language | undefined => {
+    if (!group.attributes) return undefined;
+    const { lang, dir } = spanAttributes(group.attributes, group);
+    return lang === undefined && dir === undefined ? undefined : { ...(lang !== undefined ? { lang } : {}), ...(dir !== undefined ? { dir } : {}) };
+  };
+  const indexOfBlock = (block: RawBlock): number => indexes.get(block)!;
+  const node = (found: RawNode): Node => {
+    const at = { line: found.line, column: found.column };
+    switch (found.type) {
+      case "block": {
+        const { kind, id } = found.block;
+        if (kind === "heading" && id !== undefined) chapter.anchors.push({ ...at, id, type: "section" });
+        return { ...at, type: "block", block: indexOfBlock(found.block) };
+      }
+      case "quote": {
+        const language = found.group ? languageOf(found.group) : undefined;
+        return { ...at, type: "quote", ...(language ? { language } : {}), children: found.children.map(node) };
+      }
+      case "list": return { ...found, items: found.items.map((item) => item.map(node)) };
+      case "figure": {
+        chapter.anchors.push({ ...at, id: found.id, type: "figure" });
+        const { caption, ...rest } = found;
+        return { ...rest, ...(caption ? { caption: indexOfBlock(caption) } : {}) };
+      }
+      case "table": {
+        chapter.anchors.push({ ...at, id: found.id, type: "table" });
+        const { caption, head, rows, ...rest } = found;
+        return {
+          ...rest, head: head.map(indexOfBlock), rows: rows.map((row) => row.map(indexOfBlock)),
+          ...(caption ? { caption: indexOfBlock(caption) } : {}),
+        };
+      }
+      case "alternatives": {
+        chapter.anchors.push({ ...at, id: found.id, type: "alternatives" });
+        return { ...found, children: found.children.map(node) };
+      }
+    }
+  };
+  chapter.body = raw.nodes.map(node);
+  chapter.notes = [...raw.notes].map(([label, note]) => ({ ...note.at, note: label, noteKind: noteKindOf(label), children: note.nodes.map(node) }));
+  chapter.anchors.sort((a, b) => a.line - b.line || a.column - b.column);
 
   /** `cite`, or the only citation there is (CONTRACT-006 C). */
   const attributed = (citations: Citation[], cite: number | undefined, at: Position): Citation | undefined => {
@@ -223,8 +309,11 @@ function readChapter(path: string, id: string, source: string): Chapter {
     if (attributes?.mark && attributes.mark !== "quote") throw unsupported("this class on a block quote", group);
     const inside = parts.flatMap((p) => p.sentences.flatMap((s) => s.citations));
     const first = parts[0]!.index;
-    const before = body.findLast((p) => p.index < first && !p.raw.quote && p.raw.kind === "paragraph");
-    const introducing = before && before.index === first - 1 ? before.sentences.at(-1) : undefined;
+    // A paragraph does not introduce a quote across the edge of a fenced block.
+    const before = body.findLast((p) => p.index < first && !p.raw.quote && p.raw.kind === "paragraph" && p.raw.fence === parts[0]!.raw.fence);
+    // A figure with no caption holds no block, and still stands between the two.
+    const between = before && chapter.anchors.some((at) => at.type !== "section" && at.line > before.raw.line && at.line < group.line);
+    const introducing = before && !between && before.index === first - 1 ? before.sentences.at(-1) : undefined;
     const candidates = inside.length > 0 ? inside : introducing?.citations ?? [];
     const citation = attributed(candidates, attributes?.cite, group);
     const sentence = introducing ? chapter.sentences.indexOf(introducing) : -1;

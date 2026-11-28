@@ -755,6 +755,16 @@ The rules below fill what CONTRACT-006 leaves open (assumptions).
 - **References.** `record.valid` fails (`reference_dangling`) for a citation `id`
   or claim span ID that names no record of that kind. A record that cannot be
   read has its own finding.
+- **Cross-references.** `record.valid` fails (`cross_reference_unresolved`)
+  once in a chapter for each ID that its cross-references name and no chapter
+  file gives a heading, figure, table, or alternatives block, and
+  (`anchor_repeated`) once for each such ID given to two places. While a chapter
+  file cannot be read, a target found in none is `unverifiable`
+  (`cross_reference_unread`).
+- **Kinds of block.** Checks read list items, block quotes, table cells,
+  captions, and alternatives blocks as they read paragraphs (CONTRACT-006 D and
+  E). An index entry and a cross-reference add no words. No check reads a
+  figure's `alt` or compares its image attributes with a file.
 - **Unreviewed items** are those the manuscript's citations and claim spans
   reach.
 

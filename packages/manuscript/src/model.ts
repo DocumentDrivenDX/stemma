@@ -47,7 +47,65 @@ export interface Sentence extends Position {
   citations: Citation[];
 }
 
-export type BlockKind = "heading" | "paragraph" | "unconverted";
+/** `caption` is a figure's or a table's caption; `cell` is one cell of a table. */
+export type BlockKind = "heading" | "paragraph" | "caption" | "cell" | "unconverted";
+
+export type Mark = "quote" | "claim" | "needs-source" | "not-quote";
+
+export type Direction = "ltr" | "rtl";
+
+/** The language and direction of a span or a block quote, as written. */
+export interface Language { lang?: string; dir?: Direction }
+
+/** What holds over a stretch of a block's text. */
+export type Format =
+  | { type: "emphasis" }
+  | { type: "strong" }
+  | ({ type: "span"; mark?: Mark } & Language);
+
+export type ReferenceForm = "number" | "page";
+
+/** A cross-reference, `[](#id){.ref form="…"}`. It has no text of its own: a build writes the number or page. */
+export interface CrossReference extends Position {
+  /** The anchor it names, which may be in another chapter or nowhere. */
+  id: string;
+  form: ReferenceForm;
+}
+
+/** The values of an index entry, `[]{.index term="…"}`. No check reads them. */
+export interface IndexTerm { term: string; sub?: string; sort?: string; index?: string }
+
+export interface IndexEntry extends Position, IndexTerm {
+  /** The block that holds it, as an index into the chapter's blocks. */
+  block: number;
+  /** The sentence it stands in or after. Absent where the block has no sentences of its own. */
+  sentence?: number;
+}
+
+export interface ReferenceUse extends CrossReference { block: number; sentence?: number }
+
+export type AnchorKind = "section" | "figure" | "table" | "alternatives";
+
+/** A place a cross-reference can name: a heading with `{#sec-…}`, a figure, a table or an alternatives section. */
+export interface Anchor extends Position { id: string; type: AnchorKind }
+
+/**
+ * What stands in a block's text and between its characters, in the order it was
+ * written. `offset` points into `Block.text`. A renderer walks the text and
+ * these together. An `open` and its `close` pair up by their order; a bracketed
+ * span and emphasis may cross each other, so they need not nest.
+ */
+export type InlineEvent = { offset: number } & (
+  | { type: "open" | "close"; format: Format }
+  /** One cluster as written: its items are formatted together. Indexes into the chapter's citations. */
+  | { type: "citations"; citations: number[] }
+  /** The marker of a footnote or an endnote; its content is in the chapter's notes. */
+  | { type: "note"; note: string; noteKind: NoteKind }
+  | { type: "reference"; id: string; form: ReferenceForm }
+  | ({ type: "index" } & IndexTerm)
+  /** A hard line break: the line feed at `offset` is kept. Any other line feed in the text is a soft break. */
+  | { type: "break" }
+);
 
 export interface Block extends Position {
   kind: BlockKind;
@@ -55,6 +113,7 @@ export interface Block extends Position {
   level?: number;
   /** A heading's `#sec-id`, or an unconverted block's intake item. */
   id?: string;
+  /** Whether a block quote or a list holds it. The chapter's tree says which, and how they nest. */
   quoted: boolean;
   list: boolean;
   /** The label of the note that holds it. */
@@ -62,7 +121,35 @@ export interface Block extends Position {
   noteKind?: NoteKind;
   /** Plain text. For an unconverted block, its lines as written. */
   text: string;
+  /** Empty for an unconverted block, which is typeset as it stands. */
+  inline: InlineEvent[];
 }
+
+export type ColumnAlignment = "default" | "left" | "center" | "right";
+
+/**
+ * The chapter's structure, for a renderer. Its leaves are indexes into the
+ * chapter's blocks, so that checks and a build read one parsed text (D).
+ */
+export type Node = Position & (
+  | { type: "block"; block: number }
+  /** `language` is that of the attribute line, which the outermost quote carries. */
+  | { type: "quote"; language?: Language; children: Node[] }
+  /**
+   * `start` is the first number of an ordered list. `delimiter` is the bullet,
+   * or the `.` or `)` after a number. A list that is not `tight` has a blank
+   * line between items or between the blocks of one.
+   */
+  | { type: "list"; ordered: boolean; start?: number; delimiter: string; tight: boolean; items: Node[][] }
+  /** `sha256` and `media` name the image file; no check compares them with a file. `caption` is a block. */
+  | { type: "figure"; id: string; sha256: string; media: string; alt?: string; width?: string; caption?: number }
+  /** `head` and each of `rows` are cell blocks, one for each column. */
+  | { type: "table"; id: string; columns: ColumnAlignment[]; head: number[]; rows: number[][]; caption?: number }
+  | { type: "alternatives"; id: string; children: Node[] }
+);
+
+/** A footnote's or an endnote's content, in the order the file defines the notes. */
+export interface Note extends Position { note: string; noteKind: NoteKind; children: Node[] }
 
 export interface Quotation extends Position {
   form: "marked" | "block" | "double";
@@ -89,7 +176,17 @@ export interface Passage extends Position { text: string }
 export interface Chapter {
   path: string;
   id: string;
+  /**
+   * Every block that holds text: the body in reading order, then each note. A
+   * table's cells come row by row, then its caption.
+   */
   blocks: Block[];
+  /** The body's structure. Note definitions are not in it: see `notes`. */
+  body: Node[];
+  notes: Note[];
+  anchors: Anchor[];
+  references: ReferenceUse[];
+  indexEntries: IndexEntry[];
   sentences: Sentence[];
   citations: Citation[];
   quotations: Quotation[];
