@@ -126,6 +126,11 @@ function checkRules(record: JsonObject, problems: Problem[]): void {
   const size = (value: Json | undefined, field: string) => {
     if (typeof value === "number" && value < 0) problems.push(invalid("bad_size", field));
   };
+  if (record.kind === "import_batch") size(record.size, "/size");
+  // CONTRACT-006 A: a chapter's file is named by its record.
+  if (record.kind === "chapter" && typeof record.manuscript_path === "string" && record.manuscript_path !== `manuscript/${String(record.id)}.md`) {
+    problems.push(invalid("bad_address", "/manuscript_path"));
+  }
   if (record.kind === "upstream") {
     size(record.size, "/size");
     if (Array.isArray(record.locations)) for (const i of badLocations(record.locations)) problems.push(invalid("bad_location", `/locations/${i}`));

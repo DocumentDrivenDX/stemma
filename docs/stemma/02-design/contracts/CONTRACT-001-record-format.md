@@ -404,6 +404,13 @@ writes it (SD-015, step P5): `ImportBatch.format` gains `pdf`, and the batch
 gains a field listing the words in which a line-end hyphen was kept (CONTRACT-003
 I). Until then the schema accepts neither.
 
+**Takeover batches and chapters.** `ImportBatch.separate` is `true` when the
+author said at takeover that the file is a different text from those already
+taken over (CONTRACT-003 I). Each record takeover makes, the chapter included,
+names its batch in `created.import`; the repeated-text comparison finds a
+batch's chapters by it. A chapter's `manuscript_path`, when set, MUST be
+`manuscript/<chapter id>.md`.
+
 **Takeover rounds.** `intake_item` and `round_choice` records are never edited.
 There is no round or session record: remaining work is computed from failing
 results and intake items that have no applicable choice, so stopping and
@@ -473,15 +480,14 @@ makes nothing stale. Commands enforce the tag form; `record.valid` does not yet.
   to public.
 - A project MUST NOT hold a restricted exact value, or a hash derived from one,
   in any tracked or derived file.
-- **Whole-corpus digest exception (proposed; pending the product owner).** The
+- **Whole-corpus digest exception.** The
   corpus digest (E) and the data identity (CONTRACT-005 J) are computed over
   every record file. When a record wrongly holds a restricted exact value, both
   are therefore hashes derived from it, and check reports, exports, and explorer
   pages write them. The value cannot be read from them, but someone who has
-  every other input could test a guessed value against one. The proposal is to
-  except these two digests from the rule above, so that stale output can still
-  be detected, and to excuse no other digest. Until the product owner decides,
-  tools write them; a graph export warns `restricted_in_project`.
+  every other input could test a guessed value against one. These two digests are
+  excepted from the rule above, so that stale output can still be detected. No
+  other digest is excepted. A graph export warns `restricted_in_project`.
 - The restricted store is a directory outside the project tree, chosen by the
   `--restricted-dir` option, then `STEMMA_RESTRICTED_DIR`, then a per-user
   configuration directory keyed by `project_id`. A path inside the project MUST

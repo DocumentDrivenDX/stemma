@@ -75,6 +75,7 @@ function fix(record: Value, n: number): Value {
     const text = normalizeSentence(`Fixture sentence ${n}.`);
     record.sentence = { text, sha256: sha256(text) };
   }
+  if (kind === "chapter") record.manuscript_path = `manuscript/${String(record.id)}.md`;
   // A location has an address or, for a private copy, a label: one of each, so that both fields are made.
   if (kind === "upstream") {
     const { url: _url, label: _label, ...shared } = (record.locations as Value[])[0]!;
