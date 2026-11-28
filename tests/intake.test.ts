@@ -379,10 +379,11 @@ describe("US-113-AC2: citation forms", () => {
   });
 
   test("mixed parts list how each part was read", () => {
-    const [b] = matchAuthorDate([chapter(LIST, "(Adair 2017; see the map of 1850)")]).brackets;
+    // No author of a list stands in it, so nothing here becomes a citation.
+    const [b] = matchAuthorDate([chapter(LIST, "(Zeller 2017; see the map of 1850)")]).brackets;
     expect(b).toMatchObject({
       state: "unlinked", reason: "mixed_parts",
-      parts: [{ text: "Adair 2017", read: "citation" }, { text: "see the map of 1850", read: "not_citation" }],
+      parts: [{ text: "Zeller 2017", read: "citation" }, { text: "see the map of 1850", read: "not_citation" }],
     });
   });
 
@@ -443,7 +444,7 @@ describe("US-113-AC2: working markers", () => {
 
   test("a part that is only a marker is no citation, and a marker does not hide a date range", () => {
     expect(one(LIST, "(Adair 2017; [CHECK])", "(1516–1850 [CHECK])", "(1850 [CHECK])")).toEqual([
-      "(Adair 2017; [CHECK]) => unlinked mixed_parts", "(1516–1850 [CHECK]) => unlinked year_range", "(1850 [CHECK]) => unlinked no_author_form",
+      "(Adair 2017; [CHECK]) => linked Adair, J. 2017. Rivers.", "(1516–1850 [CHECK]) => unlinked year_range", "(1850 [CHECK]) => unlinked no_author_form",
     ]);
   });
 });
@@ -812,5 +813,96 @@ describe("US-113: seeded set", () => {
     // The set exercises both outcomes.
     expect(linked).toBeGreaterThan(5000);
     expect(unresolved).toBeGreaterThan(5000);
+  });
+});
+
+describe("US-113: a citation beside other words in its brackets", () => {
+  const entries = ["Doe, Jane. 2001. Fords.", "Roe, Ann. 1999. Weirs.", "Poe, Lee. n.d. Locks."];
+  /** Each item's name, year, and state, then the words kept beside them. */
+  const read = (text: string) => {
+    const [b] = matchAuthorDate([chapter(entries, text)]).brackets;
+    return b!.state === "unlinked" ? `unlinked ${b!.reason}`
+      : `${b!.items.map((i) => `${i.whole} ${i.year} ${i.state}${i.narrative ? " narrative" : ""}`).join(", ")} + ${(b!.kept ?? []).map((k) => `${k.text}${k.year ? " (year)" : ""}`).join(" | ")}`;
+  };
+
+  test.each([
+    ["(Doe 2001; see Chapter 2)", "Doe 2001 linked + see Chapter 2"],
+    ["(Doe 2001; Figure 3.1)", "Doe 2001 linked + Figure 3.1"],
+    ["(Doe 2001; for the later period, see Roe 1999)", "Doe 2001 linked + for the later period, see Roe 1999 (year)"],
+    ["(see the map; Roe 1999: 4)", "Roe 1999 linked + see the map"],
+    // A citation with no entry, beside one with an entry, is an open finding as in any bracket.
+    ["(Doe 2001; Zed 1987; and elsewhere)", "Doe 2001 linked, Zed 1987 unresolved + and elsewhere"],
+    ["Doe (2001; see Chapter 2) wrote.", "Doe 2001 linked narrative + see Chapter 2"],
+  ])("links the citation and keeps the rest: %s", (text, expected) => expect(read(text)).toBe(expected));
+
+  test.each([
+    // Nothing here names an author of the list, so a place and a date stay text.
+    "(Zed 1893; held at the fair)",
+    // A quotation kept inside a citation would leave the reach of the quotation checks.
+    "(Doe 2001; who calls it “a patched wall”)",
+    "(Doe 2001; \"so it was\")",
+  ])("leaves the whole bracket as text: %s", (text) => expect(read(text)).toBe("unlinked mixed_parts"));
+
+  test("the account counts the kept parts", () => {
+    const r = matchAuthorDate([chapter(entries, "(Doe 2001; see Chapter 2) and (Roe 1999; after 1850).")]);
+    expect(r.counts).toMatchObject({ examined: 2, linked: 2, unlinked: 0, kept: { brackets: 2, partsWithYear: 1 } });
+  });
+});
+
+describe("US-113: where a reference list starts and ends", () => {
+  const entries = ["Doe, Jane. 2001. Fords.", "Roe, Ann. 1999. Weirs."];
+
+  test.each([
+    "References Cited", "Works Cited", "WORKS CITED", "Literature Cited", "Reference List", "List of References", "Cited Works",
+    "Selected Bibliography", "8. References", "8 References", "8.1 References:", "IV. Bibliography", "References:",
+  ])("starts at %s", (title) => {
+    expect(one(entries, "(Doe 2001)")).toEqual([`(Doe 2001) => linked ${entries[0]}`]);
+    const r = matchAuthorDate([doc("a.docx", "(Doe 2001)", title, ...entries)]);
+    expect(outcomes(r)).toEqual([`(Doe 2001) => linked ${entries[0]}`]);
+  });
+
+  test.each(["See the references", "References to rivers", "Sources and References", "2001 References", "Works"])("does not start at %s", (title) => {
+    expect(readReferenceLists(doc("a.docx", title, ...entries))).toEqual([]);
+  });
+
+  test("text under no heading of its own is not part of the list", () => {
+    const after = ["Suggested Illustrations", "Figure 1. A view of the lower ford, as Doe saw it in 2001.", "Add the survey map (Roe 1999)."];
+    const r = matchAuthorDate([doc("a.docx", "(Doe 2001) and (Roe 1999).", "References", ...entries, ...after)]);
+    expect(r.lists[0]).toMatchObject({ end: 4, endedBefore: { paragraph: 4, asFound: "Suggested Illustrations" } });
+    expect(r.lists[0]!.entries.map((e) => e.asFound)).toEqual(entries);
+    // The text after the list is examined, and a citation in it does not block itself. A mention with no
+    // bracketed year still blocks, as an unread entry would.
+    expect(outcomes(r)).toEqual([
+      `(Doe 2001) => unresolved unread_entry`, `(Roe 1999) => linked ${entries[1]}`, `(Roe 1999) => linked ${entries[1]}`,
+    ]);
+  });
+
+  test.each([
+    "———. 1998. Undated sluices.",
+    "[To be added: Moe, Ann. 2015.]",
+    "and of their tributaries, revised.",
+    "Moe, Ann, and others unnamed, series eds. 1990–present. Fords.",
+    "Moe, Ann. Fords without a date.",
+    "Office of Fords. n.d. Notes.",
+  ])("an unread last entry that begins like an entry stays in the list: %s", (last) => {
+    const [found] = readReferenceLists(doc("a.docx", "References", ...entries, last));
+    expect(found!.entries.map((e) => e.asFound)).toEqual([...entries, last]);
+  });
+
+  test("a list in a style that cannot be read keeps its entries", () => {
+    const unread = ["J. Doe, Fords (2001).", "A. Roe, Weirs (1999)."];
+    const [found] = readReferenceLists(doc("a.docx", "References", ...unread, "Suggested Illustrations"));
+    expect(found!.entries.map((e) => [e.asFound, e.status])).toEqual(unread.map((e) => [e, "unread"]));
+    expect(found!.endedBefore?.asFound).toBe("Suggested Illustrations");
+  });
+
+  test("a read entry after other text keeps that text in the list", () => {
+    const [found] = readReferenceLists(doc("a.docx", "References", entries[0]!, "Further works", entries[1]!));
+    expect(found!.entries.map((e) => [e.asFound, e.status])).toEqual([[entries[0]!, "read"], ["Further works", "unread"], [entries[1]!, "read"]]);
+  });
+
+  test("a title with nothing under it starts no list where another has entries", () => {
+    const lists = readReferenceLists(doc("a.docx", "References", "A paragraph of running prose follows here.", "(Doe 2001)", { h: 1, text: "References" }, ...entries));
+    expect(lists.map((l) => [l.start, l.entries.length, l.serves.from])).toEqual([[3, 2, 0]]);
   });
 });
