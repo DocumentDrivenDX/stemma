@@ -30,7 +30,7 @@ import { group as source } from "./commands/source.ts";
 import { group as support } from "./commands/support.ts";
 import { group as takeover } from "./commands/takeover.ts";
 import { group as unbuilt } from "./commands/unbuilt.ts";
-import { CommandError, type Options, usageError, VERSION } from "./context.ts";
+import { CommandError, type Options, underWriteLock, usageError, VERSION } from "./context.ts";
 import { runtimeProblem } from "./runtime.ts";
 
 /** Every command group, in the order --help lists them. */
@@ -116,7 +116,10 @@ export async function main(argv: string[]): Promise<number> {
     const extra = Object.keys(values).find((option) => !taken.includes(option));
     if (extra) throw usageError(`--${extra} is not an option of this command.`);
     if (command.args !== undefined && rest.length > command.args) throw usageError(`Too many arguments for ${name}.`);
-    return await command.run({ ...values, format } as Options, rest);
+    const options = { ...values, format } as Options;
+    const run = () => command.run(options, rest);
+    const writes = typeof command.writes === "function" ? command.writes(options) : command.writes === true;
+    return await (writes ? underWriteLock(options, run) : run());
   } catch (error) {
     const known = error instanceof CommandError ? error
       : error instanceof InvalidInput ? new CommandError(5, "invalid_input", `${error.message} Nothing was written.`)

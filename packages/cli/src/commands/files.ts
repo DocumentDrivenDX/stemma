@@ -49,7 +49,7 @@ export const group: CommandGroup = {
   ],
   commands: {
     validate: { options: [], run: validate },
-    fmt: { options: [], run: fmt },
+    fmt: { options: [], writes: true, run: fmt },
     "rules check": { options: [], args: 0, run: rulesCheck },
   },
 };

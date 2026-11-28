@@ -13,6 +13,6 @@ export const group: CommandGroup = {
   ],
   commands: {
     "unreviewed list": { options: [], args: 0, run: unreviewedList },
-    reviewed: { options: ["actor"], run: reviewed },
+    reviewed: { options: ["actor"], writes: true, run: reviewed },
   },
 };

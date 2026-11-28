@@ -158,7 +158,28 @@ a report quotation's ID, which shows it in its source.
 A command that is not yet implemented MUST exit 2 and say so. Commands that
 record a review, decision, or annotation cannot establish who ran them.
 
-**What `--changed` compares with** (assumption). The check baseline under
+**The write lock** (as built). A command that writes the project MUST hold the
+project's write lock, `.stemma/write.lock`, from before it reads the project
+until it ends, so that what it decided on is still so when it writes. These do:
+`init`, `ingest`, `source capture`, `enrich`, `tag`, `admit`, `reject`,
+`locate`, `convert`, `label`, `seal`, `verify` and `compare`, `review add`,
+`passage capture`, `record add` and `edit`, `key rename`, `resolve`, `fmt`,
+`retire`, `reviewed`, `annotate`, `takeover`, `import`, and `build report`
+without `--check`. While one holds it, another of them in the same project exits
+3 with `busy` and writes nothing; it does not wait. A command that reads, `check`
+and `export` included, takes no lock; the reports they save under `.stemma/` are
+each replaced whole. Such a command exits 3 with `busy` only if it starts while
+a write of several files is being put in place. `ingest --fetch` and `build
+report --pdf` keep the lock while they fetch. A lock left by a process that has
+ended is taken over. Two commands that take over the same abandoned lock at the
+same moment are not guarded against. A hand edit, and an agent that writes a file
+itself, bypass the lock. `source convert` and `ingest` write a conversion's new
+records and every file of its source directory as one staged write (Data
+Design, Consistency); their other writes replace one file at a time.
+
+**What `--changed` compares with** (assumption; not built, and not planned for
+now: `check` checks the whole project each time, which covers the changed records
+and those that depend on them (FR-31)). The check baseline under
 `.stemma/` holds digests of every input the last completed check read: records,
 settings, rules, manuscript and source files, and profile and tool versions, with each subject's input set. It holds no result.
 `--changed` selects every subject whose old or new input set meets a changed

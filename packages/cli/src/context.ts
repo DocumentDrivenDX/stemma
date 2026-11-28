@@ -1,11 +1,11 @@
 // What every command shares: options, errors, output, and the tool versions.
 import { Database } from "bun:sqlite";
-import { readFileSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { type Actor, InvalidInput, renderFindings, type Result, validateFiles } from "@stemma/core";
 import { CONVERTER_VERSION, PDFJS_VERSION } from "@stemma/extract";
 import { canonical, type Corpus, loadCorpus } from "@stemma/records";
-import { findProject, readProject, withWriteLock, writeInterrupted } from "@stemma/workspace";
+import { findProject, holdWriteLock, readProject, withWriteLock, writeInterrupted } from "@stemma/workspace";
 import manifest from "../../../.claude-plugin/plugin.json";
 
 export const VERSION: string = manifest.version;
@@ -56,6 +56,16 @@ export function requireProject(options: Options): string {
   const root = options.project ? resolve(options.project) : findProject(process.cwd());
   if (!root) throw new CommandError(3, "no_project", "No stemma.json was found here or above. Pass --project <dir>, or run init.");
   return root;
+}
+
+/**
+ * Runs a command that writes under the write lock of its project. Where there is
+ * no project, nothing is locked or created, and the command itself says what is
+ * wrong with the request.
+ */
+export async function underWriteLock(options: Options, work: () => number | Promise<number>): Promise<number> {
+  const root = options.project ? resolve(options.project) : findProject(process.cwd());
+  return root && existsSync(join(root, "stemma.json")) ? holdWriteLock(root, work) : work();
 }
 
 export function openCorpus(root: string): Corpus {

@@ -79,6 +79,6 @@ export const group: CommandGroup = {
   commands: {
     "support list": { options: [], args: 0, run: list },
     "support prepare": { options: ["passage"], args: 1, run: (options, rest) => prepare(options, rest[0]) },
-    "support record": { options: ["input"], args: 0, run: record },
+    "support record": { options: ["input"], args: 0, writes: true, run: record },
   },
 };

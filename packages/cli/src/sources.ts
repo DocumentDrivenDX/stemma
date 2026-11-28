@@ -195,8 +195,7 @@ export async function convertAndWrite(request: ConvertRequest) {
   // The same conversion run again for the same source is already held: nothing is duplicated.
   const repeated = sameText(corpus, plan);
   if (repeated) return { plan: { ...plan, text: repeated.text, directory: repeated.directory }, converted, notes, labelled, repeated: true };
-  for (const record of plan.records) writeProjectFile(root, record.path, record.text);
-  writeSourceDirectory(root, plan.directory, plan.files);
+  writeSourceDirectory(root, plan.directory, plan.files, plan.records);
   return { plan, converted, notes, labelled, repeated: false };
 }
 

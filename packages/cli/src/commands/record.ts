@@ -38,8 +38,8 @@ export const group: CommandGroup = {
     "  record trace <record id | chp-id:line | chp-id#sentence>",
   ],
   commands: {
-    "record add": { options: ["actor", "input"], args: 1, run: (options, rest) => recordAdd(options, rest[0]) },
-    "record edit": { options: ["actor", "input"], args: 1, run: (options, rest) => recordEdit(options, rest[0]) },
+    "record add": { options: ["actor", "input"], args: 1, writes: true, run: (options, rest) => recordAdd(options, rest[0]) },
+    "record edit": { options: ["actor", "input"], args: 1, writes: true, run: (options, rest) => recordEdit(options, rest[0]) },
     "record show": { options: [], args: 1, run: (options, rest) => recordShow(options, rest[0]) },
     "record search": { options: ["kind", "limit", "offset"], args: 1, run: (options, rest) => recordSearch(options, rest[0]) },
     "record trace": { options: [], args: 1, run: (options, rest) => recordTrace(options, rest[0]) },

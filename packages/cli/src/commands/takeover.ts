@@ -12,6 +12,6 @@ export const group: CommandGroup = {
     "             .ris library with it; --again reads the same file once more and changes nothing you did",
   ],
   commands: {
-    takeover: { options: ["actor", "separate", "again", "library"], run: takeover },
+    takeover: { options: ["actor", "separate", "again", "library"], writes: true, run: takeover },
   },
 };

@@ -11,6 +11,6 @@ export const group: CommandGroup = {
   ],
   commands: {
     "passage find": { options: ["source"], args: 1, run: (options, rest) => passageFind(options, rest[0]) },
-    "passage capture": { options: ["actor", "address"], args: 0, run: passageCapture },
+    "passage capture": { options: ["actor", "address"], args: 0, writes: true, run: passageCapture },
   },
 };

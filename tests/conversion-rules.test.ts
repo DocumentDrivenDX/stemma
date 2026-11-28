@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { currentRun, partTexts, SourceTexts } from "@stemma/core";
 import { type Converted, convertEpub, convertHtml, convertMarkdown, convertMarkupOrText } from "@stemma/extract";
 import { type Block, type JsonObject, type LoadedText, parseBlocks, serializePart, streamsOf } from "@stemma/records";
+import { holdWriteLock } from "@stemma/workspace";
 import { restoreText } from "../packages/cli/src/restore.ts";
 import { temporary, zip } from "./helpers.ts";
 
@@ -91,7 +92,7 @@ describe("text recorded under an earlier version is made again as it was", () =>
         pages: parts.map((p) => ({ index: p.index, file: p.file, sha256: p.sha256 })),
       };
       const text = { directory: "sources/page", manifest: { data }, parts: [] } as unknown as LoadedText;
-      const done = await restoreText(root, text, original, undefined, root);
+      const done = await holdWriteLock(root, () => restoreText(root, text, original, undefined, root));
       const path = join(root, "sources/page", parts[0]!.file);
       return { ...done, same: existsSync(path) && readFileSync(path, "utf8") === parts[0]!.text };
     };

@@ -28,6 +28,7 @@ export const FAST: string[] = [
   "conversion-rules",
   "converters",
   "diagrams",
+  "distribution",
   "example",
   "graph",
   "highlight",
@@ -69,6 +70,7 @@ export const FAST: string[] = [
   "technical-checks",
   "tiers",
   "word",
+  "write-lock",
 ].map((name) => `tests/${name}.test.ts`);
 
 /** The rest, each with what it covers, which the quick check therefore does not. */
