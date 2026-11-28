@@ -36,6 +36,8 @@ export interface Rendered {
   /** The kind of place the passages give, such as page or paragraph (CONTRACT-006 G). */
   label: string; joined: string[]; spec: QuotationSpec;
   provenance: { passage: string; address: string; labelBasis: string[] }[];
+  /** Copied from a passage record, because the source text is not held here to compare it with. */
+  uncompared?: true;
 }
 export interface Note { number: number; clusters: Cluster[]; passages: string[]; inline: string[]; comment?: string; text: string }
 
@@ -69,7 +71,8 @@ export function span(locs: string[]): string {
   return lo === hi ? String(lo) : pageRange(String(lo), String(hi));
 }
 
-export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec): Rendered {
+export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, options: { fromRecords?: boolean } = {}): Rendered {
+  let uncompared = false;
   const cited = sourceByKey(corpus, spec.cites);
   if (!cited) throw new ReportError(`${spec.id}: no source record has the key ${spec.cites}`);
   const container = containerOf(corpus, cited);
@@ -85,25 +88,31 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec):
     }
     const at = textAt(texts, passage);
     if (at.state === "changed") throw new ReportError(`${spec.id}: page ${at.index} of ${String(passage.text)} has changed since ${segment.passage} was captured`);
-    if (at.state === "unavailable") {
-      const why = texts.notHeld([String(passage.text)]) ? "it is not held here" : "a part of it is missing or damaged";
+    // Text this copy simply does not hold stops nothing: the words a script
+    // copied into the passage record stand in, and the build says so. Text that
+    // is damaged, or that differs from the record, still stops the build.
+    const absent = at.state === "unavailable" && texts.notHeld([String(passage.text)]);
+    if (at.state === "unavailable" && !(absent && options.fromRecords)) {
+      const why = absent ? "it is not held here" : "a part of it is missing or damaged";
       throw new ReportError(`${spec.id}: the text of ${String(passage.text)} cannot be read, so ${segment.passage} cannot be copied from it; ${why}, as \`check\` explains`);
     }
-    if (at.state !== "ok" || !isObject(passage.quote) || at.text !== passage.quote.exact) {
+    const recorded = isObject(passage.quote) && typeof passage.quote.exact === "string" ? passage.quote.exact : undefined;
+    if (recorded === undefined || (at.state === "ok" && at.text !== recorded)) {
       throw new ReportError(`${spec.id}: the source file no longer gives the text ${segment.passage} captured`);
     }
+    if (at.state !== "ok") uncompared = true;
     const anchors = (passage.anchor as JsonObject[]);
     provenance.push({
       passage: segment.passage,
       address: `${String(passage.text)}/${anchors.map((a) => `${String(a.index)}:${String(a.stream)}:${String(a.start)}-${String(a.end)}`).join("+")}`,
-      labelBasis: anchors.flatMap((a) => {
+      labelBasis: at.state !== "ok" ? [] : anchors.flatMap((a) => {
         const part = at.view.part(Number(a.index));
         const basis = part?.part.front.label_basis;
         return basis === "author_statement" ? [`the label of page index ${String(a.index)} is the author's statement, not printed on the page`] : [];
       }),
     });
     if (n > 0) pieces.push(segment.join ?? " ");
-    pieces.push(at.text);
+    pieces.push(recorded);
     locators.push(String((passage.locator as JsonObject).value));
     labels.add(String((passage.locator as JsonObject).label));
   });
@@ -134,7 +143,7 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec):
   if (spec.note && label !== "page") throw new ReportError(`${spec.id}: "note" marks a note on a page, and this passage is located by ${label}`);
   let locator = seen.length === 1 ? seen[0]! : pageRange(seen[0]!, seen.at(-1)!);
   if (spec.note) locator += /\d$/.test(locator) ? "n" : " n";
-  return { id: spec.id, cites: spec.cites, text, locator, label, joined, spec, provenance };
+  return { id: spec.id, cites: spec.cites, text, locator, label, joined, spec, provenance, ...(uncompared ? { uncompared: true as const } : {}) };
 }
 
 /**
@@ -294,7 +303,7 @@ export function buildReport(corpus: Corpus, spec: ReportSpec, manuscript: string
   const passages = new Map<string, Rendered>();
   for (const q of spec.quotations) {
     if (passages.has(q.id)) throw new ReportError(`the quotation ${q.id} is listed twice`);
-    passages.set(q.id, render(corpus, texts, q));
+    passages.set(q.id, render(corpus, texts, q, { fromRecords: true }));
   }
   const get = (id: string, where: string) => {
     const p = passages.get(id);

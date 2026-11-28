@@ -100,7 +100,7 @@ LOC-03 (FR-98, P0, M1). Naming a private location must write no local absolute p
 
 LOC-04 (FR-98, FR-6, P0, M1). Fetching again, only when the author asks, must try the locations in their listed order, fall through to the next when one cannot be reached, is refused, or differs, and report what each gave. A refusal must not be worked around. **Built with limits**: the retrieval address is asked first, then each listed address. A private copy is not tried in that order: it is looked for locally by its hash before any address is asked. Going on after a real refusal has been exercised only with faked fetches.
 
-HLD-01 (FR-104, P0, M1). A source whose records and manifest are held and whose text is not must be reported as *source text not held here*, once for the source, with what rests on it. What needs the text must be reported as could not be checked: never as passing, and the absence never as damage. A check of whether a built report is current that needs the text must answer that it cannot tell. **Built.**
+HLD-01 (FR-104, P0, M1). A source whose records and manifest are held and whose text is not must be reported as *source text not held here*, once for the source, with what rests on it. What needs the text must be reported as could not be checked: never as passing, and the absence never as damage. A report must still build: such a quotation comes from its passage record, and the build must say which quotations it did not compare with source text. **Built.**
 
 HLD-02 (FR-104, FR-87, P0, M1). A source with only some parts missing, or with a part that does not match its digest, must still be reported as damaged. **Built.**
 

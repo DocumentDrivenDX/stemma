@@ -12,18 +12,16 @@
 #                                  (examples/*/report/) with stemma build report,
 #                                  and typeset each report.pdf with the pinned
 #                                  Typst, which it fetches into .tools/ if missing.
-#                                  The PostgreSQL report is not rebuilt where this
-#                                  copy lacks the text of works it quotes
+#                                  It needs only the committed files, and says which
+#                                  quotations it could not compare with source text
 #   ./scripts/dev.sh report-check  fail if either report's generated files are stale.
-#                                  Where this copy lacks text the PostgreSQL report
-#                                  quotes, it says that whether that report is
-#                                  current cannot be told, and does not fail for it
+#                                  It needs only the committed files, as report does
 #   ./scripts/dev.sh report-rebuild <originals dir>
 #                                  restore the PostgreSQL example's missing text
 #                                  from original files in that folder, fetching no
 #                                  source, then fail unless its report's files are
 #                                  current, and typeset report.pdf. Unlike
-#                                  report-check, "cannot be told" fails
+#                                  report-check, it needs the text of every quoted work
 #   ./scripts/dev.sh demo          build, then run the demo in a fresh temporary directory
 #   ./scripts/dev.sh plugin-check  build, then install into an isolated Claude profile
 #   ./scripts/dev.sh build         write dist/stemma.js and dist/release/
@@ -138,27 +136,14 @@ case "${1:-check}" in
     echo "== coral reefs"
     report_of coral-reefs --pdf
     echo "== PostgreSQL for web applications"
-    if postgres_text_missing; then
-      echo "NOT REBUILT: this copy does not hold the text of some quoted works. examples/postgres-web-apps/README.md says how to fetch it."
-    else
-      report_of postgres-web-apps --pdf
-    fi ;;
+    report_of postgres-web-apps --pdf ;;
   report-check)
     build
     status=0
     echo "== coral reefs"
     report_of coral-reefs --check || status=$?
     echo "== PostgreSQL for web applications"
-    code=0
-    said=$(report_of postgres-web-apps --check 2>&1) || code=$?
-    printf '%s\n' "$said"
-    # Exit 5 is "could not be built". It is let past only for text that this copy
-    # does not hold; any other failure, or a stale file, fails the run.
-    if [ "$code" -eq 5 ] && postgres_text_missing && printf '%s' "$said" | grep -q "it is not held here"; then
-      echo "NOT TOLD: whether the PostgreSQL report is current. This copy does not hold the text of some quoted works (examples/postgres-web-apps/README.md says how to fetch it). report-check does not fail for this."
-    elif [ "$code" -ne 0 ]; then
-      status=$code
-    fi
+    report_of postgres-web-apps --check || status=$?
     exit "$status" ;;
   report-rebuild)
     originals=${2:-}

@@ -71,19 +71,28 @@ export async function buildReportCommand(options: Options, dir: string | undefin
     checks: runChecks(corpus, tools()).body,
   });
   built.files["evidence.json"] = ledger;
+  const uncompared = [...built.quotations.values()].filter((q) => q.uncompared).map((q) => q.id);
+  const notCompared = uncompared.length === 0 ? [] : [
+    `Not compared with source text: ${uncompared.length} of ${built.quotations.size} quotations, from works whose text is not held here, as \`check\` explains. They were copied from their passage records, so a change to one of those records would not be caught here.`,
+  ];
   if (options.check) {
-    const stale = Object.entries(built.files).filter(([name, text]) => !existsSync(join(base, name)) || readFileSync(join(base, name), "utf8") !== text).map(([n]) => n);
+    // The ledger records the checks as run on this copy, which differ where text
+    // is not held, so it is then not a file this copy can compare.
+    const compared = Object.keys(built.files).filter((name) => uncompared.length === 0 || name !== "evidence.json");
+    const stale = compared.filter((name) => !existsSync(join(base, name)) || readFileSync(join(base, name), "utf8") !== built.files[name]);
+    const ledgerNote = uncompared.length === 0 ? [] : [`Not compared: ${rel}/evidence.json, which records what the checks found where it was built.`];
+    const after = [...notCompared, ...ledgerNote, ...problems].map((line) => `${line}\n`).join("");
     if (stale.length > 0) {
-      emit(options, { stale, problems }, `Out of date: ${stale.map((n) => `${rel}/${n}`).join(", ")}. Run build report ${rel} to rebuild.\n`);
+      emit(options, { stale, uncompared, problems }, `Out of date: ${stale.map((n) => `${rel}/${n}`).join(", ")}. Run build report ${rel} to rebuild.\n${after}`);
       return 1;
     }
-    emit(options, { stale, notes: built.notes.length, problems }, `${Object.keys(built.files).map((n) => `${rel}/${n}`).join(", ")} are current: ${built.notes.length} notes.\n${problems.join("\n")}${problems.length ? "\n" : ""}`);
+    emit(options, { stale, notes: built.notes.length, uncompared, problems }, `${compared.map((n) => `${rel}/${n}`).join(", ")} are current: ${built.notes.length} notes.\n${after}`);
     return problems.length > 0 ? 1 : 0;
   }
   for (const [name, text] of Object.entries(built.files)) writeFileSync(join(base, name), text);
   mkdirSync(join(base, "build"), { recursive: true });
   writeFileSync(join(base, "build/notes.json"), `${JSON.stringify({ notes: built.notes }, null, 1)}\n`);
-  const lines = [`Wrote ${Object.keys(built.files).map((n) => `${rel}/${n}`).join(", ")}: ${built.notes.length} notes, about ${built.words} words before the notes.`, ledgerWords(ledger), ...problems];
+  const lines = [`Wrote ${Object.keys(built.files).map((n) => `${rel}/${n}`).join(", ")}: ${built.notes.length} notes, about ${built.words} words before the notes.`, ledgerWords(ledger), ...notCompared, ...problems];
   if (options.pdf) {
     const data = process.env.STEMMA_DATA;
     if (!data) throw new CommandError(4, "no_data_directory", "The plugin's data directory is not known, so the pinned Typst cannot be found or fetched. Run Stemma through its launcher.");
@@ -96,6 +105,6 @@ export async function buildReportCommand(options: Options, dir: string | undefin
     }
     lines.push(`Typeset ${rel}/report.pdf with Typst ${TYPST_VERSION}.`);
   }
-  emit(options, { written: Object.keys(built.files), notes: built.notes.length, problems }, `${lines.join("\n")}\n`);
+  emit(options, { written: Object.keys(built.files), notes: built.notes.length, uncompared, problems }, `${lines.join("\n")}\n`);
   return problems.length > 0 ? 1 : 0;
 }

@@ -70,7 +70,8 @@ STEMMA_DATA="$PWD/.tools" stemma build report report --pdf    # report.md and re
 stemma build report report --check                            # fails if stale
 ```
 
-`build report` needs the text of every quoted work. Fetch the missing text first.
+`build report` needs only the committed files. To compare every quotation with its
+source text as well, fetch the missing text first.
 
 ### Fetching the text that is not committed
 
@@ -138,25 +139,19 @@ the network. `ingest --fetch` keeps the originals it gets in `.stemma/originals/
 each named by its SHA-256.
 
 On each release tag, [`rebuild-report.yml`](../../.github/workflows/rebuild-report.yml)
-runs this command and keeps the PDF with the run. It is advisory: it holds up no
-release. It reads the originals from a separate repository, set up once:
-
-1. Create a private repository and commit the original files at its top level.
-2. Add a **read-only** deploy key to it.
-3. In this repository, set the Actions secret `EXAMPLE_ORIGINALS_KEY` to that
-   key's private half, and the Actions variable `EXAMPLE_ORIGINALS_REPOSITORY` to
-   the private repository's `owner/name`.
-
-Until then the run fails and says what is missing. When a source in the example is
-added or captured again, add its new original to that repository.
+runs `report-check` and `report` on the committed files alone, and keeps the PDFs
+with the run. It needs no key or original file, and holds up no release.
 
 ## Without the text that is not committed
 
 In a copy holding only what is committed:
 
-- `build report` and `build report --check` stop with exit code 5, naming the
-  first quotation whose text is not held. They write nothing, and say that
-  whether the report is current cannot be told.
+- `build report` and `build report --check` work from the committed files. The
+  quotations from those seven works are copied from their passage records, and
+  the command says how many it could not compare with source text. A change to
+  one of those records would not be caught here. `--check` compares the Markdown,
+  Typst and verification table, not `evidence.json`, which records what the
+  checks found on a copy with the text.
 - `check --all` does not pass those works. For each of the seven it reports once
   that the source's text is not held here. Their quotations, pages and places,
   and what rests on them, could not be checked. Nothing is reported as damaged or

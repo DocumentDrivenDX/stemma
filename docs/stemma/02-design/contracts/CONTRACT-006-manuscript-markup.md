@@ -309,6 +309,15 @@ work it is `part_of`. Line-end hyphens are joined unless listed in
 `keep_hyphens`; line breaks become spaces; `corrections` and `italic` apply.
 Template text is never changed.
 
+Where a passage's text is not held (CONTRACT-007 H), the quotation is copied from
+the record's `quote.exact` instead, and its locator from the record. The command
+says how many quotations it did not compare with source text and lists their IDs
+(`uncompared` in JSON), and that a change to those records would not be caught.
+The report's own text gains no mark. With `--check`, `evidence.json` is then not
+compared, since it records the checks as run on that copy, and the command says
+so. A note on a page label that only the text holds is not made. Text that is
+damaged, or that differs from the record, still stops the build (FR-87).
+
 **Notes: quotation, then source.** Each note gives its quotations verbatim, each
 in quotation marks with a full stop inside them unless it ends with a full stop,
 question mark or exclamation mark, then the citation formatted by citeproc-js
