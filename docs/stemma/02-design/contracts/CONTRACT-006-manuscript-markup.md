@@ -221,7 +221,9 @@ contract. An unresolved ID or cross-reference is reported.
   with the citation. Each other part that H keeps is written in its place, as
   typed but for runs of white space: those before a citation begin its
   `prefix`, each followed by `;`, ahead of any lead-in; those after the last
-  citation end its `suffix`, each preceded by `; `, after any marker. Here the locator comes from the form the
+  citation end its `suffix`, each preceded by `; `, after any marker. Between
+  two citations, a kept part of years alone, and every kept part there before
+  it, ends the earlier citation's `suffix` instead. Here the locator comes from the form the
   intake profile names, not from a guess by the markup reader. Each item has its
   own `citation` record, whose `as_found` keeps the bracketed text as typed,
   with any narrative names, and whose `document_position` keeps where it was.

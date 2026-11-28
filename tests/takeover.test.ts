@@ -427,7 +427,7 @@ describe("takeover keeps every word around a citation and a reference list (US-0
       expect(result.evidence.map((e: any) => e.name)).toContain("left_as_text");
     }
     const text = command(made.root, "check").out;
-    expect(text).toContain("may be citations. Check these by hand:");
+    expect(text).toContain("of them may be citations");
   });
 
   test("the printed report says where the list ended, and names a heading it did not take", () => {
@@ -438,5 +438,32 @@ describe("takeover keeps every word around a citation and a reference list (US-0
     expect(out).toContain("No reference list was found");
     expect(out).toContain('Paragraph 2 reads "Sources and References"');
     expect(out).toContain("Works Cited");
+  });
+});
+
+describe("takeover keeps years with the author they follow (US-113)", () => {
+  const body = [
+    p(r("It was so (Doe 2001; 2005). Others differ (Doe 2001; 2012; later, see the map; Roe 2010). Again (2005; Roe 2010).")),
+    p(r("References")),
+    ...["Doe, Jane. 2001. Fords.", "Doe, Jane. 2005. Sluices.", "Roe, Ann. 2010. Weirs.", "Doe, Jane, and Ann Roe. 2012. Dams."].map((e) => p(r(e))),
+  ].join("");
+  const made = project();
+  const taken = command(made.root, "takeover", made.file("years.docx", { body }), "--format", "json");
+  const report = JSON.parse(taken.out).body;
+  const [chapter] = chapters(made.root).chapters;
+
+  test("a kept year ends the citation it follows and begins none", () => {
+    expect([taken.code, taken.err]).toEqual([1, ""]);
+    expect(chapter!.citations.map((c) => [c.key, c.prefix, c.suffix])).toEqual([
+      ["doe2001", undefined, undefined], ["doe2005", undefined, undefined],
+      ["doe2001", undefined, "; 2012"], ["roe2010", "later, see the map;", undefined],
+    ]);
+  });
+
+  test("a kept year is listed as a possible citation, and the work it may mean is not advised for removal", () => {
+    expect(report.takeover.may_cite.map((i: any) => i.as_found)).toContain("2012");
+    const checked = JSON.parse(command(made.root, "check", "--format", "json").out).body;
+    const uncited = checked.results.filter((x: any) => x.check === "bib.uncited" && x.open);
+    expect(uncited.map((x: any) => [x.evidence.find((e: any) => e.name === "key").value, x.suggestions[0].startsWith("Do not remove")])).toEqual([["doe2012", true]]);
   });
 });

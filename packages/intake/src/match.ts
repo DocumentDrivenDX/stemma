@@ -44,7 +44,13 @@ export type CitationItem = Cited & {
 export interface PartReading { text: string; read: "citation" | "years_only" | "not_citation" }
 
 /** A part of a cited bracket that is no citation form, kept with the citation exactly as typed. */
-export interface KeptPart { part: number; text: string; year: boolean }
+export interface KeptPart {
+  part: number;
+  text: string;
+  year: boolean;
+  /** Present for a part that is only years: the first name of the citation they follow. */
+  yearsOf?: string;
+}
 
 export type Bracket = Position & {
   location: Location;
@@ -406,6 +412,8 @@ type Reading =
 /** Words in quotation marks would leave the reach of the quotation checks if kept with a citation. */
 const QUOTATION_MARK = /["“”«»„]/u;
 
+const firstName = (cited: Cited): string => cited.names?.[0] ?? cited.whole;
+
 /**
  * A bracket that holds a citation beside other words. It is cited when at least
  * one of its citations names an author of some list, or could be an unread entry
@@ -416,19 +424,38 @@ function mixed(raw: string[], parts: Part[], narrative: Cited | undefined, own: 
   const cited: CitedPart[] = [];
   const kept: KeptPart[] = [];
   let anchored = false;
+  /** The citation that years alone would continue: the one in the part just before, or before a run of such parts. */
+  let running: CitedPart | undefined;
   for (const [n, part] of parts.entries()) {
+    const typed = raw[n]!.trim();
+    if (typed === "") continue;
+    const before = running;
+    running = undefined;
     if (part.read === "citation") {
-      cited.push({ part: n, cited: part.cited, ...(part.prefix ? { prefix: part.prefix } : {}), narrative: false, items: part.items });
+      running = { part: n, cited: part.cited, ...(part.prefix ? { prefix: part.prefix } : {}), narrative: false, items: part.items };
+      cited.push(running);
       anchored ||= anyKnown(part.cited, known) || part.items.some((item) =>
         [...own?.entries ?? []].some((e) => e.status === "unread" && couldFit(e, part.cited, item.year, item.suffix)));
     } else if (part.read === "years_only" && n === 0 && narrative) {
       // Years that open the bracket belong to the names before it.
-      cited.push({ part: n, cited: narrative, narrative: true, items: part.items });
+      running = { part: n, cited: narrative, narrative: true, items: part.items };
+      cited.push(running);
       anchored = true;
+    } else if (part.read === "years_only") {
+      const previous = cited.at(-1);
+      // With no citation before them, these years could only be written in front of another work's citation.
+      if (!previous) return undefined;
+      // They are that author's only where every one of them links to an entry by the same names.
+      if (before && part.items.every((item) => link(before.cited, before.narrative, item, own, []).state === "linked")) {
+        running = { part: n, cited: before.cited, narrative: before.narrative, items: part.items };
+        cited.push(running);
+      } else {
+        running = before;
+        kept.push({ part: n, text: typed, year: true, yearsOf: firstName(previous.cited) });
+      }
     } else {
-      const typed = raw[n]!.trim();
       if (QUOTATION_MARK.test(typed)) return undefined;
-      if (typed !== "") kept.push({ part: n, text: typed, year: yearForms(typed).length > 0 });
+      kept.push({ part: n, text: typed, year: yearForms(typed).length > 0 });
     }
   }
   return anchored ? { cited, kept } : undefined;

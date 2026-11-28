@@ -324,10 +324,14 @@ does less (assumptions, tested on invented files only).
   unresolved citation. `unread_content`: `table`, `note_not_in_text`,
   `comment`, `reference_field` (each reference-manager field, not decoded), and
   otherwise the reader's item kind. `year_parenthesis`: an H reason for text
-  left unlinked, or `kept_in_citation` for a kept part that holds a year (H,
-  "Account"). Where the item's text holds a read entry's first family name and,
+  left unlinked, or, for a kept part that holds a year (H, "Account"),
+  `kept_year` where the part is only years and `kept_in_citation` otherwise.
+  Where the item's text holds a read entry's first family name and,
   as a year form, that entry's year and suffix, its `candidates` name the
-  entry's source: the text may cite it. `original_changed`: `original_changed`, whose `as_found`
+  entry's source: the text may cite it. For `kept_year`, whose text names
+  nobody, the first name of the citation before it stands for the family name,
+  and an unread entry that holds that name and year is a candidate too.
+  `original_changed`: `original_changed`, whose `as_found`
   states the new file's SHA-256 and size.
 - **Counted and not copied.** Reported content with no text, and document
   properties and custom data, which can hold names and local paths, are counted
@@ -353,7 +357,7 @@ done, so a false statement cannot pass it.
 
 ### H. Author-date profile
 
-The profile is `author-date/3`. It is deterministic. Its rules are design
+The profile is `author-date/4`. It is deterministic. Its rules are design
 assumptions drawn from one private set of drafts and are untested. Adding a
 form, a lead-in, or an entry layout makes a new profile version.
 
@@ -597,7 +601,7 @@ entry for Corso alone.
 |---|---|---|
 | Linked | Every part is a citation form and every item links | One `citation` record per item |
 | Unresolved | Every part is a citation form and any item does not link | One `citation` record per item. An unresolved item has key `?` and an `ambiguous_reference` item with its reason and candidates |
-| Cited with kept words | A citation stands beside parts that are no citation form, as below | The citation parts as in the two rows above, with each other part kept beside them exactly as typed (CONTRACT-006 F), and a `year_parenthesis` item, `kept_in_citation`, for each kept part that holds a year form |
+| Cited with kept words | A citation stands beside parts that are no citation form, as below | The citation parts as in the two rows above, with each other part kept beside them exactly as typed (CONTRACT-006 F), and a `year_parenthesis` item, `kept_year` or `kept_in_citation`, for each kept part that holds a year form |
 | Left unlinked | Any part is not a citation form, and the row above does not apply | A `year_parenthesis` item with its position, text, and one reason code |
 
 A bracket **is cited with kept words** when it is outside a table, holds no
@@ -607,7 +611,20 @@ of a read entry of some list, as for a narrative form, or could be an unread
 entry of its own list. Without that, words such as a place and a date would
 become a citation. Once it is cited, every citation part makes items, linked or
 unresolved as in any bracket. Year forms that open the bracket count as a
-citation part when the names before it make a narrative form. A bracket with a
+citation part when the names before it make a narrative form.
+
+A **part of years alone**, with any locators, is read by where it stands. One
+that follows a citation part directly, or follows one through further parts of
+years alone, takes that citation's names, and is a citation part only where
+every one of its years links to exactly one entry. Otherwise it is a kept part:
+a year with no matching entry is never taken as an author's, so a date such as
+`(Name 2001; 1850)` makes no citation. Other words between the citation and the
+years keep them too. A kept part of years is never written ahead of the next
+citation (CONTRACT-006 F), where it would read as that work's. So a bracket in
+which years alone stand before every citation part, and do not belong to
+narrative names, is left unlinked.
+
+A bracket with a
 double quotation mark in any other part is left unlinked, so that the
 quotation checks still read those words. A kept part is not read: a work it
 names is not cited by it. It counts as linked or unresolved by its items, and
@@ -998,7 +1015,7 @@ edits one title and expects every other value to stay equal.
 | Word intake | The Word reader of F (`packages/intake`) reads hand-built files holding invented text, written by the same agent that wrote the reader and these rules: its tests cover the revision view, notes, comments, fields, reported content, the account, damaged and hostile files, and the limits. An earlier package-free reader recovered all footnotes and embedded Zotero and EndNote references from other hand-built files; a short-form rule resolved 9 of 10 with none wrong and missed German "a.a.O." and author-date citations | Any file saved by Word, Zotero, Mendeley, EndNote, or another tool: Word support is untested. Decoding of embedded reference data (not built in the reader); field and content-control forms, which come from research reading; Mendeley fields at all. Run time and memory near the limits |
 | Word takeover | Tests over invented files built by the same agent: records, the chapter read back by the manuscript reader, `check` over the result, reruns, changed and repeated files, refusals, and an interrupted write finished by the next command. A throwaway fuzz run planned 12,000 random small chapters without a read-back difference, after it found two writer faults that are now fixed. One synthetic chapter with 200 footnotes and a 1,000-entry list took 4 s on one macOS machine | Any file saved by a real tool; any real manuscript; whether the report is usable; atomic writes on other file systems; Linux, Windows |
 | PDF manuscript intake (I) | A probe of the pinned PDF library on one invented file showed that invisible, white, struck-through, and switched-off-layer text arrives unmarked; off-page text did not arrive; rendering modes, comment and form annotations, and attachment names are available apart from the text. The source converter's rules that I reuses have their own synthetic tests | Every rule, number, and guard of I: no reader is built, and neither the file comparison nor the quotation rule exists. A run of the matcher on invented text, not on a PDF, linked a name holding U+FB03 whether the ligature was in the entry or in the citation. Any PDF from a real producer: PDF manuscript support is untested |
-| Author-date profile (H) | `packages/intake` reads lists and links citations by these rules over a neutral document; its tests use invented text from the same agent that wrote the rules and code, including a seeded set with no wrong link. Earlier, a throwaway script on one private set of drafts, matching only the first family name and first year against each file's list, found exactly one entry for most parts it could read as author and year. Later, a developer script ran these rules on one private set of older drafts, adding forms between runs, including working markers with and without a comma before them: most bracketed years linked, and hand checks of samples of the links found none wrong. Some marker texts say the linked work is a stand-in or in doubt, or the linked entry is itself a placeholder. Those runs used the rules of `author-date/0`. A run of `author-date/1` on the same drafts found no wrong link among those it added, but leaving later authors of unknown surname length unread lost correct links, mostly for ordinary names; `author-date/2`, which keeps each form instead, restored those links on the same drafts, and a check of the changed links found none wrong; most longer forms it kept were a middle name before the surname, and two authors with a separator missing between them can read as one, which that run did not find in the entries holding longer forms A later trial of `takeover` on private Word files, some saved by Word and most naming no producer, with `author-date/2`, found real citations left as text inside brackets that also held other words, text after a list taken for entries and left out of the copy, and lists under other titles not found. `author-date/3` changes those three rules. Its tests use invented reproductions; it has not been run on those files | Whether every link there is correct, or any link against the cited work; how the rules do on other manuscripts; how `author-date/3` does on any real file; Word reading and list detection beyond those trials |
+| Author-date profile (H) | `packages/intake` reads lists and links citations by these rules over a neutral document; its tests use invented text from the same agent that wrote the rules and code, including a seeded set with no wrong link. Earlier, a throwaway script on one private set of drafts, matching only the first family name and first year against each file's list, found exactly one entry for most parts it could read as author and year. Later, a developer script ran these rules on one private set of older drafts, adding forms between runs, including working markers with and without a comma before them: most bracketed years linked, and hand checks of samples of the links found none wrong. Some marker texts say the linked work is a stand-in or in doubt, or the linked entry is itself a placeholder. Those runs used the rules of `author-date/0`. A run of `author-date/1` on the same drafts found no wrong link among those it added, but leaving later authors of unknown surname length unread lost correct links, mostly for ordinary names; `author-date/2`, which keeps each form instead, restored those links on the same drafts, and a check of the changed links found none wrong; most longer forms it kept were a middle name before the surname, and two authors with a separator missing between them can read as one, which that run did not find in the entries holding longer forms A later trial of `takeover` on private Word files, some saved by Word and most naming no producer, with `author-date/2`, found real citations left as text inside brackets that also held other words, text after a list taken for entries and left out of the copy, and lists under other titles not found. `author-date/3` changed those three rules. A second trial on the same files found the missed citations and lists read and the lost text kept, saw no wrong source in an automated screen and a reading of the newly written citations, and found second works given as a year alone left unlinked, some written ahead of another work's citation. `author-date/4` changes how years alone are read. Its tests use invented text; it has not been run on those files | Whether every link there is correct, or any link against the cited work; how the rules do on other manuscripts; how `author-date/4` does on any real file; Word reading and list detection beyond those trials |
 
 ## Schema Basis
 
