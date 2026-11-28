@@ -665,11 +665,13 @@ or `version` in a plan); never guess one.
   other format keeps no code layout: tell the author, who can check the
   original, or convert it again.
 - **A web page's own content.** An HTML conversion by converter version 3 marks
-  menus, sidebars, banners and footers, and everything outside the page's one
-  `main` or `article` element, as site furniture: kept, and never matched by a
-  quotation. Read the conversion's notes, and tell the author when the page
-  stated no such element, so that parts of the site may remain source text, or
-  when something of the page's own was marked.
+  menus, sidebars, banners and footers as site furniture, and everything outside
+  the page's one `main` element or, with no `main`, outside a lone `article`
+  that holds most of the page's text with no heading or paragraph before it.
+  Furniture is kept, and never matched by a quotation. Read the conversion's
+  notes, and tell the author when they say the page did not show where its
+  content is, so that parts of the site may remain source text, or when
+  something of the page's own was marked.
 - **Paragraph numbers on a web page.** A page with no pages or numbered chapters
   is cited by a paragraph number counted over the whole captured page: its
   content only where converter version 3 marked the rest, and menus, sidebars
