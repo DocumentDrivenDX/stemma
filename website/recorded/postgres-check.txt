@@ -691,6 +691,7 @@ Checked the whole project: 849 result(s) passed.
        fetch again: ingest --fetch --actor <kind>:<name>, or ingest --originals <dir> when you have the original
 
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
+   - citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`): figma2024, notion2021, pavlo2023, pg18arch, pg18connections, pg18ha, pg18hot, pg18isolation, pg18json, pg18standby, pg18vacuum, pg19notes, pg96notes, pgbouncer, ports2012, sentry2015, wu2017
    - not compared with a catalogue: no lookup that found the work is saved: figma2024, notion2021, pavlo2023, pg18arch, pg18connections, pg18ha, pg18hot, pg18isolation, pg18json, pg18standby, pg18vacuum, pg19notes, pg96notes, pgbouncer, ports2012, sentry2015, wu2017
    - not compared with its original: its text is not here: txt-0rfw84rtpxz3jxy7g3bn, txt-156d9jnzqm5sp5kn4v9x, txt-44w8mtetezbxysnrekak, txt-a8vhfj4nsh105h8w3gf8, txt-f62s1msgvp2hxn56ekew, txt-kzpqm7d8sd0z9bh1ejh0, txt-r399jtz3g4qna2srbhje
    - not corroborated: neither the title page text nor a saved catalogue record shows the authors or the venue: pg18arch, pg18connections, pg18ha, pg18hot, pg18isolation, pg18json, pg18vacuum, pg19notes, pg96notes

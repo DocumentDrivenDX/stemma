@@ -80,7 +80,7 @@ export interface NeedsSource extends Position {
   text: string;
   /** The sentence the span begins in. */
   sentence?: number;
-  /** A citation with a bound key and a locator is in the passage or in its sentence (`draft.marked`). */
+  /** A citation with a bound key and a locator is in the passage, in its sentence, or in a note marked there (`draft.marked`). */
   sourced: boolean;
 }
 

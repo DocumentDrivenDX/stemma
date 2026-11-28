@@ -32,8 +32,8 @@
     "width": 880,
     "title": "check: a mistyped citation key",
     "alt": "Output of stemma check in the demo: an uncited source, a citation key no source holds, a file not in canonical form, and a cited source that is not in the project.",
-    "input_sha256": "4d31fe2dbf112ef94359b585df677de0dae71ea1ba259dfe9120ee391d71c5b7",
-    "png_sha256": "c0944d49c6485c5dcc9707f27d369ddc5acdcd2aa8bfcf370ff52c95497a69cc"
+    "input_sha256": "318c18d2df4f998cbbbdb3b5dab5bca39690f17de874539fac595ff51d710fae",
+    "png_sha256": "af88cafc4792aeaafa8b2a4308a8000d7a0c6536494206146c675b68393a544a"
   },
   {
     "file": "check-quotations.png",
@@ -41,8 +41,8 @@
     "width": 880,
     "title": "check: a quotation that differs, and a page outside the source",
     "alt": "Output of stemma check: a cited page outside the source files, quoted words that are not on the cited page, a quotation shown beside the closest source text, a short coverage summary, and a note that one quotation matched after joining a word split at a line end.",
-    "input_sha256": "76eb277ab7fe1d51748f3fd167d4359149284cfa75ea5968dbdb1ae6c2faa9c1",
-    "png_sha256": "2b7dc086b2951db4b3c11c72c54da8b5f91322055c172b9a3ffc1368f3af54da"
+    "input_sha256": "602ee1607f95786c84c488ebf4549c9fc838e6bae97e889b12ea3646093cb685",
+    "png_sha256": "fab047d2aea3d2b24c5cf5284d1dad5c39c80ae7151bc872f93f7e5096848316"
   },
   {
     "file": "check-clean.png",

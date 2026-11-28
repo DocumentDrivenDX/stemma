@@ -2,7 +2,7 @@
 // listing (CONTRACT-002 C). Each check has a seeded error and a clean input.
 // All text here is invented.
 import { describe, expect, test } from "bun:test";
-import { groupResults, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
+import { label, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus } from "@stemma/records";
 import { AT, citation, content, project, type Rec, standard } from "./source-view-fixture.ts";
 
@@ -88,33 +88,44 @@ describe("cite.unlinked", () => {
     expect(verdicts(corpus(chapter, [claim(CLAIM)]), "cite.unlinked")).toEqual([PASS]);
   });
 
-  test("a citation in no claim span fails, with or without any claim in the project", () => {
+  test("a citation in no claim span is coverage, never open, with or without any claim in the project", () => {
     const chapter = text(`The reef was old.[@volume1850 page="2"]`);
     for (const records of [[], [claim(CLAIM)]]) {
-      const [found] = of(corpus(chapter, records), "cite.unlinked");
-      expect([found!.outcome, found!.reason_code, found!.open, value(found!, "key")]).toEqual(["fail", "no_claim", true, "volume1850"]);
+      const body = run(corpus(chapter, records));
+      const [found] = body.results.filter((r) => r.check === "cite.unlinked");
+      expect([found!.outcome, found!.reason_code, found!.coverage_only, found!.open, value(found!, "key")])
+        .toEqual(["unverifiable", "no_claim", true, false, "volume1850"]);
       expect(value(found!, "manuscript_position")).toContain("line 3");
+      // It never affects the label.
+      expect(label([found!], [])).toBe("checked_clean");
     }
   });
 
-  test("all unlinked citations are one cause in the report; an unbound key is cite.key's alone", () => {
-    const chapter = text(`One.[@volume1850]`, `Two.[@other1850]`, `Three.[@? id="cit-takenover0001"]`);
-    const found = of(corpus(chapter), "cite.unlinked");
-    expect(found.map((r) => value(r, "key")).sort()).toEqual(["other1850", "volume1850"]);
-    expect(groupResults(found)).toHaveLength(1);
+  test("the report lists unlinked citations in one coverage line saying how to link one; a key of ? is cite.key's alone", () => {
+    const chapter = text(`One.[@volume1850]`, `Two.[@other1850]`, `Three.[@volume1850]`, `Four.[@? id="cit-takenover0001"]`);
+    const body = run(corpus(chapter));
+    expect(body.results.filter((r) => r.check === "cite.unlinked").map((r) => value(r, "key")).sort())
+      .toEqual(["other1850", "volume1850", "volume1850"]);
+    const shown = renderReport(body);
+    const lines = shown.split("\n").filter((line) => line.includes("linked to no recorded claim"));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('{.claim ids="clm-');
+    expect(lines[0]).toEndWith(": other1850, volume1850");
+    expect(shown.indexOf(lines[0]!)).toBeGreaterThan(shown.indexOf("Coverage, for information"));
+    expect(shown).not.toContain("[cite.unlinked");
   });
 
-  test("a project with no manuscript has nothing for the three manuscript checks to read", () => {
+  test("without a manuscript, a citation record that names no claim is listed the same way", () => {
     const { one } = standard();
-    const body = run(corpus(undefined, [claim(CLAIM), one]));
-    const checks = ["claim.inactive", "cite.unlinked", "draft.marked"];
-    expect(body.results.filter((r) => checks.includes(r.check))).toEqual([]);
+    const without = citation("cit-onepage00001", one);
+    const named = citation("cit-onepage00002", one, { claims: [CLAIM] });
+    const body = run(corpus(undefined, [claim(CLAIM), one, without, named]));
+    expect(body.results.filter((r) => r.check === "cite.unlinked").map((r) => [r.subject, r.outcome, r.reason_code, r.open]).sort())
+      .toEqual([["cit-onepage00001", "unverifiable", "no_claim", false], ["cit-onepage00002", "pass", undefined, false]]);
+    expect(renderReport(body)).toContain("names the claims it is cited for in `claims`");
+    // The other two read only a manuscript.
+    expect(body.results.filter((r) => ["claim.inactive", "draft.marked"].includes(r.check))).toEqual([]);
     expect(body.not_run.map((n) => n.check)).toEqual(["support.current"]);
-  });
-
-  test("a dismissal ends when the citing sentence changes", () => {
-    const made = (sentence: string) => (records: Rec[]) => corpus(text(`${sentence}[@volume1850 page="2"]`), records);
-    expect(dismissal("cite.unlinked", made("The reef was old."), made("The reef was new."))).toEqual([true, false]);
   });
 });
 
@@ -124,6 +135,16 @@ describe("draft.marked", () => {
       `[Trade fell.[@volume1850 page="2"]]{.needs-source}`,
       `[Trade fell]{.needs-source} that year.[@volume1850 page="2"]`,
     ]) expect(verdicts(corpus(text(written)), "draft.marked")).toEqual([PASS]);
+  });
+
+  test("a source in a discursive note marked in the passage's sentence counts", () => {
+    const note = `[^1]: The survey says so.[@volume1850 page="2"]`;
+    for (const written of ["[Trade fell]{.needs-source} that year.[^1]", "[Trade fell]{.needs-source}[^1] that year.", "[Trade fell.[^1]]{.needs-source}"]) {
+      expect([written, ...verdicts(corpus(text(written, note)), "draft.marked")]).toEqual([written, PASS]);
+    }
+    // A note on another sentence does not.
+    expect(verdicts(corpus(text("[Trade fell]{.needs-source} that year. It rose later.[^1]", note)), "draft.marked"))
+      .toEqual([["fail", "no_key_and_locator", true]]);
   });
 
   test("one without a locator, without a bound key or without a citation fails and shows the words", () => {
@@ -166,10 +187,29 @@ describe("quote.self", () => {
     }
   });
 
-  test("the profile allows no change of words or case, and no part of a word", () => {
-    for (const words of ["the invented reef grew only while the sea around it fell", "The invented reef grew only while the sea about it fell.",
+  test("no change of words, of any case but the first letter's, and no part of a word", () => {
+    for (const words of ["The Invented reef grew only while the sea around it fell.", "The invented reef grew only while the sea about it fell.",
       "nvented reef grew only while the sea around it fell"]) {
       expect(verdicts(corpus(quoting(words), [own()]), "quote.self")).toEqual([PASS]);
+    }
+  });
+
+  test("the first letter's case may differ either way, and the result says so", () => {
+    for (const words of ["the invented reef grew only while the sea around it fell", "Invented reef grew only while the sea around it fell"]) {
+      const [found] = of(corpus(quoting(words), [own()]), "quote.self");
+      expect([words, found!.outcome]).toEqual([words, "fail"]);
+      expect(value(found!, "differences_allowed")).toContain("the case of the first letter");
+    }
+  });
+
+  test("what a claim itself quotes is not the book's own words", () => {
+    const quoted = "the reef grew only while the sea around it fell";
+    for (const marks of [[`"`, `"`], ["“", "”"]]) {
+      const thesis = claim(CLAIM, { role: "thesis", text: `The survey's line, ${marks[0]}${quoted}${marks[1]}, is the key to all that this invented book argues.` });
+      expect(verdicts(corpus(quoting(quoted), [thesis]), "quote.self")).toEqual([PASS]);
+      // Its own words around the quotation are still compared, and no match runs across what it quotes.
+      expect(verdicts(corpus(quoting("is the key to all that this invented book argues"), [thesis]), "quote.self").map((r) => r[0])).toEqual(["fail"]);
+      expect(verdicts(corpus(quoting("The survey's line, , is the key to all that this"), [thesis]), "quote.self")).toEqual([PASS]);
     }
   });
 
@@ -199,6 +239,14 @@ describe("quote.self", () => {
     const unread = { unreadable: "records/claims/clm-cccccccccccc.json" };
     expect(verdicts(corpus(quoting(OWN), [], unread), "quote.self")).toEqual([["unverifiable", "record_unreadable", true]]);
     expect(verdicts(corpus(quoting(OWN), [own()], unread), "quote.self")).toEqual([["fail", "own_claim", true]]);
+  });
+
+  test("however many quotations it keeps from being compared, one unreadable claim file is one result", () => {
+    const chapter = text(`It says "nothing more is known of it by any one of us".[@volume1850]`,
+      `Another says "no other reef was seen by any of them that year".[@other1850]`);
+    const found = of(corpus(chapter, [], { unreadable: "records/claims/clm-cccccccccccc.json" }), "quote.self");
+    expect(found.map((r) => [r.subject, r.reason_code, r.open, value(r, "quotations_not_fully_compared"), value(r, "cannot_be_read")]))
+      .toEqual([["project", "record_unreadable", true, "2", "records/claims/clm-cccccccccccc.json"]]);
   });
 
   test("words marked .not-quote are not a quotation, and the report lists where they are", () => {

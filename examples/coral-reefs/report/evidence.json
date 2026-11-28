@@ -37,7 +37,7 @@
   "unreviewed": 1,
   "dismissed": 0,
   "confirmed": 0,
-  "could_not_check": 0,
+  "could_not_check": 4,
   "open_by_check": {},
   "dismissals": [],
   "not_implemented": []

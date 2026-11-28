@@ -206,7 +206,9 @@ Research notes are working prose in the project, kept in Git with it.
   does not count. `check` reports what is missing
   (`claim.complete`), the thesis included. Never invent a reason, a confidence
   or a link to clear the finding: leave it open and say so. A complete claim is
-  not a supported one.
+  not a supported one. `check` lists citations linked to no claim for
+  information (`cite.unlinked`); they are not open findings. Never invent a claim
+  or a claim mark to clear or quiet it.
 - **Unreviewed.** What you add with `record add` takes effect at once, marked
   unreviewed. It accepts `"state": "reviewed"` only with `--actor person:` and
   no model or software named in `created` or `review.decided`; leave `review`

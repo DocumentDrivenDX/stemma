@@ -1,7 +1,7 @@
 // claim.inactive, cite.unlinked and draft.marked (CONTRACT-002 C; CONTRACT-006
-// C and D): what the claim spans and needs-a-source marks of a manuscript show.
-// Each reads only what the one manuscript reader gives; none reads what a
-// sentence says. Without a manuscript there is nothing for them to read.
+// C and D): which citations are linked to claims, and what the claim spans and
+// needs-a-source marks of a manuscript show. None reads what a sentence says.
+// Without a manuscript, only cite.unlinked has something to read: the records.
 import { type Corpus, idOf, isObject, isRetired, type LoadedFile, sha256 } from "@stemma/records";
 import type { Chapter, Position } from "@stemma/manuscript";
 import { result } from "../findings.ts";
@@ -61,23 +61,31 @@ export function inactiveClaimResults(corpus: Corpus): Result[] {
   }));
 }
 
+/** The one line a report's coverage summary gives all unlinked citations, in each way a project holds them. */
+const UNLINKED_IN_CHAPTERS = "citations linked to no recorded claim, listed for information (to link one, put its words and the citation in a claim mark naming the claim, as in [words [@key]]{.claim ids=\"clm-…\"})";
+const UNLINKED_IN_RECORDS = "citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`)";
+
 /**
- * Citations that no claim span encloses. A span whose claims are retired still
- * encloses them, and claim.inactive reports it. A key of `?` is cite.key's alone.
+ * Citations linked to no claim (FR-53): in a manuscript, those no claim span
+ * encloses, and without one, citation records naming no claim. They are listed
+ * as coverage, never as something wrong: a citation need not bear on a recorded
+ * claim. A span whose claims are retired still encloses its citations, and
+ * claim.inactive reports it. A key of `?` is cite.key's alone.
  */
 export function unlinkedCitationResults(corpus: Corpus): Result[] {
-  if (!hasManuscript(corpus)) return [];
   return cited(corpus).uses.filter((use) => use.key !== "?").map((use) => {
     const linked = use.claims.length > 0;
     const source = use.matches.length === 1 ? idOf(use.matches[0]!) : undefined;
+    const key = use.key ?? (typeof use.matches[0]?.data?.citation_key === "string" ? use.matches[0].data.citation_key : undefined);
     return result({
-      check: "cite.unlinked", outcome: linked ? "pass" : "fail", ...(linked ? {} : { reason: "no_claim" }),
+      check: "cite.unlinked", outcome: linked ? "pass" : "unverifiable", ...(linked ? {} : { reason: "no_claim", coverage: true }),
       subject: use.subject, locus: `${use.locus}#claim-link`, ...(source ? { source } : {}),
       evidence: [
-        ...use.where, { name: "key", class: "metadata", value: use.key! },
-        ...(linked ? [{ name: "claims", class: "location" as const, value: use.claims.join(", ") }] : []),
+        ...use.where, ...(key === undefined ? [] : [{ name: "key", class: "metadata" as const, value: key }]),
+        linked ? { name: "claims", class: "location", value: use.claims.join(", ") }
+          : { name: "coverage", class: "metadata", value: use.written ? UNLINKED_IN_CHAPTERS : UNLINKED_IN_RECORDS },
       ],
-      ...(use.sentence ? { sentence: use.sentence } : {}),
+      ...(use.sentence ? { sentence: use.sentence } : use.item ? { item: use.item } : {}),
     });
   });
 }

@@ -219,9 +219,9 @@ export const TEMPLATES = {
     ["Reread the passage. If it still says something you hold, put the ID of a claim in effect in its mark (the evidence names a replacement where one is recorded). If not, revise or remove the words. If they assert no recorded claim, remove the claim mark and keep the text. Writing can carry on meanwhile."]),
   "claim.inactive:check_error": CHECK_FAILED,
   "cite.unlinked:no_claim": explain(
-    "A citation in the manuscript lies in no claim mark, so no recorded claim says what it is cited for.",
+    "A citation is linked to no recorded claim, so nothing says what it is cited for. It is listed for information.",
     "Without that link, nothing records which assertion this source is meant to bear on, so whether the source supports it cannot be followed or judged.",
-    ["To link it, enclose the words and the citation in a claim mark naming a recorded claim, as in [the words [@key page=\"3\"]]{.claim ids=\"clm-…\"}. A citation that is rightly linked to no claim, such as a pointer to further reading, needs nothing done; a person can dismiss the finding."],
+    ["Nothing needs doing. To link it to a claim you hold: in a manuscript, enclose the words and the citation in a claim mark naming that claim, as in [the words [@key page=\"3\"]]{.claim ids=\"clm-…\"}; without a manuscript, the citation record names it in `claims`. Many citations, such as pointers to further reading, are rightly linked to none."],
     ["link_claim"]),
   "cite.unlinked:check_error": CHECK_FAILED,
   "draft.marked:no_key_and_locator": explain(
@@ -235,7 +235,7 @@ export const TEMPLATES = {
     "A reader would take your argument to be what the source says, so that it appears to have support it may not have.",
     ["Look at the source's page. If the words are yours, remove the quotation marks and cite the source only for what it says. If they are the source's, the claim repeats them: reword the claim as your own argument, or record that it is not your own (`own`: false). The quote.present result says whether the source's text holds the words. Writing can carry on meanwhile."]),
   "quote.self:record_unreadable": explain(
-    "Whether a quotation repeats your own argument could not be fully checked: a claim record cannot be read.",
+    "Whether your quotations repeat your own argument could not be fully checked: a claim record cannot be read.",
     "The unreadable file may be the claim of yours whose words are quoted.",
     ["Repair the files named in the evidence (see the record.valid findings), then run `check` again."]),
   "quote.self:check_error": CHECK_FAILED,

@@ -119,7 +119,9 @@ describe("the worked example", () => {
     const key = new Map(records("sources").map((s) => [s.id, s.citation_key]));
     expect(report.body.summary.confirmed).toBe(0);
     expect(report.body.summary.dismissed).toBe(0);
-    expect(report.body.results.filter((r) => r.coverage_only)).toEqual([]);
+    // The only coverage is the listing of its four citation records, which name no claim.
+    expect(report.body.results.filter((r) => r.coverage_only).map((r) => [r.check, r.reason_code, r.open]))
+      .toEqual(Array.from({ length: 4 }, () => ["cite.unlinked", "no_claim", false]));
     const darwin = report.body.results.find((r) => r.check === "meta.source" && key.get(r.source!) === "darwin1842")!;
     expect(darwin.evidence.find((e) => e.name === "year_corroborated_by")!.value).toContain("internet_archive record of ia:b29331213");
     const lyell = report.body.results.find((r) => r.check === "meta.source" && key.get(r.source!) === "lyell1832")!;

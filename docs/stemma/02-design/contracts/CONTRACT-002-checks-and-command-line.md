@@ -324,7 +324,7 @@ reviewed or not.
 | `claim.complete` | FR-21 | A claim reaches no note, or lacks a confidence level or a reason | no note is reached and a record that could lead to one cannot be read |
 | `construct.complete` | FR-22 | A construct lacks a definition or ownership, or a borrowed one lacks its source | none |
 | `claim.inactive` | FR-53 | A claim span points at a retired claim | none; without a manuscript it emits nothing |
-| `cite.unlinked` | FR-53 | A citation lies in no claim span; the author can link it | none; without a manuscript it emits nothing |
+| `cite.unlinked` | FR-53 | Never. It lists citations linked to no claim, so that the author can link them | a citation lies in no claim span, or without a manuscript a citation record names no claim (`no_claim`, always coverage) |
 | `takeover.removal` | FR-73 | A claim lost a citation by a `remove` choice and has neither another citation nor been rewritten or retired | none |
 | `draft.marked` | FR-25 | A passage marked as needing a source has no key and locator | none; without a manuscript it emits nothing |
 | `support.current` | FR-52 to FR-54 | A cited claim (a claim in effect, in a claim span that contains a citation) lacks a current support record for each supporting passage, reaches no source passage (`no_source_passage`: reported as unsupported), or has a `partly_supported` or `unsupported` verdict | none |
@@ -444,7 +444,8 @@ A source is valid at every stage of capture: metadata not yet recorded is never
 a finding. These are coverage, with `coverage_only` set and `open` false:
 `meta.source` `not_found_in_copy` and `nothing_to_compare`; `meta.resolver`
 `no_lookup`, `lookup_silent`, and `set_date`; `id.resolves` `no_lookup`,
-`lookup_error`, and `lookup_silent`; and `number.present` `several_citations`.
+`lookup_error`, and `lookup_silent`; `number.present` `several_citations`; and
+`cite.unlinked` `no_claim`.
 `id.resolves` covers `doi`, `ia`, and `gutenberg` identifiers with lookups;
 other identifiers have `no_lookup`. A text report ends its findings with a
 coverage summary: what was corroborated and how, what was not covered, and what
@@ -651,21 +652,27 @@ The rules below fill what CONTRACT-006 leaves open (assumptions).
 
 `validate` reads record files only.
 
-**Claim links and marks** (assumptions). `claim.inactive`, `cite.unlinked`, and
-`draft.marked` read only the manuscript, so without one, or in a chapter file
-the reader refuses (which `record.valid` reports), they emit no result.
-`claim.inactive` emits one result for each claim span and each claim record it
+**Claim links and marks** (assumptions). `claim.inactive` and `draft.marked`
+read only the manuscript, so without one they emit no result. None of the three
+checks here reads a chapter file the reader refuses, which `record.valid`
+reports. `claim.inactive` emits one result for each claim span and each claim record it
 names: `fail` (`claim_retired`) when that claim is retired, with the retirement's
 reason and any replacement, and otherwise `pass`. An ID that names no claim
 record is `reference_dangling`'s. `cite.unlinked` emits one result for each
-citation item whose key is not `?`: `pass` when a claim span encloses it,
-whatever claims the span names, and otherwise `fail` (`no_claim`). It applies
-whether or not the project records any claim. A span whose claim is retired
-still encloses its citations, which `claim.inactive` reports. The text report
-puts every `no_claim` finding in one group. `draft.marked` emits one result for
-each `.needs-source` span (CONTRACT-006 C): `fail` (`no_key_and_locator`) when
-neither the span nor a sentence it overlaps has a citation item with a bound key
-and a locator. A finding on a marked passage binds the sentence its span begins
+citation item whose key is not `?`, or without a manuscript for each citation
+record: `pass` when a claim span encloses it, or the record names a claim in
+`claims`, whatever claims are named, and otherwise `unverifiable` (`no_claim`),
+always with `coverage_only` set and `open` false. FR-53 asks only that reports
+show such a citation: it need not bear on a recorded claim, so it never affects
+the label and needs no dismissal. It applies whether or not the project records
+any claim. A span whose claim is retired still encloses its citations, which
+`claim.inactive` reports. The text report's coverage summary gives them all in
+one line, which says how to link one and names their keys; `body.results[]`
+keeps one result for each. `draft.marked` emits one result for each
+`.needs-source` span (CONTRACT-006 C): `fail` (`no_key_and_locator`) when no
+citation item with a bound key and a locator is in the span, in a sentence it
+overlaps, or in a note whose marker lies in either, whether or not that note has
+sentences of its own. A finding on a marked passage binds the sentence its span begins
 in, and its key also depends on the span's words. Where a `claim.inactive`
 finding has no such sentence, it binds the claim record.
 
@@ -675,11 +682,16 @@ readable, it emits nothing: there is no claim a quotation could repeat. It emits
 one result for each attributed quotation of eight or more words, counted between
 spaces after folding: each quotation in the manuscript whose citation can be
 told, or without a manuscript each citation record's quotation, except under key
-`?`. Shorter quotations, so most text written without spaces, give no result. It
-fails (`own_claim`) when the quotation is found in an own claim's text under
+`?`. Shorter quotations, so most text written without spaces, give no result.
+What a claim's text puts between double quotation marks is left out before
+comparing, since it is another's words, and no match runs across it. It fails
+(`own_claim`) when the quotation, as written or with its first letter in the
+other case, is found in what is left of an own claim's text under
 `quote-fold/0`, whole words only, with the line-end join applied to neither
-side, and names each such claim. Otherwise, while a claim record cannot be read,
-it is `unverifiable` (`record_unreadable`). A pass does not show that the source
+side; the result names each such claim. While a claim record cannot be read, a
+quotation found in no claim gets no result of its own: one `unverifiable`
+(`record_unreadable`) result for the project names the unread files and says how
+many quotations were not fully compared. A pass does not show that the source
 holds the words, which is `quote.present`'s question, and a paraphrase of a
 claim passes.
 
@@ -1022,7 +1034,7 @@ exits 1, and labels the build `open_findings`.
 | Rebuild recheck | Recomputed quote and page checks caught edited records; a forged "supported" verdict passed | Nothing prevents the forgery |
 | `meta.*`, `id.resolves`, `number.present` | Tests over synthetic sources and saved responses on one macOS system; the worked example uses real catalogue responses | Other catalogues; works whose title pages convert badly |
 | `construct.credit` | None | All |
-| `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `cite.unlinked` and `quote.self` report what an author does not need to act on |
+| `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
 | This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands except `admit` and `reject`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word file without `--library` or `--again` (on invented files only), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, and `coordinate.stray`, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` does not yet check CSL type, variable, or locator terms, or the kind-specific rules of other record kinds. `annotate` and annotations are built; `annotate list` is not, and nothing is redacted. Only `takeover` takes the project write lock | The other commands and checks; Linux, Windows; an author's real project |
 

@@ -83,6 +83,47 @@
       },
       {
         "annotations": [],
+        "check": "cite.unlinked",
+        "coverage_only": true,
+        "evidence": [
+          {
+            "class": "location",
+            "name": "citation_file",
+            "value": "records/citations/cit-fixture0good00001.json"
+          },
+          {
+            "class": "metadata",
+            "name": "key",
+            "value": "hartwell1998"
+          },
+          {
+            "class": "metadata",
+            "name": "coverage",
+            "value": "citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`)"
+          }
+        ],
+        "finding_key": "4783ad47b3251bc7cd0d66f14a6af135541a5cec9298db77442bd8b2124de962",
+        "fixes": [
+          "link_claim"
+        ],
+        "message": "A citation is linked to no recorded claim, so nothing says what it is cited for. It is listed for information.",
+        "open": false,
+        "outcome": "unverifiable",
+        "reason_code": "no_claim",
+        "rules": [],
+        "sentence": {
+          "sha256": "81dc4ee86bdce308ac76cf2ee95fcbfca2240e09495f4e28ca411fd61ac0b648",
+          "text": "The invented town charged a toll at its harbour."
+        },
+        "source": "src-fixture0harbour01",
+        "subject": "cit-fixture0good00001",
+        "suggestions": [
+          "Nothing needs doing. To link it to a claim you hold: in a manuscript, enclose the words and the citation in a claim mark naming that claim, as in [the words [@key page=\"3\"]]{.claim ids=\"clm-…\"}; without a manuscript, the citation record names it in `claims`. Many citations, such as pointers to further reading, are rightly linked to none."
+        ],
+        "why": "Without that link, nothing records which assertion this source is meant to bear on, so whether the source supports it cannot be followed or judged."
+      },
+      {
+        "annotations": [],
         "check": "coordinate.stray",
         "evidence": [
           {
@@ -380,14 +421,14 @@
     "scope": "all",
     "summary": {
       "confirmed": 0,
-      "could_not_check": 1,
+      "could_not_check": 2,
       "dismissed": 0,
       "fail": 1,
       "not_implemented": 0,
       "open": 1,
       "pass": 12,
       "unreviewed": 0,
-      "unverifiable": 1
+      "unverifiable": 2
     },
     "tools": {
       "bun": "1.4.5",

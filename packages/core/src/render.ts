@@ -11,9 +11,8 @@ export function groupResults(results: Result[]): Result[][] {
   const groups = new Map<string, Result[]>();
   for (const result of results) {
     // Entries listed and never cited share one cause, whichever works they are, apart from those with other advice.
-    // So do citations linked to no claim.
     const advice = result.check === "bib.uncited" ? result.suggestions.join(" ") : "";
-    const key = result.check === "bib.uncited" || result.check === "cite.unlinked" ? undefined :result.evidence.find((e) => e.name === "key" || e.name === "points_at");
+    const key = result.check === "bib.uncited" ? undefined : result.evidence.find((e) => e.name === "key" || e.name === "points_at");
     // Findings share a cause when the same check fails for the same reason on the same thing.
     const cause = [result.check, result.reason_code ?? "", key?.value ?? "", advice].join("\u0000");
     groups.set(cause, [...(groups.get(cause) ?? []), result]);

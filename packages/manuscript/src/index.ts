@@ -172,10 +172,11 @@ function readChapter(path: string, id: string, source: string): Chapter {
       if (mark === "claim") chapter.claims.push({ ...at, ids: claims!, text, ...begins, citations: within(parsed, span) });
       if (mark === "not-quote") chapter.notQuotes.push({ ...at, text });
       if (mark === "needs-source") {
+        // A sentence's own citations, and those of any note whose marker lies in it, a note with sentences of its own included.
         const near = [...within(parsed, span),
-          ...parsed.sentences.filter((_, n) => parsed.ranges[n]!.start < span.end && span.start < parsed.ranges[n]!.end)
-            .flatMap((s) => s.citations)];
-        chapter.needsSource.push({ ...at, text, ...begins, sourced:near.some((c) => c.key !== "?" && c.locator !== undefined) });
+          ...parsed.ranges.flatMap((range, n) => (range.start < span.end && span.start < range.end
+            ? [...parsed.sentences[n]!.citations, ...within(parsed, range)] : []))];
+        chapter.needsSource.push({ ...at, text, ...begins, sourced: near.some((c) => c.key !== "?" && c.locator !== undefined) });
       }
       if (mark === "quote") {
         const items = sentence === undefined ? [] : chapter.sentences[sentence]!.citations;
