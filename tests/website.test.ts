@@ -77,14 +77,18 @@ describe("recorded runs of the worked examples", () => {
     // Throws if a run stops having what the page describes.
     const r = runs();
     const away = works().filter((w) => !w.held).length;
-    expect([r.published.problems, r.published.unchecked, r.complete.problems, r.complete.unchecked]).toEqual([2, 155, 2, 0]);
+    expect([r.published.problems, r.published.unchecked, r.complete.problems, r.complete.unchecked]).toEqual([0, 155, 0, 0]);
     expect(r.notHeld).toContain(`[source.pages, ${away} places]`);
     for (const transcript of [r.published, r.complete, r.trial]) {
       expect(transcript.text).not.toContain("CHECKED CLEAN:");
       expect(transcript.text).toContain("NOT CHECKED: ");
     }
     expect(r.complete.text).not.toContain("not held");
-    expect(r.trial.problems).toBe(4);
+    expect(r.trial.problems).toBe(2);
+    // The page shows each run's first lines, not the rest of it, with or without a finding to stop at.
+    for (const { head, line } of [r.published, r.complete, r.trial]) {
+      expect(head.split("\n").slice(-2)).toEqual([line, expect.stringContaining("result(s) passed.")]);
+    }
   });
 
   test("of the Darwin example show what the site says they show", () => {

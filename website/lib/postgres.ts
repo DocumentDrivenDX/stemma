@@ -175,10 +175,12 @@ function run(name: string) {
   const text = recorded(name);
   const line = must(/^OPEN FINDINGS: (\d+) problem\(s\), (\d+) could not be checked, (\d+) kind\(s\) of check this version does not run\..*$/m.exec(text), `'s run ${name} no longer lists open findings`);
   must(text.includes("\nNOT CHECKED: "), `'s run ${name} no longer says what was not checked`);
+  // A run with no finding has none to stop at: its first lines then end at the first blank line.
+  const first = text.indexOf("\n\n1. ");
   return {
     text, line: line[0], problems: Number(line[1]), unchecked: Number(line[2]), notRun: Number(line[3]),
-    /** The report as printed from its first line to its first finding. */
-    head: text.slice(0, text.indexOf("\n\n1. ")),
+    /** The report as printed from its first line to its first finding, if it has one. */
+    head: text.slice(0, first >= 0 ? first : text.indexOf("\n\n")),
     findings: findings(text),
   };
 }
@@ -190,14 +192,11 @@ export function runs() {
   const complete = run("postgres-check-full.txt");
   const trial = run("postgres-trial.txt");
   const problems = (r: { findings: string[] }) => r.findings.filter((f) => f.startsWith("PROBLEM"));
-  const open = problems(complete);
-  must(complete.problems === 2 && complete.unchecked === 0 && open.length === 2, "no longer has two problems and nothing unchecked with all its text");
-  must(published.problems === 2 && published.unchecked > 0 && problems(published).join("\n\n") === open.join("\n\n"), "no longer has the same two problems in the published copy");
-  const footnotes = must(open.find((f) => f.includes("[source.footnotes]") && f.includes("explained by model")), "no longer has the footnote problem, explained by a model");
-  const details = must(open.find((f) => f.includes("[meta.source]") && f.includes("explained by model") && f.includes("key: pg96notes")), "no longer has the source details problem, explained by a model");
+  must(complete.problems === 0 && complete.unchecked === 0 && problems(complete).length === 0, "no longer has no problem and nothing unchecked with all its text");
+  must(published.problems === 0 && published.unchecked > 0 && problems(published).length === 0, "no longer has no problem in the published copy");
   const notHeld = must(published.findings.find((f) => f.includes("The source's text is not held here")), "no longer reports text as not held");
   must(notHeld.includes(`[source.pages, ${left.length} places]`), "reports another number of works as not held than it leaves uncommitted");
   const added = trial.findings.filter((f) => !published.findings.includes(f));
   must(added.length === 2 && added.some((f) => f.includes("[quote.page]")) && added.some((f) => f.includes("[quote.present]") && f.includes("does immediately remove")), "'s planted mistakes no longer add the two findings the page describes");
-  return { published, complete, trial, details, footnotes, notHeld, added };
+  return { published, complete, trial, notHeld, added };
 }

@@ -1,5 +1,12 @@
 ---
 {
+  "changed": {
+    "at": "2026-11-28T19:12:07Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
   "conversion": {
     "level": "unassessed",
     "method": "markup",
@@ -7,7 +14,7 @@
     "tools": [
       {
         "name": "stemma-convert",
-        "version": "1"
+        "version": "2"
       }
     ]
   },
@@ -62,7 +69,7 @@
     {
       "file": "sections/s0004.md",
       "index": 4,
-      "sha256": "35619e8a7e156bac8559dda12a25c34a731f07c748ee7f52b53214997412019f"
+      "sha256": "06da95d0f6e756361dfbb5e730b54abee011a7cbcec971ca1111c4417987dfc2"
     }
   ],
   "schema": "stemma.record/0",

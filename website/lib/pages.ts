@@ -190,7 +190,7 @@ const WORDS: [string, string][] = [
 
 function how(): string {
   return `${opening("How it works", "You ask in plain words. Claude does the clerical work, scripts do the comparing, and you make the decisions.",
-    contents("Parts of this page", [["loop", "The research cycle"], ["sources", "What Stemma reads"], ["evidence", "Claims and evidence"], ["report", "The report"], ["places", "Where material lives"]]))}
+    contents("Parts of this page", [["loop", "The research cycle"], ["sources", "What Stemma reads"], ["evidence", "Claims and evidence"], ["report", "The report"], ["see-source", "See the source"], ["places", "Where material lives"]]))}
 ${spread("loop", "The research cycle", cycle())}
 ${band("One round, step by step", `<ol class="steps">${ROUND.map((r) => `<li><h3>${r.title}</h3><div><p class="ask"><span>You might say</span> &ldquo;${escape(r.you)}&rdquo;</p>${r.happens.map((h) => `<p>${h}</p>`).join("")}</div></li>`).join("")}</ol>`)}
 ${spread("sources", "What Stemma reads, and how each is cited", `<p>Much of what you read on a technical subject has no page numbers. A paragraph number is counted through Stemma’s copy of a page: it is not printed on the page itself, and another copy of the same address may count differently. That is one reason the text you cite is kept in your project.</p>
@@ -199,6 +199,9 @@ ${spread("evidence", "Claims, and what bears on them", `<p>A thesis and the clai
 ${diagram(evidence(), `This site’s drawing of part of the records of the <a href="postgres.html">PostgreSQL worked example</a>: its thesis, and some of the notes linked to it, each on one source. An AI model made these records, and no person has reviewed them.`)}`)}
 ${spread("report", "The report", `<p>Ask Claude to build the report. Each quotation is copied from your source’s text through the passage you chose, so nobody retypes it, and citations are written in Chicago notes-and-bibliography style from your source records.</p>
 ${diagram(reportBuild(), "This site’s drawing of what the report build reads and writes.")}`)}
+${band("See the source behind a citation", `<p>Ask to browse your project, and a page opens in your browser, served only from your own computer. Open a citation to read its quotation highlighted in your source’s text. Where you say which folder holds your originals, the page can show the PDF page or page image beside that text.</p>
+<p>On a PDF with real text, the quoted words are also highlighted on the page where Stemma can tell exactly where they lie. Many scanned PDFs carry hidden text that a computer read from the page pictures. On those, Stemma can draw a dashed outline where the words appear to be, and labels it as an estimate.</p>
+<p>An estimate helps you find the place. It does not check what the page says, and it can be wrong, so read the page itself. Page images, scans with no text, and doubtful places are left unmarked, and the page says why.</p>`, { id: "see-source" })}
 ${spread("rounds", "What going round looks like", `<p>In the demo, one project is checked four times. The numbers fall as things are fixed, added and looked at.</p>
 ${rounds()}`)}
 ${band("Where a finding sends you", table("Where a finding sends you", ["When a check reports", "Go back to"], BACK.map(([a, b]) => [a, b])))}
@@ -486,7 +489,7 @@ function postgres(): string {
   ];
   const source = sourceFile(f.citation.key, f.anchored.file);
   const parts: [string, string][] = [["question", "1. The question"], ["works", "2. The works"], ["followed", "3. One page, followed"], ["against", "4. Evidence against"], ["report", "5. The report"], ["check", "6. The check"], ["mistakes", "7. Planted mistakes"], ["text", "8. Text not held here"], ["limits", "What no check shows"]];
-  return `${opening("Worked example: PostgreSQL for web applications", "A research report on a technical question, followed from its thesis to the documentation page behind one footnote, and to what its checks leave open.", `${numbers([[counts.cited, "works cited"], [counts.citations, "citations"], [counts.claims, "claims recorded"]])}<p class="note">An AI model (claude-sonnet-5-5) chose the sources, made every record and wrote the report. <strong>No person has reviewed any of it.</strong> The checks leave findings open, so the example is not checked clean.</p>
+  return `${opening("Worked example: PostgreSQL for web applications", "A research report on a technical question, followed from its thesis to the documentation page behind one footnote, and to what its checks do not cover.", `${numbers([[counts.cited, "works cited"], [counts.citations, "citations"], [counts.claims, "claims recorded"]])}<p class="note">An AI model (claude-sonnet-5-5) chose the sources, made every record and wrote the report. <strong>No person has reviewed any of it.</strong> The check finds no problem. The example is still not called checked clean, because some checks that apply to it are not run.</p>
 ${contents("Steps of the worked example", parts)}`)}
 ${band(`${numeral(1)}The question, and a thesis revised twice`, `<p>The report, <cite>${escape(report.title)}</cite>, opens with its question:</p>
 ${quotation(a.question)}
@@ -538,14 +541,8 @@ ${band(`${numeral(5)}The report`, `<p><cite>${escape(report.title)}</cite> has t
 <li><a href="${POSTGRES_FILE}/report/verification.md">The verification table: where each quotation was copied from and how it was compared, as recorded</a></li>
 <li><a href="${POSTGRES_FILE}/report/evidence.json">The evidence ledger: what is recorded behind each sentence</a></li>
 <li><a href="${POSTGRES_FILE}/report/research-log.md">The research log</a></li></ul>`, { id: "report" })}
-${band(`${numeral(6)}The check`, `<p>With the text of all ${listed.length} works present, the check ends with two problems open and nothing it could not check. This version also does not run ${r.complete.notRun} kinds of check that apply here. So the project is <strong>not checked clean</strong>.</p>
+${band(`${numeral(6)}The check`, `<p>With the text of all ${listed.length} works present, the check ends with no problem and nothing it could not check. This version does not run ${r.complete.notRun} kinds of check that apply here, so the project is <strong>not called checked clean</strong>.</p>
 ${excerpt("<strong>Transcript</strong>, first lines, of a real run on a copy that also held the text of the works the published copy leaves out. Each part of that text matched the fingerprint recorded for it.", r.complete.head)}
-<h3>The first problem: a reference and its page disagree</h3>
-<p>The page of the 9.6 release notes calls itself by a general title, and its first parts are menus. Stemma compares the record with those, and finds neither the record’s title nor its authors or year there. The page does give the release number and its date further down. The record was not changed to match the general title, which would make the reference worse.</p>
-${more("What the tool printed", transcript(r.details, "<strong>Transcript</strong>: one finding of a real run on the copy with all the text, with its number left off. The last line is a note a model recorded; it is not a person’s review."))}
-<h3>The second: a footnote lost its marker</h3>
-<p>In converting the page on JSON types, Stemma kept the words of one of the page’s footnotes but did not read its marker as a marker. No quotation in the report comes from that footnote.</p>
-${more("What the tool printed", transcript(r.footnotes, "<strong>Transcript</strong>: one finding of a real run on the copy with all the text, with its number left off. The last line is a note a model recorded; it is not a person’s review."))}
 <h3>What was not run</h3>
 ${more("What the tool printed about what it did not check", transcript(r.complete.text.slice(r.complete.text.indexOf("\nNOT CHECKED: ") + 1, r.complete.text.indexOf("\n\nFor information, not a finding: ", r.complete.text.indexOf("\nNOT CHECKED: "))), "<strong>Transcript</strong>: part of the same run."))}
 <p><a href="recorded/postgres-check-full.txt">The whole transcript of this run</a></p>`, { id: "check" })}
@@ -553,7 +550,7 @@ ${band(`${numeral(7)}Planted mistakes`, `<p>To see what the checks would notice,
 <p>Both were caught. The changed quotation is shown beside the wording in the source. For the moved one, the report says the words are in the source but not where the citation says.</p>
 ${more("What the tool printed for the planted mistakes", transcript(cut(r.trial.head, ...r.added), "<strong>Transcript</strong> of a real run on a throwaway copy of the published example with two planted mistakes: its first lines and the two findings that the run without them does not have, their numbers left off. [&#8230;] marks lines left out here."))}
 <p><a href="recorded/postgres-trial.txt">The whole transcript of this run</a></p>`, { id: "mistakes" })}
-${band(`${numeral(8)}Text not held here`, `<p>The published copy does not hold the text of ${away.length} works. Run on that copy, the same check has the same two problems, and ${r.published.unchecked} items it <em>could not check</em>. A could-not-check never counts as a pass.</p>
+${band(`${numeral(8)}Text not held here`, `<p>The published copy does not hold the text of ${away.length} works. Run on that copy, the same check also finds no problem, but there are ${r.published.unchecked} items it <em>could not check</em>. A could-not-check never counts as a pass.</p>
 ${excerpt(`<strong>Transcript</strong>, first lines, of a real run on a copy of this example that holds only what is published, which does not hold the text of ${away.length} works.`, r.published.head)}
 <p>For each of those works the report says once that its text is <em>not held here</em>, which is not the same as damaged, and lists what rests on it. What cannot be checked includes the quotations from it, their places, and whether anything they rest on has changed.</p>
 ${more("What the tool printed about the text that is not held", transcript(r.notHeld, "<strong>Transcript</strong>: one finding of the same run, with its number left off."))}
