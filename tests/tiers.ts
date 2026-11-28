@@ -1,0 +1,138 @@
+// Which test files `./scripts/dev.sh check`, the quick check, runs, and which
+// only the full tier runs (`./scripts/dev.sh all`, or `tests` for the test
+// files alone). The full tier runs everything under tests/. Every test file is
+// listed here once, in FAST or in FULL_ONLY; tests/tiers.test.ts and the quick
+// check fail while one is not.
+//
+// The quick check has to finish within 20 seconds, so a file belongs in FAST
+// when it catches likely regressions for the time it takes: every package under
+// packages/ has some of its tests there. What is left out is long because it
+// waits on real time limits, drives a browser through many pages, or runs the
+// command line very many times.
+import { existsSync } from "node:fs";
+import { join, relative } from "node:path";
+
+export const FAST: string[] = [
+  "arras",
+  "author-date-report",
+  "binaries",
+  "browse-altered",
+  "browse-proof",
+  "checks",
+  "cite",
+  "cli.e2e",
+  "closest",
+  "converters",
+  "diagrams",
+  "example",
+  "graph",
+  "highlight",
+  "highlight-estimate",
+  "intake",
+  "legacy",
+  "manuscript",
+  "manuscript-checks",
+  "mcp",
+  "notes-claims",
+  "originals",
+  "pdf-memory",
+  "postgres-example",
+  "quote-fold",
+  "records",
+  "research",
+  "runtime",
+  "search-fold",
+  "source-view",
+  "source-view-browser",
+  "source-view-export",
+  "sources-capture",
+  "sources-ingest",
+  "stamps",
+  "takeover",
+  "tiers",
+  "word",
+].map((name) => `tests/${name}.test.ts`);
+
+/** The rest, each with what it covers, which the quick check therefore does not. */
+export const FULL_ONLY: Record<string, string> = Object.fromEntries(
+  Object.entries({
+    "browse-browser": "the served explorer in a browser, from launch to a source",
+    "browse-cli": "how `browse` runs and ends",
+    "browse-freshness": "served data kept current with the files",
+    "browse-rebuild": "rebuilding while serving",
+    "browse-server": "the local server's limits and refusals",
+    "browse-takeover": "another program taking the server's port",
+    enrich: "enriching records from lookups",
+    evidence: "evidence labels in built reports",
+    explorer: "the offline explorer page in a browser",
+    "explorer-appearance": "the explorer in light, dark and on a phone",
+    "graph-cli": "`graph export` and its page",
+    "highlight-browser": "marks on originals against drawn pixels",
+    "mcp-browser": "the MCP server's page in a browser",
+    "mcp-tools": "the MCP tools over a whole project",
+    "originals-browser": "original pages in a browser",
+    pdf: "PDF conversion, page maps, quotation and page checks",
+    plugin: "the plugin's files and launcher",
+    report: "the coral report's committed output and stale findings",
+    "report-view": "the manuscript view of a report",
+    "report-view-browser": "the manuscript view in a browser",
+    scale: "run time growing in proportion to a project",
+    "search-browser": "served search in a browser",
+    "search-served": "served search against a brute-force scan",
+    "source-view-cli": "`excerpt` showing a quotation in its source",
+    "sources-metadata": "metadata and identifier checks",
+    "sources-review": "comparisons, reviews and annotations",
+    "sources-structure": "structure checks on source files",
+    "upstream-locations": "several upstream locations and text not held",
+    website: "the website's generated and recorded content",
+  }).map(([name, covers]) => [`tests/${name}.test.ts`, covers]),
+);
+
+/** The names `bun test` takes as test files. */
+const TEST_FILE = /(\.test|_test|\.spec|_spec)\.[cm]?[jt]sx?$/;
+
+/** Every test file in the checkout at `root`, new and not yet committed ones too. */
+export function testFiles(root: string): string[] {
+  const listed = Bun.spawnSync(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root });
+  if (listed.exitCode !== 0) throw new Error(`git ls-files failed: ${listed.stderr.toString()}`);
+  return listed.stdout.toString().split("\0").filter((path) => TEST_FILE.test(path) && existsSync(join(root, path))).sort();
+}
+
+/** What is wrong with the lists, given the test files there are. Nothing, when each is in exactly one tier. */
+export function tierProblems(files: string[], fast: string[] = FAST, fullOnly: string[] = Object.keys(FULL_ONLY)): string[] {
+  const problems: string[] = [];
+  for (const file of files) {
+    if (!file.startsWith("tests/")) problems.push(`${file} is outside tests/, so neither tier runs it. Move it there.`);
+    else if (!fast.includes(file) && !fullOnly.includes(file)) problems.push(`${file} is in neither tier. Add it to FAST or FULL_ONLY in tests/tiers.ts.`);
+  }
+  for (const file of new Set([...fast, ...fullOnly])) {
+    if (!files.includes(file)) problems.push(`${file} is listed in tests/tiers.ts and is not there.`);
+    if (fast.filter((f) => f === file).length + fullOnly.filter((f) => f === file).length > 1) problems.push(`${file} is listed more than once in tests/tiers.ts.`);
+  }
+  return problems;
+}
+
+/** What the quick check says last, so that a pass is not read as covering everything. */
+export function leftOut(): string {
+  const files = Object.entries(FULL_ONLY).map(([file, covers]) => `  ${relative("tests", file)}: ${covers}`);
+  return [
+    `THIS WAS THE QUICK CHECK. It ran ${FAST.length} of ${FAST.length + files.length} test files. NOT RUN, these ${files.length}:`,
+    ...files,
+    "NOT RUN either: plugin-check (a first-time plugin install), docs-check (the website's generated content) and e2e (the website in a browser).",
+    "Before merging to main and before a release, run every check: ./scripts/dev.sh all",
+  ].join("\n");
+}
+
+// `files` gives the quick check its test files, one to a line, after testing the
+// lists; `left-out` prints what it did not run.
+if (import.meta.main) {
+  if (process.argv[2] === "left-out") console.log(leftOut());
+  else {
+    const problems = tierProblems(testFiles(join(import.meta.dir, "..")));
+    if (problems.length > 0) {
+      console.error(`The test tiers are wrong:\n  ${problems.join("\n  ")}`);
+      process.exit(1);
+    }
+    console.log(FAST.map((file) => `./${file}`).join("\n"));
+  }
+}

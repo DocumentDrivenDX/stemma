@@ -83,7 +83,7 @@ author-date form. These choices fill what this design had left open
 ### PDF reader build plan (FR-95)
 
 Specified, not built. P1 to P4 need none of steps 4 to 6. Each step ends with its
-tests passing on invented files and `./scripts/dev.sh check` passing.
+tests passing on invented files and `./scripts/dev.sh all` passing.
 
 | Step | Build | Done when |
 |---|---|---|

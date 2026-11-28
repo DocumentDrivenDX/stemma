@@ -8,5 +8,6 @@
 - Code is TypeScript. Deterministic tools run on Bun on macOS, Linux, and Windows; browser code is bundled, styled with Tailwind alongside the arras styles. The desktop-app promise covers macOS and Windows only. Pin and record every other tool (ADR-004). Required features need no WSL or Docker. Record untested systems as untested in the design documents. Keep testing history (which machines, versions, or sessions have or have not been tried) out of the README and the website.
 - Reuse DocumentDrivenDX family tools (UMF, arras, HELIX and others) before writing new code; check what a tool does before relying on it.
 - Project checks run locally; hosted runs are release-tag only and advisory. Do not add required CI jobs or commit hooks (ADR-007).
+- Checks have two tiers. While working, run `./scripts/dev.sh` (`check`): it must finish within 20 seconds, and it says what it did not run. Before merging to main and before pushing a release tag, run `./scripts/dev.sh all`, which runs every check; the hosted release-tag runs do not run the tests. Put each new test file in one list in `tests/tiers.ts`. When the quick check nears 20 seconds, move a file to `FULL_ONLY`; never delete, skip or weaken a test to save time.
 - Ship deliverables over process machinery. Keep changes minimal and specified before implemented.
 - This repository is public.
