@@ -39,3 +39,6 @@ export * from "./intake-groups.ts";
 export * from "./pdf-layout.ts";
 export * from "./pdf-manuscript.ts";
 export { manuscriptFileResults } from "./checks/manuscript-files.ts";
+export { hasManuscript, sourcesByKey } from "./checks/bibliography.ts";
+export { cited, manuscriptOf } from "./checks/cited.ts";
+export { activeRecords } from "./corpus-index.ts";

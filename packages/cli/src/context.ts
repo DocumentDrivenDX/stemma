@@ -31,6 +31,7 @@ export interface Options {
   audience?: string; page?: boolean; chapter?: string; citation?: string; quotation?: string;
   separate?: boolean; again?: boolean; library?: string[]; batch?: string; policy?: string;
   check?: boolean; pdf?: boolean; "no-open"?: boolean; "idle-minutes"?: string; opener?: string;
+  limit?: string; offset?: string; depth?: string;
 }
 
 export const sqliteVersion = (): string => {

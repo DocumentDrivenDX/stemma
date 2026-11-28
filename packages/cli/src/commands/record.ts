@@ -6,6 +6,7 @@ import { KINDS } from "@stemma/records";
 import { randomToken, readProject, writeProjectFile } from "@stemma/workspace";
 import { actorOf, openCorpus, type Options, reportRecords, requireProject, usageError } from "../context.ts";
 import { recordEdit } from "../edit.ts";
+import { recordSearch, recordShow, recordTrace } from "../inspect.ts";
 import { type CommandGroup, STRING } from "./command.ts";
 
 function recordAdd(options: Options, kind: string | undefined): number {
@@ -28,14 +29,19 @@ function recordAdd(options: Options, kind: string | undefined): number {
 
 export const group: CommandGroup = {
   name: "record",
-  options: { actor: STRING, input: STRING },
+  options: { actor: STRING, input: STRING, kind: STRING, limit: STRING, offset: STRING },
   usage: [
     "  record add <kind> --input <file|-> [--actor <kind>:<name>]",
     "  record edit <id> --input <file|-> --actor <kind>:<name>",
+    "  record show <id>",
+    "  record search <text> [--kind <kind>] [--limit <n>] [--offset <n>]",
+    "  record trace <record id | chp-id:line | chp-id#sentence>",
   ],
   commands: {
     "record add": { options: ["actor", "input"], args: 1, run: (options, rest) => recordAdd(options, rest[0]) },
     "record edit": { options: ["actor", "input"], args: 1, run: (options, rest) => recordEdit(options, rest[0]) },
+    "record show": { options: [], args: 1, run: (options, rest) => recordShow(options, rest[0]) },
+    "record search": { options: ["kind", "limit", "offset"], args: 1, run: (options, rest) => recordSearch(options, rest[0]) },
+    "record trace": { options: [], args: 1, run: (options, rest) => recordTrace(options, rest[0]) },
   },
-  notYet: ["record show", "record search", "record trace"],
 };

@@ -3,7 +3,8 @@
 // same bytes: no export holds a time, a user, a machine path or a git revision.
 import { highlightTargets, type HighlightTargets, type ManuscriptView, type RecordStates, recordStates, type TextOriginal, textOriginals } from "@stemma/core";
 import { compareCodePoints, type Corpus, corpusDigest, decodeUtf8, isObject, type LoadedFile, SEARCH_FOLD_VERSION, sha256, type SourceFile } from "@stemma/records";
-import { graphDocument, jsonText, MODULE_NAME, moduleDocument, typeLabel, VIEW_VERSION } from "./module.ts";
+import { searchData } from "./inspect.ts";
+import { graphDocument, jsonText, MODULE_NAME, moduleDocument, VIEW_VERSION } from "./module.ts";
 import { type ManuscriptPort, manuscriptFile, manuscriptOf, quotedPassages } from "./manuscript.ts";
 import { fillPage } from "./page.ts";
 import { project, type Projection, type Warning } from "./project.ts";
@@ -246,10 +247,7 @@ export function servedData(corpus: Corpus, request: Pick<ExportRequest, "version
     moduleText: made.moduleText, graphText: made.graphText, views: made.sources.views, manuscript: made.manuscript.view,
     originals: textOriginals(corpus),
     highlights: highlightTargets(corpus, made.sources.views),
-    search: {
-      types: made.projection.types.map((type) => ({ type, label: typeLabel(type) })),
-      entries: made.projection.entities.map((e, i) => ({ type: e.type, key: e.key, label: String(e.properties.heading), text: made.projection.search![i]! })),
-    },
+    search: searchData(made.projection),
   };
 }
 

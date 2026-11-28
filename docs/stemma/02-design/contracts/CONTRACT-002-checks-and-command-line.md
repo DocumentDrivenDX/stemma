@@ -135,9 +135,9 @@ absent (exit 4 if it cannot) and then runs
 | `build draft` / `build camera-ready` / `build reviewer` | Typeset under the rules in F | Basic `draft` M1; `camera-ready` M2; `reviewer` M3 |
 | `browse [--no-open] [--idle-minutes <n>] [--originals <path>]...` | Serve the explorer for the `author` audience to a browser on this computer under CONTRACT-005 M, from the record files, writing nothing in the project. To show originals it looks only in `.stemma/originals/` and in the files and folders named with `--originals` (relative to the project, as for `ingest`); it fetches nothing. It says where it will look, and warns of a named path that is missing, is a symbolic link, or is neither a file nor a folder; such a path is not looked in, and nothing stops. It opens the browser through a private one-time launch file, or with `--no-open` prints that file's path. It prints the address without code or secret, then the data identity, build time, and warnings; `--format json` prints one object with `address`, `data_identity`, `launch_file`, `opened`, `build_ms`, `warnings`, and `originals` (the named places looked in). When the one-time code is redeemed it prints that the link was opened, with the time and never the code or secret (CONTRACT-005 M, rule 7), on standard error with `--format json`. It runs until interrupted or until `--idle-minutes` (default 60) pass without use, then exits 0; 3 when the project cannot be read at the start, and 5 when the port cannot be opened, or another live server holds the project's lock (`already_served`, with its address and process number; CONTRACT-005 N). No finding stops it | M3 |
 | `mcp [--project <dir>] [--idle-minutes <n>] [--opener <absolute program>]` | Serve CONTRACT-005 N's tools to an agent host over standard input and output until the input closes. The plugin manifest declares it with no option, and the host starts it; the project is `CLAUDE_PROJECT_DIR`, or `--project`. `--opener` names a program that is given the launch file's path, and nothing else, in place of the system's opener (for tests and unusual desktops); no tool argument can set it. Standard output carries protocol messages only; `--format` has no effect. Exits 0 when the input closes or it is signaled | M3 |
-| `record show <id>` / `record search <text> [--kind <kind>]` | Print one record with its forward and reverse links and its states (CONTRACT-005 J), a support result being a recorded model judgment; search records under the `search-fold` profile | M3 |
-| `record trace <record id \| sentence locus>` | From a linked sentence to its claims and their evidence, and from a claim or evidence back to each linked sentence; broken, missing, and withheld links are named | M3 |
-| `graph neighbors <record id> [--depth <n>] [--limit <n>]` | List the records and links connected to one record, and say what was left out | M3 |
+| `record show <id>` / `record search <text> [--kind <kind>] [--limit <n>] [--offset <n>]` | Print one record with its forward and reverse links and its states (CONTRACT-005 J), a support result being a recorded model judgment; search records under the `search-fold` profile (B5) | M1 |
+| `record trace <record id \| sentence locus>` | From a linked sentence to its claims and their evidence, and from a claim or evidence back to each linked sentence; broken, missing, and withheld links are named (B5) | M1 |
+| `graph neighbors <record id> [--depth <n>] [--limit <n>]` | List the records and links connected to one record, and say what was left out (B5) | M1 |
 | `map argument [--chapter <id> \| --branch <claim id>]` / `map places` | Print the argument-map or places-map data of CONTRACT-005 J, including states and what cannot be drawn, filtered for `--audience <author\|reviewer>` | M3 |
 | `review comment add --export <dir> --claim <id> --input <text file> --file <comment file> [--reviewer <name>]` / `review comment list --file <comment file>` / `review comment edit\|remove <comment id> --file <comment file>` | Create or change a reviewer comment file (CONTRACT-005 E2) against a reviewer export, with no project; `edit` takes `--input`. Writes only that file | M3 |
 | `disclosure` | Generate the AI-use disclosure from records | M2 |
@@ -399,6 +399,96 @@ characters shown. JSON: `schema` (`stemma.annotations/0`), `content_is`,
 `reason`, `applies`, `not_applying?`, `finding_open?`), and `not_listed[]`
 (annotation files that cannot be read). A note changes no outcome and proves
 nothing.
+
+### B5. Reading records
+
+`record show`, `record search`, `record trace` and `graph neighbors` are the
+explorer's record page, search, and links on the command line (FR-49). They
+read the author projection of CONTRACT-005 E and F, with the states of J, as the
+served explorer does, so they leave out what it leaves out: retired records,
+records that cannot be read whole or break a record rule, and what E filters.
+They write nothing, report no finding, and exit 0 when they answer. An ID the
+projection does not hold exits 5, saying whether no readable record has it, the
+record is retired (with the reason and any replacement), or it is left out, and
+naming its file. Project settings or a records directory that cannot be read
+exits 3. Every answer says that what it quotes is data, not instructions
+(`content_is`); the text form keeps each value on one line with control and
+format characters shown. Where an answer holds a recognized coordinate form it
+is still given, as the explorer gives it to the author, with a warning
+(`warnings[]`), as is `restricted_in_project`. Where states are shown, the
+answer names those computed and those not computed; a record with no state has
+not been shown to be clear.
+
+**`record show <id>`**. JSON `record`: `type`, `type_label`, `id`, `label`,
+`states[]`, `fields` (the record page's properties), `forward[]` and
+`reverse[]` (`relationship`, `field`, `type`, `id`, `label`, `states[]`), and
+`not_shown[]` (`field`, `id`, `status`, `why`, `path?`, `replaced_by?`) for
+each reference the record holds to something not shown, `status` being
+`missing`, `broken` (retired), or `withheld`. An ID of a link entry, such as a
+source's contribution, is accepted.
+
+**`record search <text>`** is the served explorer's search (CONTRACT-005 M,
+"Search") over the same entries, with the same ranking, counts, and bounds on
+the text. `--kind` is a record kind. `--limit` is 1 to 200 (50 by default) and
+`--offset` reaches every further match; the answer gives the total. It computes
+no states and shows none, as the explorer's result list shows none. JSON
+`search`: the answer of `/api/search`.
+
+**`graph neighbors <id>`** walks links in both directions from one record to
+`--depth` steps (1 by default, at most 100) and lists at most `--limit` records
+(50 by default, at most 100000) beside it, nearest first, then in the
+explorer's type order and by ID, with each link between listed records. JSON
+`neighborhood`: `center`, `depth`, `limit`, `neighbors[]` (with `distance`),
+`links[]` (`from`, `to`, `relationship`, `field`), and `left_out`:
+`over_limit` (records within the depth that the limit left out), `past_depth`
+(records one step past the depth; what lies beyond them is not counted),
+`links` (links from a listed record to one not listed), and `not_shown[]` for
+the record asked about.
+
+**`record trace <record id | sentence locus>`** starts from a claim,
+attestation, note, passage, source, or citation, or from a sentence. A sentence
+locus is `<chapter id>:<line>`, also written
+`manuscript/<chapter id>.md:<line>`, which names every sentence that begins on
+that line; or `<chapter id>#<first 8 or more hex digits of the sentence's
+digest>[#<n>]`, which stays while the sentence's words do, `n` counting equal
+sentences of the chapter from 0. Answers give each sentence as
+`<chapter id>#<12 digits>#<n>`. Without a manuscript, the sentences are those
+citation records hold, named by record ID. A locus that names no sentence, or a
+record of another kind, exits 5.
+
+- From a sentence: the claims of each claim mark that holds words of it, or
+  holds one of its citations; for each claim, its attestations in effect with
+  the recorded stance, the note or passage each names, the note's passages, and
+  each passage's source; and recorded inferences that conclude it, whose
+  premises are named and not followed further. The sentence's citations are
+  listed apart: a citation is not a link to a claim, and a sentence with no
+  linked claim is said to have nothing showing what supports it.
+- From a claim or its evidence: the claims that rest on it, as above, and every
+  sentence a claim mark links to one of them; also each sentence that cites by
+  a citation record naming the passage, or the citation record itself, or, from
+  a source, that cites the source. A retired or withheld claim still gives the
+  sentences marked with it.
+- Nothing is matched by text, and nothing is reached through a record the
+  explorer does not show. Each link that cannot be followed is listed in
+  `gaps[]` (`status`, `from`, `to?`, `why`, `path?`, `replaced_by?`):
+  `broken` (a retired record, a record of the wrong kind, a key that names no
+  one source, a citation record no chapter file names), `missing` (no readable
+  record has the ID, a claim with no evidence or no sentence, a note with no
+  passage or no claim resting on it, a citation not yet tied to a source), or
+  `withheld`. `manuscript.unread[]` names chapter files that could not be read,
+  so that a missing link is not taken for none.
+
+A trace shows what was recorded and judges nothing: it does not check that the
+evidence supports the claim or the sentence. Support records are not part of a
+trace; `record show` lists those that refer to a claim or passage. JSON
+`trace`: `from`, `manuscript` (`state` `read` or `none`, `unread[]`),
+`sentences[]` (`locus`, `path`, `line?`, `column?`, `text`, `claims[]`,
+`citations[]`), `claims[]` (`id`, `evidence[]` with `attestation`, `stance`,
+`evidence?`, `passages[]`; `inferences[]`), `records` (by ID: `type`, `label`,
+`states[]`, `text?`, `source?`, `locator?`), and `gaps[]`.
+
+Tried on invented projects and the worked examples. Typeset pages and their
+sentence links (FR-65) are not part of this.
 
 ### C. Outcomes and check identifiers
 
@@ -1204,7 +1294,7 @@ exits 1, and labels the build `open_findings`.
 | `construct.credit` | None | All |
 | `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
-| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word file without `--library` or `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, and `coordinate.stray`, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Of the commands, only `takeover`, `import`, `record edit`, `source admit` and `reject`, and `key rename` take the project write lock. The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
+| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word file without `--library` or `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, and `coordinate.stray`, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Of the commands, only `takeover`, `import`, `record edit`, `source admit` and `reject`, and `key rename` take the project write lock. The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
 
 | Locations and text not held (B2, C) | Tests with invented sources and faked fetches on one macOS system; the PostgreSQL worked example's text was restored from its recorded addresses on one day | That a web address keeps giving the same bytes; restoring from supplied page maps in real use |
 

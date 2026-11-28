@@ -73,8 +73,11 @@ export interface Quotation extends Position {
   citation?: Citation;
 }
 
-/** `sentence` is the one the span begins in, as an index into the chapter's sentences. */
-export interface ClaimSpan extends Position { ids: string[]; text: string; sentence?: number; citations: Citation[] }
+/**
+ * `sentence` is the one the span begins in, and `sentences` every one whose
+ * words it holds some of, as indexes into the chapter's sentences.
+ */
+export interface ClaimSpan extends Position { ids: string[]; text: string; sentence?: number; sentences: number[]; citations: Citation[] }
 
 export interface NeedsSource extends Position {
   text: string;
