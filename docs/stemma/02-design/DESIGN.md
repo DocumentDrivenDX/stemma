@@ -19,11 +19,13 @@ ddx:
 Stemma has two interfaces: turns in an agent chat (M1 on) and the offline browser
 explorer (M3). The command line's output (CONTRACT-002) reaches the author through the agent.
 Stemma is first and foremost a Claude plugin, and both interfaces serve it.
-Neither is built. The one thing built from this document is the documentation
-microsite (`website/`, see Microsite), which is not a product interface. Screen
-readers and host chat rendering are untested; for the microsite only headless
-Chromium has been used. Flows: [[UF-007]], [[UF-012]], [[UF-013]],
-[[UF-015]].
+Parts of the explorer are built (record browser, source panel, manuscript and the
+served page's search); its graph, maps and typeset pages are not. It does not yet
+meet all of this document: see the
+[adoption plan](../04-build/explorer-ux-adoption-plan.md). The documentation
+microsite (`website/`, see Microsite) is not a product interface. Screen readers
+and host chat rendering are untested. Flows: [[UF-007]], [[UF-012]],
+[[UF-013]], [[UF-015]].
 
 ## Identity and Voice
 
@@ -33,18 +35,17 @@ Chromium has been used. Flows: [[UF-007]], [[UF-012]], [[UF-013]],
   earliest witness and lines of descent to three open nodes, one through an
   intermediate branch. It depicts no real tradition. It follows light and dark,
   keeps clear space of a quarter of its width, and is not used below 16 pixels.
-  On the microsite it may also stand large, up to 112 pixels, at the right of a
-  page's opening from 56rem wide. There it is ornament: it has empty alternative
-  text, and the name beside it in the masthead already says what it is.
+  It appears once on a screen, beside the name. Its shapes (a filled node, open
+  nodes and lines of descent) are reused to draw real lines of descent.
 - **Character**: a careful report. No mascot, seal, check mark, shadow, gradient,
   or animation. Identity comes from the mark, serif headings, and the wording.
   On the microsite it also comes from the habits of a scholarly edition: a margin
-  beside the text, ruled entries, numbered sections and figures, and a stemma
-  drawn from real records. The microsite takes its visual interest from drawings
-  made from data (see Generated diagrams), real figures read from records, tinted
-  panels made of the existing surface tokens, large serif numerals, and the mark
-  shown large at a page's opening. None of these is decoration that carries a
-  claim, and none adds a color. Stemma sets no brand color.
+  beside the text, ruled entries, numbered figures, and a stemma drawn from real
+  records. The microsite takes its visual interest from one footnote traced back
+  to its original on the first page, drawings made from data (see Generated
+  diagrams), real figures read from records, and large serif titles. None of
+  these is decoration that carries a claim, and none adds a color. Stemma sets no
+  brand color.
 - **Voice**: plain, specific, and short. Say what is wrong, show the evidence,
   say why it matters, suggest what to do. Say what was not checked. Mark planned
   work "not built", never "coming soon". Never praise the author's text or
@@ -135,6 +136,29 @@ At `compact` the list sits behind a "Menu" button with `aria-expanded`.
 
 Each cue is styled from its attribute selector, so the style cannot differ from
 the state.
+
+## Shared UX Standards
+
+These apply to the explorer and, where the thing exists there, the microsite.
+They are proven on the microsite or follow from a fault seen in the explorer on
+2026-11-28. A rule here adds to the sections around it and does not replace them.
+Check names the kind of evidence that would show a rule is met; no rule is met
+because this table says so.
+
+| ID | Standard | Check |
+|---|---|---|
+| UX-01 | **Content comes first.** On a 375 by 812 screen, the view heading is in the first screen, after the app frame | Browser test measures the heading's position |
+| UX-02 | **Notices are short, then complete.** A data notice shows one sentence and a count. Lists of records, codes and what was left out sit in a labelled `details`. A warning that changes what the reader may trust stays in view and is never folded to nothing | Browser test with a long warning list |
+| UX-03 | **Plain words lead.** A message starts with what happened in everyday words. Codes, check IDs and state names follow, small, in the monospace family. Interface text shows no Markdown backticks | Text review; test for backticks in rendered text |
+| UX-04 | **A list of records is a list of links.** Records named in a notice or message are links to them, in a list, not a run of names | Browser test |
+| UX-05 | **One app frame.** One header holds the project title, audience, data ID and destinations. A library's own name is not shown as the product's | Screenshot and landmark check |
+| UX-06 | **Number only real sequences.** Numbers mark steps, footnotes, figures and ordered lists, never sections for ornament | Review |
+| UX-07 | **A drawing and its words sit together.** Side by side where both fit, otherwise one above the other. The words are quieter than the drawing and never hidden | Browser test at 320 and 1280 pixels |
+| UX-08 | **Say it once.** No mark, label or heading is repeated as decoration; no label sits above a heading that already says it | Review |
+| UX-09 | **Hierarchy by size and space first.** Rules separate sections and use the decorative border token; a heavy rule or a box is for something the reader acts on or compares. Surfaces are ground (page), surface (header, opening, panels, plates) and sunken (quoted text, table heads) | Review; token test |
+| UX-10 | **Every color is a role token**, in Stemma's own styles and utilities alike, so that light and dark change together. No part of a view stays light in dark | Test that the stylesheet holds no other color; screenshots in both |
+| UX-11 | **A column that stays in view never traps its end.** A sticky panel or heading taller than the window scrolls by itself | Browser test at 600 pixels high |
+| UX-12 | **The current place is marked by one cue**: bold and a 3 px accent underline for destinations and views, styled from `aria-current` | Browser test of computed style |
 
 ## Visual Hierarchy
 
@@ -282,8 +306,9 @@ the browser synthesizes any italic of theirs.
 | Line of descent | A drawing of record files as a stemma: a nested list with lines between its items, so the text is the drawing. As in the mark, the filled node is the one the rest descend from; each node also has a text label naming its kind. Filled from the records when the site is built, and captioned as this site's drawing. Side by side from 62rem, an indented tree below |
 | Explanatory drawings | The research cycle, the demo's successive checks, where material is kept, and the example's page map. HTML with CSS lines, so the words are the drawing. Counts and page ranges are read from runs and record files. The cycle's steps are the order of work, not stages that block one another |
 | Generated diagram | An SVG drawing made from data in the repository (see Generated diagrams), in a plate with a numbered caption that says it is this site's drawing, followed by a visible text equivalent holding the same items. Never presented as a Stemma screen |
-| Plate | The tinted panel a full-width figure sits in: the sunken surface token, a decorative hairline, and the card radius. No shadow. Plates are numbered "Figure 1", "Figure 2" in order on each page, by a CSS counter |
-| Section mark | On wide screens a section's number, in large muted serif, stands above its heading in the margin column. It is CSS-generated ornament; nothing refers to a section by that number. Where sections are steps, as in a worked example, the step number is real text in the heading instead |
+| Plate | The panel a figure sits in: the surface token, a decorative hairline, and the card radius. No shadow. Plates are numbered "Figure 1", "Figure 2" in order on each page, by a CSS counter |
+| Step number | Where sections are steps, as in a worked example, the number is real text in the heading, in large muted serif. Other sections have no number (UX-06) |
+| Traced footnote | The first page's drawing: an ordered list from an original to the sentence that quotes it, joined by a line with the mark's nodes, the original's filled. The sentence is set largest, with the quotation underlined in the accent and its footnote number. Every value is read from the PostgreSQL example's records, and the caption says who made them |
 | Figures in numbers | A short row of large serif numerals, each with a label under it, for counts read from record files or run output. Never a score, a share, or a count typed into the site |
 | Example card | A bordered panel for one worked example: its subject, the question it works on, figures in numbers from its records, and one link. A card links to the example's page, or, when it has no page, to its folder on GitHub, and says which |
 | Folded detail | A native `details` element whose summary says what is inside. No script |
@@ -320,7 +345,7 @@ single offline page's content security policy accepts the bundled stylesheet.
 ## Microsite
 
 The microsite presents the plugin. Its home page leads with what the author is
-after, creating academically rigorous research reports and books, with
+after, creating rigorous research reports and books, with
 researching technical subjects as the first focus: documentation for a named
 version, release notes, papers, and engineering write-ups. It presents
 the checks as how Stemma serves that: the problem, how the author works, what
@@ -375,22 +400,25 @@ installing the plugin; it states install commands only once they have been shown
 to work against the published marketplace. It gives no runtime, command-line, or
 build instructions.
 
-The home page opens with the name's mark, the title, the lead and the actions,
-with the diagram from an original source to a footnote beside them from 66rem
-and below them on narrower screens. Every other page opens in a plate with its
-title and lead, and the mark large at the right from 56rem. Full-width figures
-alternate with the short text column, so that a long page has a rhythm.
+The home page opens with the title, the lead and the actions, with the traced
+footnote beside them from 62rem and below them on narrower screens. The drawing
+from an original source to a footnote follows, beside its list. Every page opens
+on a band of the surface token, as wide as the window and joined to the header
+(a spread shadow clipped to the sides widens the fill; it casts nothing).
+Full-width figures alternate with the short text column, so that a long page has
+a rhythm.
 
 `website/` is static HTML with one Tailwind stylesheet and no JavaScript, built by
 a Bun script (`./scripts/dev.sh site`). That is lighter than the family's Hugo
 sites, which add Hugo, Go modules, and a theme, while the one-page family home
 page has no generator to reuse. It follows the tokens, voice, and components
 above. Its navigation is a list of page links that wraps on narrow screens; the
-Menu button rule applies to the explorer only. Its layout, apart from the size
+Menu button rule applies to the explorer only. From 70rem a line sets the
+examples apart from the pages before and after them. Its layout, apart from the size
 classes above, which describe the product interfaces: a page opens with its
 title; each section is ruled off; from 56rem a section's heading sits in a margin
 column and stays in view while the section is read, with any list of links within
-the page beneath it. Running text keeps a short line. Findings, requests, and
+the page beneath it (UX-11). Running text keeps a short line. Findings, requests, and
 citations are entries with a label column, not wide tables; tables are kept for
 short comparable values. Dark follows the system setting or
 `data-appearance`; the site has no switch of its own.

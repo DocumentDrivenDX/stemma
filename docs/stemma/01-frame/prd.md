@@ -16,7 +16,7 @@ kind: product
 
 Stemma is a Claude plugin that helps people research technical subjects, such as
 databases, protocols, programming languages, systems, standards, and software,
-and create academically rigorous research reports and books about them with AI
+and create rigorous research reports and books about them with AI
 assistance. Their sources are documentation for a particular release, release
 notes, specifications and standards, papers and preprints, source code and
 repositories, and engineering write-ups. The plugin is the product: its command
@@ -118,7 +118,7 @@ bibliography takes manual library look-ups. Scholars who lack that discipline ei
 ### Goals
 
 1. Let a technologist research a technical subject from the sources it has, and
-   write an academically rigorous report or book about it in which each citation
+   write a rigorous report or book about it in which each citation
    leads to the version that was read and to a place a reader can find.
 2. Let an author use AI for research and composition at full speed, without
    being stopped, and see every citation that fails or cannot complete a check,

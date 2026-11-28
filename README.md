@@ -1,6 +1,6 @@
 # Stemma
 
-**Create academically rigorous research reports and books.**
+**Create rigorous research reports and books.**
 
 Research technical subjects with Claude: documentation for the version you name,
 release notes, papers and engineering write-ups. The Stemma plugin keeps their
