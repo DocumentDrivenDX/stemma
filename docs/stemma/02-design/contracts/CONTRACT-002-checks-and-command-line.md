@@ -517,8 +517,12 @@ As built, the text report puts every uncited listed entry (`bib.uncited`,
 begins with one line for each open cause (check and reason, with the number of
 results and of sources, and a next step), and after the findings lists the open
 takeover items grouped by cause (CONTRACT-003 F7). The first eight places of a
-takeover group and the first eight repeats are printed; `body.takeover` holds
-all of them. Findings are not shortened. Takeover items are not findings and do
+takeover group, the first eight of `may_cite`, and the first eight repeats are
+printed; `body.takeover` holds all of them. Where a `year_parenthesis` item
+names an uncited source as a candidate, that source's `bib.uncited` result
+says, in place of the usual next step, not to remove it before looking at that
+text, and gives where it stands as `left_as_text` evidence. The text report
+groups these apart from other uncited entries. Findings are not shortened. Takeover items are not findings and do
 not change the label.
 
 **Recorded details.** A person MAY record, in a current `source_details` review
@@ -741,7 +745,7 @@ and passes when one occurrence lies wholly on cited pages.
 | `body.tools` | Stemma, Bun, SQLite, and every library or program that affected a result |
 | `body.results[]` | `finding_key`, `check`, `outcome`, `reason_code?`, `subject` (record ID or manuscript location), `sentence?`, `source?`, `item?`, `evidence[]` (E1), `fixes[]` (codes), `rules[]` (rule IDs), `message`, `why`, `suggestions[]`, `annotations[]` (ID, effect, who wrote it, and the reason), `coverage_only?`, `confirmed_by?`, `open` |
 | `body.not_run[]` | `check`, `reason`; only checks that apply |
-| `body.takeover` | Present only when takeover left open items: `groups[]` (`category`, `reason`, `count`, `label`, `next_step`, `items[]` with `id`, `position`, `as_found`), `repeats[]` (`as_found`, `items[]`), and `left_unlinked` (`count`, `by_reason`). `as_found` is manuscript text. Open means no applicable `round_choice`; `year_parenthesis` items are only counted. Not part of the label |
+| `body.takeover` | Present only when takeover left open items: `groups[]` (`category`, `reason`, `count`, `label`, `next_step`, `items[]` with `id`, `position`, `as_found`), `repeats[]` (`as_found`, `items[]`), `left_unlinked` (`count`, `by_reason`), and `may_cite[]` (the left-unlinked items that name a listed first author and year, as in a group's `items[]`). `as_found` is manuscript text. Open means no applicable `round_choice`; `year_parenthesis` items are only counted. Not part of the label |
 | `body.verification[]` | For each source file: ID, method, parts, parts reviewed whole by a person, flags, and the current comparison runs with the number of parts that disagree |
 | `body.unreviewed[]` | `record` (ID), `kind`, `reason` (`unreviewed` or `not_admitted`), and the manuscript locations that reach it; never part of the label |
 | `body.redaction` | `none` or `reviewer` |

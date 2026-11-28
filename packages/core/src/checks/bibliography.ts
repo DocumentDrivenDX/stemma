@@ -90,9 +90,18 @@ export function citeKeyResults(corpus: Corpus): Result[] {
   });
 }
 
+/** Said in place of the usual advice, and word for word, so that these sources form a group of their own. */
+const LEFT_AS_TEXT = "Do not remove these yet: takeover left text unlinked that names the first author and year (see \"left as text\"). If that text cites the work, cite it there.";
+
 export function uncitedResults(corpus: Corpus): Result[] {
   const written = hasManuscript(corpus);
   const named = new Set(cited(corpus).uses.flatMap((u) => (u.matches.length === 1 ? [idOf(u.matches[0]!)] : [])));
+  const leftAsText = new Map<string, string[]>();
+  for (const file of active(corpus, "intake_item").filter((f) => f.data!.category === "year_parenthesis" && Array.isArray(f.data!.candidates))) {
+    for (const source of file.data!.candidates as string[]) {
+      leftAsText.set(source, [...leftAsText.get(source) ?? [], String(file.data!.document_position)]);
+    }
+  }
   return listedSources(corpus).map((source) => {
     const id = idOf(source)!;
     const key = source.data!.citation_key;
@@ -108,6 +117,13 @@ export function uncitedResults(corpus: Corpus): Result[] {
       : unreadableIn(corpus, "citations") ? "citation_unreadable"
       : active(corpus, "citation").length === 0 ? "no_manuscript" : undefined;
     if (cannot) return result({ ...common, outcome: "unverifiable", reason: cannot });
-    return named.has(id) ? result({ ...common, outcome: "pass" }) : result({ ...common, outcome: "fail", reason: "not_cited" });
+    if (named.has(id)) return result({ ...common, outcome: "pass" });
+    const found = result({ ...common, outcome: "fail", reason: "not_cited" });
+    const places = leftAsText.get(id);
+    if (places) {
+      found.suggestions = [LEFT_AS_TEXT];
+      found.evidence.push({ name: "left_as_text", class: "location", value: `${places.slice(0, 3).join("; ")}${places.length > 3 ? `; and ${places.length - 3} more` : ""}` });
+    }
+    return found;
   });
 }

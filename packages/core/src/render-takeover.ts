@@ -24,9 +24,15 @@ function groupLines(group: TakeoverGroup, n: number): string[] {
   ];
 }
 
-const unlinkedLine = ({ left_unlinked: left }: OpenTakeover): string[] => (left.count === 0 ? [] : ["",
+const unlinkedLine = ({ left_unlinked: left, may_cite: may }: OpenTakeover): string[] => (left.count === 0 ? [] : ["",
   `${left.count} bracketed year(s) were left as text and linked to nothing: ${Object.entries(left.by_reason).sort(([a], [b]) => compareCodePoints(a, b)).map(([r, c]) => `${r.replaceAll("_", " ")} ${c}`).join(", ")}.`,
-  "They are not findings and do not change the label. Each is listed in the project's intake items."]);
+  "They are not findings and do not change the label. Each is listed in the project's intake items.",
+  "A work reported as never cited may be cited in this text, so look before removing it.",
+  ...(may.length === 0 ? [] : [
+    `${may.length} of them name a listed first author and year, and may be citations. Check these by hand:`,
+    ...may.slice(0, PLACES).map((i) => `   - ${printable(i.position ?? i.id)}${i.as_found === undefined ? "" : `: ${short(i.as_found)}`}`),
+    ...(may.length > PLACES ? [`   - and ${may.length - PLACES} more`] : []),
+  ])]);
 
 export function renderOpenTakeover(open: OpenTakeover): string[] {
   const lines: string[] = [];
@@ -47,7 +53,7 @@ export function renderOpenTakeover(open: OpenTakeover): string[] {
 export function whereToStart(body: ReportBody): string[] {
   const causes = new Map<string, { check: string; reason: string; places: number; sources: Set<string>; next: string }>();
   for (const result of body.results.filter((r) => r.open)) {
-    const key = `${result.check}\u0000${result.reason_code ?? ""}`;
+    const key = `${result.check}\u0000${result.reason_code ?? ""}\u0000${result.check === "bib.uncited" ? result.suggestions[0] ?? "" : ""}`;
     const cause = causes.get(key) ?? { check: result.check, reason: result.reason_code ?? result.outcome, places: 0, sources: new Set<string>(), next: result.suggestions[0] ?? "" };
     causes.set(key, cause);
     cause.places++;
@@ -73,7 +79,8 @@ interface TakeoverSummary {
     quotations: { attributed: number; unattributed: number };
   };
   author_date: { examined: number; linked: number; unresolved: number; unlinked: number };
-  reference_lists: { title: string; paragraph: number; entries: number; read: number; unread: number }[];
+  reference_lists: { title: string; paragraph: number; entries: number; read: number; unread: number; ended_before?: { paragraph: number; as_found: string } }[];
+  list_titles?: { taken: string[]; near: { paragraph: number; as_found: string }[] };
   look_at: { with_working_marker: number; to_entries_with_a_bracketed_note: number; to_entries_with_a_long_surname_form: number };
   takeover: OpenTakeover;
   comments: number;
@@ -83,15 +90,24 @@ interface TakeoverSummary {
   coverage: string[];
 }
 
+const noList = (titles: TakeoverSummary["list_titles"]): string => [
+  "No reference list was found, so no citation is linked.",
+  ...(titles ? [
+    `   A list starts at a paragraph that is only one of these, with or without a section number: ${titles.taken.join(", ")}.`,
+    ...titles.near.map((n) => `   Paragraph ${n.paragraph} reads "${short(n.as_found)}". If it heads your list, retitle it in a copy of the file and take that copy over into a new project.`),
+  ] : []),
+].join("\n");
+
 export function renderTakeover(body: TakeoverSummary): string {
   const { counts, author_date: dates, look_at: look } = body;
   const lines = [
     `Took over ${printable(body.original.name)} into ${body.chapter.path} ("${short(body.chapter.title)}"; ${body.chapter.division}).`,
     "Everything is unverified: nothing here has been checked against a source. The original was only read.",
-    "No Word file saved by a real tool has been tested, so compare the chapter with your original.",
+    "Reading Word files is still untested as a supported format, so compare the chapter with your original.",
     "",
-    body.reference_lists.length === 0 ? "No reference list was found, so no citation is linked."
-      : body.reference_lists.map((l) => `Reference list "${printable(l.title)}" at paragraph ${l.paragraph}: ${l.entries} entries, ${l.read} read and ${l.unread} unread.`).join("\n"),
+    body.reference_lists.length === 0 ? noList(body.list_titles)
+      : body.reference_lists.map((l) => `Reference list "${printable(l.title)}" at paragraph ${l.paragraph}: ${l.entries} entries, ${l.read} read and ${l.unread} unread.${
+        l.ended_before ? `\n   The list was taken to end before paragraph ${l.ended_before.paragraph} ("${short(l.ended_before.as_found)}"), which does not look like an entry. It and the text after it, up to the next heading, are in the chapter. Move any real entry among them into the list.` : ""}`).join("\n"),
     `Bracketed years examined: ${dates.examined}: ${dates.linked} linked, ${dates.unresolved} unresolved, ${dates.unlinked} left as text.`,
     `Citations written: ${counts.citations}: ${counts.bound} linked to one list entry, ${counts.ambiguous} unresolved (key ?). A link names an entry; it verifies nothing.`,
     `Footnotes: ${counts.footnotes}. Endnotes: ${counts.endnotes}. Notes with no author-date citation: ${counts.unclassified}.`,
