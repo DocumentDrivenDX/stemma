@@ -85,6 +85,10 @@ describe("recorded runs of the worked examples", () => {
     }
     expect(r.complete.text).not.toContain("not held");
     expect(r.trial.problems).toBe(2);
+    // The page shows each run's first lines, not the rest of it, with or without a finding to stop at.
+    for (const { head, line } of [r.published, r.complete, r.trial]) {
+      expect(head.split("\n").slice(-2)).toEqual([line, expect.stringContaining("result(s) passed.")]);
+    }
   });
 
   test("of the Darwin example show what the site says they show", () => {

@@ -188,7 +188,11 @@ describe.skipIf(!browser)("US-120 search without result limits, in a browser", (
           if ((await linked()).length === LINKS) break;
           await more.first().waitFor();
           const before = (await linked()).length;
-          await more.first().click();
+          // The button is disabled while rows load and goes with the last of them, so
+          // a click can come too late. The assertion below still wants every link.
+          await more.first().click({ timeout: 5000 }).catch((error) => {
+            if (!String(error).includes("TimeoutError")) throw error;
+          });
           // Until the list has grown, or its button has gone or changed.
           await page.waitForFunction(([selector, n]) => new Set([...document.querySelectorAll(selector as string)].map((a) => a.getAttribute("href"))).size > (n as number), [rows, before], { timeout: 5000 }).catch(() => {});
         }

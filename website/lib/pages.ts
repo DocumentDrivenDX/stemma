@@ -192,7 +192,7 @@ const WORDS: [string, string][] = [
 
 function how(): string {
   return `${opening("How it works", "You ask in plain words. Claude does the clerical work, scripts do the comparing, and you make the decisions.",
-    contents("Parts of this page", [["loop", "The research cycle"], ["sources", "What Stemma reads"], ["evidence", "Claims and evidence"], ["report", "The report"], ["places", "Where material lives"]]))}
+    contents("Parts of this page", [["loop", "The research cycle"], ["sources", "What Stemma reads"], ["evidence", "Claims and evidence"], ["report", "The report"], ["see-source", "See the source"], ["places", "Where material lives"]]))}
 ${spread("loop", "The research cycle", cycle())}
 ${band("One round, step by step", `<ol class="steps">${ROUND.map((r) => `<li><h3>${r.title}</h3><div><p class="ask"><span>You might say</span> &ldquo;${escape(r.you)}&rdquo;</p>${r.happens.map((h) => `<p>${h}</p>`).join("")}</div></li>`).join("")}</ol>`)}
 ${spread("sources", "What Stemma reads, and how each is cited", `<p>Much of what you read on a technical subject has no page numbers. A paragraph number is counted through Stemma’s copy of a page: it is not printed on the page itself, and another copy of the same address may count differently. That is one reason the text you cite is kept in your project.</p>
@@ -201,6 +201,9 @@ ${spread("evidence", "Claims, and what bears on them", `<p>A thesis and the clai
 ${diagram(evidence(), `This site’s drawing of part of the records of the <a href="postgres.html">PostgreSQL worked example</a>: its thesis, and some of the notes linked to it, each on one source. An AI model made these records, and no person has reviewed them.`)}`)}
 ${spread("report", "The report", `<p>Ask Claude to build the report. Each quotation is copied from your source’s text through the passage you chose, so nobody retypes it, and citations are written in Chicago notes-and-bibliography style from your source records.</p>
 ${diagram(reportBuild(), "This site’s drawing of what the report build reads and writes.")}`)}
+${band("See the source behind a citation", `<p>Ask to browse your project, and a page opens in your browser, served only from your own computer. Open a citation to read its quotation highlighted in your source’s text. Where you say which folder holds your originals, the page can show the PDF page or page image beside that text.</p>
+<p>On a PDF with real text, the quoted words are also highlighted on the page where Stemma can tell exactly where they lie. Many scanned PDFs carry hidden text that a computer read from the page pictures. On those, Stemma can draw a dashed outline where the words appear to be, and labels it as an estimate.</p>
+<p>An estimate helps you find the place. It does not check what the page says, and it can be wrong, so read the page itself. Page images, scans with no text, and doubtful places are left unmarked, and the page says why.</p>`, { id: "see-source" })}
 ${spread("rounds", "What going round looks like", `<p>In the demo, one project is checked four times. The numbers fall as things are fixed, added and looked at.</p>
 ${rounds()}`)}
 ${band("Where a finding sends you", table("Where a finding sends you", ["When a check reports", "Go back to"], BACK.map(([a, b]) => [a, b])))}
