@@ -37,14 +37,14 @@ describe("quotations in a chapter file", () => {
     for (const check of ["cite.key", "source.held", "quote.present", "quote.page", "locator.extent", "source.changed"]) {
       expect([check, ...verdicts(body.results, check)]).toEqual([check, ["pass", undefined]]);
     }
-    // Only the needs-a-source mark, which this version still does not check, is left.
-    expect(body.not_run.map((n) => n.check)).toEqual(["draft.marked"]);
-    expect(open(body.results)).toEqual([]);
+    expect(body.not_run).toEqual([]);
+    // The one thing open is that no claim is linked to the citation.
+    expect(open(body.results)).toEqual([["cite.unlinked", "no_claim"]]);
   });
 
   test("a wrong quotation fails, naming the file and line, with both texts", () => {
     const body = run(corpus(`# A chapter\n\nOne survey says "nothing more was known".[@volume1850 page="2"]\n`));
-    expect(open(body.results)).toEqual([["quote.present", "near_match"]]);
+    expect(open(body.results)).toEqual([["cite.unlinked", "no_claim"], ["quote.present", "near_match"]]);
     const found = body.results.find((r) => r.check === "quote.present")!;
     expect(found.subject).toBe(PATH);
     expect(value(found, "manuscript_position")).toBe(`${PATH}, line 3, column 17`);
@@ -165,7 +165,7 @@ describe("citations in a chapter file", () => {
     const old = citation("cit-onepage00001", one, { key: "gone1850", quotation: "words since rewritten", locator: { label: "page", value: "94" } });
     delete old.passage;
     const written = `# A chapter\n\nIt says "nothing more is known".[@volume1850 page="2" id="cit-onepage00001"]\n`;
-    expect(open(run(corpus(written, { records: [old] })).results)).toEqual([]);
+    expect(open(run(corpus(written, { records: [old] })).results)).toEqual([["cite.unlinked", "no_claim"]]);
     // The same record without a manuscript is what is cited.
     const without = run(corpus(undefined, { records: [old] })).results;
     expect(of(without, "cite.key").map((r) => r.reason_code)).toEqual(["key_unknown"]);

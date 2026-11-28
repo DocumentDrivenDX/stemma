@@ -427,8 +427,9 @@ CONTRACT-001 G and CONTRACT-002 B1), `retired_link` (a reference to a retired re
 the data identity covers and that read no tool version or saved lookup:
 `record.valid`, `source.held`, `source.pages`, `source.labels`,
 `source.footnotes`, `source.changed`, `cite.key`, `bib.uncited`,
-`quote.present`, `quote.page`, `locator.extent`, `number.present`, and
-`claim.complete`. The manifest names the checks left out. `support_missing`, `support_stale`, and
+`quote.present`, `quote.page`, `locator.extent`, `number.present`,
+`claim.complete`, `claim.inactive`, `cite.unlinked`, `draft.marked`, and
+`quote.self`. The manifest names the checks left out. `support_missing`, `support_stale`, and
 `support_unsupported` are not computed; the manifest and page say so, and a
 record with no state is not shown to be clear.
 

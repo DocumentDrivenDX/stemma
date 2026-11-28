@@ -1,8 +1,16 @@
 $ stemma check --all --project $PROJECTS/manuscript
-OPEN FINDINGS: 1 problem(s), 0 could not be checked, 1 kind(s) of check this version does not run. Nothing is blocked.
+OPEN FINDINGS: 2 problem(s), 0 could not be checked, 0 kind(s) of check this version does not run. Nothing is blocked.
 Checked the whole project: 11 result(s) passed.
 
-1. PROBLEM: A cited source has no source file in the project, so this citation is unchecked.  [source.held]
+1. PROBLEM: A citation in the manuscript lies in no claim mark, so no recorded claim says what it is cited for.  [cite.unlinked]
+   Why it matters: Without that link, nothing records which assertion this source is meant to bear on, so whether the source supports it cannot be followed or judged.
+   What to do: To link it, enclose the words and the citation in a claim mark naming a recorded claim, as in [the words [@key page="3"]]{.claim ids="clm-…"}. A citation that is rightly linked to no claim, such as a pointer to further reading, needs nothing done; a person can dismiss the finding.
+   - manuscript/chp-fixture0chapter1.md
+       manuscript position: manuscript/chp-fixture0chapter1.md, line 3, column 13
+       sentence: A sentence.
+       key: hartwell1998
+
+2. PROBLEM: A cited source has no source file in the project, so this citation is unchecked.  [source.held]
    Why it matters: Without the source's text in the project, nobody can compare this citation with the source, so it is unchecked.
    What to do: Capture the source: `ingest`, or `source convert <original> --source <id>`. For a book held only on paper, supply a transcription made by a recognition tool or typed. Writing can carry on meanwhile.
    - manuscript/chp-fixture0chapter1.md
@@ -13,10 +21,6 @@ Checked the whole project: 11 result(s) passed.
 
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
    - not compared with a catalogue: no lookup that found the work is saved: hartwell1998
-
-NOT CHECKED: this version does not run these, so the project is not called checked clean.
-Why it matters: a mistake of one of these kinds would go unnoticed. What to do: check them by hand where they matter.
-   - passages marked as needing a source  [draft.marked]
 
 Full report: $PROJECTS/manuscript/.stemma/reports/check.json
 [exit 1]

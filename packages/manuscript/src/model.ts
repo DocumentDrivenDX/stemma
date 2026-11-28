@@ -73,10 +73,13 @@ export interface Quotation extends Position {
   citation?: Citation;
 }
 
-export interface ClaimSpan extends Position { ids: string[]; text: string; citations: Citation[] }
+/** `sentence` is the one the span begins in, as an index into the chapter's sentences. */
+export interface ClaimSpan extends Position { ids: string[]; text: string; sentence?: number; citations: Citation[] }
 
 export interface NeedsSource extends Position {
   text: string;
+  /** The sentence the span begins in. */
+  sentence?: number;
   /** A citation with a bound key and a locator is in the passage or in its sentence (`draft.marked`). */
   sourced: boolean;
 }

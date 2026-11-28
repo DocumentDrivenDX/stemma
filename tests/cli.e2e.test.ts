@@ -79,7 +79,8 @@ describe("seeded and clean fixtures", () => {
     expect(of("cite.key")).toEqual([["manuscript/chp-fixture0chapter1.md", "pass", undefined]]);
     expect(of("source.held")).toEqual([["manuscript/chp-fixture0chapter1.md", "fail", "no_source_file"]]);
     expect(of("bib.uncited").map((r) => r.slice(1))).toEqual([["pass", undefined]]);
-    expect(report.body.not_run).toEqual([{ check: "draft.marked", reason: "not_implemented" }]);
+    expect(of("cite.unlinked").map((r) => r.slice(1))).toEqual([["fail", "no_claim"]]);
+    expect(report.body.not_run).toEqual([]);
     expect(code).toBe(1);
   });
 

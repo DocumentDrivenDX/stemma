@@ -16,12 +16,7 @@
     },
     "label": "open_findings",
     "mode": "work",
-    "not_run": [
-      {
-        "check": "draft.marked",
-        "reason": "not_implemented"
-      }
-    ],
+    "not_run": [],
     "redaction": "none",
     "results": [
       {
@@ -88,6 +83,46 @@
         "subject": "manuscript/chp-fixture0chapter1.md",
         "suggestions": [],
         "why": ""
+      },
+      {
+        "annotations": [],
+        "check": "cite.unlinked",
+        "evidence": [
+          {
+            "class": "location",
+            "name": "manuscript_position",
+            "value": "manuscript/chp-fixture0chapter1.md, line 3, column 13"
+          },
+          {
+            "class": "manuscript",
+            "name": "sentence",
+            "value": "A sentence."
+          },
+          {
+            "class": "metadata",
+            "name": "key",
+            "value": "hartwell1998"
+          }
+        ],
+        "finding_key": "0052bbecb3009ba5a9ce2807568eb01fea40706c869a3abde6435fc4ad06d3f8",
+        "fixes": [
+          "link_claim"
+        ],
+        "message": "A citation in the manuscript lies in no claim mark, so no recorded claim says what it is cited for.",
+        "open": true,
+        "outcome": "fail",
+        "reason_code": "no_claim",
+        "rules": [],
+        "sentence": {
+          "sha256": "92cc199c38785d890c7e284dbe881d529d25650998e4178eb0515ac930140eff",
+          "text": "A sentence."
+        },
+        "source": "src-fixture0harbour01",
+        "subject": "manuscript/chp-fixture0chapter1.md",
+        "suggestions": [
+          "To link it, enclose the words and the citation in a claim mark naming a recorded claim, as in [the words [@key page=\"3\"]]{.claim ids=\"clm-…\"}. A citation that is rightly linked to no claim, such as a pointer to further reading, needs nothing done; a person can dismiss the finding."
+        ],
+        "why": "Without that link, nothing records which assertion this source is meant to bear on, so whether the source supports it cannot be followed or judged."
       },
       {
         "annotations": [],
@@ -372,9 +407,9 @@
       "confirmed": 0,
       "could_not_check": 1,
       "dismissed": 0,
-      "fail": 1,
-      "not_implemented": 1,
-      "open": 1,
+      "fail": 2,
+      "not_implemented": 0,
+      "open": 2,
       "pass": 11,
       "unreviewed": 0,
       "unverifiable": 1

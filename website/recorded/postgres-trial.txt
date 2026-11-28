@@ -1,6 +1,6 @@
 $ stemma check --all --project $PROJECTS/postgres-web-apps-trial
-OPEN FINDINGS: 2 problem(s), 155 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
-Checked the whole project: 804 result(s) passed.
+OPEN FINDINGS: 2 problem(s), 155 could not be checked, 1 kind(s) of check this version does not run. Nothing is blocked.
+Checked the whole project: 846 result(s) passed.
 
 1. COULD NOT CHECK: A locator could not be checked: the text of this source is not in this copy of the project.  [locator.extent, 4 places]
    Why it matters: Until the locator can be compared with the work's pages or extent, a wrong one would go unnoticed.
@@ -743,7 +743,6 @@ For information, not findings: what has been compared with and reviewed for each
 
 NOT CHECKED: this version does not run these, so the project is not called checked clean.
 Why it matters: a mistake of one of these kinds would go unnoticed. What to do: check them by hand where they matter.
-   - your own claims presented as quotations from a source  [quote.self]
    - whether each cited claim has a current claim-support record  [support.current]
 
 For information, not a finding: 17 cited item(s) are unreviewed or not admitted.

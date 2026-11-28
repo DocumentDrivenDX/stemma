@@ -51,6 +51,8 @@ export interface ReportBody {
   /** What has been compared with and reviewed for each source file. Not findings. */
   verification: Coverage[];
   unreviewed: Unreviewed[];
+  /** Where the manuscript marks words `.not-quote`, which no check reads as a quotation. Present only where it does. */
+  not_quotes?: { path: string; line: number; column: number }[];
   /** Open takeover items grouped by cause. Present only where takeover left any. They are not findings. */
   takeover?: OpenTakeover;
   redaction: "none";
