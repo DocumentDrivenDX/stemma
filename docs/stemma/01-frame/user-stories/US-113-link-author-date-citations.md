@@ -36,7 +36,7 @@ Many manuscripts hold no reference-manager data: citations are ordinary text suc
 
 ## Acceptance Criteria
 
-- [ ] **US-113-AC1** — Given reference lists under a references or bibliography heading, with the year after the authors or near the end, when takeover reads them, then each entry's authors, year, and suffix are read, the entry is kept as found, and an unreadable entry is listed.
+- [ ] **US-113-AC1** — Given reference lists under a references, works-cited, or bibliography heading, numbered or not, with the year after the authors or near the end, when takeover reads them, then each entry's authors, year, and suffix are read, the entry is kept as found, and an unreadable entry is listed.
 - [ ] **US-113-AC2** — Given grouped, multi-year, and narrative citations, lead-ins, and page ranges, when takeover reads them, then each work cited is a separate citation item with its prefix and page locator.
 - [ ] **US-113-AC3** — Given a solo entry and a co-authored entry by the same first author in the same year, when each citation form appears, then each links only to the entry with those authors.
 - [ ] **US-113-AC4** — Given a citation that no entry or more than one entry in its chapter's list matches, when takeover runs, then it is reported as unresolved with any candidates, and no source is linked to it.
@@ -47,6 +47,9 @@ Many manuscripts hold no reference-manager data: citations are ordinary text suc
 - [ ] **US-113-AC9** — Given a linked citation, when the Stemma copy and records are inspected, then the marker carries its locator and prefix, its original text and position are kept, and the original file is unchanged.
 - [ ] **US-113-AC10** — Given a taken-over chapter, when checks run, then the citation, source, quotation, page, figure, and uncited-entry checks read the Stemma copy, and a listed entry cited in author-date form is not reported as uncited.
 - [ ] **US-113-AC11** — Given the same files and tool versions, when takeover runs into two empty projects, then the links, the unlinked list, and the check results are the same, and no model call decides any of them.
+- [ ] **US-113-AC12** — Given a bracket with a citation beside other words, such as a pointer to a chapter, when takeover runs and an author in it is in a list, then the citation is linked or unresolved as usual, the other words stay beside it as typed, and any of them that hold a year are listed.
+- [ ] **US-113-AC13** — Given paragraphs after a reference list with no heading of their own that do not look like entries, when takeover runs, then they stay in the chapter, no source is made from them, and the report says where the list was taken to end.
+- [ ] **US-113-AC14** — Given a listed work named with its year in text left unlinked, when takeover and checks run, then that text is pointed out as a possible citation, and an uncited finding for the work says to look there before removing it.
 
 ## Edge Cases
 

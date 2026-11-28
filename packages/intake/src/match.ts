@@ -43,12 +43,15 @@ export type CitationItem = Cited & {
 
 export interface PartReading { text: string; read: "citation" | "years_only" | "not_citation" }
 
+/** A part of a cited bracket that is no citation form, kept with the citation exactly as typed. */
+export interface KeptPart { part: number; text: string; year: boolean }
+
 export type Bracket = Position & {
   location: Location;
   /** The brackets and what they hold, as typed. */
   text: string;
 } & (
-  | { state: "linked" | "unresolved"; items: CitationItem[] }
+  | { state: "linked" | "unresolved"; items: CitationItem[]; kept?: KeptPart[] }
   | { state: "unlinked"; reason: UnlinkedReason; parts: PartReading[]; possibleNarrative: boolean }
 );
 
@@ -67,6 +70,8 @@ export interface AuthorDateResult {
     unlinked: number;
     unlinkedByReason: Record<UnlinkedReason, number>;
     items: { linked: number; unresolved: number; unresolvedByReason: Record<UnresolvedReason, number> };
+    /** Cited brackets with other words kept beside a citation, and the kept parts that hold a year. */
+    kept: { brackets: number; partsWithYear: number };
   };
 }
 
@@ -376,7 +381,8 @@ function link(cited: Cited, narrative: boolean, item: YearItem, own: ReferenceLi
   const families = narrative ? (own?.entries.filter((e) => matchesByGiven(e, cited, year, suffix)) ?? [])
     .map((e) => byFamily(cited, e as Authors)) : [];
   const fits: Entry[] = own?.entries.filter((e) => named(e) || families.some((f) => matches(e, f, year, suffix))) ?? [];
-  const could = own?.entries.filter((e) => !fits.includes(e) && [cited, ...families].some((f) => couldFit(e, f, year, suffix))) ?? [];
+  const could = [...own?.entries ?? [], ...own?.after ?? []]
+    .filter((e) => !fits.includes(e) && [cited, ...families].some((f) => couldFit(e, f, year, suffix)));
   const candidates: Candidate[] = [
     ...fits.map((e): Candidate => ({ ...reference(own!, e), why: "matches" })),
     ...could.map((e): Candidate => ({ ...reference(own!, e), why: "could_fit" })),
@@ -391,11 +397,44 @@ function link(cited: Cited, narrative: boolean, item: YearItem, own: ReferenceLi
 
 // ---- Reading the project ----
 
+interface CitedPart { part: number; cited: Cited; prefix?: string; narrative: boolean; items: YearItem[] }
+
 type Reading =
-  | { cited: { cited: Cited; prefix?: string; narrative: boolean; items: YearItem[] }[] }
+  | { cited: CitedPart[]; kept: KeptPart[] }
   | { reason: UnlinkedReason; parts: PartReading[]; possibleNarrative: boolean };
 
-function readBracket(text: string, pair: Pair, location: Location, known: Known): Reading {
+/** Words in quotation marks would leave the reach of the quotation checks if kept with a citation. */
+const QUOTATION_MARK = /["“”«»„]/u;
+
+/**
+ * A bracket that holds a citation beside other words. It is cited when at least
+ * one of its citations names an author of some list, or could be an unread entry
+ * of its own list; otherwise words such as a place and a date would become one.
+ */
+function mixed(raw: string[], parts: Part[], narrative: Cited | undefined, own: ReferenceList | undefined, known: Known):
+  { cited: CitedPart[]; kept: KeptPart[] } | undefined {
+  const cited: CitedPart[] = [];
+  const kept: KeptPart[] = [];
+  let anchored = false;
+  for (const [n, part] of parts.entries()) {
+    if (part.read === "citation") {
+      cited.push({ part: n, cited: part.cited, ...(part.prefix ? { prefix: part.prefix } : {}), narrative: false, items: part.items });
+      anchored ||= anyKnown(part.cited, known) || part.items.some((item) =>
+        [...own?.entries ?? []].some((e) => e.status === "unread" && couldFit(e, part.cited, item.year, item.suffix)));
+    } else if (part.read === "years_only" && n === 0 && narrative) {
+      // Years that open the bracket belong to the names before it.
+      cited.push({ part: n, cited: narrative, narrative: true, items: part.items });
+      anchored = true;
+    } else {
+      const typed = raw[n]!.trim();
+      if (QUOTATION_MARK.test(typed)) return undefined;
+      if (typed !== "") kept.push({ part: n, text: typed, year: yearForms(typed).length > 0 });
+    }
+  }
+  return anchored ? { cited, kept } : undefined;
+}
+
+function readBracket(text: string, pair: Pair, location: Location, own: ReferenceList | undefined, known: Known): Reading {
   const raw = splitParts(pair.nested ? pair.own : text.slice(pair.start + 1, pair.end - 1));
   const parts = raw.map((part) => readPart(part, known));
   const yearsOnly = parts.every((p) => p.read === "years_only");
@@ -412,13 +451,19 @@ function readBracket(text: string, pair: Pair, location: Location, known: Known)
   if (yearsOnly) {
     if (pair.nested) return unlinked("unrecognized_form");
     if (!readable) return unlinked("no_author_form");
-    return { cited: parts.map((p) => ({ cited: narrative!, narrative: true, items: (p as Extract<Part, { read: "years_only" }>).items })) };
+    return { cited: parts.map((p, part) => ({ part, cited: narrative!, narrative: true, items: (p as Extract<Part, { read: "years_only" }>).items })), kept: [] };
   }
   if (!pair.nested && parts.every((p) => p.read === "citation")) {
     return {
       cited: (parts as Extract<Part, { read: "citation" }>[])
-        .map((p) => ({ cited: p.cited, ...(p.prefix ? { prefix: p.prefix } : {}), narrative: false, items: p.items })),
+        .map((p, part) => ({ part, cited: p.cited, ...(p.prefix ? { prefix: p.prefix } : {}), narrative: false, items: p.items })),
+      kept: [],
     };
+  }
+  if (!pair.nested) {
+    const opening = parts[0]?.read === "years_only" ? namesBefore(before, known) : undefined;
+    const found = mixed(raw, parts, opening && (opening.etAl || anyKnown(opening, known)) ? opening : undefined, own, known);
+    if (found) return found;
   }
   return unlinked(!pair.nested && parts.some((p) => p.read === "citation") ? "mixed_parts" : "unrecognized_form");
 }
@@ -469,16 +514,19 @@ export function matchAuthorDate(documents: Document[]): AuthorDateResult {
       for (const pair of found.pairs) {
         examined++;
         const place = { file: document.file, paragraph: index, start: pair.start, end: pair.end, location, text: text.slice(pair.start, pair.end) };
-        const reading = readBracket(text, pair, location, known);
+        const reading = readBracket(text, pair, location, serving, known);
         if ("reason" in reading) {
           brackets.push({ ...place, state: "unlinked", ...reading });
           continue;
         }
-        const items: CitationItem[] = reading.cited.flatMap((part, n) => part.items.map((item) => ({
-          ...part.cited, ...item, part: n, narrative: part.narrative, ...(part.prefix ? { prefix: part.prefix } : {}),
+        const items: CitationItem[] = reading.cited.flatMap((part) => part.items.map((item) => ({
+          ...part.cited, ...item, part: part.part, narrative: part.narrative, ...(part.prefix ? { prefix: part.prefix } : {}),
           ...link(part.cited, part.narrative, item, serving, lists),
         })));
-        brackets.push({ ...place, state: items.every((i) => i.state === "linked") ? "linked" : "unresolved", items });
+        brackets.push({
+          ...place, state: items.every((i) => i.state === "linked") ? "linked" : "unresolved", items,
+          ...(reading.kept.length > 0 ? { kept: reading.kept } : {}),
+        });
       }
     }
   }
@@ -499,6 +547,10 @@ export function matchAuthorDate(documents: Document[]): AuthorDateResult {
         linked: count(items, (i) => i.state === "linked"),
         unresolved: count(items, (i) => i.state === "unresolved"),
         unresolvedByReason: Object.fromEntries(UNRESOLVED_REASONS.map((r) => [r, count(items, (i) => i.state === "unresolved" && i.reason === r)])) as Record<UnresolvedReason, number>,
+      },
+      kept: {
+        brackets: count(brackets, (b) => b.state !== "unlinked" && b.kept !== undefined),
+        partsWithYear: brackets.flatMap((b) => (b.state === "unlinked" ? [] : b.kept ?? [])).filter((k) => k.year).length,
       },
     },
   };

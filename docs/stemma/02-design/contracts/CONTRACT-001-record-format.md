@@ -419,7 +419,8 @@ replaced, the affected claims, and the recheck results observed when it was
 made. A stored recheck is history; current outcomes are always recomputed.
 `remove` retires the citation and keeps the record. The latest choice by
 `chosen.at` applies. A `year_parenthesis` item records brackets that
-intake left unlinked; it asks for nothing, so it is counted and listed but is
+intake left unlinked, or a part with a year kept beside a citation, and may
+name as `candidates` the listed sources that the text may cite; it asks for nothing, so it is counted and listed but is
 not remaining work. A `round_choice` with action `restore_text` records that an
 occurrence read as a citation is not one.
 

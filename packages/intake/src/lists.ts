@@ -50,6 +50,13 @@ export interface ReferenceList {
   entries: Entry[];
   /** Lower-level headings inside the list, which are not entries. */
   subheadings: number[];
+  /**
+   * Paragraphs after the list's end that stood before the next heading: text, not
+   * entries. Those with no bracketed year are still searched before a link.
+   */
+  after: Entry[];
+  /** The first of them, where the list was ended there. */
+  endedBefore?: { paragraph: number; asFound: string };
 }
 
 const REPEATED_AUTHOR = /^\s*(?:[—―⸺⸻]|(?:[-‐‑–_]\s?){2,})/;
@@ -338,7 +345,59 @@ const addsToEntry = (text: string): boolean => {
 /** Square brackets with words in them, other than a note of when something was read online. */
 const BRACKETED_NOTE = /\[(?!\s*(?:(?:last\s+)?accessed|retrieved)(?!\p{L}))[^[\]]*\p{L}[^[\]]*\]/iu;
 
-const isStart = (text: string): boolean => /^(?:references|bibliography)$/i.test(text.trim());
+/** The words that start a list, alone in their paragraph (CONTRACT-003 H, rule 1). */
+export const LIST_TITLES = [
+  "References", "Bibliography", "References Cited", "Works Cited", "Literature Cited", "Cited References", "Cited Works",
+  "Reference List", "List of References", "Select Bibliography", "Selected Bibliography",
+];
+
+/** A section number such as `8.`, `8.1`, or `IV.`, and a closing colon, are no part of the title. */
+const isStart = (text: string): boolean => {
+  const title = fold(text).replace(/^(?:\d{1,3}(?:\.\d{1,3})*\.?|[ivxl]{1,6}\.)\s+/, "").replace(/\s*:$/, "");
+  return LIST_TITLES.some((t) => fold(t) === title);
+};
+
+/** Short paragraphs that name a list in words the profile does not take as its start. */
+export function nearTitles(document: Document): { paragraph: number; asFound: string }[] {
+  return document.paragraphs.flatMap((p, paragraph) => {
+    const text = p.text.trim();
+    return p.location === "body" && !isStart(text) && words(text).length <= 6 && !/[()]/.test(text) &&
+      /(?<![\p{L}])(?:references?|bibliography|works|literature|sources)(?![\p{L}])/iu.test(text) && !/[.!?]$/.test(text)
+      ? [{ paragraph, asFound: text }] : [];
+  });
+}
+
+/** `Family, Given` or `Family, I.` at the start. */
+const OPENS_WITH_NAME = /^(\p{Lu}[^,.:;()\d]{0,40}),\s+(?:\p{Lu}\.|\p{Lu}[\p{Ll}\p{M}'’-]+(?:\s+\p{Lu}\.)*\s*(?:[.,]|\s(?:and|&)\s))/u;
+/** A name of words alone, a full stop, and the year, as a corporate author's entry opens. */
+const OPENS_WITH_YEAR = /^\p{Lu}[^.\d()]{1,100}\.\s*\(?(?:(?:1\d{3}|20\d{2})[a-z]?(?![\p{L}\p{N}])|n\.\s?d\.)/u;
+
+/** Whether an unread paragraph could still be an entry, going only by how it begins. */
+function looksLikeEntry(entry: Entry): boolean {
+  const line = entry.asFound.trim().replace(/\s+/g, " ");
+  if (REPEATED_AUTHOR.test(line) || continues(line) || entry.flags.includes("several_entries")) return true;
+  const name = OPENS_WITH_NAME.exec(line)?.[1];
+  return (name !== undefined && words(name).length <= 4 && !SENTENCE_WORDS.has(fold(words(name)[0]!))) || OPENS_WITH_YEAR.test(line);
+}
+
+/**
+ * Ends a list before the first paragraph after its last read entry that does not
+ * look like an entry, so that text under no heading of its own stays in the chapter.
+ * Where no entry is read, the style may be one the profile cannot read, so only a
+ * paragraph with no year in it ends the list.
+ */
+function endList(list: ReferenceList): void {
+  const from = list.entries.findLastIndex((e) => e.status === "read") + 1;
+  const at = list.entries.findIndex((e, i) => i >= from && !looksLikeEntry(e) && (from > 0 || yearForms(e.asFound).length === 0));
+  if (at < 0) return;
+  const rest = list.entries.splice(at);
+  const first = rest[0]!;
+  list.end = first.paragraph;
+  list.endedBefore = { paragraph: first.paragraph, asFound: first.asFound };
+  list.subheadings = list.subheadings.filter((i) => i < list.end);
+  // A paragraph that cites in brackets is running text, and would otherwise block its own citation.
+  list.after = rest.filter((e) => !/\([^()]*\d{4}[^()]*\)/.test(e.asFound));
+}
 
 /** The reference lists of one file, with their entries kept as found. */
 export function readReferenceLists(document: Document): ReferenceList[] {
@@ -355,7 +414,7 @@ export function readReferenceLists(document: Document): ReferenceList[] {
       close(index);
       const list: ReferenceList = {
         file: document.file, start: index, end: paragraphs.length, title: paragraph.text.trim(),
-        serves: { from: 0, to: paragraphs.length }, entries: [], subheadings: [],
+        serves: { from: 0, to: paragraphs.length }, entries: [], subheadings: [], after: [],
       };
       lists.push(list);
       open = { list, level: paragraph.headingLevel };
@@ -387,13 +446,16 @@ export function readReferenceLists(document: Document): ReferenceList[] {
     }
     open.list.entries.push({ ...reading, paragraph: index, asFound: paragraph.text, flags, couldBe });
   }
+  for (const list of lists) endList(list);
+  // A title with no entry under it, as in a typed contents list, starts no list where another list has entries.
+  const kept = lists.some((l) => l.entries.length > 0) ? lists.filter((l) => l.entries.length > 0) : lists;
   // One list serves its whole file. Of several, each serves the text between the one before it and itself.
-  if (lists.length > 1) {
+  if (kept.length > 1) {
     let from = 0;
-    for (const list of lists) {
+    for (const list of kept) {
       list.serves = { from, to: list.start };
       from = list.end;
     }
   }
-  return lists;
+  return kept;
 }

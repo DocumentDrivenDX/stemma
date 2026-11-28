@@ -22,6 +22,8 @@ export interface OpenTakeover {
   repeats: { as_found: string; items: string[] }[];
   /** Bracketed years left as text. They ask for nothing, so they are counted and not grouped. */
   left_unlinked: { count: number; by_reason: Record<string, number> };
+  /** Those of them that hold a listed first author's family name and that entry's year, so may be citations. */
+  may_cite: TakeoverItem[];
 }
 
 const NOT_YET = "No command settles takeover items yet (`rounds` is not built).";
@@ -64,6 +66,12 @@ const text = (file: LoadedFile, name: string): string | undefined => {
   return typeof found === "string" ? found : undefined;
 };
 
+const placed = (file: LoadedFile): TakeoverItem => {
+  const position = text(file, "document_position");
+  const found = text(file, "as_found");
+  return { id: idOf(file)!, ...(position !== undefined ? { position } : {}), ...(found !== undefined ? { as_found: found } : {}) };
+};
+
 /** The first number in a position, so that places are listed in reading order. */
 const order = (item: TakeoverItem): number => Number(/paragraph (\d+)/.exec(item.position ?? "")?.[1] ?? 0);
 
@@ -75,22 +83,24 @@ export function openTakeover(corpus: Corpus, batch?: string): OpenTakeover {
 
   const groups = new Map<string, TakeoverGroup>();
   const unlinked: Record<string, number> = {};
+  const mayCite: TakeoverItem[] = [];
   for (const file of mine) {
     const category = String(file.data!.category);
     const reason = String(file.data!.reason);
     if (category === "year_parenthesis") {
       unlinked[reason] = (unlinked[reason] ?? 0) + 1;
+      if (Array.isArray(file.data!.candidates)) mayCite.push(placed(file));
       continue;
     }
     const key = `${category}\u0000${reason}`;
     const group = groups.get(key) ?? { category, reason, count: 0, ...takeoverSaid(reason), items: [] };
     groups.set(key, group);
-    const position = text(file, "document_position");
-    const found = text(file, "as_found");
-    group.items.push({ id: idOf(file)!, ...(position !== undefined ? { position } : {}), ...(found !== undefined ? { as_found: found } : {}) });
+    group.items.push(placed(file));
     group.count++;
   }
-  for (const group of groups.values()) group.items.sort((a, b) => order(a) - order(b) || compareCodePoints(a.id, b.id));
+  const inOrder = (a: TakeoverItem, b: TakeoverItem) => order(a) - order(b) || compareCodePoints(a.id, b.id);
+  for (const group of groups.values()) group.items.sort(inOrder);
+  mayCite.sort(inOrder);
 
   const same = new Map<string, string[]>();
   for (const file of open) {
@@ -103,5 +113,6 @@ export function openTakeover(corpus: Corpus, batch?: string): OpenTakeover {
     repeats: [...same].filter(([, ids]) => ids.length > 1).map(([as_found, ids]) => ({ as_found, items: ids.sort(compareCodePoints) }))
       .sort((a, b) => compareCodePoints(a.as_found, b.as_found)),
     left_unlinked: { count: Object.values(unlinked).reduce((a, b) => a + b, 0), by_reason: unlinked },
+    may_cite: mayCite,
   };
 }

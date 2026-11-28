@@ -214,11 +214,14 @@ contract. An unresolved ID or cross-reference is reported.
   are in effect at once, unreviewed. A span whose claim is retired is reported
   by `claim.inactive` and links nothing.
 - An unbound or ambiguous reference is written with key `?`.
-- An author-date parenthesis whose every part is a citation form (CONTRACT-003
-  H) is replaced by one cluster, one item per work and year. Lead-ins become
+- An author-date parenthesis that CONTRACT-003 H links or leaves unresolved is
+  replaced by one cluster, one item per work and year. Lead-ins become
   `prefix` and pages a `page` locator. A working marker that CONTRACT-003 H
   keeps with an item is written as its `suffix`, exactly as typed, so it stays
-  with the citation. Here the locator comes from the form the
+  with the citation. Each other part that H keeps is written in its place, as
+  typed but for runs of white space: those before a citation begin its
+  `prefix`, each followed by `;`, ahead of any lead-in; those after the last
+  citation end its `suffix`, each preceded by `; `, after any marker. Here the locator comes from the form the
   intake profile names, not from a guess by the markup reader. Each item has its
   own `citation` record, whose `as_found` keeps the bracketed text as typed,
   with any narrative names, and whose `document_position` keeps where it was.

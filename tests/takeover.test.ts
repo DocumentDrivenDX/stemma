@@ -384,3 +384,59 @@ describe("the writer's text reads back as it was (CONTRACT-006 B)", () => {
     expect(failures).toEqual([]);
   });
 });
+
+describe("takeover keeps every word around a citation and a reference list (US-099, US-113)", () => {
+  const entries = ["Doe, Jane. 2001. Fords.", "Roe, Ann. 1999. Weirs.", "Poe, Lee. 1988. Locks."];
+  const body = [
+    p(r("Fords"), "H1"),
+    p(r("The ford was shallow (Doe 2001; see Chapter 2). It moved (see the [old] map @ {sheet} \\ 4_a; Doe 2001, 5; for later, see Roe 1999).")),
+    p(r("Others say so (after Poe 1988).")),
+    p(r("Works Cited")),
+    ...entries.map((e) => p(r(e))),
+    p(r("Suggested Illustrations")),
+    p(r("Figure 1. A plan of the lower ford.")),
+  ].join("");
+  const made = project();
+  const taken = command(made.root, "takeover", made.file("fords.docx", { body }), "--format", "json");
+  const report = JSON.parse(taken.out).body;
+  const [chapter] = chapters(made.root).chapters;
+  const markdown = Object.entries(tree(made.root)).find(([path]) => path.startsWith("manuscript/"))![1];
+
+  test("kept words stand beside their citation, in order and as typed", () => {
+    expect([taken.code, taken.err]).toEqual([1, ""]);
+    expect(chapter!.citations.map((c) => [c.key, c.prefix, c.suffix])).toEqual([
+      ["doe2001", undefined, "; see Chapter 2"],
+      ["doe2001", "see the [old] map @ {sheet} \\ 4_a;", "; for later, see Roe 1999"],
+    ]);
+  });
+
+  test("text after the list stays in the chapter and is no source", () => {
+    expect(markdown).toContain("Suggested Illustrations");
+    expect(markdown).toContain("Figure 1. A plan of the lower ford.");
+    expect(records(made.root, "sources")).toHaveLength(3);
+    expect(report.reference_lists).toMatchObject([{ title: "Works Cited", entries: 3, ended_before: { as_found: "Suggested Illustrations" } }]);
+  });
+
+  test("a listed work named in text left unlinked is pointed to, and its removal is not advised", () => {
+    expect(report.takeover.may_cite.map((i: any) => i.as_found).sort()).toEqual(["(after Poe 1988)", "for later, see Roe 1999"]);
+    const checked = JSON.parse(command(made.root, "check", "--format", "json").out).body;
+    const uncited = checked.results.filter((x: any) => x.check === "bib.uncited" && x.open);
+    expect(uncited).toHaveLength(2);
+    for (const result of uncited) {
+      expect(result.suggestions).toEqual([expect.stringMatching(/^Do not remove these yet: takeover left text unlinked/)]);
+      expect(result.evidence.map((e: any) => e.name)).toContain("left_as_text");
+    }
+    const text = command(made.root, "check").out;
+    expect(text).toContain("may be citations. Check these by hand:");
+  });
+
+  test("the printed report says where the list ended, and names a heading it did not take", () => {
+    const ended = project();
+    expect(command(ended.root, "takeover", ended.file("fords.docx", { body })).out).toContain('The list was taken to end before paragraph 8 ("Suggested Illustrations")');
+    const none = project();
+    const out = command(none.root, "takeover", none.file("none.docx", { body: [p(r("It was so (Doe 2001).")), p(r("Sources and References")), p(r(entries[0]!))].join("") })).out;
+    expect(out).toContain("No reference list was found");
+    expect(out).toContain('Paragraph 2 reads "Sources and References"');
+    expect(out).toContain("Works Cited");
+  });
+});

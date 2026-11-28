@@ -10,11 +10,11 @@ import {
   type ProjectContent, RECORD_SCHEMA, recordPath,
 } from "@stemma/records";
 import type { Entry, ReferenceList } from "./lists.ts";
-import { readReferenceLists } from "./lists.ts";
+import { LIST_TITLES, nearTitles, readReferenceLists } from "./lists.ts";
 import { type AuthorDateResult, type Bracket, type CitationItem, matchAuthorDate, type UnlinkedReason } from "./match.ts";
 import { newRuns, REPEATED_SHARE, RUN_WORDS, shareIn, takenRuns } from "./repeated.ts";
 import { forMatching, type Layout, layout, type Marking, planChapter } from "./takeover-chapter.ts";
-import { fold } from "./text.ts";
+import { fold, holdsWords, yearForms } from "./text.ts";
 import { readWord } from "./word.ts";
 import type { WordItem, WordReading } from "./word-reading.ts";
 import type { WordLimits } from "./word-zip.ts";
@@ -70,7 +70,9 @@ export interface IntakeReport {
     chapter: { id: string; path: string; title: string; division: string };
     counts: TakeoverCounts;
     author_date: AuthorDateResult["counts"] & { profile: string; unpaired_brackets: number };
-    reference_lists: { title: string; paragraph: number; entries: number; read: number; unread: number }[];
+    reference_lists: { title: string; paragraph: number; entries: number; read: number; unread: number; ended_before?: { paragraph: number; as_found: string } }[];
+    /** Present when no list was found: the titles a list may start with, and paragraphs that come near one. */
+    list_titles?: { taken: string[]; near: { paragraph: number; as_found: string }[] };
     /** Linked citations to look at by hand. A link names a list entry and verifies nothing. */
     look_at: { with_working_marker: number; to_entries_with_a_bracketed_note: number; to_entries_with_a_long_surname_form: number };
     takeover: OpenTakeover;
@@ -260,12 +262,20 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
   // Citation markers, and the record behind each.
   const marked = new Map<number, Marking[]>();
   const citations: { id: string; position: string; as_found: string; source?: string; unresolved?: { reason: string; candidates: string[] } }[] = [];
+  // Text left unlinked that holds a listed first author's family name and the entry's year may cite that work.
+  const named = result.lists.flatMap((l) => l.entries.flatMap((e) => (e.status === "read" ? [{ e, source: byParagraph.get(e.paragraph)! }] : [])));
+  const leftAsText = (reason: string, text: string, position: string) => {
+    const years = new Set(yearForms(text).map((y) => `${y.year}${y.suffix}`));
+    const candidates = named.filter(({ e }) => years.has(`${e.year}${e.suffix}`) && holdsWords(text, e.authors[0]!)).map((n) => n.source);
+    records.push(item("year_parenthesis", reason, { as_found: text, document_position: position, ...(candidates.length > 0 ? { candidates } : {}) }));
+  };
   for (const bracket of result.brackets) {
     const position = at(bracket.paragraph, bracket.start, bracket.end);
     if (bracket.state === "unlinked") {
-      records.push(item("year_parenthesis", bracket.reason satisfies UnlinkedReason, { as_found: bracket.text, document_position: position }));
+      leftAsText(bracket.reason satisfies UnlinkedReason, bracket.text, position);
       continue;
     }
+    for (const part of (bracket.kept ?? []).filter((k) => k.year)) leftAsText("kept_in_citation", part.text, position);
     const typed = asFound(paragraphs[bracket.paragraph]!.text, bracket);
     const items: Marked[] = bracket.items.map((cited, n) => {
       const id = newId("citation");
@@ -279,11 +289,17 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
       });
       // A lead-in belongs to its part: of several years in one part, the first carries it.
       const prefixed = cited.prefix !== undefined && bracket.items[n - 1]?.part !== cited.part;
+      // Kept words stay in place: before the next citation, or after the last one.
+      const since = bracket.items[n - 1]?.part ?? -1;
+      const before = (bracket.kept ?? []).filter((k) => k.part > since && k.part < cited.part).map((k) => `${k.text};`);
+      const after = n === bracket.items.length - 1 ? (bracket.kept ?? []).filter((k) => k.part > cited.part).map((k) => `; ${k.text}`) : [];
+      const prefix = [...before, ...(prefixed ? [cited.prefix!] : [])].join(" ");
+      const suffix = `${cited.marker ?? ""}${after.join("")}`;
       return {
         key: source?.key ?? "?", id,
         ...(cited.locator !== undefined ? { locator: { label: "page", value: cited.locator } } : {}),
-        ...(prefixed ? { prefix: cited.prefix! } : {}),
-        ...(cited.marker !== undefined ? { suffix: cited.marker } : {}),
+        ...(prefix !== "" ? { prefix } : {}),
+        ...(suffix !== "" ? { suffix } : {}),
         ...(cited.narrative ? { mode: "suppress-author" as const } : {}),
       };
     });
@@ -448,7 +464,14 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
         reference_lists: result.lists.map((l) => ({
           title: l.title, paragraph: l.start + 1, entries: l.entries.length,
           read: l.entries.filter((e) => e.status === "read").length, unread: l.entries.filter((e) => e.status === "unread").length,
+          ...(l.endedBefore ? { ended_before: { paragraph: l.endedBefore.paragraph + 1, as_found: l.endedBefore.asFound } } : {}),
         })),
+        ...(result.lists.length === 0 ? {
+          list_titles: {
+            taken: LIST_TITLES,
+            near: nearTitles(reading.document).slice(0, 5).map((n) => ({ paragraph: n.paragraph + 1, as_found: n.asFound })),
+          },
+        } : {}),
         look_at: {
           with_working_marker: result.brackets.flatMap((b) => (b.state === "unlinked" ? [] : b.items)).filter((i) => i.state === "linked" && i.marker !== undefined).length,
           to_entries_with_a_bracketed_note: linkedTo("bracketed_note"),
