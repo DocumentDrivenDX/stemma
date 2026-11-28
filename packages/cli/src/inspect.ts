@@ -56,7 +56,7 @@ function notShownError(corpus: Corpus, id: string): InvalidInput {
 
 /** What the states say, and what they do not, as the export states it. */
 const stateNote = (made: Inspected): string =>
-  `States in brackets are those computed: ${made.states.computed.join(", ")}. Not computed: ${made.states.not_computed.join(", ")}. A record with no state has not been shown to be clear.`;
+  `States in brackets are those computed: ${made.states.computed.join(", ")}.${made.states.not_computed.length > 0 ? ` Not computed: ${made.states.not_computed.join(", ")}.` : ""} A record with no state has not been shown to be clear.`;
 const stateJson = (made: Inspected) => ({ states_computed: made.states.computed, states_not_computed: made.states.not_computed });
 
 export function recordShow(options: Options, id: string | undefined): number {

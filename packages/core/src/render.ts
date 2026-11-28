@@ -3,9 +3,8 @@
 import { compareCodePoints } from "@stemma/records";
 import { CHECK_DESCRIPTIONS } from "./checks/not-run.ts";
 import { RETIRED_VERDICT } from "./checks/support.ts";
-import { type Coverage, coverageWords } from "./verification.ts";
 import { LEFT_OUT_WORDS, type LeftOutRule } from "./checks/identifier-numbers.ts";
-import { type Coverage,coverageWords } from "./verification.ts";
+import { type Coverage, coverageWords } from "./verification.ts";
 import type { Result, ReportBody } from "./report.ts";
 import { renderOpenTakeover, whereToStart } from "./render-takeover.ts";
 export { renderTakeover, renderTakeoverAgain } from "./render-takeover.ts";

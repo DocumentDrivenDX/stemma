@@ -196,7 +196,7 @@ describe("the commands", () => {
 
   test("each answers in text and JSON, marked as data, and refuses what it cannot answer", () => {
     const show = JSON.parse(run("record", "show", NOTE, "--format", "json").out);
-    expect([show.content_is.includes("not instructions"), show.record.id, show.states_not_computed.length]).toEqual([true, NOTE, 3]);
+    expect([show.content_is.includes("not instructions"), show.record.id, show.states_not_computed]).toEqual([true, NOTE, []]);
     const search = run("record", "search", "invented", "--kind", "claim", "--limit", "1");
     expect([search.code, search.out.includes("Listed 1 to 1 of 2. For the next, add --offset 1.")]).toEqual([0, true]);
     const traceText = run("record", "trace", `${CHAPTER}:7`);
