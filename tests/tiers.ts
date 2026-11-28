@@ -20,6 +20,8 @@ export const FAST: string[] = [
   "browse-proof",
   "checks",
   "cite",
+  "claim-marks",
+  "cli-commands",
   "cli.e2e",
   "closest",
   "converters",
