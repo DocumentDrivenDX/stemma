@@ -3,7 +3,7 @@
 // made each change, when, and from where. No source file is ever written, so
 // text, digests and passage addresses stay as they were. A recorded value is
 // never replaced unless the author asks for it.
-import { canonical, citationKeys, type Corpus, idOf, isObject, isRetired, type JsonObject, KINDS, type LoadedFile, RECORD_SCHEMA, recordPath } from "@stemma/records";
+import { canonical, citationKeys, type Corpus, idOf, isCitationKey, isObject, isRetired,type JsonObject, KINDS, type LoadedFile, RECORD_SCHEMA, recordPath } from "@stemma/records";
 import { compareLookup, describe, foldName } from "./checks/metadata.ts";
 import { assertValid } from "./capture.ts";
 import { type Actor, InvalidInput } from "./operations.ts";
@@ -79,6 +79,51 @@ export function planTags(corpus: Corpus, request: { source: string; add: string[
   const { tags: _old, ...rest } = data;
   const record = rewrite(file, tags.length > 0 ? { ...rest, tags } : rest, pending, request.actor, request.now);
   return { source: idOf(file)!, tags, added, removed, record };
+}
+
+// ---------- citation keys ----------
+
+const withoutCase = (key: string): string => key.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
+/**
+ * The one set of rules for changing a source's citation key, whatever command
+ * asks (CONTRACT-002 B3): the new key is well written and free, and every key the
+ * source held still names it. Returns the aliases the source will hold.
+ * `data` is the source as it will be but for this change.
+ */
+export function aliasesAfterRename(corpus: Corpus, source: string, data: JsonObject, key: string): string[] {
+  const previous = str(data.citation_key);
+  const aliases = strings(data.key_aliases);
+  if (!isCitationKey(key)) {
+    throw new InvalidInput(`${key} is not written as a citation key: letters, digits and "_", with ":", "." and "-" inside, at most 128 characters.`);
+  }
+  // Keys are compared without ASCII case (CONTRACT-001 C), so one source cannot hold a key in two forms.
+  const twin = citationKeys(data).find((held) => held !== key && withoutCase(held) === withoutCase(key));
+  if (twin !== undefined) {
+    throw new InvalidInput(`${source} holds ${twin}, which differs from ${key} only in letter case. Keys are compared without case, so the two cannot both be kept, and dropping ${twin} would leave citations written with it naming no source.`);
+  }
+  // Retired sources hold their keys too.
+  const holder = corpus.records.find((f) => f.state === "ok" && f.data?.kind === "source" && idOf(f) !== source
+    && citationKeys(f.data).some((held) => withoutCase(held) === withoutCase(key)));
+  if (holder) {
+    const retired = holder.data!.retired !== undefined ? " (retired)" : "";
+    throw new InvalidInput(`The key ${key} is held by ${idOf(holder)}${retired} in ${holder.path}. Choose another.`);
+  }
+  // A source file that cannot be read may hold the key, so no new key can be shown to be free.
+  const unread = corpus.records.filter((f) => (f.state === "unreadable" || f.state === "version_unsupported" || (f.state === "ok" && !f.data))
+    && /^records(\/sources(\/|$)|$)/.test(f.path)).map((f) => f.path);
+  if (unread.length > 0 && !aliases.includes(key)) {
+    throw new InvalidInput(`Whether another source holds ${key} cannot be told, because these source files cannot be read: ${unread.join(", ")}. Repair them (\`check\` says how), then rename.`);
+  }
+  return [...new Set([...aliases, ...(previous === undefined ? [] : [previous])])].filter((alias) => alias !== key);
+}
+
+/** The source with this key, and these aliases or none. */
+export function withKey(data: JsonObject, key: string, aliases: string[]): JsonObject {
+  const next: JsonObject = { ...data, citation_key: key };
+  if (aliases.length > 0) next.key_aliases = aliases;
+  else delete next.key_aliases;
+  return next;
 }
 
 // ---------- library information ----------
@@ -243,10 +288,11 @@ export function planEnrich(corpus: Corpus, request: EnrichRequest) {
       throw new InvalidInput(`${field} is not a detail this command sets. Use one of ${[...PLAIN_FIELDS, ...BIB_FIELDS].join(", ")}, or --author.`);
     }
     if (!value.trim()) throw new InvalidInput(`${field} has no value.`);
-    if (field === "citation_key" && corpus.records.some((f) => f !== file && f.data?.kind === "source" && !isRetired(f.data) && citationKeys(f.data).includes(value))) {
-      throw new InvalidInput(`Another source already has the citation key ${value}.`);
-    }
-    detail(field, value);
+    if (field === "citation_key") {
+      const previous = recordedValue(data, field);
+      // A key that would be written goes through the rules of `key rename`; one only offered changes nothing.
+      take(field, value, () => withKey(data, value, aliasesAfterRename(corpus, source, data, value)), previous, previous === value);
+    } else detail(field, value);
   }
   if (request.authors.length > 0) authors(request.authors.map(parseName));
 

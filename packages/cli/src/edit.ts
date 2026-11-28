@@ -8,7 +8,7 @@ import { randomToken, readProject, withWriteLock, writeStaged } from "@stemma/wo
 import { emit, openCorpus, type Options, reportRecords, requireActor, requireProject, usageError, written } from "./context.ts";
 
 /** Writes the files together: those the corpus was read from must still be as they were read, and the rest must be new. Call it only while holding the lock. */
-function stage(root: string, corpus: Corpus, files: { path: string; text: string }[]): void {
+export function stage(root: string, corpus: Corpus, files: { path: string; text: string }[]): void {
   const held = new Map(corpus.records.flatMap((f) => (f.bytes ? [[f.path, f.bytes] as const] : [])));
   writeStaged(root, files, new Map(files.flatMap((f) => (held.has(f.path) ? [[f.path, held.get(f.path)!] as const] : []))));
 }

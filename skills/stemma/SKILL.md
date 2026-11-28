@@ -273,8 +273,9 @@ Research notes are working prose in the project, kept in Git with it.
   Say that it records what they decided and verifies nothing.
 - **Keys.** To change a citation key, run `key rename <id|key> <new key>`. The
   old key stays as an alias, so text and records that cite it still resolve;
-  nothing in the manuscript is rewritten. Do not change a key with `source
-  enrich --set citation_key=…` or by hand: neither keeps the alias.
+  nothing in the manuscript is rewritten. `source enrich --set citation_key=…
+  --replace` follows the same rules. Do not change a key by hand: that keeps no
+  alias and looks for no other holder.
 
 ## Names in records
 

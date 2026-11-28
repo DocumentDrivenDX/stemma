@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { InvalidInput, isReviewed, planAdmission, planEdit, planKeyRename, PROBLEMS, prepareRecord, type Result, runChecks } from "@stemma/core";
+import { InvalidInput, isReviewed, planAdmission, planEdit, planEnrich, planKeyRename, PROBLEMS, prepareRecord, type Result, runChecks } from "@stemma/core";
 import { exportGraph } from "@stemma/graph";
 import { canonical, type Corpus, digest, loadCorpus, type ProjectContent, recordPath } from "@stemma/records";
 import { readProject } from "@stemma/workspace";
@@ -236,6 +236,36 @@ describe("key rename (CONTRACT-001 C)", () => {
     // A file of another kind that cannot be read holds no source's key.
     const elsewhere = after(records, [{ path: "records/notes/nte-aaaaaaaa.json", text: "{" }]);
     expect(planKeyRename(elsewhere, { source: "adair", key: "adair2017", actor: person, now: NOW }).key).toBe("adair2017");
+  });
+
+  const enrich = (key: string, replace: boolean, corpus: Corpus = load(records), name = "adair") =>
+    planEnrich(corpus, { source: name, identifiers: [], details: [{ field: "citation_key", value: key }], authors: [], replace, from: "the author", actor: person, now: NOW });
+
+  test("`source enrich --replace` changes a key as `key rename` does: the old one stays an alias", () => {
+    const made = enrich("adair2017", true);
+    expect(made.replaced).toEqual([{ field: "citation_key", value: "adair2017", previous: "adair" }]);
+    const corpus = after(records, [made.record!]);
+    expect(corpus.byId.get(BOOK)!.data).toMatchObject({ citation_key: "adair2017", key_aliases: ["adair-old", "adair"] });
+    expect(found(corpus, "cite.key").map((r) => [r.outcome, r.source])).toEqual([["pass", BOOK]]);
+    expect(JSON.parse(enrich("adair-old", true).record!.text).key_aliases).toEqual(["adair"]);
+  });
+
+  test("and refuses the keys `key rename` refuses, whether it replaces a key or adds a first one", () => {
+    for (const [key, why] of [["BREL", "held by src-bbbbbbbb"], ["gone", "retired"], ["Adair", "letter case"], ["not a key", "citation key"]] as const) {
+      expect(() => enrich(key, true)).toThrow(why);
+    }
+    const broken = after(records, [{ path: "records/sources/src-dddddddd.json", text: "{" }]);
+    expect(() => enrich("adair2017", true, broken)).toThrow("src-dddddddd");
+    const { citation_key: _key, ...keyless } = source("src-eeeeeeee", "unused") as Record<string, unknown>;
+    const withKeyless = load([...records, keyless]);
+    expect(() => enrich("Gone", false, withKeyless, "src-eeeeeeee")).toThrow("retired");
+    expect(JSON.parse(enrich("new2020", false, withKeyless, "src-eeeeeeee").record!.text).citation_key).toBe("new2020");
+  });
+
+  test("without --replace a different key is only listed as a disagreement, and nothing changes", () => {
+    const made = enrich("adair2017", false);
+    expect([made.record, made.disagreements]).toEqual([undefined, [{ field: "citation_key", recorded: "adair", offered: "adair2017" }]]);
+    expect(enrich("adair", true).record).toBeUndefined();
   });
 });
 
