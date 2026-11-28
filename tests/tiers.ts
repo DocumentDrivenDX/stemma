@@ -45,6 +45,7 @@ export const FAST: string[] = [
   "research",
   "runtime",
   "search-fold",
+  "site-furniture",
   "source-view",
   "source-view-browser",
   "source-view-export",

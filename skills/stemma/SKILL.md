@@ -595,11 +595,18 @@ or `version` in a plan); never guess one.
   1 or 2 has preformatted text collapsed into ordinary paragraphs, and a PDF or
   other format keeps no code layout: tell the author, who can check the
   original, or convert it again.
+- **A web page's own content.** An HTML conversion by converter version 3 marks
+  menus, sidebars, banners and footers, and everything outside the page's one
+  `main` or `article` element, as site furniture: kept, and never matched by a
+  quotation. Read the conversion's notes, and tell the author when the page
+  stated no such element, so that parts of the site may remain source text, or
+  when something of the page's own was marked.
 - **Paragraph numbers on a web page.** A page with no pages or numbered chapters
-  is cited by a paragraph number counted over the whole captured page, menus,
-  sidebars and footers included. It is not printed on the page, and another
-  capture may count differently. Say so, and help a reader find the place by the
-  quoted words.
+  is cited by a paragraph number counted over the whole captured page: its
+  content only where converter version 3 marked the rest, and menus, sidebars
+  and footers too in earlier conversions or where nothing marks them. It is not
+  printed on the page, and another capture may count differently. Say so, and
+  help a reader find the place by the quoted words.
 
 **Image-only and paper sources.** Stemma has no recognition engine. If the
 author has a recognition tool, use its output with `--method ocr` and name it;

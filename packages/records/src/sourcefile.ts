@@ -9,6 +9,9 @@ export const NOTE_ROLES = ["footnote"];
 export const FURNITURE_ROLES = ["running-head", "folio", "boilerplate"];
 export const ASIDE_ROLES = ["figure", "note"];
 export const BLOCK_ROLES = [...MAIN_ROLES, ...NOTE_ROLES, ...FURNITURE_ROLES, ...ASIDE_ROLES];
+/** The basis of a `boilerplate` block that holds the rest of a web page's site (CONTRACT-007 I; FR-103). */
+export const SITE_FURNITURE = "site-furniture";
+export const isSiteFurniture = (block: Block): boolean => block.role === "boilerplate" && block.basis === SITE_FURNITURE;
 /** Blocks that count as a paragraph for a paragraph locator. */
 export const PARAGRAPH_ROLES = ["paragraph", "blockquote", "list-item", "preformatted", "table"];
 
@@ -213,9 +216,13 @@ export function streamsOf(blocks: Block[], asConverted = false): Streams {
   return { ...madeOnce(blocks, asConverted ? "streams as converted" : "streams", make) };
 }
 
-/** What a review or a comparison binds to: the words and what counts as source text. */
+/**
+ * What a review, a comparison or a passage binds to: the words and what counts as
+ * source text. The words of a web page's site furniture are left out, so that a
+ * change only to the rest of the site changes no passage.
+ */
 export const textDigest = (blocks: Block[]): string => madeOnce(blocks, "text digest", () => {
-  const { main, notes, furniture } = streamsOf(blocks);
+  const { main, notes, furniture } = streamsOf(blocks.some(isSiteFurniture) ? blocks.filter((b) => !isSiteFurniture(b)) : blocks);
   return digest({ furniture, main, notes });
 });
 

@@ -153,7 +153,7 @@ A part's front matter is a `SourcePage` value of the UMF schema:
 | `chapter` | The chapter number or name a section belongs to, when the source states it, as in a heading "CHAPTER IV" |
 | `method`, `level` | How this part's text was extracted, and its quality |
 | `columns` | `1`, `2`, or `undetermined` |
-| `undetermined` | Structural elements not determined in this part: any of `paragraphs`, `headings`, `footnotes`, `block-quotes`, `tables`, `captions`, `figures`, `running-heads`, `folio`, `reading-order` |
+| `undetermined` | Structural elements not determined in this part: any of `paragraphs`, `headings`, `footnotes`, `block-quotes`, `tables`, `captions`, `figures`, `running-heads`, `folio`, `reading-order`, `site-furniture` (which of a web page's text belongs to its site and not to the page, I) |
 | `note` | Free text about this part's extraction |
 | `removed` | What a rule of this contract removed from this part: for each, its `kind` (`download_stamp`), the `rule`, and the `rules_version`. The removed words are recorded nowhere |
 
@@ -189,14 +189,14 @@ block. Text before the first block line is an error.
 | `footnote` | A note body, of a footnote or an endnote; `label` is its marker; `continued="yes"` when it carries over from an earlier page | notes |
 | `running-head` | A running head or foot | furniture |
 | `folio` | The printed page number standing alone | furniture |
-| `boilerplate` | A library's or distributor's own text around the work, such as a license or header; kept, and never matched as source text | furniture |
+| `boilerplate` | A library's or distributor's own text around the work, such as a license or header, or, with basis `site-furniture`, the rest of a web page's site (I); kept, and never matched as source text | furniture |
 | `figure` | A description of a picture, plate, map, or diagram, or its alternative text; `by` names who wrote it. The image stays with the original | none |
 | `note` | A converter's or transcriber's remark; `by` names who | none |
 
 A block may carry `level`, `label`, `continued`, `column` (`1` or `2`), `by`,
 and `basis`, which names the rule a role rests on (`markup`, `blank-line`,
 `chapter-line`, `repeated-line`, `printed-label`, `font-size`, `boundary-mark`,
-`page-image`, or `author_statement`). A converter MUST assign a role only when a
+`site-furniture`, `page-image`, or `author_statement`). A converter MUST assign a role only when a
 stated rule determines it. Otherwise the text stays `undetermined` and the part
 lists what was not determined. Line-end hyphens are kept as found.
 
@@ -228,8 +228,8 @@ enclosed marker), and table delimiter rows and cell pipes removed:
 
 - **main**: what a quotation of the work is compared with;
 - **notes**: footnote bodies, searched separately;
-- **furniture**: running heads, folios, and boilerplate, never searched for
-  quotations.
+- **furniture**: running heads, folios, and boilerplate, a web page's site
+  furniture included, never searched for quotations.
 
 A source file's main stream is its parts' non-empty main streams in order,
 joined by a line feed, so a quotation that runs across a page or section break
@@ -242,9 +242,13 @@ joined the same way. Each offset range maps back to the parts it lies in.
 - A part entry's `sha256` is the digest of the part file's bytes with CRLF
   turned into LF.
 - The **text digest** of a part is the digest of the canonical form of
-  `{"furniture": …, "main": …, "notes": …}`, its three streams. A review and a
-  comparison bind to it, so a layout change leaves them current and a change of
-  words or of what counts as source text does not.
+  `{"furniture": …, "main": …, "notes": …}`, its three streams, with the
+  `boilerplate` blocks of basis `site-furniture` left out. A review, a
+  comparison and a passage address bind to it, so a layout change, or a change
+  only to the rest of a web page's site, leaves them current, and a change of
+  words or of what counts as source text does not. A comparison with a fresh
+  conversion also covers the as-converted reading, the rest of the site
+  included.
 - A **passage address** names the source file and, for each part the passage
   lies in, in order: the part `index`, its text digest as `page_sha256`, the
   `stream` (`main` or `notes`), and `start` and `end` offsets in that part's
@@ -398,6 +402,40 @@ or colons (which reads as layout), a one-row table read as its cells, a fence
 never closed, indented text read as a list item's or note's text, and
 preformatted text or tables written as HTML in Markdown.
 
+**A web page's own content (version 3).** HTML and XHTML pages, EPUB excluded,
+tell their own content from the rest of the site by what the markup states.
+Class names and IDs never count.
+
+- **Site furniture** is every `nav` and `aside`; every `header` and `footer`
+  that is not inside an `article`, `aside`, `main`, `nav` or `section`; and
+  every element with the role `navigation`, `banner`, `complementary` or
+  `contentinfo`; each with all it holds.
+- **The content element** is the page's one `main` element; with no `main`, its
+  one `article` that is not inside another. A `main` or `article` that is
+  furniture or inside it does not count, and neither does one that holds no text
+  of its own. Where there is a content element, everything outside it is site
+  furniture too.
+- A note body that a note marker in the content links to is a footnote wherever
+  it stands.
+- Furniture is kept as `boilerplate` blocks of basis `site-furniture`, a line for
+  each line a browser would start, in the order met; furniture inside another
+  block follows that block. Its images are not described, and scripts, forms and
+  the other elements no conversion reads stay unread.
+- Furniture never starts a section, a chapter or a page, and its page markers
+  are not read. Furniture before the first content stays in the first part. It
+  counts as no paragraph, so a paragraph number counts the content only.
+- Where there is no content element, only what the first rule marks is
+  furniture. The rest stays source text, and every part lists `site-furniture`
+  as undetermined.
+- Where no text would remain that is not furniture, nothing is marked and the
+  parts are undetermined in the same way.
+
+The conversion's notes say which of these applied. The rules cannot see a list
+of related posts, a banner or a menu that the markup does not mark and that
+stands inside the content element, or anywhere in a page without one. A page
+that marks its own title or text as furniture loses it from what quotations
+match; the text is still in the source file.
+
 For markup, elements with roles that carry no stated meaning stay as paragraphs.
 Images become `figure` blocks holding their alternative text, or a statement
 that none is given. Scripts, styles, and external references are never run or
@@ -498,7 +536,7 @@ note is in the notes stream, and the running head in the furniture stream.
 |---|---|---|
 | Format, round trip, escaping, streams | Tests over synthetic sources on one macOS system | Right-to-left and complex scripts; very large works; other systems |
 | Converters | Tests over synthetic PDF, DOCX, HTML, EPUB, Markdown, and Gutenberg-style text; the worked example converts real PDFs on one system | Real Gutenberg, EPUB, and DOCX files from the range of tools |
-| Rules versions, code and tables | Tests over invented pages: pinned version 2 output, restores under each recorded version, and version 3 code and tables | Real pages and Markdown files from the range of tools; PDF code and tables, which no rule keeps; a passage taken as lines or rows by name |
+| Rules versions, code and tables, site furniture | Tests over invented pages: pinned version 2 output, restores under each recorded version, version 3 code and tables, and two renderings of a page whose site changed | Real pages and Markdown files from the range of tools; PDF code and tables, which no rule keeps; a passage taken as lines or rows by name |
 | Download stamps | Tests over invented stamps in each of the four forms; one real `annual_reviews` stamp | The other three forms in real files; any other form, which is left in place |
 | Determinism | Repeat conversions compared byte for byte on one system | Across systems and runtime versions |
 

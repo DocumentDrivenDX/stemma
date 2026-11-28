@@ -1,6 +1,6 @@
 // What every converter returns, and the builder that divides markup and text
 // into pages (where the source marks them) or sections (CONTRACT-007 I).
-import { type Block, encodeText, rulesFor } from "@stemma/records";
+import { type Block, encodeText, isSiteFurniture, rulesFor } from "@stemma/records";
 import type { Removal } from "./stamps.ts";
 
 export interface Identity {
@@ -85,7 +85,8 @@ export class PartBuilder {
   }
 
   newSection(): void {
-    if (!this.pages && this.current.blocks.length > 0) this.drafts.push({ blocks: [], ...(this.chapter ? { chapter: this.chapter } : {}) });
+    // Site furniture alone makes no section, so that a change to it renumbers none.
+    if (!this.pages && this.current.blocks.some((b) => !isSiteFurniture(b))) this.drafts.push({ blocks: [], ...(this.chapter ? { chapter: this.chapter } : {}) });
   }
 
   /** A page marker the source carries. What follows is that page. */
@@ -117,6 +118,9 @@ export class PartBuilder {
   }
 
   build(undetermined: string[] = []): { paged: boolean; parts: ConvertedPart[] } {
+    // Nor does site furniture before the first page marker make a page of its own.
+    const [first, second] = this.drafts;
+    if (second && first!.label === undefined && first!.blocks.every(isSiteFurniture)) second.blocks.unshift(...first!.blocks.splice(0));
     const drafts = this.drafts.filter((d, i) => d.blocks.length > 0 || (this.paged && i > 0));
     if (!drafts.some((d) => d.blocks.length > 0)) throw new Unconvertible("There is no machine-readable text in it.");
     return {
