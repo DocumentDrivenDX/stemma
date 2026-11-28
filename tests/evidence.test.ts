@@ -146,8 +146,10 @@ describe("the evidence ledger", () => {
     for (const finding of open) {
       done(["annotate", "--finding", finding.finding_key, "--effect", "dismiss", "--reason", "an invented reason to dismiss it", "--actor", "person:author"]);
     }
+    // A construct brings checks this version cannot run, so the label stays open. A claim that nothing cites brings none.
+    expect(build().checks.not_implemented).toEqual([]);
+    done(["record", "add", "construct", "--input", "-", "--actor", "person:author"], JSON.stringify({ label: { value: "an invented construct" }, definition: "An invented definition.", ownership: "author" }));
     const { checks } = build();
-    // A claim also brings checks this version cannot run, so the label stays open.
     expect(checks).toMatchObject({ label: "open_findings", open: 0, dismissed: open.length });
     expect(checks.not_implemented.length).toBeGreaterThan(0);
     expect(checks.dismissals).toHaveLength(open.length);
@@ -178,5 +180,37 @@ describe("the evidence ledger", () => {
     expect(ledger().units.filter((u) => u.quotations.includes("one")).map((u) => u.labels.support)).toContain("not_judged");
     review("flagged", "model:some-model", ["--flag", `${passage.anchor[0]!.index}|a reading|another|a doubt`]);
     expect(compared()).toBe("flagged");
+  }, 120_000);
+
+  // Last, since it leaves claims and judgments in the copy.
+  test("US-124-AC6: a sentence shows support only as a model's judgment of a claim worded exactly as it is, of a passage it cites", () => {
+    const passage = build().quotations.find((q) => q.id === "one")!.passages[0]!;
+    const held = JSON.parse(read(`records/passages/${passage}.json`)) as { quote: { exact: string }; source: string };
+    const quoted = held.quote.exact;
+    // The report's first sentence, as report.md words it: its note cites the first quotation.
+    const sentence = `The reef: “${quoted}”.`;
+    expect(unitOf(ledger().units, sentence).labels.support).toBe("not_judged");
+    const added = (kind: string, value: object) => /records\/[a-z-]+\/([a-z]+-[0-9a-z]+)\.json/.exec(done(["record", "add", kind, "--input", "-", "--actor", "model:invented-drafter"], JSON.stringify(value)))![1]!;
+    const note = added("note", { type: "extract", source: held.source, passages: [passage], body: "An invented note." });
+    const linked = (text: string) => {
+      const claim = added("claim", { text, role: "claim" });
+      added("attestation", { claim, evidence: note, stance: "supports" });
+      return claim;
+    };
+    const judge = (claim: string, verdict: string) => {
+      const bundle = JSON.parse(done(["support", "prepare", claim, "--passage", passage])) as object;
+      done(["support", "record", "--input", "-"], JSON.stringify({ ...bundle, model: "invented-judge", separate_context: true, verdict, quoted }));
+    };
+    // A claim in other words, though about the same passage, says nothing of the sentence.
+    judge(linked("Another invented claim about the reef."), "supported");
+    expect(unitOf(build().units, sentence).labels.support).toBe("not_judged");
+    const same = linked(sentence);
+    judge(same, "supported");
+    expect(unitOf(build().units, sentence).labels.support).toBe("model_supported");
+    judge(same, "partly_supported");
+    const made = build();
+    expect(unitOf(made.units, sentence).labels.support).toBe("model_partly_supported");
+    expect(made.totals).toEqual(totalsOf(made.units) as unknown);
+    expect(done(["build", "report", "report"])).toContain("is recorded for 1 (0 supported, 1 partly, 0 unsupported); that is not verification.");
   }, 120_000);
 });

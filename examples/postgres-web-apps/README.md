@@ -162,16 +162,18 @@ from those seven works cannot be checked from this repository alone.
 
 ## What the check finds
 
-With all the text present, the check finds **no problem and nothing it could
-not check**. The project is still **not called checked clean**, because this
-version of Stemma does not run two kinds of check that apply: your own claims
-presented as quotations, and claim-support records. The report also lists what
-was not covered, such as authors and venues that neither a captured page's title
-area nor a saved catalogue record shows.
+With all the text present, the recorded run finds **no problem and nothing it
+could not check**. It was recorded by an earlier version of Stemma, which did not
+run the claim-support check and so did not call the project checked clean. The
+report also lists what was not covered, such as authors and venues that neither a
+captured page's title area nor a saved catalogue record shows.
 
 Checked results mean only that those checks found nothing wrong. No check says
-that a source supports the sentence that cites it. The 14 claims, with their
-confidence and reasons, are the model's own judgements.
+that a source supports the sentence that cites it. No citation here is linked to
+a claim, so no claim's support is looked for or judged, and the current check
+lists all 14 claims as such. A label of checked clean would say nothing about
+them. The claims, with their confidence and reasons, are the model's own
+judgements.
 
 ## What was compared
 

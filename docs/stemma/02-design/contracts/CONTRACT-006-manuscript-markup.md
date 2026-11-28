@@ -434,7 +434,7 @@ quotations' marks.
 | `basis` | `quotation` (holds a script-copied quotation), else `cited` (a note of the sentence cites a passage), else `uncited` |
 | `typed_quotation` | `yes` when matched double quotation marks outside script-copied quotations enclose words, else `no`. Single quotation marks are not read |
 | `compared` | Over the unit's quotations, those its notes cite included, the weakest of `flagged`, `none_recorded`, `person`, in that order; `not_applicable` for an `uncited` unit |
-| `support` | `not_judged`, or `not_applicable` for an `uncited` unit. This version reads no support record |
+| `support` | `not_applicable` for an `uncited` unit; else `not_judged`, `model_supported`, `model_partly_supported`, or `model_unsupported`. A support record judges a recorded claim, not a sentence, so it counts only where it is current (CONTRACT-002 C), its claim is in effect and still reaches its passage with a supporting stance, the claim's `text` normalized as CONTRACT-001 E defines has this unit's digest, and its passage is one of the unit's quotations' passages. Any such finding of `unsupported`, else `partly_supported`, gives that value. `model_supported` needs a current `supported` record for every passage of the unit; with fewer, the unit is `not_judged`. Each value says that a model judged: none is verification, and none says that a person did |
 
 A quotation's `compared` comes from current `text_review` records of its
 passages' source files: a `passage` review naming the passage, or a `whole_page`

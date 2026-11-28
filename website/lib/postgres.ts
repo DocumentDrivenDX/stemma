@@ -173,12 +173,15 @@ export const findings = (transcript: string): string[] =>
 
 function run(name: string) {
   const text = recorded(name);
-  const line = must(/^OPEN FINDINGS: (\d+) problem\(s\), (\d+) could not be checked, (\d+) kind\(s\) of check this version does not run\..*$/m.exec(text), `'s run ${name} no longer lists open findings`);
-  must(text.includes("\nNOT CHECKED: "), `'s run ${name} no longer says what was not checked`);
+  // A run that checked clean prints no counts: nothing is open and nothing was left out.
+  const line = must(/^(?:OPEN FINDINGS: (\d+) problem\(s\), (\d+) could not be checked, (\d+) kind\(s\) of check this version does not run\.|CHECKED CLEAN:).*$/m.exec(text),
+    `'s run ${name} no longer says how it ended`);
+  const notRun = Number(line[3] ?? 0);
+  must(text.includes("\nNOT CHECKED: ") === notRun > 0, `'s run ${name} no longer says what was not checked`);
   // A run with no finding has none to stop at: its first lines then end at the first blank line.
   const first = text.indexOf("\n\n1. ");
   return {
-    text, line: line[0], problems: Number(line[1]), unchecked: Number(line[2]), notRun: Number(line[3]),
+    text, line: line[0], problems: Number(line[1] ?? 0), unchecked: Number(line[2] ?? 0), notRun,
     /** The report as printed from its first line to its first finding, if it has one. */
     head: text.slice(0, first >= 0 ? first : text.indexOf("\n\n")),
     findings: findings(text),
@@ -189,6 +192,7 @@ function run(name: string) {
 export function runs() {
   const left = keysNotCommitted(POSTGRES);
   const published = run("postgres-check.txt");
+  must(!records("citations").some((c) => (c.claims ?? []).length > 0), "now links a citation to a claim");
   const complete = run("postgres-check-full.txt");
   const trial = run("postgres-trial.txt");
   const problems = (r: { findings: string[] }) => r.findings.filter((f) => f.startsWith("PROBLEM"));

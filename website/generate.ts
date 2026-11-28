@@ -105,6 +105,10 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "A quotation of eight or more words given a citation must not be the words, or part of the words, of a claim recorded as the work's own argument: one with own set to true, or the thesis where own is not set. Both are compared as quotations are compared with sources, except that the case of the first letter may differ and words the claim itself puts in double quotation marks are left out.",
     limits: "It finds only the same words, not a paraphrase. Shorter quotations give no result, and words are counted between spaces, so text written without spaces is not covered. It reads no claim that is not marked as the work's own.",
   },
+  "support.current": {
+    summary: "For each cited claim and each passage offered as its support, reports a missing or stale claim-support record, and a recorded verdict of partly supported or unsupported; a cited claim that reaches no source passage is reported as unsupported. A cited claim is one a claim mark with a citation links to the manuscript, or in a project without chapter files one a citation record names.",
+    limits: "A support record is a model's judgment, saved when someone had it made: the check calls no model and runs no judgment again. A pass says only that a current support record is present and resolved, never that the source supports the claim. It judges the recorded claim, not your sentence, so a sentence made stronger while its claim is unchanged still passes. A hand-edited record that keeps its rules is not detected.",
+  },
   "coordinate.stray": {
     summary: "Warns about written map coordinates in project files, without repeating the value.",
     limits: "Recognizes only geo: addresses, degrees with N, S, E and W, and comma-separated decimal pairs with at least three decimal places. It cannot tell whether a site is restricted.",

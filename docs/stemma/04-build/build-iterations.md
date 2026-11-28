@@ -14,7 +14,7 @@ work in progress elsewhere and wait until it reaches `main`.
 | 6 | Takeover intake | FR-71, 92 | 3 | `takeover` reads a Word chapter and writes records, with libraries, footnote and endnote binding, Zotero, Mendeley, and EndNote field decoding, and `--again`; invented files only: no file saved by real Word or a reference manager tested |
 | 7 | Unverified graph and Stemma copy | FR-72, 73 | 1, 6 | Built for a Word chapter that cites in author-date form; span edits not built; invented files only |
 | 8 | Rounds and first report | FR-73, 93 | 7 | Grouped first report built; `rounds` not built; report unmeasured on a real chapter |
-| 9 | Claim support records | FR-52 to 54 | 1, 2 | Held |
+| 9 | Claim support records | FR-52 to 54 | 1, 2 | `support list`, `prepare` and `record`, the versioned prompt, `support.current`, graph states and the verify mode built, with an invented accuracy set and its scorer; no accuracy rate published and no pilot-author sample (FR-52 not wholly met) |
 | 10 | Runtime hardening and in-agent check trigger | FR-31, 75, 78 | — | Open; hosted runs stay advisory (ADR-007) |
 | 11 | Graph export and record browser | FR-62, 64 | — | On main; search limits remain (iteration 26) |
 | 12 | Project start | FR-1, 60 | — | Open |

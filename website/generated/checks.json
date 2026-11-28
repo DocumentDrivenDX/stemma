@@ -1152,5 +1152,100 @@
         ]
       }
     ]
+  },
+  {
+    "id": "support.current",
+    "summary": "For each cited claim and each passage offered as its support, reports a missing or stale claim-support record, and a recorded verdict of partly supported or unsupported; a cited claim that reaches no source passage is reported as unsupported. A cited claim is one a claim mark with a citation links to the manuscript, or in a project without chapter files one a citation record names.",
+    "limits": "A support record is a model's judgment, saved when someone had it made: the check calls no model and runs no judgment again. A pass says only that a current support record is present and resolved, never that the source supports the claim. It judges the recorded claim, not your sentence, so a sentence made stronger while its claim is unchanged still passes. A hand-edited record that keeps its rules is not detected.",
+    "findings": [
+      {
+        "reason": "not_cited",
+        "message": "No citation is linked to this claim, so no claim-support judgment of it is looked for.",
+        "why": "A checked-clean label says nothing about whether any source supports this claim.",
+        "suggestions": [
+          "Nothing needs doing. A claim is cited when a claim mark in a chapter file puts it around a citation, or without chapter files when a citation record names it in `claims`; its support is then looked at."
+        ]
+      },
+      {
+        "reason": "missing",
+        "message": "No claim-support judgment is recorded for this cited claim and passage.",
+        "why": "A quotation can be exact and the claim made from it still go further than the source. Without a current judgment of the claim against its passage, nothing in the project has looked for that.",
+        "suggestions": [
+          "Have the passage compared with the claim in a context that did not draft the claim: `support prepare <claim id> --passage <passage id>`, then `support record`. In the agent, ask for support checks. Writing can carry on meanwhile."
+        ]
+      },
+      {
+        "reason": "stale",
+        "message": "The claim-support judgment for this claim and passage is stale: what it judged has changed since.",
+        "why": "A quotation can be exact and the claim made from it still go further than the source. Without a current judgment of the claim against its passage, nothing in the project has looked for that.",
+        "suggestions": [
+          "See what changed in the evidence. If the claim and the passage are as you want them, have the pair judged again (`support prepare`, `support record`). If the passage or its source was replaced, capture the passage again and point the claim's note at it first."
+        ]
+      },
+      {
+        "reason": "partly_supported",
+        "message": "A model judged that the passage supports this cited claim only in part. That is its judgment, not an established fact.",
+        "why": "A quotation can be exact and the claim made from it still go further than the source. Without a current judgment of the claim against its passage, nothing in the project has looked for that.",
+        "suggestions": [
+          "Read the passage against the claim. If the model is right, narrow the claim or cite a passage that carries the rest; a changed claim or passage is judged afresh. If you judge the model wrong, you need change nothing: this stays reported while the claim and passage are unchanged, and you may explain or dismiss it. A later run that answers supported does not replace it."
+        ]
+      },
+      {
+        "reason": "unsupported",
+        "message": "A model judged that the passage does not support this cited claim. That is its judgment, not an established fact.",
+        "why": "A quotation can be exact and the claim made from it still go further than the source. Without a current judgment of the claim against its passage, nothing in the project has looked for that.",
+        "suggestions": [
+          "Read the passage against the claim. If the model is right, change the claim, or cite a passage that does support it; a changed claim or passage is judged afresh. If you judge the model wrong, you need change nothing: this stays reported while the claim and passage are unchanged, and you may explain or dismiss it. A later run that answers supported does not replace it."
+        ]
+      },
+      {
+        "reason": "no_source_passage",
+        "message": "This cited claim reaches no source passage, so it is reported as unsupported. No model judged it.",
+        "why": "A quotation can be exact and the claim made from it still go further than the source. Without a current judgment of the claim against its passage, nothing in the project has looked for that.",
+        "suggestions": [
+          "Capture the passage that supports the claim, name it in a note, and link the note to the claim with an attestation whose stance is supports or partly_supports. If nothing supports it, change the claim or take the citation out of its claim mark."
+        ]
+      },
+      {
+        "reason": "passage_changed",
+        "message": "The passage offered as this claim's support has changed or been retired, so it cannot be judged as it stands.",
+        "why": "A quotation can be exact and the claim made from it still go further than the source. Without a current judgment of the claim against its passage, nothing in the project has looked for that.",
+        "suggestions": [
+          "See why in the evidence. Capture the passage again from the text now in the project, and point the claim's note or attestation at it."
+        ]
+      },
+      {
+        "reason": "passage_unavailable",
+        "message": "A passage offered as this claim's support cannot be read, so its support could not be checked.",
+        "why": "A quotation can be exact and the claim made from it still go further than the source. Without a current judgment of the claim against its passage, nothing in the project has looked for that.",
+        "suggestions": [
+          "See the record.valid finding for that passage or for the record that names it, and repair or replace it."
+        ]
+      },
+      {
+        "reason": "text_unavailable",
+        "message": "The text of the passage's source file cannot be read here, so whether a support judgment is still current could not be told.",
+        "why": "A quotation can be exact and the claim made from it still go further than the source. Without a current judgment of the claim against its passage, nothing in the project has looked for that.",
+        "suggestions": [
+          "See the source.pages finding for that source file. Fetch or repair its text, then run `check` again."
+        ]
+      },
+      {
+        "reason": "record_unreadable",
+        "message": "Whether this cited claim has support could not be checked: a record that could hold the answer cannot be read.",
+        "why": "A quotation can be exact and the claim made from it still go further than the source. Without a current judgment of the claim against its passage, nothing in the project has looked for that.",
+        "suggestions": [
+          "See the record.valid finding on the file named in the evidence and repair it, then run `check` again."
+        ]
+      },
+      {
+        "reason": "check_error",
+        "message": "The check itself failed while running, so this was not checked.",
+        "why": "This is a defect in Stemma, not a pass.",
+        "suggestions": [
+          "Report the defect together with the Stemma version."
+        ]
+      }
+    ]
   }
 ]

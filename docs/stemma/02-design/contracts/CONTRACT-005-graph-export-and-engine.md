@@ -431,14 +431,19 @@ the data identity covers and that read no tool version or saved lookup:
 `record.valid`, `source.held`, `source.pages`, `source.labels`,
 `source.footnotes`, `source.changed`, `cite.key`, `bib.uncited`,
 `quote.present`, `quote.page`, `locator.extent`, `number.present`,
-`claim.complete`, `claim.inactive`, `cite.unlinked`, `draft.marked`, and
-`quote.self`. A finding gives its state to the record it is about, or to the
+`claim.complete`, `claim.inactive`, `cite.unlinked`, `draft.marked`,
+`quote.self`, and `support.current`. A finding gives its state to the record it is about, or to the
 source file whose part it is about. One about a place in a chapter file that no
 record in effect stands for, as for a citation written there with no record,
 gives it to that chapter's record; with no chapter record, no record has it. The
-manifest names the checks left out. `support_missing`, `support_stale`, and
-`support_unsupported` are not computed; the manifest and page say so, and a
-record with no state is not shown to be clear.
+manifest names the checks left out. A `support.current` result also gives its
+claim a support state, dismissed or not: `support_missing` (reason `missing` or
+`passage_changed`), `support_stale` (`stale`), or `support_unsupported`
+(`unsupported` or `no_source_passage`). A `partly_supported` verdict has no
+state of its own, since calling it unsupported would misreport it; it shows as
+`open_finding` and in the claim's support record. These states rest on recorded
+model judgments, which are not verification. `not_computed` is empty. A record
+with no state is not shown to be clear.
 
 | File (schema) | Content |
 |---|---|

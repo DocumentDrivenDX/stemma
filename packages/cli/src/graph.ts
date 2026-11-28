@@ -101,7 +101,7 @@ export async function graphExport(options: Options): Promise<number> {
     `Exported the author graph to ${out}`,
     `Data identity ${manifest.data_identity.slice(0, 12)}${options.page ? " (the page shows the same)" : ""}`,
     `Entries: ${manifest.counts.entities}. Links: ${manifest.counts.links}. Left out: ${total(manifest.omissions)} items and ${total(manifest.dropped_links)} links, each listed by type and reason in ${MANIFEST}.`,
-    `States shown where they apply: ${manifest.states.computed.join(", ")}. Not computed: ${manifest.states.not_computed.join(", ")}. A record with no state has not been shown to be clear.`,
+    `States shown where they apply: ${manifest.states.computed.join(", ")}.${manifest.states.not_computed.length > 0 ? ` Not computed: ${manifest.states.not_computed.join(", ")}.` : ""} Support states rest on recorded model judgments, not verification. A record with no state has not been shown to be clear.`,
     ...manifest.warnings.map((w) => `WARNING ${w.code}: ${w.message}${w.records.length > 0 ? ` ${w.code === "records_left_out" ? "Files" : "Records"}: ${w.records.slice(0, 20).join(", ")}${w.records.length > 20 ? ` and ${w.records.length - 20} more, all listed in ${MANIFEST}` : ""}.` : ""}`),
     ...manuscriptLines(made),
     "These files hold passage text, the text of the source pages that passages lie on, and other record contents, and the report's text when there is one: anyone who is given them can read all of it.",

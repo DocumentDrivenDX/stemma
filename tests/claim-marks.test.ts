@@ -125,7 +125,9 @@ describe("cite.unlinked", () => {
     expect(renderReport(body)).toContain("names the claims it is cited for in `claims`");
     // The other two read only a manuscript.
     expect(body.results.filter((r) => ["claim.inactive", "draft.marked"].includes(r.check))).toEqual([]);
-    expect(body.not_run.map((n) => n.check)).toEqual(["support.current"]);
+    // support.current runs, over the claim the record names, which reaches no passage.
+    expect(body.not_run).toEqual([]);
+    expect(body.results.filter((r) => r.check === "support.current").map((r) => r.reason_code)).toEqual(["no_source_passage"]);
   });
 });
 

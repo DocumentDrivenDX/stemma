@@ -197,7 +197,7 @@ ${spread("loop", "The research cycle", cycle())}
 ${band("One round, step by step", `<ol class="steps">${ROUND.map((r) => `<li><h3>${r.title}</h3><div><p class="ask"><span>You might say</span> &ldquo;${escape(r.you)}&rdquo;</p>${r.happens.map((h) => `<p>${h}</p>`).join("")}</div></li>`).join("")}</ol>`)}
 ${spread("sources", "What Stemma reads, and how each is cited", `<p>Much of what you read on a technical subject has no page numbers. A paragraph number is counted through Stemma’s copy of a page: it is not printed on the page itself, and another copy of the same address may count differently. That is one reason the text you cite is kept in your project.</p>
 ${paired(figure(locators(), "This site’s drawing of the kinds of source Stemma reads, and how a place in each is cited."), equivalent(locators()))}`)}
-${spread("evidence", "Claims, and what bears on them", `<p>A thesis and the claims under it can be recorded with how sure you are and why, and linked to notes on passages. Each link says whether the note supports the claim, supports it in part, qualifies it, contradicts it or only gives context, so evidence against you is kept beside evidence for you. A check lists a recorded claim that lacks a note, a level of confidence or a reason. It does not judge whether a note supports a claim.</p>
+${spread("evidence", "Claims, and what bears on them", `<p>A thesis and the claims under it can be recorded with how sure you are and why, and linked to notes on passages. Each link says whether the note supports the claim, supports it in part, qualifies it, contradicts it or only gives context, so evidence against you is kept beside evidence for you. A check lists a recorded claim that lacks a note, a level of confidence or a reason. It does not judge whether a note supports a claim. When you ask, Claude can have each claim your text cites compared with its passage and record the answer, which is a model’s judgment and not proof; a check reports where one is missing, out of date or against the claim.</p>
 ${diagram(evidence(), `This site’s drawing of part of the records of the <a href="postgres.html">PostgreSQL worked example</a>: its thesis, and some of the notes linked to it, each on one source. An AI model made these records, and no person has reviewed them.`)}`)}
 ${spread("report", "The report", `<p>Ask Claude to build the report. Each quotation is copied from your source’s text through the passage you chose, so nobody retypes it, and citations are written in Chicago notes-and-bibliography style from your source records.</p>
 ${diagram(reportBuild(), "This site’s drawing of what the report build reads and writes.")}`)}
@@ -309,6 +309,8 @@ const PLAIN_CHECKS: { id: string; question: string; looks: string; limit: string
     limit: "It cannot record that you have looked again, so an item stays listed." },
   { id: "record.valid", question: "Are the project files in order?", looks: "Reads the settings, every record, every source file and the headings of your standing rules.",
     limit: "Some kinds of record are only partly checked. The report says when your project has one." },
+  { id: "support.current", question: "Has anything judged whether the passage supports your claim?", looks: "For each claim your text cites and each passage offered as its support, it looks for a recorded judgment that is still current, and reports one that is missing or out of date, or that found the passage short of the claim. When you ask, Claude has the two compared in a context that did not draft the claim.",
+    limit: "A judgment is an AI model's answer, and can be wrong either way. A pass says only that a current judgment is recorded. It judges the claim you recorded, not your sentence, and the check itself asks no model anything." },
   { id: "coordinate.stray", question: "Is a location written where it should not be?", looks: "Warns about map coordinates written in project files, without repeating them.",
     limit: "It only recognizes some ways of writing coordinates, and cannot tell whether a place is sensitive." },
   { id: "project.binary", question: "Does your project hold only text?", looks: "Reports binary files, such as Word, PDF or image files, that git tracks or would add. Originals stay outside the project, and their text is converted into it.",
@@ -498,7 +500,7 @@ function postgres(): string {
   ];
   const source = sourceFile(f.citation.key, f.anchored.file);
   const parts: [string, string][] = [["question", "1. The question"], ["works", "2. The works"], ["followed", "3. One page, followed"], ["against", "4. Evidence against"], ["report", "5. The report"], ["check", "6. The check"], ["mistakes", "7. Planted mistakes"], ["text", "8. Text not held here"], ["limits", "What no check shows"]];
-  return `${opening("Worked example: PostgreSQL for web applications", "A research report on a technical question, followed from its thesis to the documentation page behind one footnote, and to what its checks do not cover.", `${numbers([[counts.cited, "works cited"], [counts.citations, "citations"], [counts.claims, "claims recorded"]])}<p class="note">An AI model (claude-sonnet-5-5) chose the sources, made every record and wrote the report. <strong>No person has reviewed any of it.</strong> The check finds no problem. The example is still not called checked clean, because some checks that apply to it are not run.</p>
+  return `${opening("Worked example: PostgreSQL for web applications", "A research report on a technical question, followed from its thesis to the documentation page behind one footnote, and to what its checks do not cover.", `${numbers([[counts.cited, "works cited"], [counts.citations, "citations"], [counts.claims, "claims recorded"]])}<p class="note">An AI model (claude-sonnet-5-5) chose the sources, made every record and wrote the report. <strong>No person has reviewed any of it.</strong> The check finds no problem. No claim in it has been judged against its passages.</p>
 ${contents("Steps of the worked example", parts)}`)}
 ${band(`${numeral(1)}The question, and a thesis revised twice`, `<p>The report, <cite>${escape(report.title)}</cite>, opens with its question:</p>
 ${quotation(a.question)}
@@ -550,10 +552,11 @@ ${band(`${numeral(5)}The report`, `<p><cite>${escape(report.title)}</cite> has t
 <li><a href="${POSTGRES_FILE}/report/verification.md">The verification table: where each quotation was copied from and how it was compared, as recorded</a></li>
 <li><a href="${POSTGRES_FILE}/report/evidence.json">The evidence ledger: what is recorded behind each sentence</a></li>
 <li><a href="${POSTGRES_FILE}/report/research-log.md">The research log</a></li></ul>`, { id: "report" })}
-${band(`${numeral(6)}The check`, `<p>With the text of all ${listed.length} works present, the check ends with no problem and nothing it could not check. This version does not run ${r.complete.notRun} kinds of check that apply here, so the project is <strong>not called checked clean</strong>.</p>
+${band(`${numeral(6)}The check`, `<p>With the text of all ${listed.length} works present, ${fullRun(r.complete.notRun)}</p>
+<p>No citation in this example is linked to one of its claims, so no claim’s support is looked for or judged. A checked-clean label would say nothing about it.</p>
 ${excerpt("<strong>Transcript</strong>, first lines, of a real run on a copy that also held the text of the works the published copy leaves out. Each part of that text matched the fingerprint recorded for it.", r.complete.head)}
-<h3>What was not run</h3>
-${more("What the tool printed about what it did not check", transcript(r.complete.text.slice(r.complete.text.indexOf("\nNOT CHECKED: ") + 1, r.complete.text.indexOf("\n\nFor information, not a finding: ", r.complete.text.indexOf("\nNOT CHECKED: "))), "<strong>Transcript</strong>: part of the same run."))}
+${r.complete.notRun === 0 ? "" : `<h3>What was not run</h3>
+${more("What the tool printed about what it did not check", transcript(r.complete.text.slice(r.complete.text.indexOf("\nNOT CHECKED: ") + 1, r.complete.text.indexOf("\n\nFor information, not a finding: ", r.complete.text.indexOf("\nNOT CHECKED: "))), "<strong>Transcript</strong>: part of the same run."))}`}
 <p><a href="recorded/postgres-check-full.txt">The whole transcript of this run</a></p>`, { id: "check" })}
 ${band(`${numeral(7)}Planted mistakes`, `<p>To see what the checks would notice, two citations of the documentation were changed in a throwaway copy, as if an author had typed them wrongly. In one quotation, <q>does not immediately remove</q> lost its <q>not</q>, which turns the sentence around. Another citation was moved from paragraph ${escape(f.passage.locator.value)} to paragraph 32.</p>
 <p>Both were caught. The changed quotation is shown beside the wording in the source. For the moved one, the report says the words are in the source but not where the citation says.</p>
@@ -571,6 +574,15 @@ ${band("What no check shows", `<p>No check tells you that a source supports the 
 <ul class="plain-list">${gaps().map((g) => `<li>${escape(g)}</li>`).join("")}</ul>
 <p><a href="${POSTGRES_FILE}/research">The note on how sources were chosen, and what is missing</a></p>`, { id: "limits" })}`;
 }
+
+/**
+ * What the recorded run with all the text ended in. It can be an earlier
+ * version's recording, since it is made only where all the text is, so what it
+ * left out is said of the version that made it.
+ */
+const fullRun = (notRun: number): string => (notRun === 0
+  ? "the check ends with no problem, nothing it could not check and no kind of check left out, so it calls the project <strong>checked clean</strong>. That means these checks found nothing open, not that the report is right."
+  : `the recorded run ends with no problem and nothing it could not check. The version that made the recording did not run ${notRun} ${notRun === 1 ? "kind" : "kinds"} of check that applied, so it did <strong>not call the project checked clean</strong>.`);
 
 /** The first lines of one source file of the PostgreSQL example. */
 const sourceFile = (key: string, file: string) => read(`examples/postgres-web-apps/sources/${key}/${file}`).split("\n").slice(0, 30).join("\n");

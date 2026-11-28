@@ -131,7 +131,9 @@ The skill MUST instruct the agent to:
 8. Run each claim-support judgment in a context that has not drafted that claim,
    giving it only the prepared bundle and the versioned prompt; then save it with
    `support record`. If the host offers no separate context, say so, leave the
-   record missing, and continue (FR-52).
+   record missing, and continue (FR-52). Give one bundle to each context, save
+   the answer as the judge gave it, name the model that judged, and neither
+   retire a verdict nor run a judge again in order to change what is reported.
 9. Never call a support verdict verification, or a review mark, annotation, or
    review proof.
 10. Never edit a record, report, or cache to change a check outcome, and never

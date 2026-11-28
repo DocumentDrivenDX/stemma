@@ -68,6 +68,7 @@ changes no system or shell setting, and Claude's usual permission prompts apply.
 - "Find where that book discusses atolls, and capture the passage I choose."
 - "Record the citations in this chapter."
 - "Check the project and explain what is open."
+- "Check whether the passages support the claims in this chapter."
 - "What does that book say on page 89?"
 - "Are any of my source files missing or changed?"
 - "Let me browse and search my evidence."
@@ -110,13 +111,20 @@ PDFs and page images stay out of the repository.
   into the project. It lists what rests on a retired source.
 - Captures a passage by its address, so that a script copies the quotation and
   its page, and shows a few pages or one passage, marked as quoted data.
+- Has each claim your manuscript cites compared with the passage offered for it,
+  when you ask, by Claude in a context that did not draft the claim, and records
+  the answer. The checks then report a cited claim with no judgment or a stale
+  one, a claim judged to go further than its passage or not to be supported, and
+  a claim with no source passage. A judgment is a model's answer, not proof, and
+  it judges the claim you recorded, not each sentence of your text. Nothing
+  waits for it.
 - Tracks comparisons and reviews of the text, such as a check of recognized text
   against another reading of the same page. They are reported as coverage; none
   is required.
 - Makes one offline page where you search your records and follow the links
   between them in both directions, with or without diacritics. It marks records
   that are unreviewed, rest on something retired, or have open findings from many
-  of the checks; it does not yet show the state of claim support. The page holds
+  of the checks, claims with missing or stale support among them. The page holds
   your records' text, passages included, so anyone you give it to can read them.
   It is not a reviewer copy.
 - Serves the same explorer from your own computer, when you ask to browse: your

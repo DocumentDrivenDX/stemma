@@ -61,6 +61,12 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              record that the author said they reviewed these, as listed; a mark is not proof
   annotate --finding <finding key> --effect explain|dismiss --reason <text> --actor <kind>:<name>
   annotate list
+  support list
+             cited claim and passage pairs that need a judgment, and those that have one
+  support prepare <claim id> --passage <passage id>
+             print the bundle a judge in a separate context is given; calls no model
+  support record --input <file|->
+             save the judge's answer; it is a model's judgment, not verification
   research list
   graph export --audience author [--page] [--out <dir>]
   graph status [--out <dir>]

@@ -141,8 +141,10 @@ no source files unless the author includes them, and states what it cannot show.
   that disagree, or a report that names no version, it is `unrecorded`.
 - **LED-03** (FR-97, P1). A quotation copied by script, words typed between
   quotation marks, a citation with no quotation in the sentence, and a sentence
-  with neither must stay distinct. Support must show as `not_judged` while no
-  support record can be read.
+  with neither must stay distinct. Support must show as `not_judged` unless a
+  current support record judges a claim worded exactly as the sentence against
+  every passage it cites, or finds against one of them, and any value it then
+  shows must say that a model judged (CONTRACT-006 J).
 - **LED-04** (FR-97, P1). The ledger must name every open and unimplemented
   check and every dismissed result, count the unreviewed records and confirmed
   results beside its label, say what it does not cover, and hold no source or

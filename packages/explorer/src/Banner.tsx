@@ -17,8 +17,9 @@ export function Banner({ data, served = false }: { data: BannerData; served?: bo
         Left out: {left} items and {dropped} links.
       </p>
       <p>
-        <strong>Support results are recorded model judgments, not verification.</strong> States not computed, so not shown:{" "}
-        {data.states.not_computed.join(", ")}. A record with no state has not been shown to be clear.
+        <strong>Support results are recorded model judgments, not verification.</strong>{" "}
+        {data.states.not_computed.length > 0 ? `States not computed, so not shown: ${data.states.not_computed.join(", ")}. ` : ""}
+        A record with no state has not been shown to be clear.
       </p>
       {data.warnings.map((warning) => (
         // The whole message stays in view: some end in what the reader must not do.

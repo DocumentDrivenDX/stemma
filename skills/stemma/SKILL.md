@@ -11,7 +11,8 @@ description: |
   Project Gutenberg or plain text and its page numbers or chapters; find and
   capture quotations with their pages; record the citations in a manuscript;
   check citations, quotations, pages, metadata, identifiers, records, or the
-  project and explain what is open; compare or review source text; show what a
+  project and explain what is open; have it judged, as a recorded model
+  judgment, whether cited passages support claims; compare or review source text; show what a
   source says on a page; browse and search the records, served on the author's
   own computer or as an offline page; find out which sources are missing,
   damaged, or changed; or take over a Word chapter.
@@ -54,7 +55,7 @@ imitate the missing commands by editing record or source files in unchecked ways
 | `outline` | Not built |
 | `draft` | Not built: no drafting bundle, voice profile or activity record. You can still write from captured passages |
 | `voice` | Not built |
-| `verify` | Partly built: checks, text comparisons and reviews, annotations. Claim-support records are not built |
+| `verify` | Checks, text comparisons and reviews, annotations. Whether a passage supports a claim, judged by a model in a separate context and recorded: [modes/verify.md](modes/verify.md), which you read before running or explaining any support judgment |
 | `build` | Partly built: research reports (`build report`) and browsing. Builds from chapter files are not built |
 | `audit` | Not built |
 | `review` | Not built: no reviewer package or comment import. `review add`, a review of source text, belongs to `verify` |
@@ -235,6 +236,10 @@ Research notes are working prose in the project, kept in Git with it.
   not a supported one. `check` lists citations linked to no claim for
   information (`cite.unlinked`); they are not open findings. Never invent a claim
   or a claim mark to clear or quiet it.
+- **Support.** For each cited claim, `check` reports a missing or stale support
+  judgment, one that found the passage short of the claim, and a claim that
+  reaches no passage (`support.current`). Follow [modes/verify.md](modes/verify.md).
+  Never take a claim out of its mark, or change a stance, to quiet it.
 - **Unreviewed.** What you add with `record add` takes effect at once, marked
   unreviewed. It accepts `"state": "reviewed"` only with `--actor person:` and
   no model or software named in `created` or `review.decided`; leave `review`
@@ -311,7 +316,9 @@ The build also writes `evidence.json`, a ledger of what is recorded behind each
 sentence. Report its counts with their total, never as a share of the text that
 is true, false, or hallucinated. Never give its check label without the open,
 dismissed and unreviewed counts. A sentence with no recorded writer is not the
-author's, and no sentence's support is judged. Record who wrote a sentence only
+author's. A sentence's support reads `not_judged` unless a current judgment is of
+a claim worded exactly as the sentence about a passage it cites, and then it is a
+model's judgment, never verification. Record who wrote a sentence only
 when the author says so: `record add authorship_mark` with the exact `text`,
 `authorship` (`human_written`, `edited`, or `ai_drafted`), and `version`. Name
 the actor who is saying it, so that your own record names you as a model.
@@ -372,6 +379,7 @@ Then run `doctor`. At session start in a project, read its `rules.md` and run
 | `cite format --input <absolute file>` | Format notes and a bibliography in Chicago notes-and-bibliography style (18th edition, citeproc-js) from source records: `{"notes": [[{"key": "…", "locator": "…"}], …]}` |
 | `build report [<dir>] [--check] [--pdf]` | Build a report from `<dir>/report.json` (its manuscript file and quotation list) and the passage and source records: Markdown, Typst, a verification table, the evidence ledger, and with `--pdf` a PDF typeset by the pinned Typst, fetched once into the data directory and checked against its digest. `--check` writes nothing and exits 1 if the files are stale. Where a quoted work's text is not held, quotations come from their passage records: pass on how many were not compared with source text, and never call those checked |
 | `check [--format json]` | Check the whole project and explain what is open |
+| `support list` / `support prepare <claim id> --passage <passage id>` / `support record --input <absolute file>` | Find cited claims that need a support judgment; print the bundle for a judge in a separate context; save its answer as a model's judgment. None calls a model. Read [modes/verify.md](modes/verify.md) first |
 | `excerpt --source <id> --pages <printed pages>`, `excerpt --passage <id>` | Print at most 5 pages, or a passage with a little context, marked as quoted data |
 | `excerpt --citation <id>`, `excerpt --quotation <id>` | Show a citation, or a quotation of `report/report.json`, marked in its source page's text, within the same limits |
 | `research list` | List research notes under `research/` by path, with date and first heading |
