@@ -345,7 +345,7 @@ single offline page's content security policy accepts the bundled stylesheet.
 ## Microsite
 
 The microsite presents the plugin. Its home page leads with what the author is
-after, creating academically rigorous research reports and books, with
+after, creating rigorous research reports and books, with
 researching technical subjects as the first focus: documentation for a named
 version, release notes, papers, and engineering write-ups. It presents
 the checks as how Stemma serves that: the problem, how the author works, what

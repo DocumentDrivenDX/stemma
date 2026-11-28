@@ -110,7 +110,7 @@ function home(): string {
   const links = chain();
   return `<div class="hero">
 <div class="hero-text">
-<h1>Create academically rigorous research reports and books</h1>
+<h1>Create rigorous research reports and books</h1>
 <p class="lead">Research technical subjects with Claude: documentation for the version you name, release notes, papers and engineering write-ups. The Stemma plugin keeps their text in your project, checks your citations and quotations against it, and explains what it finds in plain language.</p>
 <p class="actions"><a class="button button-primary" href="install.html">Get started</a> <a class="button" href="how.html">See how it works</a> <span class="stage">A Claude plugin, pre-release</span></p>
 </div>

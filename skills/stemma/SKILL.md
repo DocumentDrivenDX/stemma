@@ -2,7 +2,7 @@
 name: stemma
 description: |
   Stemma skill, the single public entrypoint for researching and writing
-  academically rigorous research reports and books with a checkable chain from
+  rigorous research reports and books with a checkable chain from
   each original source to each citation, technical research included:
   documentation for a named version, release notes, papers and engineering
   write-ups. Engage on prompts to start a report or book project; research a
@@ -20,7 +20,7 @@ argument-hint: "[intent or scope]"
 
 # Stemma
 
-Stemma helps an author create an academically rigorous research report or book.
+Stemma helps an author create a rigorous research report or book.
 Technical research is a first use: its sources are documentation for a named
 version, release notes, papers and engineering write-ups, beside books and
 articles in any field.

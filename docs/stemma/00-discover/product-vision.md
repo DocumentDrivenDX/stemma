@@ -12,8 +12,8 @@ ddx:
 ## Mission Statement
 
 Stemma helps people research technical subjects, such as databases, protocols,
-programming languages, systems, standards, and software, and write academically
-rigorous research reports and books about them with AI. It is a plugin for
+programming languages, systems, standards, and software, and write rigorous
+research reports and books about them with AI. It is a plugin for
 researching, writing, and typesetting them that keeps a checkable chain from each
 original source to each citation and supported claim, checks citations with
 scripts, and explains what it finds.
