@@ -710,7 +710,17 @@ asks, and carry on in the file. Nothing else in Stemma uses it.
   text, footnotes and endnotes alike, and the citation records' own key,
   quotation and locator are history. A footnote is `[^label]` with
   `[^label]: text`; an endnote is written the same way with a label that begins
-  `en-`, so a footnote label never does. Keep each note's kind. A chapter it
+  `en-`, so a footnote label never does. Keep each note's kind. It also reads
+  lists, block quotes, and the fenced blocks
+  `::: figure {#fig-id sha256="…" media="image/png"}` (then the caption),
+  `::: table {#tbl-id}` (a pipe table whose rows begin with `|`, then the
+  caption) and `::: alternatives {#alt-id}`, each closed by `:::`; the
+  cross-reference `[](#id){.ref form="number"}` or `form="page"`; and the index
+  entry `[]{.index term="…"}`. Quotations are attributed within one list item,
+  table cell or caption, so cite there. It does not compare a figure with an
+  image file. No command typesets chapter files yet, so do not promise a built
+  book from them. A cross-reference that names no heading, figure, table or
+  alternatives ID is reported. A chapter it
   cannot read in Stemma's markup is reported with its line, and `check` exits 3;
   say that nothing in that file was checked. A manuscript kept anywhere else, or
   as a Word file, is not read: update the records, and say that a change made only

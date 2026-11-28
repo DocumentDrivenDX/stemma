@@ -43,9 +43,11 @@ function abbreviated(text: string, i: number): boolean {
 
 /**
  * The sentences of one block's plain text, as ranges that leave out the white
- * space between them. No boundary falls inside any of `whole` (BR-712).
+ * space between them. No boundary falls inside any of `whole` (BR-712). At
+ * each of `references`, where a cross-reference stood, a build writes a number,
+ * so what follows it does not count as the next sentence's first word.
  */
-export function splitSentences(text: string, whole: Range[] = []): Range[] {
+export function splitSentences(text: string, whole: Range[] = [], references: number[] = []): Range[] {
   const ends: number[] = [];
   for (const match of text.matchAll(TERMINATOR)) {
     const i = match.index;
@@ -53,7 +55,9 @@ export function splitSentences(text: string, whole: Range[] = []): Range[] {
     const end = i + 1 + CLOSERS.exec(text.slice(i + 1))![0].length;
     if (!IDEOGRAPHIC.test(text[i]!) && end < text.length) {
       const next = /^\s+/u.exec(text.slice(end))?.[0];
-      if (next === undefined || /^\p{Ll}/u.test(text.slice(end + next.length))) continue;
+      if (next === undefined) continue;
+      const referred = references.some((at) => at > end && at <= end + next.length);
+      if (!referred && /^\p{Ll}/u.test(text.slice(end + next.length))) continue;
     }
     if (whole.some((r) => r.start < end && end < r.end)) continue;
     ends.push(end);

@@ -126,7 +126,13 @@ punctuation belongs to the preceding sentence. A footnote's sentences are
 separate; a note holding only citations belongs to the sentence carrying its
 marker. A sentence's `text` is its plain text with citation clusters and marker
 syntax removed, then normalized as CONTRACT-001 E defines. The abbreviation
-rules of the profile are set by the verification solution design.
+rules of the profile are set by the verification solution design. Each list item's paragraph, table cell, and
+caption is a block of its own, so a sentence, a claim span, and the attribution
+of a quotation never reach from one into another. The paragraph that introduces
+a block quote is the one directly before it, with no figure, table, or edge of
+an alternatives block between them. Where a cross-reference follows
+sentence-ending punctuation, the next sentence begins there even if its first
+word is in lower case, since a build writes a number in that place.
 
 **Quotations.** Besides marked spans and block quotes, text between double
 quotation marks in running text or notes is a quotation. It is attributed only
@@ -165,7 +171,7 @@ updated. The record's current source is the one the manuscript key resolves to.
 |---|---|---|
 | Paragraphs, emphasis, strong emphasis, hard line break | CommonMark | M1 |
 | Headings, levels 1 to 4; level 1 is the chapter title | `#`, optional `{#sec-id}` | M1 |
-| Block quotes | `>`; optional attribute line directly under the last quoted line | M1 |
+| Block quotes | `>`; optional attribute line directly under the last quoted line, or directly above the first | M1 |
 | Ordered and bulleted lists | CommonMark | M1 |
 | Footnotes | `[^label]` with `[^label]: text`; continuation lines indented. A footnote label does not begin `en-` | M1 |
 | Endnotes | `[^en-label]` with `[^en-label]: text`; continuation lines indented | M1 |
@@ -184,6 +190,51 @@ Running heads, folios, and table of contents are generated from structure
 (M2). Right-to-left main text is experimental; v1 covers left-to-right books
 with right-to-left quotations. A feature not listed needs a revision of this
 contract. An unresolved ID or cross-reference is reported.
+
+The reader reads every syntax in this table; the Available column is the step by
+which a build typesets it. No command typesets chapter files yet. The rules
+below fill what the table leaves open (assumptions).
+
+- **Attribute lines.** One quote takes one attribute line. A line with a quote
+  directly above it and one directly below it, with no blank line on either
+  side, could belong to either, and is refused.
+- **Lists.** Items belong to one list while the bullet, or the `.` or `)` after
+  the number, stays the same. An ordered list keeps its first number. A list is
+  loose when a blank line separates two items or two blocks of one item, and
+  tight otherwise.
+- **Figure.** One ID beginning `fig-`, `sha256` (64 lowercase hexadecimal
+  characters), and `media` (a media type) are required; `alt` and `width` (a
+  percentage above 0, at most 100) are optional. The content is the caption: one
+  paragraph, or none.
+- **Table.** One ID beginning `tbl-`. The content is the pipe table, then the
+  caption: one paragraph, or none. The table is a header row, a delimiter row
+  whose cells are `---` with an optional `:` at either end, and any further
+  rows. Every row begins with `|`, may omit the closing `|`, and has as many
+  cells as the delimiter row. `\|` is a bar inside a cell. A line directly under
+  the rows that holds a bar and does not begin with one is refused, not read as
+  a caption.
+- **Alternatives.** One ID beginning `alt-`. It holds any block, unconverted,
+  figure, and table blocks and note definitions among them, but no other
+  alternatives block.
+- **Where fenced blocks stand.** Figure, table, and alternatives blocks do not
+  stand inside a list, a block quote, or a note.
+- **Cross-reference.** Written exactly `[](#id){.ref form="…"}`; `form` is
+  required. IDs are headings' `{#sec-…}` and the IDs of figure, table, and
+  alternatives blocks, in any chapter.
+- **Index entry.** `term` is required; `sub`, `sort`, and `index` are optional.
+  No attribute value is empty.
+- **What carries no text.** A cross-reference and an index entry add nothing to
+  a block's text, as a citation does not. `alt`, `width`, `lang`, and an index
+  entry's values are attributes: no citation, quotation, or figure is read from
+  them. No check compares a figure's `sha256` or `media` with an image file.
+
+**Parsed model.** Besides what D lists, each chapter gives a renderer its tree of
+quotes, lists, figures, tables, and alternatives over the text blocks, a table
+cell and a caption each being a block; each note's tree; for each block, in the
+order written, its emphasis, spans with their language and direction, citation
+clusters, note markers, cross-references, index entries, and hard line breaks;
+and the anchors. `chapter.order` and `chapter.matter` come from the chapter
+records, not from the files.
 
 ### F. Takeover output and edits
 
@@ -426,6 +477,8 @@ other words may be wrong.
 | Malformed marker or overlapping claim spans | `manuscript_syntax` with position; exit 3 | no | Correct the marker |
 | `id` or claim ID missing or of the wrong kind | `reference_dangling` | no | Repoint or remove |
 | Same citation `id` used twice | `manuscript_duplicate_id` | no | Remove one |
+| Cross-reference to an ID that no chapter file gives a heading, figure, table, or alternatives block | `cross_reference_unresolved`; `cross_reference_unread` while a chapter file cannot be read. The chapter is read and checked | yes | Correct the ID or add the target |
+| One such ID given to two places | `anchor_repeated`; the chapters are read and checked | yes | Rename one |
 | `unconverted` block present | Build lists it and typesets its text marked as unconverted | yes | Convert by hand |
 | citeproc-js cannot format a cluster | The output shows it visibly and the report lists it (`cite.format`); text is not hand-made | yes | Correct the record or style |
 | Note numbers disagree | `note_numbering_mismatch`; build fails | no | Report the defect |
@@ -466,6 +519,7 @@ containing raw HTML, expecting `manuscript_unsupported`.
 | Element | Evidence | Not shown |
 |---|---|---|
 | Reader, sentence and quotation rules, and the checks that read them, over footnotes and endnotes | Tests over invented text on one macOS system | Real manuscripts, Linux, Windows, whether authors tolerate the syntax |
+| Lists, block quotes, emphasis, language, figures, tables, alternatives, cross-references, index entries, and the tree a renderer reads (E) | Tests over invented text on one macOS system | Any renderer reading the tree; real manuscripts, Linux, Windows; agreement with a CommonMark library beyond the tested cases |
 | Edits | None. Design only | All |
 | Takeover output | Written for Word files and read back by the reader; tests over invented files and seeded markup-like text on one macOS system | Real manuscripts; Linux, Windows |
 | citeproc-js to Typst | A feasibility test with 10 records and a 14-note sequence passed 12 of 14 Chicago rows, byte-identical across runs, one macOS system; expected strings were not checked against the manual | This markup, the output format, note-number agreement |

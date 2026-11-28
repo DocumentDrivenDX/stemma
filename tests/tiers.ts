@@ -37,6 +37,7 @@ export const FAST: string[] = [
   "legacy-export",
   "library-cli",
   "manuscript",
+  "manuscript-blocks",
   "manuscript-checks",
   "matcher-marks",
   "mcp",

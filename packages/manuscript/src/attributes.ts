@@ -1,7 +1,8 @@
-// Attributes, `{ .class #id name="value" }` (CONTRACT-006 B), and citation
-// clusters (C). An unknown class or attribute is refused.
+// Attributes, `{ .class #id name="value" }` (CONTRACT-006 B), citation
+// clusters (C), and the attributes of cross-references and index entries (E).
+// An unknown class or attribute is refused.
 import { isRecordId, LOCATOR_TERMS } from "@stemma/records";
-import { type Citation, malformed, type Position, unsupported } from "./model.ts";
+import { type Citation, type IndexTerm, type Language, malformed, type Mark, type Position, type ReferenceForm, unsupported } from "./model.ts";
 
 export interface Attributes { classes: string[]; ids: string[]; values: Map<string, string> }
 
@@ -50,11 +51,39 @@ export function readAttributes(text: string, from: number, at: Position): { attr
   return { attributes, end: i + 1 };
 }
 
-export type Mark = "quote" | "claim" | "needs-source" | "not-quote";
-
-export interface SpanAttributes { mark?: Mark; claims?: string[]; cite?: number; language: boolean }
+export interface SpanAttributes extends Language { mark?: Mark; claims?: string[]; cite?: number }
 
 const MARKS: Record<string, string[]> = { quote: ["cite"], claim: ["ids"], "needs-source": [], "not-quote": [] };
+
+/** Refuses anything but one expected class, no ID, and the named attributes, none of them empty. */
+function only(attributes: Attributes, name: string, allowed: string[], at: Position): void {
+  const [first, second] = attributes.classes;
+  if (first !== name || second !== undefined) throw unsupported("unknown class", at);
+  if (attributes.ids.length > 0) throw unsupported("an ID on a cross-reference or index entry", at);
+  for (const [attribute, value] of attributes.values) {
+    if (!allowed.includes(attribute)) throw unsupported("unknown attribute", at);
+    if (value.trim() === "") throw malformed("an attribute value is empty", at);
+  }
+}
+
+export function referenceForm(attributes: Attributes, at: Position): ReferenceForm {
+  only(attributes, "ref", ["form"], at);
+  const form = attributes.values.get("form");
+  if (form !== "number" && form !== "page") throw malformed("a cross-reference has form=\"number\" or form=\"page\"", at);
+  return form;
+}
+
+export function indexTerm(attributes: Attributes, at: Position): IndexTerm {
+  only(attributes, "index", ["term", "sub", "sort", "index"], at);
+  const term = attributes.values.get("term");
+  if (term === undefined) throw malformed("an index entry needs a term", at);
+  const out: IndexTerm = { term };
+  for (const name of ["sub", "sort", "index"] as const) {
+    const value = attributes.values.get(name);
+    if (value !== undefined) out[name] = value;
+  }
+  return out;
+}
 
 /** What a span, or a block quote's attribute line, may say in this version. */
 export function spanAttributes(attributes: Attributes, at: Position): SpanAttributes {
@@ -66,8 +95,8 @@ export function spanAttributes(attributes: Attributes, at: Position): SpanAttrib
   for (const name of attributes.values.keys()) if (!allowed.includes(name)) throw unsupported("unknown attribute", at);
   const dir = attributes.values.get("dir");
   if (dir !== undefined && dir !== "ltr" && dir !== "rtl") throw malformed("dir is ltr or rtl", at);
-  const language = attributes.values.has("lang") || dir !== undefined;
-  const out: SpanAttributes = { language, ...(mark ? { mark: mark as Mark } : {}) };
+  const lang = attributes.values.get("lang");
+  const out: SpanAttributes = { ...(mark ? { mark: mark as Mark } : {}), ...(lang !== undefined ? { lang } : {}), ...(dir !== undefined ? { dir } : {}) };
   const cite = attributes.values.get("cite");
   if (cite !== undefined) {
     if (!/^[1-9]\d{0,2}$/.test(cite)) throw malformed("cite is the position of a citation, from 1", at);

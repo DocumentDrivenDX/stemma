@@ -67,6 +67,17 @@ export const TEMPLATES = {
     "A record or a chapter file names a record that is missing or is of the wrong kind.",
     "The link between your evidence and its source is broken, so anything relying on it cannot be traced.",
     ["Point the reference at the right record, or remove it."], ["repoint"]),
+  "record.valid:cross_reference_unresolved": explain(
+    "A cross-reference names an ID that no heading, figure, table or alternatives section in the chapter files has.",
+    "A built book would have no number or page to print there.",
+    ["Correct the ID in the cross-reference, or give the place it means that ID, such as `{#sec-harbours}` after a heading. Writing can carry on meanwhile."]),
+  "record.valid:cross_reference_unread": explain(
+    "A cross-reference names an ID that no readable chapter file has, and some chapter file could not be read.", CHAPTER_WHY,
+    ["Repair the chapter file named in the other record.valid finding, then run `check` again."]),
+  "record.valid:anchor_repeated": explain(
+    "Two places in the chapter files have the same ID.",
+    "A cross-reference to that ID cannot say which of the places it means.",
+    ["Give each heading, figure, table and alternatives section its own ID, and point each cross-reference at the one it means."]),
   "record.valid:unknown_field": explain(
     "A record has a field the record format does not define. The field is kept as it is.",
     "A misspelled field name means the value you meant to record is not read.",

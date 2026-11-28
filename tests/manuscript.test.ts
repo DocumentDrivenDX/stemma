@@ -211,8 +211,9 @@ describe("anything else is refused with its position", () => {
     ["a link", "See [this](http://example.org).\n"], ["an image", "![alt](a.png)\n"], ["a code span", "Run `this`.\n"],
     ["a code fence", "```\ncode\n```\n"], ["indented code", "    code\n"], ["a thematic break", "One.\n\n---\n"],
     ["an underlined heading", "Title\n=====\n"], ["a table", "| a | b |\n|---|---|\n"], ["a deep heading", "##### Deep\n"],
-    ["a figure", "::: figure {#fig-a}\nCaption\n:::\n"], ["a cross-reference", "[](#sec-a){.ref}\n"],
-    ["an index entry", '[]{.index term="x"}\n'], ["an unknown class", "[x]{.loud}\n"], ["a character reference", "A &amp; B.\n"],
+    ["an unlisted fenced block", "::: sidebar\nText.\n:::\n"], ["a link to a heading", "[this](#sec-a)\n"],
+    ["a cross-reference without .ref", '[](#sec-a){.see form="number"}\n'], ["an empty span that is no index entry", "[]{.quote}\n"],
+    ["an unknown class", "[x]{.loud}\n"], ["a character reference", "A &amp; B.\n"],
     ["an unknown citation attribute", '[@a1 pg="2"]\n'], ["a lazy quotation line", "> One\ntwo\n"],
   ];
   for (const [what, text] of unsupported) {
