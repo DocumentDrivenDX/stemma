@@ -3,14 +3,14 @@
 // mark records what a person said, so a person's edit keeps it and a model's or
 // script's edit ends it (CONTRACT-001 G).
 import {
-  canonical, citationKeys, type Corpus, idOf, isCitationKey, isObject, isRetired, type Json, type JsonObject, JsonUnreadable,
+  canonical, type Corpus, idOf, isObject, isRetired, type Json, type JsonObject, JsonUnreadable,
   KINDS, type LoadedFile, normalizeSentence, parseJson, RECORD_SCHEMA, recordPath, sha256,
 } from "@stemma/records";
 import type { FileWrite, RecordWrite } from "./capture.ts";
 import { assertValid } from "./capture.ts";
 import { manuscriptOf } from "./checks/cited.ts";
 import { itemOf } from "./checks/records.ts";
-import { findSource } from "./enrich.ts";
+import { aliasesAfterRename, findSource, withKey } from "./enrich.ts";
 import { PROBLEMS } from "./findings.ts";
 import { type Actor, InvalidInput, MADE_BY_COMMAND, stampTime } from "./operations.ts";
 import { citationFromPassage } from "./passages.ts";
@@ -228,8 +228,6 @@ export interface KeyRenamePlan {
   record?: RecordWrite;
 }
 
-const withoutCase = (key: string): string => key.replace(/[A-Z]/g, (c) => c.toLowerCase());
-
 export function planKeyRename(corpus: Corpus, request: KeyRenameRequest): KeyRenamePlan {
   const { key, actor } = request;
   const source = idOf(findSource(corpus, request.source))!;
@@ -238,32 +236,9 @@ export function planKeyRename(corpus: Corpus, request: KeyRenameRequest): KeyRen
   const previous = typeof data.citation_key === "string" ? data.citation_key : undefined;
   const aliases = strings(data.key_aliases);
   if (key === previous) return { source, previous, key, aliases };
-  if (!isCitationKey(key)) {
-    throw new InvalidInput(`${key} is not written as a citation key: letters, digits and "_", with ":", "." and "-" inside, at most 128 characters.`);
-  }
-  // Keys are compared without ASCII case (CONTRACT-001 C), so one source cannot hold a key in two forms.
-  const twin = citationKeys(data).find((held) => held !== key && withoutCase(held) === withoutCase(key));
-  if (twin !== undefined) {
-    throw new InvalidInput(`${source} holds ${twin}, which differs from ${key} only in letter case. Keys are compared without case, so the two cannot both be kept, and dropping ${twin} would leave citations written with it naming no source.`);
-  }
-  // Retired sources hold their keys too.
-  const holder = corpus.records.find((f) => f.state === "ok" && f.data?.kind === "source" && idOf(f) !== source
-    && citationKeys(f.data).some((held) => withoutCase(held) === withoutCase(key)));
-  if (holder) {
-    const retired = holder.data!.retired !== undefined ? " (retired)" : "";
-    throw new InvalidInput(`The key ${key} is held by ${idOf(holder)}${retired} in ${holder.path}. Choose another.`);
-  }
-  // A source file that cannot be read may hold the key, so no new key can be shown to be free.
-  const unread = corpus.records.filter((f) => (f.state === "unreadable" || f.state === "version_unsupported" || (f.state === "ok" && !f.data))
-    && /^records(\/sources(\/|$)|$)/.test(f.path)).map((f) => f.path);
-  if (unread.length > 0 && !aliases.includes(key)) {
-    throw new InvalidInput(`Whether another source holds ${key} cannot be told, because these source files cannot be read: ${unread.join(", ")}. Repair them (\`check\` says how), then rename.`);
-  }
-  const kept = [...new Set([...aliases, ...(previous === undefined ? [] : [previous])])].filter((alias) => alias !== key);
+  const kept = aliasesAfterRename(corpus, source, data, key);
   const stamp = { at: stampTime(request.now), by: { ...actor } as unknown as JsonObject };
-  const next: JsonObject = { ...data, citation_key: key, changed: stamp };
-  if (kept.length > 0) next.key_aliases = kept;
-  else delete next.key_aliases;
+  const next: JsonObject = { ...withKey(data, key, kept), changed: stamp };
   next.changes = [...(Array.isArray(data.changes) ? data.changes : []), {
     ...stamp, field: "citation_key", value: key, ...(previous === undefined ? { action: "added" } : { action: "replaced", previous }),
   }];

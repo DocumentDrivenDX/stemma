@@ -47,6 +47,9 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              write the project's sources as one library, with a report of what the file cannot hold
   record add <kind> --input <file|-> [--actor <kind>:<name>]
   record edit <id> --input <file|-> --actor <kind>:<name>
+  record show <id>
+  record search <text> [--kind <kind>] [--limit <n>] [--offset <n>]
+  record trace <record id | chp-id:line | chp-id#sentence>
   key rename <source id|key> <new key> --actor <kind>:<name>
   resolve <source id>... --actor <kind>:<name> [--via crossref|internet_archive --identifier <value>]
   validate [paths]
@@ -70,6 +73,7 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   research list
   graph export --audience author [--page] [--out <dir>]
   graph status [--out <dir>]
+  graph neighbors <record id> [--depth <n>] [--limit <n>]
   browse [--no-open] [--idle-minutes <n>] [--originals <path>]...
              serves the explorer to a browser on this computer until stopped;
              originals are shown from .stemma/originals/ and the named places

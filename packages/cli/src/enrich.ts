@@ -6,7 +6,9 @@ import {
   type Detail, findSource, HAS, type Has, InvalidInput, LIMITS, listSources, planCapture, planEnrich, planTags, printable, sourceHistory,
   STAGES, type Stage,
 } from "@stemma/core";
-import { cacheOriginal, randomToken, readOriginal, writeProjectFile } from "@stemma/workspace";
+import { loadCorpus } from "@stemma/records";
+import { cacheOriginal, randomToken, readOriginal, readProject, withWriteLock, writeProjectFile } from "@stemma/workspace";
+import { stage } from "./edit.ts";
 import { emit, openCorpus, type Options, reportRecords, requireActor, requireProject, usageError, written } from "./context.ts";
 
 export const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/;
@@ -57,12 +59,19 @@ export function sourceEnrich(options: Options, name: string | undefined): number
     throw usageError("source enrich needs --add-identifier, --set, --author, or --lookup.");
   }
   const root = requireProject(options);
-  const plan = planEnrich(openCorpus(root), {
-    source: name, identifiers, details, authors, replace: options.replace === true, actor, now: new Date(),
-    ...(options.lookup ? { lookup: options.lookup } : {}), ...(options.from ? { from: options.from } : {}),
+  openCorpus(root);
+  // As for `key rename`: the sources are read, a key looked for among them, and the record written
+  // under one hold of the lock, so that no other command can give a source the same key in between.
+  const plan = withWriteLock(root, () => {
+    const corpus = loadCorpus(readProject(root));
+    const made = planEnrich(corpus, {
+      source: name, identifiers, details, authors, replace: options.replace === true, actor, now: new Date(),
+      ...(options.lookup ? { lookup: options.lookup } : {}), ...(options.from ? { from: options.from } : {}),
+    });
+    if (made.record) stage(root, corpus, [made.record]);
+    return made;
   });
   const { record, ...result } = plan;
-  if (record) writeProjectFile(root, record.path, record.text);
   const lines = [
     ...plan.added.map((d) => `  added ${d.field}: ${printable(d.value)}`),
     ...plan.replaced.map((d) => `  replaced ${d.field}: ${printable(d.previous)} -> ${printable(d.value)}`),

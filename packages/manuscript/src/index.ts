@@ -255,7 +255,10 @@ function readChapter(path: string, id: string, source: string): Chapter {
       const sentence = indexOf(parsed, span.start);
       const { mark, cite, claims } = span.attributes;
       const begins = sentence === undefined ? {} : { sentence };
-      if (mark === "claim") chapter.claims.push({ ...at, ids: claims!, text, ...begins, citations: within(parsed, span) });
+      if (mark === "claim") {
+        const held = parsed.ranges.flatMap((range, n) => (range.start < span.end && span.start < range.end ? [chapter.sentences.indexOf(parsed.sentences[n]!)] : []));
+        chapter.claims.push({ ...at, ids: claims!, text, ...begins, sentences: held.filter((n) => n >= 0), citations: within(parsed, span) });
+      }
       if (mark === "not-quote") chapter.notQuotes.push({ ...at, text });
       if (mark === "needs-source") {
         // A sentence's own citations, and those of any note whose marker lies in it, a note with sentences of its own included.

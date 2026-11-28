@@ -16,7 +16,7 @@ import { supportResults } from "./checks/support.ts";
 import { locatorResults } from "./checks/locators.ts";
 import { identifierResults, resolverResults, sourceMetaResults } from "./checks/metadata.ts";
 import { notRun } from "./checks/not-run.ts";
-import { numberResults } from "./checks/numbers.ts";
+import { numberResults, numbersLeftOut } from "./checks/numbers.ts";
 import { originalResults } from "./checks/original.ts";
 import { quotePageResults, quoteResults } from "./checks/quotes.ts";
 import { activeTexts, footnoteResults, labelResults, pageResults } from "./checks/structure.ts";
@@ -129,6 +129,7 @@ export function runChecks(corpus: Corpus, tools: Record<string, string>): { body
   const notQuotes = hasManuscript(corpus)
     ? manuscriptOf(corpus).chapters.flatMap((chapter) => chapter.notQuotes.map(({ line, column }) => ({ path: chapter.path, line, column })))
     : [];
+  const leftOut = numbersLeftOut(corpus, context.texts);
   const count = (test: (r: Result) => boolean) => results.filter(test).length;
   const summary: Summary = {
     pass: count((r) => r.outcome === "pass"),
@@ -164,6 +165,7 @@ export function runChecks(corpus: Corpus, tools: Record<string, string>): { body
     verification: activeTexts(corpus).map(([, text]) => coverageOf(corpus, text, tools)),
     unreviewed,
     ...(notQuotes.length > 0 ? { not_quotes: notQuotes } : {}),
+    ...(leftOut.length > 0 ? { numbers_left_out: leftOut } : {}),
     ...(takeover.groups.length > 0 || takeover.left_unlinked.count > 0 ? { takeover } : {}),
     redaction: "none",
     label: label(results, skipped),

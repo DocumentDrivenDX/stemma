@@ -50,6 +50,7 @@ export const FAST: string[] = [
   "postgres-example",
   "quote-fold",
   "record-changes",
+  "record-reading",
   "records",
   "research",
   "runtime",
@@ -65,6 +66,7 @@ export const FAST: string[] = [
   "support-accuracy",
   "takeover",
   "takeover-binding",
+  "technical-checks",
   "tiers",
   "word",
 ].map((name) => `tests/${name}.test.ts`);

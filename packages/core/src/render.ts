@@ -4,6 +4,8 @@ import { compareCodePoints } from "@stemma/records";
 import { CHECK_DESCRIPTIONS } from "./checks/not-run.ts";
 import { RETIRED_VERDICT } from "./checks/support.ts";
 import { type Coverage, coverageWords } from "./verification.ts";
+import { LEFT_OUT_WORDS, type LeftOutRule } from "./checks/identifier-numbers.ts";
+import { type Coverage,coverageWords } from "./verification.ts";
 import type { Result, ReportBody } from "./report.ts";
 import { renderOpenTakeover, whereToStart } from "./render-takeover.ts";
 export { renderTakeover, renderTakeoverAgain } from "./render-takeover.ts";
@@ -150,6 +152,16 @@ export function renderReport(body: ReportBody): string {
   if (marked.length > 0) {
     lines.push("", `For information, not a finding: ${marked.length} passage(s) marked .not-quote were not read as quotations, so nothing compared their words with a source.`);
     for (const place of marked) lines.push(`   - ${printable(place.path)}, line ${place.line}, column ${place.column}`);
+  }
+  const leftOut = body.numbers_left_out ?? [];
+  if (leftOut.length > 0) {
+    lines.push("", `For information, not a finding: number.present did not look for ${leftOut.length} number(s) in citing sentences, because each is marked as a version, a section or standard number, or another identifier. Check one by hand if it is really a figure.`);
+    for (const rule of Object.keys(LEFT_OUT_WORDS) as LeftOutRule[]) {
+      const under = leftOut.filter((n) => n.rule === rule);
+      if (under.length === 0) continue;
+      lines.push(`   Left out because ${LEFT_OUT_WORDS[rule]}:`);
+      for (const n of under) lines.push(`   - ${printable(n.number)}  (${printable(n.where)})`);
+    }
   }
   if (body.unreviewed.length > 0) {
     lines.push("", `For information, not a finding: ${body.unreviewed.length} cited item(s) are unreviewed or not admitted.`);
