@@ -40,9 +40,9 @@ describe("metadata and identifiers (FR-86)", () => {
     };
     const found = checked("E.25. Release 9.6");
     expect([found.outcome, evidence(found, "title_page_parts")]).toEqual(["pass", ["index 0, 1, 2"]]);
-    // A heading that gives another title is not read as the title page.
+    // A level-1 heading that gives another title contradicts the record.
     const other = checked("E.25. Release 9.5");
-    expect([other.outcome, other.reason_code, evidence(other, "title_page_parts")]).toEqual(["fail", "mismatch", ["index 0, 1"]]);
+    expect([other.outcome, other.reason_code, evidence(other, "title_the_page_heads")]).toEqual(["fail", "mismatch", ["E.25. Release 9.5"]]);
   });
 
   /** A captured book whose title page gives no year, as recognition may leave one. */

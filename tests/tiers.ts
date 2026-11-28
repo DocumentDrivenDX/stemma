@@ -61,6 +61,7 @@ export const FAST: string[] = [
   "sources-ingest",
   "stamps",
   "takeover",
+  "technical-checks",
   "tiers",
   "word",
 ].map((name) => `tests/${name}.test.ts`);

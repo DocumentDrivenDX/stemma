@@ -9,7 +9,7 @@ import { result } from "../findings.ts";
 import { SourceTexts, type TextView } from "../matching/texts.ts";
 import type { Evidence, Result } from "../report.ts";
 import { byPerson, currentReview } from "../verification.ts";
-import { activeWhere } from "../corpus-index.ts";
+import { activeWhere, once } from "../corpus-index.ts";
 import { active, listedSources, resolveCitations } from "./bibliography.ts";
 import { sourceBinding } from "./changed.ts";
 import { itemOf, subjectOf } from "./records.ts";
@@ -203,6 +203,89 @@ function titlePages(view: TextView, title: string): { indexes: number[]; text: s
   return { indexes: parts.map((p) => p.index), text: foldName(raw), raw };
 }
 
+// ---------- web pages (TCH-03) ----------
+// What a page states about itself is its own headings, byline, date and meta
+// elements. Its navigation, and a title shared by its whole site, are not.
+
+const WEB_TYPES = ["text/html", "application/xhtml+xml"];
+
+/** A source file converted from a web page's markup. */
+const isWebManifest = (data: JsonObject): boolean => isObject(data.conversion) && data.conversion.method === "markup"
+  && isObject(data.original) && list(data.original.files).some((f) => WEB_TYPES.includes(String(f.media_type)));
+export const isWebPage = (view: TextView): boolean => isWebManifest(view.loaded.manifest.data!);
+
+interface Heading { text: string; top: boolean }
+
+/** A part's headings. Under rules version 3, those of the rest of the site are not headings here. */
+const headingsOf = (part: TextView["parts"][number]): Heading[] =>
+  part.part.blocks.filter((b) => b.role === "heading").map((b) => ({ text: blockText(b), top: b.level === "1" }));
+
+/** A heading without the section number it may open with, as "13.2. " or "E.25. ". */
+const unnumbered = (heading: string): string => heading.replace(/^(?:\d+(?:\.\d+)*\.?|\p{Lu}(?:\.\d+)+\.?)\s+/u, "");
+
+/** A level-1 heading shows a title it holds; a lower one only a title it is, since it may head any section. */
+const shows = (heading: Heading, title: string): boolean => heading.top
+  ? titlesMatch(heading.text, title) || holds(foldName(heading.text), foldName(title))
+  : [heading.text, unnumbered(heading.text)].some((t) => titlesMatch(t, title));
+
+/**
+ * The parts of a web page that show what it is: those the copy's identity names,
+ * and otherwise the first two with text of the page's own and any with a level-1
+ * heading. Only the page's own text is read: site furniture, running heads and
+ * other boilerplate are not.
+ */
+function ownPages(view: TextView, title: string): { indexes: number[]; text: string; raw: string } {
+  const identity = isObject(view.loaded.manifest.data!.identity) ? view.loaded.manifest.data!.identity : {};
+  const named = Array.isArray(identity.title_pages) ? identity.title_pages.map(Number) : [];
+  const opening = view.parts.filter((p) => p.streams.main !== "").slice(0, 2);
+  const parts = named.length > 0 ? view.parts.filter((p) => named.includes(p.index))
+    : view.parts.filter((p) => opening.includes(p) || headingsOf(p).some((h) => h.top || (title !== "" && shows(h, title))));
+  const raw = parts.map((p) => p.streams.main).join("\n");
+  return { indexes: parts.map((p) => p.index), text: foldName(raw), raw };
+}
+
+/**
+ * The record's title against a web page. The page's own heading shows it, or
+ * contradicts it. The HTML title is often the whole site's, so it contradicts
+ * nothing, and it corroborates only where the page has no level-1 heading, the
+ * two are the same whole title, and no other captured page states it.
+ */
+function webTitle(title: string, htmlTitle: string | undefined, view: TextView, indexes: number[], shared: (title: string) => boolean):
+  { status: Status; words: string; headings?: string; htmlTitle?: string } {
+  const headings = view.parts.filter((p) => indexes.includes(p.index)).flatMap(headingsOf);
+  const heading = headings.find((h) => shows(h, title));
+  if (heading) return { status: "agrees", words: "found in the page's own heading", headings: heading.text };
+  const top = headings.filter((h) => h.top).map((h) => h.text).join("; ");
+  const same = htmlTitle !== undefined && foldName(htmlTitle) === foldName(title);
+  const near = htmlTitle !== undefined && titlesMatch(htmlTitle, title);
+  const stated = htmlTitle === undefined ? {} : { htmlTitle };
+  if (top !== "") {
+    return near
+      ? { status: "not_found", words: "the page's HTML title shows it and the page's own heading does not; an HTML title is often the whole site's, so this settles nothing", headings: top, ...stated }
+      : { status: "differs", words: "the page's own level-1 heading gives another title, and its HTML title does not show the record's", headings: top, ...stated };
+  }
+  if (same && !shared(htmlTitle!)) return { status: "agrees", words: "agrees with the title the page states; the page has no level-1 heading", ...stated };
+  return { status: "not_found", ...stated, words: same
+    ? "the page has no level-1 heading, and another captured page states the same HTML title, so it names a site rather than this page"
+    : "no heading of the page's own shows it; an HTML title is often the whole site's, so another one contradicts nothing" };
+}
+
+/** Whether the HTML title is stated by captured web pages of more than one original. */
+function sharedTitles(corpus: Corpus): (title: string) => boolean {
+  const stated = () => {
+    const originals = new Map<string, Set<string>>();
+    for (const loaded of corpus.texts.values()) {
+      const data = loaded.manifest.data!;
+      const title = isObject(data.identity) ? text(data.identity.title) : undefined;
+      if (title === undefined || isRetired(data) || !isWebManifest(data)) continue;
+      const files = list((data.original as JsonObject).files).map((f) => String(f.sha256)).join(" ");
+      originals.set(foldName(title), (originals.get(foldName(title)) ?? new Set()).add(files));
+    }
+    return originals;
+  };
+  return (title) => (once(corpus, "shared web titles", stated).get(foldName(title))?.size ?? 0) > 1;
+}
+
 /**
  * A roman numeral of the year as recognition commonly misreads it: an I read as
  * i, r, l, 1, | or !. The whole token has to read as this year's numeral and no other.
@@ -227,16 +310,23 @@ export function imprintYears(text: string): string[] {
   });
 }
 
-/** One record against one copy: its stated identity, and its title page text. */
-export function againstCopy(record: Described, view: TextView): { statuses: Map<Field, Status>; evidence: Evidence[] } {
+/**
+ * One record against one copy: its stated identity, and its title page text, or
+ * for a web page its own headings and text. `shared` says whether a title the
+ * page states is also stated by another page, as a site's title is.
+ */
+export function againstCopy(record: Described, view: TextView, shared: (title: string) => boolean = () => false): { statuses: Map<Field, Status>; evidence: Evidence[] } {
   const identity = isObject(view.loaded.manifest.data!.identity) ? view.loaded.manifest.data!.identity : {};
-  const pages = titlePages(view, record.title ?? "");
+  const web = isWebPage(view);
+  const pages = web ? ownPages(view, record.title ?? "") : titlePages(view, record.title ?? "");
   const statuses = new Map<Field, Status>();
   const evidence: Evidence[] = [
     location("source_text", view.loaded.manifest.path),
     ...(typeof identity.basis === "string" ? [meta("identity_basis", identity.basis)] : []),
     meta("title_page_parts", `index ${pages.indexes.join(", ")}`),
   ];
+  const where = web ? "found in the page's own text" : "found on the title page";
+  const unfound = web ? "not found in what the page states or in its own headings and text" : "not found in what the copy states or in its title page text";
   const stated = {
     title: text(identity.title), authors: (Array.isArray(identity.contributors) ? identity.contributors : []).map(String),
     year: /\d{4}/.exec(String(identity.issued ?? ""))?.[0], venue: text(identity.venue),
@@ -247,10 +337,17 @@ export function againstCopy(record: Described, view: TextView): { statuses: Map<
     evidence.push(meta(`${field}_in_record`, value));
     if (status === "differs") evidence.push({ name: `${field}_the_copy_states`, class: "source_text", value: copySays! });
     evidence.push(meta(`${field}_result`, status === "agrees"
-      ? [byIdentity === true ? "agrees with what the copy states" : "", onPage ? asRead ?? "found on the title page" : ""].filter(Boolean).join("; ")
-      : status === "differs" ? "the copy states otherwise, and the title page text does not show the record's value" : "not found in what the copy states or in its title page text"));
+      ? [byIdentity === true ? "agrees with what the copy states" : "", onPage ? asRead ?? where : ""].filter(Boolean).join("; ")
+      : status === "differs" ? `the copy states otherwise, and ${web ? "the page's own headings and text do" : "the title page text does"} not show the record's value` : unfound));
   };
-  if (record.title) {
+  if (record.title && web) {
+    const judged = webTitle(record.title, stated.title, view, pages.indexes, shared);
+    statuses.set("title", judged.status);
+    evidence.push(meta("title_in_record", record.title),
+      ...(judged.headings === undefined ? [] : [{ name: judged.status === "differs" ? "title_the_page_heads" : "page_heading", class: "source_text" as const, value: judged.headings }]),
+      ...(judged.htmlTitle === undefined ? [] : [{ name: "html_title", class: "source_text" as const, value: judged.htmlTitle }]),
+      meta("title_result", judged.words));
+  } else if (record.title) {
     judge("title", record.title, stated.title === undefined ? undefined : titlesMatch(record.title, stated.title), holds(pages.text, foldName(record.title)), stated.title);
   }
   if (record.authors.length > 0) {
@@ -263,8 +360,8 @@ export function againstCopy(record: Described, view: TextView): { statuses: Map<
     const plain = holds(pages.text, record.year) || holds(pages.text, toRoman(Number(record.year)));
     const misread = plain ? undefined : misreadRoman(pages.raw, Number(record.year));
     const shown = plain || misread !== undefined;
-    // Failing that, an imprint line giving another year contradicts the record.
-    const other = !shown && stated.year === undefined ? imprintYears(pages.raw).join("; ") || undefined : stated.year;
+    // Failing that, an imprint line giving another year contradicts the record. A web page has no imprint.
+    const other = !shown && stated.year === undefined && !web ? imprintYears(pages.raw).join("; ") || undefined : stated.year;
     judge("year", record.year, stated.year === undefined ? undefined : stated.year === record.year, shown, other,
       misread === undefined ? undefined : `found on the title page, in the roman numeral recognized as "${misread}"`);
   }
@@ -310,7 +407,7 @@ export function sourceMetaResults(corpus: Corpus, texts = new SourceTexts(corpus
     if (views.length === 0) return result({ ...shared(check, source), outcome: "unverifiable", reason: texts.notHeld(texts.idsOf(idOf(source)!)) ? "text_not_held" : "source_damaged", evidence: base });
     const record = describe(source.data!);
     // The copy that bears the record out best is shown: a source may have several.
-    const judged = views.map((v) => againstCopy(record, v)).sort((a, b) => score(a.statuses) - score(b.statuses))[0]!;
+    const judged = views.map((v) => againstCopy(record, v, sharedTitles(corpus))).sort((a, b) => score(a.statuses) - score(b.statuses))[0]!;
     const evidence = [...base, ...judged.evidence];
     const differing = [...judged.statuses].filter(([, s]) => s === "differs").map(([f]) => f);
     if (differing.length > 0) return result({ ...shared(check, source), outcome: "fail", reason: "mismatch", evidence });

@@ -515,9 +515,41 @@ is the first two parts with text and every part with a level-1 heading that hold
 the record's title as consecutive words: on a web page, menus can come before the
 work's own heading. Each
 author's family name must appear among the stated contributors or on a title
-page. The year must be the stated issue year or appear on a title page, in figures or as a roman numeral; a venue
+page. A web page is read as the next paragraphs give instead. The year must be the stated issue year or appear on a title page, in figures or as a roman numeral; a venue
 is compared only when the record names one. A field the lookup does not state is
 listed as not compared.
+
+**Web pages** (FR-107; TCH-03; assumptions). A source file converted from HTML
+or XHTML markup is read as a web page: its details are corroborated from what
+the page states about itself, its own headings, byline, date and `meta`
+elements, not from its navigation or a title the whole site shares. Its title
+page is the parts that the copy's identity names, or else the first two parts
+with text of the page's own and every part with a level-1 heading or a heading
+that shows the record's title. Only the page's own text is read: site furniture
+(CONTRACT-007 I), running heads and other boilerplate are not, and a heading
+among them is not a heading of the page.
+
+- **Title.** A level-1 heading shows a title it equals, in the sense above, or
+  holds as consecutive words. A lower heading shows only a title it equals, as
+  written or without a section number it opens with ("13.2. "). A heading that
+  shows the title passes it. The title in the page's text elsewhere does not.
+- The HTML title that the conversion records is often the site's. Where no
+  heading shows the record's title: with a level-1 heading, and an HTML title
+  that does not match the record's either, the title **differs** (`fail`), and
+  the evidence names the headings (`title_the_page_heads`). With a level-1
+  heading and an HTML title that does match, nothing is settled (coverage).
+  Without a level-1 heading, the HTML title passes only when it is the whole of
+  the record's title, apart from the folding above, and no captured web page of
+  another original in the project states the same one; otherwise the title is
+  not corroborated, and another HTML title contradicts nothing.
+- **Authors, year and venue** pass when the page's own text on those parts
+  shows them, or what the copy states agrees. They differ only where what the
+  copy states differs. An imprint line is not read on a web page.
+
+The conversion does not record whether the stated title came from the `title`
+element or a `meta` element, so both are read as the HTML title. A page
+converted under rules version 2, or one that marks no site furniture, has its
+menus in its own text.
 
 Three rules read a catalogue's conventions (assumptions). A catalogue title
 also matches when it is the record's `collection-title` followed by the record's
@@ -733,6 +765,33 @@ The rules below fill what CONTRACT-006 leaves open (assumptions).
   quotation, whose figures are quoted words. Citations that name one source count
   once. A sentence that cites more than one source is `several_citations` for
   each source.
+- **Numbers left out** (FR-107; TCH-01; assumptions). A number marked as a
+  version, a section or standard number, or another identifier is not a figure
+  to find in the source. This applies with or without a manuscript. A number is
+  left out when, outside quotations and locators, one of these holds:
+
+  | Rule | When |
+  |---|---|
+  | `version_word` | It follows `version`, `release`, or `v.`, in any case |
+  | `section_word` | It follows `section`, `sec.`, `chapter`, `ch.`, `clause`, or `appendix`, in any case, or `§` or `#` |
+  | `standard_number` | It follows `RFC`, `BCP`, `STD`, `PEP`, `ISO`, `ISO/IEC`, `IEC`, `IEEE`, `ANSI`, `FIPS`, or `ECMA`, in capitals |
+  | `dotted_number` | It has three or more parts joined by dots, unless they group thousands, as in 1.250.000 |
+  | `named_version` | The word before it starts with a capital, and a source the sentence cites writes that word and this number together in its title, short title, container title, or a version recorded on its original or source file (a longer version, as 9.6.0 for 9.6, counts); or it has a dot and is the whole of such a recorded version, a leading `v` aside |
+
+  A number written against a word's rule with `-`, `:`, or an en dash is part
+  of the same identifier, as in "140-3". The plurals `versions`, `releases`,
+  `sections`, `secs.`, `chapters`, `clauses`, `appendices`, `§§`, and `RFCs`
+  also govern the rest of a list or range joined by "and", "or", "&", "to",
+  "through", or a dash; numbers after commas alone count only when one of those
+  follows. A percentage is never left out. Any other number, such as "3.5"
+  with nothing before it, is still looked for. A number written once as an
+  identifier and again on its own is looked for and is not listed.
+  `body.numbers_left_out[]` lists each number left out of each citing sentence,
+  with its rule and place, and the text report gives them under the rules in
+  words; a result of a sentence that also holds figures names them as
+  `left_out` evidence. A sentence whose only numbers are left out has no
+  result. These are not findings. A number written against letters, as in
+  "v3", was never read as a figure and is not listed.
 - **Bibliography.** An entry is cited when a citation item names it. When it is
   not found cited and a chapter file could not be read, `bib.uncited` is
   `unverifiable` (`manuscript_unreadable`).
@@ -898,6 +957,7 @@ and passes when one occurrence lies wholly on cited pages.
 | `body.results[]` | `finding_key`, `check`, `outcome`, `reason_code?`, `subject` (record ID or manuscript location), `sentence?`, `source?`, `item?`, `evidence[]` (E1), `fixes[]` (codes), `rules[]` (rule IDs), `message`, `why`, `suggestions[]`, `annotations[]` (ID, effect, who wrote it, and the reason), `coverage_only?`, `confirmed_by?`, `open` |
 | `body.not_run[]` | `check`, `reason`; only checks that apply |
 | `body.not_quotes[]` | `path`, `line`, `column` of each `.not-quote` mark in the manuscript; present only where there is one |
+| `body.numbers_left_out[]` | `subject`, `where` (the place in a chapter file, or the citation record's file), `number`, and `rule` for each number `number.present` did not look for (C, "Numbers left out"); present only where there is one |
 | `body.takeover` | Present only when takeover left open items: `groups[]` (`category`, `reason`, `count`, `label`, `next_step`, `items[]` with `id`, `position`, `as_found`), `repeats[]` (`as_found`, `items[]`), `left_unlinked` (`count`, `by_reason`), and `may_cite[]` (the left-unlinked items that name a listed first author and year, and every `kept_year` item, as in a group's `items[]`). `as_found` is manuscript text. Open means no applicable `round_choice`; `year_parenthesis` items are only counted. Not part of the label |
 | `body.verification[]` | For each source file: ID, method, parts, parts reviewed whole by a person, flags, and the current comparison runs with the number of parts that disagree |
 | `body.unreviewed[]` | `record` (ID), `kind`, `reason` (`unreviewed` or `not_admitted`), and the manuscript locations that reach it; never part of the label |
@@ -1140,7 +1200,7 @@ exits 1, and labels the build `open_findings`.
 |---|---|---|
 | Quote and page checks | A feasibility test scored 20 of 20 with no false passes after tuning (19 of 20 first run) on two synthetic layouts, byte-identical across runs, one macOS system | Real publisher PDFs, scans, other scripts; probes passed a changed hyphen and a joined ellipsis |
 | Rebuild recheck | Recomputed quote and page checks caught edited records; a forged "supported" verdict passed | Nothing prevents the forgery |
-| `meta.*`, `id.resolves`, `number.present` | Tests over synthetic sources and saved responses on one macOS system; the worked example uses real catalogue responses | Other catalogues; works whose title pages convert badly |
+| `meta.*`, `id.resolves`, `number.present` | Tests over synthetic sources and saved responses on one macOS system, and over invented web pages and technical sentences for the numbers left out and the web-page rules; the worked example uses real catalogue responses | Other catalogues; works whose title pages convert badly; how often real technical writing marks an identifier in a way the rules miss, or writes a figure in one they leave out |
 | `construct.credit` | None | All |
 | `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |

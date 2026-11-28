@@ -726,6 +726,15 @@ text as a coverage figure, not a problem. If you can see page images, compare a
 quotation with its page before telling the author it is right, and record what
 you noticed as a flag; your comparison never counts as the author's review.
 
+In technical writing, `number.present` does not look for a number marked as a
+version, a section or standard number, or another identifier ("version 16",
+"§ 4.2", "RFC 9110", "8.4.12", or "Name 16" where the cited source's record or
+captured version writes those two together). The report lists each one with the
+rule; where one is really a figure, check it by hand and say so. Never reword a
+figure so that it reads as an identifier. A web page's details are compared with
+its own headings and text, not its menus or the site's HTML title; a record
+title that only the HTML title shows is coverage.
+
 A finding is evidence that something is wrong. What nothing shows or contradicts
 is coverage: the report states it, and it is not a task. Never ask the author to
 review, approve, or dismiss anything to make a report clean, and never list

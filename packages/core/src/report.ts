@@ -1,4 +1,5 @@
 // The stemma.check-report/0 shapes (CONTRACT-002 C and E).
+import type { LeftOutRule } from "./checks/identifier-numbers.ts";
 import type { OpenTakeover } from "./intake-groups.ts";
 import type { Coverage } from "./verification.ts";
 
@@ -33,7 +34,10 @@ export interface Result {
 /** A check that applies to the project and that this version cannot run. */
 export interface NotRun { check: string; reason: "not_implemented" }
 
-export interface Unreviewed { record: string; kind: string; reason: "unreviewed" | "not_admitted"; locations: string[] }
+/** A number in a citing sentence that is marked as an identifier, so `number.present` did not look for it. */
+export interface LeftOutNumber { subject: string; where: string; number: string; rule: LeftOutRule }
+
+export interface Unreviewed{ record: string; kind: string; reason: "unreviewed" | "not_admitted"; locations: string[] }
 
 export interface Summary {
   pass: number; fail: number; unverifiable: number; open: number; dismissed: number; confirmed: number;
@@ -53,6 +57,8 @@ export interface ReportBody {
   unreviewed: Unreviewed[];
   /** Where the manuscript marks words `.not-quote`, which no check reads as a quotation. Present only where it does. */
   not_quotes?: { path: string; line: number; column: number }[];
+  /** The numbers in citing sentences that `number.present` did not look for, and why. Present only where there are any. */
+  numbers_left_out?: LeftOutNumber[];
   /** Open takeover items grouped by cause. Present only where takeover left any. They are not findings. */
   takeover?: OpenTakeover;
   redaction: "none";
