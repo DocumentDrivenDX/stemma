@@ -1,6 +1,6 @@
 $ stemma check --all --project $PROJECTS/postgres-web-apps
-OPEN FINDINGS: 0 problem(s), 0 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
-Checked the whole project: 1055 result(s) passed.
+OPEN FINDINGS: 0 problem(s), 0 could not be checked, 1 kind(s) of check this version does not run. Nothing is blocked.
+Checked the whole project: 1097 result(s) passed.
 
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
    - not compared with a catalogue: no lookup that found the work is saved: figma2024, notion2021, pavlo2023, pg18arch, pg18connections, pg18ha, pg18hot, pg18isolation, pg18json, pg18standby, pg18vacuum, pg19notes, pg96notes, pgbouncer, ports2012, sentry2015, wu2017
@@ -33,7 +33,6 @@ For information, not findings: what has been compared with and reviewed for each
 
 NOT CHECKED: this version does not run these, so the project is not called checked clean.
 Why it matters: a mistake of one of these kinds would go unnoticed. What to do: check them by hand where they matter.
-   - your own claims presented as quotations from a source  [quote.self]
    - whether each cited claim has a current claim-support record  [support.current]
 
 For information, not a finding: 17 cited item(s) are unreviewed or not admitted.
