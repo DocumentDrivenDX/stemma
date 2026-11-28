@@ -9,6 +9,6 @@ export const group: CommandGroup = {
     "  resolve <source id>... --actor <kind>:<name> [--via crossref|internet_archive --identifier <value>]",
   ],
   commands: {
-    resolve: { options: ["actor", "via", "identifier"], run: resolveCommand },
+    resolve: { options: ["actor", "via", "identifier"], writes: true, run: resolveCommand },
   },
 };

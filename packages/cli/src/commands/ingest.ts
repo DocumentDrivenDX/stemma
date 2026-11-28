@@ -10,6 +10,6 @@ export const group: CommandGroup = {
     "  ingest --actor <kind>:<name> [--plan <file>] [--originals <dir>]... [--fetch] [--reconvert] [--refresh-lookups]",
   ],
   commands: {
-    ingest: { options: ["actor", "plan", "originals", "fetch", "reconvert", "refresh-lookups"], args: 0, run: (options) => ingest(options, check) },
+    ingest: { options: ["actor", "plan", "originals", "fetch", "reconvert", "refresh-lookups"], args: 0, writes: true, run: (options) => ingest(options, check) },
   },
 };

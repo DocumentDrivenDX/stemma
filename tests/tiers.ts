@@ -63,6 +63,7 @@ export const FAST: string[] = [
   "takeover",
   "tiers",
   "word",
+  "write-lock",
 ].map((name) => `tests/${name}.test.ts`);
 
 /** The rest, each with what it covers, which the quick check therefore does not. */

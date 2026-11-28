@@ -31,6 +31,6 @@ export const group: CommandGroup = {
     "  retire <record id...> --reason <text> --actor <kind>:<name> [--replaced-by <id>]",
   ],
   commands: {
-    retire: { options: ["actor", "reason", "replaced-by"], run: retire },
+    retire: { options: ["actor", "reason", "replaced-by"], writes: true, run: retire },
   },
 };

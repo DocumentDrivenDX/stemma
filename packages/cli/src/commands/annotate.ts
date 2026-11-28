@@ -69,7 +69,7 @@ export const group: CommandGroup = {
     "  annotate list",
   ],
   commands: {
-    annotate: { options: ["actor", "finding", "effect", "reason"], args: 0, run: annotateCommand },
+    annotate: { options: ["actor", "finding", "effect", "reason"], args: 0, writes: true, run: annotateCommand },
     "annotate list": { options: [], args: 0, run: annotateList },
   },
 };

@@ -189,7 +189,11 @@ other systems are unmeasured.
 - A multi-record command writes all files to a staging directory, validates the
   resulting graph, writes a journal of intended renames under `.stemma/`, then
   renames. An interrupted write is completed or rolled back at the next command.
-  This is design only; atomicity across three file systems is unproven.
+  The lock is built (CONTRACT-002 A says which commands take it). The staged,
+  journaled write is built for conversions, takeover, library import, and the
+  commands of CONTRACT-002 B3; it checks the paths and the bytes it replaces, not
+  the resulting graph. Other commands replace one file at a time. Atomicity
+  across three file systems is unproven.
 - After a git merge, `validate` reports duplicate keys, dangling references, and
   conflict markers. Correctness does not depend on a custom merge driver.
 

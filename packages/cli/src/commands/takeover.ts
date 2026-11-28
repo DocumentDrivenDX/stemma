@@ -11,6 +11,6 @@ export const group: CommandGroup = {
     "             the original is only read. Run once for each file",
   ],
   commands: {
-    takeover: { options: ["actor", "separate", "again", "library"], run: takeover },
+    takeover: { options: ["actor", "separate", "again", "library"], writes: true, run: takeover },
   },
 };

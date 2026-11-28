@@ -392,6 +392,11 @@ checks. Use `--actor model:<your model name>` for what you
 write; use `person:` only when entering the author's own words or review as
 given. Write temporary input files outside the project.
 
+Run commands that write the project one after another, never in parallel. While
+one runs, another exits 3 with `busy` and writes nothing: wait for the first to
+end, then run it again. Delete `.stemma/write.lock` only when no Stemma command
+is running.
+
 ## Stemma's tools
 
 Where your host starts the plugin's MCP server (Claude Code does), you have the

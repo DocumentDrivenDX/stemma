@@ -11,7 +11,7 @@ import { addressesOf, validateRecord } from "@stemma/records";
 import { fetchBytes, privateAddress } from "@stemma/workspace";
 import { ingest } from "../packages/cli/src/ingest.ts";
 import { sourceLocate } from "../packages/cli/src/locate.ts";
-import type { Options } from "../packages/cli/src/context.ts";
+import { type Options, underWriteLock } from "../packages/cli/src/context.ts";
 import { AUTHOR, Book, bundleCli, evidence, of, reefPdf, verdicts } from "./sources-book.ts";
 
 bundleCli();
@@ -58,7 +58,9 @@ async function inProcess(run: () => number | Promise<number>) {
 }
 
 const options = (book: Book, more: Partial<Options> = {}): Options => ({ project: book.project, format: "text", actor: "person:author", ...more });
-const runIngest = (book: Book, more: Partial<Options> = {}) => inProcess(() => ingest(options(book, more), () => 0));
+/** Under the write lock, as main.ts runs a command that writes. */
+const locked = (book: Book, run: () => number | Promise<number>) => inProcess(() => underWriteLock(options(book), run));
+const runIngest = (book: Book, more: Partial<Options> = {}) => locked(book, () => ingest(options(book, more), () => 0));
 
 /** A captured web page whose upstream records `LIVE` as the address it came from. */
 function page() {
@@ -226,7 +228,7 @@ describe("locations of an original (FR-98)", () => {
 
   test("source locate --fetch records what an address gave, and a refusal leaves a reference", async () => {
     const { book, record } = page();
-    const locate = (url: string) => inProcess(() => sourceLocate(options(book, { url, kind: "web_archive", fetch: true }), "reefpage"));
+    const locate = (url: string) => locked(book, () => sourceLocate(options(book, { url, kind: "web_archive", fetch: true }), "reefpage"));
     fakeFetch({ [SNAPSHOT]: { body: PAGE }, [MIRROR]: { body: "<!doctype html><p>another capture</p>" } });
     expect((await locate(SNAPSHOT)).code).toBe(0);
     const differs = await locate(MIRROR);

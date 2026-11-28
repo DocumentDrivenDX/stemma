@@ -12,7 +12,7 @@ export const group: CommandGroup = {
     "             write the project's sources as one library, with a report of what the file cannot hold",
   ],
   commands: {
-    import: { options: ["actor", "kind", "again"], args: 1, run: importCommand },
+    import: { options: ["actor", "kind", "again"], args: 1, writes: true, run: importCommand },
     export: { options: ["kind", "out", "batch", "policy"], run: exportCommand },
   },
 };

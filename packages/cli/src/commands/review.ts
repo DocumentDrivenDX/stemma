@@ -17,7 +17,7 @@ export const group: CommandGroup = {
     "  coverage [<text id>]",
   ],
   commands: {
-    "review add": { options: ["actor", "scope", "pages", "passage", "fields", "against", "outcome", "flag", "original-sha256", "note"], args: 1, run: (options, rest) => reviewAdd(options, rest[0]) },
+    "review add": { options: ["actor", "scope", "pages", "passage", "fields", "against", "outcome", "flag", "original-sha256", "note"], args: 1, writes: true, run: (options, rest) => reviewAdd(options, rest[0]) },
     "review list": { options: [], args: 1, run: (options, rest) => reviewList(options, rest[0]) },
     coverage: { options: [], args: 1, run: (options, rest) => coverage(options, rest[0]) },
   },

@@ -11,6 +11,13 @@ export interface Command {
   options: (keyof Options)[];
   /** The most arguments it takes. Left out where it takes any number, or says so itself. */
   args?: number;
+  /**
+   * Set on a command that writes the project: main.ts then holds the project's
+   * write lock from before it reads anything until it ends, so what it decided
+   * on is still so when it writes. A function says so where only some options
+   * write. Writing records or source files without it fails (assertWriteLock).
+   */
+  writes?: boolean | ((options: Options) => boolean);
   run: (options: Options, rest: string[]) => number | Promise<number>;
 }
 

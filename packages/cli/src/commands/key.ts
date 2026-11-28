@@ -9,6 +9,6 @@ export const group: CommandGroup = {
     "  key rename <source id|key> <new key> --actor <kind>:<name>",
   ],
   commands: {
-    "key rename": { options: ["actor"], args: 2, run: (options, rest) => keyRename(options, rest[0], rest[1]) },
+    "key rename": { options: ["actor"], args: 2, writes: true, run: (options, rest) => keyRename(options, rest[0], rest[1]) },
   },
 };

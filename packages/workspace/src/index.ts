@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { canonical, PROJECT_FORMAT, PROJECT_SCHEMA, type ProjectContent, type SourceFile } from "@stemma/records";
+import { assertWriteLock, withWriteLock, writeStaged } from "./staged.ts";
 
 export * from "./fetch.ts";
 export * from "./inputs.ts";
@@ -184,8 +185,12 @@ export function safeTarget(root: string, path: string): string {
   return full;
 }
 
+/** What the project is made of. It is written only under the write lock; generated files under `.stemma/` need none. */
+const PROJECT_CONTENT_PATH = /^(?:(?:records|sources|manuscript)\/|(?:stemma\.json|rules\.md)$)/;
+
 export function writeProjectFile(root: string, path: string, text: string): void {
   const full = safeTarget(root, path);
+  if (PROJECT_CONTENT_PATH.test(path)) assertWriteLock(root, path);
   mkdirSync(dirname(full), { recursive: true });
   const temporary = `${full}.${randomBytes(6).toString("hex")}.tmp`;
   try {
@@ -224,16 +229,14 @@ function addLines(root: string, path: string, lines: string[]): boolean {
 }
 
 /**
- * Writes a new source directory: every part first, then the manifest, so that a
- * source file is seen only once it is whole. An existing directory is never
- * overwritten.
+ * Writes a new source directory and the new records that go with it as one
+ * staged write, so that an interrupted conversion leaves all of them or, once the
+ * next command has run, none or all. An existing directory is never overwritten.
+ * Call it only while holding the write lock.
  */
-export function writeSourceDirectory(root: string, directory: string, files: { path: string; text: string }[]): void {
+export function writeSourceDirectory(root: string, directory: string, files: { path: string; text: string }[], records: { path: string; text: string }[] = []): void {
   if (existsSync(join(root, directory))) throw new UnsafePath(`${directory} already exists`);
-  const manifest = `${directory}/source.md`;
-  for (const file of files.filter((f) => f.path !== manifest)) writeProjectFile(root, file.path, file.text);
-  const last = files.find((f) => f.path === manifest);
-  if (last) writeProjectFile(root, last.path, last.text);
+  writeStaged(root, [...records, ...files], new Map());
 }
 
 export class AlreadyInitialized extends Error {}
@@ -243,6 +246,14 @@ export function initProject(root: string): { project_id: string; written: string
   if (existsSync(join(root, "stemma.json"))) throw new AlreadyInitialized(root);
   mkdirSync(join(root, "records"), { recursive: true });
   mkdirSync(join(root, "manuscript"), { recursive: true });
+  return withWriteLock(root, () => {
+    // Looked for again: another init may have finished while this one waited to take the lock.
+    if (existsSync(join(root, "stemma.json"))) throw new AlreadyInitialized(root);
+    return writeNewProject(root);
+  });
+}
+
+function writeNewProject(root: string): { project_id: string; written: string[] } {
   const project_id = randomToken();
   const written: string[] = [];
   if (!existsSync(join(root, "rules.md"))) {

@@ -1,0 +1,201 @@
+// The project's write lock (Data Design, Consistency; CONTRACT-002 A): every
+// command that writes holds it from its first read, and a conversion is one
+// staged write. All records are invented.
+import { beforeAll, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { canonical } from "@stemma/records";
+import { holdWriteLock, initProject, ProjectBusy, withWriteLock, writeProjectFile, writeSourceDirectory, writeStaged } from "@stemma/workspace";
+import { GROUPS } from "../packages/cli/src/main.ts";
+import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
+import { builtCli, temporary } from "./helpers.ts";
+
+let cli = "";
+beforeAll(async () => {
+  cli = await builtCli();
+});
+
+const argv = (root: string, args: string[]) => [process.execPath, ...ISOLATION_FLAGS, cli, ...args, "--project", root];
+const command = (root: string, ...args: string[]) => {
+  const done = Bun.spawnSync(argv(root, args), { stdin: "ignore" });
+  return { code: done.exitCode, out: done.stdout.toString(), err: done.stderr.toString() };
+};
+
+const project = (): string => {
+  const root = join(temporary(), "reef");
+  mkdirSync(root);
+  initProject(root);
+  return root;
+};
+const lockPath = (root: string) => join(root, ".stemma/write.lock");
+/** As another command that is still running would leave it: this test's own process. */
+const lockedByAnother = (root: string) => {
+  mkdirSync(join(root, ".stemma"), { recursive: true });
+  writeFileSync(lockPath(root), `${process.pid}\n`);
+};
+/** Every file of the project, hidden ones left out. */
+const files = (root: string, directory = ""): string[] => readdirSync(join(root, directory), { withFileTypes: true })
+  .filter((e) => !e.name.startsWith("."))
+  .flatMap((e) => (e.isDirectory() ? files(root, join(directory, e.name)) : [`${join(directory, e.name)}\n${readFileSync(join(root, directory, e.name), "utf8")}`]))
+  .sort();
+
+/** The commands that write the project. `init` takes the lock itself, as there is no project before it. */
+const WRITERS = [
+  "annotate", "build report", "fmt", "import", "ingest", "key rename", "passage capture", "record add", "record edit", "resolve", "retire",
+  "review add", "reviewed", "source admit", "source capture", "source compare", "source convert", "source enrich", "source label", "source locate",
+  "source reject", "source seal", "source tag", "source verify", "takeover",
+];
+
+describe("every command that writes takes the lock first", () => {
+  const commands = Object.assign({}, ...GROUPS.map((g) => g.commands)) as (typeof GROUPS)[number]["commands"];
+
+  test("these commands declare that they write", () => {
+    // A command added later that writes records or source files without saying so fails where it writes.
+    expect(WRITERS.filter((name) => !commands[name]?.writes)).toEqual([]);
+  });
+
+  test("while another command holds it, each is refused as busy and writes nothing", async () => {
+    const root = project();
+    lockedByAnother(root);
+    const before = files(root);
+    // No arguments: the lock is asked for before anything about the request is looked at.
+    const codes = await Promise.all(WRITERS.map(async (name) => {
+      const child = Bun.spawn(argv(root, [...name.split(" "), "--format", "json"]), { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+      const out = await new Response(child.stdout).text();
+      return [name, await child.exited, (JSON.parse(out) as { error?: { code?: string } }).error?.code];
+    }));
+    expect(codes).toEqual(WRITERS.map((name) => [name, 3, "busy"]));
+    expect(files(root)).toEqual(before);
+    expect(readFileSync(lockPath(root), "utf8")).toBe(`${process.pid}\n`);
+  });
+
+  test("commands that only read still run, and so does `check`", () => {
+    const root = project();
+    lockedByAnother(root);
+    for (const args of [["source", "list"], ["validate"], ["review", "list"], ["unreviewed", "list"], ["annotate", "list"]]) {
+      expect([args, command(root, ...args).code]).toEqual([args, 0]);
+    }
+    expect([0, 1]).toContain(command(root, "check").code);
+    expect(command(root, "build", "report", "--check").err).toContain("report.json does not exist");
+  });
+
+  test("a command gives the lock back, also when its request is refused", () => {
+    const root = project();
+    expect(command(root, "record", "add", "nothing").code).toBe(2);
+    expect(command(root, "key", "rename", "nobody", "somebody", "--actor", "person:A").code).toBe(5);
+    expect(existsSync(lockPath(root))).toBe(false);
+  });
+
+  test("where there is no project, nothing is made", () => {
+    const empty = temporary();
+    expect(command(empty, "fmt").code).toBe(3);
+    expect(readdirSync(empty)).toEqual([]);
+  });
+
+  test("`record add` and `key rename` at once cannot both give a source the same key", async () => {
+    const root = project();
+    const source = (key: string) => canonical({ citation_key: key, type: "book", intake: "raw", admission: "candidate", title: { value: "An invented book" } });
+    const input = (name: string, text: string) => {
+      const path = join(root, ".stemma", name);
+      mkdirSync(join(root, ".stemma"), { recursive: true });
+      writeFileSync(path, text);
+      return path;
+    };
+    const first = command(root, "record", "add", "source", "--input", input("first.json", source("brel")), "--actor", "person:A", "--format", "json");
+    const held = (JSON.parse(first.out) as { added: { id: string } }).added.id;
+    const run = (...args: string[]) => Bun.spawn(argv(root, args), { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited;
+    const [added, renamed] = await Promise.all([
+      run("record", "add", "source", "--input", input("second.json", source("shared")), "--actor", "person:A"),
+      run("key", "rename", held, "shared", "--actor", "person:A"),
+    ]);
+    // The one that comes second is refused as busy (3) or sees the other's key: the
+    // rename then refuses it (5), and `record add` writes and reports it (1).
+    expect([first.code, [0, 3, 5].includes(renamed), [0, 1, 3].includes(added)]).toEqual([0, true, true]);
+    // Both exiting 0 would be two sources holding one key with neither command having seen it.
+    expect(added === 0 && renamed === 0).toBe(false);
+    expect(existsSync(lockPath(root))).toBe(false);
+  });
+});
+
+describe("the lock", () => {
+  test("is held until asynchronous work ends, may be taken again inside it, and is given back after a failure", async () => {
+    const root = project();
+    let during = false;
+    await holdWriteLock(root, async () => {
+      withWriteLock(root, () => {});
+      await Bun.sleep(1);
+      during = existsSync(lockPath(root));
+    });
+    expect([during, existsSync(lockPath(root))]).toEqual([true, false]);
+    await expect(holdWriteLock(root, async () => { throw new Error("failed"); })).rejects.toThrow("failed");
+    expect(existsSync(lockPath(root))).toBe(false);
+  });
+
+  test("another process's lock is not taken again", () => {
+    const root = project();
+    lockedByAnother(root);
+    expect(() => withWriteLock(root, () => {})).toThrow(ProjectBusy);
+    expect(existsSync(lockPath(root))).toBe(true);
+  });
+
+  test("records and source files cannot be written without it; generated files can", () => {
+    const root = project();
+    for (const path of ["records/claims/clm-aaaaaaaa.json", "sources/adair/source.md", "manuscript/one.md", "stemma.json", "rules.md"]) {
+      const before = existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined;
+      expect(() => writeProjectFile(root, path, "x")).toThrow("without the project's write lock");
+      expect(existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined).toBe(before);
+    }
+    expect(() => writeStaged(root, [{ path: "manuscript/one.md", text: "x" }], new Map())).toThrow("without the project's write lock");
+    writeProjectFile(root, ".stemma/reports/check.json", "{}\n");
+  });
+});
+
+describe("a conversion is one staged write", () => {
+  const RECORD = "records/sources/src-aaaaaaaa.json";
+  const PARTS = ["sources/adair/pages/p0001.md", "sources/adair/sections/s0002.md", "sources/adair/source.md"];
+  const parts = () => PARTS.map((path) => ({ path, text: `${path}\n` }));
+
+  test("writes the new records and every file of the source directory", () => {
+    const root = project();
+    withWriteLock(root, () => writeSourceDirectory(root, "sources/adair", parts(), [{ path: RECORD, text: "{}\n" }]));
+    for (const path of [RECORD, ...PARTS]) expect(existsSync(join(root, path))).toBe(true);
+    expect(existsSync(join(root, ".stemma/journal.json"))).toBe(false);
+    expect(() => withWriteLock(root, () => writeSourceDirectory(root, "sources/adair", parts()))).toThrow("already exists");
+  });
+
+  test("writes nothing, the record included, when one file cannot be written", () => {
+    const root = project();
+    for (const bad of ["sources/adair/notes.md", "sources/adair/pages/../source.md", "rules.md"]) {
+      expect(() => withWriteLock(root, () => writeSourceDirectory(root, "sources/adair", [...parts(), { path: bad, text: "x" }], [{ path: RECORD, text: "{}\n" }]))).toThrow();
+    }
+    expect([existsSync(join(root, RECORD)), existsSync(join(root, "sources/adair"))]).toEqual([false, false]);
+  });
+
+  test("interrupted after its journal was saved, it is finished by the next command", () => {
+    const root = project();
+    const all = [RECORD, ...PARTS];
+    // One file already in place, the rest still staged.
+    mkdirSync(join(root, "records/sources"), { recursive: true });
+    writeFileSync(join(root, RECORD), "{}\n");
+    for (const path of PARTS) {
+      const staged = join(root, ".stemma/staging/abcdefgh", path);
+      mkdirSync(join(staged, ".."), { recursive: true });
+      writeFileSync(staged, `${path}\n`);
+    }
+    writeFileSync(join(root, ".stemma/journal.json"), JSON.stringify({ token: "abcdefgh", files: all }));
+    command(root, "source", "list");
+    expect(PARTS.map((path) => existsSync(join(root, path)) && readFileSync(join(root, path), "utf8"))).toEqual(PARTS.map((path) => `${path}\n`));
+    expect([existsSync(join(root, ".stemma/journal.json")), existsSync(join(root, ".stemma/staging"))]).toEqual([false, false]);
+  });
+
+  test("`source convert` goes through it", () => {
+    const root = project();
+    const original = join(temporary(), "reef.md");
+    writeFileSync(original, "# An invented reef\n\nThe reef grows slowly.\n");
+    const done = command(root, "source", "convert", original, "--acquired-at", "2026-01-05T09:00:00Z", "--actor", "person:A", "--format", "json");
+    expect(done.err).toBe("");
+    const { directory } = JSON.parse(done.out) as { directory: string };
+    expect(existsSync(join(root, directory, "source.md"))).toBe(true);
+    expect([existsSync(join(root, ".stemma/journal.json")), existsSync(lockPath(root))]).toEqual([false, false]);
+  });
+});

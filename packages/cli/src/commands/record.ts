@@ -34,8 +34,8 @@ export const group: CommandGroup = {
     "  record edit <id> --input <file|-> --actor <kind>:<name>",
   ],
   commands: {
-    "record add": { options: ["actor", "input"], args: 1, run: (options, rest) => recordAdd(options, rest[0]) },
-    "record edit": { options: ["actor", "input"], args: 1, run: (options, rest) => recordEdit(options, rest[0]) },
+    "record add": { options: ["actor", "input"], args: 1, writes: true, run: (options, rest) => recordAdd(options, rest[0]) },
+    "record edit": { options: ["actor", "input"], args: 1, writes: true, run: (options, rest) => recordEdit(options, rest[0]) },
   },
   notYet: ["record show", "record search", "record trace"],
 };
