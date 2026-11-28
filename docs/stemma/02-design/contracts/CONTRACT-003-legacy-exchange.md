@@ -159,6 +159,36 @@ When every record of a batch is unchanged, the whole batch is requested, and the
 author supplies the original file whose digest the batch records, an exporter MAY
 emit those bytes.
 
+**Generating a native value.** A record value with no home in the target format
+is left out and listed as `unrepresented`; the preserved value it replaced is
+never written in its place. An exporter writes a value only under a native name
+that its own reader maps to that record path, and prefers the name the replaced
+field had. It then reads every generated entry back: where a record value does
+not read back as the record holds it, the report says so (`approximated`, or
+`unrepresented` when nothing wrote it). A value also counts as unchanged when it
+equals what the codec maps from the preserved fields after the record's line
+endings are applied (CONTRACT-001 D). So:
+
+- a changed value written under another native name is a
+  `representation_change`;
+- a preserved field dropped because the record no longer holds its value, and a
+  preserved unmapped value replaced under the record-wins rule, are
+  `unrepresented`;
+- a preserved field that stays and that the format also reads for a changed
+  path, such as `journal` beside `journaltitle`, is re-emitted and listed as
+  `approximated`;
+- a replaced value that import had marked `approximated` (formatting or name
+  parts the record never held) is listed as `approximated`.
+
+**Keys.** An entry's key is the record's `citation_key`, else its native key. A
+format that requires a key gets the record ID where there is neither, or where
+the native key cannot be written in it. Entries of one batch that shared a
+native key keep it when written back into that format. Where two other entries would share a key, the one whose
+`citation_key` it is keeps it and each other gets its record ID. A written key
+that differs from the native key is a `representation_change`. A preserved
+`crossref`, `xdata`, or `related` field that names such a key is not rewritten
+and is listed as `approximated`.
+
 ### E. Export of Stemma data, and cross-format export
 
 Export always produces a `stemma.loss-report/0` JSON document: target format and,
@@ -170,6 +200,25 @@ links, places, source files, and provenance are normally `unrepresented`. With
 Exporting to a different format than the origin is never covered by C, and
 preserved native fields of another format are `unrepresented`. Exports omit
 restricted values.
+
+**What an export holds.** With `--batch`, the sources that batch's entries made;
+without it, every source that is not retired. A source takes its preserved
+fields from that batch's entry, or without `--batch` from its latest entry of the
+target's format; where that entry is of another format, or it has none, it is
+written from its record. File-level blocks are written only into their own
+format and are otherwise listed once, on the batch.
+
+**What the report lists.** Each source's own fields with no home (`subtype`,
+`key_aliases`, `tags`, `changes`, `relations`, `extents`, `rights`,
+`locator_label`, `sort_key`, `bibliography_group`, `as_found`, `x`, an
+`admission` other than `candidate`, and a `changed` stamp); parts of a value the
+target cannot hold, such as a title's language or a contributor's agent link;
+each record that depends on an exported source, directly or through another
+record; preserved fields of another format or another import that no record
+value carries; and each source file under `records/` or `sources/` that could not
+be read, so that no entry was written for it. The `created` stamp, `intake`, and
+a `candidate` admission, which import itself sets, are not listed. No item
+repeats a value.
 
 ### F. Word intake
 
@@ -1081,7 +1130,7 @@ edits one title and expects every other value to stay equal.
 | Element | Evidence | Not shown |
 |---|---|---|
 | Preserve-native approach | A feasibility test on hand-written fixtures (18 BibLaTeX, 16 CSL-JSON, 15 RIS entries) kept the same information when regenerating with native values retained, and showed 43, 20, and 31 differences without them, on one system | Real library files. One author wrote fixtures and mapper; RIS was compared only by the spike's own parser |
-| Editing | Adding or removing a field fell back to regenerating the entry; the per-field rule in D is design only | D |
+| Library import, and export after edits and across formats (B, D, E) | Tests over invented libraries written by the agent that wrote the code: each format round-trips unedited under the comparator of C; after edits, the edited values read back and the entry's other fields are unchanged; cross-format export of each pair carries the mapped values and lists the rest; the commands write a batch that `record.valid` accepts and never overwrite a file. Generated values are checked only by Stemma's own reader | Any file saved by a real tool, and whether a reference tool reads an edited or generated file as meant: all three formats are `untested` (A) |
 | Word intake | The Word reader of F (`packages/intake`) reads hand-built files holding invented text, written by the same agent that wrote the reader and these rules: its tests cover the revision view, notes, comments, fields, reported content, the account, damaged and hostile files, and the limits. An earlier package-free reader recovered all footnotes and embedded Zotero and EndNote references from other hand-built files; a short-form rule resolved 9 of 10 with none wrong and missed German "a.a.O." and author-date citations | Any file saved by Word, Zotero, Mendeley, EndNote, or another tool: Word support is untested. Decoding of embedded reference data (not built in the reader); field and content-control forms, which come from research reading; Mendeley fields at all. Run time and memory near the limits |
 | Word takeover | Tests over invented files built by the same agent: records, the chapter read back by the manuscript reader, `check` over the result, reruns, changed and repeated files, refusals, and an interrupted write finished by the next command. A throwaway fuzz run planned 12,000 random small chapters without a read-back difference, after it found two writer faults that are now fixed. One synthetic chapter with 200 footnotes and a 1,000-entry list took 4 s on one macOS machine | Any file saved by a real tool; any real manuscript; whether the report is usable; atomic writes on other file systems; Linux, Windows |
 | PDF manuscript intake (I) | A probe of the pinned PDF library on one invented file showed that invisible, white, struck-through, and switched-off-layer text arrives unmarked; off-page text did not arrive; rendering modes, comment and form annotations, and attachment names are available apart from the text. The source converter's rules that I reuses have their own synthetic tests. The page facts, the reading process, the layout reader, the list rule, and the matcher's rules for marks are built (`packages/extract`, `packages/intake`) and tested on invented PDFs and hand-made documents, written by the same agent as the code and the guards it added: page states and refusals, a stop for memory, removed lines, footnotes, both forms of endnotes, line-end hyphens, split, spaced, and run-on lists against a hand-made answer list with no wrong link, and 600 seeded sets of marks that added no link | `takeover` of a PDF: the command does not accept one, so no record, Stemma copy, or intake report is made from a PDF, and neither the file comparison nor the quotation rule exists. A ligature is tested by changing a reading's text, not in a PDF that maps one. Any PDF from a real producer: PDF manuscript support is untested, and how much of a real chapter the guards withhold is unmeasured. Linux and Windows |

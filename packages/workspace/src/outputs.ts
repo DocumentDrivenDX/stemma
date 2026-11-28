@@ -60,6 +60,29 @@ export function checkOutputDirectory(root: string, directory: string, names: str
   }
 }
 
+/**
+ * Writes one new file the author names, such as an exported library. It never
+ * overwrites, so an original cannot be lost to it, and it writes nothing among
+ * the files the project is made of.
+ */
+export function writeNewFile(root: string, path: string, text: string): void {
+  const refuse = (why: string): never => {
+    throw new RefusedOutput(why);
+  };
+  if (lstatSync(path, { throwIfNoEntry: false }) !== undefined) refuse("A file of that name is already there, and it is never overwritten.");
+  // Compared without case, as the file system may be.
+  const project = realpathSync(root).toLowerCase();
+  const target = realOf(path).toLowerCase();
+  if ([...PROJECT_CONTENT, ".git"].some((name) => within(join(project, name), target))
+    || ["stemma.json", "rules.md"].some((name) => target === join(project, name))) refuse("It is among the files the project is made of.");
+  try {
+    mkdirSync(dirname(resolve(path)), { recursive: true });
+    writeFileSync(path, text, { flag: "wx" });
+  } catch {
+    refuse("It cannot be written there.");
+  }
+}
+
 /** Writes generated files, each through a temporary file, which replaces a link rather than following it. */
 export function writeOutputFiles(directory: string, files: { name: string; text: string }[]): void {
   mkdirSync(directory, { recursive: true });

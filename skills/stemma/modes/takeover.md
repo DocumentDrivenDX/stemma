@@ -44,8 +44,10 @@ file, in the book's order, because each is numbered after the last.
 | `--format json` | The same result as data |
 
 `--library` and `--again` are not built: each exits 2 and nothing is written.
-`import` is not built either. Do not imitate it by writing records from a
-library file.
+`import` brings a reference library in as separate candidate sources (Reference
+libraries in `SKILL.md`). Takeover does not match its reference list or
+citations against them, so a work may then have two source records. Say so
+before you run both.
 
 A run writes the **Stemma copy** `manuscript/<chapter id>.md`; records for the
 import, the chapter, a source for each reference-list entry, citations, a claim

@@ -11,8 +11,6 @@ export const group: CommandGroup = {
     "migrate",
     "rounds",
     "support",
-    "import",
-    "export",
     "index",
     "setup",
     "log",

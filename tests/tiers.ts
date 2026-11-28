@@ -34,6 +34,8 @@ export const FAST: string[] = [
   "highlight-estimate",
   "intake",
   "legacy",
+  "legacy-export",
+  "library-cli",
   "manuscript",
   "manuscript-checks",
   "matcher-marks",

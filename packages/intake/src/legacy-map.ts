@@ -256,7 +256,7 @@ function risName(value: string): NameParts | undefined {
 
 // ---- BibLaTeX ----
 
-const BIBLATEX_BIB: [string, string[]][] = [
+export const BIBLATEX_BIB: [string, string[]][] = [
   ["container-title", ["journaltitle", "journal", "booktitle"]],
   ["publisher", ["publisher", "institution", "school", "organization"]],
   ["publisher-place", ["location", "address"]],
@@ -353,7 +353,7 @@ function mapBiblatex(type: string, fields: ParsedField[]): Mapped {
 
 // ---- RIS ----
 
-const RIS_BIB: [string, string[]][] = [
+export const RIS_BIB: [string, string[]][] = [
   ["container-title", ["T2", "JF", "JO", "JA"]],
   ["publisher", ["PB"]], ["publisher-place", ["CY"]], ["volume", ["VL"]], ["issue", ["IS"]], ["edition", ["ET"]],
   ["title-short", ["ST"]], ["abstract", ["AB", "N2"]], ["language", ["LA"]],

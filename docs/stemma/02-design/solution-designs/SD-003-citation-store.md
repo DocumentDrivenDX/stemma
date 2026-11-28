@@ -155,7 +155,7 @@ kept. No parsing library was evaluated. Files are `packages/intake/src/legacy*`.
 | Parsers (`legacy-biblatex`, `legacy-csl`, `legacy-ris`) | Bytes to entries, preserved fields, file-level blocks, and faults or notes with line numbers (CONTRACT-003 B, C, G) | Run LaTeX, open a file, or use a network |
 | Mapping (`legacy-map`, `legacy-tex`) | A subset of preserved fields to source record fields, with `mapped_to` | Guess: an unreadable value stays preserved and unmapped |
 | Import (`legacy-import`) | One `import_batch` and one `source` per entry, in memory, and a report | Write. A core use case saves the result as one staged write, or nothing |
-| Replay (`legacy-export`) | An unedited batch back to its own format from the preserved data | Export an edited record, another format, or records with no batch |
+| Export (`legacy-export`, `legacy-native`) | One batch or every source to one format: preserved values where unedited, generated ones where not, and the loss report | Write, or emit a preserved value the record no longer holds |
 
 The caller supplies the time, the actor, record IDs, the keys already in use,
 and the digests of earlier batches. Only the original's file name is saved,
@@ -197,20 +197,25 @@ pattern, so it can miss a path or take other text for one.
 brace depth 64; one field 1 MiB (SD-015). This design adds: expanded text over
 a whole file 100 MiB, and at most 100 faults listed from one file.
 
-**Replay.** It runs only when every non-retired record of the batch still holds
-what the codec maps from its preserved fields, and no native key has been
-renamed. Otherwise it writes nothing and names the records and paths
-(CONTRACT-003 D). It also reads its own output back, and withholds it if that
-does not hold the preserved data; one known cause is stray text between BibLaTeX
-entries, such as a word starting with `@` in mid-line, that cannot be written at
-the start of a line. Retired sources are left out. Its loss report covers the
-fields of the exported records; items for linked records (passages, notes,
-claims, source files) need the corpus and are left to the export use case.
+**Export.** `legacy-export` is given every readable record of the project with
+what each names, so that its loss report can list dependent records, other
+imports, and unread files (CONTRACT-003 E). It merges each source's preserved
+fields with values `legacy-native` generates for what changed, chooses keys, and
+writes the file. A generated value goes only under a name `legacy-map` reads
+for that path, and each generated entry is mapped again to find what does not
+come out as the record holds it. So the writer and the reader share one table of
+meanings, and a field Stemma cannot read back is left out and listed rather than
+guessed. The whole file is then parsed again and withheld if it does not hold
+the entries that were to be written; one known cause is stray text between
+BibLaTeX entries, such as a word starting with `@` in mid-line, that cannot be
+written at the start of a line. Retired sources are left out.
 
-**Not built:** the `import` and `export` commands and their staged write;
-export after edits (CONTRACT-003 D); export of records from another format or
-from no batch, with the strict policy and the full loss report (E); the limits
-in `doctor`.
+**Commands.** `import` saves the batch and sources as one staged write under the
+write lock. `export` writes one new file, never over another, and saves the loss
+report (CONTRACT-002 B).
+
+**Not built:** replaying the original file's own bytes (CONTRACT-003 D, a
+MAY); the limits in `doctor`.
 
 ### Component: Completeness check (`core`)
 
@@ -260,7 +265,7 @@ graph TD
 
 - [ ] REC-03: no source names the CSL types that cover archive items and code. The mapping needs fixtures at technical design.
 - [ ] XCH-01: no file saved by a real tool has been tested, so no format is yet "supported" (CONTRACT-003 A). RIS has only had a spike-written reader.
-- [ ] XCH-01: per-field export after edits (CONTRACT-003 D) is not built.
+- [ ] XCH-01: export of edited records and across formats is tested only by reading the output back with Stemma's own codecs and by expected values written by the same agent. No reference tool has read it.
 - [ ] XCH-01: the codec tests use invented libraries written by the same agent as the codecs. The CSL-JSON comparator is independent of the parser and the exporter; the BibLaTeX and RIS comparisons use the codec's own parser, with expected values written by hand. Pandoc, where installed, reads original and replayed BibLaTeX as a second reader.
 - [ ] The `%` comment rules, the RIS continuation rule, and the type and field tables are assumptions to test against real tools.
 - [ ] KEY-03: whether citeproc-js produces every required Chicago form is unverified (SD-008).
