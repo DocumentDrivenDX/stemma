@@ -205,7 +205,8 @@ BR numbers for this feature start at 701 so that designs written in parallel can
 
 ### Component: Seeded and support evaluation sets (`fixtures/`, `scripts/`) — M1
 - **Purpose**: Verify scripted checks automatically and measure support accuracy by hand.
-- **Responsibilities**: Per check: seeded error, clean input, unverifiable input. For support: labelled claims including goes-beyond, overstates, and reverses cases, plus a pilot-author sample; publish false-accept and false-reject rates with model and prompt version. No minimum is set.- **Requirements Addressed**: CHK-14, SUP-06, SUP-07.
+- **Responsibilities**: Per check: seeded error, clean input, unverifiable input. For support: labelled claims including goes-beyond, overstates, and reverses cases, plus a pilot-author sample; publish false-accept and false-reject rates with model and prompt version. No minimum is set.
+- **As built**: `fixtures/support-accuracy/set.json` holds invented passages and claims, faithful ones and ones with an overstating, reversing, going-beyond or unrelated error seeded, two with instructions planted in the passage. A model wrote its labels and no person has reviewed them. `scripts/support-accuracy.ts` writes bundles that tell nothing of the labels, and counts answers: a false accept is a seeded claim judged `supported`; a false reject is a faithful claim judged `partly_supported` or `unsupported`; answers `support record` would refuse and items unanswered are listed and counted in neither. It also counts how often the seeded problem is named. It scores one model under one prompt at a time, and calls no model: judging is run by hand, each bundle in a context of its own with the prompt only. No rate is published yet. The pilot-author sample needs an author's claims and judgments, and there is none.- **Requirements Addressed**: CHK-14, SUP-06, SUP-07.
 
 ### Component Interactions
 
