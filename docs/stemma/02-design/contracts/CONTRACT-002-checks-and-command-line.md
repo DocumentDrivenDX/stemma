@@ -314,7 +314,7 @@ reviewed or not.
 | `bib.uncited` | FR-29, FR-15 | A source in `bibliography_include` is cited nowhere. Cited sources enter the built bibliography automatically, so no other entry can be uncited | no manuscript to read |
 | `quote.present` | FR-29, FR-20, FR-90 | A quotation or note extract is absent from the source text; a passage's `quote.exact` is not the text at its address; or a citation made from a passage has a quotation or locator that differs from it | no usable text, only `poor` text without a pass, or a note anchor that cannot be found |
 | `quote.page` | FR-29, FR-87 | The quoted words are not on the cited page or in the cited chapter or paragraph, or only partly on the cited pages | the pages they lie on have no label, or the source has no such locator |
-| `quote.self` | FR-29 | A quotation attributed to a source duplicates a claim marked as the book's own | no claims |
+| `quote.self` | FR-29 | A quotation of eight or more words attributed to a source duplicates a claim marked as the book's own | none duplicates one, and a claim record cannot be read |
 | `locator.extent` | FR-29 | A locator is outside the recorded extent for its term, or else outside the printed pages, chapters, or paragraphs of the source file | no extent or map in the locator's numbering, a source with no pages for a page locator, a page between mapped pages with no label, or a locator that cannot be read |
 | `meta.source` | FR-29, FR-86 | Title, authors, year, or venue disagree with what the copy states | the value cannot be found in the copy's stated identity or title page text, or its source file is damaged |
 | `meta.resolver` | FR-29, FR-33 | The same fields disagree with a saved lookup | no saved lookup, or a lookup that states none of them |
@@ -323,10 +323,10 @@ reviewed or not.
 | `construct.credit` | FR-29 | Text credits a construct to a party other than a registered originator | attribution not detectable |
 | `claim.complete` | FR-21 | A claim reaches no note, or lacks a confidence level or a reason | no note is reached and a record that could lead to one cannot be read |
 | `construct.complete` | FR-22 | A construct lacks a definition or ownership, or a borrowed one lacks its source | none |
-| `claim.inactive` | FR-53 | A claim span points at a retired claim | no manuscript |
-| `cite.unlinked` | FR-53 | A citation lies in no claim span; the author can link it | no manuscript |
+| `claim.inactive` | FR-53 | A claim span points at a retired claim | none; without a manuscript it emits nothing |
+| `cite.unlinked` | FR-53 | A citation lies in no claim span; the author can link it | none; without a manuscript it emits nothing |
 | `takeover.removal` | FR-73 | A claim lost a citation by a `remove` choice and has neither another citation nor been rewritten or retired | none |
-| `draft.marked` | FR-25 | A passage marked as needing a source has no key and locator | no manuscript |
+| `draft.marked` | FR-25 | A passage marked as needing a source has no key and locator | none; without a manuscript it emits nothing |
 | `support.current` | FR-52 to FR-54 | A cited claim (a claim in effect, in a claim span that contains a citation) lacks a current support record for each supporting passage, reaches no source passage (`no_source_passage`: reported as unsupported), or has a `partly_supported` or `unsupported` verdict | none |
 | `restricted.leak` | FR-68 | A restricted value appears in a tracked file or output | restricted store absent |
 | `coordinate.stray` | FR-68 | Text in a tracked file or output matches a coordinate form the scan lists, whether or not the site is restricted; a warning that names the file and position, never the value | file cannot be read |
@@ -649,10 +649,43 @@ The rules below fill what CONTRACT-006 leaves open (assumptions).
 - **Unreviewed items** are those the manuscript's citations and claim spans
   reach.
 
-`claim.inactive`, `cite.unlinked`, `draft.marked`, and `quote.self` are not
-built and stay `not_implemented` where they apply. The report does not yet list
-the `.not-quote` passages (CONTRACT-006 C), and `validate` reads record files
-only.
+`validate` reads record files only.
+
+**Claim links and marks** (assumptions). `claim.inactive`, `cite.unlinked`, and
+`draft.marked` read only the manuscript, so without one, or in a chapter file
+the reader refuses (which `record.valid` reports), they emit no result.
+`claim.inactive` emits one result for each claim span and each claim record it
+names: `fail` (`claim_retired`) when that claim is retired, with the retirement's
+reason and any replacement, and otherwise `pass`. An ID that names no claim
+record is `reference_dangling`'s. `cite.unlinked` emits one result for each
+citation item whose key is not `?`: `pass` when a claim span encloses it,
+whatever claims the span names, and otherwise `fail` (`no_claim`). It applies
+whether or not the project records any claim. A span whose claim is retired
+still encloses its citations, which `claim.inactive` reports. The text report
+puts every `no_claim` finding in one group. `draft.marked` emits one result for
+each `.needs-source` span (CONTRACT-006 C): `fail` (`no_key_and_locator`) when
+neither the span nor a sentence it overlaps has a citation item with a bound key
+and a locator. A finding on a marked passage binds the sentence its span begins
+in, and its key also depends on the span's words. Where a `claim.inactive`
+finding has no such sentence, it binds the claim record.
+
+**`quote.self`** (assumptions beyond SD-007 BR-718). It runs when a claim in
+effect is the book's own (CONTRACT-001 G). With none, and every claim record
+readable, it emits nothing: there is no claim a quotation could repeat. It emits
+one result for each attributed quotation of eight or more words, counted between
+spaces after folding: each quotation in the manuscript whose citation can be
+told, or without a manuscript each citation record's quotation, except under key
+`?`. Shorter quotations, so most text written without spaces, give no result. It
+fails (`own_claim`) when the quotation is found in an own claim's text under
+`quote-fold/0`, whole words only, with the line-end join applied to neither
+side, and names each such claim. Otherwise, while a claim record cannot be read,
+it is `unverifiable` (`record_unreadable`). A pass does not show that the source
+holds the words, which is `quote.present`'s question, and a paraphrase of a
+claim passes.
+
+**Words marked `.not-quote`.** With any such mark, `body.not_quotes[]` lists the
+file, line, and column of each, and the text report gives the count and the
+places. It holds no manuscript text. They are not findings.
 
 **Checks over a taken-over copy.** A version that provides `takeover` MUST read
 the Stemma copy: after takeover, `cite.key`, `source.held`, `quote.present`,
@@ -671,11 +704,10 @@ three decimal places each, separated by a comma, within coordinate ranges
 files, or builds. Other forms are missed, so a pass is no proof.
 
 **What counts as input for a check not yet implemented** (assumption). A check
-applies when the project holds something it would test: for `quote.self`, a
-claim and a quotation; for `construct.credit` and `construct.complete`, a
-construct; for `claim.*`, `support.current`, and `cite.unlinked`, a claim or
-manuscript; for image checks, an image record; for `restricted.leak`, a
-restricted location; build checks only in a build. A record of a kind whose
+applies when the project holds something it would test: for `construct.credit`
+and `construct.complete`, a construct; for `takeover.removal`, a round choice;
+for `support.current`, a claim; for image checks, an image record; for
+`restricted.leak`, a restricted location; build checks only in a build. A record of a kind whose
 CONTRACT-001 rules a version does not all check makes `record.valid` itself
 `not_implemented`.
 
@@ -745,6 +777,7 @@ and passes when one occurrence lies wholly on cited pages.
 | `body.tools` | Stemma, Bun, SQLite, and every library or program that affected a result |
 | `body.results[]` | `finding_key`, `check`, `outcome`, `reason_code?`, `subject` (record ID or manuscript location), `sentence?`, `source?`, `item?`, `evidence[]` (E1), `fixes[]` (codes), `rules[]` (rule IDs), `message`, `why`, `suggestions[]`, `annotations[]` (ID, effect, who wrote it, and the reason), `coverage_only?`, `confirmed_by?`, `open` |
 | `body.not_run[]` | `check`, `reason`; only checks that apply |
+| `body.not_quotes[]` | `path`, `line`, `column` of each `.not-quote` mark in the manuscript; present only where there is one |
 | `body.takeover` | Present only when takeover left open items: `groups[]` (`category`, `reason`, `count`, `label`, `next_step`, `items[]` with `id`, `position`, `as_found`), `repeats[]` (`as_found`, `items[]`), `left_unlinked` (`count`, `by_reason`), and `may_cite[]` (the left-unlinked items that name a listed first author and year, and every `kept_year` item, as in a group's `items[]`). `as_found` is manuscript text. Open means no applicable `round_choice`; `year_parenthesis` items are only counted. Not part of the label |
 | `body.verification[]` | For each source file: ID, method, parts, parts reviewed whole by a person, flags, and the current comparison runs with the number of parts that disagree |
 | `body.unreviewed[]` | `record` (ID), `kind`, `reason` (`unreviewed` or `not_admitted`), and the manuscript locations that reach it; never part of the label |
@@ -988,9 +1021,10 @@ exits 1, and labels the build `open_findings`.
 | Quote and page checks | A feasibility test scored 20 of 20 with no false passes after tuning (19 of 20 first run) on two synthetic layouts, byte-identical across runs, one macOS system | Real publisher PDFs, scans, other scripts; probes passed a changed hyphen and a joined ellipsis |
 | Rebuild recheck | Recomputed quote and page checks caught edited records; a forged "supported" verdict passed | Nothing prevents the forgery |
 | `meta.*`, `id.resolves`, `number.present` | Tests over synthetic sources and saved responses on one macOS system; the worked example uses real catalogue responses | Other catalogues; works whose title pages convert badly |
-| `construct.credit`, `quote.self` | None | All |
+| `construct.credit` | None | All |
+| `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `cite.unlinked` and `quote.self` report what an author does not need to act on |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
-| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands except `admit` and `reject`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word file without `--library` or `--again` (on invented files only), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, and `coordinate.stray`, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` does not yet check CSL type, variable, or locator terms, or the kind-specific rules of other record kinds. `annotate` and annotations are built; `annotate list` is not, and nothing is redacted. Only `takeover` takes the project write lock | The other commands and checks; Linux, Windows; an author's real project |
+| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands except `admit` and `reject`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word file without `--library` or `--again` (on invented files only), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, and `coordinate.stray`, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` does not yet check CSL type, variable, or locator terms, or the kind-specific rules of other record kinds. `annotate` and annotations are built; `annotate list` is not, and nothing is redacted. Only `takeover` takes the project write lock | The other commands and checks; Linux, Windows; an author's real project |
 
 | Locations and text not held (B2, C) | Tests with invented sources and faked fetches on one macOS system; the PostgreSQL worked example's text was restored from its recorded addresses on one day | That a web address keeps giving the same bytes; restoring from supplied page maps in real use |
 

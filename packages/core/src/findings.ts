@@ -213,6 +213,32 @@ export const TEMPLATES = {
     "Whether a note lies behind this claim could not be checked: a record that could link it to one cannot be read. Any other missing part is named in the evidence.", CLAIM_WHY,
     ["Repair the files named in the evidence (see the record.valid findings), then run `check` again. Add whatever else the evidence names as missing."]),
   "claim.complete:check_error": CHECK_FAILED,
+  "claim.inactive:claim_retired": explain(
+    "A passage in the manuscript is marked as asserting a claim that has been retired. The mark now links the text to nothing.",
+    "A retired claim is one that is no longer held. Text still marked with it may argue something you gave up, and nothing now records what that text rests on.",
+    ["Reread the passage. If it still says something you hold, put the ID of a claim in effect in its mark (the evidence names a replacement where one is recorded). If not, revise or remove the words. If they assert no recorded claim, remove the claim mark and keep the text. Writing can carry on meanwhile."]),
+  "claim.inactive:check_error": CHECK_FAILED,
+  "cite.unlinked:no_claim": explain(
+    "A citation in the manuscript lies in no claim mark, so no recorded claim says what it is cited for.",
+    "Without that link, nothing records which assertion this source is meant to bear on, so whether the source supports it cannot be followed or judged.",
+    ["To link it, enclose the words and the citation in a claim mark naming a recorded claim, as in [the words [@key page=\"3\"]]{.claim ids=\"clm-…\"}. A citation that is rightly linked to no claim, such as a pointer to further reading, needs nothing done; a person can dismiss the finding."],
+    ["link_claim"]),
+  "cite.unlinked:check_error": CHECK_FAILED,
+  "draft.marked:no_key_and_locator": explain(
+    "A passage is marked as needing a source, and neither it nor its sentence has a citation with both a source key and a locator, such as a page.",
+    "A reader cannot tell where this assertion comes from or where to look, and it may rest on nothing that anyone has read.",
+    ["If you have a source for it, cite it in the passage or its sentence with a key and a locator, ideally from a captured passage so that both are copied. If you have none yet, leave the mark: it keeps the gap in view. If the assertion needs no source, remove the mark. Never add a source you have not read to clear this."],
+    ["add_citation"]),
+  "draft.marked:check_error": CHECK_FAILED,
+  "quote.self:own_claim": explain(
+    "Words quoted and attributed to a source are the words, or part of the words, of a claim recorded as your own argument.",
+    "A reader would take your argument to be what the source says, so that it appears to have support it may not have.",
+    ["Look at the source's page. If the words are yours, remove the quotation marks and cite the source only for what it says. If they are the source's, the claim repeats them: reword the claim as your own argument, or record that it is not your own (`own`: false). The quote.present result says whether the source's text holds the words. Writing can carry on meanwhile."]),
+  "quote.self:record_unreadable": explain(
+    "Whether a quotation repeats your own argument could not be fully checked: a claim record cannot be read.",
+    "The unreadable file may be the claim of yours whose words are quoted.",
+    ["Repair the files named in the evidence (see the record.valid findings), then run `check` again."]),
+  "quote.self:check_error": CHECK_FAILED,
   "source.changed:depends_on_retired": explain(
     "This rests on a source file or source that has since been replaced or retired.", CHANGED_WHY,
     ["Compare what you took from it with what replaced it, then correct or retire this item if it no longer holds. Stemma cannot yet record that you have looked, so the finding stays listed."]),

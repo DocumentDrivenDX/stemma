@@ -6,7 +6,7 @@ work in progress elsewhere and wait until it reaches `main`.
 
 | # | Iteration | Specs | Needs | State |
 |---|---|---|---|---|
-| 1 | Checks read the manuscript | FR-14, 15, 29, 35 (reader) | — | Takeover strand; checks read the manuscript on an unmerged branch; draft.marked, claim.inactive, cite.unlinked, quote.self not built |
+| 1 | Checks read the manuscript | FR-14, 15, 29, 35 (reader) | — | On main, with draft.marked, claim.inactive, cite.unlinked, quote.self and the .not-quote listing; invented files only |
 | 2 | Note and claim rules; `reviewed`/`unreviewed` | FR-20, 21, 23 | — | On main; an author's own edit still lapses a review mark (FR-23) |
 | 3 | Legacy exchange: BibLaTeX, CSL-JSON, RIS | FR-13 | — | Takeover strand; codecs on main but incomplete: no command calls them, takeover included; export only replays unedited records in the same format |
 | 4 | Citation formatter | ADR-005 | — | On main |

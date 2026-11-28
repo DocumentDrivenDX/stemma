@@ -11,8 +11,9 @@ export function groupResults(results: Result[]): Result[][] {
   const groups = new Map<string, Result[]>();
   for (const result of results) {
     // Entries listed and never cited share one cause, whichever works they are, apart from those with other advice.
+    // So do citations linked to no claim.
     const advice = result.check === "bib.uncited" ? result.suggestions.join(" ") : "";
-    const key = result.check === "bib.uncited" ? undefined : result.evidence.find((e) => e.name === "key" || e.name === "points_at");
+    const key = result.check === "bib.uncited" || result.check === "cite.unlinked" ? undefined :result.evidence.find((e) => e.name === "key" || e.name === "points_at");
     // Findings share a cause when the same check fails for the same reason on the same thing.
     const cause = [result.check, result.reason_code ?? "", key?.value ?? "", advice].join("\u0000");
     groups.set(cause, [...(groups.get(cause) ?? []), result]);
@@ -131,6 +132,11 @@ export function renderReport(body: ReportBody): string {
       "", "NOT CHECKED: this version does not run these, so the project is not called checked clean.",
       "Why it matters: a mistake of one of these kinds would go unnoticed. What to do: check them by hand where they matter.");
     for (const entry of missing) lines.push(`   - ${CHECK_DESCRIPTIONS[entry.check]}  [${entry.check}]`);
+  }
+  const marked = body.not_quotes ?? [];
+  if (marked.length > 0) {
+    lines.push("", `For information, not a finding: ${marked.length} passage(s) marked .not-quote were not read as quotations, so nothing compared their words with a source.`);
+    for (const place of marked) lines.push(`   - ${printable(place.path)}, line ${place.line}, column ${place.column}`);
   }
   if (body.unreviewed.length > 0) {
     lines.push("", `For information, not a finding: ${body.unreviewed.length} cited item(s) are unreviewed or not admitted.`);

@@ -3,7 +3,7 @@
 // not apply to the project is not listed at all. When in doubt it applies.
 import { type Corpus, FULLY_CHECKED_KINDS, isObject } from "@stemma/records";
 import type { NotRun } from "../report.ts";
-import { active, hasManuscript } from "./bibliography.ts";
+import { active } from "./bibliography.ts";
 
 /** What each check would tell the author, in plain words. */
 export const CHECK_DESCRIPTIONS: Record<string, string> = {
@@ -45,18 +45,11 @@ export const CHECK_DESCRIPTIONS: Record<string, string> = {
 };
 
 export function notRun(corpus: Corpus): NotRun[] {
-  const manuscript = hasManuscript(corpus);
-  const citations = active(corpus, "citation");
   const has = (...kinds: string[]) => kinds.some((k) => active(corpus, k).length > 0);
-  const quoting = citations.some((c) => c.data!.quotation !== undefined);
   const applies: Record<string, boolean> = {
-    "quote.self": has("claim") && (manuscript || quoting),
     "construct.credit": has("construct"),
     "construct.complete": has("construct"),
-    "claim.inactive": manuscript && has("claim"),
-    "cite.unlinked": manuscript && has("claim"),
     "takeover.removal": has("round_choice"),
-    "draft.marked": manuscript,
     "support.current": has("claim"),
     "restricted.leak": active(corpus, "place_location").some((f) => isObject(f.data!.sensitivity) && f.data!.sensitivity.class !== "public"),
     ...Object.fromEntries(

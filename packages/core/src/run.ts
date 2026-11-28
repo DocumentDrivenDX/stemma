@@ -10,6 +10,8 @@ import { coordinateResults } from "./checks/coordinates.ts";
 import { changedResults } from "./checks/changed.ts";
 import { claimResults } from "./checks/claims.ts";
 import { heldResults } from "./checks/held.ts";
+import { inactiveClaimResults, markedPassageResults, unlinkedCitationResults } from "./checks/marks.ts";
+import { ownClaimResults } from "./checks/own-claims.ts";
 import { locatorResults } from "./checks/locators.ts";
 import { identifierResults, resolverResults, sourceMetaResults } from "./checks/metadata.ts";
 import { notRun } from "./checks/not-run.ts";
@@ -106,6 +108,10 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "id.resolves": (c, x) => identifierResults(c, x.texts),
   "number.present": (c, x) => numberResults(c, x.texts),
   "claim.complete": claimResults,
+  "claim.inactive": inactiveClaimResults,
+  "cite.unlinked": unlinkedCitationResults,
+  "draft.marked": markedPassageResults,
+  "quote.self": ownClaimResults,
   "coordinate.stray": coordinateResults,
 };
 
@@ -117,6 +123,10 @@ export function runChecks(corpus: Corpus, tools: Record<string, string>): { body
   const skipped = notRun(corpus);
   const unreviewed = unreviewedItems(corpus);
   const takeover = openTakeover(corpus);
+  // Words an author marked as not a quotation are compared with nothing, so the report says where they are.
+  const notQuotes = hasManuscript(corpus)
+    ? manuscriptOf(corpus).chapters.flatMap((chapter) => chapter.notQuotes.map(({ line, column }) => ({ path: chapter.path, line, column })))
+    : [];
   const count = (test: (r: Result) => boolean) => results.filter(test).length;
   const summary: Summary = {
     pass: count((r) => r.outcome === "pass"),
@@ -142,7 +152,7 @@ export function runChecks(corpus: Corpus, tools: Record<string, string>): { body
         .map((f) => ({ path: f.path, sha256: f.bytes ? sha256(f.bytes) : "unreadable" }))
         .sort((a, b) => compareCodePoints(a.path, b.path)),
       profiles: [
-        ...(results.some((r) => r.check === "quote.present") ? [QUOTE_PROFILE] : []),
+        ...(results.some((r) => r.check === "quote.present" || r.check === "quote.self") ? [QUOTE_PROFILE] : []),
         ...(hasManuscript(corpus) && manuscriptOf(corpus).chapters.length > 0 ? [SENTENCE_PROFILE] : []),
       ],
     },
@@ -151,6 +161,7 @@ export function runChecks(corpus: Corpus, tools: Record<string, string>): { body
     not_run: skipped,
     verification: activeTexts(corpus).map(([, text]) => coverageOf(corpus, text, tools)),
     unreviewed,
+    ...(notQuotes.length > 0 ? { not_quotes: notQuotes } : {}),
     ...(takeover.groups.length > 0 || takeover.left_unlinked.count > 0 ? { takeover } : {}),
     redaction: "none",
     label: label(results, skipped),
