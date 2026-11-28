@@ -9,7 +9,7 @@ import {
   PROPOSAL, type Proposal, readLookup, renderCoverage, type Resolver, RESOLVERS, resolverFor, type ReviewRequest, normalizeText, SourceTexts,
 } from "@stemma/core";
 import { PDFJS_VERSION, CONVERTER_VERSION, parseTranscription, removeStamps, Unconvertible, withoutStamps } from "@stemma/extract";
-import { canonical, fileDigest, type Corpus, idOf, isObject, isRetired, type JsonObject, parseJson } from "@stemma/records";
+import { canonical, fileDigest, type Corpus, idOf, isObject, isRetired, type JsonObject, parseJson, recordedConverter, rulesFor } from "@stemma/records";
 import {
   FetchRefused, fetchBytes, IMAGE_TYPES, type Original, randomToken, readOriginal, writeProjectFile, writeSourceDirectory,
 } from "@stemma/workspace";
@@ -306,12 +306,15 @@ export async function reconvert(
   const labels = new Map(text.parts.map((p) => [p.index, {
     status: String(p.front.label_status) as "labelled", ...(typeof p.front.label === "string" ? { label: p.front.label } : {}),
   }]));
-  const { converted } = await convertOriginal(original, { recognized: conversion.method === "ocr", labels });
+  // The rules the text was made with, so that a later change of rules is not read as a difference.
+  const version = recordedConverter(data);
+  const rules = rulesFor(version ?? "") ?? CONVERTER_VERSION;
+  const { converted } = await convertOriginal(original, { recognized: conversion.method === "ocr", labels, version: rules });
   const other = new Map(converted.parts.map((p) => [p.index, asConverted(p.blocks)]));
   const plan = planComparison(corpus, {
     text: id, method: "reconversion", other, independent: false, original_sha256: original.sha256,
     against: "a fresh conversion of the original with the recorded settings",
-    tools: [{ name: "stemma-convert", version: CONVERTER_VERSION }, ...(original.media_type === "application/pdf" ? [{ name: "pdfjs-dist", version: PDFJS_VERSION }] : [])],
+    tools: [{ name: "stemma-convert", version: rules }, ...(original.media_type === "application/pdf" ? [{ name: "pdfjs-dist", version: PDFJS_VERSION }] : [])],
     actor, now: new Date(), token: randomToken,
   });
   const repeats = standing !== undefined && canonical((parseJson(plan.record.text).value as JsonObject).pages!) === canonical(standing.pages!);

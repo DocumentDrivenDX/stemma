@@ -4,13 +4,32 @@
 // annotation.
 import { canonical, digest, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
 
-export const MAIN_ROLES = ["undetermined", "paragraph", "heading", "blockquote", "list-item", "table", "caption"];
+export const MAIN_ROLES = ["undetermined", "paragraph", "heading", "blockquote", "list-item", "preformatted", "table", "caption"];
 export const NOTE_ROLES = ["footnote"];
 export const FURNITURE_ROLES = ["running-head", "folio", "boilerplate"];
 export const ASIDE_ROLES = ["figure", "note"];
 export const BLOCK_ROLES = [...MAIN_ROLES, ...NOTE_ROLES, ...FURNITURE_ROLES, ...ASIDE_ROLES];
+/** The basis of a `boilerplate` block that holds the rest of a web page's site (CONTRACT-007 I; FR-103). */
+export const SITE_FURNITURE = "site-furniture";
+export const isSiteFurniture = (block: Block): boolean => block.role === "boilerplate" && block.basis === SITE_FURNITURE;
 /** Blocks that count as a paragraph for a paragraph locator. */
-export const PARAGRAPH_ROLES = ["paragraph", "blockquote", "list-item", "table"];
+export const PARAGRAPH_ROLES = ["paragraph", "blockquote", "list-item", "preformatted", "table"];
+
+// The converter rules that make again the text recorded under each version of
+// `stemma-convert` (CONTRACT-007 I). No code for version 1 is kept: version 2
+// rules give version 1 text wherever they can, and part digests decide.
+const CONVERSION_RULES: Record<string, string> = { "1": "2", "2": "2", "3": "3" };
+
+/** The rules to convert with for a recorded version; undefined for a version this build does not know. */
+export const rulesFor = (recorded: string): string | undefined => (Object.hasOwn(CONVERSION_RULES, recorded) ? CONVERSION_RULES[recorded] : undefined);
+
+/** The version of `stemma-convert` a source file's manifest records, if it records one. */
+export function recordedConverter(manifest: JsonObject): string | undefined {
+  const conversion = manifest.conversion as { tools?: unknown } | undefined;
+  const tools = Array.isArray(conversion?.tools) ? (conversion.tools as { name?: unknown; version?: unknown }[]) : [];
+  const found = tools.find((t) => t?.name === "stemma-convert")?.version;
+  return typeof found === "string" ? found : undefined;
+}
 
 const BLOCK_ATTRIBUTES = ["role", "level", "label", "continued", "column", "by", "basis"] as const;
 const INLINE_ATTRIBUTES: Record<string, string[]> = {
@@ -197,9 +216,13 @@ export function streamsOf(blocks: Block[], asConverted = false): Streams {
   return { ...madeOnce(blocks, asConverted ? "streams as converted" : "streams", make) };
 }
 
-/** What a review or a comparison binds to: the words and what counts as source text. */
+/**
+ * What a review, a comparison or a passage binds to: the words and what counts as
+ * source text. The words of a web page's site furniture are left out, so that a
+ * change only to the rest of the site changes no passage.
+ */
 export const textDigest = (blocks: Block[]): string => madeOnce(blocks, "text digest", () => {
-  const { main, notes, furniture } = streamsOf(blocks);
+  const { main, notes, furniture } = streamsOf(blocks.some(isSiteFurniture) ? blocks.filter((b) => !isSiteFurniture(b)) : blocks);
   return digest({ furniture, main, notes });
 });
 

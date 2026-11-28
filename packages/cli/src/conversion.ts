@@ -48,6 +48,8 @@ export interface ConversionOptions {
   pageNumbers?: Uint8Array;
   /** Labels already established, as when an original is converted again for comparison. */
   labels?: Map<number, Label>;
+  /** The converter version a source file records, when its text is made again. */
+  version?: string;
 }
 
 export interface Conversion { converted: Converted & ConvertedInput; notes: string[] }
@@ -81,7 +83,7 @@ export async function convertOriginal(original: { bytes: Uint8Array; media_type:
       const converted = convertPdf(read, { recognized: options.recognized === true, labels });
       return { converted: { ...converted, notes: [...converted.notes, ...notes] }, notes };
     }
-    const converted = convertMarkupOrText(original.bytes, original.media_type);
+    const converted = convertMarkupOrText(original.bytes, original.media_type, options.version);
     if (options.pageMap) {
       if (!converted.paged) throw new InvalidInput("This text has no pages, so there are no pages to label.");
       converted.parts = applyPageMap(converted.parts, options.pageMap) as Converted["parts"];

@@ -4014,7 +4014,8 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "figures",
     "running-heads",
     "folio",
-    "reading-order"
+    "reading-order",
+    "site-furniture"
    ]
   },
   "note": {
