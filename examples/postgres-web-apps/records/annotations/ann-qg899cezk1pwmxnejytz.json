@@ -16,6 +16,16 @@
   },
   "kind": "annotation",
   "reason": "The stored HTML marks footnote 7's marker with a link and a superscript of class 'footnote', which the converter treats as a note body and not as a note reference. The marker's characters and the note's words are both in the text, and no quotation comes from the note. A model's reading, not a person's review.",
+  "retired": {
+    "reason": "The converter now reads the footnote marker (converter rules version 2), so the finding this annotation explained no longer occurs.",
+    "stamp": {
+      "at": "2026-11-27T22:25:27Z",
+      "by": {
+        "kind": "model",
+        "name": "claude-sonnet-5-5"
+      }
+    }
+  },
   "schema": "stemma.record/0",
   "written": {
     "at": "2026-11-27T18:12:12Z",

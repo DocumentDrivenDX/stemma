@@ -330,6 +330,18 @@ same text. The original is unchanged, and its digest still ties the source file
 to it. A stamp in a form no rule matches is not removed: the author or an agent
 who sees one reports it before the source file is published.
 
+In HTML and XHTML, a link of the class `footnote` to a place in the same
+document points at a note and is never a note body, although a note body may
+carry the same class. When it holds a superscript of that class, the form
+DocBook's HTML stylesheets give, it is a note marker (`fnref`). Otherwise the
+class alone does not make it one, and its text stays as it is unless another
+rule reads it as a marker.
+
+A superscript with the role `doc-noteref` that holds a link, the form kramdown
+gives, is a note marker, and an element with the role `doc-endnote` is a note
+body. A note body that prints no number of its own takes the label of the first
+marker that links to its `id` in the same document.
+
 For markup, elements with roles that carry no stated meaning stay as paragraphs.
 Images become `figure` blocks holding their alternative text, or a statement
 that none is given. Scripts, styles, and external references are never run or

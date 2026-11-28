@@ -171,6 +171,44 @@ describe("text-native converters (FR-84)", () => {
     expect(made.identity).toMatchObject({ title: "Invented Epub", identifiers: [{ scheme: "isbn", value: "9780000000002" }] });
   });
 
+  test("DocBook footnote markers are markers, and only the note is a note", () => {
+    // The shape DocBook's HTML stylesheets give, as on postgresql.org: marker and note share the class "footnote".
+    const made = convertHtml('<html><body><p>One value. <a href="#ftn.n1" class="footnote"><sup class="footnote" id="n1">[7]</sup></a> More.</p>' +
+      '<table><tr><td>cell<a href="#ftn.n2" class="footnote"><sup class="footnote" id="n2">[a]</sup></a></td></tr></table>' +
+      // A marker that no paragraph holds.
+      '<div><a href="#ftn.n3" class="footnote"><sup class="footnote" id="n3">[8]</sup></a></div>' +
+      '<div class="footnotes"><hr><div id="ftn.n1" class="footnote"><p><a href="#n1" class="para"><sup class="para">[7]</sup></a> The first note.</p></div>' +
+      '<div id="ftn.n2" class="footnote"><p><a href="#n2" class="para"><sup class="para">[a]</sup></a> The table note.</p></div>' +
+      '<div id="ftn.n3" class="footnote"><p><a href="#n3" class="para"><sup class="para">[8]</sup></a> The last note.</p></div></div></body></html>');
+    expect(blocksOf(made).map((b) => [b.role, b.label])).toEqual([
+      ["paragraph", undefined], ["table", undefined], ["paragraph", undefined], ["footnote", "7"], ["footnote", "a"], ["footnote", "8"],
+    ]);
+    expect(blocksOf(made).slice(0, 3).map((b) => b.content)).toEqual([
+      'One value. <!--stemma:fnref label="7"-->[7]<!--/stemma:fnref--> More.',
+      '| cell<!--stemma:fnref label="a"-->[a]<!--/stemma:fnref--> |',
+      '<!--stemma:fnref label="8"-->[8]<!--/stemma:fnref-->',
+    ]);
+    expect(mainOf(made)).not.toContain("[");
+  });
+
+  test("kramdown footnotes are markers and notes, paired by the link when the note prints no number", () => {
+    // The shape kramdown gives, as on pgbouncer.org: the note's number is the list's, and is not printed in it.
+    const note = (n: number, words: string) => `<li id="fn:${n}" role="doc-endnote"><p>${words} <a href="#fnref:${n}" class="reversefootnote" role="doc-backlink">&#8617;</a></p></li>`;
+    const mark = (n: number, shown: number) => `<sup id="fnref:${n}" role="doc-noteref"><a href="#fn:${n}" class="footnote" rel="footnote">${shown}</a></sup>`;
+    const made = convertHtml(`<html><body><table><tr><td>Parameters ${mark(0, 1)}</td></tr></table><p>Yes ${mark(1, 2)}</p>` +
+      `<div class="footnotes" role="doc-endnotes"><ol>${note(0, 'See <a href="/config.html">the settings</a>.')}${note(1, "Set a value.")}</ol></div></body></html>`);
+    const blocks = made.parts.flatMap((part) => part.blocks);
+    expect(blocks.map((b) => [b.role, b.label])).toEqual([["table", undefined], ["paragraph", undefined], ["footnote", "1"], ["footnote", "2"]]);
+    expect(blocks[0]!.content).toContain('<!--stemma:fnref label="1"-->1<!--/stemma:fnref-->');
+    expect(blocks[1]!.content).toBe('Yes <!--stemma:fnref label="2"-->2<!--/stemma:fnref-->');
+  });
+
+  test("a link of the class footnote to a place in the page is never a note body", () => {
+    // With neither a superscript nor a role, nothing says it is a marker, so it stays text.
+    const made = convertHtml('<html><body><div><a href="#fn:1" class="footnote" rel="footnote">1</a></div></body></html>');
+    expect(blocksOf(made).map((b) => [b.role, b.content])).toEqual([["paragraph", "1"]]);
+  });
+
   test("DOCX styles give roles, footnotes are paired, deletions and field codes are left out", () => {
     const p = (text: string, style = "") => `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ""}<w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
     const docx = zip({

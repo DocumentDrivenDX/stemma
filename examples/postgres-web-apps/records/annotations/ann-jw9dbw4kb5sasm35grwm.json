@@ -16,6 +16,16 @@
   },
   "kind": "annotation",
   "reason": "The page's own title is the general 'PostgreSQL: Release Notes', and the parts taken as its title page are navigation. The converted text states 'E.25. Release 9.6' and 'Release date: 2016-09-29' in section 4. A model's reading, not a person's review.",
+  "retired": {
+    "reason": "The finding it explains is no longer raised: meta.source now reads the part with the page's own heading, which gives the record's title and year.",
+    "stamp": {
+      "at": "2026-11-28T19:12:22Z",
+      "by": {
+        "kind": "model",
+        "name": "claude-sonnet-5-5"
+      }
+    }
+  },
   "schema": "stemma.record/0",
   "written": {
     "at": "2026-11-27T18:12:12Z",

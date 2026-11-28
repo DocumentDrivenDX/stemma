@@ -17,9 +17,18 @@ const has = (e: Element, attr: string, ...values: string[]) => tokensOf(e.attrs[
 const isBoilerplate = (e: Element) => /^pg-(header|footer|machine-header)$/.test(e.attrs.id ?? "") || has(e, "class", "pg-boilerplate", "pgheader", "pgfooter");
 const isPageMarker = (e: Element) =>
   has(e, "epub:type", "pagebreak") || e.attrs.role === "doc-pagebreak" || has(e, "class", "pagenum", "pageno", "page-number");
-const isNoteBody = (e: Element) =>
-  has(e, "epub:type", "footnote", "endnote", "rearnote") || e.attrs.role === "doc-footnote" || has(e, "class", "footnote", "footnote-item");
-const isNoteRef = (e: Element) => e.name === "a" && (has(e, "epub:type", "noteref") || e.attrs.role === "doc-noteref" || has(e, "class", "footnote-ref", "fnanchor", "noteref"));
+// DocBook gives a note and the link to it the class "footnote", as do other
+// generators. A link of that class to a place in the page points at a note.
+const isFootnoteLink = (e: Element) => e.name === "a" && has(e, "class", "footnote") && (e.attrs.href ?? "").startsWith("#");
+/** DocBook's marker: such a link around a superscript of the same class. */
+const isDocBookNoteRef = (e: Element) => isFootnoteLink(e) && [...elements(e)].some((c) => c.name === "sup" && has(c, "class", "footnote"));
+const isNoteBody = (e: Element) => !isFootnoteLink(e) &&
+  (has(e, "epub:type", "footnote", "endnote", "rearnote") || e.attrs.role === "doc-footnote" || e.attrs.role === "doc-endnote" ||
+    has(e, "class", "footnote", "footnote-item"));
+/** kramdown's marker: the superscript has the role, and holds the link. */
+const isKramdownNoteRef = (e: Element) => e.name === "sup" && e.attrs.role === "doc-noteref" && find(e, "a").length > 0;
+const isNoteRef = (e: Element) => isDocBookNoteRef(e) || isKramdownNoteRef(e) ||
+  (e.name === "a" && (has(e, "epub:type", "noteref") || e.attrs.role === "doc-noteref" || has(e, "class", "footnote-ref", "fnanchor", "noteref")));
 
 const markerLabel = (e: Element): string => {
   const stated = e.attrs.title ?? e.attrs["aria-label"] ?? textOf(e);
@@ -27,6 +36,23 @@ const markerLabel = (e: Element): string => {
 };
 
 const squeeze = (text: string) => text.replace(/[ \t\n\r\f]+/g, " ");
+/** A marker as printed, and its label without the brackets around it. */
+const marker = (e: Element) => {
+  const text = squeeze(textOf(e)).trim();
+  return { text, label: text.replace(/^\[|\]$/g, "") };
+};
+
+/** For each place in the document that markers link to, the first such marker's label. */
+function markedPlaces(document: Element): Map<string, string> {
+  const places = new Map<string, string>();
+  for (const e of elements(document)) {
+    if (!isNoteRef(e)) continue;
+    const href = (e.name === "a" ? e : find(e, "a")[0])?.attrs.href ?? "";
+    const { label } = marker(e);
+    if (href.startsWith("#") && label && !places.has(href.slice(1))) places.set(href.slice(1), label);
+  }
+  return places;
+}
 
 /** The text of an element with note markers marked, and page markers reported as they pass. */
 function phrase(node: Element, onPage: (label: string) => void, figures: Block[]): string {
@@ -38,8 +64,7 @@ function phrase(node: Element, onPage: (label: string) => void, figures: Block[]
     else if (child.name === "img") figures.push(figureOf(child));
     else if (isPageMarker(child)) onPage(markerLabel(child));
     else if (isNoteRef(child)) {
-      const text = squeeze(textOf(child)).trim();
-      const label = text.replace(/^\[|\]$/g, "");
+      const { text, label } = marker(child);
       out += inline("fnref", { label }, encodeText(text));
     } else out += phrase(child, onPage, figures);
   }
@@ -57,6 +82,7 @@ const tidy = (content: string) => content.split("\n").map((l) => l.trim()).join(
 export function walkHtml(document: Element, builder: PartBuilder): void {
   let loose: string[] = [];
   let figures: Block[] = [];
+  const marked = markedPlaces(document);
   const pending: string[] = [];
   const onPage = (label: string) => {
     if (label) pending.push(label);
@@ -93,7 +119,8 @@ export function walkHtml(document: Element, builder: PartBuilder): void {
       } else if (isNoteBody(child)) {
         flush(role);
         const text = tidy(phrase(child, onPage, figures));
-        const first = /^\[?([0-9]{1,4}|[*†‡§])\]?[.:)]?\s/.exec(text)?.[1] ?? find(child, "a").map((a) => squeeze(textOf(a)).trim().replace(/^\[|\]$/g, "")).find(Boolean);
+        // The number the note prints, else its marker's, else the text of a link in it.
+        const first = /^\[?([0-9]{1,4}|[*†‡§])\]?[.:)]?\s/.exec(text)?.[1] ?? marked.get(child.attrs.id ?? "") ?? find(child, "a").map((a) => squeeze(textOf(a)).trim().replace(/^\[|\]$/g, "")).find(Boolean);
         emit(block("footnote", text, { ...(first ? { label: first } : {}), basis: "markup" }));
       } else if (/^h[1-6]$/.test(child.name)) {
         flush(role);
