@@ -23,6 +23,9 @@ records are candidates that nobody has admitted.
 No original, PDF or image is committed. The typeset `report.pdf` is rebuilt, not
 committed.
 
+To revise the report with newer models or tools, start with
+[`revision/`](revision/README.md).
+
 ## The works
 
 "Held" means the converted text is committed here. For the others, the records,

@@ -39,3 +39,7 @@ The model chose candidate sources from what it already knew of the subject, then
 - A project cannot say that a text is deliberately not held. In a copy without it, checks report a damaged source file and advise restoring it from git.
 
 The last two items were so when the report was made. Stemma has since changed (FR-104): `ingest --fetch` writes such text again, `check` reports it as not held here, and the script was removed. The project's README says how.
+
+## Correction, 2026-11-28
+
+Added by model:claude-sonnet-5-5. Unreviewed. The Sentry entry above says version 18's documentation withdraws the single-user-mode recovery the account used. The review on 2026-11-27 found that this overstates it: the same page still gives single-user mode as the way to truncate or drop unneeded tables in that state. The report was corrected then (commit `ea276af`); this log was not.
