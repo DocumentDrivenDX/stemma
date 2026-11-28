@@ -1,5 +1,6 @@
 // CONTRACT-001 shape and the rules this version enforces. Problems carry codes
 // and field paths only, never record values.
+import { CSL_TYPES, isBibVariable, isDateVariable, LOCATOR_TERMS } from "./csl-terms.ts";
 import { type Json, type JsonObject, normalizeSentence, sha256 } from "./json.ts";
 import { isRecordId, KINDS, recordPath } from "./kinds.ts";
 import { badLocations, hasCredentials } from "./locations.ts";
@@ -13,10 +14,17 @@ export type ProblemCode =
   | "bad_link_id" | "duplicate_name" | "sentence_digest_mismatch" | "text_digest_mismatch" | "sentence_not_normalized" | "unknown_field"
   | "wrong_location" | "stray_file" | "reference_missing" | "reference_wrong_kind" | "null_value"
   | "number_not_integer" | "bad_size" | "bad_original" | "bad_page_label" | "bad_part" | "model_verification"
-  | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage" | FormatProblem | PageProblem;
+  | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
+  | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term"
+  | "decision_not_by_person" | "admission_differs" | FormatProblem | PageProblem;
 
 export interface Problem {
-  reason: "record_invalid" | "record_misplaced" | "reference_dangling" | "unknown_field";
+  /**
+   * Only `record_invalid` leaves a record out of what is made from records. A
+   * name CSL does not have, and an admission that differs from its decisions,
+   * are reported and the record still takes part.
+   */
+  reason: "record_invalid" | "record_misplaced" | "reference_dangling" | "unknown_field" | "csl_term" | "admission_disagrees";
   code: ProblemCode;
   field: string;
   /** A record ID or file path the problem points at. */
@@ -29,6 +37,10 @@ export const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const invalid = (code: ProblemCode, field: string): Problem => ({ reason: "record_invalid", code, field });
+const unnamed = (code: ProblemCode, field: string): Problem => ({ reason: "csl_term", code, field });
+
+/** The value types whose `label` is a CSL locator term. */
+const LOCATOR_TYPES = new Set(["Locator", "Extent"]);
 
 const TIME = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:([0-5]\d|60)(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
 
@@ -57,6 +69,9 @@ export function checkShape(
     return;
   }
   const fields = TYPES[typeName]!;
+  if (LOCATOR_TYPES.has(typeName) && typeof value.label === "string" && !LOCATOR_TERMS.has(value.label)) {
+    problems.push(unnamed("unknown_locator_term", `${field}/label`));
+  }
   for (const [name, spec] of Object.entries(fields)) {
     if (spec.required && !Object.hasOwn(value, name)) problems.push(invalid("missing_field", `${field}/${name}`));
   }
@@ -88,6 +103,9 @@ export function checkShape(
 
 const CITATION_KEY = /^[A-Za-z0-9_]([A-Za-z0-9_:.-]{0,126}[A-Za-z0-9_])?$/;
 
+/** Whether this is written as a citation key (CONTRACT-001 C). */
+export const isCitationKey = (key: string): boolean => CITATION_KEY.test(key);
+
 function duplicates(list: Json | undefined, property: string, field: string, problems: Problem[]): void {
   if (!Array.isArray(list)) return;
   const seen = new Set<string>();
@@ -99,15 +117,45 @@ function duplicates(list: Json | undefined, property: string, field: string, pro
   });
 }
 
+/** A source's type, variable names and locator term are CSL's (CONTRACT-001 G; FR-12). */
+function cslRules(record: JsonObject, problems: Problem[]): void {
+  const { type } = record;
+  if (typeof type === "string" && !CSL_TYPES.has(type)) {
+    // A library import keeps a type that has no CSL counterpart as given, in lowercase (SD-003), and its report says so.
+    const kept = Array.isArray(record.legacy) && record.legacy.some((e) => isObject(e) && typeof e.native_type === "string"
+      && e.native_type.trim().toLowerCase() === type.toLowerCase());
+    if (!kept) problems.push(unnamed("unknown_csl_type", "/type"));
+  }
+  for (const [list, property, known, code] of [
+    ["bib", "name", isBibVariable, "unknown_csl_variable"], ["dates", "variable", isDateVariable, "unknown_csl_date"],
+  ] as const) {
+    const entries = record[list];
+    if (!Array.isArray(entries)) continue;
+    entries.forEach((entry, i) => {
+      const name = isObject(entry) ? entry[property] : undefined;
+      if (typeof name === "string" && !known(name)) problems.push(unnamed(code, `/${list}/${i}/${property}`));
+    });
+  }
+  if (typeof record.locator_label === "string" && !LOCATOR_TERMS.has(record.locator_label)) {
+    problems.push(unnamed("unknown_locator_term", "/locator_label"));
+  }
+}
+
 /** Rules the schema cannot express, for the kinds this version covers. */
 function checkRules(record: JsonObject, problems: Problem[]): void {
+  // Admission is the author's decision, so the record of one names a person (FR-17).
+  if (record.kind === "decision" && isObject(record.decided) && isObject(record.decided.by)
+    && ["model", "software"].includes(String(record.decided.by.kind))) {
+    problems.push(invalid("decision_not_by_person", "/decided/by/kind"));
+  }
   if (record.kind === "source") {
-    if (typeof record.citation_key === "string" && !CITATION_KEY.test(record.citation_key)) {
+    cslRules(record, problems);
+    if (typeof record.citation_key === "string" && !isCitationKey(record.citation_key)) {
       problems.push(invalid("bad_citation_key", "/citation_key"));
     }
     if (Array.isArray(record.key_aliases)) {
       record.key_aliases.forEach((key, i) => {
-        if (typeof key === "string" && !CITATION_KEY.test(key)) problems.push(invalid("bad_citation_key", `/key_aliases/${i}`));
+        if (typeof key === "string" && !isCitationKey(key)) problems.push(invalid("bad_citation_key", `/key_aliases/${i}`));
       });
     }
     duplicates(record.bib, "name", "/bib", problems);

@@ -178,6 +178,30 @@ function checkKeys(sources: LoadedFile[]): void {
   }
 }
 
+/**
+ * CONTRACT-001 G: the latest decision on a source by `decided.at` sets its
+ * `admission`. A source with no decision record is left as it says. Of
+ * decisions made at the same time, agreeing with any one is enough.
+ */
+function checkAdmissions(records: LoadedFile[], byId: Map<string, LoadedFile>): void {
+  const latest = new Map<string, { at: number; decisions: LoadedFile[] }>();
+  for (const file of records) {
+    const data = file.data;
+    if (file.state !== "ok" || data?.kind !== "decision" || isRetired(data) || blocking(file.problems)) continue;
+    const at = isObject(data.decided) ? Date.parse(String(data.decided.at)) : Number.NaN;
+    if (typeof data.source !== "string" || Number.isNaN(at)) continue;
+    const held = latest.get(data.source);
+    if (!held || at > held.at) latest.set(data.source, { at, decisions: [file] });
+    else if (at === held.at) held.decisions.push(file);
+  }
+  for (const [id, { decisions }] of latest) {
+    const source = byId.get(id);
+    if (source?.data?.kind !== "source" || isRetired(source.data)) continue;
+    if (decisions.some((d) => d.data!.outcome === source.data!.admission)) continue;
+    source.problems.push({ reason: "admission_disagrees", code: "admission_differs", field: "/admission", target: decisions[0]!.path });
+  }
+}
+
 function checkReferences(file: LoadedFile, byId: Map<string, LoadedFile>, unreadableIds: Set<string>): void {
   for (const reference of file.references) {
     const target = byId.get(reference.id);
@@ -352,6 +376,7 @@ export function loadCorpus(content: ProjectContent): Corpus {
   }
   checkKeys(records.filter((f) => f.state === "ok" && f.data?.kind === "source"));
   for (const file of [settings, ...records]) checkReferences(file, byId, unreadableIds);
+  checkAdmissions(records, byId);
   const texts = new Map(found.texts.flatMap((t) => (idOf(t.manifest) ? [[idOf(t.manifest)!, t] as const] : [])));
   const corpus: Corpus = { settings, records, partFiles: found.partFiles, texts, sources: content.sources, byId, manuscript: content.manuscript, research: content.research, binaries: content.binaries ?? (() => []) };
   if (content.rules) corpus.rules = content.rules;

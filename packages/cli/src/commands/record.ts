@@ -5,6 +5,7 @@ import { InvalidInput, prepareRecord, validateFiles } from "@stemma/core";
 import { KINDS } from "@stemma/records";
 import { randomToken, readProject, writeProjectFile } from "@stemma/workspace";
 import { actorOf, openCorpus, type Options, reportRecords, requireProject, usageError } from "../context.ts";
+import { recordEdit } from "../edit.ts";
 import { type CommandGroup, STRING } from "./command.ts";
 
 function recordAdd(options: Options, kind: string | undefined): number {
@@ -30,9 +31,11 @@ export const group: CommandGroup = {
   options: { actor: STRING, input: STRING },
   usage: [
     "  record add <kind> --input <file|-> [--actor <kind>:<name>]",
+    "  record edit <id> --input <file|-> --actor <kind>:<name>",
   ],
   commands: {
     "record add": { options: ["actor", "input"], args: 1, run: (options, rest) => recordAdd(options, rest[0]) },
+    "record edit": { options: ["actor", "input"], args: 1, run: (options, rest) => recordEdit(options, rest[0]) },
   },
   notYet: ["record show", "record search", "record trace"],
 };

@@ -766,6 +766,22 @@
         ]
       },
       {
+        "reason": "csl_term",
+        "message": "A record names a type, variable or locator term that Citation Style Language (CSL 1.0.2) does not have. The record is still used.",
+        "why": "Notes and bibliographies are formatted by these names. One the style does not know can be left out of what is printed, or format the work as another kind of thing.",
+        "suggestions": [
+          "Use the CSL name for what you mean, such as the type webpage, report, software or dataset, the variable publisher-place, or the locator term page or paragraph. `record edit` changes the field."
+        ]
+      },
+      {
+        "reason": "admission_disagrees",
+        "message": "A source's admission is not what the latest decision record on it says. The record is still used.",
+        "why": "The decision records are the history of what the author decided, so one of the two misstates it.",
+        "suggestions": [
+          "Record the author's decision again with `source admit` or `source reject`, which writes both, or restore the field or the decision file from git."
+        ]
+      },
+      {
         "reason": "rule_heading_invalid",
         "message": "A heading in rules.md is not a rule heading.",
         "why": "Reports and records cite standing rules by ID, so a rule without one cannot be cited.",

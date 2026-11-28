@@ -15,6 +15,7 @@ import { group as excerpt } from "./commands/excerpt.ts";
 import { group as files } from "./commands/files.ts";
 import { group as graph } from "./commands/graph.ts";
 import { group as ingest } from "./commands/ingest.ts";
+import { group as key } from "./commands/key.ts";
 import { group as mcp } from "./commands/mcp.ts";
 import { group as passage } from "./commands/passage.ts";
 import { group as project } from "./commands/project.ts";
@@ -41,6 +42,7 @@ export const GROUPS: CommandGroup[] = [
   build,
   takeover,
   record,
+  key,
   resolve,
   files,
   check,
@@ -129,4 +131,20 @@ export async function main(argv: string[]): Promise<number> {
   }
 }
 
-if (import.meta.main) process.exitCode = await main(process.argv.slice(2));
+/**
+ * A reader that stops early, as `| head` does, closes the pipe. What is left to
+ * print then has nowhere to go, which is no error: it is dropped without a word.
+ * The command still runs to its end, so that stopping the output never stops its
+ * work halfway, and it exits with the code it would have had.
+ */
+function dropClosedPipe(stream: NodeJS.WriteStream): void {
+  stream.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") throw error;
+  });
+}
+
+if (import.meta.main) {
+  dropClosedPipe(process.stdout);
+  dropClosedPipe(process.stderr);
+  process.exitCode = await main(process.argv.slice(2));
+}

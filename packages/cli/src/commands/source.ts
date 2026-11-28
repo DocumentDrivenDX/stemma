@@ -1,4 +1,5 @@
 // The `source` commands.
+import { sourceAdmission } from "../edit.ts";
 import { sourceCapture, sourceEnrich, sourceHistoryCommand, sourceList, sourceTag } from "../enrich.ts";
 import { sourceLocate } from "../locate.ts";
 import { sourceCompare, sourceConvert, sourceLabel, sourcePages, sourceSeal, sourceVerify } from "../sources.ts";
@@ -9,7 +10,7 @@ export const group: CommandGroup = {
   options: {
     actor: STRING, source: STRING, origin: STRING, "acquired-at": STRING, "source-version": STRING, from: STRING,
     "add-identifier": LIST, set: LIST, author: LIST, lookup: STRING, replace: FLAG, add: LIST, remove: LIST,
-    tag: LIST, stage: STRING, has: LIST, note: STRING, url: STRING, kind: STRING, private: STRING, original: STRING, fetch: FLAG,
+    tag: LIST, stage: STRING, has: LIST, note: STRING, url: STRING, kind: STRING, private: STRING, original: STRING, fetch: FLAG, reason: STRING,
     "text-layer": STRING, "page-numbers": STRING, out: STRING, "held-at": STRING, description: STRING, image: LIST,
     transcription: STRING, method: STRING, recognition: STRING, tool: STRING, "tool-version": STRING, "page-map": STRING,
     "auto-pages": FLAG, identity: STRING, "coverage-note": STRING, name: STRING, with: STRING, against: STRING, independent: FLAG,
@@ -22,6 +23,8 @@ export const group: CommandGroup = {
     "  source tag <id|key>... --actor <kind>:<name> [--add <tag>]... [--remove <tag>]... [--from <text>]",
     "  source list [--tag <tag|namespace:>]... [--stage record|captured|text] [--has identifiers|lookup|tags]...",
     "  source history <id|key>",
+    "  source admit <id|key> --actor person:<name> [--reason <text>]",
+    "  source reject <id|key> --actor person:<name> [--reason <text>]",
     "  source locate <upstream id|source id|key> --actor <kind>:<name> [--note <text>]",
     "             (--url <address> --kind publisher|web_archive|archive [--fetch] | --private <label> [--original <file>])",
     "             adds another place an original can be had from, or compares one; only the upstream record changes",
@@ -42,6 +45,8 @@ export const group: CommandGroup = {
     "source tag": { options: ["actor", "from", "add", "remove"], run: sourceTag },
     "source list": { options: ["tag", "stage", "has"], args: 0, run: sourceList },
     "source history": { options: [], args: 1, run: (options, rest) => sourceHistoryCommand(options, rest[0]) },
+    "source admit": { options: ["actor", "reason"], args: 1, run: (options, rest) => sourceAdmission(options, rest[0], "admitted") },
+    "source reject": { options: ["actor", "reason"], args: 1, run: (options, rest) => sourceAdmission(options, rest[0], "rejected") },
     "source locate": { options: ["actor", "url", "kind", "private", "note", "fetch", "original"], args: 1, run: (options, rest) => sourceLocate(options, rest[0]) },
     "source pages": { options: ["text-layer", "page-numbers", "out"], args: 1, run: (options, rest) => sourcePages(options, rest[0]) },
     "source convert": {
@@ -54,5 +59,4 @@ export const group: CommandGroup = {
     "source verify": { options: ["actor", "original"], args: 1, run: (options, rest) => sourceVerify(options, rest[0]) },
     "source compare": { options: ["actor", "with", "against", "independent"], args: 1, run: (options, rest) => sourceCompare(options, rest[0]) },
   },
-  notYet: ["source admit", "source reject"],
 };

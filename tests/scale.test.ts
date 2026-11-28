@@ -28,25 +28,93 @@ function load(sources: number, unmatched: number): Corpus {
   return loadCorpus(content());
 }
 
-/** The same corpus, each record counting what is read of it. */
-function counted(corpus: Corpus): { corpus: Corpus; reads: () => number } {
+/** Array methods that compare the item they are given, and those that call back for each item. */
+const BY_ITEM = ["includes", "indexOf", "lastIndexOf"] as const;
+const BY_CALLBACK = ["every", "filter", "find", "findIndex", "findLast", "findLastIndex", "some"] as const;
+
+interface Counted {
+  corpus: Corpus;
+  reads: () => number;
+  /** Runs `work`, counting too the searches it makes of arrays of records. */
+  watch: (work: () => unknown) => void;
+}
+
+/**
+ * The same corpus, counting what is read of its records. A scan that only
+ * compares records by identity, as `records.includes(file)` does, reads nothing
+ * of any record, so two more things count: each place read from the list of
+ * records itself, and, while `watch` runs, the length of any array of records
+ * that is searched, the lists made from that one included. A search is counted
+ * whole even where it stops early. A loop written out over such a list that only
+ * compares is still not seen.
+ */
+function counted(corpus: Corpus): Counted {
   let reads = 0;
   const wrapped = new Map<LoadedFile, LoadedFile>();
-  const wrap = (file: LoadedFile): LoadedFile => wrapped.get(file) ?? wrapped.set(file, new Proxy(file, {
-    get: (target, name) => {
-      reads++;
-      return Reflect.get(target, name) as unknown;
+  const proxies = new Set<unknown>();
+  const wrap = (file: LoadedFile): LoadedFile => {
+    const known = wrapped.get(file);
+    if (known) return known;
+    const made = new Proxy(file, {
+      get: (target, name) => {
+        reads++;
+        return Reflect.get(target, name) as unknown;
+      },
+    });
+    wrapped.set(file, made);
+    proxies.add(made);
+    return made;
+  };
+  const records = new Proxy(corpus.records.map(wrap), {
+    get: (target, name, receiver) => {
+      if (typeof name === "string" && /^\d+$/.test(name)) reads++;
+      return Reflect.get(target, name, receiver) as unknown;
     },
-  })).get(file)!;
+  });
+  const watch = (work: () => unknown): void => {
+    const proto = Array.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
+    const originals = [...BY_ITEM, ...BY_CALLBACK].map((name) => [name, proto[name]!] as const);
+    for (const [name, original] of originals) {
+      const byItem = (BY_ITEM as readonly string[]).includes(name);
+      proto[name] = function (this: unknown[], ...args: unknown[]) {
+        if (this.length > 0 && proxies.has(byItem ? args[0] : this[0])) reads += this.length;
+        return Reflect.apply(original, this, args);
+      };
+    }
+    try {
+      work();
+    } finally {
+      for (const [name, original] of originals) proto[name] = original;
+    }
+  };
   return {
     corpus: {
-      ...corpus, records: corpus.records.map(wrap),
+      ...corpus, records,
       byId: new Map([...corpus.byId].map(([id, file]) => [id, wrap(file)])),
       texts: new Map([...corpus.texts].map(([id, text]) => [id, { ...text, manifest: wrap(text.manifest) }])),
     },
     reads: () => reads,
+    watch,
   };
 }
+
+test("a scan that only compares records by identity is counted", () => {
+  const sizes = [100, 400].map((size) => {
+    const files = Array.from({ length: size }, (_, i) => ({ path: `records/${i}` }) as unknown as LoadedFile);
+    const empty = { records: files, byId: new Map(), texts: new Map() } as unknown as Corpus;
+    return [
+      // Over the corpus's own list, and over a list made from it.
+      (c: Corpus) => { for (let i = 0; i < c.records.length; i++) c.records.indexOf(c.records[i]!); },
+      (c: Corpus) => { const kept = c.records.filter(() => true); for (const file of kept) kept.includes(file); },
+      (c: Corpus) => { const kept = c.records.filter(() => true); for (const file of kept) kept.find((other) => other === file); },
+    ].map((scan) => {
+      const made = counted(empty);
+      made.watch(() => scan(made.corpus));
+      return made.reads();
+    });
+  });
+  sizes[1]!.forEach((large, i) => expect(large / sizes[0]![i]!).toBeGreaterThan(12));
+});
 
 /** Every record that can be marked, named as `reviewed` takes it. */
 const targets = (corpus: Corpus): string[] => corpus.records.flatMap((file) => {
@@ -67,8 +135,9 @@ for (const unmatched of [0, 100]) {
     const [small, large] = [load(40, unmatched), load(160, unmatched)];
     for (const [name, run] of Object.entries(RUNS)) {
       const [a, b] = [counted(small), counted(large)];
-      run(a.corpus, targets(small));
-      run(b.corpus, targets(large));
+      const [wanted, more] = [targets(small), targets(large)];
+      a.watch(() => run(a.corpus, wanted));
+      b.watch(() => run(b.corpus, more));
       expect(a.reads()).toBeGreaterThan(small.records.length);
       // Four times the project: in proportion is about 4, with the square about 16.
       expect(`${name} ${(b.reads() / a.reads() < 5)} ${(b.reads() / a.reads()).toFixed(1)}`).toStartWith(`${name} true`);

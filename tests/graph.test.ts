@@ -448,12 +448,18 @@ describe("record states", () => {
 describe("data identity and staleness", () => {
   const manuscript = (value: string) => project([], { manuscript: [{ path: "manuscript/one.md", bytes: text(value) }] });
 
-  test("changes with a manuscript edit and not with a research note", () => {
+  test("changes with a manuscript edit and with the number of research notes, which an export shows", () => {
     const one = dataIdentity(loadCorpus(manuscript("one")));
     expect(dataIdentity(loadCorpus(manuscript("two"))).data_identity).not.toBe(one.data_identity);
     expect(dataIdentity(loadCorpus(manuscript("two"))).corpus_digest).toBe(one.corpus_digest);
-    const noted = { ...manuscript("one"), research: [{ path: "research/a.md", bytes: text("# A") }] };
-    expect(dataIdentity(loadCorpus(noted))).toEqual(one);
+    const noted = (words: string) => loadCorpus({ ...manuscript("one"), research: [{ path: "research/a.md", bytes: text(words) }] });
+    // An export counts research notes among what it leaves out, so adding one changes its bytes.
+    expect(dataIdentity(noted("# A")).data_identity).not.toBe(one.data_identity);
+    expect(dataIdentity(noted("# A")).corpus_digest).toBe(one.corpus_digest);
+    expect(make(noted("# A")).manifest.omissions).toContainEqual({ type: "ResearchNote", reason: "not_exported", count: 1 });
+    // Nothing a note says is exported, so editing one changes neither.
+    expect(dataIdentity(noted("# Something else"))).toEqual(dataIdentity(noted("# A")));
+    expect(make(noted("# Something else")).files).toEqual(make(noted("# A")).files);
   });
 
   test("changes when a manuscript file is renamed, as what is checked does", () => {

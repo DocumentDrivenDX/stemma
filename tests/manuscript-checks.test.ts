@@ -262,6 +262,23 @@ describe("chapter files and identity", () => {
       .toEqual(["cit-missing000001", "clm-missing000001"]);
   });
 
+  test("a finding on a citation with no record in effect is a state of its chapter's record", () => {
+    const chapter: Rec = {
+      schema: "stemma.record/0", id: CHAPTER, kind: "chapter", created: { at: AT, by: { kind: "person", name: "Author" } },
+      title: "A chapter", order: 1, matter: "body", manuscript_path: PATH,
+    };
+    // One citation names no record, and one names a record that is not there. Both have unknown keys.
+    for (const text of ["One.[@nobody1850]", `One.[@nobody1850 id="cit-missing000001"]`]) {
+      const written = `# A chapter\n\n${text}\n`;
+      const made = corpus(written, { records: [chapter] });
+      expect(of(run(made).results, "cite.key").map((r) => r.reason_code)).toEqual(["key_unknown"]);
+      expect(recordStates(made).records.get(CHAPTER)).toEqual(["open_finding"]);
+      // With no chapter record there is nothing to give the state to.
+      expect(recordStates(corpus(written)).records.has(CHAPTER)).toBe(false);
+    }
+    expect(recordStates(corpus(`# A chapter\n\nNothing is cited.\n`, { records: [chapter] })).records.has(CHAPTER)).toBe(false);
+  });
+
   test("chapter files are inputs of the report and of the data identity", () => {
     const one = corpus("# A chapter\n\nOne.\n");
     const two = corpus("# A chapter\n\nTwo.\n");

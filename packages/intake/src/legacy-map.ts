@@ -1,7 +1,7 @@
 // The subset of preserved native fields that becomes source record fields
 // (CONTRACT-003 D, SD-003). Names follow the CSL-JSON projection. Nothing is
 // guessed: a value this cannot read stays preserved and unmapped.
-import { digest, isObject, type Json, type JsonObject } from "@stemma/records";
+import { CSL_DATES, CSL_IDENTIFIERS, CSL_NAMES, CSL_TYPES, CSL_VARIABLES, digest, isObject, type Json, type JsonObject } from "@stemma/records";
 import { MONTH_MACROS } from "./legacy-biblatex.ts";
 import { type LegacyFormat, looksLocal, type ParsedField } from "./legacy.ts";
 import { splitOuter, texToText } from "./legacy-tex.ts";
@@ -32,23 +32,6 @@ const RIS_TYPES: Record<string, string> = {
   MGZN: "article-magazine", NEWS: "article-newspaper", MANSCPT: "manuscript", UNPB: "manuscript", MAP: "map", PAT: "patent",
   ENCYC: "entry-encyclopedia", DICT: "entry-dictionary", GEN: "document",
 };
-/** CSL 1.0.2 item types. */
-const CSL_TYPES = new Set(("article article-journal article-magazine article-newspaper bill book broadcast chapter classic collection "
-  + "dataset document entry entry-dictionary entry-encyclopedia event figure graphic hearing interview legal_case legislation "
-  + "manuscript map motion_picture musical_score pamphlet paper-conference patent performance periodical personal_communication "
-  + "post post-weblog regulation report review review-book software song speech standard thesis treaty webpage").split(" "));
-const CSL_NAMES = new Set(("author chair collection-editor compiler composer container-author contributor curator director editor "
-  + "editorial-director executive-producer guest host illustrator interviewer narrator organizer original-author performer producer "
-  + "recipient reviewed-author script-writer series-creator translator").split(" "));
-const CSL_DATES = new Set("accessed available-date event-date original-date submitted".split(" "));
-const CSL_VARIABLES = new Set(("abstract annote archive archive_collection archive_location archive-place authority call-number "
-  + "chapter-number citation-label citation-number collection-number collection-title container-title container-title-short "
-  + "dimensions division edition event event-title event-place genre issue jurisdiction keyword language license medium note "
-  + "number number-of-pages number-of-volumes original-publisher original-publisher-place original-title page part part-title "
-  + "printing publisher publisher-place references reviewed-genre reviewed-title scale section source status supplement "
-  + "title-short URL version volume volume-title").split(" "));
-const CSL_IDENTIFIERS: Record<string, string> = { DOI: "doi", ISBN: "isbn", ISSN: "issn", PMID: "pmid", PMCID: "pmcid" };
-
 class Builder {
   readonly record: JsonObject = {};
   readonly paths = new Map<number, string>();
