@@ -407,8 +407,8 @@
   },
   {
     "id": "meta.source",
-    "summary": "A source record's title, authors, year and venue are compared with what its captured copy states about itself and with the text of its title page.",
-    "limits": "It applies to sources that have source files. A value that recognized text garbles is reported as not found, which a person can confirm by looking. It shows disagreement, not which side is right.",
+    "summary": "A source record's title, authors, year and venue are compared with what its captured copy states about itself and with the text of its title page, or for a web page with the page's own headings and text.",
+    "limits": "It applies to sources that have source files. A web page's menus and its site's HTML title corroborate nothing where the page has a heading of its own. A value that recognized text garbles is reported as not found, which a person can confirm by looking. It shows disagreement, not which side is right.",
     "findings": [
       {
         "reason": "mismatch",
@@ -463,7 +463,7 @@
   {
     "id": "number.present",
     "summary": "A figure in a sentence that cites one source must be in that source's text.",
-    "limits": "It finds the figure anywhere in the source, not necessarily where cited or with the same meaning. Figures written as words are not read.",
+    "limits": "It finds the figure anywhere in the source, not necessarily where cited or with the same meaning. Figures written as words are not read. Numbers marked as versions, section or standard numbers or other identifiers are not looked for, and the report lists them.",
     "findings": [
       {
         "reason": "figure_absent",
