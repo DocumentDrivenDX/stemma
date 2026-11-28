@@ -1,5 +1,6 @@
 @import "tailwindcss" source(none);
 @source "../lib/pages.ts";
+@source "../lib/trace.ts";
 @import "./tokens.css";
 @import "./report.css";
 
@@ -45,42 +46,57 @@
   /* Frame */
   .shell { width: 100%; max-width: 70rem; margin-inline: auto; padding-inline: 1rem; }
   @media (min-width: 40rem) { .shell { padding-inline: 2rem; } }
-  .masthead { background: var(--arras-color-surface); border-bottom: 1px solid var(--stm-color-line-strong); }
-  .masthead .shell { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 2rem; row-gap: var(--stm-space-2); padding-block: var(--stm-space-3); }
-  .wordmark { display: inline-flex; align-items: center; gap: var(--stm-space-3); color: var(--arras-color-text); text-decoration: none; font: 600 1.625rem/1.2 var(--stm-font-serif); font-optical-sizing: auto; }
-  .nav { display: flex; flex-wrap: wrap; column-gap: 1.25rem; row-gap: var(--stm-space-1); font-size: 0.875rem; }
-  .nav a { display: inline-block; padding: var(--stm-space-1) 0; color: var(--arras-color-text); text-decoration: none; border-bottom: 3px solid transparent; }
-  .nav a:hover { border-bottom-color: var(--stm-color-line-strong); }
-  .nav a[aria-current="page"] { font-weight: 700; border-bottom-color: var(--arras-color-accent); }
-  .page { padding-block: 2.5rem 4rem; }
+  .masthead { background: var(--arras-color-surface); border-bottom: 1px solid var(--arras-color-border); }
+  .masthead .shell { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 1.5rem; row-gap: var(--stm-space-1); padding-block: var(--stm-space-2); }
+  .wordmark { display: inline-flex; align-items: center; gap: var(--stm-space-2); color: var(--arras-color-text); text-decoration: none; font: 600 1.375rem/1.2 var(--stm-font-serif); font-optical-sizing: auto; }
+  .nav { display: flex; flex-wrap: wrap; column-gap: 1rem; font-size: 0.8125rem; }
+  .nav a { display: inline-block; padding: 0.375rem 0 0.25rem; color: var(--arras-color-text-muted); text-decoration: none; border-bottom: 3px solid transparent; }
+  .nav a:hover { color: var(--arras-color-text); border-bottom-color: var(--stm-color-line-strong); }
+  .nav a[aria-current="page"] { color: var(--arras-color-text); font-weight: 700; border-bottom-color: var(--arras-color-accent); }
+  @media (min-width: 70rem) {
+    .nav { column-gap: 0.875rem; }
+    .nav .nav-group { border-left: 1px solid var(--stm-color-line-strong); padding-left: 0.875rem; }
+  }
+  .page { padding-bottom: 4rem; }
   .colophon { border-top: 1px solid var(--stm-color-line-strong); font-size: 0.875rem; color: var(--arras-color-text-muted); }
   .colophon .shell { padding-block: 1.5rem 2rem; }
   .colophon p + p { margin-top: var(--stm-space-2); }
 
-  /* Page opening: a tinted plate with the title, and the mark large beside it. */
-  .opening { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 2.5rem; align-items: start; margin-bottom: 3rem; padding: 1.5rem 1rem 1.75rem; background: var(--arras-color-surface-sunken); border: 1px solid var(--arras-color-border); border-radius: var(--arras-radius-card); }
-  @media (min-width: 40rem) { .opening { padding: 2.5rem 2.25rem; } }
+  /* A page opens on the surface color, across the whole window and joined to
+     the header. The spread shadow, cut to the sides, only widens the fill. */
+  .opening, .hero { background: var(--arras-color-surface); box-shadow: 0 0 0 100vmax var(--arras-color-surface); clip-path: inset(0 -100vmax); border-bottom: 1px solid var(--arras-color-border); }
+  .opening { padding-block: 2.75rem 2.25rem; margin-bottom: 1rem; }
   .opening-text { min-width: 0; }
   .opening-text > * + * { margin-top: var(--stm-space-4); }
-  .opening h1 { max-width: 22ch; }
-  .opening-mark { display: none; }
-  @media (min-width: 56rem) {
-    .opening { grid-template-columns: minmax(0, 1fr) 7rem; }
-    .opening-mark { display: block; width: 7rem; height: 7rem; }
-  }
+  .opening h1 { max-width: 24ch; }
   .opening .numbers { padding-top: var(--stm-space-2); }
 
-  /* The first page: the title, and beside it from 66rem the drawing of the chain. */
-  .hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: center; padding-bottom: 2rem; }
+  /* The first page: the title, and beside it from 62rem one footnote traced back. */
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; align-items: center; padding-block: 2.5rem 3rem; margin-bottom: 1rem; }
   .hero-text { min-width: 0; }
-  .hero-text > * + * { margin-top: 1.25rem; }
-  .hero h1 { font-size: clamp(2.25rem, 5.4vw, 3.5rem); font-weight: 450; max-width: 20ch; }
-  .eyebrow { display: flex; align-items: center; gap: var(--stm-space-3); font: italic 400 1.125rem/1.4 var(--stm-font-serif); color: var(--arras-color-text-muted); }
-  .eyebrow img { flex: none; width: 3rem; height: 3rem; }
-  @media (min-width: 66rem) {
-    .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr); column-gap: 2.5rem; padding-block: 0.5rem 3rem; }
-    .hero h1 { font-size: 3.125rem; }
+  .hero-text > * + * { margin-top: 1.5rem; }
+  .hero h1 { font-size: clamp(2.375rem, 5.6vw, 3.625rem); font-weight: 450; max-width: 18ch; }
+  @media (min-width: 62rem) {
+    .hero { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); column-gap: 3.5rem; padding-block: 3.5rem; }
   }
+
+  /* The traced footnote: a line of descent, as in the mark. The filled node is
+     the original, which the rest descend from; the sentence is the largest. */
+  .trace { font-size: 0.875rem; line-height: 1.5; }
+  .plate.trace { background: var(--arras-color-ground); padding: 1.5rem 1.25rem var(--stm-space-4); }
+  .trace li { position: relative; padding: 0 0 1.25rem 2rem; }
+  .trace li::before { content: ""; position: absolute; left: 0; top: 0.3rem; width: 13px; height: 13px; border: 2px solid var(--arras-color-text); border-radius: 50%; background: var(--arras-color-ground); z-index: 1; }
+  .trace li:first-child::before { background: var(--arras-color-text); }
+  .trace li::after { content: ""; position: absolute; left: 6px; top: 0.9rem; bottom: -0.4rem; border-left: 2px solid var(--stm-color-line-strong); }
+  .trace li:last-child { padding-bottom: 0; }
+  .trace li:last-child::after { display: none; }
+  .trace-term { font-weight: 650; }
+  .trace li p:not(.trace-term, .trace-sentence) { color: var(--arras-color-text-muted); }
+  .trace .record { margin-top: 0; }
+  .trace-sentence { margin-top: var(--stm-space-2); background: var(--arras-color-surface); border: 1px solid var(--stm-color-line-strong); border-radius: var(--arras-radius-control); padding: var(--stm-space-3) var(--stm-space-4); font: 400 1.1875rem/1.55 var(--stm-font-serif); }
+  .trace .quoted { text-decoration-color: var(--arras-color-accent); }
+  .trace sup { font: 650 0.75rem/0 var(--stm-font-sans); color: var(--arras-color-accent); }
+
   .statement { font: 400 clamp(1.375rem, 3vw, 1.75rem)/1.4 var(--stm-font-serif); text-wrap: pretty; }
   .band-body > p.statement { max-width: 36rem; }
   /* A numbered sequence: the three steps happen in this order. */
@@ -95,22 +111,15 @@
   .steps .more, .steps .excerpt { margin-top: var(--stm-space-3); }
   .steps .more p.record { overflow-wrap: anywhere; }
   /* A section that needs the whole width, for the drawing. */
-  .spread { border-top: 1px solid var(--stm-color-line-strong); padding-block: 1.75rem 2.75rem; }
+  .spread { border-top: 1px solid var(--arras-color-border); padding-block: 3rem; }
   .spread > * + * { margin-top: var(--stm-space-4); }
   .spread > p { max-width: 40rem; }
   .spread > figure, .spread > h2 + p + figure { margin-top: 1.5rem; }
-  /* Section marks: on wide screens each section's number stands over its heading. */
-  .page { counter-reset: section plate; }
-  @media (min-width: 56rem) {
-    .band-head > h2::before, .spread > h2::before { counter-increment: section; content: counter(section) / ""; display: block; margin-bottom: var(--stm-space-2); font: 400 2.5rem/1 var(--stm-font-serif); color: var(--arras-color-text-muted); }
-    /* The list of links has numbers of its own; the worked example numbers its steps. */
-    .spread.unnumbered > h2::before { content: none; counter-increment: none; }
-    :is(.page-darwin, .page-postgres) :is(.band-head, .spread) > h2::before { content: none; }
-  }
+  .page { counter-reset: plate; }
   .numeral { display: block; font: 400 2.5rem/1 var(--stm-font-serif); color: var(--arras-color-text-muted); margin-bottom: var(--stm-space-2); }
 
   /* Plates: the tinted panel a full-width figure sits in. Numbered on each page. */
-  .plate { padding: var(--stm-space-3); background: var(--arras-color-surface-sunken); border: 1px solid var(--arras-color-border); border-radius: var(--arras-radius-card); }
+  .plate { padding: var(--stm-space-3); background: var(--arras-color-surface); border: 1px solid var(--arras-color-border); border-radius: var(--arras-radius-card); }
   @media (min-width: 40rem) { .plate { padding: var(--stm-space-4) 1.25rem; } }
   .plate > figcaption { max-width: 44rem; margin-top: var(--stm-space-4); font-size: 0.8125rem; line-height: 1.55; color: var(--arras-color-text-muted); text-align: left; }
   .plate > figcaption::before { counter-increment: plate; content: "Figure " counter(plate) ". "; font: 600 0.875rem/1.5 var(--stm-font-serif); color: var(--arras-color-text); }
@@ -147,10 +156,11 @@
 
   /* The text equivalent of a diagram: numbered or ruled entries, always in view. */
   .equivalent > :is(ol, ul) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--stm-space-4) 1.5rem; counter-reset: entry; }
-  .equivalent li { border-top: 2px solid var(--arras-color-text); padding-top: var(--stm-space-2); font-size: 0.9375rem; line-height: 1.55; min-width: 0; overflow-wrap: break-word; }
+  .equivalent li { border-top: 1px solid var(--stm-color-line-strong); padding-top: var(--stm-space-2); font-size: 0.875rem; line-height: 1.55; min-width: 0; overflow-wrap: break-word; }
+  .equivalent li > p:not(.equivalent-term, .equivalent-checks) { color: var(--arras-color-text-muted); }
   .equivalent ol > li { counter-increment: entry; }
-  .equivalent ol > li::before { content: counter(entry); display: block; font: 400 2rem/1.1 var(--stm-font-serif); color: var(--arras-color-text-muted); }
-  .equivalent-term { font: 600 1.0625rem/1.4 var(--stm-font-serif); margin-bottom: var(--stm-space-1); }
+  .equivalent ol > li .equivalent-term::before { content: counter(entry) ". "; font-weight: 400; color: var(--arras-color-text-muted); }
+  .equivalent-term { font: 600 1rem/1.4 var(--stm-font-serif); margin-bottom: var(--stm-space-1); }
   .equivalent-checks { display: flex; flex-direction: column; gap: var(--stm-space-1); margin-top: var(--stm-space-2); font-size: 0.8125rem; }
   .equivalent-checks a { display: inline-block; padding-block: 2px; }
   .equivalent-checks code { color: var(--arras-color-text-muted); }
@@ -158,9 +168,17 @@
   .equivalent-evidence li:first-child { grid-column: 1 / -1; }
   .equivalent-evidence li:first-child p:last-child { max-width: 44rem; font: 400 1.125rem/1.55 var(--stm-font-serif); }
 
+  /* A narrow drawing and its list, side by side where there is room. */
+  .paired { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem 2.5rem; align-items: start; }
+  .paired > .equivalent { min-width: 0; }
+  @media (min-width: 62rem) {
+    .paired { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+    .paired > .equivalent > :is(ol, ul) { grid-template-columns: minmax(0, 1fr); gap: var(--stm-space-3); }
+  }
+
   /* Kinds of technical source */
-  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--stm-space-4); }
-  .tiles li { background: var(--arras-color-surface); border: 1px solid var(--arras-color-border); border-top: 3px solid var(--arras-color-text); border-radius: var(--arras-radius-control); padding: var(--stm-space-4); font-size: 0.9375rem; line-height: 1.55; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 1.5rem; }
+  .tiles li { border-top: 2px solid var(--arras-color-text); padding-top: var(--stm-space-3); font-size: 0.9375rem; line-height: 1.55; }
   .tiles h3 { font-size: 1.125rem; margin-bottom: var(--stm-space-2); }
 
   /* A short row of large figures, each read from records or a run. */
@@ -183,7 +201,7 @@
   .lead { max-width: 40rem; font: 400 1.25rem/1.55 var(--stm-font-serif); color: var(--arras-color-text-muted); }
   .opening .note { max-width: 44rem; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--stm-space-3); padding-top: var(--stm-space-2); }
-  .stage { margin-left: var(--stm-space-2); font: italic 400 1.0625rem/1.4 var(--stm-font-serif); color: var(--arras-color-text-muted); }
+  .stage { font: italic 400 1.0625rem/1.4 var(--stm-font-serif); color: var(--arras-color-text-muted); }
   .button { display: inline-block; border-radius: var(--arras-radius-control); padding: var(--stm-space-2) var(--stm-space-4); font-weight: 650; text-decoration: none; border: 1px solid var(--stm-color-line-strong); background: var(--arras-color-surface); }
   .button:hover { border-color: var(--arras-color-accent); }
   .button-primary { background: var(--arras-color-accent); color: var(--arras-color-on-accent); border-color: var(--arras-color-accent); }
@@ -195,7 +213,7 @@
   .contents a { display: inline-block; padding: var(--stm-space-1) 0; }
 
   /* Sections with marginal headings */
-  .band { border-top: 1px solid var(--stm-color-line-strong); padding-block: 1.75rem 2.75rem; display: grid; grid-template-columns: minmax(0, 1fr); row-gap: var(--stm-space-4); }
+  .band { border-top: 1px solid var(--arras-color-border); padding-block: 3rem; display: grid; grid-template-columns: minmax(0, 1fr); row-gap: var(--stm-space-4); }
   .band-head > * + * { margin-top: var(--stm-space-3); }
   .band-body { min-width: 0; }
   .band-body > * + * { margin-top: var(--stm-space-4); }
@@ -204,9 +222,12 @@
   .band-body > p:not(.actions) { max-width: 40rem; }
   @media (min-width: 56rem) {
     .band { grid-template-columns: 13rem minmax(0, 1fr); column-gap: 2.5rem; }
-    .band-head { position: sticky; top: var(--stm-space-4); align-self: start; }
-    .band-head .contents ul { flex-direction: column; }
+    .band-head { position: sticky; top: var(--stm-space-4); align-self: start; max-height: calc(100vh - 2 * var(--stm-space-4)); overflow-y: auto; padding: 2px; margin: -2px; }
+    .band-head .contents ul { flex-direction: column; font-size: 0.8125rem; line-height: 1.4; }
   }
+
+  :is(.hero, .opening) + :is(.band, .spread) { border-top: 0; padding-top: 2rem; }
+  .spread > h2 { font-size: clamp(1.625rem, 3vw, 2rem); }
 
   /* Lists of entries: a term in its own column, what is said of it beside it */
   .entries > div { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.5rem; padding-block: var(--stm-space-4); border-top: 1px solid var(--arras-color-border); }
@@ -298,7 +319,7 @@
 
   /* Line of descent. Narrow: an indented tree. Wide: branches side by side.
      --node is a node's size; lines run through the node centers. */
-  .descent { --node: 15px; --stem: 7px; --node-fill: var(--arras-color-surface-sunken); }
+  .descent { --node: 15px; --stem: 7px; --node-fill: var(--arras-color-surface); }
   .plate.descent { padding-block: 1.5rem; padding-inline: 1rem; }
   @media (min-width: 40rem) { .plate.descent { padding-inline: 1.5rem; } }
   .descent p { line-height: 1.45; }

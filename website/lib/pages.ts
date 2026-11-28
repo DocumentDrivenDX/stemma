@@ -12,6 +12,7 @@ import { chain, compare, evidence, locators, page as followedPage, reportBuild }
 import { archived, argument, followed, gaps, outline, rejected, runs, works } from "./postgres.ts";
 import { cycle, pageMap, places, rounds } from "./diagrams.ts";
 import { escape, excerpt } from "./html.ts";
+import { trace } from "./trace.ts";
 import { FIXTURES } from "./fixtures.ts";
 import { PAGES as NAV } from "./nav.ts";
 import { LABEL, type screenshotPlan } from "./screens.ts";
@@ -27,15 +28,17 @@ const code = (text: string) => `<code>${escape(text)}</code>`;
 const table = (label: string, head: string[], rows: string[][]) =>
   `<div class="table-wrap" tabindex="0" role="region" aria-label="${escape(label)}"><table><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 
+/** A narrow drawing with its list beside it where there is room. */
+const paired = (drawn: string, listed: string) => `<div class="paired">\n${drawn}\n${listed}\n</div>`;
 /** A section whose heading sits in the margin on wide screens. `body` and `aside` are trusted HTML. */
 const band = (title: string, body: string, { id = "", aside = "" } = {}) =>
   `<section class="band"><div class="band-head"><h2${id ? ` id="${id}"` : ""}>${title}</h2>${aside}</div><div class="band-body">\n${body}\n</div></section>`;
-/** The title block that opens a page, in a plate with the mark beside it. */
+/** The title block that opens a page. */
 const opening = (title: string, lead: string, rest = "") =>
-  `<div class="opening"><div class="opening-text"><h1>${title}</h1>\n<p class="lead">${lead}</p>\n${rest}</div><img class="opening-mark" src="mark.svg" alt="" width="112" height="112"></div>`;
+  `<div class="opening"><div class="opening-text"><h1>${title}</h1>\n<p class="lead">${lead}</p>\n${rest}</div></div>`;
 /** A full-width section under its own heading, for drawings. */
-const spread = (id: string, title: string, body: string, classes = "") =>
-  `<section class="spread${classes ? ` ${classes}` : ""}" aria-labelledby="${id}">\n<h2 id="${id}">${title}</h2>\n${body}\n</section>`;
+const spread = (id: string, title: string, body: string) =>
+  `<section class="spread" aria-labelledby="${id}">\n<h2 id="${id}">${title}</h2>\n${body}\n</section>`;
 /** A step's number, as part of its section's heading. */
 const numeral = (n: number) => `<span class="numeral">${n}</span> `;
 /** Links to places on the same page. */
@@ -107,14 +110,13 @@ function home(): string {
   const links = chain();
   return `<div class="hero">
 <div class="hero-text">
-<p class="eyebrow"><img src="mark.svg" alt="" width="48" height="48"> <span>A Claude plugin for research you can trace</span></p>
 <h1>Create academically rigorous research reports and books</h1>
 <p class="lead">Research technical subjects with Claude: documentation for the version you name, release notes, papers and engineering write-ups. The Stemma plugin keeps their text in your project, checks your citations and quotations against it, and explains what it finds in plain language.</p>
-<p class="actions"><a class="button button-primary" href="install.html">Get started</a> <a class="button" href="how.html">See how it works</a> <span class="stage">Pre-release</span></p>
+<p class="actions"><a class="button button-primary" href="install.html">Get started</a> <a class="button" href="how.html">See how it works</a> <span class="stage">A Claude plugin, pre-release</span></p>
 </div>
-${figure(links, "This site’s drawing of the links Stemma keeps, from an original source to a footnote. Each is explained below.", "hero-figure")}
+${trace()}
 </div>
-${spread("links", "From an original source to a footnote", equivalent(links), "unnumbered")}
+${spread("links", "From an original source to a footnote", paired(figure(links, "This site’s drawing of the links Stemma keeps, from an original source to a footnote. The list explains each."), equivalent(links)))}
 ${band("Why rigor takes more", `<p class="statement">An AI assistant can produce a reference that does not exist, give a real title the wrong author, cite a page the work does not have, or invent a quotation.</p>
 <p>Checking all of that by hand can cost the time the assistant saved. With Stemma, the comparing that a computer can do reliably is done for you, against your own sources. The report also tells you what it could not check, so you know where to look yourself.</p>`)}
 ${spread("technical", "Made for researching technical subjects", `<ul class="tiles" aria-label="Kinds of technical source">${TECHNICAL.map(([kind, says]) => `<li><h3>${kind}</h3><p>${says}</p></li>`).join("")}</ul>
@@ -194,7 +196,7 @@ function how(): string {
 ${spread("loop", "The research cycle", cycle())}
 ${band("One round, step by step", `<ol class="steps">${ROUND.map((r) => `<li><h3>${r.title}</h3><div><p class="ask"><span>You might say</span> &ldquo;${escape(r.you)}&rdquo;</p>${r.happens.map((h) => `<p>${h}</p>`).join("")}</div></li>`).join("")}</ol>`)}
 ${spread("sources", "What Stemma reads, and how each is cited", `<p>Much of what you read on a technical subject has no page numbers. A paragraph number is counted through Stemma’s copy of a page: it is not printed on the page itself, and another copy of the same address may count differently. That is one reason the text you cite is kept in your project.</p>
-${diagram(locators(), "This site’s drawing of the kinds of source Stemma reads, and how a place in each is cited.")}`)}
+${paired(figure(locators(), "This site’s drawing of the kinds of source Stemma reads, and how a place in each is cited."), equivalent(locators()))}`)}
 ${spread("evidence", "Claims, and what bears on them", `<p>A thesis and the claims under it can be recorded with how sure you are and why, and linked to notes on passages. Each link says whether the note supports the claim, supports it in part, qualifies it, contradicts it or only gives context, so evidence against you is kept beside evidence for you. A check lists a recorded claim that lacks a note, a level of confidence or a reason. It does not judge whether a note supports a claim.</p>
 ${diagram(evidence(), `This site’s drawing of part of the records of the <a href="postgres.html">PostgreSQL worked example</a>: its thesis, and some of the notes linked to it, each on one source. An AI model made these records, and no person has reviewed them.`)}`)}
 ${spread("report", "The report", `<p>Ask Claude to build the report. Each quotation is copied from your source’s text through the passage you chose, so nobody retypes it, and citations are written in Chicago notes-and-bibliography style from your source records.</p>
@@ -325,8 +327,7 @@ ${more(`Exact wording: the full description and every message (${c.findings.leng
   };
   return `${opening("What gets checked", `${all.length} checks, what each looks at, and what passing it does not tell you.`, `<p class="note">Each check answers <em>pass</em>, <em>fail</em> or <em>could not check</em> (the tool writes <code>unverifiable</code>). Nothing is ever blocked. A pass covers only what that check reads. You do not need the names in <code>small type</code>; they are how a report refers to a check.</p>`)}
 ${spread("compare", "What is compared with what", `<p>A check compares something you wrote, or something in your project, with something else. These are some of those comparisons.</p>
-${figure(compared, "This site’s drawing of some of the comparisons the checks make.")}
-${equivalent(compared, named)}`)}
+${paired(figure(compared, "This site’s drawing of some of the comparisons the checks make."), equivalent(compared, named))}`)}
 ${band("The checks", built.join("\n"), { id: "checks", aside: contents("Checks on this page", [...PLAIN_CHECKS.map((c): [string, string] => [anchor(c.id), c.question]), ["not-checked", "What is not checked"]]) })}
 ${band("What is not checked", `<p>A report runs the checks that apply to what is in your project. These are left to you:</p>
 <ul class="plain-list"><li>Whether the text made from a source matches the pictures of its pages, unless a person compares them.</li>
@@ -595,9 +596,11 @@ ${band("Type", `<p>Three families under the SIL Open Font License, served from t
 <p class="specimen-mono">src-demo0harbour01 &nbsp; cite.key &nbsp; 0O 1lI</p>`)}
 ${band("Spacing and shape", `<p>Spacing steps of 4, 8, 12 and 16 pixels; 6-pixel control corners and 10-pixel card corners. Borders that carry meaning use the strong line. Tinted plates and cards use the surface tokens. No shadows, gradients or animation.</p>`)}
 ${band("Components", `<h3>Page layout</h3>
-<p>A page opens in a plate with its title, and the mark large beside it on wide screens; the first page opens with the drawing from an original source to a footnote beside its title. On wide screens each section's heading sits in the margin, under its number, and stays in view while the section is read; on narrow screens it sits above the text. Running text keeps a short line; drawings, transcripts and entries may use the whole width. The section numbers are ornament; where sections are steps, as in a worked example, the step's number is part of the heading.</p>
+<p>A page opens with its title on a full-width surface joined to the header. The first page shows beside its title one real footnote and the line of descent behind it. On wide screens each section's heading sits in the margin and stays in view while the section is read; on narrow screens it sits above the text. Running text keeps a short line; drawings, transcripts and entries may use the whole width. A narrow drawing sits beside its list where there is room. Sections are numbered only where they are steps, as in a worked example, and then the number is part of the heading.</p>
+<h3>Traced footnote</h3>
+<p>The drawing on the <a href="index.html">first page</a> is a list from an original to the sentence that quotes it, on one line with the mark's nodes. Its words are read from records, and its caption says who made them.</p>
 <h3>Plates</h3>
-<p>A full-width drawing sits in a plate: the sunken surface, a hairline and the card radius, with no shadow. Its caption begins with its number on the page and says that the drawing is this site's own.</p>
+<p>A drawing sits in a plate: the surface color, a hairline and the card radius, with no shadow. Its caption begins with its number on the page and says that the drawing is this site's own.</p>
 <h3 id="generated">Generated diagrams</h3>
 <p>A <a href="how.html#sources">drawing of boxes and lines</a> is made from data in the repository when the site's generated files are written: names and counts are read from records, <a href="https://github.com/DocumentDrivenDX/umf-visual">umf-visual</a> and the Lini renderer it carries lay it out, and the committed SVG is written into the page, where these pages' color tokens draw it in light and dark. Nothing runs in your browser. Each has a name and a description for a screen reader, and a visible list that holds the same boxes, lines and relation words.</p>
 <ul class="plain-list"><li>Lines carry no labels. A line's relation is written first in the box it starts from, and repeated in the list.</li>
@@ -635,8 +638,11 @@ const BODIES: Record<(typeof NAV)[number]["file"], () => string> = {
 
 export const PAGES: Page[] = NAV.map((p) => ({ ...p, body: BODIES[p.file] }));
 
+/** The pages that open a group in the navigation: the examples, then what is about the project. */
+const NAV_GROUP_STARTS = ["postgres.html", "principles.html"];
+
 export function render(page: Page): string {
-  const nav = PAGES.map((p) => `<li><a href="${p.file}"${p === page ? ' aria-current="page"' : ""}>${p.nav}</a></li>`).join("");
+  const nav = PAGES.map((p) => `<li${NAV_GROUP_STARTS.includes(p.file) ? ' class="nav-group"' : ""}><a href="${p.file}"${p === page ? ' aria-current="page"' : ""}>${p.nav}</a></li>`).join("");
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -652,7 +658,7 @@ export function render(page: Page): string {
 <a class="skip" href="#main">Skip to content</a>
 <header class="masthead">
 <div class="shell">
-<a class="wordmark" href="index.html"><img src="mark.svg" alt="" width="40" height="40">Stemma</a>
+<a class="wordmark" href="index.html"><img src="mark.svg" alt="" width="32" height="32">Stemma</a>
 <nav aria-label="Main"><ul class="nav">${nav}</ul></nav>
 </div>
 </header>
