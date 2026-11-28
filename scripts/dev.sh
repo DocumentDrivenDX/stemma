@@ -18,6 +18,12 @@
 #                                  Where this copy lacks text the PostgreSQL report
 #                                  quotes, it says that whether that report is
 #                                  current cannot be told, and does not fail for it
+#   ./scripts/dev.sh report-rebuild <originals dir>
+#                                  restore the PostgreSQL example's missing text
+#                                  from original files in that folder, fetching no
+#                                  source, then fail unless its report's files are
+#                                  current, and typeset report.pdf. Unlike
+#                                  report-check, "cannot be told" fails
 #   ./scripts/dev.sh demo          build, then run the demo in a fresh temporary directory
 #   ./scripts/dev.sh plugin-check  build, then install into an isolated Claude profile
 #   ./scripts/dev.sh build         write dist/stemma.js and dist/release/
@@ -154,6 +160,27 @@ case "${1:-check}" in
       status=$code
     fi
     exit "$status" ;;
+  report-rebuild)
+    originals=${2:-}
+    [ -n "$originals" ] && [ -d "$originals" ] ||
+      { echo "usage: $0 report-rebuild <folder of original files>" >&2; exit 2; }
+    originals=$(cd "$originals" && pwd)
+    build
+    echo "== restore text from the originals"
+    code=0
+    run dist/stemma.js ingest --project "$root/examples/postgres-web-apps" \
+      --originals "$originals" --actor software:dev-report-rebuild || code=$?
+    # Exit 1 is a check with something to report, which a restored copy can have.
+    # What was restored is tested next; any other code is a failure of the run.
+    [ "$code" -le 1 ] || exit "$code"
+    if postgres_text_missing; then
+      echo "FAILED: some quoted works still have no text. The folder lacks their recorded originals, or they converted differently here." >&2
+      exit 1
+    fi
+    echo "== the committed report's files are current"
+    report_of postgres-web-apps --check
+    echo "== typeset"
+    report_of postgres-web-apps --pdf ;;
   demo) run scripts/build.ts >/dev/null && run scripts/demo.ts ;;
   plugin-check) build && run scripts/plugin-check.ts ;;
   publish-plugin) shift; run scripts/build.ts >/dev/null && run scripts/publish-plugin.ts "$@" ;;
@@ -164,5 +191,5 @@ case "${1:-check}" in
   preview) run website/build.ts && run website/preview.ts ;;
   browsers) mkdir -p .tools/tmp && TMPDIR="$root/.tools/tmp" run --bun node_modules/.bin/playwright install --only-shell chromium ;;
   e2e) run website/build.ts && run --bun node_modules/.bin/playwright test --config website/playwright.config.ts ;;
-  *) echo "usage: $0 check|all|build|report|report-check|demo|plugin-check|docs|docs-check|example|record-example|site|preview|browsers|e2e|publish-plugin" >&2; exit 2 ;;
+  *) echo "usage: $0 check|all|build|report|report-check|report-rebuild|demo|plugin-check|docs|docs-check|example|record-example|site|preview|browsers|e2e|publish-plugin" >&2; exit 2 ;;
 esac

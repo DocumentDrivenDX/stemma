@@ -23,6 +23,9 @@ records are candidates that nobody has admitted.
 No original, PDF or image is committed. The typeset `report.pdf` is rebuilt, not
 committed.
 
+To revise the report with newer models or tools, start with
+[`revision/`](revision/README.md).
+
 ## The works
 
 "Held" means the converted text is committed here. For the others, the records,
@@ -118,6 +121,34 @@ For `pg18arch`, the one capture compared line by line, the differences are those
 of an earlier day's page, such as its news banner and style-sheet versions. The
 others were not examined. `notion2021` also lists its live address, which gave
 other bytes than the recorded ones.
+
+### Rebuilding from saved originals
+
+With the original files in a folder, no source has to be fetched:
+
+```sh
+./scripts/dev.sh report-rebuild <folder of original files>
+```
+
+It restores the missing text, writing each part only when its digest matches,
+then fails unless the report's committed Markdown, Typst, verification table and
+evidence file are current, and typesets `report.pdf`. It does not compare the PDF
+with an earlier one. Building the tool and fetching the pinned Typst may still use
+the network. `ingest --fetch` keeps the originals it gets in `.stemma/originals/`,
+each named by its SHA-256.
+
+On each release tag, [`rebuild-report.yml`](../../.github/workflows/rebuild-report.yml)
+runs this command and keeps the PDF with the run. It is advisory: it holds up no
+release. It reads the originals from a separate repository, set up once:
+
+1. Create a private repository and commit the original files at its top level.
+2. Add a **read-only** deploy key to it.
+3. In this repository, set the Actions secret `EXAMPLE_ORIGINALS_KEY` to that
+   key's private half, and the Actions variable `EXAMPLE_ORIGINALS_REPOSITORY` to
+   the private repository's `owner/name`.
+
+Until then the run fails and says what is missing. When a source in the example is
+added or captured again, add its new original to that repository.
 
 ## Without the text that is not committed
 
