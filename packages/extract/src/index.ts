@@ -1,4 +1,5 @@
-// Reads the text layer of a PDF, page by page, with the pinned pdf.js
+// Reads the text layer of a PDF, page by page, with the pinned pdf.js (the page
+// facts of a manuscript are read by pdf-facts.ts)
 // (SD-002, "Extraction and page mapping"). It recognizes nothing in page images
 // and draws nothing. It runs no document script, follows no link, opens no
 // attachment and makes no network request.
@@ -9,11 +10,10 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Removal } from "./stamps.ts";
 import { type RawItem, readPageItems } from "./pdf-lines.ts";
+import { openPdf } from "./pdf-open.ts";
+import type { PdfItem, PdfLine } from "../../core/src/pdf-layout.ts";
 
-/** One piece of text with its place: x and y of its baseline start, its width, and its size. */
-export interface PdfItem { text: string; x: number; y: number; width: number; size: number }
-
-export interface PdfLine { items: PdfItem[]; text: string }
+export type { PdfItem, PdfLine };
 
 export interface PdfText {
   /** One string per file page, in file order. A page with no text layer is empty. */
@@ -55,27 +55,8 @@ export function assetDirectory(): string {
 export const PDFJS_VERSION = "6.5.438";
 
 export async function readPdf(bytes: Uint8Array, limits: PdfLimits, assets = assetDirectory()): Promise<PdfText> {
-  for (const name of ["cmaps", "standard_fonts"]) {
-    if (!existsSync(join(assets, name))) throw new Error(`the PDF library's ${name} data is missing from ${assets}`);
-  }
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  // The worker runs in this process. Naming it here puts it inside the one built
-  // file; left to itself the library would look for a second file at run time.
-  const worker = await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
-  (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = worker;
   const started = Date.now();
-  const task = pdfjs.getDocument({
-    // The library takes ownership of the buffer it is given.
-    data: new Uint8Array(bytes),
-    cMapUrl: `${join(assets, "cmaps")}/`,
-    cMapPacked: true,
-    standardFontDataUrl: `${join(assets, "standard_fonts")}/`,
-    useSystemFonts: false,
-    disableFontFace: true,
-    enableXfa: false,
-    // A page that cannot be read fails the whole reading instead of coming out short.
-    stopAtErrors: true,
-  });
+  const { pdfjs, task } = await openPdf(bytes, assets);
   try {
     const document = await task.promise;
     if (document.numPages > limits.pages) throw new PdfUnreadable("too_many_pages");
