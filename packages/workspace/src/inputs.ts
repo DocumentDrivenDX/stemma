@@ -115,7 +115,7 @@ export async function inputsChanged(root: string, scan: InputScan): Promise<bool
   return changed;
 }
 
-/** The research files a scan found: the export counts them, and the data identity does not cover them. */
+/** The research files a scan found. The export and the data identity count them; what they say is in neither. */
 export const researchFiles = (scan: InputScan): string => [...scan.marks.keys()].filter((p) => p.startsWith("research/")).sort().join("\n");
 
 /** Where a research note or a report output can change with the data the same. */

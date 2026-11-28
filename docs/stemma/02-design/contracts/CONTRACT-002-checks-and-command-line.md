@@ -71,6 +71,9 @@ absent (exit 4 if it cannot) and then runs
   MUST NOT download a package while running.
 - With `--format json`, standard output carries exactly one JSON document.
   Messages for people go to standard error.
+- A reader that closes the pipe early, as `| head` does, is no error: what is
+  left to print is dropped without a message, the command runs to its end, and it
+  exits with the code it would have had.
 
 ### B. Commands
 
@@ -113,7 +116,7 @@ absent (exit 4 if it cannot) and then runs
 | `rounds status` / `rounds choose --action <remove\|repoint\|replace\|bind\|close\|restore_text> [--repeats] …` | List remaining failing references and intake items; apply the author's choice to records and the Stemma copy, recheck, and save a `round_choice`. `remove` takes an occurrence out of the text and retires its record, or, given a listed source, takes it off `bibliography_include`. `repoint` binds the occurrence to a source already in the project, or corrects its locator. `replace` binds it to a source the author newly supplies in its place and records both sources. `bind` settles an intake item by binding its occurrence to one of its candidates. `close` settles an intake item that needs no citation, such as an unclassified note that cites nothing; it changes no finding. `bind` also takes a source the author names for an author-date item that has no suitable candidate, including a `year_parenthesis` item, for which it writes the citation. `restore_text` puts an occurrence that is not a citation back as the text found and retires its record; it causes no `takeover.removal` finding. Binding a reference-list item also moves every citation linked to that entry to the chosen source, and retires a provisional source nothing else uses, taking it off `bibliography_include`. `--repeats` applies one `bind` or `close` to every open item in an exact-repeat group (CONTRACT-003 F7) as one staged write, with one `round_choice` and recheck for each item; if any item cannot take it, nothing is written and that item is named. `rounds status` also counts `year_parenthesis` items and lists them on request | M1 |
 | `review import <comment file>` | Import reviewer comments (CONTRACT-005) | M3 |
 | `support list` / `support prepare <claim id> --passage <passage id>` / `support record --input <file>` | List needed verdicts as claim and passage pairs; emit the input bundle for one pair; validate and save a verdict (H) | M1 |
-| `annotate --finding <key> --effect explain\|dismiss --reason <text>` / `annotate list` | Save an annotation (F), or list annotations and whether each applies | M1 |
+| `annotate --finding <key> --effect explain\|dismiss --reason <text>` / `annotate list` | Save an annotation (F), or list annotations and whether each applies (B4) | M1 |
 | `import <file> --kind <csl-json\|biblatex\|ris> [--again]` / `export --kind <…> --out <file> [--batch <import id>] [--policy report\|strict]` | CONTRACT-003; `--again` imports bytes already imported; `--batch` exports one import batch | M1 |
 | `takeover <docx\|pdf> [--library <file>…] [--again] [--separate] [--actor <kind>:<name>]` | Without `--actor`, records name the software actor `stemma takeover`. As built, only a Word file is read; a PDF, `--library`, and `--again` exit 2 and write nothing; the same bytes again are reported with exit 0; exit 1 means takeover items are open; `docx_unreadable` exits 3, `input_limit` and `repeated_chapter` 5, and another running writer 3 (`busy`). The printed `stemma.intake-report/0` is saved at `.stemma/reports/intake-<batch id>.json`. CONTRACT-003 intake of one Word file (F) or PDF manuscript (I), told apart by content; run once for each file of a manuscript; `--again` reruns on bytes already taken over, keeping every author choice and edit. A changed file under an earlier file's name only saves an `original_changed` item, and a file that repeats text already taken over writes nothing and exits 5 with `repeated_chapter`; `--separate`, the statement that it is a different text, adds either (CONTRACT-003 I). `pdf_unreadable` and `pdf_no_text` exit 3 | M1 |
 | `index rebuild` / `index status` / `index dump` | Manage the derived index | M1 |
@@ -291,6 +294,22 @@ right.
 No command edits a record, so the part of FR-23 that keeps a mark through the
 author's own edit is not built: an edit made by hand reads as unreviewed until
 the record is marked again (CONTRACT-001 G).
+
+### B4. Listing annotations
+
+**`annotate list`** runs every check, as `check` does, and lists every
+annotation record that can be read, retired ones too: whether it applies (the
+run reports the finding with its key, and everything the note binds is
+unchanged), and if it applies whether that finding is still open or dismissed,
+or if not why (`retired`; `no_finding`, no finding has its key now; `changed`,
+the finding is there and what the note binds is not as it was). It writes
+nothing, not the check report either, and exits 0. In the text form each note's
+words lie between lines carrying a token they do not hold, with hidden
+characters shown. JSON: `schema` (`stemma.annotations/0`), `content_is`,
+`boundary`, `items[]` (`id`, `file`, `effect`, `check`, `finding_key`, `by`,
+`reason`, `applies`, `not_applying?`, `finding_open?`), and `not_listed[]`
+(annotation files that cannot be read). A note changes no outcome and proves
+nothing.
 
 ### C. Outcomes and check identifiers
 
@@ -1036,7 +1055,7 @@ exits 1, and labels the build `open_findings`.
 | `construct.credit` | None | All |
 | `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
-| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands except `admit` and `reject`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word file without `--library` or `--again` (on invented files only), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, and `coordinate.stray`, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` does not yet check CSL type, variable, or locator terms, or the kind-specific rules of other record kinds. `annotate` and annotations are built; `annotate list` is not, and nothing is redacted. Only `takeover` takes the project write lock | The other commands and checks; Linux, Windows; an author's real project |
+| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands except `admit` and `reject`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word file without `--library` or `--again` (on invented files only), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, and `coordinate.stray`, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` does not yet check CSL type, variable, or locator terms, or the kind-specific rules of other record kinds. `annotate`, `annotate list`, and annotations are built, `annotate list` tested over invented records; nothing is redacted. Only `takeover` takes the project write lock | The other commands and checks; Linux, Windows; an author's real project |
 
 | Locations and text not held (B2, C) | Tests with invented sources and faked fetches on one macOS system; the PostgreSQL worked example's text was restored from its recorded addresses on one day | That a web address keeps giving the same bytes; restoring from supplied page maps in real use |
 

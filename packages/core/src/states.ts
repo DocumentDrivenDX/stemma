@@ -46,11 +46,32 @@ export interface RecordStates {
   checks_left_out: { check: string; why: string }[];
 }
 
-/** The record a finding is about: its subject or bound record, or the source file a part belongs to. */
-function recordOf(corpus: Corpus, found: Result, byPath: Map<string, string>): string | undefined {
-  if (corpus.byId.has(found.subject)) return found.subject;
-  if (found.item && corpus.byId.has(found.item.record)) return found.item.record;
-  return byPath.get(found.subject) ?? byPath.get(found.subject.replace(/^(sources\/[^/]+)\/.*$/, "$1/source.md"));
+/** A chapter file is named by its record's ID (CONTRACT-006 A). */
+const CHAPTER_FILE = /^manuscript\/(chp-[0-9a-z]+)\.md(?=$|, line )/;
+
+/**
+ * The chapter a finding is in, for one about a place in a chapter file that no
+ * record in effect stands for: its subject is the file, or a citation ID with no
+ * record, and its evidence says where in the file it is.
+ */
+function chapterOf(corpus: Corpus, found: Result, live: (file: LoadedFile) => boolean): string | undefined {
+  const places = [found.subject, ...found.evidence.filter((e) => e.name === "manuscript_position").map((e) => e.value)];
+  const id = places.map((place) => CHAPTER_FILE.exec(place)?.[1]).find((named) => named !== undefined);
+  const file = id === undefined ? undefined : corpus.byId.get(id);
+  return file && live(file) && file.data!.kind === "chapter" ? id : undefined;
+}
+
+/**
+ * The record a finding is about: its subject or bound record, or the source file
+ * a part belongs to; and failing those, the record of the chapter it is in.
+ */
+function recordOf(corpus: Corpus, found: Result, byPath: Map<string, string>, live: (file: LoadedFile) => boolean): string | undefined {
+  const named = [found.subject, found.item?.record].find((id) => {
+    const file = id === undefined ? undefined : corpus.byId.get(id);
+    return file !== undefined && live(file);
+  });
+  return named ?? byPath.get(found.subject) ?? byPath.get(found.subject.replace(/^(sources\/[^/]+)\/.*$/, "$1/source.md"))
+    ?? chapterOf(corpus, found, live);
 }
 
 export function recordStates(corpus: Corpus): RecordStates {
@@ -88,7 +109,7 @@ export function recordStates(corpus: Corpus): RecordStates {
   });
   const byPath = new Map(corpus.records.filter(live).map((f) => [f.path, idOf(f)!]));
   for (const result of annotate(corpus, sortResults(results))) {
-    const record = recordOf(corpus, result, byPath);
+    const record = recordOf(corpus, result, byPath, live);
     if (record === undefined) continue;
     if (result.open) add(record, "open_finding");
     if (result.annotations.length > 0) add(record, "annotated");

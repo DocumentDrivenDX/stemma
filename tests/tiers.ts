@@ -13,6 +13,7 @@ import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 
 export const FAST: string[] = [
+  "annotate-list",
   "arras",
   "author-date-report",
   "binaries",

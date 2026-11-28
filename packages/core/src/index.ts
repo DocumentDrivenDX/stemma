@@ -23,7 +23,7 @@ export * from "./matching/quote-fold.ts";
 export * from "./page-proposal.ts";
 export * from "./retire.ts";
 export * from "./review.ts";
-export { annotate, type AnnotationRequest, planAnnotation } from "./annotations.ts";
+export { annotate, type AnnotationListing, annotationListing, type AnnotationRequest, type ListedAnnotation, planAnnotation } from "./annotations.ts";
 export { headingMatches, catalogueTitleMatches, imprintYears, misreadRoman } from "./checks/metadata.ts";
 export * from "./research.ts";
 export * from "./enrich.ts";

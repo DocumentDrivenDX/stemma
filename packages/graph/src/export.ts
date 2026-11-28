@@ -50,7 +50,9 @@ function unpinned(corpus: Corpus): SourceFile[] {
  * for each manuscript file, each part in path order. A line ends with the path
  * as a JSON string, so that no path can be read as part of another line. Paths
  * count because results depend on them: a chapter's ID is its file's name. The
- * report's list and template are manuscript files too.
+ * report's list and template are manuscript files too. Of research notes an
+ * export shows only how many there are, so only that number counts; the corpus
+ * digest leaves notes out altogether (CONTRACT-001 E).
  */
 export function dataIdentity(corpus: Corpus): DataIdentity {
   const corpus_digest = corpusDigest(corpus);
@@ -62,6 +64,7 @@ export function dataIdentity(corpus: Corpus): DataIdentity {
     corpus_digest, ...lines(unpinned(corpus), "bytes "), ...lines(manuscript, ""),
     // Why the report is not read, which its view says.
     ...(report?.problem === undefined ? [] : [`problem ${JSON.stringify(report.problem)}`]),
+    ...(corpus.research.length === 0 ? [] : [`research ${corpus.research.length}`]),
   ];
   return { corpus_digest, data_identity: sha256(all.map((line) => `${line}\n`).join("")) };
 }

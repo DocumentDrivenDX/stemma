@@ -129,4 +129,20 @@ export async function main(argv: string[]): Promise<number> {
   }
 }
 
-if (import.meta.main) process.exitCode = await main(process.argv.slice(2));
+/**
+ * A reader that stops early, as `| head` does, closes the pipe. What is left to
+ * print then has nowhere to go, which is no error: it is dropped without a word.
+ * The command still runs to its end, so that stopping the output never stops its
+ * work halfway, and it exits with the code it would have had.
+ */
+function dropClosedPipe(stream: NodeJS.WriteStream): void {
+  stream.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") throw error;
+  });
+}
+
+if (import.meta.main) {
+  dropClosedPipe(process.stdout);
+  dropClosedPipe(process.stderr);
+  process.exitCode = await main(process.argv.slice(2));
+}

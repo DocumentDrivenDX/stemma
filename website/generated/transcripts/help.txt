@@ -51,6 +51,7 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   reviewed <id@sha256>... --actor person:<name>
              record that the author said they reviewed these, as listed; a mark is not proof
   annotate --finding <finding key> --effect explain|dismiss --reason <text> --actor <kind>:<name>
+  annotate list
   research list
   graph export --audience author [--page] [--out <dir>]
   graph status [--out <dir>]

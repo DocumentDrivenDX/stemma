@@ -3,7 +3,7 @@
 // explanation leaves the finding open and is shown with it; only a person's
 // dismissal makes it not open, and it stays listed with the reason. A note
 // applies only while everything it was bound to is as it was.
-import { canonical, checkShape, type Corpus, idOf, isObject, KINDS, parseJson, type Problem, RECORD_SCHEMA, recordPath } from "@stemma/records";
+import { canonical, checkShape, compareCodePoints, type Corpus, idOf, isObject, KINDS, parseJson, type Problem, RECORD_SCHEMA, recordPath } from "@stemma/records";
 import { type Actor, InvalidInput } from "./operations.ts";
 import type { RecordWrite } from "./capture.ts";
 import { active } from "./checks/bibliography.ts";
@@ -65,6 +65,50 @@ export function annotate(corpus: Corpus, results: Result[]): Result[] {
     const dismissed = dismissible(found) && applying.some((n) => n.effect === "dismiss" && n.person);
     return { ...found, annotations: applying.map(({ person: _p, ...n }) => n), open: found.open && !dismissed };
   });
+}
+
+export interface ListedAnnotation {
+  id: string;
+  file: string;
+  effect: string;
+  check: string;
+  finding_key: string;
+  by: string;
+  reason: string;
+  /** Whether this run reports the finding the note was written on, with everything it binds unchanged. */
+  applies: boolean;
+  /** Why it does not: it is retired, no finding has its key now, or what it was bound to has changed. */
+  not_applying?: "retired" | "no_finding" | "changed";
+  /** Whether the finding it applies to is still open. */
+  finding_open?: boolean;
+}
+
+export interface AnnotationListing {
+  items: ListedAnnotation[];
+  /** Files under records/annotations/ that cannot be read or have no ID, so that none is taken as absent. */
+  not_listed: string[];
+}
+
+/** Every annotation record, retired ones too, and what this run's results say of each. Writes nothing. */
+export function annotationListing(corpus: Corpus, results: Result[]): AnnotationListing {
+  const found = new Map(results.filter((r) => r.outcome !== "pass").map((r) => [r.finding_key, r]));
+  const notListed = corpus.records
+    .filter((f) => f.path.startsWith("records/annotations/") && (f.state !== "ok" || idOf(f) === undefined))
+    .map((f) => f.path);
+  const items = corpus.records.filter((f) => f.state === "ok" && f.data?.kind === "annotation" && idOf(f) !== undefined).map((file): ListedAnnotation => {
+    const note = file.data!;
+    const id = idOf(file)!;
+    const result = found.get(String(note.finding_key));
+    const applies = result?.annotations.some((a) => a.id === id) === true;
+    const by = isObject(note.written) && isObject(note.written.by) ? note.written.by : {};
+    return {
+      id, file: file.path, effect: String(note.effect), check: String(note.check), finding_key: String(note.finding_key),
+      by: `${String(by.kind)} ${String(by.name)}`, reason: String(note.reason), applies,
+      ...(applies ? { finding_open: result!.open }
+        : { not_applying: note.retired !== undefined ? "retired" as const : result ? "changed" as const : "no_finding" as const }),
+    };
+  });
+  return { items: items.sort((a, b) => compareCodePoints(a.id, b.id)), not_listed: notListed.sort(compareCodePoints) };
 }
 
 export interface AnnotationRequest {

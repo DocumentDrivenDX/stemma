@@ -97,13 +97,13 @@ describe("US-119-AC4 the served data is never older than the files", () => {
     // Nothing but the name changes, and the name is the chapter's ID.
     await after("a chapter renamed", () => renameSync(chapter, join(dir, "manuscript/chp-bbbbbbbbbbbb.md")), true);
 
-    // The data identity does not cover research notes, but the export counts them.
+    // The export counts research notes, so the data identity covers how many there are, and nothing they say.
     const omitted = async () => ((await one.call("/api/boot")).json.result.banner.omissions as { type: string; count: number }[]).find((o) => o.type === "ResearchNote")?.count ?? 0;
     const notes = await omitted();
     await after("a research note added", () => {
       mkdirSync(join(dir, "research"), { recursive: true });
       writeFileSync(join(dir, "research/2026-01-05-zebra.md"), "# Zebra\n");
-    }, false);
+    }, true);
     expect(await omitted()).toBe(notes + 1);
 
     // Bytes touched with nothing changed: taken out of service, then served again without a rebuild.
