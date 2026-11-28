@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'">
-<meta name="description" content="A research report on a technical question, followed from its thesis to one documentation page, and to what its checks leave open.">
+<meta name="description" content="A research report on a technical question, followed from its thesis to one documentation page, and to what its checks do not cover.">
 <title>Worked example: PostgreSQL for web applications | Stemma</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site.css">
@@ -19,8 +19,8 @@
 </header>
 <main id="main" tabindex="-1" class="shell page page-postgres">
 <div class="opening"><div class="opening-text"><h1>Worked example: PostgreSQL for web applications</h1>
-<p class="lead">A research report on a technical question, followed from its thesis to the documentation page behind one footnote, and to what its checks leave open.</p>
-<dl class="numbers"><div><dt>works cited</dt><dd>17</dd></div><div><dt>citations</dt><dd>43</dd></div><div><dt>claims recorded</dt><dd>14</dd></div></dl><p class="note">An AI model (claude-sonnet-5-5) chose the sources, made every record and wrote the report. <strong>No person has reviewed any of it.</strong> The checks leave findings open, so the example is not checked clean.</p>
+<p class="lead">A research report on a technical question, followed from its thesis to the documentation page behind one footnote, and to what its checks do not cover.</p>
+<dl class="numbers"><div><dt>works cited</dt><dd>17</dd></div><div><dt>citations</dt><dd>43</dd></div><div><dt>claims recorded</dt><dd>14</dd></div></dl><p class="note">An AI model (claude-sonnet-5-5) chose the sources, made every record and wrote the report. <strong>No person has reviewed any of it.</strong> The check finds no problem. The example is still not called checked clean, because some checks that apply to it are not run.</p>
 <nav class="contents" aria-label="Steps of the worked example"><ul><li><a href="#question">1. The question</a></li><li><a href="#works">2. The works</a></li><li><a href="#followed">3. One page, followed</a></li><li><a href="#against">4. Evidence against</a></li><li><a href="#report">5. The report</a></li><li><a href="#check">6. The check</a></li><li><a href="#mistakes">7. Planted mistakes</a></li><li><a href="#text">8. Text not held here</a></li><li><a href="#limits">What no check shows</a></li></ul></nav></div><img class="opening-mark" src="mark.svg" alt="" width="112" height="112"></div>
 <section class="band"><div class="band-head"><h2 id="question"><span class="numeral">1</span> The question, and a thesis revised twice</h2></div><div class="band-body">
 <p>The report, <cite>The Cost of One Writer</cite>, opens with its question:</p>
@@ -452,47 +452,10 @@
 <li><a href="https://github.com/DocumentDrivenDX/stemma/blob/main/examples/postgres-web-apps/report/research-log.md">The research log</a></li></ul>
 </div></section>
 <section class="band"><div class="band-head"><h2 id="check"><span class="numeral">6</span> The check</h2></div><div class="band-body">
-<p>With the text of all 17 works present, the check ends with two problems open and nothing it could not check. This version also does not run 2 kinds of check that apply here. So the project is <strong>not checked clean</strong>.</p>
+<p>With the text of all 17 works present, the check ends with no problem and nothing it could not check. This version does not run 2 kinds of check that apply here, so the project is <strong>not called checked clean</strong>.</p>
 <figure class="excerpt"><figcaption><strong>Transcript</strong>, first lines, of a real run on a copy that also held the text of the works the published copy leaves out. Each part of that text matched the fingerprint recorded for it.</figcaption><pre tabindex="0"><span class="cmd">$ stemma check --all --project $PROJECTS/postgres-web-apps</span>
-<span class="v-warn">OPEN FINDINGS</span>: 2 problem(s), 0 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
-Checked the whole project: 1019 result(s) passed.</pre></figure>
-<h3>The first problem: a reference and its page disagree</h3>
-<p>The page of the 9.6 release notes calls itself by a general title, and its first parts are menus. Stemma compares the record with those, and finds neither the record’s title nor its authors or year there. The page does give the release number and its date further down. The record was not changed to match the general title, which would make the reference worse.</p>
-<details class="more"><summary>What the tool printed</summary>
-<figure class="excerpt"><figcaption><strong>Transcript</strong>: one finding of a real run on the copy with all the text, with its number left off. The last line is a note a model recorded; it is not a person’s review.</figcaption><pre tabindex="0">PROBLEM: The source record disagrees with what the captured copy states about itself.  [meta.source]
-   Why it matters: A reference with the wrong author, title or year points readers to the wrong work, and is a common sign of an invented or confused citation.
-   What to do: Compare both values with the title page of the work. Correct the record if it is wrong; if the copy is a different edition or a misdescribed file, capture the right one.
-   - src-qmw5m7hjrx4a41abv94v
-       source file: records/sources/src-qmw5m7hjrx4a41abv94v.json
-       key: pg96notes
-       source text: sources/pg96notes/source.md
-       identity basis: the document's title and meta elements
-       title page parts: index 0, 1
-       title in record: Release 9.6
-       title the copy states: PostgreSQL: Release Notes
-       title result: the copy states otherwise, and the title page text does not show the record's value
-       authors in record: PostgreSQL Global Development Group
-       authors result: not found in what the copy states or in its title page text
-       year in record: 2016
-       year result: not found in what the copy states or in its title page text
-       venue in record: PostgreSQL Release Notes
-       venue result: not found in what the copy states or in its title page text
-       finding key: ca24987ff5530c3a86db2138633f269f86298cef7dfb2de8763e25a9db7cfaf6
-       explained by model claude-sonnet-5-5 (ann-jw9dbw4kb5sasm35grwm): The page's own title is the general 'PostgreSQL: Release Notes', and the parts taken as its title page are navigation. The converted text states 'E.25. Release 9.6' and 'Release date: 2016-09-29' in section 4. A model's reading, not a person's review.</pre></figure>
-</details>
-<h3>The second: a footnote lost its marker</h3>
-<p>In converting the page on JSON types, Stemma kept the words of one of the page’s footnotes but did not read its marker as a marker. No quotation in the report comes from that footnote.</p>
-<details class="more"><summary>What the tool printed</summary>
-<figure class="excerpt"><figcaption><strong>Transcript</strong>: one finding of a real run on the copy with all the text, with its number left off. The last line is a note a model recorded; it is not a person’s review.</figcaption><pre tabindex="0">PROBLEM: A note has no marker in the text of its page or section.  [source.footnotes]
-   Why it matters: A marker without its note, or a note without its marker, suggests text was lost or put in the wrong stream in conversion.
-   What to do: Compare the page with the original. If the note continues from an earlier page, mark its block continued.
-   - txt-t7p2y2hxdtsg7e4whwp7
-       file: sources/pg18json/source.md
-       where: the text
-       note label: 7
-       finding key: d7853929243575b9f21aaa11e6609db6b6f061f55498e8e07971317fd21088c5
-       explained by model claude-sonnet-5-5 (ann-qg899cezk1pwmxnejytz): The stored HTML marks footnote 7's marker with a link and a superscript of class 'footnote', which the converter treats as a note body and not as a note reference. The marker's characters and the note's words are both in the text, and no quotation comes from the note. A model's reading, not a person's review.</pre></figure>
-</details>
+<span class="v-warn">OPEN FINDINGS</span>: 0 problem(s), 0 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
+Checked the whole project: 1055 result(s) passed.</pre></figure>
 <h3>What was not run</h3>
 <details class="more"><summary>What the tool printed about what it did not check</summary>
 <figure class="excerpt"><figcaption><strong>Transcript</strong>: part of the same run.</figcaption><pre tabindex="0"><span class="v-warn">NOT CHECKED</span>: this version does not run these, so the project is not called checked clean.
@@ -507,8 +470,8 @@ Why it matters: a mistake of one of these kinds would go unnoticed. What to do: 
 <p>Both were caught. The changed quotation is shown beside the wording in the source. For the moved one, the report says the words are in the source but not where the citation says.</p>
 <details class="more"><summary>What the tool printed for the planted mistakes</summary>
 <figure class="excerpt"><figcaption><strong>Transcript</strong> of a real run on a throwaway copy of the published example with two planted mistakes: its first lines and the two findings that the run without them does not have, their numbers left off. [&#8230;] marks lines left out here.</figcaption><pre tabindex="0"><span class="cmd">$ stemma check --all --project $PROJECTS/postgres-web-apps-trial</span>
-<span class="v-warn">OPEN FINDINGS</span>: 4 problem(s), 155 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
-Checked the whole project: 769 result(s) passed.
+<span class="v-warn">OPEN FINDINGS</span>: 2 problem(s), 155 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
+Checked the whole project: 804 result(s) passed.
 
 […]
 
@@ -543,10 +506,10 @@ PROBLEM: A quotation is not in the source's text as written. A passage close to 
 <p><a href="recorded/postgres-trial.txt">The whole transcript of this run</a></p>
 </div></section>
 <section class="band"><div class="band-head"><h2 id="text"><span class="numeral">8</span> Text not held here</h2></div><div class="band-body">
-<p>The published copy does not hold the text of 7 works. Run on that copy, the same check has the same two problems, and 155 items it <em>could not check</em>. A could-not-check never counts as a pass.</p>
+<p>The published copy does not hold the text of 7 works. Run on that copy, the same check also finds no problem, but there are 155 items it <em>could not check</em>. A could-not-check never counts as a pass.</p>
 <figure class="excerpt"><figcaption><strong>Transcript</strong>, first lines, of a real run on a copy of this example that holds only what is published, which does not hold the text of 7 works.</figcaption><pre tabindex="0"><span class="cmd">$ stemma check --all --project $PROJECTS/postgres-web-apps</span>
-<span class="v-warn">OPEN FINDINGS</span>: 2 problem(s), 155 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
-Checked the whole project: 772 result(s) passed.</pre></figure>
+<span class="v-warn">OPEN FINDINGS</span>: 0 problem(s), 155 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
+Checked the whole project: 807 result(s) passed.</pre></figure>
 <p>For each of those works the report says once that its text is <em>not held here</em>, which is not the same as damaged, and lists what rests on it. What cannot be checked includes the quotations from it, their places, and whether anything they rest on has changed.</p>
 <details class="more"><summary>What the tool printed about the text that is not held</summary>
 <figure class="excerpt"><figcaption><strong>Transcript</strong>: one finding of the same run, with its number left off.</figcaption><pre tabindex="0">COULD NOT CHECK: The source's text is not held here: its manifest is present and none of its page or section files is. Nothing shows that anything is damaged.  [source.pages, 7 places]
