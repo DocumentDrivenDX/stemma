@@ -51,6 +51,7 @@ const OWNED: Record<string, Record<string, string>> = {
   source: {
     admission: "the author's decision is recorded by `source admit` or `source reject`",
     citation_key: "`key rename` changes it and keeps the old key as an alias",
+    key_aliases: "`key rename` keeps them: a dropped alias leaves citations written with it naming no source, and an added one could be another source's key",
     changes: "commands add to this log",
   },
   upstream: { locations: "`source locate` adds and compares locations" },
@@ -245,11 +246,18 @@ export function planKeyRename(corpus: Corpus, request: KeyRenameRequest): KeyRen
   if (twin !== undefined) {
     throw new InvalidInput(`${source} holds ${twin}, which differs from ${key} only in letter case. Keys are compared without case, so the two cannot both be kept, and dropping ${twin} would leave citations written with it naming no source.`);
   }
+  // Retired sources hold their keys too.
   const holder = corpus.records.find((f) => f.state === "ok" && f.data?.kind === "source" && idOf(f) !== source
     && citationKeys(f.data).some((held) => withoutCase(held) === withoutCase(key)));
   if (holder) {
-    const retired = holder.data!.retired !== undefined ? " (retired; a key is never given to another source, except as an alias of the source that replaced it)" : "";
-    throw new InvalidInput(`The key ${key} is held by ${idOf(holder)} in ${holder.path}${retired}. Choose another.`);
+    const retired = holder.data!.retired !== undefined ? " (retired)" : "";
+    throw new InvalidInput(`The key ${key} is held by ${idOf(holder)}${retired} in ${holder.path}. Choose another.`);
+  }
+  // A source file that cannot be read may hold the key, so no new key can be shown to be free.
+  const unread = corpus.records.filter((f) => (f.state === "unreadable" || f.state === "version_unsupported" || (f.state === "ok" && !f.data))
+    && /^records(\/sources(\/|$)|$)/.test(f.path)).map((f) => f.path);
+  if (unread.length > 0 && !aliases.includes(key)) {
+    throw new InvalidInput(`Whether another source holds ${key} cannot be told, because these source files cannot be read: ${unread.join(", ")}. Repair them (\`check\` says how), then rename.`);
   }
   const kept = [...new Set([...aliases, ...(previous === undefined ? [] : [previous])])].filter((alias) => alias !== key);
   const stamp = { at: stampTime(request.now), by: { ...actor } as unknown as JsonObject };

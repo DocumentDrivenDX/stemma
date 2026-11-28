@@ -97,7 +97,7 @@ export const TEMPLATES = {
       "Moving the file out is the author's decision. A file already committed stays in git history until the history is rewritten."]),
   "cite.key:key_unknown": explain(
     "A citation uses a key that no source record holds.", KEY_WHY,
-    ["Correct the key in the citation, or add a source record with that key (or add it to the right source's key_aliases)."],
+    ["Correct the key in the citation, or add a source record with that key. If a source you have should answer to it, `key rename` that source to it and then back, which keeps it as an alias."],
     ["repoint", "add_source", "remove_citation"]),
   "cite.key:key_ambiguous": explain(
     "A citation uses a key that more than one source record holds.", KEY_WHY,

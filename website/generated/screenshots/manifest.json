@@ -5,8 +5,8 @@
     "width": 880,
     "title": "check: the first three findings in the test fixture",
     "alt": "Output of stemma check: an OPEN FINDINGS summary, then numbered findings, each with why it matters, what to do and where.",
-    "input_sha256": "9b9ed4749d9fd089901bb8588273cf2f9aeac160b3cf28b53ec7dd57a68a5c41",
-    "png_sha256": "e53daca0c6b130074f5fcb916b9c5588d34ff35beb48de2d41d9c1fcae8cfc05"
+    "input_sha256": "71e5a5706b039b858bbbb37bb3149c5c0c6d5ff4a8c8478d80fa33ed582bda76",
+    "png_sha256": "d0c88355ef3afdcb04434cbac5a6e4e9fbeef14a4a5e4a1a7c4fd3c66c6c637c"
   },
   {
     "file": "check-findings-dark.png",
@@ -14,8 +14,8 @@
     "width": 880,
     "title": "check: the first three findings in the test fixture",
     "alt": "Output of stemma check: an OPEN FINDINGS summary, then numbered findings, each with why it matters, what to do and where.",
-    "input_sha256": "82ccaa9287c2a09fe16950e31fa60a4359cee27ba6d6a69375611912d9a60ded",
-    "png_sha256": "6c3bb3c3547e9c5979cdce4d31949a83c0d5c433bdf86d850d98240d61628731"
+    "input_sha256": "395c7844d87cf719c2132f7178478f7d9245bdaaf214b4a5024a9a4c3d802b28",
+    "png_sha256": "c60ecab4a51eacd5efb7891a35209cc67116496816bda3c9404192a40d96c80a"
   },
   {
     "file": "check-findings-phone.png",
@@ -23,8 +23,8 @@
     "width": 375,
     "title": "check: findings at phone width",
     "alt": "The same findings wrapped to a narrow page.",
-    "input_sha256": "693ac57e48227312470ef5e03c682aae19810db586b181a2c821fffa62981ee5",
-    "png_sha256": "29c816ae5467f950f6cfdddb73094b9e08552016355f1236f4c87f2ae007ef98"
+    "input_sha256": "cd1b1f7ebe834b0a4f429365b7a9de4b04a577dbcb8a274a8f7b26cc2cab37fa",
+    "png_sha256": "7d1a5b9774b5a9abce496b3e98019fc676caeaf321fb58ccafa0c16f378e5157"
   },
   {
     "file": "demo-first-check.png",
@@ -32,8 +32,8 @@
     "width": 880,
     "title": "check: a mistyped citation key",
     "alt": "Output of stemma check in the demo: an uncited source, a citation key no source holds, a file not in canonical form, and a cited source that is not in the project.",
-    "input_sha256": "318c18d2df4f998cbbbdb3b5dab5bca39690f17de874539fac595ff51d710fae",
-    "png_sha256": "af88cafc4792aeaafa8b2a4308a8000d7a0c6536494206146c675b68393a544a"
+    "input_sha256": "be33647be5c5f0691651f4450861439d9be989503b81498884461391c981a2d6",
+    "png_sha256": "ca1ec0502697c50cadb95f77dd515c379551f67eb95c5d4df5a5b9c6ce9c2e02"
   },
   {
     "file": "check-quotations.png",

@@ -6,7 +6,7 @@ import { basename, resolve } from "node:path";
 import { type Actor, renderFindings } from "@stemma/core";
 import { exportLibrary, importLibrary, type ImportReport, type ImportResult, LEGACY_LIMITS, type LegacyFormat, type LossReport } from "@stemma/intake";
 import { canonical, citationKeys, isObject, isRetired, type JsonObject, loadCorpus, recordPath } from "@stemma/records";
-import { randomToken, readProject, RefusedOutput, withWriteLock, writeNewFile, writeProjectFile, writeStaged } from "@stemma/workspace";
+import { checkNewFile, randomToken, readProject, RefusedOutput, withWriteLock, writeNewFile, writeProjectFile, writeStaged } from "@stemma/workspace";
 import { actorOf, CommandError, emit, namedFile, openCorpus, type Options, requireProject, usageError, written } from "./context.ts";
 
 const SOFTWARE: Actor = { kind: "software", name: "stemma import" };
@@ -170,8 +170,20 @@ export function exportCommand(options: Options, rest: string[]): number {
     throw new CommandError(5, "export_mismatch", "The file made did not read back as what was to be written, so nothing was written. This is a Stemma defect.");
   }
 
+  // Where --out leads is looked at before anything is written, so that a refusal leaves the last export's report as it is.
+  const out = resolve(root, options.out);
+  const orRefuse = (write: () => void): void => {
+    try {
+      write();
+    } catch (error) {
+      if (error instanceof RefusedOutput) throw new CommandError(5, "unsafe_path", `${options.out} was not written. ${error.message}`, [options.out!]);
+      throw error;
+    }
+  };
+  orRefuse(() => checkNewFile(root, out));
+
   const report = `.stemma/reports/export-${options.kind}.json`;
-  writeProjectFile(root, report, canonical(result.loss));
+  const saveReport = () => writeProjectFile(root, report, canonical(result.loss));
   const all = result.loss.records.flatMap((r) => r.items);
   const count = (kind: string) => all.filter((i) => i.class === kind).length;
   const losing = all.length - count("representation_change");
@@ -180,16 +192,13 @@ export function exportCommand(options: Options, rest: string[]): number {
     ...some(lossText(result.loss)),
   ];
   if (policy === "strict" && losing > 0) {
+    saveReport();
     return refused(options, "strict_loss",
       [`Nothing was written to ${options.out}: under --policy strict, ${losing} item(s) would be left out or approximated.`, ...summary, "Use --policy report to write the file with this report."].join("\n"),
       { loss: result.loss });
   }
-  try {
-    writeNewFile(root, resolve(root, options.out), result.text);
-  } catch (error) {
-    if (error instanceof RefusedOutput) throw new CommandError(5, "unsafe_path", `${options.out} was not written. ${error.message}`, [options.out]);
-    throw error;
-  }
+  orRefuse(() => writeNewFile(root, out, result.text));
+  saveReport();
   emit(options, { status: "written", out: options.out, entries: result.entries, support: SUPPORT, loss: result.loss },
     `${[`Wrote ${result.entries} ${result.entries === 1 ? "entry" : "entries"} to ${options.out} as ${NAMES[format]}.`, untested(format), ...summary].join("\n")}\n`);
   return losing > 0 ? 1 : 0;

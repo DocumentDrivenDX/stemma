@@ -259,7 +259,7 @@ Research notes are working prose in the project, kept in Git with it.
   author to keep a mark. A person's edit never marks an unreviewed record. An
   edit made by hand reads as unreviewed until the author marks the record again.
   The command refuses what another command owns (review marks, retirement,
-  admission, citation keys, upstream locations), what is copied by script (a
+  admission, citation keys and their aliases, upstream locations), what is copied by script (a
   passage, or the quotation of a citation that names one), and, for a citation a
   chapter file names, what the chapter file says: change that in the file.
 

@@ -2,7 +2,7 @@
 // take them in, and never among the files the project is made of.
 import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export class RefusedOutput extends Error {}
@@ -61,20 +61,51 @@ export function checkOutputDirectory(root: string, directory: string, names: str
 }
 
 /**
+ * Where a write to `path` would land: every symbolic link in it followed, one
+ * that leads to nothing and the last part included. `realOf` follows only what
+ * exists. Undefined where the links go round.
+ */
+function leadsTo(path: string, links = 0): string | undefined {
+  const full = resolve(path);
+  if (dirname(full) === full) return full;
+  const parent = leadsTo(dirname(full), links);
+  if (parent === undefined) return undefined;
+  const here = join(parent, basename(full));
+  if (lstatSync(here, { throwIfNoEntry: false })?.isSymbolicLink() !== true) return here;
+  return links >= 40 ? undefined : leadsTo(resolve(parent, readlinkSync(here)), links + 1);
+}
+
+const refuse = (why: string): never => {
+  throw new RefusedOutput(why);
+};
+
+/** Throws unless one new file the author names may be written at `path`. */
+export function checkNewFile(root: string, path: string): void {
+  let landing: string | undefined;
+  try {
+    landing = leadsTo(path);
+  } catch {
+    // A part of the path is a file, or cannot be looked at.
+  }
+  if (landing === undefined) refuse("It cannot be written there.");
+  // Compared without case, as the file system may be. Where it would land is looked at first, so
+  // that a link into the project's files is called that, not a file already there.
+  const project = realpathSync(root).toLowerCase();
+  const target = landing!.toLowerCase();
+  if ([...PROJECT_CONTENT, ".git", ".stemma"].some((name) => within(join(project, name), target))
+    || ["stemma.json", "rules.md"].some((name) => target === join(project, name))) {
+    refuse("It is, or leads through a symbolic link, among the files the project is made of or Stemma works with.");
+  }
+  if (lstatSync(path, { throwIfNoEntry: false }) !== undefined) refuse("A file of that name is already there, and it is never overwritten.");
+}
+
+/**
  * Writes one new file the author names, such as an exported library. It never
  * overwrites, so an original cannot be lost to it, and it writes nothing among
  * the files the project is made of.
  */
 export function writeNewFile(root: string, path: string, text: string): void {
-  const refuse = (why: string): never => {
-    throw new RefusedOutput(why);
-  };
-  if (lstatSync(path, { throwIfNoEntry: false }) !== undefined) refuse("A file of that name is already there, and it is never overwritten.");
-  // Compared without case, as the file system may be.
-  const project = realpathSync(root).toLowerCase();
-  const target = realOf(path).toLowerCase();
-  if ([...PROJECT_CONTENT, ".git"].some((name) => within(join(project, name), target))
-    || ["stemma.json", "rules.md"].some((name) => target === join(project, name))) refuse("It is among the files the project is made of.");
+  checkNewFile(root, path);
   try {
     mkdirSync(dirname(resolve(path)), { recursive: true });
     writeFileSync(path, text, { flag: "wx" });

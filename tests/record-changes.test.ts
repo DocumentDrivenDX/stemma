@@ -2,7 +2,7 @@
 // decision record rules (FR-12, FR-17, FR-23; CONTRACT-001 C and G; CONTRACT-002
 // B3). All records are invented.
 import { beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { InvalidInput, isReviewed, planAdmission, planEdit, planKeyRename, PROBLEMS, prepareRecord, type Result, runChecks } from "@stemma/core";
 import { exportGraph } from "@stemma/graph";
@@ -97,6 +97,9 @@ describe("record edit and review marks (FR-23)", () => {
       ["clm-reviewed0", { set: { created: {} } }, "who made"],
       [BOOK, { set: { admission: "admitted" } }, "source admit"],
       [BOOK, { set: { citation_key: "other" } }, "key rename"],
+      // Dropping an alias would orphan citations, and adding one could take another source's key.
+      [BOOK, { set: { key_aliases: ["jones2002"] } }, "key rename"],
+      [BOOK, { unset: ["key_aliases"] }, "key rename"],
       ["dec-aaaaaaaa", { set: { reason: "later" } }, "history"],
       ["clm-reviewed0", { set: { text: null } }, "unset"],
       ["clm-reviewed0", { text: "A claim" }, "The input is"],
@@ -164,6 +167,16 @@ describe("source admit and reject, and the decision rules (FR-17)", () => {
     expect(run(twice).unreviewed.map((u) => u.reason)).toContain("not_admitted");
   });
 
+  test("record add takes a source only as a candidate, whoever the actor is", () => {
+    const add = (fields: object, actor: typeof person | typeof model) =>
+      () => prepareRecord({ kind: "source", input: JSON.stringify({ citation_key: "new", intake: "raw", ...fields }), actor, now: NOW, token, corpus: load([]) });
+    for (const actor of [model, person]) {
+      for (const admission of ["admitted", "rejected", "maybe"]) expect(add({ admission }, actor)).toThrow("source admit");
+    }
+    expect(JSON.parse(add({}, model)().text).admission).toBe("candidate");
+    expect(JSON.parse(add({ admission: "candidate" }, model)().text).admission).toBe("candidate");
+  });
+
   test("only a person decides, and no other command makes a decision record", () => {
     expect(() => planAdmission(load(records), { source: "adair", outcome: "admitted", actor: model, now: NOW, token })).toThrow("author's decision");
     expect(() => prepareRecord({ kind: "decision", input: "{}", actor: person, now: NOW, token, corpus: load(records) })).toThrow("source admit");
@@ -211,6 +224,18 @@ describe("key rename (CONTRACT-001 C)", () => {
     expect(() => rename("Adair")).toThrow("letter case");
     expect(() => rename("Adair-Old")).toThrow("letter case");
     expect(() => rename("not a key")).toThrow("citation key");
+  });
+
+  test("while a source file cannot be read, no key it might hold is taken; one's own alias can be taken back", () => {
+    for (const broken of ["<<<<<<< ours\n", `{"schema": "stemma.record/9"}`, "[]"]) {
+      const corpus = after(records, [{ path: "records/sources/src-dddddddd.json", text: broken }]);
+      const plan = (key: string) => () => planKeyRename(corpus, { source: "adair", key, actor: person, now: NOW });
+      expect(plan("adair2017")).toThrow("records/sources/src-dddddddd.json");
+      expect(plan("adair-old")().aliases).toEqual(["adair"]);
+    }
+    // A file of another kind that cannot be read holds no source's key.
+    const elsewhere = after(records, [{ path: "records/notes/nte-aaaaaaaa.json", text: "{" }]);
+    expect(planKeyRename(elsewhere, { source: "adair", key: "adair2017", actor: person, now: NOW }).key).toBe("adair2017");
   });
 });
 
@@ -303,11 +328,37 @@ describe("the command line", () => {
     const edited = command("record", "edit", BOOK, "--input", input({ set: { title: { value: "A better title" } } }), "--actor", "person:A");
     expect([edited.code, edited.err]).toEqual([0, ""]);
     expect(edited.out).toContain(`Changed ${BOOK} (source): title`);
+    // A kept mark rests on the actor as given, so the output names it.
+    const added = command("record", "add", "claim", "--input", input({ id: "clm-reviewed0", text: "A claim", role: "claim", review: { state: "reviewed" } }), "--actor", "person:A");
+    expect(added.err).toBe("");
+    const kept = command("record", "edit", "clm-reviewed0", "--input", input({ set: { text: "A narrower claim" } }), "--actor", "person:Someone Else");
+    expect(kept.out).toContain("recorded as made by person:Someone Else, a person. That is the actor the command was given");
     const admitted = command("source", "admit", "adair", "--actor", "person:A", "--reason", "It is what the book argues with.");
     expect([admitted.code, admitted.out.includes("is admitted")]).toEqual([0, true]);
     expect(command("source", "reject", "adair", "--actor", "model:m").code).toBe(5);
     const renamed = command("key", "rename", "adair", "adair2017", "--actor", "person:A", "--format", "json");
     expect([renamed.code, JSON.parse(renamed.out).aliases]).toEqual([0, ["adair"]]);
     expect(stored(`records/sources/${BOOK}.json`)).toMatchObject({ citation_key: "adair2017", key_aliases: ["adair"], admission: "admitted", title: { value: "A better title" } });
+  });
+
+  test("two renames to one key at once cannot both succeed", async () => {
+    const other = "src-bbbbbbbb";
+    writeFileSync(join(root, recordPath("source", other)), canonical(source(other, "brel")));
+    const rename = async (name: string, key: string) => {
+      const child = Bun.spawn([process.execPath, ...ISOLATION_FLAGS, cli, "key", "rename", name, key, "--actor", "person:A", "--project", root], { stdout: "ignore", stderr: "ignore" });
+      return child.exited;
+    };
+    for (const key of ["shared1", "shared2"]) {
+      // Each is refused as busy (3) or as a held key (5) unless it was first.
+      const codes = await Promise.all([rename(BOOK, key), rename(other, key)]);
+      expect(codes.filter((code) => code === 0).length).toBeLessThanOrEqual(1);
+      const holders = [BOOK, other].map((id) => stored(recordPath("source", id))).filter((s) => [s.citation_key, ...((s.key_aliases as string[]) ?? [])].includes(key));
+      expect(holders.length).toBeLessThanOrEqual(1);
+    }
+    // While another running command holds the lock, a rename reads and writes nothing.
+    mkdirSync(join(root, ".stemma"), { recursive: true });
+    writeFileSync(join(root, ".stemma/write.lock"), `${process.pid}\n`);
+    expect(command("key", "rename", other, "brel2003", "--actor", "person:A").code).toBe(3);
+    rmSync(join(root, ".stemma/write.lock"));
   });
 });
