@@ -230,8 +230,11 @@ describe.skipIf(!browser)("the explorer page from a local file", () => {
     await list.waitFor();
     for (let i = 0; i < 20 && (await list.getByRole("button", { name: /Show more/ }).count()) > 0; i++) {
       const before = await list.getByRole("link").count();
-      await list.getByRole("button", { name: /Show more/ }).first().click();
-      await page.waitForFunction(([n]) => document.querySelectorAll("aside a, [role=complementary] a").length > n!, [before]);
+      // The button can go between being counted and being clicked. The assertion below still wants every link.
+      await list.getByRole("button", { name: /Show more/ }).first().click({ timeout: 5000 }).catch((error) => {
+        if (!String(error).includes("TimeoutError")) throw error;
+      });
+      await page.waitForFunction(([n]) => document.querySelectorAll("aside a, [role=complementary] a").length > n!, [before], { timeout: 5000 }).catch(() => {});
     }
     await page.waitForTimeout(500);
     const links = await list.getByRole("link").evaluateAll((found) => found.map((a) => a.getAttribute("href")!));
