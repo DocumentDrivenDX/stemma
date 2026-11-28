@@ -1,0 +1,50 @@
+# Rebuilds the PostgreSQL worked example's report on each release tag, from the
+# committed files and the original files of the works it quotes. It is advisory:
+# nothing waits on it, and it is separate from publish.yml so that it cannot hold
+# up a release (ADR-007). It runs scripts only and calls no model.
+#
+# The originals are not in this repository. They are read from another one, which
+# needs the variable EXAMPLE_ORIGINALS_REPOSITORY (owner/name) and the secret
+# EXAMPLE_ORIGINALS_KEY (the private half of a read-only deploy key on it). No
+# source is fetched from its publisher. examples/postgres-web-apps/README.md says
+# how to set this up.
+name: rebuild-report
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Without this, checkout would fall back to this repository, and the run
+      # would fail later for a reason that does not name the cause.
+      - name: The originals are configured
+        env:
+          REPOSITORY: ${{ vars.EXAMPLE_ORIGINALS_REPOSITORY }}
+          KEY_IS_SET: ${{ secrets.EXAMPLE_ORIGINALS_KEY != '' }}
+        run: |
+          if [ -z "$REPOSITORY" ] || [ "$KEY_IS_SET" != true ]; then
+            echo "::error::The report was not rebuilt. Set the variable EXAMPLE_ORIGINALS_REPOSITORY and the secret EXAMPLE_ORIGINALS_KEY (examples/postgres-web-apps/README.md)."
+            exit 1
+          fi
+      # Under .tools/, which git ignores.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.EXAMPLE_ORIGINALS_REPOSITORY }}
+          ssh-key: ${{ secrets.EXAMPLE_ORIGINALS_KEY }}
+          persist-credentials: false
+          path: .tools/example-originals
+      - name: Restore the text, check the report is current, and typeset it
+        run: ./scripts/dev.sh report-rebuild .tools/example-originals
+      # The PDF only: neither the originals nor the restored text leaves the run.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postgres-report
+          path: examples/postgres-web-apps/report/report.pdf
+          if-no-files-found: error
