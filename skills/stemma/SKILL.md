@@ -49,7 +49,7 @@ imitate the missing commands by editing record or source files in unchecked ways
 |---|---|
 | `takeover` | Takes over a Word chapter: [modes/takeover.md](modes/takeover.md). PDF manuscripts, reference libraries and resolution rounds are not built |
 | `start` | Partly built: `init`. Recording a project's thesis, audience, scope and style is not built |
-| `research` | Partly built: capturing, finding and quoting sources, and research notes. Search records and admitting or rejecting sources are not built |
+| `research` | Partly built: capturing, finding and quoting sources, research notes, and recording the author's decision to admit or reject a source. Search records are not built |
 | `note` | Partly built: passages, notes, claims and excerpts. Places and restriction marks are not built |
 | `outline` | Not built |
 | `draft` | Not built: no drafting bundle, voice profile or activity record. You can still write from captured passages |
@@ -73,6 +73,7 @@ step when it is wanted, in any later session; do not hold one back for another.
 | "Tag these", "these argue against it" | `source tag … --add position:critic` (`--remove` to undo) |
 | "Which sources are tagged…?", "what has no text yet?" | `source list --tag …`, `--stage record\|captured\|text`, `--has …` |
 | "Where did this come from?" | `source history <id>` |
+| "I'm using this one", "leave that one out" | `source admit` or `source reject` (see Admission and citation keys) |
 
 - Adding details or tags never touches source text or passage addresses, so
   never convert again to add them. Use these commands, not hand edits, so that
@@ -223,9 +224,46 @@ Research notes are working prose in the project, kept in Git with it.
   yourself. To reject an item, `retire` it. Say that a mark records what the
   author said and is not proof of anything. Never ask for a review before
   continuing.
-- **Edits.** No command edits a record yet. After any edit to a reviewed
-  record's content, made by hand, by you or by the author, it reads as
-  unreviewed until the author marks it again.
+- **Edits.** Change a record with `record edit`, not by editing its file:
+  `{"set": {"<field>": <value>}, "unset": ["<field>"]}`, where each value
+  replaces the whole field (give a list whole). Name who made the change. Use
+  `--actor person:<name>` only when you apply the author's own words or values
+  as given: that keeps a reviewed record reviewed. Anything you worded, chose or
+  corrected is `model:<your model name>`, even when the author asked for the
+  change, and the record then reads as unreviewed; say so, and never name the
+  author to keep a mark. A person's edit never marks an unreviewed record. An
+  edit made by hand reads as unreviewed until the author marks the record again.
+  The command refuses what another command owns (review marks, retirement,
+  admission, citation keys, upstream locations), what is copied by script (a
+  passage, or the quotation of a citation that names one), and, for a citation a
+  chapter file names, what the chapter file says: change that in the file.
+
+## Admission and citation keys
+
+- **Admission** is the author's decision. Run `source admit <id|key>` or `source
+  reject <id|key>`, with `--actor person:<name>` and `--reason` in their words,
+  only when they say so and name the source. Never decide for them, never run it
+  because a check passes or fails, and never ask for a decision as a condition
+  of going on: a source is usable either way. Each run keeps a decision record.
+  Say that it records what they decided and verifies nothing.
+- **Keys.** To change a citation key, run `key rename <id|key> <new key>`. The
+  old key stays as an alias, so text and records that cite it still resolve;
+  nothing in the manuscript is rewritten. Do not change a key with `source
+  enrich --set citation_key=…` or by hand: neither keeps the alias.
+
+## Names in records
+
+`record add`, `record edit` and `check` report, under `record.valid`, a source
+type, a `bib` name, a date variable, or a locator term that Citation Style
+Language (CSL 1.0.2) does not have. This includes what you add yourself: use CSL
+names, such as the types `book`, `chapter`, `article-journal`,
+`paper-conference`, `report`, `webpage`, `post-weblog`, `software`, `dataset`,
+`standard` and `manuscript` (archive items), the variables `publisher`,
+`publisher-place`, `container-title`, `collection-title`, `genre`, `number`,
+`version` and `URL`, the date variable `accessed`, and the locator terms `page`,
+`paragraph`, `chapter` and `section`. Authors and editors go in
+`contributions`, the date of issue in `issued`. The record is still used. A type
+that a library import kept as given is not reported.
 
 ## The final output reads as scholarship
 
@@ -287,6 +325,9 @@ Then run `doctor`. At session start in a project, read its `rules.md` and run
 | `init` | Create a project in the `--project` directory; overwrites nothing |
 | `takeover <file.docx> [--actor <kind>:<name>] [--separate]` | Take one Word chapter into the project; the original is only read. Read [modes/takeover.md](modes/takeover.md) first |
 | `record add <kind> --input <absolute file> --actor <person\|model\|software>:<name>` | Add a record, such as a `source`, `citation`, `claim`, or `note` |
+| `record edit <id> --input <absolute file> --actor <kind>:<name>` | Change fields of one record (see Notes, claims and review) |
+| `source admit <id\|key> --actor person:<name> [--reason <text>]` / `source reject …` | Record the author's decision on a source, only when they make it |
+| `key rename <id\|key> <new key> --actor <kind>:<name>` | Change a citation key, keeping the old one as an alias |
 | `ingest --actor <kind>:<name> [--plan <file>] [--originals <dir>]... [--fetch] [--refresh-lookups]` | Stages 1 and 2: capture the plan's entries, compare every source file with a fresh conversion of its original, make listed lookups (with `--fetch`), and check. With `--fetch` it asks each original's locations in turn. Where a copy of the project has a source file's manifest but none of its text ("not held", which is not damage), it writes the text again from the original, only if every part matches the manifest. Safe to run again |
 | `source convert <original> --source <id> --acquired-at <time> --actor <kind>:<name> [--auto-pages] [--origin <text>] [--identity <file>]` | Convert one file the author supplies |
 | `source convert --source <id> … --transcription <file>\|--text-layer <file> --method ocr\|manual [--tool <name> --tool-version <v>]` | Paper or page images: supplied recognized or typed text, with `--description` and `--held-at` for paper, `--image <file>` for page images |

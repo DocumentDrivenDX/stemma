@@ -71,6 +71,14 @@ export const TEMPLATES = {
     "A record has a field the record format does not define. The field is kept as it is.",
     "A misspelled field name means the value you meant to record is not read.",
     ["Check the spelling. Put a field of your own under `x` with a namespaced name such as `myname.note`."]),
+  "record.valid:csl_term": explain(
+    "A record names a type, variable or locator term that Citation Style Language (CSL 1.0.2) does not have. The record is still used.",
+    "Notes and bibliographies are formatted by these names. One the style does not know can be left out of what is printed, or format the work as another kind of thing.",
+    ["Use the CSL name for what you mean, such as the type webpage, report, software or dataset, the variable publisher-place, or the locator term page or paragraph. `record edit` changes the field."]),
+  "record.valid:admission_disagrees": explain(
+    "A source's admission is not what the latest decision record on it says. The record is still used.",
+    "The decision records are the history of what the author decided, so one of the two misstates it.",
+    ["Record the author's decision again with `source admit` or `source reject`, which writes both, or restore the field or the decision file from git."]),
   "record.valid:rule_heading_invalid": explain(
     "A heading in rules.md is not a rule heading.",
     "Reports and records cite standing rules by ID, so a rule without one cannot be cited.",
@@ -423,6 +431,12 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   bad_location: "a location is an http or https address with no user name or password, or, for a private copy, a name that is no path or address; none is listed twice",
   bad_address: "a passage address needs, for each part, a start before its end",
   bad_binding: "an annotation binds a sentence and its source, or one record, never both",
+  unknown_csl_type: "not a CSL item type",
+  unknown_csl_variable: "not a CSL variable name; names of people go in `contributions` and dates in `issued` or `dates`",
+  unknown_csl_date: "not a CSL date variable",
+  unknown_locator_term: "not a CSL locator term",
+  decision_not_by_person: "a decision to admit or reject a source names a person who made it, not a model or software",
+  admission_differs: "differs from the outcome of the latest decision record on this source",
   note_without_passage: "an extract or paraphrase note names no passage, so nothing shows where in its source it comes from; capture the passage (`passage capture`) and name it in `passages`, or make the note a comment if it is a remark of your own",
   front_matter_missing: "the file does not begin with a front matter block",
   front_matter_unreadable: "the front matter is not one readable JSON object",

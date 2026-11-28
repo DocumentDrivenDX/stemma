@@ -9,7 +9,6 @@ export const group: CommandGroup = {
   commands: {},
   notYet: [
     "migrate",
-    "key",
     "rounds",
     "support",
     "import",

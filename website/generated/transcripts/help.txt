@@ -12,6 +12,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   source tag <id|key>... --actor <kind>:<name> [--add <tag>]... [--remove <tag>]... [--from <text>]
   source list [--tag <tag|namespace:>]... [--stage record|captured|text] [--has identifiers|lookup|tags]...
   source history <id|key>
+  source admit <id|key> --actor person:<name> [--reason <text>]
+  source reject <id|key> --actor person:<name> [--reason <text>]
   source locate <upstream id|source id|key> --actor <kind>:<name> [--note <text>]
              (--url <address> --kind publisher|web_archive|archive [--fetch] | --private <label> [--original <file>])
              adds another place an original can be had from, or compares one; only the upstream record changes
@@ -39,6 +41,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              take one Word chapter into the project: records, an unverified graph and a Stemma copy;
              the original is only read. Run once for each file
   record add <kind> --input <file|-> [--actor <kind>:<name>]
+  record edit <id> --input <file|-> --actor <kind>:<name>
+  key rename <source id|key> <new key> --actor <kind>:<name>
   resolve <source id>... --actor <kind>:<name> [--via crossref|internet_archive --identifier <value>]
   validate [paths]
   fmt [paths]
