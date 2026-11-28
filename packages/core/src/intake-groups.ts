@@ -28,6 +28,8 @@ export interface OpenTakeover {
 
 const NOT_YET = "No command settles takeover items yet (`rounds` is not built).";
 
+const WRITE_KEY = `Where you know the source, write \`[@key]\` with its citation key in the chapter file under manuscript/. ${NOT_YET}`;
+
 /** Label and next step by reason. A reason not listed is shown by its code. */
 const SAID: Record<string, [string, string]> = {
   list_entry: ["reference-list entries, each now a source holding only the entry's text, its author family names and its year",
@@ -42,12 +44,43 @@ const SAID: Record<string, [string, string]> = {
     `Check the candidates, and write the right key in place of \`?\` in the chapter file under manuscript/. ${NOT_YET}`],
   citation_no_entry: ["citations that no entry of the chapter's list matches",
     `Check the spelling and year against the list. Where you know the source, write its key in place of \`?\` in the chapter file under manuscript/. ${NOT_YET}`],
-  note_without_author_date: ["notes with no author-date citation; full and short references typed in notes are not read yet",
+  note_without_author_date: ["notes that no rule read as a citation",
     "Check each by hand. Their text is in the chapter file, and nothing in them is linked to a source unless it says so."],
+  note_reference_several: ["typed references in notes that more than one source fits; the note is left as typed", `Choose the source meant. ${WRITE_KEY}`],
+  note_reference_words: ["notes that name one source but hold words its record does not account for; the note is left as typed",
+    `Compare the note with the candidate's record: a missing detail there, or other words in the note, kept it from being rewritten. ${WRITE_KEY}`],
+  note_reference_part: ["notes of which only some part could be bound; the whole note is left as typed", WRITE_KEY],
+  note_ibid: ["\"ibid.\" notes where the note before does not hold exactly one bound citation and nothing else; none is guessed", `Find what it refers to in your original. ${WRITE_KEY}`],
+  note_no_citation_key: ["typed references that name a source with no citation key; the note is left as typed", `Give the source a key with \`key rename\`. ${WRITE_KEY}`],
+  list_entry_several: ["reference-list entries that more than one source in the project fits; no further source was made and no citation is linked to them",
+    `Look at the candidates, retire a record that duplicates another, and write the right key in place of \`?\` in the chapter file under manuscript/. ${NOT_YET}`],
+  citation_list_entry_several: ["citations whose list entry fits more than one source in the project",
+    `Choose the source, and write its key in place of \`?\` in the chapter file under manuscript/. ${NOT_YET}`],
+  citation_no_citation_key: ["citations of a source that has no citation key",
+    `Give the source a key with \`key rename\`, and write it in place of \`?\` in the chapter file under manuscript/. ${NOT_YET}`],
+  citation_field_differs: ["citations where the reference manager's data and the reference list name different sources",
+    `Compare both candidates with your original, and write the right key in place of \`?\` in the chapter file under manuscript/. ${NOT_YET}`],
+  field_text_differs: ["reference-manager fields whose visible text and data do not say the same; the text is left as typed",
+    "Both are kept in the item. Decide which is right, in your reference manager or in the chapter file under manuscript/."],
+  field_list_differs: ["reference-manager fields whose data names another work than the reference list does", "Both are kept. Decide which work is meant."],
+  field_several_sources: ["reference-manager fields whose data fits more than one source; none is chosen", `Choose among the candidates. ${WRITE_KEY}`],
+  field_names_no_source: ["reference-manager fields whose data does not identify a work", "Check the citation in your reference manager."],
+  field_no_place: ["reference-manager fields whose data was read but could not stand as a marker in the chapter, such as in a table", "Check the citation by hand."],
+  field_no_citation_key: ["reference-manager fields that name a source with no citation key", `Give the source a key with \`key rename\`. ${WRITE_KEY}`],
+  field_data_differs: ["reference-manager data that disagrees with the source it was bound to; both are kept, and nothing in the record was changed",
+    "Compare the two, and correct the record with `record edit` if the field's value is right."],
+  library_entry_in_project: ["library entries that are works the project already holds; no second source was made, and each entry is kept in its item",
+    "Compare the entry with the candidate record, and add any detail you want to it."],
+  similar_source: ["new sources that look like another source; neither was merged", "Compare them. If they are one work, retire the one you do not want and cite the other."],
+  again_list_entry: ["reference-list entries that a rule now binds to another source; nothing was changed",
+    `Compare the candidates. To use the new one, change the key in the chapter file under manuscript/ and retire the source you replace. ${NOT_YET}`],
+  again_citation: ["notes or fields that a rule can bind now; the chapter was not changed", WRITE_KEY],
+  again_field_data: ["reference-manager data that matches no source; no source was made on reading the file again",
+    "If you want the work, add it with `record add` or import it from a library."],
   table: ["tables, kept as unconverted text that no check reads", "Check their citations, quotations and figures by hand."],
   note_not_in_text: ["notes referred to only from a table or a reference list, kept as unconverted text that no check reads", "Check them by hand."],
   comment: ["Word comments, kept here and not in the chapter", "Read them; they are the comment writer's words and change nothing."],
-  reference_field: ["reference-manager fields whose embedded data was not decoded; only the visible text was read",
+  reference_field: ["reference-manager and citation fields whose data was not used; only the visible text was read",
     "Compare the visible citation with what your reference manager holds."],
   hidden_text: ["hidden text, which is now ordinary text in the chapter", "Delete it from the chapter file if it does not belong."],
   original_changed: ["files that changed after they were taken over; the change is not applied",
@@ -75,11 +108,11 @@ const placed = (file: LoadedFile): TakeoverItem => {
 /** The first number in a position, so that places are listed in reading order. */
 const order = (item: TakeoverItem): number => Number(/paragraph (\d+)/.exec(item.position ?? "")?.[1] ?? 0);
 
-/** Items with no applicable choice. `batch` limits the groups to one import; repeats always look at every batch. */
-export function openTakeover(corpus: Corpus, batch?: string): OpenTakeover {
+/** Items with no applicable choice. `batches` limits the groups to some imports; repeats always look at every batch. */
+export function openTakeover(corpus: Corpus, batches?: string[]): OpenTakeover {
   const chosen = new Set(active(corpus, "round_choice").map((c) => c.data!.item));
   const open = active(corpus, "intake_item").filter((f) => !chosen.has(idOf(f)));
-  const mine = batch === undefined ? open : open.filter((f) => f.data!.import === batch);
+  const mine = batches === undefined ? open : open.filter((f) => batches.includes(String(f.data!.import)));
 
   const groups = new Map<string, TakeoverGroup>();
   const unlinked: Record<string, number> = {};

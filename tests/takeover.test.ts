@@ -204,7 +204,10 @@ describe("takeover run again, and further files (INT-09, INT-11, INT-12)", () =>
       expect([again.code, again.out]).toEqual([0, expect.stringContaining("already taken over")]);
     }
     expect(tree(made.root)).toEqual(kept);
-    expect(command(made.root, "takeover", first, "--again").code).toBe(2);
+    // Read again with nothing new to bind, it adds nothing, and the author's edit stands.
+    const reread = command(made.root, "takeover", first, "--again");
+    expect([reread.code, reread.out]).toEqual([0, expect.stringContaining("Nothing new to tell you")]);
+    expect(tree(made.root)).toEqual(kept);
   });
 
   test("a changed original saves one item, once, and changes nothing else", () => {
@@ -256,7 +259,10 @@ describe("takeover refusals (INT-08)", () => {
     const pdf = join(made.dir, "chapter.pdf");
     writeFileSync(pdf, "%PDF-1.7\n");
     expect(command(made.root, "takeover", pdf)).toMatchObject({ code: 2, err: expect.stringContaining("PDF") });
-    expect(command(made.root, "takeover", made.file("a.docx", LOCKS), "--library", "refs.bib").code).toBe(2);
+    // A library that is not there, or whose name says no format, and --again on a file never taken over.
+    expect(command(made.root, "takeover", made.file("a.docx", LOCKS), "--library", "refs.bib").code).toBe(5);
+    expect(command(made.root, "takeover", made.file("a.docx", LOCKS), "--library", "refs.xml").code).toBe(2);
+    expect(command(made.root, "takeover", made.file("a.docx", LOCKS), "--again")).toMatchObject({ code: 5, err: expect.stringContaining("these bytes were not") });
     expect(command(made.root, "takeover").code).toBe(2);
     expect(tree(made.root)).toEqual(kept);
     expect(command(join(made.dir, "nowhere"), "takeover", broken).code).toBe(3);

@@ -3,7 +3,7 @@
 // places it affects, and a next step. Text cut short here is whole in the JSON
 // report: nothing is dropped from the findings or the items.
 import { compareCodePoints } from "@stemma/records";
-import type { OpenTakeover, TakeoverGroup } from "./intake-groups.ts";
+import { type OpenTakeover, type TakeoverGroup, takeoverSaid } from "./intake-groups.ts";
 import { CHECK_DESCRIPTIONS } from "./checks/not-run.ts";
 import type { ReportBody } from "./report.ts";
 import { printable } from "./render.ts";
@@ -88,6 +88,82 @@ interface TakeoverSummary {
   not_converted: string[];
   revision_view: string;
   coverage: string[];
+  libraries: LibrarySummary[];
+  fields: FieldSummary[];
+  bindings: {
+    list_entries: { bound: number; several: number; beside_similar: number };
+    field_sources: number;
+    notes_written: number;
+    notes_to_check: number;
+    brackets_within: number;
+    rows: { position: string; rule: string; source: string; as_found: string }[];
+  };
+}
+
+interface LibrarySummary {
+  name: string; status: string; batch: string; entries: number; added: number; held: number; similar: number;
+  key_collisions: string[]; without_key: number;
+}
+
+interface FieldSummary { variant: string; fields: number; written: number; left: number }
+
+const libraryLines = (libraries: LibrarySummary[]): string[] => libraries.flatMap((l) => l.status === "already_imported"
+  ? [`Library ${printable(l.name)}: these bytes were imported before (${l.batch}), so its sources were used and nothing was imported again.`]
+  : [
+    `Library ${printable(l.name)} (${l.batch}): ${l.entries} entries, ${l.added} new candidate sources, ${l.held} already in the project and not made again${l.similar > 0 ? `, ${l.similar} new but like another source` : ""}.`,
+    ...(l.key_collisions.length > 0 ? [`   Citation keys given to no record, because more than one claims each: ${short(l.key_collisions.join(", "))}.`] : []),
+    ...(l.without_key > 0 ? [`   ${l.without_key} new source(s) have no citation key, so no marker can name them.`] : []),
+    "   Support for library files saved by reference tools is untested.",
+  ]);
+
+const fieldLines = (fields: FieldSummary[]): string[] => fields.map((f) =>
+  `${f.variant} (untested): ${f.fields} citation field(s) decoded, ${f.written} written as citations, ${f.left} left as typed and listed.`);
+
+/** What bindings were made, with the rule behind each, a few shown. */
+function bindingLines({ bindings }: TakeoverSummary): string[] {
+  const { list_entries: list, rows } = bindings;
+  const lines: string[] = [];
+  if (list.bound + list.several + list.beside_similar > 0) {
+    lines.push(`List entries bound to a source already there, with no new one made: ${list.bound}. Fitting several sources, bound to none: ${list.several}. Made new beside a source of the same first author and year: ${list.beside_similar}.`);
+  }
+  if (bindings.field_sources > 0) lines.push(`Sources made from embedded field data: ${bindings.field_sources}. The data is the reference manager's claim and is not verified.`);
+  if (bindings.notes_written + bindings.notes_to_check > 0) {
+    lines.push(`Notes written as citations from typed references: ${bindings.notes_written}. Notes left as typed with candidate sources: ${bindings.notes_to_check}.`);
+  }
+  if (bindings.brackets_within > 0) lines.push(`Bracketed years inside a written field or typed reference, whose author-date reading is not used: ${bindings.brackets_within}.`);
+  if (rows.length > 0) {
+    lines.push("Bindings, with the rule behind each. A binding names a source and verifies nothing:",
+      ...rows.slice(0, PLACES).map((r) => `   - ${printable(r.position)}: ${r.rule.replaceAll("_", " ")} -> ${r.source}: ${short(r.as_found)}`),
+      ...(rows.length > PLACES ? [`   - and ${rows.length - PLACES} more, in the full report`] : []));
+  }
+  return lines;
+}
+
+/** What `takeover --again` added. Nothing else changed. */
+export function renderTakeoverAgain(body: {
+  batch: string; original: { name: string }; libraries: LibrarySummary[]; fields: FieldSummary[];
+  added: { reason: string; position: string; as_found: string; candidates?: string[] }[];
+}): string {
+  const lines = [
+    `Read ${printable(body.original.name)} again (${body.batch}). No chapter file, citation, claim, source, setting, or earlier item was changed.`,
+    ...libraryLines(body.libraries), ...fieldLines(body.fields),
+  ];
+  if (body.added.length === 0) {
+    lines.push("", "Nothing new to tell you: no binding was found that the project does not already hold or list.");
+  } else {
+    lines.push("", `${body.added.length} new intake item(s). Each is for you to apply or leave:`);
+    const reasons = [...new Set(body.added.map((a) => a.reason))];
+    reasons.forEach((reason, n) => {
+      const items = body.added.filter((a) => a.reason === reason);
+      const said = takeoverSaid(reason);
+      lines.push(...groupLines({
+        category: "", reason, count: items.length, ...said,
+        items: items.map((a) => ({ id: a.reason, position: a.position, as_found: `${a.as_found}${a.candidates ? ` [candidates: ${a.candidates.join(", ")}]` : ""}` })),
+      }, n + 1));
+    });
+  }
+  lines.push("", "Next: run `check` for the findings, grouped by cause.");
+  return lines.join("\n");
 }
 
 const noList = (titles: TakeoverSummary["list_titles"]): string => [
@@ -110,10 +186,11 @@ export function renderTakeover(body: TakeoverSummary): string {
         l.ended_before ? `\n   The list was taken to end before paragraph ${l.ended_before.paragraph} ("${short(l.ended_before.as_found)}"), which does not look like an entry. It and the text after it, up to the next heading, are in the chapter. Move any real entry among them into the list.` : ""}`).join("\n"),
     `Bracketed years examined: ${dates.examined}: ${dates.linked} linked, ${dates.unresolved} unresolved, ${dates.unlinked} left as text.`,
     `Citations written: ${counts.citations}: ${counts.bound} linked to one list entry, ${counts.ambiguous} unresolved (key ?). A link names an entry; it verifies nothing.`,
-    `Footnotes: ${counts.footnotes}. Endnotes: ${counts.endnotes}. Notes with no author-date citation: ${counts.unclassified}.`,
+    `Footnotes: ${counts.footnotes}. Endnotes: ${counts.endnotes}. Notes no rule read as a citation: ${counts.unclassified}.`,
     `Sources made from list entries: ${counts.sources}. Claims, unreviewed: ${counts.claims}.`,
     `Quotations in double quotation marks: ${counts.quotations.attributed} tied to one citation, ${counts.quotations.unattributed} not. Each one not tied to a citation is an open finding in \`check\`.`,
     `Word comments: ${body.comments}. Tracked changes: ${body.tracked_changes}.${body.tracked_changes > 0 ? ` ${body.revision_view}` : ""}`,
+    ...libraryLines(body.libraries), ...fieldLines(body.fields), ...bindingLines(body),
   ];
   if (look.with_working_marker + look.to_entries_with_a_bracketed_note + look.to_entries_with_a_long_surname_form > 0) {
     lines.push(`Linked citations to look at by hand: ${look.with_working_marker} with a working marker, ${look.to_entries_with_a_bracketed_note} to an entry with a bracketed note, ${look.to_entries_with_a_long_surname_form} to an entry whose author names may run together.`);

@@ -7,7 +7,7 @@ export const WORD_REVISION_VIEW =
 
 export const WORD_COVERAGE = [
   "No Word file saved by a named tool and version has been tested with this reader; its Word support is untested.",
-  "Reference-manager fields are found and returned as typed, but their embedded reference data is not decoded.",
+  "The reader returns reference-manager fields as stored and reads their visible text as typed; takeover decodes the data of some forms.",
   "Text boxes, equations, symbols, headers, footers, document properties, charts, diagrams, imported chunks, and elements the reader does not know are reported, not converted.",
   "Images and embedded objects are not read; their names are listed.",
   "Hidden text is read as ordinary text. It is reported where it is set on the text itself, not where only a style hides it.",
@@ -57,7 +57,7 @@ export interface WordField {
   instruction: string;
   /** Data the field stores beside its instruction, as stored. */
   data?: string;
-  /** Embedded reference data is not decoded by this version of the reader. */
+  /** The reader decodes no embedded reference data; takeover does (word-field-data.ts). */
   decoded: false;
   /** Where the visible result starts, or where the field stands when it has none. */
   from: Place;

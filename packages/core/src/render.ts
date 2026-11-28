@@ -5,7 +5,7 @@ import { CHECK_DESCRIPTIONS } from "./checks/not-run.ts";
 import { type Coverage, coverageWords } from "./verification.ts";
 import type { Result, ReportBody } from "./report.ts";
 import { renderOpenTakeover, whereToStart } from "./render-takeover.ts";
-export { renderTakeover } from "./render-takeover.ts";
+export { renderTakeover, renderTakeoverAgain } from "./render-takeover.ts";
 
 export function groupResults(results: Result[]): Result[][] {
   const groups = new Map<string, Result[]>();
