@@ -100,13 +100,42 @@ describe("a copy of the PostgreSQL example as it is published", () => {
     expect(new Set(notHeld.map((r) => r.reason_code))).toEqual(new Set(["not_held"]));
   });
 
-  test("says that whether its report is current cannot be told, and writes nothing", () => {
+  test("checks that its report is current from the committed files, and says what it could not compare", () => {
     const before = readFileSync(join(published, "report/report.md"), "utf8");
     const done = run(["build", "report", "report", "--check", "--project", published]);
-    expect(done.code).toBe(5);
-    expect(done.out + done.err).toContain("it is not held here");
-    expect(done.out + done.err).toContain("Whether the report's files are current cannot be told.");
+    expect(done.code, done.out + done.err).toBe(0);
+    expect(done.out).toContain("report/report.md, report/report.typ, report/verification.md are current: 42 notes.");
+    expect(done.out).toMatch(/Not compared with source text: \d+ of 43 quotations/);
+    expect(done.out).toContain("Not compared: report/evidence.json");
     expect(readFileSync(join(published, "report/report.md"), "utf8")).toBe(before);
+  });
+
+  test("rebuilds the same report from the committed files, and finds a stale one", () => {
+    const project = join(temporary(), "postgres-web-apps");
+    copyExample(EXAMPLE, project);
+    const files = ["report.md", "report.typ", "verification.md"].map((name) => join(project, "report", name));
+    const before = files.map((path) => readFileSync(path, "utf8"));
+    const built = run(["build", "report", "report", "--project", project]);
+    expect(built.code, built.out + built.err).toBe(0);
+    expect(built.out).toContain("Not compared with source text:");
+    expect(files.map((path) => readFileSync(path, "utf8"))).toEqual(before);
+    writeFileSync(files[0]!, `${before[0]}x\n`);
+    const stale = run(["build", "report", "report", "--check", "--project", project]);
+    expect(stale.code).toBe(1);
+    expect(stale.out).toContain("Out of date: report/report.md.");
+  });
+
+  test("still stops where text is damaged rather than not held", () => {
+    const project = join(temporary(), "postgres-web-apps");
+    copyExample(EXAMPLE, project, { withText: false });
+    const key = keysNotCommitted(project)[0]!;
+    // One part present and wrong, the others absent: damage, not text left out.
+    const part = join(project, "sources", key, manifest(project, key).pages[0].file);
+    mkdirSync(dirname(part), { recursive: true });
+    writeFileSync(part, "not the text\n");
+    const done = run(["build", "report", "report", "--check", "--project", project]);
+    expect(done.code, done.out + done.err).toBe(5);
+    expect(done.out + done.err).toContain("a part of it is missing or damaged");
   });
 });
 
