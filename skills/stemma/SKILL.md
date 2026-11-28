@@ -13,9 +13,9 @@ description: |
   check citations, quotations, pages, metadata, identifiers, records, or the
   project and explain what is open; compare or review source text; show what a
   source says on a page; browse and search the records, served on the author's
-  own computer or as an offline page; or find out which sources are missing,
-  damaged, or changed.
-argument-hint: "[intent or scope]"
+  own computer or as an offline page; find out which sources are missing,
+  damaged, or changed; or take over a Word chapter.
+argument-hint: "[mode] [intent or scope]"
 ---
 
 # Stemma
@@ -35,6 +35,29 @@ person can easily check them.
 You are how the author uses it: they ask in plain words, and you set it up, run
 it, and explain the results. Never ask them to install a runtime, run a command,
 or edit a record file.
+
+## Modes
+
+Take the mode from the first argument when it names one, and otherwise from what
+the author asks for. When two modes fit, ask. A mode with a file under `modes/`,
+beside this file, has instructions there: read it before you start. The other
+modes use the sections of this file. Where a mode, or part of one, is not built,
+say so, help directly where you can, say that Stemma did not check it, and do not
+imitate the missing commands by editing record or source files in unchecked ways.
+
+| Mode | What this version does |
+|---|---|
+| `takeover` | Takes over a Word chapter: [modes/takeover.md](modes/takeover.md). PDF manuscripts, reference libraries and resolution rounds are not built |
+| `start` | Partly built: `init`. Recording a project's thesis, audience, scope and style is not built |
+| `research` | Partly built: capturing, finding and quoting sources, and research notes. Search records and admitting or rejecting sources are not built |
+| `note` | Partly built: passages, notes, claims and excerpts. Places and restriction marks are not built |
+| `outline` | Not built |
+| `draft` | Not built: no drafting bundle, voice profile or activity record. You can still write from captured passages |
+| `voice` | Not built |
+| `verify` | Partly built: checks, text comparisons and reviews, annotations. Claim-support records are not built |
+| `build` | Partly built: research reports (`build report`) and browsing. Builds from chapter files are not built |
+| `audit` | Not built |
+| `review` | Not built: no reviewer package or comment import. `review add`, a review of source text, belongs to `verify` |
 
 ## Capture iteratively
 
@@ -254,11 +277,13 @@ they decline, or setup fails, say that nothing was checked and give the reason.
 Do not fetch Bun another way, do not change a permission setting, and do not run
 a substitute check. Writing work continues.
 
-Then run `doctor`. At session start in a project, read its `rules.md`.
+Then run `doctor`. At session start in a project, read its `rules.md` and run
+`check`.
 
 | Command | Use |
 |---|---|
 | `init` | Create a project in the `--project` directory; overwrites nothing |
+| `takeover <file.docx> [--actor <kind>:<name>] [--separate]` | Take one Word chapter into the project; the original is only read. Read [modes/takeover.md](modes/takeover.md) first |
 | `record add <kind> --input <absolute file> --actor <person\|model\|software>:<name>` | Add a record, such as a `source`, `citation`, `claim`, or `note` |
 | `ingest --actor <kind>:<name> [--plan <file>] [--originals <dir>]... [--fetch] [--refresh-lookups]` | Stages 1 and 2: capture the plan's entries, compare every source file with a fresh conversion of its original, make listed lookups (with `--fetch`), and check. With `--fetch` it asks each original's locations in turn. Where a copy of the project has a source file's manifest but none of its text ("not held", which is not damage), it writes the text again from the original, only if every part matches the manifest. Safe to run again |
 | `source convert <original> --source <id> --acquired-at <time> --actor <kind>:<name> [--auto-pages] [--origin <text>] [--identity <file>]` | Convert one file the author supplies |
@@ -290,8 +315,9 @@ Then run `doctor`. At session start in a project, read its `rules.md`.
 | `fmt [paths]`, `validate [paths]`, `rules check` | Canonical layout; check record and source files |
 | `version`, `doctor` | Versions, paths, converters, and how the command line was started |
 
-After writing or editing records, run `fmt` on them and then `check` before
-saying the work is done. Use `--actor model:<your model name>` for what you
+After writing or editing records, whether by command or by hand, run `fmt` on
+them and then `check` before saying the work is done. Nothing else starts the
+checks. Use `--actor model:<your model name>` for what you
 write; use `person:` only when entering the author's own words or review as
 given. Write temporary input files outside the project.
 

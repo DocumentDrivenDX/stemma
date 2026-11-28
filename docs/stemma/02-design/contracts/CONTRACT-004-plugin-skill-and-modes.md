@@ -94,10 +94,11 @@ MUST say so and MUST NOT imitate its commands with unchecked file edits.
 
 The skill MUST instruct the agent to:
 
-1. At session start in a project, read `rules.md` and run
-   `index status` (FR-2).
-2. Write records only in CONTRACT-001 form, then run `fmt` on them and
-   `check --changed` before reporting the work done (FR-31).
+1. At session start in a project, read `rules.md` (FR-2) and run `check`.
+2. Write records only in CONTRACT-001 form. After writing records, by command or
+   by hand, run `fmt` on them and then `check` before reporting the work done.
+   This is the in-agent trigger of FR-31: no hook starts the checks (E), and
+   `check` covers the changed records and those that depend on them.
 3. Never halt, delay, or refuse research or writing work because something is
    unreviewed, unverified, unsupported, or failing, and never make the author
    verify or approve something before it continues. Report and carry on.
@@ -193,7 +194,7 @@ writing work.
 ### E. Hooks
 
 The first version needs no hook. A host hook MAY be added to run
-`check --changed` after record edits only if it never stops an edit or a
+`check` after record edits only if it never stops an edit or a
 commit, its failure is visible, and it has run in each host that claims it.
 Stemma MUST NOT install a git commit hook or require CI (ADR-003, ADR-007).
 
@@ -233,7 +234,7 @@ Stemma MUST NOT install a git commit hook or require CI (ADR-003, ADR-007).
 ```text
 /stemma verify chapter 3
   1. doctor
-  2. check --changed --format json   (report each result as returned)
+  2. check --format json   (report each result as returned)
   3. support list; for each: support prepare, judge in a separate context,
      support record
 ```
