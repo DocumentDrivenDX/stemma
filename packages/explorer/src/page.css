@@ -2,6 +2,19 @@
    the arras styles are as arras made them. */
 @import "tailwindcss/theme.css" layer(theme) prefix(st);
 @import "tailwindcss/utilities.css" layer(utilities) prefix(st) source(none);
+/* The role tokens, one source for the microsite and the explorer. arras reads
+   the same --arras-color-* names. */
+@import "../../../website/src/tokens.css";
+@theme inline {
+  --color-*: initial;
+  --color-surface: var(--arras-color-surface);
+  --color-sunken: var(--arras-color-surface-sunken);
+  --color-ink: var(--arras-color-text);
+  --color-muted: var(--arras-color-text-muted);
+  --color-hairline: var(--arras-color-border);
+  --color-line: var(--stm-color-line-strong);
+  --color-warn: var(--stm-color-warn);
+}
 @source "./Banner.tsx";
 @source "./host.tsx";
 @source "./SourcePanel.tsx";

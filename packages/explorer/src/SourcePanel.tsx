@@ -69,7 +69,7 @@ function Work({ label, work }: { label: string; work: WorkName }) {
 const Quoted = ({ label, value }: { label: string; value: string }) => (
   <div>
     <p><strong>{label}</strong></p>
-    <blockquote className="st:my-1 st:border-l-4 st:border-slate-300 st:pl-2 st:whitespace-pre-wrap"><Text value={value} /></blockquote>
+    <blockquote className="st:my-1 st:border-l-4 st:border-line st:pl-2 st:whitespace-pre-wrap"><Text value={value} /></blockquote>
   </div>
 );
 
@@ -77,11 +77,11 @@ function Page({ segment: s }: { segment: PageSegment }) {
   const unpaged = s.label_status === "unpaged";
   const heading = unpaged ? s.place
     : `${s.stream === "notes" ? "Notes on " : ""}${s.printed_label === undefined ? `page index ${s.index}, no printed label` : `printed page ${s.printed_label}`}`;
-  const trimmed = (side: string) => <p className="st:text-slate-600">[Text trimmed {side} this point: not the whole {unpaged ? "section" : "page"} is shown.]</p>;
+  const trimmed = (side: string) => <p className="st:text-muted">[Text trimmed {side} this point: not the whole {unpaged ? "section" : "page"} is shown.]</p>;
   return (
     <section className="st:mt-3">
       <h3 className="stemma-page-heading st:font-semibold"><Text value={heading.charAt(0).toUpperCase() + heading.slice(1)} /></h3>
-      <p className="st:text-slate-600">
+      <p className="st:text-muted">
         {unpaged ? "This source has no pages." : <>Page label: {s.label_status}{s.label_basis === undefined ? "" : <>, by <Text value={s.label_basis} /></>}. Page index {s.index}.</>}
       </p>
       {s.trimmed_before ? trimmed("before") : null}
@@ -105,7 +105,7 @@ function Page({ segment: s }: { segment: PageSegment }) {
           </li>
         ))}
       </ul>
-      <p className="st:text-slate-600">
+      <p className="st:text-muted">
         {s.comparisons.length + s.reviews.length === 0 ? "No current comparison or review is recorded for this page." : "Comparisons and reviews are records of what was done, not proof that the text is right."}
       </p>
     </section>
@@ -171,7 +171,7 @@ function Passage({ passage, link }: { passage: SourceView; link: boolean }) {
 }
 
 const Nothing = ({ state, why }: { state: SourceViewState; why: string }): ReactNode => (
-  <div role="note" className="st:my-2 st:border st:border-amber-700 st:bg-amber-50 st:p-2">
+  <div role="note" className="st:my-2 st:border st:border-warn st:bg-sunken st:p-2">
     <p><strong>{STATES[state] ?? state}. Nothing is highlighted.</strong></p>
     <p><Text value={why} /></p>
   </div>

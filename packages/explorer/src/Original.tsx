@@ -168,7 +168,7 @@ const How = ({ reason }: { reason: Reason }) => (
 
 function Missing({ reason, why }: { reason: Reason; why: string }) {
   return (
-    <div role="note" className="st:border st:border-slate-500 st:bg-slate-50 st:p-2" data-original={reason}>
+    <div role="note" className="st:border st:border-line st:bg-sunken st:p-2" data-original={reason}>
       <p><strong>Original not shown: {TITLES[reason]}.</strong></p>
       <p><Text value={why} /></p>
       <How reason={reason} />
@@ -268,7 +268,7 @@ export function Original({ source, passage, text, segment }: { source: OriginalS
     <section className="stemma-original" aria-label={`The original of ${segment.place}`}>
       {!found ? <p role="status">Asking for the original.</p> : found.why !== undefined ? <Missing reason={found.reason} why={found.why} />
         : <Drawing key={`${passage}/${segment.index}`} found={found} passage={passage} index={segment.index} name={`The original of ${segment.place}`} />}
-      <p className="st:text-slate-600">Only the page’s own content is drawn: no annotation, form field or link, and nothing in the file is run.</p>
+      <p className="st:text-muted">Only the page’s own content is drawn: no annotation, form field or link, and nothing in the file is run.</p>
     </section>
   );
 }

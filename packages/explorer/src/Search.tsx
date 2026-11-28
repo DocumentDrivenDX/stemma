@@ -23,7 +23,7 @@ const records = (n: number) => `${number(n)} ${n === 1 ? "record matches" : "rec
 
 function Scope() {
   return (
-    <p className="st:text-sm st:text-slate-600">
+    <p className="st:text-sm st:text-muted">
       A record matches when each word of the search is somewhere in its search text, in any order, ignoring case and Latin, Greek, Hebrew
       and Arabic marks. In text written without spaces between words, such as Chinese, Japanese or Thai, type a run of characters; put a
       space between runs that need not be next to each other. Every type of record shown here is searched. Not searched: source page text

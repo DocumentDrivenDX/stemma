@@ -10,7 +10,7 @@ export function Banner({ data, served = false }: { data: BannerData; served?: bo
   const left = total(data.omissions);
   const dropped = total(data.dropped_links);
   return (
-    <section aria-label={served ? "About this data" : "About this export"} className="st:border-b st:border-amber-700 st:bg-amber-50 st:px-4 st:py-2 st:text-sm st:leading-5 st:text-slate-900">
+    <section aria-label={served ? "About this data" : "About this export"} className="stemma-banner st:border-b st:border-warn st:bg-sunken st:px-4 st:py-2 st:text-sm st:leading-5 st:text-ink">
       <p>
         <strong>{served ? "Stemma, served from your files on this computer." : "Stemma author export."}</strong> Project <code>{data.project_id}</code>. Data identity{" "}
         <code data-testid="data-identity">{data.data_identity.slice(0, 12)}</code>. {data.counts.entities} entries and {data.counts.links} links.
@@ -21,13 +21,22 @@ export function Banner({ data, served = false }: { data: BannerData; served?: bo
         {data.states.not_computed.join(", ")}. A record with no state has not been shown to be clear.
       </p>
       {data.warnings.map((warning) => (
-        <p key={warning.code} role="note">
-          <strong>Warning ({warning.code}).</strong> {warning.message} {warning.records.slice(0, 20).join(", ")}
-          {warning.records.length > 20 ? ` and ${warning.records.length - 20} more${served ? "" : ", listed in the export manifest"}` : ""}
-        </p>
+        // The whole message stays in view: some end in what the reader must not do.
+        <div key={warning.code} role="note">
+          <p><strong>Warning ({warning.code}).</strong> {warning.message}</p>
+          {warning.records.length === 0 ? null : (
+            <details>
+              <summary className="st:cursor-pointer st:underline st:py-0.5">Records named by this warning: {warning.records.length}</summary>
+              <ul className="st:list-disc st:pl-5 st:max-h-48 st:overflow-auto" tabIndex={0} aria-label={`Records named by the ${warning.code} warning`}>
+                {warning.records.slice(0, 20).map((record) => <li key={record}>{record}</li>)}
+                {warning.records.length > 20 ? <li>and {warning.records.length - 20} more{served ? "" : ", listed in the export manifest"}</li> : null}
+              </ul>
+            </details>
+          )}
+        </div>
       ))}
       <details>
-        <summary className="st:cursor-pointer st:underline">Details: omissions, states, and what this page is</summary>
+        <summary className="st:cursor-pointer st:underline st:py-0.5">Details: omissions, states, and what this page is</summary>
         <div className="st:max-h-64 st:overflow-auto st:pt-1" tabIndex={0} role="group" aria-label={served ? "Data details" : "Export details"}>
           {served ? (
             <p>

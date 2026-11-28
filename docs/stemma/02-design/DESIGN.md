@@ -148,7 +148,7 @@ because this table says so.
 | ID | Standard | Check |
 |---|---|---|
 | UX-01 | **Content comes first.** On a 375 by 812 screen, the view heading is in the first screen, after the app frame | Browser test measures the heading's position |
-| UX-02 | **Notices are short, then complete.** A data notice shows one sentence and a count. Lists of records, codes and what was left out sit in a labelled `details`. A warning that changes what the reader may trust stays in view and is never folded to nothing | Browser test with a long warning list |
+| UX-02 | **Notices are short, then complete.** A warning's whole message stays in view, because some end in what the reader must not do. Lists of records and what was left out sit in a labelled `details` that says how many | Browser test with a long warning list |
 | UX-03 | **Plain words lead.** A message starts with what happened in everyday words. Codes, check IDs and state names follow, small, in the monospace family. Interface text shows no Markdown backticks | Text review; test for backticks in rendered text |
 | UX-04 | **A list of records is a list of links.** Records named in a notice or message are links to them, in a list, not a run of names | Browser test |
 | UX-05 | **One app frame.** One header holds the project title, audience, data ID and destinations. A library's own name is not shown as the product's | Screenshot and landmark check |
@@ -322,6 +322,12 @@ including its `cn()` helper for conditional classes, alongside arras's styles.
 - arras owns record browsing widgets, through its published components and design
   system contract. Stemma loads arras's compiled `styles.css` and does not
   restyle arras internals.
+- The explorer takes its role tokens from `website/src/tokens.css`, the one file
+  that holds their values, and its layout rules are in
+  `packages/explorer/src/layout.css`. Literal colors there are only those of the
+  original page, a picture of paper in either appearance, of what is drawn on it,
+  and of the narrow source pane's shadow. A highlight in source text mixes the
+  warning token into the surface.
 - Stemma's own views use Tailwind utilities. A Tailwind `@theme` block maps the
   color, radius, and font roles to the `--arras-*` and `--stm-*` tokens above, so
   no view uses a literal color or a Tailwind default palette color.

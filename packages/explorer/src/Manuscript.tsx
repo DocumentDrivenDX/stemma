@@ -151,7 +151,7 @@ function QuotationSource({ view, id, getView }: { view: ManuscriptView; id: stri
     <div ref={box} className="stemma-quoted" data-quotation={id} data-state={found?.view?.state}>
       <h3 className="st:mt-3 st:font-semibold">Quotation <Text value={id} /></h3>
       {quotation?.text === undefined ? null : (
-        <blockquote className="st:my-1 st:border-l-4 st:border-slate-300 st:pl-2">“<Runs runs={quotationRuns(quotation.text, quotation.italic)} links={false} />”</blockquote>
+        <blockquote className="st:my-1 st:border-l-4 st:border-line st:pl-2">“<Runs runs={quotationRuns(quotation.text, quotation.italic)} links={false} />”</blockquote>
       )}
       {!quotation || quotation.changes.length === 0 ? null : (
         <>
@@ -204,7 +204,7 @@ function EntryPane({ view, entry, getView }: { view: ManuscriptView; entry: Manu
               {citation.source === undefined || citation.source === entry.source ? null : <> Cites <CitedWork view={view} id={citation.source} />, printed in this work.</>}
               {citation.quotations.map((id, n) => {
                 const text = quotationOf(view, id)?.text;
-                return <p key={n} className="st:text-slate-600">{text === undefined ? <>Broken quotation <Text value={id} /></> : <>“<Runs runs={quotationRuns(text, quotationOf(view, id)!.italic)} links={false} />”</>}</p>;
+                return <p key={n} className="st:text-muted">{text === undefined ? <>Broken quotation <Text value={id} /></> : <>“<Runs runs={quotationRuns(text, quotationOf(view, id)!.italic)} links={false} />”</>}</p>;
               })}
             </li>
           );
