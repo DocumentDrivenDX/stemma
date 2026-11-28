@@ -29,7 +29,8 @@ const LOCATOR_WHY = "A page or other locator that is not in the work sends a rea
 const UNLOCATED_WHY = "Until the locator can be compared with the work's pages or extent, a wrong one would go unnoticed.";
 const CHECK_FAILED = explain("The check itself failed while running, so this was not checked.", "This is a defect in Stemma, not a pass.",
   ["Report the defect together with the Stemma version."]);
-const COORDINATE_WHY = "This output can disclose a restricted site's position. The scan cannot tell whether a site is restricted, so it warns about every coordinate it recognizes.";
+const SUPPORT_WHY = "A quotation can be exact and the claim made from it still go further than the source. Without a current judgment of the claim against its passage, nothing in the project has looked for that.";
+const COORDINATE_WHY ="This output can disclose a restricted site's position. The scan cannot tell whether a site is restricted, so it warns about every coordinate it recognizes.";
 
 
 export const TEMPLATES = {
@@ -380,6 +381,38 @@ export const TEMPLATES = {
     "A figure could not be compared: the source has no usable text.", NUMBER_WHY,
     ["Capture or repair the source's text."], ["capture_source"]),
   "number.present:check_error": CHECK_FAILED,
+  "support.current:not_cited": explain(
+    "No citation is linked to this claim, so no claim-support judgment of it is looked for.",
+    "A checked-clean label says nothing about whether any source supports this claim.",
+    ["Nothing needs doing. A claim is cited when a claim mark in a chapter file puts it around a citation, or without chapter files when a citation record names it in `claims`; its support is then looked at."]),
+  "support.current:missing": explain(
+    "No claim-support judgment is recorded for this cited claim and passage.", SUPPORT_WHY,
+    ["Have the passage compared with the claim in a context that did not draft the claim: `support prepare <claim id> --passage <passage id>`, then `support record`. In the agent, ask for support checks. Writing can carry on meanwhile."], ["support_prepare"]),
+  "support.current:stale": explain(
+    "The claim-support judgment for this claim and passage is stale: what it judged has changed since.", SUPPORT_WHY,
+    ["See what changed in the evidence. If the claim and the passage are as you want them, have the pair judged again (`support prepare`, `support record`). If the passage or its source was replaced, capture the passage again and point the claim's note at it first."], ["support_prepare"]),
+  "support.current:partly_supported": explain(
+    "A model judged that the passage supports this cited claim only in part. That is its judgment, not an established fact.", SUPPORT_WHY,
+    ["Read the passage against the claim. If the model is right, narrow the claim or cite a passage that carries the rest; a changed claim or passage is judged afresh. If you judge the model wrong, you need change nothing: this stays reported while the claim and passage are unchanged, and you may explain or dismiss it. A later run that answers supported does not replace it."]),
+  "support.current:unsupported": explain(
+    "A model judged that the passage does not support this cited claim. That is its judgment, not an established fact.", SUPPORT_WHY,
+    ["Read the passage against the claim. If the model is right, change the claim, or cite a passage that does support it; a changed claim or passage is judged afresh. If you judge the model wrong, you need change nothing: this stays reported while the claim and passage are unchanged, and you may explain or dismiss it. A later run that answers supported does not replace it."]),
+  "support.current:no_source_passage": explain(
+    "This cited claim reaches no source passage, so it is reported as unsupported. No model judged it.", SUPPORT_WHY,
+    ["Capture the passage that supports the claim, name it in a note, and link the note to the claim with an attestation whose stance is supports or partly_supports. If nothing supports it, change the claim or take the citation out of its claim mark."], ["capture_passage"]),
+  "support.current:passage_changed": explain(
+    "The passage offered as this claim's support has changed or been retired, so it cannot be judged as it stands.", SUPPORT_WHY,
+    ["See why in the evidence. Capture the passage again from the text now in the project, and point the claim's note or attestation at it."], ["capture_passage"]),
+  "support.current:passage_unavailable": explain(
+    "A passage offered as this claim's support cannot be read, so its support could not be checked.", SUPPORT_WHY,
+    ["See the record.valid finding for that passage or for the record that names it, and repair or replace it."]),
+  "support.current:text_unavailable": explain(
+    "The text of the passage's source file cannot be read here, so whether a support judgment is still current could not be told.", SUPPORT_WHY,
+    ["See the source.pages finding for that source file. Fetch or repair its text, then run `check` again."], ["restore_source"]),
+  "support.current:record_unreadable": explain(
+    "Whether this cited claim has support could not be checked: a record that could hold the answer cannot be read.", SUPPORT_WHY,
+    ["See the record.valid finding on the file named in the evidence and repair it, then run `check` again."]),
+  "support.current:check_error": CHECK_FAILED,
   "coordinate.stray:coordinate_text": explain(
     "Text in a project file looks like a map coordinate. The value is not repeated here.", COORDINATE_WHY,
     ["Look at the position in the evidence. If it is a sensitive site, remove the value from the file (git history may still hold it). If it is public or not a coordinate, you need do nothing."]),
@@ -436,6 +469,11 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   unknown_csl_date: "not a CSL date variable",
   unknown_locator_term: "not a CSL locator term",
   decision_not_by_person: "a decision to admit or reject a source names a person who made it, not a model or software",
+  support_not_separate: "a claim-support judgment is saved only when it was made in a context separate from the one that drafted the claim",
+  support_quote_not_in_passage: "the words a claim-support judgment quotes are not in the passage it judged, character for character",
+  support_problem_on_supported: "a verdict of supported names no problem; a claim that goes beyond, overstates or reverses its passage is partly supported or unsupported",
+  support_not_by_model: "a claim-support verdict is a model's judgment, so the stamp of who checked names a model",
+  empty_value: "the value is empty",
   admission_differs: "differs from the outcome of the latest decision record on this source",
   note_without_passage: "an extract or paraphrase note names no passage, so nothing shows where in its source it comes from; capture the passage (`passage capture`) and name it in `passages`, or make the note a comment if it is a remark of your own",
   front_matter_missing: "the file does not begin with a front matter block",

@@ -106,7 +106,8 @@ describe("a project with every kind, field and link the schema allows", () => {
     const module = JSON.parse(file(out, "stemma.umf.json"));
     const type = module.modules[0].elements.find((e: { id: string }) => e.id === "SupportRecord");
     expect(type.extensions["arras.view"].label).toBe("Support record (model judgment)");
-    expect(out.manifest.states.not_computed).toEqual(["support_missing", "support_stale", "support_unsupported"]);
+    expect(out.manifest.states.computed).toEqual(expect.arrayContaining(["support_missing", "support_stale", "support_unsupported"]));
+    expect(out.manifest.states.not_computed).toEqual([]);
   });
 });
 

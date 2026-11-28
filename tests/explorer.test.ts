@@ -170,7 +170,8 @@ describe.skipIf(!browser)("the explorer page from a local file", () => {
     const text = await banner.innerText();
     expect(text).toContain("fixtureshapes");
     expect(text).toContain("Support results are recorded model judgments, not verification.");
-    expect(text).toContain("support_missing, support_stale, support_unsupported");
+    expect(text).not.toContain("States not computed");
+    expect(await banner.textContent()).toContain("support_missing, support_stale, support_unsupported");
     expect(text).toContain("A record with no state has not been shown to be clear.");
     await banner.getByText("Details: omissions").click();
     expect(await banner.innerText()).toContain("when this page was opened, not when the data was exported");

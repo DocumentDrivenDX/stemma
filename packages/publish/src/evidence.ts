@@ -1,7 +1,7 @@
 // The evidence ledger of a report (CONTRACT-006 J): for each sentence, who is
 // recorded as writing its words and what the records tie to it. It counts what
 // is recorded. It gives no score, and nothing unrecorded counts as a person's.
-import { activeTexts, byPerson, currentReview, type ReportBody } from "@stemma/core";
+import { activeTexts, byPerson, currentReview, judgedWordings, type ReportBody, SourceTexts, type Verdict, weakestVerdict } from "@stemma/core";
 import { doubleQuotes, type Range, SENTENCE_PROFILE, splitSentences } from "@stemma/manuscript";
 import { type Corpus, isObject, isRetired, type JsonObject, type LoadedText, normalizeSentence, sha256 } from "@stemma/records";
 import type { Assembly, Rendered, ReportSpec, Segment } from "./report.ts";
@@ -9,6 +9,26 @@ import type { Assembly, Rendered, ReportSpec, Segment } from "./report.ts";
 export const EVIDENCE_SCHEMA = "stemma.evidence/0";
 /** The tool-neutral shape of subjects, units, and totals. */
 export const EVIDENCE_LEDGER = "evidence-ledger/1";
+
+/**
+ * A unit's `support` where a judgment is recorded. Each says that a model said
+ * so: none is verification, and no level says that a person judged it.
+ */
+export type Judged = "model_supported" | "model_partly_supported" | "model_unsupported";
+
+/**
+ * What current support records say of one sentence. A record judges a claim, not
+ * a sentence, so it counts only where the judged claim is worded exactly as the
+ * sentence and judged a passage the sentence cites. A finding against any such
+ * passage shows. Support is shown only where every passage it cites was judged.
+ */
+function supportOf(verdicts: Map<string, Verdict> | undefined, passages: string[]): Judged | "not_judged" {
+  const found = passages.flatMap((p) => verdicts?.get(p) ?? []);
+  if (found.length === 0) return "not_judged";
+  const worst = weakestVerdict(found);
+  if (worst === "supported" && found.length < passages.length) return "not_judged";
+  return `model_${worst}`;
+}
 
 /** Weakest first. A model can only flag source text (CONTRACT-001 G), so no level says a model agreed. */
 const COMPARED = ["flagged", "none_recorded", "person"] as const;
@@ -19,7 +39,7 @@ export interface Unit {
   id: string; place: "body" | "comment"; note?: number; block: number; sentence: number; sha256: string;
   labels: {
     wording: string; declared_by: string; basis: "quotation" | "cited" | "uncited"; typed_quotation: "yes" | "no";
-    compared: Compared | "not_applicable"; support: "not_judged" | "not_applicable";
+    compared: Compared | "not_applicable"; support: Judged | "not_judged" | "not_applicable";
   };
   chars: { quoted: number; wording: number };
   quotations: string[];
@@ -131,6 +151,7 @@ export function evidenceLedger(input: LedgerInput): string {
   const { corpus, assembly, quotations } = input;
   const texts = new Map(activeTexts(corpus));
   const marks = marksOf(corpus, input.spec.version);
+  const wordings = judgedWordings(corpus, new SourceTexts(corpus), digestOf);
   const compared = new Map<string, Compared>([...quotations].map(([id, q]) => [
     id, weakest(q.spec.passages.map((p) => comparedOf(corpus, texts, corpus.byId.get(p.passage)!.data!))),
   ]));
@@ -175,7 +196,8 @@ export function evidenceLedger(input: LedgerInput): string {
           declared_by: !mark ? "none" : mark.by.size === 1 ? [...mark.by][0]! : "mixed",
           basis, typed_quotation: typed ? "yes" : "no",
           compared: basis === "uncited" ? "not_applicable" : weakest(ids.map((id) => compared.get(id)!)),
-          support: basis === "uncited" ? "not_applicable" : "not_judged",
+          support: basis === "uncited" ? "not_applicable"
+            : supportOf(wordings.get(digest), [...new Set(ids.flatMap((id) => quotations.get(id)!.spec.passages.map((p) => p.passage)))]),
         },
         chars: {
           quoted: inline.reduce((sum, q) => sum + [...quotations.get(q.id)!.text].length, 0),
@@ -236,6 +258,13 @@ export function evidenceLedger(input: LedgerInput): string {
   return `${JSON.stringify(ledger, null, 1)}\n`;
 }
 
+/** How many sentences have a recorded model judgment of a claim worded as they are, in plain words. */
+function supportWords(n: (label: string, value: string) => number): string {
+  const [yes, partly, no] = (["model_supported", "model_partly_supported", "model_unsupported"] as const).map((v) => n("support", v)) as [number, number, number];
+  if (yes + partly + no === 0) return "Support is not judged for any.";
+  return `A model's judgment of a claim worded as the sentence is recorded for ${yes + partly + no} (${yes} supported, ${partly} partly, ${no} unsupported); that is not verification.`;
+}
+
 /** The ledger's totals in plain words, for the build's output. */
 export function ledgerWords(ledger: string): string {
   const { totals, checks, authorship } = JSON.parse(ledger) as {
@@ -246,7 +275,7 @@ export function ledgerWords(ledger: string): string {
   const n = (label: string, value: string) => totals.labels[label]?.[value] ?? 0;
   return [
     `Evidence ledger: ${totals.units} sentences. ${n("basis", "quotation")} hold a quotation copied by script, ${n("basis", "cited")} a citation only, ${n("basis", "uncited")} neither.`,
-    `No writer is recorded for ${n("wording", "unrecorded")}. Support is not judged for any. ${n("typed_quotation", "yes")} hold typed quotation marks.`,
+    `No writer is recorded for ${n("wording", "unrecorded")}. ${supportWords(n)} ${n("typed_quotation", "yes")} hold typed quotation marks.`,
     authorship.version === null
       ? `report.json names no version, so no authorship mark applies (${authorship.marks_of_other_versions} in the project).`
       : `Authorship marks for version ${JSON.stringify(authorship.version)}: ${authorship.marks_applied} apply; ${authorship.marks_of_other_versions} for other versions were not used.`,

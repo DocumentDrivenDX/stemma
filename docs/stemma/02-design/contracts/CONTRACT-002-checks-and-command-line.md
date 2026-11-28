@@ -116,7 +116,7 @@ absent (exit 4 if it cannot) and then runs
 | `retire <id…> --reason <text> --actor <kind>:<name> [--replaced-by <id>]` | Set `retired` on records, such as a replaced source file or a record the author rejects. The files stay. It lists the notes, claims, and citations that `source.changed` now flags. `--replaced-by` takes one record of the same kind | M1 |
 | `rounds status` / `rounds choose --action <remove\|repoint\|replace\|bind\|close\|restore_text> [--repeats] …` | List remaining failing references and intake items; apply the author's choice to records and the Stemma copy, recheck, and save a `round_choice`. `remove` takes an occurrence out of the text and retires its record, or, given a listed source, takes it off `bibliography_include`. `repoint` binds the occurrence to a source already in the project, or corrects its locator. `replace` binds it to a source the author newly supplies in its place and records both sources. `bind` settles an intake item by binding its occurrence to one of its candidates. `close` settles an intake item that needs no citation, such as an unclassified note that cites nothing; it changes no finding. `bind` also takes a source the author names for an author-date item that has no suitable candidate, including a `year_parenthesis` item, for which it writes the citation. `restore_text` puts an occurrence that is not a citation back as the text found and retires its record; it causes no `takeover.removal` finding. Binding a reference-list item also moves every citation linked to that entry to the chosen source, and retires a provisional source nothing else uses, taking it off `bibliography_include`. `--repeats` applies one `bind` or `close` to every open item in an exact-repeat group (CONTRACT-003 F7) as one staged write, with one `round_choice` and recheck for each item; if any item cannot take it, nothing is written and that item is named. `rounds status` also counts `year_parenthesis` items and lists them on request | M1 |
 | `review import <comment file>` | Import reviewer comments (CONTRACT-005) | M3 |
-| `support list` / `support prepare <claim id> --passage <passage id>` / `support record --input <file>` | List needed verdicts as claim and passage pairs; emit the input bundle for one pair; validate and save a verdict (H) | M1 |
+| `support list` / `support prepare <claim id> --passage <passage id>` / `support record --input <file\|->` | List needed verdicts as claim and passage pairs; emit the input bundle for one pair; validate and save a verdict (H). None calls a model. `list` and `prepare` write nothing and exit 0; `record` exits as `record add` does, whatever the verdict | M1 |
 | `annotate --finding <key> --effect explain\|dismiss --reason <text>` / `annotate list` | Save an annotation (F), or list annotations and whether each applies (B4) | M1 |
 | `import <file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` / `export --kind <…> --out <file> [--batch <import id>] [--policy report\|strict]` | CONTRACT-003; `--again` imports bytes already imported; `--batch` exports one import batch. Without `--actor`, imported records name the software actor `stemma import`. `import` writes all its records in one staged write under the write lock, and saves its report at `.stemma/reports/import-<batch id>.json`; it exits 1 when a key was given to no record, entries look like duplicates, the codec noted something, or a written record has a problem. The same bytes without `--again` are reported with exit 0; `import_parse_error` and `input_limit` exit 5, listing each fault with its line, and write nothing. `export` writes one new file: `--out` is resolved against the project, and an existing file, `stemma.json`, `rules.md`, and anything under `records/`, `sources/`, `manuscript/`, `research/`, `.git/`, or `.stemma/` are refused (`unsafe_path`), judged by where the path leads with every symbolic link followed. A refused `--out` writes nothing, so an earlier loss report stays. Otherwise it saves the loss report at `.stemma/reports/export-<kind>.json` and exits 1 when the report holds an item other than `representation_change`. Under `--policy strict` such an item exits 5 (`strict_loss`) with the report saved and no output. `codec_incompatible`, and output that does not read back as what was to be written (`export_mismatch`), exit 5 and write nothing | M1 |
 | `takeover <docx\|pdf> [--library <file>…] [--again] [--separate] [--actor <kind>:<name>]` | Without `--actor`, records name the software actor `stemma takeover`. As built, only a Word file is read; a PDF, `--library`, and `--again` exit 2 and write nothing; the same bytes again are reported with exit 0; exit 1 means takeover items are open; `docx_unreadable` exits 3, `input_limit` and `repeated_chapter` 5, and another running writer 3 (`busy`). The printed `stemma.intake-report/0` is saved at `.stemma/reports/intake-<batch id>.json`. CONTRACT-003 intake of one Word file (F) or PDF manuscript (I), told apart by content; run once for each file of a manuscript; `--again` reruns on bytes already taken over, keeping every author choice and edit. A changed file under an earlier file's name only saves an `original_changed` item, and a file that repeats text already taken over writes nothing and exits 5 with `repeated_chapter`; `--separate`, the statement that it is a different text, adds either (CONTRACT-003 I). `pdf_unreadable` and `pdf_no_text` exit 3 | M1 |
@@ -435,7 +435,7 @@ reviewed or not.
 | `cite.unlinked` | FR-53 | Never. It lists citations linked to no claim, so that the author can link them | a citation lies in no claim span, or without a manuscript a citation record names no claim (`no_claim`, always coverage) |
 | `takeover.removal` | FR-73 | A claim lost a citation by a `remove` choice and has neither another citation nor been rewritten or retired | none |
 | `draft.marked` | FR-25 | A passage marked as needing a source has no key and locator | none; without a manuscript it emits nothing |
-| `support.current` | FR-52 to FR-54 | A cited claim (a claim in effect, in a claim span that contains a citation) lacks a current support record for each supporting passage, reaches no source passage (`no_source_passage`: reported as unsupported), or has a `partly_supported` or `unsupported` verdict | none |
+| `support.current` | FR-52 to FR-54 | A cited claim (a claim in effect, in a claim span that contains a citation) lacks a current support record for each supporting passage, reaches no source passage (`no_source_passage`: reported as unsupported), or has a `partly_supported` or `unsupported` verdict | whether a record is current cannot be told: the passage or its text cannot be read, or a record that could hold the answer cannot |
 | `restricted.leak` | FR-68 | A restricted value appears in a tracked file or output | restricted store absent |
 | `coordinate.stray` | FR-68 | Text in a tracked file or output matches a coordinate form the scan lists, whether or not the site is restricted; a warning that names the file and position, never the value | file cannot be read |
 | `image.resolution`, `image.alt` | FR-55, FR-57 | Effective resolution is below the set threshold; a figure lacks alternative text | image unreadable |
@@ -453,6 +453,58 @@ classes; the table maps each to at least one ID. Without a print threshold,
 
 `support.current` tests records only. Its `pass` MUST be described as "a current
 support record is present and resolved", never as verification of support.
+
+**`support.current`** (assumptions beyond SD-007 BR-721 to BR-723). A cited
+claim is read from the manuscript as above. Without a manuscript, it is a claim
+in effect that a citation record in effect names in `claims`. A claim in effect
+that no citation reaches needs no record: it has one `unverifiable` result,
+`not_cited`, always coverage, so that no report, a `checked_clean` one included,
+leaves its support to be taken as looked at. The text report gives them all in
+one line. The supporting passages of a cited claim are those that its
+attestations in effect, with stance `supports` or `partly_supports`, name
+directly or through the passages of a note in effect; a record that breaks a rule
+links nothing. There is one result for each cited claim and supporting passage,
+with the claim as `subject` and the passage's source as `source`; a claim with no
+such passage has one result, `no_source_passage`, or `record_unreadable` while an
+attestation or note file cannot be read. For a pair, the support records in
+effect that break no rule count; a record is **current** while the claim's text,
+the passage's `quote.exact`, and the digests of its pages are those it holds, the
+text at the passage's address is still that text, and neither the passage, its
+source file, nor its source is retired (BR-722). No manuscript sentence is
+compared. A prompt version makes no record stale. The first that holds decides
+the result:
+
+| Result | When |
+|---|---|
+| `fail` `unsupported`, else `partly_supported` | A current record says so, whatever other current records say (BR-723) |
+| `pass` | A current record says `supported` |
+| `unverifiable` `passage_unavailable` | No passage record with that ID can be read |
+| `unverifiable` `text_unavailable` | A record differs in nothing that can be read, but the passage's text cannot be read |
+| `fail` `stale` | Records exist and each differs in something |
+| `unverifiable` `record_unreadable` | A support record file cannot be read |
+| `fail` `passage_changed` | No record exists, and the passage has changed or been retired |
+| `unverifiable` `text_unavailable` | No record exists, and the passage's text cannot be read |
+| `fail` `missing` | No record exists |
+
+Evidence names where the claim is cited, the claim's text, the passage and its
+words, who linked the passage to the claim and whether that link is unreviewed (a
+passage a model chose is shown as its judgment), and each verdict with its model
+and prompt, as a recorded judgment that is not verification. A finding against a
+claim shows every current record of the pair with the words each model quoted and
+its explanation, both classed `source_text` (E1), since a model's text can hold
+source words. A message about a verdict MUST say that a model judged. The
+finding key holds digests of the claim's text, the passage's words and its
+anchors, and the reason, so a dismissal no longer applies once any of them
+changes; an annotation binds the claim record as its `item`.
+
+A finding against a claim ends, without anyone's review, approval, or dismissal,
+when the claim, the passage, or the link between them changes, or when the record
+is retired with a reason, which any actor may do (`retire`). A person MAY instead
+dismiss it. While a retired record that did not find support differs from the
+current claim and passage in nothing, every result for that pair, a pass
+included, names it as `retired_model_verdict` evidence with its verdict, who
+retired it, and why, and the text report lists these apart, so that rerunning a
+judge cannot hide an earlier answer.
 
 **`source.held`** (assumptions). It emits one result for each citation record
 that names exactly one source (a key naming none is `cite.key`'s finding). It
@@ -552,8 +604,8 @@ A source is valid at every stage of capture: metadata not yet recorded is never
 a finding. These are coverage, with `coverage_only` set and `open` false:
 `meta.source` `not_found_in_copy` and `nothing_to_compare`; `meta.resolver`
 `no_lookup`, `lookup_silent`, and `set_date`; `id.resolves` `no_lookup`,
-`lookup_error`, and `lookup_silent`; `number.present` `several_citations`; and
-`cite.unlinked` `no_claim`.
+`lookup_error`, and `lookup_silent`; `number.present` `several_citations`;
+`cite.unlinked` `no_claim`; and `support.current` `not_cited`.
 `id.resolves` covers `doi`, `ia`, and `gutenberg` identifiers with lookups;
 other identifiers have `no_lookup`. A text report ends its findings with a
 coverage summary: what was corroborated and how, what was not covered, and what
@@ -826,7 +878,7 @@ files, or builds. Other forms are missed, so a pass is no proof.
 **What counts as input for a check not yet implemented** (assumption). A check
 applies when the project holds something it would test: for `construct.credit`
 and `construct.complete`, a construct; for `takeover.removal`, a round choice;
-for `support.current`, a claim; for image checks, an image record; for
+for image checks, an image record; for
 `restricted.leak`, a restricted location; build checks only in a build. A record of a kind whose
 CONTRACT-001 rules a version does not all check makes `record.valid` itself
 `not_implemented`.
@@ -1040,11 +1092,32 @@ same token. The rules for when it is marked are those of the source view
 
 `support prepare` returns `stemma.support-input/0`: claim ID and text, passage ID
 and text, locator, source ID, the three digests of CONTRACT-001, and the prompt
-ID and version. `support record` accepts that bundle plus `model`,
+ID and version. As built, the JSON fields are `schema`, `claim`, `claim_text`,
+`claim_sha256`, `passage`, `passage_text`, `passage_sha256`, `page_sha256` (a
+list, one for each page of the address), `locator`, `source`, `prompt_id`, and
+`prompt_version`. It is printed in both formats, holds no manuscript sentence,
+and names the newest released prompt,
+`skills/stemma/prompts/support/<version>.md`. It exits 5 for a pair whose claim
+does not reach the passage through an attestation in effect with a supporting
+stance, or whose passage cannot be judged as it stands.
+
+`support list` returns `stemma.support-list/0`, which holds IDs and no claim or
+source text: `needed[]` (cited pairs with no current record that can be
+prepared), `cannot_prepare[]` with why (a cited claim with no source passage
+among them), `recorded[]` (pairs with a current record, each with its verdict),
+and `cited_claims`.
+
+`support record` accepts that bundle plus `model`,
 `model_version?`, `separate_context`, `verdict`, `quoted`, `problems`, and
-`explanation`. It saves nothing if a digest no longer matches, if
+`explanation`, as one JSON object. It saves nothing if a digest no longer matches, if
 `quoted` is not an exact substring of `passage_text`, or if `separate_context`
-is not `true`. `separate_context` is the caller's statement; the command cannot
+is not `true`. As built, it also saves nothing and exits 5 for any other field,
+a blank `model` or `quoted`, a `supported` verdict that names a problem, or a
+prompt that was never released (`invalid_input`); and when any field of the
+bundle is not what `prepare` would give from the project now, the prompt version
+apart, or the pair can no longer be prepared (`stale_input`). The record's
+`created` and `checked` stamps name `model` as a model actor. `record add` does
+not make a support record. `separate_context` is the caller's statement; the command cannot
 verify it.
 
 ### I. Exit codes
@@ -1143,8 +1216,9 @@ exits 1, and labels the build `open_findings`.
 | `meta.*`, `id.resolves`, `number.present` | Tests over synthetic sources and saved responses on one macOS system; the worked example uses real catalogue responses | Other catalogues; works whose title pages convert badly |
 | `construct.credit` | None | All |
 | `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
+| `support list`, `prepare`, `record`, and `support.current` | Tests over invented records, chapters, and made-up answers, with no model called, on one macOS system | A live agent giving a judge the bundle in a separate context; an author's real project; how often a verdict is wrong (SD-007, evaluation set) |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
-| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word file without `--library` or `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, and `coordinate.stray`, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Of the commands, only `takeover`, `import`, `record edit`, `source admit` and `reject`, and `key rename` take the project write lock. The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
+| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word file without `--library` or `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision` and `support_record` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Of the commands, only `takeover`, `import`, `record edit`, `source admit` and `reject`, and `key rename` take the project write lock. The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
 
 | Locations and text not held (B2, C) | Tests with invented sources and faked fetches on one macOS system; the PostgreSQL worked example's text was restored from its recorded addresses on one day | That a web address keeps giving the same bytes; restoring from supplied page maps in real use |
 

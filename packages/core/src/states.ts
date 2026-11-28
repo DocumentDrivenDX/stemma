@@ -12,8 +12,21 @@ import { guarded, IMPLEMENTED_CHECKS, unreviewedItems } from "./run.ts";
 
 export type RecordState = "unreviewed" | "retired_link" | "support_missing" | "support_stale" | "support_unsupported" | "annotated" | "open_finding";
 
-export const COMPUTED_STATES: RecordState[] = ["unreviewed", "retired_link", "annotated", "open_finding"];
-export const NOT_COMPUTED_STATES: RecordState[] = ["support_missing", "support_stale", "support_unsupported"];
+export const COMPUTED_STATES: RecordState[] = [
+  "unreviewed", "retired_link", "annotated", "open_finding", "support_missing", "support_stale", "support_unsupported",
+];
+export const NOT_COMPUTED_STATES: RecordState[] = [];
+
+/**
+ * The state a `support.current` result gives its claim, whether or not a note
+ * dismisses it. A verdict of partly supported has no state of its own: calling
+ * it unsupported would misreport it, so it shows as an open finding and in the
+ * claim's support record.
+ */
+const SUPPORT_STATES: Record<string, RecordState> = {
+  missing: "support_missing", passage_changed: "support_missing", stale: "support_stale",
+  unsupported: "support_unsupported", no_source_passage: "support_unsupported",
+};
 
 /**
  * The checks behind `open_finding` and `annotated`: each reads nothing but what
@@ -23,7 +36,7 @@ export const NOT_COMPUTED_STATES: RecordState[] = ["support_missing", "support_s
 export const STATE_CHECKS = [
   "record.valid", "source.held", "source.pages", "source.labels", "source.footnotes", "source.changed",
   "cite.key", "bib.uncited", "quote.present", "quote.page", "locator.extent", "number.present", "claim.complete",
-  "claim.inactive", "cite.unlinked", "draft.marked", "quote.self",
+  "claim.inactive", "cite.unlinked", "draft.marked", "quote.self", "support.current",
 ];
 
 /** The other checks this version runs, with why their findings give no state. */
@@ -113,6 +126,8 @@ export function recordStates(corpus: Corpus): RecordStates {
     if (record === undefined) continue;
     if (result.open) add(record, "open_finding");
     if (result.annotations.length > 0) add(record, "annotated");
+    const support = result.check === "support.current" ? SUPPORT_STATES[result.reason_code ?? ""] : undefined;
+    if (support) add(record, support);
   }
 
   return {

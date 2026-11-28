@@ -12,6 +12,7 @@ import { claimResults } from "./checks/claims.ts";
 import { heldResults } from "./checks/held.ts";
 import { inactiveClaimResults, markedPassageResults, unlinkedCitationResults } from "./checks/marks.ts";
 import { ownClaimResults } from "./checks/own-claims.ts";
+import { supportResults } from "./checks/support.ts";
 import { locatorResults } from "./checks/locators.ts";
 import { identifierResults, resolverResults, sourceMetaResults } from "./checks/metadata.ts";
 import { notRun } from "./checks/not-run.ts";
@@ -112,6 +113,7 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "cite.unlinked": unlinkedCitationResults,
   "draft.marked": markedPassageResults,
   "quote.self": ownClaimResults,
+  "support.current": (c, x) => supportResults(c, x.texts),
   "coordinate.stray": coordinateResults,
 };
 

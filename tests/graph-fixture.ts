@@ -83,6 +83,16 @@ function fix(record: Value, n: number): Value {
   }
   if (kind === "authorship_mark") record.text_sha256 = sha256(normalizeSentence(String(record.text)));
   if (kind === "resolution") record.response_sha256 = sha256(String(record.response));
+  // A support record's digests are those of the texts it holds, its quoted words are in the passage,
+  // it names the pages' digests, a model is who checked, and a supported verdict names no problem.
+  if (kind === "support_record") {
+    record.claim_sha256 = sha256(String(record.claim_text));
+    record.passage_sha256 = sha256(String(record.passage_text));
+    record.quoted = record.passage_text;
+    record.page_sha256 = [sha256("page")];
+    (record.checked as Value).by = { kind: "model", name: "A Model" };
+    delete record.problems;
+  }
   if (kind === "passage") record.anchor = [{ index: 0, page_sha256: sha256("page"), stream: (TYPES.PageAnchor!.stream!.values ?? ["main"])[0], start: 0, end: 4 }];
   if (kind === "text_review") (record.reviewed as Value).by = { kind: "person", name: "A Person" };
   if (kind === "source_text") record.original = { ...(record.original as Value), form: "file" };

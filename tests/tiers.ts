@@ -60,6 +60,7 @@ export const FAST: string[] = [
   "sources-capture",
   "sources-ingest",
   "stamps",
+  "support",
   "takeover",
   "tiers",
   "word",

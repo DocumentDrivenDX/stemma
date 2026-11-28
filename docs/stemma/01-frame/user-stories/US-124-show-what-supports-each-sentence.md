@@ -47,7 +47,7 @@ here can measure how much of a text is invented.
 - [ ] **US-124-AC3** — Given two records of the report's version that disagree on a sentence, when it is built, then its writer is `unrecorded`.
 - [ ] **US-124-AC4** — Given words typed between double quotation marks, when it is built, then the sentence is marked as holding a typed quotation.
 - [ ] **US-124-AC5** — Given a quoted passage with no text review, a model's flag, and a person's agreement, when it is built, then its comparison with the original reads `none_recorded`, `flagged`, and `person`.
-- [ ] **US-124-AC6** — Given any sentence with a quotation or citation, when it is built, then its support reads `not_judged`.
+- [ ] **US-124-AC6** — Given a sentence with a quotation or citation, when it is built, then its support reads `not_judged`, unless a current support record judges a claim worded exactly as the sentence against a passage it cites; the value then says that a model judged.
 - [ ] **US-124-AC7** — Given a ledger, when it is read, then it names the open and unimplemented checks and the dismissed results, counts the unreviewed records beside its label, says what it does not cover, and holds no sentence or source text.
 - [ ] **US-124-AC8** — Given a changed report or record that changes the ledger, when `build report --check` runs, then the ledger is reported out of date.
 - [ ] **US-124-AC9** — Given a record made for another version, or a report that names no version, when it is built, then the record sets no writer, and the ledger counts it among the records of other versions.

@@ -27,6 +27,7 @@ import { group as retire } from "./commands/retire.ts";
 import { group as review } from "./commands/review.ts";
 import { group as reviewed } from "./commands/reviewed.ts";
 import { group as source } from "./commands/source.ts";
+import { group as support } from "./commands/support.ts";
 import { group as takeover } from "./commands/takeover.ts";
 import { group as unbuilt } from "./commands/unbuilt.ts";
 import { CommandError, type Options, usageError, VERSION } from "./context.ts";
@@ -52,6 +53,7 @@ export const GROUPS: CommandGroup[] = [
   retire,
   reviewed,
   annotate,
+  support,
   research,
   graph,
   browse,

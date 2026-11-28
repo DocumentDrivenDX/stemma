@@ -16,7 +16,10 @@ export type ProblemCode =
   | "number_not_integer" | "bad_size" | "bad_original" | "bad_page_label" | "bad_part" | "model_verification"
   | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
   | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term"
-  | "decision_not_by_person" | "admission_differs" | FormatProblem | PageProblem;
+  | "decision_not_by_person" | "admission_differs" | SupportProblemCode | FormatProblem | PageProblem;
+
+export type SupportProblemCode =
+  | "support_not_separate" | "support_quote_not_in_passage" | "support_problem_on_supported" | "support_not_by_model" | "empty_value";
 
 export interface Problem {
   /**
@@ -141,8 +144,52 @@ function cslRules(record: JsonObject, problems: Problem[]): void {
   }
 }
 
+/**
+ * What one claim-support answer has to be, whoever states it (CONTRACT-001 G):
+ * `support record` refuses an answer that is not, and a record that is not
+ * breaks a rule. Fields of the wrong type are the schema's.
+ */
+export function supportVerdictProblems(record: JsonObject, passageText: unknown): { code: SupportProblemCode; field: string }[] {
+  const out: { code: SupportProblemCode; field: string }[] = [];
+  // The statement is the caller's own; nothing can show that it is so. A record without it is not saved (FR-52).
+  if (record.separate_context === false) out.push({ code: "support_not_separate", field: "/separate_context" });
+  if (typeof record.model === "string" && record.model.trim() === "") out.push({ code: "empty_value", field: "/model" });
+  if (typeof record.quoted === "string") {
+    if (record.quoted.trim() === "") out.push({ code: "empty_value", field: "/quoted" });
+    else if (typeof passageText === "string" && !passageText.includes(record.quoted)) {
+      out.push({ code: "support_quote_not_in_passage", field: "/quoted" });
+    }
+  }
+  // A verdict of full support that also names a fault says two things at once, and would read as a pass.
+  if (record.verdict === "supported" && Array.isArray(record.problems) && record.problems.length > 0) {
+    out.push({ code: "support_problem_on_supported", field: "/problems" });
+  }
+  return out;
+}
+
+function supportRules(record: JsonObject, problems: Problem[]): void {
+  for (const [digestName, textName] of [["claim_sha256", "claim_text"], ["passage_sha256", "passage_text"]] as const) {
+    const text = record[textName];
+    const stated = record[digestName];
+    if (typeof text === "string" && typeof stated === "string" && sha256(text) !== stated) {
+      problems.push(invalid("text_digest_mismatch", `/${digestName}`));
+    }
+  }
+  // FR-54: a record without the source's digests cannot be told current from stale.
+  if (!Array.isArray(record.page_sha256) || record.page_sha256.length === 0) problems.push(invalid("missing_field", "/page_sha256"));
+  for (const name of ["prompt_id", "prompt_version"] as const) {
+    if (record[name] === "") problems.push(invalid("empty_value", `/${name}`));
+  }
+  // The verdict is a model's answer, and the stamp says so.
+  if (isObject(record.checked) && isObject(record.checked.by) && typeof record.checked.by.kind === "string" && record.checked.by.kind !== "model") {
+    problems.push(invalid("support_not_by_model", "/checked/by/kind"));
+  }
+  for (const { code, field } of supportVerdictProblems(record, record.passage_text)) problems.push(invalid(code, field));
+}
+
 /** Rules the schema cannot express, for the kinds this version covers. */
 function checkRules(record: JsonObject, problems: Problem[]): void {
+  if (record.kind === "support_record") supportRules(record, problems);
   // Admission is the author's decision, so the record of one names a person (FR-17).
   if (record.kind === "decision" && isObject(record.decided) && isObject(record.decided.by)
     && ["model", "software"].includes(String(record.decided.by.kind))) {

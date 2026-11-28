@@ -79,15 +79,21 @@ describe("recorded runs of the worked examples", () => {
     const away = works().filter((w) => !w.held).length;
     expect([r.published.problems, r.published.unchecked, r.complete.problems, r.complete.unchecked]).toEqual([0, 155, 0, 0]);
     expect(r.notHeld).toContain(`[source.pages, ${away} places]`);
-    for (const transcript of [r.published, r.complete, r.trial]) {
+    // With text missing, and with mistakes planted, a run is never checked clean. Each says that no claim's support is looked for.
+    for (const transcript of [r.published, r.trial]) {
       expect(transcript.text).not.toContain("CHECKED CLEAN:");
-      expect(transcript.text).toContain("NOT CHECKED: ");
+      expect(transcript.notRun).toBe(0);
+      expect(transcript.text).toContain("claims that no citation is linked to, so no claim-support judgment of them is looked for");
     }
+    // The run with all the text is recorded only where all of it is: one made by an earlier version names what that one did not run.
+    expect(r.complete.text.includes("CHECKED CLEAN:")).toBe(r.complete.notRun === 0);
     expect(r.complete.text).not.toContain("not held");
     expect(r.trial.problems).toBe(2);
     // The page shows each run's first lines, not the rest of it, with or without a finding to stop at.
-    for (const { head, line } of [r.published, r.complete, r.trial]) {
-      expect(head.split("\n").slice(-2)).toEqual([line, expect.stringContaining("result(s) passed.")]);
+    for (const { head, line, text } of [r.published, r.complete, r.trial]) {
+      // A run that checked clean says in one more line what the label does not mean.
+      const lines = text.includes("CHECKED CLEAN:") ? 3 : 2;
+      expect(head.split("\n").slice(-lines)).toEqual([line, ...(lines === 3 ? [expect.stringContaining("does not mean")] : []), expect.stringContaining("result(s) passed.")]);
     }
   });
 

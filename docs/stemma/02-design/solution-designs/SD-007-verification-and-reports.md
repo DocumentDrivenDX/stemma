@@ -147,7 +147,7 @@ Result and report shapes are CONTRACT-002; stored records are CONTRACT-001. The 
 
 - **BR-721** — A cited claim is a claim in effect in a claim span that contains a citation, reviewed or not. Its supporting passages are those reached by attestations with stance `supports` or `partly_supports` (assumption). One that reaches none is reported as unsupported (`no_source_passage`).
 - **BR-722** — Currency is computed from the CONTRACT-001 digests and required fields. Manuscript sentences are not an input.
-- **BR-723** — Every current `partly_supported` or `unsupported` record for a pair stays reported until its inputs change or the author dismisses it. A later `supported` run on unchanged inputs does not replace it, so rerunning until a model agrees does not remove the finding (assumption).
+- **BR-723** — Every current `partly_supported` or `unsupported` record for a pair stays reported until its inputs change, the record is retired with a reason (any actor), or the author dismisses it. A later `supported` run on unchanged inputs does not replace it, so rerunning until a model agrees does not remove the finding (assumption). A retired verdict that did not find support stays named in the pair's results while its inputs are unchanged. No person's approval or dismissal is needed to end a finding.
 - **BR-724** — An annotation applies only when check, finding key, and every bound value equal current values. Applicability is recomputed each run; the result keeps its outcome. Age is never read. A source-details review applies while its pages' digests and the source's bibliographic digest equal current values.
 - **BR-725** — An annotation is created only from a current result of a full-input evaluation, with bindings copied from it. Effects follow CONTRACT-002 F.
 - **BR-726** — Redaction is applied to the report structure before any renderer, by evidence class, failing closed for unclassified entries. The leak search then tests the rendered outputs (CONTRACT-002 E1).
@@ -205,8 +205,7 @@ BR numbers for this feature start at 701 so that designs written in parallel can
 
 ### Component: Seeded and support evaluation sets (`fixtures/`, `scripts/`) — M1
 - **Purpose**: Verify scripted checks automatically and measure support accuracy by hand.
-- **Responsibilities**: Per check: seeded error, clean input, unverifiable input. For support: labelled claims including goes-beyond, overstates, and reverses cases, plus a pilot-author sample; publish false-accept and false-reject rates with model and prompt version. No minimum is set.
-- **Requirements Addressed**: CHK-14, SUP-06, SUP-07.
+- **Responsibilities**: Per check: seeded error, clean input, unverifiable input. For support: labelled claims including goes-beyond, overstates, and reverses cases, plus a pilot-author sample; publish false-accept and false-reject rates with model and prompt version. No minimum is set.- **Requirements Addressed**: CHK-14, SUP-06, SUP-07.
 
 ### Component Interactions
 

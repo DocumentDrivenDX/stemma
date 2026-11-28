@@ -32,7 +32,7 @@ export const CHECK_DESCRIPTIONS: Record<string, string> = {
   "cite.unlinked": "citations not linked to any claim",
   "takeover.removal": "claims left without support by removing a citation",
   "draft.marked": "passages marked as needing a source",
-  "support.current": "whether each cited claim has a current claim-support record",
+  "support.current": "whether each cited claim has a current claim-support record, and what it says",
   "restricted.leak": "restricted site coordinates in project files",
   "coordinate.stray": "coordinates written in project files",
   "image.resolution": "image resolution", "image.alt": "image alternative text", "image.credit": "image credits",
@@ -50,7 +50,6 @@ export function notRun(corpus: Corpus): NotRun[] {
     "construct.credit": has("construct"),
     "construct.complete": has("construct"),
     "takeover.removal": has("round_choice"),
-    "support.current": has("claim"),
     "restricted.leak": active(corpus, "place_location").some((f) => isObject(f.data!.sensitivity) && f.data!.sensitivity.class !== "public"),
     ...Object.fromEntries(
       ["resolution", "alt", "credit", "permission", "vector", "font", "placement", "metadata"].map((n) => [`image.${n}`, has("image")])),

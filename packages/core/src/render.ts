@@ -2,6 +2,7 @@
 // items it affects (CONTRACT-002 C).
 import { compareCodePoints } from "@stemma/records";
 import { CHECK_DESCRIPTIONS } from "./checks/not-run.ts";
+import { RETIRED_VERDICT } from "./checks/support.ts";
 import { type Coverage, coverageWords } from "./verification.ts";
 import type { Result, ReportBody } from "./report.ts";
 import { renderOpenTakeover, whereToStart } from "./render-takeover.ts";
@@ -88,6 +89,18 @@ function coverageSummary(results: Result[]): string[] {
     ...[...lines].sort(([a], [b]) => compareCodePoints(a, b)).map(([line, about]) => `   - ${printable(line)}: ${[...about].sort().map(printable).join(", ")}`)];
 }
 
+/**
+ * A verdict against a claim that was retired while the claim and passage it
+ * judged are unchanged. It no longer counts, so it is said wherever the result
+ * came out, a pass included: running a judge again is not a way to hide one.
+ */
+function retiredVerdicts(results: Result[]): string[] {
+  const lines = results.flatMap((r) => r.evidence.filter((e) => e.name === RETIRED_VERDICT).map((e) => `   - ${printable(r.subject)}: ${printable(e.value)}`));
+  return lines.length === 0 ? [] : [
+    "", "For information, not a finding: these model judgments against a claim were retired, and the claim and passage they judged are unchanged.",
+    ...lines];
+}
+
 export function renderReport(body: ReportBody): string {
   const { summary } = body;
   const lines: string[] = [];
@@ -111,6 +124,7 @@ export function renderReport(body: ReportBody): string {
   lines.push(...renderFindings(body.results));
   lines.push(...coverageSummary(body.results));
   lines.push(...quotationNotes(body.results));
+  lines.push(...retiredVerdicts(body.results));
   const dismissed = body.results.filter((r) => !r.open && r.annotations.some((a) => a.effect === "dismiss"));
   if (dismissed.length > 0) {
     lines.push("", "For information: a person dismissed these findings. The check still finds what it found.");

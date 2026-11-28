@@ -1,0 +1,376 @@
+// Claim support (CONTRACT-002 C and H; SD-007 BR-721 to BR-723; US-032 to
+// US-034). All text here is invented, and so is every answer: no model is
+// called, so these tests show what is done with a judgment, never how good one is.
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import {
+  InvalidInput, planAnnotation, planSupportRecord, prepareRecord, prepareSupport, recordStates, renderReport, type Result, runChecks,
+  SourceTexts, StaleSupport, SUPPORT_PASS, SUPPORT_PROMPT, SUPPORT_PROMPTS, supportList,
+} from "@stemma/core";
+import { canonical, type Corpus, loadCorpus, recordPath, sha256 } from "@stemma/records";
+import { builtCli, ROOT, temporary } from "./helpers.ts";
+import { AT, citation, content, PAGES, type Page, project, type Rec, standard, VOLUME } from "./source-view-fixture.ts";
+
+const CHAPTER = "chp-aaaaaaaaaaaa";
+const PATH = `manuscript/${CHAPTER}.md`;
+const CLAIM = "clm-lagoon000001";
+const NOTE = "nte-lagoon000001";
+const LINK = "att-lagoon000001";
+const WORDS = "Nothing more is known of the lagoon.";
+const bytes = (text: string) => new TextEncoder().encode(text);
+const created = { at: AT, by: { kind: "model", name: "invented-drafter" } };
+const base = (kind: string, id: string) => ({ schema: "stemma.record/0", id, kind, created });
+
+const review = { state: "unreviewed" };
+const claim = (id = CLAIM, more: Rec = {}): Rec => ({ ...base("claim", id), text: WORDS, role: "claim", review, ...more });
+const note = (id: string, passages: string[]): Rec => ({ ...base("note", id), type: "paraphrase", source: VOLUME, passages, body: "An invented note.", review });
+const link = (id: string, of: string, evidence: string, stance = "supports"): Rec => ({ ...base("attestation", id), claim: of, evidence, stance, review });
+
+/** One claim, linked through a note to the passage on the second page. */
+const chain = (): Rec[] => {
+  const { one } = standard();
+  return [one, citation("cit-onepage00001", one), claim(), note(NOTE, [one.id]), link(LINK, CLAIM, NOTE)];
+};
+const CITING = `# A chapter\n\n[${WORDS}[@volume1850 page="2"]]{.claim ids="${CLAIM}"}\n`;
+
+interface Made { records?: Rec[]; chapter?: string | null; pages?: Page[]; files?: Record<string, string> }
+
+function corpus({ records = chain(), chapter = CITING, pages, files = {} }: Made = {}): Corpus {
+  const made = content(project({ records, ...(pages ? { pages } : {}) }));
+  made.manuscript = chapter === null ? [] : [{ path: PATH, bytes: bytes(chapter) }];
+  made.records.push(...Object.entries(files).map(([path, text]) => ({ path, bytes: bytes(text) })));
+  return loadCorpus(made);
+}
+
+const run = (c: Corpus) => runChecks(c, {}).body;
+const support = (c: Corpus) => run(c).results.filter((r) => r.check === "support.current");
+const verdicts = (c: Corpus) => support(c).map((r) => [r.outcome, r.reason_code, r.open]);
+const values = (result: Result, name: string) => result.evidence.filter((e) => e.name === name).map((e) => e.value);
+const bundle = (c: Corpus, passage = "psg-onepage00001", of = CLAIM) => prepareSupport(c, new SourceTexts(c), of, passage);
+
+let tokens = 0;
+const token = () => `invented${String(++tokens).padStart(12, "0")}`;
+const answer = (more: Rec = {}): Rec => ({ model: "invented-judge", separate_context: true, verdict: "supported", quoted: "nothing more is known", ...more });
+
+/** The record `support record` would write for one answer about one pair. */
+function judge(c: Corpus, more: Rec = {}, passage = "psg-onepage00001", of = CLAIM): Rec {
+  const made = planSupportRecord(c, { input: JSON.stringify({ ...bundle(c, passage, of), ...answer(more) }), now: new Date(AT), token });
+  return JSON.parse(made.text) as Rec;
+}
+
+const judged = (...answers: Rec[]): Rec[] => [...chain(), ...answers.map((a) => judge(corpus(), a))];
+
+describe("which claims and passages need a judgment (BR-721)", () => {
+  test("a cited claim with no record fails as missing, and the list names the pair and no text", () => {
+    const c = corpus();
+    expect(verdicts(c)).toEqual([["fail", "missing", true]]);
+    expect(run(c).not_run).toEqual([]);
+    const list = supportList(c);
+    expect(list.needed).toEqual([{ claim: CLAIM, passage: "psg-onepage00001", why: "missing", source: VOLUME }]);
+    expect(list.cited_claims).toBe(1);
+    expect(JSON.stringify(list)).not.toContain("lagoon.");
+    expect(JSON.stringify(list)).not.toContain("nothing more is known");
+  });
+
+  test("a claim that no citation cites needs none, and a claim mark with no citation cites nothing; the report says so", () => {
+    for (const chapter of [`# A chapter\n\nA reef.[@volume1850 page="2"]\n`, `# A chapter\n\n[${WORDS}]{.claim ids="${CLAIM}"}\n`]) {
+      const c = corpus({ chapter });
+      expect(verdicts(c)).toEqual([["unverifiable", "not_cited", false]]);
+      expect(support(c)[0]!.coverage_only).toBe(true);
+      expect(supportList(c)).toMatchObject({ cited_claims: 0, needed: [] });
+      const shown = renderReport(run(c));
+      expect(shown).toContain(`claims that no citation is linked to, so no claim-support judgment of them is looked for: ${CLAIM}`);
+      expect(shown).not.toContain("[support.current");
+    }
+  });
+
+  test("without a manuscript, a claim a citation record names is the cited one", () => {
+    const { one } = standard();
+    const records = chain().map((r) => (r.kind === "citation" ? citation("cit-onepage00001", one, { claims: [CLAIM] }) : r));
+    expect(verdicts(corpus({ records, chapter: null }))).toEqual([["fail", "missing", true]]);
+    expect(verdicts(corpus({ chapter: null }))).toEqual([["unverifiable", "not_cited", false]]);
+  });
+
+  test("a cited claim that reaches no source passage is reported as unsupported; opposition and context are not support", () => {
+    for (const records of [
+      chain().filter((r) => r.kind !== "attestation"),
+      chain().map((r) => (r.kind === "attestation" ? link(LINK, CLAIM, NOTE, "contradicts") : r)),
+      chain().map((r) => (r.kind === "attestation" ? link(LINK, CLAIM, NOTE, "context") : r)),
+    ]) {
+      const c = corpus({ records });
+      const [found] = support(c);
+      expect([found!.outcome, found!.reason_code, found!.open]).toEqual(["fail", "no_source_passage", true]);
+      expect(found!.message).toContain("reported as unsupported. No model judged it.");
+      expect(supportList(c).cannot_prepare).toMatchObject([{ claim: CLAIM, why: "no_source_passage" }]);
+    }
+  });
+
+  test("an unreadable attestation keeps a claim from being said to reach no passage", () => {
+    const records = chain().filter((r) => r.kind !== "attestation");
+    const c = corpus({ records, files: { "records/attestations/att-broken000001.json": "{" } });
+    expect(verdicts(c)).toEqual([["unverifiable", "record_unreadable", true]]);
+  });
+
+  test("every supporting passage gets a result of its own, and a passage linked directly counts", () => {
+    const { two } = standard();
+    const records = [...chain(), two, link("att-lagoon000002", CLAIM, two.id, "partly_supports")];
+    const c = corpus({ records });
+    expect(support(c).map((r) => values(r, "passage")[0]).sort()).toEqual(["psg-onepage00001", "psg-twopages0001"]);
+    const one = judge(c);
+    expect(support(corpus({ records: [...records, one] })).map((r) => r.outcome).sort()).toEqual(["fail", "pass"]);
+  });
+
+  test("a passage a model linked is shown as its judgment", () => {
+    const [found] = support(corpus());
+    expect(values(found!, "passage_linked_by")[0]).toContain("written by model invented-drafter, so the choice of this passage is that model's judgment");
+    expect(values(found!, "passage_linked_by")[0]).toContain("unreviewed");
+  });
+});
+
+describe("prepare and record (CONTRACT-002 H)", () => {
+  test("the bundle holds the claim, the passage, its locator and source, the digests and the prompt, and no manuscript sentence", () => {
+    const made = bundle(corpus());
+    const { one } = standard();
+    expect(made).toEqual({
+      schema: "stemma.support-input/0", claim: CLAIM, claim_text: WORDS, claim_sha256: sha256(WORDS),
+      passage: one.id, passage_text: "nothing more is known", passage_sha256: sha256("nothing more is known"),
+      page_sha256: [one.anchor[0].page_sha256], locator: { label: "page", value: "2" }, source: VOLUME,
+      prompt_id: "support", prompt_version: "1",
+    });
+  });
+
+  test("a pair with no supporting link, and a claim that is not there, are not prepared", () => {
+    const { two } = standard();
+    expect(() => bundle(corpus({ records: [...chain(), two] }), two.id)).toThrow(/does not reach the passage/);
+    expect(() => bundle(corpus(), "psg-onepage00001", "clm-nothing000001")).toThrow(InvalidInput);
+  });
+
+  test("the record keeps what FR-54 names, the model's stamp, and breaks no rule", () => {
+    const record = judge(corpus(), { model_version: "2.1", explanation: "The passage says as much." });
+    expect(record).toMatchObject({
+      kind: "support_record", claim: CLAIM, claim_text: WORDS, claim_sha256: sha256(WORDS), passage_text: "nothing more is known",
+      model: "invented-judge", model_version: "2.1", prompt_id: SUPPORT_PROMPT.id, prompt_version: SUPPORT_PROMPT.version,
+      separate_context: true, verdict: "supported", checked: { by: { kind: "model", name: "invented-judge" } },
+    });
+    expect(record.page_sha256).toHaveLength(1);
+    expect(record).not.toHaveProperty("locator");
+    expect(record).not.toHaveProperty("source");
+    const c = corpus({ records: [...chain(), record] });
+    expect(run(c).results.filter((r) => r.check === "record.valid" && r.outcome !== "pass" && r.subject === record.id)).toEqual([]);
+    expect(run(c).not_run).toEqual([]);
+  });
+
+  test("an answer that was not made apart, quotes words the passage lacks, or contradicts itself is not saved", () => {
+    const c = corpus();
+    for (const [more, said] of [
+      [{ separate_context: false }, /separate from the one that drafted/],
+      [{ separate_context: undefined }, /separate_context/],
+      [{ quoted: "Nothing more is known" }, /not in the passage/],
+      [{ quoted: "  " }, /empty/],
+      [{ problems: ["overstates"] }, /supported names no problem/],
+      [{ verdict: "true" }, /verdict/],
+      [{ problems: ["wrong"] }, /problems/],
+      [{ model: "" }, /empty/],
+      [{ confidence: "high" }, /neither the bundle's nor the answer's/],
+    ] as const) {
+      expect(() => judge(c, more as Rec)).toThrow(said);
+    }
+  });
+
+  test("a bundle that no longer matches the project saves nothing (stale_input)", () => {
+    const input = JSON.stringify({ ...bundle(corpus()), ...answer() });
+    const changed = (records: Rec[], pages?: Page[]) => () => planSupportRecord(corpus({ records, ...(pages ? { pages } : {}) }), { input, now: new Date(AT), token });
+    expect(changed(chain().map((r) => (r.kind === "claim" ? claim(CLAIM, { text: "All is known of the lagoon." }) : r)))).toThrow(StaleSupport);
+    const pages = structuredClone(PAGES);
+    pages[1]!.blocks[0]!.content += " A new line.";
+    expect(changed(chain(), pages)).toThrow(StaleSupport);
+    expect(changed(chain().filter((r) => r.kind !== "attestation"))).toThrow(StaleSupport);
+    expect(changed(chain().map((r) => (r.kind === "passage" ? { ...r, retired: { stamp: created, reason: "replaced" } } : r)))).toThrow(StaleSupport);
+    // A bundle whose words were altered, with the digest left or made to agree.
+    for (const altered of [{ claim_text: "All is known." }, { claim_text: "All is known.", claim_sha256: sha256("All is known.") }, { source: "src-other0000001" }]) {
+      expect(() => planSupportRecord(corpus(), { input: JSON.stringify({ ...bundle(corpus()), ...altered, ...answer() }), now: new Date(AT), token })).toThrow(StaleSupport);
+    }
+  });
+
+  test("`record add` cannot make a support record, so that no digest is typed", () => {
+    expect(() => prepareRecord({ kind: "support_record", input: "{}", now: new Date(AT), token })).toThrow(/support record/);
+  });
+
+  test("a record edited by hand into one that breaks a rule is reported and counts for nothing", () => {
+    for (const [change, code] of [
+      [{ quoted: "everything is known" }, "not in the passage"],
+      [{ separate_context: false }, "separate from the one"],
+      [{ claim_text: "Other words." }, "digest does not match"],
+      [{ page_sha256: undefined }, "required field is missing"],
+      [{ checked: { at: AT, by: { kind: "person", name: "Author" } } }, "stamp of who checked names a model"],
+    ] as const) {
+      const record = JSON.parse(JSON.stringify({ ...judge(corpus()), ...change })) as Rec;
+      const body = run(corpus({ records: [...chain(), record] }));
+      expect(body.results.filter((r) => r.check === "support.current").map((r) => r.reason_code)).toEqual(["missing"]);
+      const broken = body.results.filter((r) => r.check === "record.valid" && r.subject === record.id && r.outcome === "fail");
+      expect(broken.flatMap((r) => values(r, "problem")).join("; ")).toContain(code);
+    }
+  });
+});
+
+describe("what a verdict does (FR-53; BR-723)", () => {
+  test("a current supported record passes, described as present and resolved, never as verification", () => {
+    const c = corpus({ records: judged(answer()) });
+    const [found] = support(c);
+    expect([found!.outcome, found!.open, found!.message]).toEqual(["pass", false, SUPPORT_PASS]);
+    expect(found!.message).toContain("current support record is present and resolved");
+    expect(values(found!, "model_judgment")[0]).toContain("supported: a recorded judgment of model invented-judge under prompt support/1, not verification");
+    expect(supportList(c)).toMatchObject({ needed: [], recorded: [{ claim: CLAIM, verdict: "supported" }] });
+  });
+
+  test("partly supported and unsupported stay reported, quoting the passage, and a later supported run does not replace them", () => {
+    for (const verdict of ["partly_supported", "unsupported"]) {
+      const c = corpus({ records: judged(answer({ verdict, problems: ["overstates"], explanation: "One page is not every page." }), answer()) });
+      const [found] = support(c);
+      expect([found!.outcome, found!.reason_code, found!.open]).toEqual(["fail", verdict, true]);
+      expect(found!.message).toContain("A model judged");
+      expect(found!.message).toContain("not an established fact");
+      expect(values(found!, "model_judgment")).toHaveLength(2);
+      expect(values(found!, "passage_words_the_model_quoted")).toEqual(["nothing more is known", "nothing more is known"]);
+      expect(found!.evidence.find((e) => e.name === "model_explanation")!.class).toBe("source_text");
+      const shown = renderReport(run(c));
+      expect(shown).toContain(`[support.current]`);
+      expect(shown).toContain("not verification");
+    }
+  });
+
+  test("retiring a verdict against a claim ends it without anyone's approval, and every report goes on naming it", () => {
+    const [bad, good] = [judge(corpus(), { verdict: "unsupported" }), judge(corpus())];
+    const retired = { ...bad, retired: { stamp: created, reason: "the judge misread the page" } };
+    const c = corpus({ records: [...chain(), retired, good] });
+    const [found] = support(c);
+    expect([found!.outcome, found!.open]).toEqual(["pass", false]);
+    expect(values(found!, "retired_model_verdict")[0]).toContain("retired on 2026-01-05T09:00:00Z by model invented-drafter: the judge misread the page");
+    expect(renderReport(run(c))).toContain("these model judgments against a claim were retired");
+  });
+
+  test("a person's dismissal closes a finding and no longer applies once the claim changes", () => {
+    const records = judged(answer({ verdict: "unsupported" }));
+    const c = corpus({ records });
+    const [found] = support(c);
+    const note = planAnnotation(c, run(c).results, { finding: found!.finding_key, effect: "dismiss", reason: "I read the page.", actor: { kind: "person", name: "Author" }, now: new Date(AT), token });
+    const dismissed = JSON.parse(note.text) as Rec;
+    expect(verdicts(corpus({ records: [...records, dismissed] }))).toEqual([["fail", "unsupported", false]]);
+    const edited = records.map((r) => (r.kind === "claim" ? claim(CLAIM, { text: "Little is known of the lagoon." }) : r));
+    expect(verdicts(corpus({ records: [...edited, dismissed] }))).toEqual([["fail", "stale", true]]);
+  });
+});
+
+describe("staleness (FR-54; US-034)", () => {
+  const record = () => judge(corpus());
+  const stale = (change: (r: Rec) => Rec, pages?: Page[]) => {
+    const made = record();
+    return support(corpus({ records: [...chain().map(change), made], ...(pages ? { pages } : {}) }))[0]!;
+  };
+
+  test("a changed claim, passage page or source file, or a retired passage or source, makes the record stale", () => {
+    const claimChanged = stale((r) => (r.kind === "claim" ? claim(CLAIM, { text: "Nothing at all is known of the lagoon." }) : r));
+    expect([claimChanged.reason_code, values(claimChanged, "changed_since")]).toEqual(["stale", ["the claim's text changed"]]);
+    expect(values(claimChanged, "earlier_judgment")[0]).toContain("supported");
+
+    const pages = structuredClone(PAGES);
+    pages[1]!.blocks[0]!.content += " A new line.";
+    const pageChanged = stale((r) => r, pages);
+    expect(pageChanged.reason_code).toBe("stale");
+    expect(values(pageChanged, "changed_since")[0]).toContain("the text at index 1 changed");
+
+    const retired = stale((r) => (r.kind === "passage" ? { ...r, retired: { stamp: created, reason: "the source was replaced" } } : r));
+    expect([retired.reason_code, values(retired, "changed_since")]).toEqual(["stale", ["the passage is retired"]]);
+  });
+
+  test("a change to the manuscript sentence alone leaves the record current", () => {
+    const stronger = `# A chapter\n\n[Nothing whatever will ever be known of any lagoon.[@volume1850 page="2"]]{.claim ids="${CLAIM}"}\n`;
+    expect(verdicts(corpus({ records: judged(answer()), chapter: stronger }))).toEqual([["pass", undefined, false]]);
+  });
+
+  test("a changed passage with no record is not asked to be judged as it stands", () => {
+    const pages = structuredClone(PAGES);
+    pages[1]!.blocks[0]!.content += " A new line.";
+    const c = corpus({ pages });
+    expect(verdicts(c)).toEqual([["fail", "passage_changed", true]]);
+    expect(supportList(c)).toMatchObject({ needed: [], cannot_prepare: [{ why: "passage_changed" }] });
+    expect(() => bundle(c)).toThrow(/cannot be judged/);
+  });
+
+  test("where the text is not here, whether a record is current could not be told: never a pass", () => {
+    const made = content(project({ records: judged(answer()) }));
+    made.manuscript = [{ path: PATH, bytes: bytes(CITING) }];
+    made.sources = made.sources.filter((f) => f.path.endsWith("/source.md"));
+    const [found] = support(loadCorpus(made));
+    expect([found!.outcome, found!.reason_code, found!.open]).toEqual(["unverifiable", "text_unavailable", true]);
+    expect(values(found!, "judgment_not_compared")[0]).toContain("supported");
+  });
+});
+
+describe("states in the graph export (CONTRACT-005 J)", () => {
+  const states = (c: Corpus) => recordStates(c).records.get(CLAIM) ?? [];
+
+  test("the claim takes missing, stale or unsupported; partly supported is only an open finding", () => {
+    expect(states(corpus())).toContain("support_missing");
+    expect(states(corpus({ records: judged(answer({ verdict: "unsupported" })) }))).toContain("support_unsupported");
+    const edited = [...chain().map((r) => (r.kind === "claim" ? claim(CLAIM, { text: "Another claim." }) : r)), judge(corpus())];
+    expect(states(corpus({ records: edited }))).toContain("support_stale");
+    const partly = states(corpus({ records: judged(answer({ verdict: "partly_supported" })) }));
+    expect(partly).toContain("open_finding");
+    expect(partly.filter((s) => s.startsWith("support_"))).toEqual([]);
+    expect(states(corpus({ records: judged(answer()) })).filter((s) => s.startsWith("support_"))).toEqual([]);
+    expect(recordStates(corpus()).not_computed).toEqual([]);
+  });
+});
+
+describe("the command line", () => {
+  test("list, prepare and record, with stale input refused and nothing written", async () => {
+    const cli = await builtCli();
+    const root = join(temporary(), "support");
+    const made = content(project({ records: chain() }));
+    for (const file of [made.settings, ...made.records, ...made.sources, { path: PATH, bytes: bytes(CITING) }]) {
+      mkdirSync(dirname(join(root, file.path)), { recursive: true });
+      writeFileSync(join(root, file.path), file.bytes!);
+    }
+    const stemma = (...args: string[]) => {
+      const done = Bun.spawnSync([process.execPath, "--no-install", "--no-env-file", "--config=/dev/null", cli, ...args, "--project", root]);
+      return { code: done.exitCode, out: done.stdout.toString(), err: done.stderr.toString() };
+    };
+    expect(stemma("support", "list").out).toContain(`${CLAIM}  --passage psg-onepage00001  (missing)`);
+    const prepared = stemma("support", "prepare", CLAIM, "--passage", "psg-onepage00001");
+    expect(prepared.code).toBe(0);
+    const input = join(root, "..", "answer.json");
+    writeFileSync(input, JSON.stringify({ ...JSON.parse(prepared.out), ...answer({ verdict: "partly_supported" }) }));
+    const recorded = stemma("support", "record", "--input", input);
+    expect([recorded.code, recorded.err]).toEqual([0, ""]);
+    expect(recorded.out).toContain("model invented-judge judged the pair partly supported. This is its judgment, not verification.");
+    const id = /Recorded (sup-[0-9a-z]+)/.exec(recorded.out)![1]!;
+    const path = join(root, recordPath("support_record", id));
+    expect(canonical(JSON.parse(readFileSync(path, "utf8")))).toBe(readFileSync(path, "utf8"));
+    expect(stemma("support", "list").out).toContain("(1 of those not supported)");
+
+    writeFileSync(join(root, recordPath("claim", CLAIM)), canonical(claim(CLAIM, { text: "All is known of the lagoon." }) as never));
+    const again = stemma("support", "record", "--input", input, "--format", "json");
+    expect(again.code).toBe(5);
+    expect(JSON.parse(again.out).error.code).toBe("stale_input");
+    expect(Array.from(new Bun.Glob("*.json").scanSync(dirname(path)))).toHaveLength(1);
+  });
+});
+
+// A released prompt is never edited (CONTRACT-004 A): a change is a new
+// version, so that a record's prompt version says what its judge was given.
+describe("the versioned prompt", () => {
+  const RELEASED: Record<string, string> = {
+    "support/1": "938024460313ba57527d69c6faf9a7d596882c7408d83e44ada5922f886b47be",
+  };
+
+  test("each prompt a record may name is there, unchanged, and the newest is the one prepared", () => {
+    expect([...SUPPORT_PROMPTS].sort()).toEqual(Object.keys(RELEASED).sort());
+    expect(SUPPORT_PROMPTS.has(`${SUPPORT_PROMPT.id}/${SUPPORT_PROMPT.version}`)).toBe(true);
+    for (const [name, digest] of Object.entries(RELEASED)) {
+      const [id, version] = name.split("/");
+      expect([name, sha256(readFileSync(join(ROOT, `skills/stemma/prompts/${id}/${version}.md`), "utf8"))]).toEqual([name, digest]);
+    }
+  });
+});
