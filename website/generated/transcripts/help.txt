@@ -12,6 +12,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   source tag <id|key>... --actor <kind>:<name> [--add <tag>]... [--remove <tag>]... [--from <text>]
   source list [--tag <tag|namespace:>]... [--stage record|captured|text] [--has identifiers|lookup|tags]...
   source history <id|key>
+  source admit <id|key> --actor person:<name> [--reason <text>]
+  source reject <id|key> --actor person:<name> [--reason <text>]
   source locate <upstream id|source id|key> --actor <kind>:<name> [--note <text>]
              (--url <address> --kind publisher|web_archive|archive [--fetch] | --private <label> [--original <file>])
              adds another place an original can be had from, or compares one; only the upstream record changes
@@ -38,7 +40,13 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   takeover <file.docx> [--actor <kind>:<name>] [--separate]
              take one Word chapter into the project: records, an unverified graph and a Stemma copy;
              the original is only read. Run once for each file
+  import <file> --kind <csl-json|biblatex|ris> [--again] [--actor <kind>:<name>]
+             bring a reference library in as candidate sources, keeping every field; the file is only read
+  export --kind <csl-json|biblatex|ris> --out <new file> [--batch <import id>] [--policy report|strict]
+             write the project's sources as one library, with a report of what the file cannot hold
   record add <kind> --input <file|-> [--actor <kind>:<name>]
+  record edit <id> --input <file|-> --actor <kind>:<name>
+  key rename <source id|key> <new key> --actor <kind>:<name>
   resolve <source id>... --actor <kind>:<name> [--via crossref|internet_archive --identifier <value>]
   validate [paths]
   fmt [paths]
@@ -51,6 +59,7 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   reviewed <id@sha256>... --actor person:<name>
              record that the author said they reviewed these, as listed; a mark is not proof
   annotate --finding <finding key> --effect explain|dismiss --reason <text> --actor <kind>:<name>
+  annotate list
   research list
   graph export --audience author [--page] [--out <dir>]
   graph status [--out <dir>]

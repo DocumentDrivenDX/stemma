@@ -24,9 +24,9 @@ export const stampTime = (now: Date): string => now.toISOString().replace(/\.\d+
 export interface NewRecord { kind: string; input: string; actor?: Actor; now: Date; token: () => string; corpus?: Corpus }
 
 /** Kinds a command makes itself, so that their contents are copied or computed rather than typed. */
-const MADE_BY_COMMAND: Record<string, string> = {
+export const MADE_BY_COMMAND: Record<string, string> = {
   source_text: "source convert", passage: "passage capture", comparison_run: "source verify or source compare",
-  text_review: "review add", resolution: "resolve", annotation: "annotate",
+  text_review: "review add", resolution: "resolve", annotation: "annotate", decision: "source admit or source reject",
 };
 
 /** Turns a record's fields into the file `record add` writes (CONTRACT-002 B). */
@@ -61,7 +61,12 @@ export function prepareRecord(request: NewRecord): { id: string; path: string; t
     if (!request.corpus) throw new InvalidInput("A citation made from a passage needs the project to copy from.");
     citationFromPassage(request.corpus, record);
   }
-  if (kind === "source") record.admission ??= "candidate";
+  if (kind === "source") {
+    record.admission ??= "candidate";
+    if (record.admission !== "candidate") {
+      throw new InvalidInput("A source is added as a candidate: leave `admission` out. Admitting or rejecting it is the author's decision, which `source admit` or `source reject` records, with its history.");
+    }
+  }
   if (kind === "source" || kind === "citation") record.intake ??= "parsed";
   if (kind === "authorship_mark") {
     record.marked ??= structuredClone(record.created);

@@ -6,7 +6,10 @@ import type { Document } from "./document.ts";
 import { isCapitalWord, isConnector, isInitials, isName, isParticle, MONTHS, SENTENCE_WORDS, words, fold, yearForms, type YearForm } from "./text.ts";
 
 export type Layout = "after_authors" | "near_end";
-export type UnreadReason = "no_year" | "authors" | "year_place" | "repeated_author" | "several_entries";
+export type UnreadReason =
+  | "no_year" | "authors" | "year_place" | "repeated_author" | "several_entries"
+  /** From a reader's marks (marks.ts): a seam in the entry, or readings that differ with a line-end hyphen kept and removed. */
+  | "uncertain_boundary" | "uncertain_hyphen";
 export type EntryFlag = "line_break" | "several_entries" | "continuation" | "bracketed_note" | "long_surname_form";
 
 export interface Authors {
@@ -57,6 +60,14 @@ export interface ReferenceList {
   after: Entry[];
   /** The first of them, where the list was ended there. */
   endedBefore?: { paragraph: number; asFound: string };
+  /**
+   * For a list whose entries the document's reader could not separate: the first
+   * paragraph after the text that was the list's. Citations in that text, and
+   * all this list serves, are never linked.
+   */
+  unseparatedTo?: number;
+  /** Why no citation this list serves may be linked (marks.ts). */
+  incomplete?: "not_separable" | "unread_page";
 }
 
 const REPEATED_AUTHOR = /^\s*(?:[—―⸺⸻]|(?:[-‐‑–_]\s?){2,})/;
@@ -352,7 +363,7 @@ export const LIST_TITLES = [
 ];
 
 /** A section number such as `8.`, `8.1`, or `IV.`, and a closing colon, are no part of the title. */
-const isStart = (text: string): boolean => {
+export const isStart =(text: string): boolean => {
   const title = fold(text).replace(/^(?:\d{1,3}(?:\.\d{1,3})*\.?|[ivxl]{1,6}\.)\s+/, "").replace(/\s*:$/, "");
   return LIST_TITLES.some((t) => fold(t) === title);
 };
@@ -399,9 +410,22 @@ function endList(list: ReferenceList): void {
   list.after = rest.filter((e) => !/\([^()]*\d{4}[^()]*\)/.test(e.asFound));
 }
 
+/**
+ * Where the text of the list that starts at `start` runs to by its headings: the
+ * next heading of the same or a higher level (any heading for a start with no
+ * level), the next start, or the end.
+ */
+function structuralEnd(document: Document, start: number): number {
+  const level = document.paragraphs[start]!.headingLevel;
+  const at = document.paragraphs.findIndex((p, i) => i > start && p.location === "body" &&
+    (isStart(p.text) || (p.headingLevel !== undefined && (level === undefined || p.headingLevel <= level))));
+  return at < 0 ? document.paragraphs.length : at;
+}
+
 /** The reference lists of one file, with their entries kept as found. */
 export function readReferenceLists(document: Document): ReferenceList[] {
   const { paragraphs } = document;
+  const unseparated = new Set(document.unseparatedLists ?? []);
   const lists: ReferenceList[] = [];
   let open: { list: ReferenceList; level: number | undefined } | undefined;
   const close = (end: number) => {
@@ -417,7 +441,10 @@ export function readReferenceLists(document: Document): ReferenceList[] {
         serves: { from: 0, to: paragraphs.length }, entries: [], subheadings: [], after: [],
       };
       lists.push(list);
-      open = { list, level: paragraph.headingLevel };
+      if (unseparated.has(index)) {
+        list.end = index + 1;
+        list.unseparatedTo = structuralEnd(document, index);
+      } else open = { list, level: paragraph.headingLevel };
       continue;
     }
     if (!open) continue;
@@ -448,7 +475,8 @@ export function readReferenceLists(document: Document): ReferenceList[] {
   }
   for (const list of lists) endList(list);
   // A title with no entry under it, as in a typed contents list, starts no list where another list has entries.
-  const kept = lists.some((l) => l.entries.length > 0) ? lists.filter((l) => l.entries.length > 0) : lists;
+  // One whose entries could not be separated has text under it, and stays.
+  const kept = lists.some((l) => l.entries.length > 0) ? lists.filter((l) => l.entries.length > 0 || l.unseparatedTo !== undefined) : lists;
   // One list serves its whole file. Of several, each serves the text between the one before it and itself.
   if (kept.length > 1) {
     let from = 0;

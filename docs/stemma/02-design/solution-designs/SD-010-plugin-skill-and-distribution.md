@@ -54,7 +54,7 @@ FEAT-010 identifiers carry the PRD requirement in parentheses.
 | Reliability | 0 differing scripted results between agent and terminal, and across systems | One execution path | The skill runs the same bundle with the same options; the report records tools and inputs. A system with no run is "not observed" |
 | Security | 0 package downloads during checks or builds | No run-time resolution | Every library is bundled; invocation uses `--no-install` (CONTRACT-002 A) |
 | Cost | 0 paid model calls in automation | No model in tests | The harness drives host command-line tools and the bundle only |
-| Process | 0 required CI checks, 0 commit hooks | Local-first | One local check command; tag workflow is advisory (ADR-007) |
+| Process | 0 required CI checks, 0 commit hooks | Local-first | One local command runs every check, `./scripts/dev.sh all`, and a quicker one a listed part while working; tag workflow is advisory (ADR-007) |
 
 ## Solution Approaches
 
@@ -114,7 +114,7 @@ An **observation** is one result for a host and operating system: passed, failed
 ### Business Rules
 
 - **BR-1001** — One version: the plugin manifest, marketplace entry, skill, bundle, and prompts of a release carry one version. The release script fails on a mismatch.
-- **BR-1002** — No built file in git: `dist/` is ignored, and the local check fails if a built bundle is tracked.
+- **BR-1002** — No built file in git: `dist/` is ignored, and the full local run fails if a built bundle is tracked.
 - **BR-1003** — Self-contained package: the bundler fails if an import stays unresolved at run time. A library data file (fonts, character maps, workers) ships inside the package and is loaded by a package-relative path. For the PDF library, the worker is inside the bundle, and character maps, standard fonts, and licenses ship in `dist/pdfjs/`. No native module and no `node_modules` ships; a package test and the install check look for them.
 - **BR-1004** — Readable bundle: the bundle is unminified. Bundled third-party licenses ship with it. The citeproc-js license review precedes the first package that contains it (ADR-005).
 - **BR-1005** — One pin: one source file states the Bun version. The runtime guard, `doctor`, the tool record, the install instructions, and the harness all derive from it. The first pin is Bun 1.4.5 (Architecture assumption).

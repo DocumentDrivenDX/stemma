@@ -132,6 +132,11 @@ export function renderReport(body: ReportBody): string {
       "Why it matters: a mistake of one of these kinds would go unnoticed. What to do: check them by hand where they matter.");
     for (const entry of missing) lines.push(`   - ${CHECK_DESCRIPTIONS[entry.check]}  [${entry.check}]`);
   }
+  const marked = body.not_quotes ?? [];
+  if (marked.length > 0) {
+    lines.push("", `For information, not a finding: ${marked.length} passage(s) marked .not-quote were not read as quotations, so nothing compared their words with a source.`);
+    for (const place of marked) lines.push(`   - ${printable(place.path)}, line ${place.line}, column ${place.column}`);
+  }
   if (body.unreviewed.length > 0) {
     lines.push("", `For information, not a finding: ${body.unreviewed.length} cited item(s) are unreviewed or not admitted.`);
     for (const item of body.unreviewed) lines.push(`   - ${item.record} (${item.reason.replace("_", " ")})`);

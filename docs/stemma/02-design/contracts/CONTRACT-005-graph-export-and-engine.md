@@ -406,7 +406,8 @@ The **data identity** is the SHA-256 of these lines, each followed by LF:
 3. for each manuscript file, in path order, the SHA-256 of its bytes (or
    `unreadable` for one that is missing or cannot be read), a tab, and its path;
 4. when the report is not read for more than a file's own bytes, `problem ` and
-   the reason (L).
+   the reason (L);
+5. when there are research notes, `research ` and how many there are.
 
 Each path and reason is written as a JSON string, so that no name can be read as
 part of another line. The manuscript files are those under `manuscript/` and,
@@ -415,10 +416,12 @@ when the project has `report/report.json`, that file and the template it names
 `""`. Paths count because what an export shows depends on them: a chapter's ID is
 its file's name, a misnamed chapter file is refused, and of two files that use
 one citation ID the first in path order keeps it (CONTRACT-006). With no line of
-parts 2 to 4, the identity is the SHA-256 of the corpus digest and LF. Pages show
+parts 2 to 5, the identity is the SHA-256 of the corpus digest and LF. Pages show
 its first 12 characters. `graph status` compares it, so a manuscript edit or
-rename makes an export stale. Research notes are outside it: nothing in them is
-exported, and only their number is, as an omission count.
+rename makes an export stale. Of research notes, nothing they say is exported,
+only their number, as an omission count: part 5 covers that number, so adding or
+removing a note changes the identity and editing or renaming one does not. The
+corpus digest (CONTRACT-001 E) leaves notes out altogether.
 
 **States as built.** `unreviewed` (a record that the check report counts as
 unreviewed or not admitted: a cited claim, its attestations and evidence notes,
@@ -428,8 +431,13 @@ CONTRACT-001 G and CONTRACT-002 B1), `retired_link` (a reference to a retired re
 the data identity covers and that read no tool version or saved lookup:
 `record.valid`, `source.held`, `source.pages`, `source.labels`,
 `source.footnotes`, `source.changed`, `cite.key`, `bib.uncited`,
-`quote.present`, `quote.page`, `locator.extent`, `number.present`, and
-`claim.complete`. The manifest names the checks left out. `support_missing`, `support_stale`, and
+`quote.present`, `quote.page`, `locator.extent`, `number.present`,
+`claim.complete`, `claim.inactive`, `cite.unlinked`, `draft.marked`, and
+`quote.self`. A finding gives its state to the record it is about, or to the
+source file whose part it is about. One about a place in a chapter file that no
+record in effect stands for, as for a citation written there with no record,
+gives it to that chapter's record; with no chapter record, no record has it. The
+manifest names the checks left out. `support_missing`, `support_stale`, and
 `support_unsupported` are not computed; the manifest and page say so, and a
 record with no state is not shown to be clear.
 

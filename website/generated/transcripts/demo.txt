@@ -56,7 +56,7 @@ Checked the whole project: 15 result(s) passed.
 
 2. PROBLEM: A citation uses a key that no source record holds.  [cite.key]
    Why it matters: A reader or a build cannot tell which source this citation means, so it cannot be checked or put in the bibliography.
-   What to do: Correct the key in the citation, or add a source record with that key (or add it to the right source's key_aliases).
+   What to do: Correct the key in the citation, or add a source record with that key. If a source you have should answer to it, `key rename` that source to it and then back, which keeps it as an alias.
    - cit-demo0toll00002
        citation file: records/citations/cit-demo0toll00002.json
        key: ledgr1911
@@ -77,6 +77,7 @@ Checked the whole project: 15 result(s) passed.
        source file: records/sources/src-demo0ledger001.json
 
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
+   - citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`): ledger1911, ledgr1911
    - not compared with a catalogue: no lookup that found the work is saved: ledger1911, orphan1990
 
 For information, not a finding: 1 cited item(s) are unreviewed or not admitted.
@@ -111,6 +112,7 @@ Checked the whole project: 18 result(s) passed.
        source file: records/sources/src-demo0ledger001.json
 
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
+   - citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`): ledger1911
    - not compared with a catalogue: no lookup that found the work is saved: ledger1911
 
 For information, not a finding: 1 cited item(s) are unreviewed or not admitted.
@@ -159,6 +161,7 @@ This does not mean that the book is correct. It covers only what is in these pro
 Checked the whole project: 28 result(s) passed.
 
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
+   - citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`): ledger1911
    - not compared with a catalogue: no lookup that found the work is saved: ledger1911
    - not corroborated: neither the title page text nor a saved catalogue record shows the title or the year: ledger1911
 
@@ -307,6 +310,7 @@ Checked the whole project: 46 result(s) passed.
        text method: text_layer, quality unassessed
 
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
+   - citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`): levy1911
    - not compared with a catalogue: no lookup that found the work is saved: levy1911
    - not corroborated: neither the title page text nor a saved catalogue record shows the title or the year: levy1911
 
@@ -382,6 +386,7 @@ Checked the whole project: 46 result(s) passed.
        text method: text_layer, quality unassessed
 
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
+   - citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`): levy1911
    - not compared with a catalogue: no lookup that found the work is saved: levy1911
    - not corroborated: neither the title page text nor a saved catalogue record shows the title or the year: levy1911
 

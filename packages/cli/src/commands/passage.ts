@@ -1,0 +1,16 @@
+// `passage find` and `passage capture`.
+import { passageCapture, passageFind } from "../sources.ts";
+import { type CommandGroup, STRING } from "./command.ts";
+
+export const group: CommandGroup = {
+  name: "passage",
+  options: { source: STRING, actor: STRING, address: STRING },
+  usage: [
+    "  passage find --source <id> <words>",
+    "  passage capture --address <address> --actor <kind>:<name>",
+  ],
+  commands: {
+    "passage find": { options: ["source"], args: 1, run: (options, rest) => passageFind(options, rest[0]) },
+    "passage capture": { options: ["actor", "address"], args: 0, run: passageCapture },
+  },
+};

@@ -3,7 +3,8 @@
 #
 # Publishes the plugin to the DocumentDrivenDX/plugins marketplace when a
 # release tag v<version> is pushed (SD-010). It checks no pull request or branch
-# and nothing waits on it (ADR-007).
+# and nothing waits on it (ADR-007). It runs no tests: run ./scripts/dev.sh all
+# before pushing the tag.
 #
 # It pushes as a GitHub App installed only on DocumentDrivenDX/plugins, with
 # Contents read and write. It needs the app's client ID in the variable

@@ -159,6 +159,36 @@ When every record of a batch is unchanged, the whole batch is requested, and the
 author supplies the original file whose digest the batch records, an exporter MAY
 emit those bytes.
 
+**Generating a native value.** A record value with no home in the target format
+is left out and listed as `unrepresented`; the preserved value it replaced is
+never written in its place. An exporter writes a value only under a native name
+that its own reader maps to that record path, and prefers the name the replaced
+field had. It then reads every generated entry back: where a record value does
+not read back as the record holds it, the report says so (`approximated`, or
+`unrepresented` when nothing wrote it). A value also counts as unchanged when it
+equals what the codec maps from the preserved fields after the record's line
+endings are applied (CONTRACT-001 D). So:
+
+- a changed value written under another native name is a
+  `representation_change`;
+- a preserved field dropped because the record no longer holds its value, and a
+  preserved unmapped value replaced under the record-wins rule, are
+  `unrepresented`;
+- a preserved field that stays and that the format also reads for a changed
+  path, such as `journal` beside `journaltitle`, is re-emitted and listed as
+  `approximated`;
+- a replaced value that import had marked `approximated` (formatting or name
+  parts the record never held) is listed as `approximated`.
+
+**Keys.** An entry's key is the record's `citation_key`, else its native key. A
+format that requires a key gets the record ID where there is neither, or where
+the native key cannot be written in it. Entries of one batch that shared a
+native key keep it when written back into that format. Where two other entries would share a key, the one whose
+`citation_key` it is keeps it and each other gets its record ID. A written key
+that differs from the native key is a `representation_change`. A preserved
+`crossref`, `xdata`, or `related` field that names such a key is not rewritten
+and is listed as `approximated`.
+
 ### E. Export of Stemma data, and cross-format export
 
 Export always produces a `stemma.loss-report/0` JSON document: target format and,
@@ -170,6 +200,25 @@ links, places, source files, and provenance are normally `unrepresented`. With
 Exporting to a different format than the origin is never covered by C, and
 preserved native fields of another format are `unrepresented`. Exports omit
 restricted values.
+
+**What an export holds.** With `--batch`, the sources that batch's entries made;
+without it, every source that is not retired. A source takes its preserved
+fields from that batch's entry, or without `--batch` from its latest entry of the
+target's format; where that entry is of another format, or it has none, it is
+written from its record. File-level blocks are written only into their own
+format and are otherwise listed once, on the batch.
+
+**What the report lists.** Each source's own fields with no home (`subtype`,
+`key_aliases`, `tags`, `changes`, `relations`, `extents`, `rights`,
+`locator_label`, `sort_key`, `bibliography_group`, `as_found`, `x`, an
+`admission` other than `candidate`, and a `changed` stamp); parts of a value the
+target cannot hold, such as a title's language or a contributor's agent link;
+each record that depends on an exported source, directly or through another
+record; preserved fields of another format or another import that no record
+value carries; and each source file under `records/` or `sources/` that could not
+be read, so that no entry was written for it. The `created` stamp, `intake`, and
+a `candidate` admission, which import itself sets, are not listed. No item
+repeats a value.
 
 ### F. Word intake
 
@@ -654,10 +703,13 @@ or `long_surname_form` with the number of citation items linked to each.
 ### I. PDF manuscript intake
 
 The layout profile is `pdf-layout/1`. Its rules and numbers are design
-assumptions that no test has yet exercised. A change to a rule makes a new
+assumptions, exercised only on invented files. A change to a rule makes a new
 version. It covers born-digital, single-column drafts, as exported by a word
 processor or LaTeX. Other layouts are read by the same rules, and more of them
-is reported.
+is reported. The reader, the page facts it reads, and the matcher's rules below
+are built; `takeover` does not yet accept a PDF (Proof Status). The rules of
+CONTRACT-007 I that the reader reuses live in `core`, where the source
+converter reads them too.
 
 A PDF places characters on a page. It does not state paragraphs, notes, or
 tables, so the reader sets structure only by a rule here, and reports what it
@@ -689,6 +741,9 @@ their letters.
 | `no_text` | It has no text and paints something, as a scan or a full-page figure does | no |
 | `invisible_text` | Any of its text is drawn in a rendering mode that neither fills nor strokes it, as a recognition layer over a scan is | no |
 
+The invisible modes are 3, and 7, which only clips. A page with no text on
+which an annotation other than a link has an appearance paints something.
+
 `no_text` and `invisible_text` pages are **unread**. Each is an `unread_content`
 item with its page number, its state, and, for invisible text, the number of
 characters not converted. Stemma recognizes no text. If no page is `converted`,
@@ -707,25 +762,47 @@ removal is listed with its page, rule, and text:
 | `page-number` | A line among the first two or last two of a page that is only an arabic or Roman number, where on at least three pages such numbers differ from the page's index by the same amount |
 | `list-heading-repeat` | A line among the first two of a page that is only `References` or `Bibliography`, on a page that continues a list |
 
-**Reading order.** Text is taken in the file's order.
+A line that is only a list's title (H rule 1) or `Notes` or `Endnotes`, with a
+raised note marker or not, is no running head, so that removing one cannot hide
+a list or a notes section. A page **continues a list** only when a list's title
+stands on an earlier page, no heading ends it, and every line between is laid
+out as a list's lines may be (**List entries**): one size, at most two left
+positions on a page, and no three full lines in a row. Otherwise the repeated
+title starts a list of its own.
+
+**Reading order.** Text is taken in the file's order. A character that cannot be
+saved, such as a control character, is kept as the replacement character.
 
 - A page that meets the CONTRACT-007 I test for two columns is read left column,
   then right.
 - A page is **order-uncertain** when two pieces of text share a line's height
-  with a gap between them of more than 4% of the page's width, as columns,
-  tables, text boxes, and printed comment balloons do, or when a line in the
-  file's order stands higher than the line before it, other than at a change of
-  column. Its text is kept in the file's order and the page is reported.
+  (baselines within half the smaller size; raised pieces are left out) with a
+  gap between them of more than 4% of the page's width, as columns,
+  tables, text boxes, and printed comment balloons do; when a line in the
+  file's order stands higher, by more than half its size, than the line before
+  it, other than at a change of column; or when the file turns the page, or any
+  text on it does not run along the page's lines. Its text is kept in the file's
+  order and the page is reported.
 
 **Footnotes.** A note is a footnote only by the CONTRACT-007 I pairing of a
 small raised marker with a smaller line at the foot of the same page. Its
 paragraphs have location `footnote`, follow the paragraph that refers to them,
 and are labelled `p<page>-<marker>`, counting pages from 1. The paired marker
-leaves the body text, and its place is kept as a note reference.
+leaves the body text, and its place is kept as a note reference; the marker that
+opens the note leaves the note's text.
+
+The reader holds the pairing to more than the source converter does. A foot line
+does not begin with a marker that a further digit follows. A line that opens as
+another note does (a raised number, or the next number typed as the note's own
+is, at its left position) ends the note, and it and the lines after it are
+unpaired. A note is one paragraph unless a wide gap divides it
+(**Paragraphs**); its indents divide nothing.
 
 - Smaller text at the foot of a page that no marker pairs, including the rest of
   a footnote carried over from the page before, becomes its own body paragraph,
-  with a seam at each end, and is reported `unpaired_foot_text`.
+  with a seam at each end, and is reported `unpaired_foot_text`. A page that
+  holds only smaller text has no foot, and the lines of a separable list are
+  entries, not foot text.
 - A raised marker that nothing pairs stays in the text as typed, with a seam on
   each side, and is reported `unpaired_marker`.
 
@@ -745,9 +822,11 @@ one of two ways:
 - **At the end.** With no such line, as a word processor prints its endnotes,
   every starting number is raised and the run reaches the end of the file.
 
-If a line after a section's end starts, in the section's form, with the next
-number, the section's end is in doubt, as when a footnote or a line of another
-size falls between two endnotes, and the section is not read. A raised number,
+If a line after a section's end starts, in the section's form and size, with the
+next number, before any such line numbered 1, the section's end is in doubt, as
+when a footnote or a line of another size falls between two endnotes, and the
+section is not read. A section is also not read when a line inside it begins
+with the next number at another left position. A raised number,
 set as CONTRACT-007 I's raised marker is, in the text pairs with a note of a section when it is not paired
 as a footnote, it stands after the section before (or the file's start) and
 before this one, it is the only such raised number of that value there, and the
@@ -768,21 +847,32 @@ A `Notes` or `Endnotes` line whose following text does not make a section is
 reported `unrecognized_notes` with the rule it broke, and that text is read as
 body text. Notes in any other form are also read as body text; their raised
 numbers are listed as `unpaired_marker`. These rules are assumptions about what
-word processors and LaTeX print, tested on no file that either saved.
+word processors and LaTeX print, tested on no file that either saved. By the
+second rule, footnotes numbered from 1 that all stand on a file's last page are
+read as endnotes. Where an unheaded section and every number that refers to it
+are on one page, the reading is reported `note_kind_uncertain`, since the layout
+cannot tell the two apart.
 
 **Paragraphs and headings.** Lines in reading order form one paragraph until
 one of these: the next line is indented from the left margin and the line before
 was not; the gap to it is more than 1.4 times the usual line spacing; it is, or
-follows, a heading, a line that is only `References` or `Bibliography`, or
-unpaired foot text. A change of page or column alone ends no paragraph. A
-paragraph is never ended while a round bracket opened in it is unclosed, unless
-a heading or unpaired foot text comes next. Lines are joined with one space. A
-line that ends in a hyphen is joined to a following letter or digit with no
+follows, a heading, a line that is only a list's title (H rule 1) or `Notes` or
+`Endnotes`, or unpaired foot text. A change of page or column alone ends no
+paragraph. A paragraph is never ended while a round bracket opened in it is
+unclosed, unless a heading, such a title, or unpaired foot text comes next.
+The left margin is the leftmost start of a body-size line on the page and
+column, or, where there are fewer than three, the further left of that and the
+file's most common start; a line is indented when it starts more than 2 points
+right of it. The usual line spacing is the most common gap, as a part of the
+text's size, between lines of one size that follow one another. Lines are joined
+with one space. A line that ends in a hyphen (a soft or non-breaking one too)
+right after a letter or digit is joined to a following letter or digit with no
 space, and the hyphen is kept: the reader does not choose whether it belongs to
-the word. A heading is found only by the CONTRACT-007 I size rule; the sizes
-found give levels 1 to 4, largest first, and smaller sizes take level 4.
-`table` and `caption` are never assigned. Takeover writes one chapter for each
-PDF file and states that basis.
+the word. A heading is found only by the CONTRACT-007 I size rule, apart from
+the heading line of a headed notes section; the sizes found give levels 1 to 4,
+largest first, smaller sizes take level 4, and a notes heading of body size
+takes level 1. `table` and `caption` are never assigned. Takeover writes one
+chapter for each PDF file and states that basis.
 
 **Seams and hyphens.** The reader marks in a paragraph where it cannot vouch
 for its text. A **seam** is an offset where what stands on the two sides may not
@@ -792,14 +882,27 @@ seam goes:
 
 - at each join across a page or column, including a join across unread pages;
 - at each line join on an order-uncertain page;
+- inside a line, where two of its pieces stand apart by more than 4% of the
+  page's width, as the cells of a table do;
 - at offset 0 of a body or note paragraph, other than the first of a note, when the paragraph before it in
   the body, or in the same note, is not a heading and does not end with `.`,
-  `?`, `!`, or `:`, with any closing quotation mark or bracket after it; and
+  `?`, `!`, or `:`, with any closing quotation mark or bracket after it;
+- at offset 0 of a paragraph after a heading or title that stops at a comma,
+  `&`, `and`, or a hyphen, since size alone makes a line a heading;
+- at offset 0 of the paragraph that follows unpaired foot text, which may have
+  come between the two halves of a paragraph;
+- on both sides of unread pages, whatever the text before them ends with; and
 - where **Footnotes** says. The same two rules for unpaired foot text and markers
   hold whatever kind the marker was meant for.
 
 In a list with separable entries (below), the layout shows where entries begin,
-so seams come only from joins inside an entry and from order-uncertain pages.
+so seams come only from joins inside an entry, from order-uncertain pages (where
+a single-line entry also has one at each end), and from one more guard. Where
+the line before an entry's first line stops at a comma, `&`, `and`, or a hyphen,
+or reaches the right margin (as **List entries** measures it) with no `.`, `?`,
+or `!` at its end, a seam goes at the end of the earlier entry and at the start
+of the new one: a layout that only looks like a hanging indent could otherwise
+give half an entry as a work of its own.
 
 **List entries.** A list starts and ends as H rule 1 says. Its entries are
 **separable** only when, from its start to that end, apart from removed lines,
@@ -814,7 +917,13 @@ paired footnotes, notes sections, and subheadings:
   lines of running prose do.
 
 An entry is then one line at the entry position and the continuation lines after
-it. This is the hanging indent. A list set any other way, for example with only
+it. This is the hanging indent. Each page, and each column of one, is looked at
+by itself. Its two positions must stand as far apart as on every other page. The
+lines of a page that stand at one position are read by the pages that show two:
+the list is not separable when that position could be either, or neither. The
+list's first line, and the first after a subheading, must be at the entry
+position. A title with no line under it starts no list of this kind, and is read
+as H reads it. A list set any other way, for example with only
 a space between entries, is not separable. Other text that follows a list with
 no heading the reader finds usually breaks one of these rules, which makes the
 list not separable; text that breaks none is read as entries, and each one the
@@ -843,6 +952,9 @@ has no seams, hyphen marks, unread pages, or unseparated lists, which is every
 Word document. For a document that has them, these rules also apply. Each only
 removes or withholds a link; none adds one.
 
+- **How none adds one.** What each pair of brackets is taken to say is decided
+  from the lists read with no regard to the marks. An item is linked only where
+  it links, to the same entry, both with and without them.
 - **Entries.** An entry with a seam anywhere in it, either end included, is
   unread (`uncertain_boundary`). The text searched to decide whether it could be
   the one cited joins it with the entry before and the entry after.
@@ -861,9 +973,12 @@ removes or withholds a link; none adds one.
 - **Incomplete lists.** A list is incomplete when its entries are not separable,
   or when an unread page lies between the first paragraph it serves and the
   page after its last line, that page included: an entry or another list's
-  heading may be on it. A citation that an incomplete list serves is never
+  heading may be on it. Where those pages cannot be told, any unread page makes
+  it incomplete. A citation that an incomplete list serves is never
   linked. It is unresolved, reason `list_incomplete`, which ranks directly after
-  `no_list`, with its candidates listed.
+  `no_list`, with its candidates listed. The text that was an unseparated list's,
+  to where H rule 1 would have ended it, is served by that list, whatever list
+  serves the text around it.
 
 `uncertain_layout` and `list_incomplete` join H's counts, so the three states
 still add up to the number examined. The report names both profiles.
@@ -873,7 +988,8 @@ still add up to the number examined. The report names both profiles.
 - **Comments.** Every annotation that holds text or marks up text is a comment,
   with any stated author and date and its text, saved as an `unread_content`
   item (FR-71). Which words it marks is not established.
-- Form-field values are reported, not converted. Link annotations are counted
+- Form-field values that are filled in are reported, not converted. A popup
+  window is taken with the annotation it belongs to. Link annotations are counted
   and their addresses listed; none is fetched, and no link is used to match a
   citation. Attachments are listed by name and not opened. Optional content
   (layers) is reported as present. Images are counted by page.
@@ -951,8 +1067,11 @@ file over 200 MiB, 2,000 pages, 20 MiB of extracted text, 2,000,000 pieces of
 text, 10,000 annotations, or 300 seconds. Both write nothing. Document scripts,
 actions, forms, links, attachments, and external references are never run,
 opened, or fetched. The reading runs in a separate process that is stopped at
-the time limit. **G is not wholly met for PDF:** the library expands compressed
-page data itself, and no cap on expanded size or memory is designed.
+the time limit, and that ends itself once its resident memory passes 4 GiB, as
+any reading of a PDF does (CONTRACT-002 B, "Reading a PDF"; the same limits of
+that bound apply); either is `input_limit`. **G is not wholly met for PDF:** the
+library expands compressed page data itself, and no cap on expanded size is
+checked before the work it bounds; the memory bound stops the process instead.
 
 ## Precedence and Compatibility
 
@@ -1011,10 +1130,10 @@ edits one title and expects every other value to stay equal.
 | Element | Evidence | Not shown |
 |---|---|---|
 | Preserve-native approach | A feasibility test on hand-written fixtures (18 BibLaTeX, 16 CSL-JSON, 15 RIS entries) kept the same information when regenerating with native values retained, and showed 43, 20, and 31 differences without them, on one system | Real library files. One author wrote fixtures and mapper; RIS was compared only by the spike's own parser |
-| Editing | Adding or removing a field fell back to regenerating the entry; the per-field rule in D is design only | D |
+| Library import, and export after edits and across formats (B, D, E) | Tests over invented libraries written by the agent that wrote the code: each format round-trips unedited under the comparator of C; after edits, the edited values read back and the entry's other fields are unchanged; cross-format export of each pair carries the mapped values and lists the rest; the commands write a batch that `record.valid` accepts and never overwrite a file. Generated values are checked only by Stemma's own reader | Any file saved by a real tool, and whether a reference tool reads an edited or generated file as meant: all three formats are `untested` (A) |
 | Word intake | The Word reader of F (`packages/intake`) reads hand-built files holding invented text, written by the same agent that wrote the reader and these rules: its tests cover the revision view, notes, comments, fields, reported content, the account, damaged and hostile files, and the limits. An earlier package-free reader recovered all footnotes and embedded Zotero and EndNote references from other hand-built files; a short-form rule resolved 9 of 10 with none wrong and missed German "a.a.O." and author-date citations | Any file saved by Word, Zotero, Mendeley, EndNote, or another tool: Word support is untested. Decoding of embedded reference data (not built in the reader); field and content-control forms, which come from research reading; Mendeley fields at all. Run time and memory near the limits |
 | Word takeover | Tests over invented files built by the same agent: records, the chapter read back by the manuscript reader, `check` over the result, reruns, changed and repeated files, refusals, and an interrupted write finished by the next command. A throwaway fuzz run planned 12,000 random small chapters without a read-back difference, after it found two writer faults that are now fixed. One synthetic chapter with 200 footnotes and a 1,000-entry list took 4 s on one macOS machine | Any file saved by a real tool; any real manuscript; whether the report is usable; atomic writes on other file systems; Linux, Windows |
-| PDF manuscript intake (I) | A probe of the pinned PDF library on one invented file showed that invisible, white, struck-through, and switched-off-layer text arrives unmarked; off-page text did not arrive; rendering modes, comment and form annotations, and attachment names are available apart from the text. The source converter's rules that I reuses have their own synthetic tests | Every rule, number, and guard of I: no reader is built, and neither the file comparison nor the quotation rule exists. A run of the matcher on invented text, not on a PDF, linked a name holding U+FB03 whether the ligature was in the entry or in the citation. Any PDF from a real producer: PDF manuscript support is untested |
+| PDF manuscript intake (I) | A probe of the pinned PDF library on one invented file showed that invisible, white, struck-through, and switched-off-layer text arrives unmarked; off-page text did not arrive; rendering modes, comment and form annotations, and attachment names are available apart from the text. The source converter's rules that I reuses have their own synthetic tests. The page facts, the reading process, the layout reader, the list rule, and the matcher's rules for marks are built (`packages/extract`, `packages/intake`) and tested on invented PDFs and hand-made documents, written by the same agent as the code and the guards it added: page states and refusals, a stop for memory, removed lines, footnotes, both forms of endnotes, line-end hyphens, split, spaced, and run-on lists against a hand-made answer list with no wrong link, and 600 seeded sets of marks that added no link | `takeover` of a PDF: the command does not accept one, so no record, Stemma copy, or intake report is made from a PDF, and neither the file comparison nor the quotation rule exists. A ligature is tested by changing a reading's text, not in a PDF that maps one. Any PDF from a real producer: PDF manuscript support is untested, and how much of a real chapter the guards withhold is unmeasured. Linux and Windows |
 | Author-date profile (H) | `packages/intake` reads lists and links citations by these rules over a neutral document; its tests use invented text from the same agent that wrote the rules and code, including a seeded set with no wrong link. Earlier, a throwaway script on one private set of drafts, matching only the first family name and first year against each file's list, found exactly one entry for most parts it could read as author and year. Later, a developer script ran these rules on one private set of older drafts, adding forms between runs, including working markers with and without a comma before them: most bracketed years linked, and hand checks of samples of the links found none wrong. Some marker texts say the linked work is a stand-in or in doubt, or the linked entry is itself a placeholder. Those runs used the rules of `author-date/0`. A run of `author-date/1` on the same drafts found no wrong link among those it added, but leaving later authors of unknown surname length unread lost correct links, mostly for ordinary names; `author-date/2`, which keeps each form instead, restored those links on the same drafts, and a check of the changed links found none wrong; most longer forms it kept were a middle name before the surname, and two authors with a separator missing between them can read as one, which that run did not find in the entries holding longer forms A later trial of `takeover` on private Word files, some saved by Word and most naming no producer, with `author-date/2`, found real citations left as text inside brackets that also held other words, text after a list taken for entries and left out of the copy, and lists under other titles not found. `author-date/3` changed those three rules. A second trial on the same files found the missed citations and lists read and the lost text kept, saw no wrong source in an automated screen and a reading of the newly written citations, and found second works given as a year alone left unlinked, some written ahead of another work's citation. `author-date/4` changes how years alone are read. Its tests use invented text; it has not been run on those files | Whether every link there is correct, or any link against the cited work; how the rules do on other manuscripts; how `author-date/4` does on any real file; Word reading and list detection beyond those trials |
 
 ## Schema Basis

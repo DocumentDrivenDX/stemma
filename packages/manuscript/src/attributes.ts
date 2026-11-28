@@ -1,6 +1,6 @@
 // Attributes, `{ .class #id name="value" }` (CONTRACT-006 B), and citation
 // clusters (C). An unknown class or attribute is refused.
-import { isRecordId } from "@stemma/records";
+import { isRecordId, LOCATOR_TERMS } from "@stemma/records";
 import { type Citation, malformed, type Position, unsupported } from "./model.ts";
 
 export interface Attributes { classes: string[]; ids: string[]; values: Map<string, string> }
@@ -80,13 +80,6 @@ export function spanAttributes(attributes: Attributes, at: Position): SpanAttrib
   }
   return out;
 }
-
-/** The CSL locator terms a citation item may name its locator with. */
-export const LOCATOR_TERMS = new Set([
-  "act", "appendix", "article-locator", "book", "canon", "chapter", "column", "elocation", "equation", "figure", "folio",
-  "issue", "line", "note", "number", "opus", "page", "paragraph", "part", "rule", "scene", "section", "sub-verbo",
-  "supplement", "table", "timestamp", "title-locator", "verse", "version", "volume",
-]);
 
 const KEY = /^[A-Za-z0-9_](?:[A-Za-z0-9_:.-]{0,126}[A-Za-z0-9_])?/;
 

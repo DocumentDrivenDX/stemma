@@ -1,5 +1,5 @@
 $ stemma check --all --project $PROJECTS/manuscript
-OPEN FINDINGS: 1 problem(s), 0 could not be checked, 1 kind(s) of check this version does not run. Nothing is blocked.
+OPEN FINDINGS: 1 problem(s), 0 could not be checked, 0 kind(s) of check this version does not run. Nothing is blocked.
 Checked the whole project: 11 result(s) passed.
 
 1. PROBLEM: A cited source has no source file in the project, so this citation is unchecked.  [source.held]
@@ -12,11 +12,8 @@ Checked the whole project: 11 result(s) passed.
        source file: records/sources/src-fixture0harbour01.json
 
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
+   - citations linked to no recorded claim, listed for information (to link one, put its words and the citation in a claim mark naming the claim, as in [words [@key]]{.claim ids="clm-…"}): hartwell1998
    - not compared with a catalogue: no lookup that found the work is saved: hartwell1998
-
-NOT CHECKED: this version does not run these, so the project is not called checked clean.
-Why it matters: a mistake of one of these kinds would go unnoticed. What to do: check them by hand where they matter.
-   - passages marked as needing a source  [draft.marked]
 
 Full report: $PROJECTS/manuscript/.stemma/reports/check.json
 [exit 1]

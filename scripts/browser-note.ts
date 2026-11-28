@@ -1,5 +1,5 @@
-// Said last by `dev.sh check`: some tests are skipped where this machine lacks
-// what they need, and a passing run must not read as covering them. Without
+// Said by `dev.sh check` and `dev.sh tests`, after their tests: some tests are
+// skipped where this machine lacks what they need, and a passing run must not read as covering them. Without
 // headless Chromium the tests that open the explorer page are skipped; without
 // the text that the PostgreSQL example does not commit, those that need it are.
 // It never fails the run for either.

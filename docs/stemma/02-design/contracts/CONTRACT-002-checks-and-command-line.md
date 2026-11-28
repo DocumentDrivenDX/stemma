@@ -71,6 +71,9 @@ absent (exit 4 if it cannot) and then runs
   MUST NOT download a package while running.
 - With `--format json`, standard output carries exactly one JSON document.
   Messages for people go to standard error.
+- A reader that closes the pipe early, as `| head` does, is no error: what is
+  left to print is dropped without a message, the command runs to its end, and it
+  exits with the code it would have had.
 
 ### B. Commands
 
@@ -78,7 +81,8 @@ absent (exit 4 if it cannot) and then runs
 |---|---|---|
 | `version` | Report the Stemma version and the pinned Bun version | M1 |
 | `init` | Create `stemma.json`, `rules.md`, directories, `.gitattributes`, ignore entries (including the original formats of CONTRACT-001 B). Requires `--project`, because the documented working directory is the plugin root; overwrites nothing, and exits 5 if `stemma.json` exists | M1 |
-| `record add <kind> --input <file\|-> [--actor <kind>:<name>]` | Add one record from a JSON object of its fields. A citation that names a `passage` gets its `quotation` and `locator` copied from it, and a quotation or locator typed beside `passage` is refused. Fills an absent `id`, `schema`, `kind`, `created` (then `--actor` is required), `admission` (`candidate`), `intake` (`parsed`, assumption), and a citation's sentence digest (normalizing that text). For an `authorship_mark` it also fills an absent `marked` from `created` and an absent `text_sha256` from `text` (CONTRACT-001 G). It never overwrites. For a kind that carries a review mark (CONTRACT-001 G), an absent `review` is written as unreviewed. A `review` whose state is `reviewed` is accepted only when `--actor` is a person; the input's own `created.by` or `review.decided.by` does not stand in for it. If `--actor` is absent or names a model or software, or the `by.kind` of `created` or of a `review.decided` that is present is not exactly `person`, it exits 5 and writes nothing; otherwise an absent `content_sha256` and `decided` are filled. A record that breaks a rule is still written, with its findings; input that is not usable JSON, an unsafe ID, or a number the canonical form would change exits 5 | M1 |
+| `record add <kind> --input <file\|-> [--actor <kind>:<name>]` | Add one record from a JSON object of its fields. A citation that names a `passage` gets its `quotation` and `locator` copied from it, and a quotation or locator typed beside `passage` is refused. Fills an absent `id`, `schema`, `kind`, `created` (then `--actor` is required), `admission` (`candidate`), `intake` (`parsed`, assumption), and a citation's sentence digest (normalizing that text). For an `authorship_mark` it also fills an absent `marked` from `created` and an absent `text_sha256` from `text` (CONTRACT-001 G). It never overwrites. For a kind that carries a review mark (CONTRACT-001 G), an absent `review` is written as unreviewed. A `review` whose state is `reviewed` is accepted only when `--actor` is a person; the input's own `created.by` or `review.decided.by` does not stand in for it. If `--actor` is absent or names a model or software, or the `by.kind` of `created` or of a `review.decided` that is present is not exactly `person`, it exits 5 and writes nothing; otherwise an absent `content_sha256` and `decided` are filled. A record that breaks a rule is still written, with its findings; input that is not usable JSON, an unsafe ID, or a number the canonical form would change exits 5. A kind that only a command makes is refused (exit 5), `decision` among them (`source admit`, `source reject`), and so is a source whose `admission` is anything but `candidate`, whoever the actor is: a decision is recorded by those two commands | M1 |
+| `record edit <id> --input <file\|-> --actor <kind>:<name>` | Change fields of one record: `{"set": {…}, "unset": […]}`. A person's edit keeps a review mark that applied; a model's or software's ends it (B3) | M1 |
 | `doctor` | Report Bun, SQLite, and external tool versions, paths, and platform test status | M1 |
 | `validate [paths]` / `fmt [paths]` | Check records against CONTRACT-001; `fmt` rewrites to canonical form without changing values | M1 |
 | `rules check` | Report malformed or duplicated rule headings in `rules.md` (CONTRACT-001 J) as `record.valid` results; `validate` includes it | M1 |
@@ -102,8 +106,8 @@ absent (exit 4 if it cannot) and then runs
 | `source tag <id\|key>... [--add <tag>]... [--remove <tag>]... [--from <text>] --actor <kind>:<name>` | Add and remove tags (CONTRACT-001 G) on one or more sources and log each. Any invalid tag or source writes nothing | M1 |
 | `source list [--tag <tag\|namespace:>]... [--stage record\|captured\|text] [--has identifiers\|lookup\|tags]...` | List non-retired sources that match every filter, with tag counts. The stage is how far a source has come: a record only, an original captured, or text held. It is no judgment and no finding | M1 |
 | `source history <id\|key>` | From the records, list what happened to a source, oldest first, with who, when, and where from: creation, captures, conversions, comparisons, lookups, passages, reviews, logged changes, and retirements. A record keeps only its latest edit of text labels or sealed text | M1 |
-| `source admit <id> \| source reject <id>` | Record the author's optional admission decision | M1 |
-| `key rename <source id> <key>` | Rename a citation key, keeping the old one as an alias | M1 |
+| `source admit <id\|key> \| source reject <id\|key> --actor person:<name> [--reason <text>]` | Record the author's optional admission decision in a `decision` record and on the source (B3) | M1 |
+| `key rename <source id\|key> <new key> --actor <kind>:<name>` | Rename a citation key, keeping the old one as an alias (B3) | M1 |
 | `check [--changed \| --all]` | Run scripted checks; `--changed` (default) covers what changed since the check baseline (below); `--all` covers the project | M1 |
 | `resolve <source id>... [--via crossref\|internet_archive --identifier <value>] --actor <kind>:<name>` | Look up identifiers in a catalogue by its documented interface and save `resolution` records with the responses; without `--via`, make the lookups the source's upstream records list, or, with none listed, look up the identifiers on the source record | M1 |
 | `excerpt (--passage <id> \| --citation <id> \| --quotation <id> \| --source <id> --pages <printed pages>)` | Print a bounded piece of source text; with a citation, passage, or report quotation, mark the quotation in it (G) | M1 |
@@ -113,8 +117,8 @@ absent (exit 4 if it cannot) and then runs
 | `rounds status` / `rounds choose --action <remove\|repoint\|replace\|bind\|close\|restore_text> [--repeats] …` | List remaining failing references and intake items; apply the author's choice to records and the Stemma copy, recheck, and save a `round_choice`. `remove` takes an occurrence out of the text and retires its record, or, given a listed source, takes it off `bibliography_include`. `repoint` binds the occurrence to a source already in the project, or corrects its locator. `replace` binds it to a source the author newly supplies in its place and records both sources. `bind` settles an intake item by binding its occurrence to one of its candidates. `close` settles an intake item that needs no citation, such as an unclassified note that cites nothing; it changes no finding. `bind` also takes a source the author names for an author-date item that has no suitable candidate, including a `year_parenthesis` item, for which it writes the citation. `restore_text` puts an occurrence that is not a citation back as the text found and retires its record; it causes no `takeover.removal` finding. Binding a reference-list item also moves every citation linked to that entry to the chosen source, and retires a provisional source nothing else uses, taking it off `bibliography_include`. `--repeats` applies one `bind` or `close` to every open item in an exact-repeat group (CONTRACT-003 F7) as one staged write, with one `round_choice` and recheck for each item; if any item cannot take it, nothing is written and that item is named. `rounds status` also counts `year_parenthesis` items and lists them on request | M1 |
 | `review import <comment file>` | Import reviewer comments (CONTRACT-005) | M3 |
 | `support list` / `support prepare <claim id> --passage <passage id>` / `support record --input <file>` | List needed verdicts as claim and passage pairs; emit the input bundle for one pair; validate and save a verdict (H) | M1 |
-| `annotate --finding <key> --effect explain\|dismiss --reason <text>` / `annotate list` | Save an annotation (F), or list annotations and whether each applies | M1 |
-| `import <file> --kind <csl-json\|biblatex\|ris> [--again]` / `export --kind <…> --out <file> [--batch <import id>] [--policy report\|strict]` | CONTRACT-003; `--again` imports bytes already imported; `--batch` exports one import batch | M1 |
+| `annotate --finding <key> --effect explain\|dismiss --reason <text>` / `annotate list` | Save an annotation (F), or list annotations and whether each applies (B4) | M1 |
+| `import <file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` / `export --kind <…> --out <file> [--batch <import id>] [--policy report\|strict]` | CONTRACT-003; `--again` imports bytes already imported; `--batch` exports one import batch. Without `--actor`, imported records name the software actor `stemma import`. `import` writes all its records in one staged write under the write lock, and saves its report at `.stemma/reports/import-<batch id>.json`; it exits 1 when a key was given to no record, entries look like duplicates, the codec noted something, or a written record has a problem. The same bytes without `--again` are reported with exit 0; `import_parse_error` and `input_limit` exit 5, listing each fault with its line, and write nothing. `export` writes one new file: `--out` is resolved against the project, and an existing file, `stemma.json`, `rules.md`, and anything under `records/`, `sources/`, `manuscript/`, `research/`, `.git/`, or `.stemma/` are refused (`unsafe_path`), judged by where the path leads with every symbolic link followed. A refused `--out` writes nothing, so an earlier loss report stays. Otherwise it saves the loss report at `.stemma/reports/export-<kind>.json` and exits 1 when the report holds an item other than `representation_change`. Under `--policy strict` such an item exits 5 (`strict_loss`) with the report saved and no output. `codec_incompatible`, and output that does not read back as what was to be written (`export_mismatch`), exit 5 and write nothing | M1 |
 | `takeover <docx\|pdf> [--library <file>…] [--again] [--separate] [--actor <kind>:<name>]` | Without `--actor`, records name the software actor `stemma takeover`. As built, only a Word file is read; a PDF, `--library`, and `--again` exit 2 and write nothing; the same bytes again are reported with exit 0; exit 1 means takeover items are open; `docx_unreadable` exits 3, `input_limit` and `repeated_chapter` 5, and another running writer 3 (`busy`). The printed `stemma.intake-report/0` is saved at `.stemma/reports/intake-<batch id>.json`. CONTRACT-003 intake of one Word file (F) or PDF manuscript (I), told apart by content; run once for each file of a manuscript; `--again` reruns on bytes already taken over, keeping every author choice and edit. A changed file under an earlier file's name only saves an `original_changed` item, and a file that repeats text already taken over writes nothing and exits 5 with `repeated_chapter`; `--separate`, the statement that it is a different text, adds either (CONTRACT-003 I). `pdf_unreadable` and `pdf_no_text` exit 3 | M1 |
 | `index rebuild` / `index status` / `index dump` | Manage the derived index | M1 |
 | `research list` | List the Markdown files under `research/` by path (code-point order), each with the date its name starts with and its first level-one heading outside fenced code, both when present; a heading is cut at 200 characters, and one matching a coordinate form is not shown. Writes nothing and reports no finding; exit 0. JSON: `content_is` and `notes[]` (`path`, `date?`, `title?`, `problem?`: `cannot_read` or `title_withheld`) | M1 |
@@ -288,9 +292,113 @@ Nothing else in the record changes. JSON gives `marked[]` (`record`,
 what the author said and is not proof of who wrote it or that the record is
 right.
 
-No command edits a record, so the part of FR-23 that keeps a mark through the
-author's own edit is not built: an edit made by hand reads as unreviewed until
-the record is marked again (CONTRACT-001 G).
+`record edit` keeps a mark through a person's edit and ends it on any other
+(B3). An edit made by hand, outside a command, reads as unreviewed until the
+record is marked again (CONTRACT-001 G).
+
+### B3. Changing records
+
+`record edit`, `source admit` and `reject`, and `key rename` change records that
+exist. Each needs an actor, takes the project write lock, and writes only over
+the bytes it read, otherwise exits 5 with `stale_input`; `source admit` and
+`reject` write their two files as one staged write. A record that is retired, an
+ID that two records hold, or a file that rewriting would change exits 5. Each
+reports the `record.valid` results of what it wrote: exit 1 when one is open.
+Like every command, they cannot establish who ran them.
+
+**`record edit <id>`** takes one JSON object:
+
+```json
+{"set": {"text": "A narrower claim.", "confidence": "low"}, "unset": ["reason"]}
+```
+
+`set` gives fields their new values, each replacing the field's whole value, a
+list or object included; `unset` names fields to remove. At least one of the two
+is present and nothing else is, and no field is in both. `null` is refused:
+removal is `unset`. When no value differs, nothing is written and nothing else
+changes (exit 0). Otherwise the command writes the record with `changed` (the
+time and the actor). As with `record add`, a record that breaks a rule is still
+written, with its findings.
+
+Exit 5, with nothing written, when:
+
+- the record is of a kind that only a command makes (`source_text`, `passage`,
+  `comparison_run`, `text_review`, `resolution`, `annotation`, `decision`), or is
+  a `support_record` or an `import_batch`;
+- a named field is `schema`, `id`, `kind`, `created`, `changed`, `legacy`,
+  `review` (`reviewed` marks), or `retired` (`retire` sets it);
+- a named field of a source is `admission` (`source admit`, `source reject`),
+  `citation_key` or `key_aliases` (`key rename`), or `changes`; or of an upstream is `locations`
+  (`source locate`);
+- it is a citation that a chapter file names, and a named field is `key`,
+  `locator`, `quotation`, `sentence`, `claims`, or `passage`: the chapter file
+  is authoritative and the record keeps what was found (CONTRACT-001 G);
+- `set` gives `quotation` or `locator` to a citation that names a passage.
+
+Naming another passage in a citation's `passage` copies the quotation and locator
+from it. A citation's new `sentence` without `sha256` is normalized and
+digested, and an authorship mark's new `text` without `text_sha256` is digested.
+On a source, each changed field is added to `changes` as `replaced` or
+`removed`, never `added`, even where the field was absent: `source.changed`
+passes over details that were only added (FR-94), and must not pass over these.
+
+**The review mark** (FR-23; CONTRACT-001 G), for a kind that has one:
+
+| The edit is by | The mark applied before | After |
+|---|---|---|
+| a person | yes | It applies: `content_sha256` is updated in the same write; `decided` stays |
+| a person | no | The record is not reviewed: the edit marks nothing |
+| a model or software | either | `review.state` is `unreviewed` |
+
+A person's edit keeps the mark whichever person made it; `changed` says who.
+Who is a person is what `--actor` says, and the command cannot establish it.
+Output says which of these happened, and where the mark was kept or ended names
+the actor recorded; for a kept mark it also says that this is the actor the
+command was given. JSON: `id`, `kind`, `fields[]`, `review` (`kept`, `ended`,
+`not_reviewed`, or `none`), and, when written, `by` (the actor) and `path`.
+
+**`source admit <id|key> | source reject <id|key>`** `--actor person:<name>
+[--reason <text>]` writes a new `decision` record (`source`, `outcome`,
+`decided`, `reason` when given) and sets the source's `admission` and
+`changed`. A model or software actor is refused: admission is the author's
+decision (FR-17). `decided.at` is written to the millisecond, so that of two
+decisions in one second the later is the latest. Recording the same outcome
+again saves another record. No check result is consulted. JSON: `source`,
+`outcome`, `previous`, `decision`, `paths[]`. A search a candidate came from
+(`decision.search`) is not recorded by these commands.
+
+**`key rename <id|key> <new key>`** sets `citation_key`, moves the old key to
+`key_aliases`, and logs the change in `changes`, so that a citation written with
+the old key still names the source (CONTRACT-001 C). A new key that is one of
+the source's own aliases is taken off them. The same key writes nothing (exit
+0). Exit 5 for a key not written as CONTRACT-001 C gives it; one that differs
+only in letter case from a key the same source holds, since keys are compared
+without case and the two cannot both be kept; or one another source holds as
+key or alias, compared without case, retired sources included. It also exits 5,
+naming the files, while a file under `records/sources/` cannot be read or is of
+a newer version, since that file may hold the key (taking back one of the
+source's own aliases is not held up by this). The sources are read, the key
+looked for, and the record written under one hold of the write lock. No other
+command changes `key_aliases` of a source that exists, so a wrong or duplicated
+alias is corrected in the file. No manuscript or citation record is rewritten.
+JSON: `source`, `previous?`, `key`, `aliases[]`,
+and `path` when written.
+
+### B4. Listing annotations
+
+**`annotate list`** runs every check, as `check` does, and lists every
+annotation record that can be read, retired ones too: whether it applies (the
+run reports the finding with its key, and everything the note binds is
+unchanged), and if it applies whether that finding is still open or dismissed,
+or if not why (`retired`; `no_finding`, no finding has its key now; `changed`,
+the finding is there and what the note binds is not as it was). It writes
+nothing, not the check report either, and exits 0. In the text form each note's
+words lie between lines carrying a token they do not hold, with hidden
+characters shown. JSON: `schema` (`stemma.annotations/0`), `content_is`,
+`boundary`, `items[]` (`id`, `file`, `effect`, `check`, `finding_key`, `by`,
+`reason`, `applies`, `not_applying?`, `finding_open?`), and `not_listed[]`
+(annotation files that cannot be read). A note changes no outcome and proves
+nothing.
 
 ### C. Outcomes and check identifiers
 
@@ -314,7 +422,7 @@ reviewed or not.
 | `bib.uncited` | FR-29, FR-15 | A source in `bibliography_include` is cited nowhere. Cited sources enter the built bibliography automatically, so no other entry can be uncited | no manuscript to read |
 | `quote.present` | FR-29, FR-20, FR-90 | A quotation or note extract is absent from the source text; a passage's `quote.exact` is not the text at its address; or a citation made from a passage has a quotation or locator that differs from it | no usable text, only `poor` text without a pass, or a note anchor that cannot be found |
 | `quote.page` | FR-29, FR-87 | The quoted words are not on the cited page or in the cited chapter or paragraph, or only partly on the cited pages | the pages they lie on have no label, or the source has no such locator |
-| `quote.self` | FR-29 | A quotation attributed to a source duplicates a claim marked as the book's own | no claims |
+| `quote.self` | FR-29 | A quotation of eight or more words attributed to a source duplicates a claim marked as the book's own | none duplicates one, and a claim record cannot be read |
 | `locator.extent` | FR-29 | A locator is outside the recorded extent for its term, or else outside the printed pages, chapters, or paragraphs of the source file | no extent or map in the locator's numbering, a source with no pages for a page locator, a page between mapped pages with no label, or a locator that cannot be read |
 | `meta.source` | FR-29, FR-86 | Title, authors, year, or venue disagree with what the copy states | the value cannot be found in the copy's stated identity or title page text, or its source file is damaged |
 | `meta.resolver` | FR-29, FR-33 | The same fields disagree with a saved lookup | no saved lookup, or a lookup that states none of them |
@@ -323,10 +431,10 @@ reviewed or not.
 | `construct.credit` | FR-29 | Text credits a construct to a party other than a registered originator | attribution not detectable |
 | `claim.complete` | FR-21 | A claim reaches no note, or lacks a confidence level or a reason | no note is reached and a record that could lead to one cannot be read |
 | `construct.complete` | FR-22 | A construct lacks a definition or ownership, or a borrowed one lacks its source | none |
-| `claim.inactive` | FR-53 | A claim span points at a retired claim | no manuscript |
-| `cite.unlinked` | FR-53 | A citation lies in no claim span; the author can link it | no manuscript |
+| `claim.inactive` | FR-53 | A claim span points at a retired claim | none; without a manuscript it emits nothing |
+| `cite.unlinked` | FR-53 | Never. It lists citations linked to no claim, so that the author can link them | a citation lies in no claim span, or without a manuscript a citation record names no claim (`no_claim`, always coverage) |
 | `takeover.removal` | FR-73 | A claim lost a citation by a `remove` choice and has neither another citation nor been rewritten or retired | none |
-| `draft.marked` | FR-25 | A passage marked as needing a source has no key and locator | no manuscript |
+| `draft.marked` | FR-25 | A passage marked as needing a source has no key and locator | none; without a manuscript it emits nothing |
 | `support.current` | FR-52 to FR-54 | A cited claim (a claim in effect, in a claim span that contains a citation) lacks a current support record for each supporting passage, reaches no source passage (`no_source_passage`: reported as unsupported), or has a `partly_supported` or `unsupported` verdict | none |
 | `restricted.leak` | FR-68 | A restricted value appears in a tracked file or output | restricted store absent |
 | `coordinate.stray` | FR-68 | Text in a tracked file or output matches a coordinate form the scan lists, whether or not the site is restricted; a warning that names the file and position, never the value | file cannot be read |
@@ -444,7 +552,8 @@ A source is valid at every stage of capture: metadata not yet recorded is never
 a finding. These are coverage, with `coverage_only` set and `open` false:
 `meta.source` `not_found_in_copy` and `nothing_to_compare`; `meta.resolver`
 `no_lookup`, `lookup_silent`, and `set_date`; `id.resolves` `no_lookup`,
-`lookup_error`, and `lookup_silent`; and `number.present` `several_citations`.
+`lookup_error`, and `lookup_silent`; `number.present` `several_citations`; and
+`cite.unlinked` `no_claim`.
 `id.resolves` covers `doi`, `ia`, and `gutenberg` identifiers with lookups;
 other identifiers have `no_lookup`. A text report ends its findings with a
 coverage summary: what was corroborated and how, what was not covered, and what
@@ -649,10 +758,54 @@ The rules below fill what CONTRACT-006 leaves open (assumptions).
 - **Unreviewed items** are those the manuscript's citations and claim spans
   reach.
 
-`claim.inactive`, `cite.unlinked`, `draft.marked`, and `quote.self` are not
-built and stay `not_implemented` where they apply. The report does not yet list
-the `.not-quote` passages (CONTRACT-006 C), and `validate` reads record files
-only.
+`validate` reads record files only.
+
+**Claim links and marks** (assumptions). `claim.inactive` and `draft.marked`
+read only the manuscript, so without one they emit no result. None of the three
+checks here reads a chapter file the reader refuses, which `record.valid`
+reports. `claim.inactive` emits one result for each claim span and each claim record it
+names: `fail` (`claim_retired`) when that claim is retired, with the retirement's
+reason and any replacement, and otherwise `pass`. An ID that names no claim
+record is `reference_dangling`'s. `cite.unlinked` emits one result for each
+citation item whose key is not `?`, or without a manuscript for each citation
+record: `pass` when a claim span encloses it, or the record names a claim in
+`claims`, whatever claims are named, and otherwise `unverifiable` (`no_claim`),
+always with `coverage_only` set and `open` false. FR-53 asks only that reports
+show such a citation: it need not bear on a recorded claim, so it never affects
+the label and needs no dismissal. It applies whether or not the project records
+any claim. A span whose claim is retired still encloses its citations, which
+`claim.inactive` reports. The text report's coverage summary gives them all in
+one line, which says how to link one and names their keys; `body.results[]`
+keeps one result for each. `draft.marked` emits one result for each
+`.needs-source` span (CONTRACT-006 C): `fail` (`no_key_and_locator`) when no
+citation item with a bound key and a locator is in the span, in a sentence it
+overlaps, or in a note whose marker lies in either, whether or not that note has
+sentences of its own. A finding on a marked passage binds the sentence its span begins
+in, and its key also depends on the span's words. Where a `claim.inactive`
+finding has no such sentence, it binds the claim record.
+
+**`quote.self`** (assumptions beyond SD-007 BR-718). It runs when a claim in
+effect is the book's own (CONTRACT-001 G). With none, and every claim record
+readable, it emits nothing: there is no claim a quotation could repeat. It emits
+one result for each attributed quotation of eight or more words, counted between
+spaces after folding: each quotation in the manuscript whose citation can be
+told, or without a manuscript each citation record's quotation, except under key
+`?`. Shorter quotations, so most text written without spaces, give no result.
+What a claim's text puts between double quotation marks is left out before
+comparing, since it is another's words, and no match runs across it. It fails
+(`own_claim`) when the quotation, as written or with its first letter in the
+other case, is found in what is left of an own claim's text under
+`quote-fold/0`, whole words only, with the line-end join applied to neither
+side; the result names each such claim. While a claim record cannot be read, a
+quotation found in no claim gets no result of its own: one `unverifiable`
+(`record_unreadable`) result for the project names the unread files and says how
+many quotations were not fully compared. A pass does not show that the source
+holds the words, which is `quote.present`'s question, and a paraphrase of a
+claim passes.
+
+**Words marked `.not-quote`.** With any such mark, `body.not_quotes[]` lists the
+file, line, and column of each, and the text report gives the count and the
+places. It holds no manuscript text. They are not findings.
 
 **Checks over a taken-over copy.** A version that provides `takeover` MUST read
 the Stemma copy: after takeover, `cite.key`, `source.held`, `quote.present`,
@@ -671,11 +824,10 @@ three decimal places each, separated by a comma, within coordinate ranges
 files, or builds. Other forms are missed, so a pass is no proof.
 
 **What counts as input for a check not yet implemented** (assumption). A check
-applies when the project holds something it would test: for `quote.self`, a
-claim and a quotation; for `construct.credit` and `construct.complete`, a
-construct; for `claim.*`, `support.current`, and `cite.unlinked`, a claim or
-manuscript; for image checks, an image record; for `restricted.leak`, a
-restricted location; build checks only in a build. A record of a kind whose
+applies when the project holds something it would test: for `construct.credit`
+and `construct.complete`, a construct; for `takeover.removal`, a round choice;
+for `support.current`, a claim; for image checks, an image record; for
+`restricted.leak`, a restricted location; build checks only in a build. A record of a kind whose
 CONTRACT-001 rules a version does not all check makes `record.valid` itself
 `not_implemented`.
 
@@ -745,6 +897,7 @@ and passes when one occurrence lies wholly on cited pages.
 | `body.tools` | Stemma, Bun, SQLite, and every library or program that affected a result |
 | `body.results[]` | `finding_key`, `check`, `outcome`, `reason_code?`, `subject` (record ID or manuscript location), `sentence?`, `source?`, `item?`, `evidence[]` (E1), `fixes[]` (codes), `rules[]` (rule IDs), `message`, `why`, `suggestions[]`, `annotations[]` (ID, effect, who wrote it, and the reason), `coverage_only?`, `confirmed_by?`, `open` |
 | `body.not_run[]` | `check`, `reason`; only checks that apply |
+| `body.not_quotes[]` | `path`, `line`, `column` of each `.not-quote` mark in the manuscript; present only where there is one |
 | `body.takeover` | Present only when takeover left open items: `groups[]` (`category`, `reason`, `count`, `label`, `next_step`, `items[]` with `id`, `position`, `as_found`), `repeats[]` (`as_found`, `items[]`), `left_unlinked` (`count`, `by_reason`), and `may_cite[]` (the left-unlinked items that name a listed first author and year, and every `kept_year` item, as in a group's `items[]`). `as_found` is manuscript text. Open means no applicable `round_choice`; `year_parenthesis` items are only counted. Not part of the label |
 | `body.verification[]` | For each source file: ID, method, parts, parts reviewed whole by a person, flags, and the current comparison runs with the number of parts that disagree |
 | `body.unreviewed[]` | `record` (ID), `kind`, `reason` (`unreviewed` or `not_admitted`), and the manuscript locations that reach it; never part of the label |
@@ -988,9 +1141,10 @@ exits 1, and labels the build `open_findings`.
 | Quote and page checks | A feasibility test scored 20 of 20 with no false passes after tuning (19 of 20 first run) on two synthetic layouts, byte-identical across runs, one macOS system | Real publisher PDFs, scans, other scripts; probes passed a changed hyphen and a joined ellipsis |
 | Rebuild recheck | Recomputed quote and page checks caught edited records; a forged "supported" verdict passed | Nothing prevents the forgery |
 | `meta.*`, `id.resolves`, `number.present` | Tests over synthetic sources and saved responses on one macOS system; the worked example uses real catalogue responses | Other catalogues; works whose title pages convert badly |
-| `construct.credit`, `quote.self` | None | All |
+| `construct.credit` | None | All |
+| `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
-| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands except `admit` and `reject`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word file without `--library` or `--again` (on invented files only), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, and `coordinate.stray`, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` does not yet check CSL type, variable, or locator terms, or the kind-specific rules of other record kinds. `annotate` and annotations are built; `annotate list` is not, and nothing is redacted. Only `takeover` takes the project write lock | The other commands and checks; Linux, Windows; an author's real project |
+| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word file without `--library` or `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, and `coordinate.stray`, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Of the commands, only `takeover`, `import`, `record edit`, `source admit` and `reject`, and `key rename` take the project write lock. The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
 
 | Locations and text not held (B2, C) | Tests with invented sources and faked fetches on one macOS system; the PostgreSQL worked example's text was restored from its recorded addresses on one day | That a web address keeps giving the same bytes; restoring from supplied page maps in real use |
 

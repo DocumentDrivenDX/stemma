@@ -11,7 +11,7 @@ Checked the whole project: 16 result(s) passed.
 
 2. PROBLEM: A citation uses a key that no source record holds.  [cite.key]
    Why it matters: A reader or a build cannot tell which source this citation means, so it cannot be checked or put in the bibliography.
-   What to do: Correct the key in the citation, or add a source record with that key (or add it to the right source's key_aliases).
+   What to do: Correct the key in the citation, or add a source record with that key. If a source you have should answer to it, `key rename` that source to it and then back, which keeps it as an alias.
    - cit-fixture0ghost0001
        citation file: records/citations/cit-fixture0ghost0001.json
        key: ghost2020
@@ -78,6 +78,7 @@ Checked the whole project: 16 result(s) passed.
        source file: records/sources/src-fixture0harbour01.json
 
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
+   - citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`): ghost2020, hartwell1998
    - not compared with a catalogue: no lookup that found the work is saved: hartwell1998, orphan1990
 
 Full report: $PROJECTS/seeded/.stemma/reports/check.json

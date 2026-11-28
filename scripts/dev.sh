@@ -1,9 +1,15 @@
 #!/bin/sh
 # One entry point for local work. Everything it fetches or caches stays in the
 # git-ignored .tools/ and node_modules/ directories.
-#   ./scripts/dev.sh check         type check and all tests
-#   ./scripts/dev.sh all           check, plugin-check, docs-check, report-check
-#                                  and e2e at the same time, after one build
+#   ./scripts/dev.sh check         the quick check, for while you work, and what
+#                                  no argument runs: type check, report-check and
+#                                  the tests tests/tiers.ts lists as quick. It
+#                                  says last what it did not run
+#   ./scripts/dev.sh all           every check, to run before merging to main and
+#                                  before a release: tests, plugin-check,
+#                                  docs-check, report-check and e2e at the same
+#                                  time, after one build
+#   ./scripts/dev.sh tests         type check and every test
 #   ./scripts/dev.sh example [--originals <dir> | --fetch]
 #                                  convert the worked example's originals again,
 #                                  compare, and check it; --fetch downloads them
@@ -81,6 +87,50 @@ postgres_text_missing() {
 
 case "${1:-check}" in
   check)
+    # The quick check, for use while working: it has to finish within 20 seconds.
+    # tests/tiers.ts says which test files it runs, and what it prints last.
+    began=$(date +%s)
+    files=$(run tests/tiers.ts files)
+    build
+    logs=$(mktemp -d "${TMPDIR:-/tmp}/stemma-check.XXXXXX")
+    trap 'rm -rf "$logs"' EXIT
+    # The type check and report-check run while the tests do. The type check keeps
+    # what it learnt in .tools/, so that it looks again only at what changed.
+    run node_modules/typescript/bin/tsc --project tsconfig.json \
+      --incremental --tsBuildInfoFile .tools/tsc.tsbuildinfo >"$logs/typecheck.log" 2>&1 &
+    typecheck=$!
+    STEMMA_DEV_BUILT=1 "$root/scripts/dev.sh" report-check >"$logs/report-check.log" 2>&1 &
+    reports=$!
+    echo "== tests (quick)"
+    # As in `tests` below, with times of their own.
+    export STEMMA_TEST_DIST="$root/dist"
+    status=0
+    # shellcheck disable=SC2086 # one argument for each file; the names have no spaces
+    run test $files --preload ./tests/cleanup.ts --parallel --timeout=30000 \
+      --timings=.tools/quick-test-timings.json --update-timings || status=$?
+    typed=0
+    wait "$typecheck" || typed=$?
+    reported=0
+    wait "$reports" || reported=$?
+    printf '\n== typecheck\n'
+    cat "$logs/typecheck.log"
+    [ "$typed" = 0 ] && echo "ok"
+    echo "== report-check"
+    cat "$logs/report-check.log"
+    run scripts/browser-note.ts
+    printf '\n'
+    run tests/tiers.ts left-out
+    printf '\n'
+    failed=0
+    for result in "tests $status" "typecheck $typed" "report-check $reported"; do
+      [ "${result#* }" = 0 ] && said=passed || { said="FAILED (exit ${result#* })"; failed=1; }
+      echo "${result% *}: $said"
+    done
+    echo "quick check: $(($(date +%s) - began)) s"
+    exit "$failed"
+    ;;
+  tests)
+    # Every test file, and the type check from the start.
     echo "== typecheck"
     run node_modules/typescript/bin/tsc --project tsconfig.json
     echo "ok"
@@ -102,7 +152,7 @@ case "${1:-check}" in
     run scripts/build.ts >/dev/null
     logs=$(mktemp -d "${TMPDIR:-/tmp}/stemma-all.XXXXXX")
     trap 'rm -rf "$logs"' EXIT
-    checks="check plugin-check docs-check report-check e2e"
+    checks="tests plugin-check docs-check report-check e2e"
     began=$(date +%s)
     for name in $checks; do
       (
@@ -176,5 +226,5 @@ case "${1:-check}" in
   preview) run website/build.ts && run website/preview.ts ;;
   browsers) mkdir -p .tools/tmp && TMPDIR="$root/.tools/tmp" run --bun node_modules/.bin/playwright install --only-shell chromium ;;
   e2e) run website/build.ts && run --bun node_modules/.bin/playwright test --config website/playwright.config.ts ;;
-  *) echo "usage: $0 check|all|build|report|report-check|report-rebuild|demo|plugin-check|docs|docs-check|example|record-example|site|preview|browsers|e2e|publish-plugin" >&2; exit 2 ;;
+  *) echo "usage: $0 check|all|tests|build|report|report-check|report-rebuild|demo|plugin-check|docs|docs-check|example|record-example|site|preview|browsers|e2e|publish-plugin" >&2; exit 2 ;;
 esac

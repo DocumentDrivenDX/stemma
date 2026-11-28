@@ -37,8 +37,7 @@ describe("quotations in a chapter file", () => {
     for (const check of ["cite.key", "source.held", "quote.present", "quote.page", "locator.extent", "source.changed"]) {
       expect([check, ...verdicts(body.results, check)]).toEqual([check, ["pass", undefined]]);
     }
-    // Only the needs-a-source mark, which this version still does not check, is left.
-    expect(body.not_run.map((n) => n.check)).toEqual(["draft.marked"]);
+    expect(body.not_run).toEqual([]);
     expect(open(body.results)).toEqual([]);
   });
 
@@ -261,6 +260,23 @@ describe("chapter files and identity", () => {
       `# A chapter\n\n[One.[@volume1850 id="cit-missing000001"]]{.claim ids="clm-missing000001"}\n`));
     expect(results.filter((r) => r.reason_code === "reference_dangling").map((r) => value(r, "points_at")).sort())
       .toEqual(["cit-missing000001", "clm-missing000001"]);
+  });
+
+  test("a finding on a citation with no record in effect is a state of its chapter's record", () => {
+    const chapter: Rec = {
+      schema: "stemma.record/0", id: CHAPTER, kind: "chapter", created: { at: AT, by: { kind: "person", name: "Author" } },
+      title: "A chapter", order: 1, matter: "body", manuscript_path: PATH,
+    };
+    // One citation names no record, and one names a record that is not there. Both have unknown keys.
+    for (const text of ["One.[@nobody1850]", `One.[@nobody1850 id="cit-missing000001"]`]) {
+      const written = `# A chapter\n\n${text}\n`;
+      const made = corpus(written, { records: [chapter] });
+      expect(of(run(made).results, "cite.key").map((r) => r.reason_code)).toEqual(["key_unknown"]);
+      expect(recordStates(made).records.get(CHAPTER)).toEqual(["open_finding"]);
+      // With no chapter record there is nothing to give the state to.
+      expect(recordStates(corpus(written)).records.has(CHAPTER)).toBe(false);
+    }
+    expect(recordStates(corpus(`# A chapter\n\nNothing is cited.\n`, { records: [chapter] })).records.has(CHAPTER)).toBe(false);
   });
 
   test("chapter files are inputs of the report and of the data identity", () => {

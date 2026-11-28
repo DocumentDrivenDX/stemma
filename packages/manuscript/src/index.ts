@@ -18,7 +18,7 @@ import {
 import { doubleQuotes, type Range, splitSentences } from "./sentences.ts";
 
 export * from "./model.ts";
-export { LOCATOR_TERMS } from "./attributes.ts";
+export { LOCATOR_TERMS } from "@stemma/records";
 export * from "./write.ts";
 export { doubleQuotes, type Range, SENTENCE_PROFILE, splitSentences } from "./sentences.ts";
 
@@ -168,13 +168,15 @@ function readChapter(path: string, id: string, source: string): Chapter {
       const at = { line: span.line, column: span.column };
       const sentence = indexOf(parsed, span.start);
       const { mark, cite, claims } = span.attributes;
-      if (mark === "claim") chapter.claims.push({ ...at, ids: claims!, text, citations: within(parsed, span) });
+      const begins = sentence === undefined ? {} : { sentence };
+      if (mark === "claim") chapter.claims.push({ ...at, ids: claims!, text, ...begins, citations: within(parsed, span) });
       if (mark === "not-quote") chapter.notQuotes.push({ ...at, text });
       if (mark === "needs-source") {
+        // A sentence's own citations, and those of any note whose marker lies in it, a note with sentences of its own included.
         const near = [...within(parsed, span),
-          ...parsed.sentences.filter((_, n) => parsed.ranges[n]!.start < span.end && span.start < parsed.ranges[n]!.end)
-            .flatMap((s) => s.citations)];
-        chapter.needsSource.push({ ...at, text, sourced: near.some((c) => c.key !== "?" && c.locator !== undefined) });
+          ...parsed.ranges.flatMap((range, n) => (range.start < span.end && span.start < range.end
+            ? [...parsed.sentences[n]!.citations, ...within(parsed, range)] : []))];
+        chapter.needsSource.push({ ...at, text, ...begins, sourced: near.some((c) => c.key !== "?" && c.locator !== undefined) });
       }
       if (mark === "quote") {
         const items = sentence === undefined ? [] : chapter.sentences[sentence]!.citations;

@@ -5,7 +5,7 @@
 // original, or bytes a recorded address gave that differ from it, as a page
 // does that differs on each request; the digests decide in both cases.
 import { InvalidInput, LIMITS, parsePageMap, partTexts, printable } from "@stemma/core";
-import { isObject, type JsonObject, type LoadedText } from "@stemma/records";
+import { isObject, type JsonObject, type LoadedText, recordedConverter, rulesFor } from "@stemma/records";
 import { type Original, writeProjectFile } from "@stemma/workspace";
 import { namedFile, tools } from "./context.ts";
 import { type ConversionOptions, convertOriginal } from "./conversion.ts";
@@ -49,10 +49,11 @@ export async function restoreText(
   const wanted = list(data.pages).map((p) => ({ index: Number(p.index), file: String(p.file), sha256: String(p.sha256) }));
   let closest: { differing: number[]; parts: number } | undefined;
   const failures: string[] = [];
+  const version = recordedConverter(data);
   for (const { how, options } of settings(original.media_type, entry, base)) {
     let made;
     try {
-      made = partTexts((await convertOriginal(original, { recognized: conversion.method === "ocr", ...options() })).converted);
+      made = partTexts((await convertOriginal(original, { recognized: conversion.method === "ocr", ...(version ? { version } : {}), ...options() })).converted);
     } catch (error) {
       if (!(error instanceof InvalidInput)) throw error;
       failures.push(error.message);
@@ -74,7 +75,7 @@ export async function restoreText(
     if (!closest || differing.length < closest.differing.length) closest = { differing, parts: made.length };
   }
   if (!closest) return not(failures[0] ?? "The original could not be converted.");
-  const now = tools();
+  const now: Record<string, string> = { ...tools(), "stemma-convert": rulesFor(version ?? "") ?? tools()["stemma-convert"]! };
   const changed = list(conversion.tools).filter((t) => now[String(t.name)] !== undefined && now[String(t.name)] !== t.version)
     .map((t) => `${String(t.name)} ${String(t.version)} then, ${now[String(t.name)]} now`);
   const shown = closest.differing.slice(0, 20).join(", ");

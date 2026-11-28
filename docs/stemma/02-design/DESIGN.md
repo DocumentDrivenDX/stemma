@@ -431,8 +431,8 @@ short comparable values. Dark follows the system setting or
 
 Command transcripts, JSON reports, the check list, and screenshots under
 `website/generated/` come from real runs (`./scripts/dev.sh docs`) of the demo and
-the test fixtures. The local test run fails when they are stale or when a website
-file holds a local path. The worked examples' runs that the site shows are under
+the test fixtures. The full local run (`./scripts/dev.sh all`) fails when they
+are stale or when a website file holds a local path. The worked examples' runs that the site shows are under
 `website/recorded/` (`./scripts/dev.sh record-example`), and the build publishes
 them whole beside the pages that show parts of them. A page says what each run
 was made on. The Darwin example holds its source files, and the PostgreSQL runs
@@ -481,7 +481,7 @@ not by the site build, the command line, the plugin bundle, or any other test.
 | Labels | At most 26 characters, since the renderer does not wrap them. A longer label fails the run |
 | Encoding | Encoding for graphs and maps applies. Boxes and lines use text and strong-line tokens; no stance has a color of its own. An opposing link is dashed with a bar end. The thesis box has a double border. A legend is given where more than one line style appears |
 | Renderer limits | Any Lini diagnostic, a warning included, fails the run. Edge labels, curved routing, and edits to the compiled Lini source are not used. The renderer's title caption is removed from the SVG and the view box trimmed to the drawing; the run fails if a line or box would fall outside it |
-| Currency | `./scripts/dev.sh docs-check` and the local test run render the drawings again and fail when a committed file differs |
+| Currency | `./scripts/dev.sh docs-check` and the full test run render the drawings again and fail when a committed file differs |
 
 The same bytes come out of repeated runs on one macOS system. Rendering on Linux
 and Windows is untested.

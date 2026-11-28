@@ -71,6 +71,14 @@ export const TEMPLATES = {
     "A record has a field the record format does not define. The field is kept as it is.",
     "A misspelled field name means the value you meant to record is not read.",
     ["Check the spelling. Put a field of your own under `x` with a namespaced name such as `myname.note`."]),
+  "record.valid:csl_term": explain(
+    "A record names a type, variable or locator term that Citation Style Language (CSL 1.0.2) does not have. The record is still used.",
+    "Notes and bibliographies are formatted by these names. One the style does not know can be left out of what is printed, or format the work as another kind of thing.",
+    ["Use the CSL name for what you mean, such as the type webpage, report, software or dataset, the variable publisher-place, or the locator term page or paragraph. `record edit` changes the field."]),
+  "record.valid:admission_disagrees": explain(
+    "A source's admission is not what the latest decision record on it says. The record is still used.",
+    "The decision records are the history of what the author decided, so one of the two misstates it.",
+    ["Record the author's decision again with `source admit` or `source reject`, which writes both, or restore the field or the decision file from git."]),
   "record.valid:rule_heading_invalid": explain(
     "A heading in rules.md is not a rule heading.",
     "Reports and records cite standing rules by ID, so a rule without one cannot be cited.",
@@ -89,7 +97,7 @@ export const TEMPLATES = {
       "Moving the file out is the author's decision. A file already committed stays in git history until the history is rewritten."]),
   "cite.key:key_unknown": explain(
     "A citation uses a key that no source record holds.", KEY_WHY,
-    ["Correct the key in the citation, or add a source record with that key (or add it to the right source's key_aliases)."],
+    ["Correct the key in the citation, or add a source record with that key. If a source you have should answer to it, `key rename` that source to it and then back, which keeps it as an alias."],
     ["repoint", "add_source", "remove_citation"]),
   "cite.key:key_ambiguous": explain(
     "A citation uses a key that more than one source record holds.", KEY_WHY,
@@ -213,6 +221,32 @@ export const TEMPLATES = {
     "Whether a note lies behind this claim could not be checked: a record that could link it to one cannot be read. Any other missing part is named in the evidence.", CLAIM_WHY,
     ["Repair the files named in the evidence (see the record.valid findings), then run `check` again. Add whatever else the evidence names as missing."]),
   "claim.complete:check_error": CHECK_FAILED,
+  "claim.inactive:claim_retired": explain(
+    "A passage in the manuscript is marked as asserting a claim that has been retired. The mark now links the text to nothing.",
+    "A retired claim is one that is no longer held. Text still marked with it may argue something you gave up, and nothing now records what that text rests on.",
+    ["Reread the passage. If it still says something you hold, put the ID of a claim in effect in its mark (the evidence names a replacement where one is recorded). If not, revise or remove the words. If they assert no recorded claim, remove the claim mark and keep the text. Writing can carry on meanwhile."]),
+  "claim.inactive:check_error": CHECK_FAILED,
+  "cite.unlinked:no_claim": explain(
+    "A citation is linked to no recorded claim, so nothing says what it is cited for. It is listed for information.",
+    "Without that link, nothing records which assertion this source is meant to bear on, so whether the source supports it cannot be followed or judged.",
+    ["Nothing needs doing. To link it to a claim you hold: in a manuscript, enclose the words and the citation in a claim mark naming that claim, as in [the words [@key page=\"3\"]]{.claim ids=\"clm-…\"}; without a manuscript, the citation record names it in `claims`. Many citations, such as pointers to further reading, are rightly linked to none."],
+    ["link_claim"]),
+  "cite.unlinked:check_error": CHECK_FAILED,
+  "draft.marked:no_key_and_locator": explain(
+    "A passage is marked as needing a source, and neither it nor its sentence has a citation with both a source key and a locator, such as a page.",
+    "A reader cannot tell where this assertion comes from or where to look, and it may rest on nothing that anyone has read.",
+    ["If you have a source for it, cite it in the passage or its sentence with a key and a locator, ideally from a captured passage so that both are copied. If you have none yet, leave the mark: it keeps the gap in view. If the assertion needs no source, remove the mark. Never add a source you have not read to clear this."],
+    ["add_citation"]),
+  "draft.marked:check_error": CHECK_FAILED,
+  "quote.self:own_claim": explain(
+    "Words quoted and attributed to a source are the words, or part of the words, of a claim recorded as your own argument.",
+    "A reader would take your argument to be what the source says, so that it appears to have support it may not have.",
+    ["Look at the source's page. If the words are yours, remove the quotation marks and cite the source only for what it says. If they are the source's, the claim repeats them: reword the claim as your own argument, or record that it is not your own (`own`: false). The quote.present result says whether the source's text holds the words. Writing can carry on meanwhile."]),
+  "quote.self:record_unreadable": explain(
+    "Whether your quotations repeat your own argument could not be fully checked: a claim record cannot be read.",
+    "The unreadable file may be the claim of yours whose words are quoted.",
+    ["Repair the files named in the evidence (see the record.valid findings), then run `check` again."]),
+  "quote.self:check_error": CHECK_FAILED,
   "source.changed:depends_on_retired": explain(
     "This rests on a source file or source that has since been replaced or retired.", CHANGED_WHY,
     ["Compare what you took from it with what replaced it, then correct or retire this item if it no longer holds. Stemma cannot yet record that you have looked, so the finding stays listed."]),
@@ -397,6 +431,12 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   bad_location: "a location is an http or https address with no user name or password, or, for a private copy, a name that is no path or address; none is listed twice",
   bad_address: "a passage address needs, for each part, a start before its end",
   bad_binding: "an annotation binds a sentence and its source, or one record, never both",
+  unknown_csl_type: "not a CSL item type",
+  unknown_csl_variable: "not a CSL variable name; names of people go in `contributions` and dates in `issued` or `dates`",
+  unknown_csl_date: "not a CSL date variable",
+  unknown_locator_term: "not a CSL locator term",
+  decision_not_by_person: "a decision to admit or reject a source names a person who made it, not a model or software",
+  admission_differs: "differs from the outcome of the latest decision record on this source",
   note_without_passage: "an extract or paraphrase note names no passage, so nothing shows where in its source it comes from; capture the passage (`passage capture`) and name it in `passages`, or make the note a comment if it is a remark of your own",
   front_matter_missing: "the file does not begin with a front matter block",
   front_matter_unreadable: "the front matter is not one readable JSON object",

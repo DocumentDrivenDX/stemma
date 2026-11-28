@@ -2,18 +2,19 @@
 // lists, reads its citation forms, and links, leaves unresolved, or leaves
 // unlinked with a reason (CONTRACT-003 H; SD-015 BR-1522 to BR-1524). Only
 // these rules decide. It is a pure function of the documents it is given.
-import type { Document, Location, Position } from "./document.ts";
+import type { Document, Location, Paragraph, Position } from "./document.ts";
 import { type Authors, type Entry, readReferenceLists, type ReferenceList } from "./lists.ts";
+import { dehyphenate, markLists } from "./marks.ts";
 import {
   fold, holdsWords, isCapitalWord, isConnector, isInitials, isName, isParticle, MONTHS, PROFILE, SENTENCE_WORDS,
   words, yearAt, yearForms, type YearForm,
 } from "./text.ts";
 
-export type UnresolvedReason = "no_list" | "several_entries" | "unread_entry" | "no_entry";
-export type UnlinkedReason = "in_table" | "year_range" | "no_author_form" | "mixed_parts" | "unrecognized_form";
+export type UnresolvedReason = "no_list" | "list_incomplete" | "several_entries" | "unread_entry" | "no_entry";
+export type UnlinkedReason = "in_table" | "year_range" | "no_author_form" | "mixed_parts" | "unrecognized_form" | "uncertain_layout";
 
-export const UNLINKED_REASONS: UnlinkedReason[] = ["in_table", "year_range", "no_author_form", "mixed_parts", "unrecognized_form"];
-export const UNRESOLVED_REASONS: UnresolvedReason[] = ["no_list", "several_entries", "unread_entry", "no_entry"];
+export const UNLINKED_REASONS: UnlinkedReason[] = ["in_table", "year_range", "no_author_form", "mixed_parts", "unrecognized_form", "uncertain_layout"];
+export const UNRESOLVED_REASONS: UnresolvedReason[] = ["no_list", "list_incomplete", "several_entries", "unread_entry", "no_entry"];
 
 /** A reference-list entry, named by its file and paragraph. */
 export interface EntryRef { file: string; paragraph: number; asFound: string }
@@ -259,10 +260,13 @@ const isDateRange = (parts: string[]): boolean =>
 
 // ---- Narrative names ----
 
-/** The names that stand directly before a bracket, with only spaces between. */
-function namesBefore(text: string, known: Known): Cited | undefined {
+/** The names that stand directly before a bracket, with only spaces between, and where in `text` they start. */
+function namesBefore(text: string, known: Known): { cited: Cited; at: number } | undefined {
   // A name phrase is short; this bounds the work in a very long paragraph.
-  const tokens: string[] = text.slice(-400).trimEnd().match(/,|[^\s,]+/g) ?? [];
+  const tail = text.slice(-400);
+  const found = [...tail.trimEnd().matchAll(/,|[^\s,]+/g)];
+  const tokens: string[] = found.map((m) => m[0]);
+  const startOf = (token: number) => text.length - tail.length + found[token]!.index;
   // A possessive, as in `Corso's (2001)`, is no part of the last name.
   const last = tokens.pop();
   if (last !== undefined) tokens.push(last.replace(/(?<=.)['’]s$|(?<=s)['’]$/u, ""));
@@ -273,8 +277,8 @@ function namesBefore(text: string, known: Known): Cited | undefined {
     at -= 2;
     if (tokens[at] === ",") at--;
   }
-  // Collected backwards: each name's words, and what joins it to the next.
-  const names: string[][] = [[]];
+  // Collected backwards: each name's words, with where each stands, and what joins it to the next.
+  const names: { word: string; at: number }[][] = [[]];
   const joins: string[] = [];
   let joinedByAnd = false;
   for (; at >= 0; at--) {
@@ -296,7 +300,7 @@ function namesBefore(text: string, known: Known): Cited | undefined {
         names.push([]);
       } else break;
     } else if (isCapitalWord(bare) || isInitials(bare) || isParticle(bare) || isConnector(bare)) {
-      names.at(-1)!.unshift(bare);
+      names.at(-1)!.unshift({ word: bare, at: startOf(at) });
       if (bare !== token) break;
     } else break;
   }
@@ -307,20 +311,21 @@ function namesBefore(text: string, known: Known): Cited | undefined {
   }
   const first = names.at(-1);
   if (!first) return undefined;
-  while (first.length > 0 && (isConnector(first[0]!) || (first.length > 1 && SENTENCE_WORDS.has(fold(first[0]!))))) first.shift();
-  if (first.length === 0 || (first.length === 1 && SENTENCE_WORDS.has(fold(first[0]!)))) {
+  while (first.length > 0 && (isConnector(first[0]!.word) || (first.length > 1 && SENTENCE_WORDS.has(fold(first[0]!.word))))) first.shift();
+  if (first.length === 0 || (first.length === 1 && SENTENCE_WORDS.has(fold(first[0]!.word)))) {
     names.pop();
     joins.pop();
   }
   if (names.length === 0) return undefined;
-  const ordered = names.reverse().map((n) => n.join(" "));
+  const start = names.at(-1)![0]!.at;
+  const ordered = names.reverse().map((n) => n.map((w) => w.word).join(" "));
   if (!ordered.every(isName) && !known.wholes.has(fold(ordered.join(" ")))) return undefined;
   joins.reverse();
   const whole = ordered.reduce((all, name, i) => {
     const join = joins[i - 1]!;
     return i === 0 ? name : `${all}${join.startsWith(",") ? `${join} ` : ` ${join} `}${name}`;
   }, "");
-  return { names: series(whole, etAl), whole, etAl };
+  return { cited: { names: series(whole, etAl), whole, etAl }, at: start };
 }
 
 /** The names a first author's given names and family name make, as the entry types them. */
@@ -406,7 +411,8 @@ function link(cited: Cited, narrative: boolean, item: YearItem, own: ReferenceLi
 interface CitedPart { part: number; cited: Cited; prefix?: string; narrative: boolean; items: YearItem[] }
 
 type Reading =
-  | { cited: CitedPart[]; kept: KeptPart[] }
+  /** `namesAt` is where the narrative names before the brackets start, when the brackets are read with them. */
+  | { cited: CitedPart[]; kept: KeptPart[]; parts: PartReading[]; namesAt?: number }
   | { reason: UnlinkedReason; parts: PartReading[]; possibleNarrative: boolean };
 
 /** Words in quotation marks would leave the reach of the quotation checks if kept with a citation. */
@@ -467,7 +473,7 @@ function readBracket(text: string, pair: Pair, location: Location, own: Referenc
   const yearsOnly = parts.every((p) => p.read === "years_only");
   const before = text.slice(0, pair.start);
   const narrative = yearsOnly && !pair.nested ? namesBefore(before, known) : undefined;
-  const readable = narrative !== undefined && (narrative.etAl || anyKnown(narrative, known));
+  const readable = narrative !== undefined && (narrative.cited.etAl || anyKnown(narrative.cited, known));
   const readings: PartReading[] = parts.map((p, i) => ({ text: raw[i]!.trim(), read: p.read }));
   const unlinked = (reason: UnlinkedReason): Reading => ({
     reason, parts: readings,
@@ -478,21 +484,79 @@ function readBracket(text: string, pair: Pair, location: Location, own: Referenc
   if (yearsOnly) {
     if (pair.nested) return unlinked("unrecognized_form");
     if (!readable) return unlinked("no_author_form");
-    return { cited: parts.map((p, part) => ({ part, cited: narrative!, narrative: true, items: (p as Extract<Part, { read: "years_only" }>).items })), kept: [] };
+    return {
+      cited: parts.map((p, part) => ({ part, cited: narrative!.cited, narrative: true, items: (p as Extract<Part, { read: "years_only" }>).items })),
+      kept: [], parts: readings, namesAt: narrative!.at,
+    };
   }
   if (!pair.nested && parts.every((p) => p.read === "citation")) {
     return {
       cited: (parts as Extract<Part, { read: "citation" }>[])
         .map((p, part) => ({ part, cited: p.cited, ...(p.prefix ? { prefix: p.prefix } : {}), narrative: false, items: p.items })),
-      kept: [],
+      kept: [], parts: readings,
     };
   }
   if (!pair.nested) {
     const opening = parts[0]?.read === "years_only" ? namesBefore(before, known) : undefined;
-    const found = mixed(raw, parts, opening && (opening.etAl || anyKnown(opening, known)) ? opening : undefined, own, known);
-    if (found) return found;
+    const usable = opening && (opening.cited.etAl || anyKnown(opening.cited, known)) ? opening : undefined;
+    const found = mixed(raw, parts, usable?.cited, own, known);
+    if (found) return { ...found, parts: readings, ...(found.cited.some((c) => c.narrative) && usable ? { namesAt: usable.at } : {}) };
   }
   return unlinked(!pair.nested && parts.some((p) => p.read === "citation") ? "mixed_parts" : "unrecognized_form");
+}
+
+// ---- Linking under a reader's marks (CONTRACT-003 I) ----
+
+type Linked = ReturnType<typeof link>;
+
+/** The lists as first read, which decide how brackets are read, and as the marks leave them, which decide what may link. */
+interface Served { plain: ReferenceList | undefined; marked: ReferenceList | undefined; plainAll: ReferenceList[]; markedAll: ReferenceList[] }
+
+/**
+ * A link that stands both without the marks and with them. Marks can only take
+ * a link away: one that the marked lists alone would make is not made.
+ */
+function linkUnderMarks(cited: Cited, narrative: boolean, item: YearItem, served: Served): Linked {
+  const marked = link(cited, narrative, item, served.marked, served.markedAll);
+  // With no marks there is one reading of the lists, and nothing to compare.
+  if (served.marked === served.plain && served.markedAll.every((list, i) => list === served.plainAll[i])) return marked;
+  const plain = link(cited, narrative, item, served.plain, served.plainAll);
+  if (served.marked?.incomplete) return { state: "unresolved", reason: "list_incomplete", candidates: marked.candidates };
+  if (marked.state !== "linked") return marked;
+  if (plain.state !== "linked") return plain;
+  return plain.entry.paragraph === marked.entry.paragraph ? marked : { state: "unresolved", reason: "unread_entry", candidates: marked.candidates };
+}
+
+const itemsOf = (reading: Extract<Reading, { cited: CitedPart[] }>, served: Served): CitationItem[] =>
+  reading.cited.flatMap((part) => part.items.map((item) => ({
+    ...part.cited, ...item, part: part.part, narrative: part.narrative, ...(part.prefix ? { prefix: part.prefix } : {}),
+    ...linkUnderMarks(part.cited, part.narrative, item, served),
+  })));
+
+/** What a hyphen may not change: the state, and each item's entry, year, suffix, and locator. */
+const linksOf = (items: CitationItem[]): string =>
+  JSON.stringify(items.map((i) => [i.state === "linked" ? i.entry.paragraph : i.state, i.year, i.suffix, i.locator ?? ""]));
+
+/** Whether a seam lies in the brackets, or, for a narrative form, from the end of the word before the names to the brackets. */
+function seamDivides(paragraph: Paragraph, pair: Pair, namesAt: number | undefined): boolean {
+  const from = namesAt === undefined ? undefined : paragraph.text.slice(0, namesAt).trimEnd().length;
+  return (paragraph.seams ?? []).some((s) => (s > pair.start && s < pair.end) || (from !== undefined && s >= from && s <= pair.start));
+}
+
+/** Whether removing a line-end hyphen in the brackets or near before them would change what links. */
+function hyphenDecides(paragraph: Paragraph, pair: Pair, items: CitationItem[], served: Served, known: Known): boolean {
+  // As far back as narrative names are looked for.
+  const near = (paragraph.hyphens ?? []).filter((h) => h > pair.start - 400 && h <= pair.end);
+  if (near.length === 0) return false;
+  const choices = [...near.map((h) => [h]), ...(near.length > 1 ? [near] : [])];
+  return choices.some((removed) => {
+    const text = dehyphenate(paragraph.text, removed);
+    const start = pair.start - removed.filter((h) => h <= pair.start).length;
+    const same = pairs(text).pairs.find((p) => p.start === start);
+    if (!same) return true;
+    const reading = readBracket(text, same, paragraph.location, served.plain, known);
+    return "reason" in reading || linksOf(itemsOf(reading, served)) !== linksOf(items);
+  });
 }
 
 /** Fails unless every examined pair of brackets ended in exactly one state (BR-1523). */
@@ -510,9 +574,12 @@ export function checkAccount(result: AuthorDateResult, examined: number): void {
 /** Reads the reference lists of every file in a project and accounts for every bracketed year outside them. */
 export function matchAuthorDate(documents: Document[]): AuthorDateResult {
   if (new Set(documents.map((d) => d.file)).size !== documents.length) throw new Error("two documents have the same file name");
-  const lists = documents.flatMap(readReferenceLists);
+  // Brackets are read with the lists as first read, so that a mark cannot change what a bracket is taken to say.
+  const plain = documents.map(readReferenceLists);
+  const plainAll = plain.flat();
+  const lists = documents.flatMap((d, i) => markLists(d, plain[i]!));
   const known: Known = { families: new Set(), wholes: new Set(), given: new Set() };
-  for (const entry of lists.flatMap((l) => l.entries)) {
+  for (const entry of plainAll.flatMap((l) => l.entries)) {
     if (entry.status !== "read") continue;
     for (const position of entry.authors.keys()) {
       for (const name of forms(entry, position)) known.families.add(fold(name));
@@ -535,21 +602,27 @@ export function matchAuthorDate(documents: Document[]): AuthorDateResult {
       const { text, location } = paragraph;
       // A list's start and its entries are not examined; notes, tables, and captions inside it are.
       if (location === "body" && own.some((l) => index >= l.start && index < l.end && (index === l.start || !l.subheadings.includes(index)))) continue;
-      const serving = own.find((l) => index >= l.serves.from && index < l.serves.to);
+      // The text of a list that could not be separated is that list's, whatever else serves the text around it.
+      const serving = own.find((l) => l.unseparatedTo !== undefined && index > l.start && index < l.unseparatedTo) ??
+        own.find((l) => index >= l.serves.from && index < l.serves.to);
+      const served: Served = {
+        plain: serving ? plainAll[lists.indexOf(serving)] : undefined, marked: serving, plainAll, markedAll: lists,
+      };
       const found = pairs(text);
       unpaired.push(...found.unpaired.map((at) => ({ file: document.file, paragraph: index, start: at, end: at + 1, location })));
       for (const pair of found.pairs) {
         examined++;
         const place = { file: document.file, paragraph: index, start: pair.start, end: pair.end, location, text: text.slice(pair.start, pair.end) };
-        const reading = readBracket(text, pair, location, serving, known);
+        const reading = readBracket(text, pair, location, served.plain, known);
         if ("reason" in reading) {
           brackets.push({ ...place, state: "unlinked", ...reading });
           continue;
         }
-        const items: CitationItem[] = reading.cited.flatMap((part) => part.items.map((item) => ({
-          ...part.cited, ...item, part: part.part, narrative: part.narrative, ...(part.prefix ? { prefix: part.prefix } : {}),
-          ...link(part.cited, part.narrative, item, serving, lists),
-        })));
+        const items = itemsOf(reading, served);
+        if (seamDivides(paragraph, pair, reading.namesAt) || hyphenDecides(paragraph, pair, items, served, known)) {
+          brackets.push({ ...place, state: "unlinked", reason: "uncertain_layout", parts: reading.parts, possibleNarrative: false });
+          continue;
+        }
         brackets.push({
           ...place, state: items.every((i) => i.state === "linked") ? "linked" : "unresolved", items,
           ...(reading.kept.length > 0 ? { kept: reading.kept } : {}),

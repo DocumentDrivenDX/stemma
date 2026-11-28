@@ -2,7 +2,7 @@
 // A run or a review binds to the text digest of each page it looked at, so it
 // goes stale exactly when that text changes. None of this blocks anything.
 import {
-  type Corpus, idOf, isObject, type JsonObject, type LoadedFile, type LoadedText, madeOnce, sha256, streamsOf, textDigest,
+  type Corpus, idOf, isObject, type JsonObject, type LoadedFile, type LoadedText, madeOnce, recordedConverter, rulesFor, sha256, streamsOf, textDigest,
 } from "@stemma/records";
 import { activeWhere } from "./corpus-index.ts";
 
@@ -22,13 +22,19 @@ export const reconversions = (corpus: Corpus, text: string): LoadedFile[] =>
 export const comparedDigest = (method: string, blocks: Parameters<typeof streamsOf>[0]): string =>
   method === "reconversion" ? madeOnce(blocks, "reconversion digest", () => sha256(`${textDigest(blocks)}\n${asConverted(blocks)}`)) : textDigest(blocks);
 
-/** Whether a run still describes the text, made with the tools this version has. */
+/**
+ * Whether a run still describes the text, made with the tools this version has.
+ * Stemma's own converter is asked for the rules this text was made with, so a
+ * newer set of rules ends no run on a text made under an older one.
+ */
 export function currentRun(run: JsonObject, text: LoadedText, tools: Record<string, string>): boolean {
   const now = new Map(text.parts.map((p) => [p.index, comparedDigest(String(run.method), p.blocks)]));
   const pages = list(run.pages);
   if (pages.some((p) => now.get(Number(p.index)) !== p.sha256)) return false;
   if (run.method !== "reconversion") return true;
-  return pages.length === now.size && list(run.tools).every((t) => tools[String(t.name)] === undefined || tools[String(t.name)] === t.version);
+  const rules = rulesFor(recordedConverter(text.manifest.data!) ?? "");
+  const used = (name: string) => (name === "stemma-convert" && rules !== undefined ? rules : tools[name]);
+  return pages.length === now.size && list(run.tools).every((t) => used(String(t.name)) === undefined || used(String(t.name)) === t.version);
 }
 
 /** What a review of one scope binds to on one page. */

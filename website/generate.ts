@@ -89,6 +89,22 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "Each claim record must have a confidence level, a reason, and a note behind it, linked through an attestation.",
     limits: "It counts what is there. It does not show that the note supports the claim, that the reason is good or that the confidence is right, and the note's stance does not matter. It reads claim records only, not manuscript files.",
   },
+  "claim.inactive": {
+    summary: "Text in the manuscript files that a claim mark links to a claim must not be linked to a retired one.",
+    limits: "It reads the marks. It does not show that the marked words say what the claim says, and a changed sentence under a claim still in effect passes.",
+  },
+  "cite.unlinked": {
+    summary: "Lists, for information, each citation linked to no recorded claim: in the manuscript files, one inside no claim mark, or in a project without them, a citation record that names no claim. It is never a problem or an open finding.",
+    limits: "A link shows only what a citation is recorded as cited for, not that the source supports the claim. A citation inside a mark whose claim is retired is left to claim.inactive. A citation with the key ? is left to cite.key.",
+  },
+  "draft.marked": {
+    summary: "A passage in the manuscript files marked as needing a source must have a citation with a source key and a locator, in the passage, in its sentence, or in a note marked there.",
+    limits: "It reads only what is marked: an unmarked assertion that needs a source is not found. It does not show that the cited source says it.",
+  },
+  "quote.self": {
+    summary: "A quotation of eight or more words given a citation must not be the words, or part of the words, of a claim recorded as the work's own argument: one with own set to true, or the thesis where own is not set. Both are compared as quotations are compared with sources, except that the case of the first letter may differ and words the claim itself puts in double quotation marks are left out.",
+    limits: "It finds only the same words, not a paraphrase. Shorter quotations give no result, and words are counted between spaces, so text written without spaces is not covered. It reads no claim that is not marked as the work's own.",
+  },
   "coordinate.stray": {
     summary: "Warns about written map coordinates in project files, without repeating the value.",
     limits: "Recognizes only geo: addresses, degrees with N, S, E and W, and comma-separated decimal pairs with at least three decimal places. It cannot tell whether a site is restricted.",

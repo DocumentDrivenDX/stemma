@@ -236,7 +236,12 @@ A link is stored in exactly one place; reverse links are derived.
 holds the decision as given: no check result, missing text, or missing `rights`
 withholds it. Each decision is also saved as a `decision` record, which keeps
 the history; `admission` is the current value, and the latest `decision` by
-`decided.at` sets it. A source's citations can be checked once it has a
+`decided.at` sets it. A decision names a person in `decided.by`: a model's or
+software's is `record_invalid` (`decision_not_by_person`). `record.valid`
+reports a source whose `admission` differs from the outcome of its latest
+decision (`admission_disagrees`; of decisions at one time, agreeing with any is
+enough), and the source still takes part in everything made from records. A
+source with no decision record keeps what it says. A source's citations can be checked once it has a
 non-retired source file with text, whatever its admission (FR-9). A cited
 source that is not `admitted` is counted with the unreviewed items in reports.
 `intake` says how far intake got: `raw` (found text only), `parsed`, `resolved`
@@ -244,7 +249,16 @@ source that is not `admitted` is counted with the unreviewed items in reports.
 `rights` is optional metadata the author states; no field gates model use,
 checks, or outputs. `bib[].name` and `dates[].variable` use CSL (Citation Style
 Language) 1.0.2 variable names and MUST be unique in their list. Names are in
-`contributions`, in order. `type` is a CSL item type.
+`contributions`, in order. `type` is a CSL item type. A `bib[].name` is a CSL
+standard or number variable, an identifier variable (`DOI`, `ISBN`, `ISSN`,
+`PMID`, `PMCID`), `page-first`, or `title`; a `dates[].variable` is a CSL date
+variable. `source.locator_label`, `extents[].label`, and every `locator.label`
+are CSL locator terms. `record.valid` reports each name that is not
+(`csl_term`). Such a record is not `record_invalid`: it still takes part in the
+graph, the checks, and review. A type is not reported when it is the native type
+that a library import kept as given because CSL has no counterpart (the source's
+`legacy` holds it; SD-003). The names are listed in
+`packages/records/src/csl-terms.ts`; no citation style or processor is asked.
 
 **Source files and upstream records.** A `source_text` is defined by
 CONTRACT-007; its parts are never records of their own. An `upstream` record
@@ -333,7 +347,9 @@ file's hash, and for each part a digest of what was compared (the part's text
 digest; for a reconversion, joined with its as-converted reading, so that
 marking a correction ends the run), the words compared, the words differing, agreement in thousandths, and the differing readings (up to 20
 a part, with the full count). It is current only while the part digests are
-unchanged and its tool versions match the current ones.
+unchanged and its tool versions match the current ones. For Stemma's own
+converter, a reconversion's version matches when it is the one whose rules this
+build applies to that source file's recorded version (CONTRACT-007 I).
 
 **Notes, claims, constructs, methods.** A note of type `extract` or
 `paraphrase` MUST name at least one passage. A record is in effect from the

@@ -3,7 +3,16 @@
 // font and character-map data that ships with the plugin.
 
 /** A line with its own place or size, or made of pieces such as a raised note marker. */
-export interface PdfLineSpec { segments: { text: string; size?: number; rise?: number }[]; x?: number; y?: number; size?: number }
+export interface PdfLineSpec {
+  segments: { text: string; size?: number; rise?: number }[]; x?: number; y?: number; size?: number;
+  /** The text rendering mode, such as 3 for text drawn invisibly. */
+  mode?: number;
+  /** Turned a quarter turn. */
+  turned?: boolean;
+}
+
+/** An annotation of a page: its subtype, and further dictionary entries as PDF source. */
+export interface PdfNote { page: number; subtype: string; entries?: string; contents?: string; author?: string }
 
 export interface PdfOptions {
   /** Printed lines of each page; an empty list is a page with no text. */
@@ -25,6 +34,16 @@ export interface PdfOptions {
    * script, an XFA entry, a launch action, and an attached file.
    */
   hostile?: { address: string };
+  /** Annotations on pages, each at one small place. */
+  notes?: PdfNote[];
+  /** A file attached to the document under this name. */
+  attachment?: string;
+  /** The name of an optional content group (a layer). */
+  layer?: string;
+  /** Drawing operators added to a page, such as a painted rectangle. */
+  paint?: { page: number; operators: string }[];
+  /** Entries of the document information dictionary. */
+  info?: { producer?: string; creator?: string };
 }
 
 /** An image of a PDF page; `data` is what `filter` decodes, written in hexadecimal. */
@@ -78,18 +97,33 @@ export function makePdf(options: PdfOptions): Uint8Array {
       if (typeof line === "string") return `BT /F1 10 Tf 40 ${760 - i * 20} Td ${encode(line)} Tj ET`;
       const size = line.size ?? 10;
       const pieces = line.segments.map((s) => `/F1 ${s.size ?? size} Tf ${s.rise ?? 0} Ts ${encode(s.text)} Tj`).join(" ");
-      return `BT ${line.x ?? 40} ${line.y ?? 760 - i * 20} Td ${pieces} ET`;
+      const place = line.turned ? `0 1 -1 0 ${line.x ?? 40} ${line.y ?? 760 - i * 20} Tm` : `${line.x ?? 40} ${line.y ?? 760 - i * 20} Td`;
+      const shown = `BT ${place} ${pieces} ET`;
+      return line.mode === undefined ? shown : `q BT ${line.mode} Tr ET ${shown} Q`;
     }).join("\n");
     const pictures = (options.images ?? []).filter((image) => image.page === number).map((image, i) => {
       const hex = `${Buffer.from(image.data).toString("hex")}>`;
       const object = add(`<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} ${image.entries} /Filter [/ASCIIHexDecode /${image.filter}] /Length ${hex.length} >>\nstream\n${hex}\nendstream`);
       return { object, name: `Im${i}`, draw: `q 200 0 0 200 ${image.x} ${image.y} cm /Im${i} Do Q` };
     });
-    const drawn = [stream, ...pictures.map((p) => p.draw)].join("\n");
+    const drawn = [stream, ...pictures.map((p) => p.draw), ...(options.paint ?? []).filter((p) => p.page === number).map((p) => p.operators)].join("\n");
+    const noted = (options.notes ?? []).filter((n) => n.page === number).map((n) => add(
+      `<< /Type /Annot /Subtype /${n.subtype} /Rect [500 700 520 720]${n.contents !== undefined ? ` /Contents ${latin(n.contents)}` : ""}${n.author ? ` /T ${latin(n.author)}` : ""} ${n.entries ?? ""} >>`));
+    const noteRefs = noted.length > 0 ? ` /Annots [${noted.map((n) => `${n} 0 R`).join(" ")}]` : "";
     const content = add(`<< /Length ${drawn.length} >>\nstream\n${drawn}\nendstream`);
     const shown = pictures.length > 0 ? ` /XObject << ${pictures.map((p) => `/${p.name} ${p.object} 0 R`).join(" ")} >>` : "";
-    return add(`<< /Type /Page /Parent ${tree} 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 ${font} 0 R >>${shown} >> /Contents ${content} 0 R${number === 0 ? annotations : ""} >>`);
+    return add(`<< /Type /Page /Parent ${tree} 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 ${font} 0 R >>${shown} >> /Contents ${content} 0 R${number === 0 ? annotations : ""}${noteRefs} >>`);
   });
+  if (options.attachment) {
+    const file = add("<< /Type /EmbeddedFile /Length 15 >>\nstream\nATTACHED-SECRET\nendstream");
+    const spec = add(`<< /Type /Filespec /F ${latin(options.attachment)} /UF ${latin(options.attachment)} /EF << /F ${file} 0 R >> >>`);
+    catalogEntries += ` /Names << /EmbeddedFiles << /Names [${latin(options.attachment)} ${spec} 0 R] >> >>`;
+  }
+  if (options.layer) {
+    const group = add(`<< /Type /OCG /Name ${latin(options.layer)} >>`);
+    catalogEntries += ` /OCProperties << /OCGs [${group} 0 R] /D << /Order [${group} 0 R] >> >>`;
+  }
+  const info = options.info ? add(`<< ${options.info.producer ? `/Producer ${latin(options.info.producer)}` : ""} ${options.info.creator ? `/Creator ${latin(options.info.creator)}` : ""} >>`) : undefined;
   objects[catalog - 1] = `<< /Type /Catalog /Pages ${tree} 0 R${options.labels ? ` /PageLabels << ${options.labels} >>` : ""}${catalogEntries} >>`;
   objects[tree - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${kids.length} >>`;
   const encrypt = options.encrypted
@@ -104,6 +138,6 @@ export function makePdf(options: PdfOptions): Uint8Array {
   const start = out.length;
   out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
   const secured = encrypt ? ` /Encrypt ${encrypt} 0 R /ID [<${"33".repeat(16)}> <${"33".repeat(16)}>]` : "";
-  out += `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R${secured} >>\nstartxref\n${start}\n%%EOF\n`;
+  out += `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R${info ? ` /Info ${info} 0 R` : ""}${secured} >>\nstartxref\n${start}\n%%EOF\n`;
   return new TextEncoder().encode(out);
 }
