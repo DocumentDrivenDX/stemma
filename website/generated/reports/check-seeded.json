@@ -119,7 +119,7 @@
         },
         "subject": "cit-fixture0ghost0001",
         "suggestions": [
-          "Correct the key in the citation, or add a source record with that key (or add it to the right source's key_aliases)."
+          "Correct the key in the citation, or add a source record with that key. If a source you have should answer to it, `key rename` that source to it and then back, which keeps it as an alias."
         ],
         "why": "A reader or a build cannot tell which source this citation means, so it cannot be checked or put in the bibliography."
       },

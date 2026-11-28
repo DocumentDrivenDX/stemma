@@ -1,6 +1,6 @@
 // `import` and `export` as run (CONTRACT-002 B; US-015). The libraries are invented.
 import { beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { information } from "./legacy-compare.ts";
@@ -84,6 +84,33 @@ describe("export", () => {
     expect((await run("export", "--kind", "biblatex", "--batch", "imp-nothing", "--out", "n.bib")).code).toBe(5);
     expect((await run("export", "--kind", "biblatex")).code).toBe(2);
     expect((await run("export", "--kind", "biblatex", "--out", "n.bib", "--policy", "loose")).code).toBe(2);
+  });
+
+  test.skipIf(process.platform === "win32")("a link into the project's files is refused as that, and a refused export leaves the last report", async () => {
+    const { root, run } = await project();
+    await run("import", "library.bib", "--kind", "biblatex");
+    mkdirSync(join(root, "records/sources"), { recursive: true });
+    // A link to a directory, to a file not yet there, and to a directory not yet there, all among the records.
+    symlinkSync(join(root, "records/sources"), join(root, "dirlink"));
+    symlinkSync("records/sources/x.bib", join(root, "filelink.bib"));
+    symlinkSync("records/nowhere", join(root, "dangling"));
+    symlinkSync("round.bib", join(root, "round.bib"));
+    writeFileSync(join(root, "plain"), "a file");
+    expect((await run("export", "--kind", "biblatex", "--out", "first.bib")).code).toBe(0);
+    const report = join(root, ".stemma/reports/export-biblatex.json");
+    writeFileSync(report, "the last report");
+    for (const [out, said] of [
+      ["dirlink", "among the files"], ["dirlink/x.bib", "among the files"], ["filelink.bib", "among the files"], ["dangling/x.bib", "among the files"],
+      [".stemma/reports/export-biblatex.json", "among the files"], ["first.bib", "already there"], ["round.bib", "cannot be written"], ["plain/x.bib", "cannot be written"],
+    ]) {
+      for (const policy of ["report", "strict"]) {
+        const refused = await run("export", "--kind", "biblatex", "--out", out!, "--policy", policy);
+        expect([out, refused.code, refused.err]).toEqual([out, 5, expect.stringContaining(said!)]);
+      }
+    }
+    expect(readFileSync(report, "utf8")).toBe("the last report");
+    expect(readdirSync(join(root, "records/sources")).filter((f) => f.endsWith(".bib"))).toEqual([]);
+    expect(existsSync(join(root, "records/nowhere"))).toBe(false);
   });
 
   test("another format exits 1 with the loss, and strict writes only the report", async () => {

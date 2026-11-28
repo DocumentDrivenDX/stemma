@@ -61,7 +61,12 @@ export function prepareRecord(request: NewRecord): { id: string; path: string; t
     if (!request.corpus) throw new InvalidInput("A citation made from a passage needs the project to copy from.");
     citationFromPassage(request.corpus, record);
   }
-  if (kind === "source") record.admission ??= "candidate";
+  if (kind === "source") {
+    record.admission ??= "candidate";
+    if (record.admission !== "candidate") {
+      throw new InvalidInput("A source is added as a candidate: leave `admission` out. Admitting or rejecting it is the author's decision, which `source admit` or `source reject` records, with its history.");
+    }
+  }
   if (kind === "source" || kind === "citation") record.intake ??= "parsed";
   if (kind === "authorship_mark") {
     record.marked ??= structuredClone(record.created);
