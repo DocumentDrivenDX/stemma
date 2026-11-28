@@ -13,14 +13,14 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="masthead">
 <div class="shell">
-<a class="wordmark" href="index.html"><img src="mark.svg" alt="" width="40" height="40">Stemma</a>
-<nav aria-label="Main"><ul class="nav"><li><a href="index.html">What Stemma is</a></li><li><a href="how.html" aria-current="page">How it works</a></li><li><a href="install.html">Get started</a></li><li><a href="checks.html">Checks</a></li><li><a href="postgres.html">PostgreSQL example</a></li><li><a href="darwin.html">Darwin example</a></li><li><a href="examples.html">Examples</a></li><li><a href="principles.html">Principles</a></li><li><a href="design.html">Design</a></li></ul></nav>
+<a class="wordmark" href="index.html"><img src="mark.svg" alt="" width="32" height="32">Stemma</a>
+<nav aria-label="Main"><ul class="nav"><li><a href="index.html">What Stemma is</a></li><li><a href="how.html" aria-current="page">How it works</a></li><li><a href="install.html">Get started</a></li><li><a href="checks.html">Checks</a></li><li class="nav-group"><a href="postgres.html">PostgreSQL example</a></li><li><a href="darwin.html">Darwin example</a></li><li><a href="examples.html">Examples</a></li><li class="nav-group"><a href="principles.html">Principles</a></li><li><a href="design.html">Design</a></li></ul></nav>
 </div>
 </header>
 <main id="main" tabindex="-1" class="shell page page-how">
 <div class="opening"><div class="opening-text"><h1>How it works</h1>
 <p class="lead">You ask in plain words. Claude does the clerical work, scripts do the comparing, and you make the decisions.</p>
-<nav class="contents" aria-label="Parts of this page"><ul><li><a href="#loop">The research cycle</a></li><li><a href="#sources">What Stemma reads</a></li><li><a href="#evidence">Claims and evidence</a></li><li><a href="#report">The report</a></li><li><a href="#see-source">See the source</a></li><li><a href="#places">Where material lives</a></li></ul></nav></div><img class="opening-mark" src="mark.svg" alt="" width="112" height="112"></div>
+<nav class="contents" aria-label="Parts of this page"><ul><li><a href="#loop">The research cycle</a></li><li><a href="#sources">What Stemma reads</a></li><li><a href="#evidence">Claims and evidence</a></li><li><a href="#report">The report</a></li><li><a href="#see-source">See the source</a></li><li><a href="#places">Where material lives</a></li></ul></nav></div></div>
 <section class="spread" aria-labelledby="loop">
 <h2 id="loop">The research cycle</h2>
 <figure class="cycle plate">
@@ -35,6 +35,7 @@
 <section class="spread" aria-labelledby="sources">
 <h2 id="sources">What Stemma reads, and how each is cited</h2>
 <p>Much of what you read on a technical subject has no page numbers. A paragraph number is counted through Stemma’s copy of a page: it is not printed on the page itself, and another copy of the same address may count differently. That is one reason the text you cite is kept in your project.</p>
+<div class="paired">
 <figure class="plate diagram diagram-locators">
 <div class="drawing drawing-wide"><svg style="max-width:572px" xmlns="http://www.w3.org/2000/svg" viewBox="-286 -359 572 718" width="572" height="718" class="lini" role="img" aria-labelledby="dgm-locators-title dgm-locators-desc">
   <title id="dgm-locators-title">What Stemma reads, and how each is cited</title>
@@ -241,6 +242,7 @@
 <figcaption>This site’s drawing of the kinds of source Stemma reads, and how a place in each is cited.</figcaption>
 </figure>
 <div class="equivalent equivalent-locators"><ul aria-label="6 kinds of source, from each to how a place in it is cited"><li><p class="equivalent-term">PDF paper or manual → Printed page number</p><p>One file for each page. Page numbers are taken from those printed on the pages, where they support them. A passage on a page with no established number gets no page.</p></li><li><p class="equivalent-term">Web page you saved → Paragraph or chapter</p><p>Documentation, release notes and articles usually have no pages: a passage is cited by paragraph number, or by chapter where the headings number chapters. A page that marks its own page numbers keeps them.</p></li><li><p class="equivalent-term">EPUB book → Page where it is marked</p><p>Cited by page where the book marks its page numbers, and otherwise by chapter or paragraph.</p></li><li><p class="equivalent-term">Word document → Never a page number</p><p>A Word file has no fixed pages, so it is cited by chapter or paragraph. To cite pages, export a PDF and capture that.</p></li><li><p class="equivalent-term">Markdown or plain text → Chapter or paragraph</p><p>This includes Project Gutenberg texts. Plain text that marks its page breaks is kept page by page instead.</p></li><li><p class="equivalent-term">Scan or page images → Text you supply</p><p>Stemma cannot read words from a picture of a page. You supply them, from a recognition tool or typed, page by page.</p></li></ul></div>
+</div>
 </section>
 <section class="spread" aria-labelledby="evidence">
 <h2 id="evidence">Claims, and what bears on them</h2>

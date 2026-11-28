@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'">
-<meta name="description" content="Create academically rigorous research reports and books on technical subjects with Claude. Stemma checks citations and quotations against the sources in your project. Pre-release.">
+<meta name="description" content="Create rigorous research reports and books on technical subjects with Claude. Stemma checks citations and quotations against the sources in your project. Pre-release.">
 <title>Stemma</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site.css">
@@ -13,19 +13,26 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="masthead">
 <div class="shell">
-<a class="wordmark" href="index.html"><img src="mark.svg" alt="" width="40" height="40">Stemma</a>
-<nav aria-label="Main"><ul class="nav"><li><a href="index.html" aria-current="page">What Stemma is</a></li><li><a href="how.html">How it works</a></li><li><a href="install.html">Get started</a></li><li><a href="checks.html">Checks</a></li><li><a href="postgres.html">PostgreSQL example</a></li><li><a href="darwin.html">Darwin example</a></li><li><a href="examples.html">Examples</a></li><li><a href="principles.html">Principles</a></li><li><a href="design.html">Design</a></li></ul></nav>
+<a class="wordmark" href="index.html"><img src="mark.svg" alt="" width="32" height="32">Stemma</a>
+<nav aria-label="Main"><ul class="nav"><li><a href="index.html" aria-current="page">What Stemma is</a></li><li><a href="how.html">How it works</a></li><li><a href="install.html">Get started</a></li><li><a href="checks.html">Checks</a></li><li class="nav-group"><a href="postgres.html">PostgreSQL example</a></li><li><a href="darwin.html">Darwin example</a></li><li><a href="examples.html">Examples</a></li><li class="nav-group"><a href="principles.html">Principles</a></li><li><a href="design.html">Design</a></li></ul></nav>
 </div>
 </header>
 <main id="main" tabindex="-1" class="shell page page-index">
 <div class="hero">
 <div class="hero-text">
-<p class="eyebrow"><img src="mark.svg" alt="" width="48" height="48"> <span>A Claude plugin for research you can trace</span></p>
-<h1>Create academically rigorous research reports and books</h1>
+<h1>Create rigorous research reports and books</h1>
 <p class="lead">Research technical subjects with Claude: documentation for the version you name, release notes, papers and engineering write-ups. The Stemma plugin keeps their text in your project, checks your citations and quotations against it, and explains what it finds in plain language.</p>
-<p class="actions"><a class="button button-primary" href="install.html">Get started</a> <a class="button" href="how.html">See how it works</a> <span class="stage">Pre-release</span></p>
+<p class="actions"><a class="button button-primary" href="install.html">Get started</a> <a class="button" href="how.html">See how it works</a> <span class="stage">A Claude plugin, pre-release</span></p>
 </div>
-<figure class="plate diagram diagram-chain hero-figure">
+<figure class="trace plate">
+<ol aria-label="From an original page to a sentence in a report"><li><p class="trace-term">The original</p><p><cite>Routine Vacuuming</cite>, PostgreSQL 18 documentation, fetched 2026-11-27</p><p class="record">Fingerprint <code>693b9857f691…</code></p></li><li><p class="trace-term">Its text in your project</p><p>3 files, one for each section of the page</p></li><li><p class="trace-term">The passage</p><p>Paragraph 22, under “24.1. Routine Vacuuming”, copied by a script</p></li><li><p class="trace-term">The sentence in the report</p><p class="trace-sentence">Vacuum normally runs by itself, and the documentation calls this enough for much ordinary use: “<span class="quoted">For many installations, it is sufficient to let vacuuming be performed by the autovacuum daemon</span>”.<sup>12</sup></p></li></ol>
+<figcaption>This site’s drawing of one citation in the <a href="postgres.html#followed">PostgreSQL worked example</a>, read from its records. An AI model made them, and no person has reviewed them.</figcaption>
+</figure>
+</div>
+<section class="spread" aria-labelledby="links">
+<h2 id="links">From an original source to a footnote</h2>
+<div class="paired">
+<figure class="plate diagram diagram-chain">
 <div class="drawing drawing-wide"><svg style="max-width:573px" xmlns="http://www.w3.org/2000/svg" viewBox="-286.5 -231 573 462" width="573" height="462" class="lini" role="img" aria-labelledby="dgm-chain-title dgm-chain-desc">
   <title id="dgm-chain-title">From an original source to a footnote</title>
   <desc id="dgm-chain-desc">7 links, each leading to the next: original source, upstream record, source files, passage, citation, claim, sentence and footnote.</desc>
@@ -164,12 +171,10 @@
     </g>
   </g>
 </svg></div>
-<figcaption>This site’s drawing of the links Stemma keeps, from an original source to a footnote. Each is explained below.</figcaption>
+<figcaption>This site’s drawing of the links Stemma keeps, from an original source to a footnote. The list explains each.</figcaption>
 </figure>
-</div>
-<section class="spread unnumbered" aria-labelledby="links">
-<h2 id="links">From an original source to a footnote</h2>
 <div class="equivalent equivalent-chain"><ol aria-label="The seven links, each leading to the next"><li><p class="equivalent-term">Original source</p><p>The paper, page or book as you got it, such as a PDF or a saved web page. It is not added to your project.</p></li><li><p class="equivalent-term">Upstream record</p><p>Where the original came from, and its digital fingerprint, which no other file shares.</p></li><li><p class="equivalent-term">Source files</p><p>Its text, kept in your project: one file for each page, or for each section where there are no pages.</p></li><li><p class="equivalent-term">Passage</p><p>Words you chose by their place. A script copies them, with their page, chapter or paragraph.</p></li><li><p class="equivalent-term">Citation</p><p>A record that ties your sentence to the source, with the place and any quotation.</p></li><li><p class="equivalent-term">Claim</p><p>What your report asserts, where you record it, with how sure you are and why. Notes on passages bear on it.</p></li><li><p class="equivalent-term">Sentence and footnote</p><p>The sentence in your report, with a footnote that gives the quotation and then its citation.</p></li></ol></div>
+</div>
 </section>
 <section class="band"><div class="band-head"><h2>Why rigor takes more</h2></div><div class="band-body">
 <p class="statement">An AI assistant can produce a reference that does not exist, give a real title the wrong author, cite a page the work does not have, or invent a quotation.</p>
