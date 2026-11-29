@@ -52,6 +52,7 @@ export const FAST: string[] = [
   "pdf-rules-pinned",
   "places",
   "pinned-versions",
+  "project-start",
   "pdf-takeover",
   "postgres-example",
   "quote-fold",

@@ -524,8 +524,20 @@ control. `Project.persona.checkpoints` set to `0` turns every checkpoint off.
 `Project.book_style` holds the book design settings, `Project.tools` the pinned
 tools, and `Project.voice_profile` the profile in use.
 
-**Project settings.** `Project.citation_style` is optional: it is absent until a
-style file is chosen (`init` ships none yet).
+**Governing records.** `setup` (CONTRACT-002 B6) creates one `governing_record`
+each of type `changelog`, `errata`, and `decision_log`. It creates none of type
+`register`: the claim and construct registers are views of the claim and
+construct records, so that no second copy can drift. The type stays for a
+register an author adds. A record's `name` and an entry's `text` are not empty;
+a `path` is inside the project, written with `/`, and is no path on a computer;
+an entry's `date`, when present, is a calendar day written `YYYY-MM-DD`. The
+`decision_log` is about the work; a `decision` record is the author's admission
+decision on a source.
+
+**Project settings.** `Project.citation_style` is optional: it is absent until
+the author states a style. `setup` writes the one Stemma formats: `id`
+`chicago-notes-bibliography`, the pinned style file's `sha256` (CONTRACT-006 G),
+and `locale` `en-US`.
 
 **Citations.** A `citation` record is written only for an occurrence in the
 author's existing manuscript: by takeover for an imported one, or with

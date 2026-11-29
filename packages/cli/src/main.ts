@@ -24,6 +24,7 @@ import { group as record } from "./commands/record.ts";
 import { group as research } from "./commands/research.ts";
 import { group as resolve } from "./commands/resolve.ts";
 import { group as retire } from "./commands/retire.ts";
+import { group as setup } from "./commands/setup.ts";
 import { group as review } from "./commands/review.ts";
 import { group as reviewed } from "./commands/reviewed.ts";
 import { group as source } from "./commands/source.ts";
@@ -36,6 +37,7 @@ import { runtimeProblem } from "./runtime.ts";
 /** Every command group, in the order --help lists them. */
 export const GROUPS: CommandGroup[] = [
   project,
+  setup,
   ingest,
   source,
   review,

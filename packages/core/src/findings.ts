@@ -490,6 +490,8 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   support_problem_on_supported: "a verdict of supported names no problem; a claim that goes beyond, overstates or reverses its passage is partly supported or unsupported",
   support_not_by_model: "a claim-support verdict is a model's judgment, so the stamp of who checked names a model",
   empty_value: "the value is empty",
+  bad_date: "a date is a day that exists, written YYYY-MM-DD; leave it out where the day is not known",
+  bad_path: "a path is inside the project, written with `/`, and is no path on someone's computer",
   admission_differs: "differs from the outcome of the latest decision record on this source",
   note_without_passage: "an extract or paraphrase note names no passage, so nothing shows where in its source it comes from; capture the passage (`passage capture`) and name it in `passages`, or make the note a comment if it is a remark of your own",
   front_matter_missing: "the file does not begin with a front matter block",

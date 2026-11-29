@@ -206,7 +206,8 @@ const BASE32 = "0123456789abcdefghjkmnpqrstvwxyz";
 /** 20 random lowercase Crockford base32 characters (CONTRACT-001 C). */
 export const randomToken = (): string => Array.from(randomBytes(20), (byte) => BASE32[byte % 32]).join("");
 
-const RULES = `# Standing rules
+/** The `rules.md` a project starts with: where rules go, and no rule of its own. */
+export const RULES = `# Standing rules
 
 Write each rule under a level-two heading with a number that is never reused,
 for example "RULE-001 Spell the town as the charter does".

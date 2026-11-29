@@ -11,8 +11,6 @@ export const group: CommandGroup = {
     "migrate",
     "rounds",
     "index",
-    "setup",
-    "log",
     "activity",
     "plan",
     "voice",

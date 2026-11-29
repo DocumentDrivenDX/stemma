@@ -4,6 +4,7 @@ import { CSL_TYPES, isBibVariable, isDateVariable, LOCATOR_TERMS } from "./csl-t
 import { type Json, type JsonObject, normalizeSentence, sha256 } from "./json.ts";
 import { isRecordId, KINDS, recordPath } from "./kinds.ts";
 import { badLocations, hasCredentials } from "./locations.ts";
+import { isLocalPath } from "./local-path.ts";
 import { untraceableVersion } from "./versions.ts";
 import { badRepositoryFields } from "./repository.ts";
 import type { PageProblem } from "./pages.ts";
@@ -18,7 +19,7 @@ export type ProblemCode =
   | "number_not_integer" | "bad_size" | "bad_original" | "bad_page_label" | "bad_part" | "model_verification"
   | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
   | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term" | "untraceable_version" | "bad_repository_file"
-  | "decision_not_by_person" | "admission_differs" | SupportProblemCode | FormatProblem | PageProblem;
+  | "decision_not_by_person" | "admission_differs" | "bad_date" | "bad_path" | SupportProblemCode | FormatProblem | PageProblem;
 
 export type SupportProblemCode =
   | "support_not_separate" | "support_quote_not_in_passage" | "support_problem_on_supported" | "support_not_by_model" | "empty_value";
@@ -189,8 +190,36 @@ function supportRules(record: JsonObject, problems: Problem[]): void {
   for (const { code, field } of supportVerdictProblems(record, record.passage_text)) problems.push(invalid(code, field));
 }
 
+/** A day that exists, written YYYY-MM-DD. */
+export function isCalendarDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+    && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
+}
+
+const blank = (value: Json | undefined): boolean => typeof value === "string" && value.trim() === "";
+
+/**
+ * The changelog, errata, decision log and registers, and their entries
+ * (CONTRACT-001 G, "Governing records"). A record with no entry is sound, and so
+ * is an entry with no date.
+ */
+function governingRules(record: JsonObject, problems: Problem[]): void {
+  if (record.kind === "governing_record") {
+    if (blank(record.name)) problems.push(invalid("empty_value", "/name"));
+    const { path } = record;
+    if (typeof path === "string" && (path === "" || path.includes("\\") || path.startsWith("/") || path.split("/").includes("..") || isLocalPath(path, true))) {
+      problems.push(invalid("bad_path", "/path"));
+    }
+  }
+  if (record.kind === "governing_entry") {
+    if (blank(record.text)) problems.push(invalid("empty_value", "/text"));
+    if (typeof record.date === "string" && !isCalendarDate(record.date)) problems.push(invalid("bad_date", "/date"));
+  }
+}
+
 /** Rules the schema cannot express, for the kinds this version covers. */
 function checkRules(record: JsonObject, problems: Problem[]): void {
+  governingRules(record, problems);
   if (record.kind === "support_record") supportRules(record, problems);
   // Admission is the author's decision, so the record of one names a person (FR-17).
   if (record.kind === "decision" && isObject(record.decided) && isObject(record.decided.by)

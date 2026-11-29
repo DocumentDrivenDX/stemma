@@ -49,7 +49,7 @@ imitate the missing commands by editing record or source files in unchecked ways
 | Mode | What this version does |
 |---|---|
 | `takeover` | Takes over a Word or PDF chapter, with any reference libraries: [modes/takeover.md](modes/takeover.md). `import` and `export` move reference libraries in and out (see Reference libraries). Resolution rounds are not built |
-| `start` | Partly built: `init`. Recording a project's thesis, audience, scope and style is not built |
+| `start` | `init`, then `setup`: the thesis, audience, scope and citation style as the author states them, optional constructs and methodology, and the changelog, errata and decision log, for a new project or a taken-over one: [modes/start.md](modes/start.md), which you read before asking the author anything about a new project |
 | `research` | Partly built: capturing, finding and quoting sources, research notes, and recording the author's decision to admit or reject a source. Search records are not built |
 | `note` | Partly built: passages, notes, claims and excerpts. Places and restriction marks are not built |
 | `outline` | Not built |
@@ -364,7 +364,7 @@ without Git Bash use the commands.
 **First use.** The launcher needs Bun 1.4.5. If its data directory has none, it
 fetches that version from the npm registry, checks it against a pinned SHA-512
 digest, and keeps it in the plugin's data directory. It changes nothing else.
-Run `setup` in place of a command before the first command, and tell the author
+Run `setup`, with no option, in place of a command before the first command, and tell the author
 in one sentence what it is doing. The host may ask the author to allow it. If
 they decline, or setup fails, say that nothing was checked and give the reason.
 Do not fetch Bun another way, do not change a permission setting, and do not run
@@ -376,6 +376,8 @@ Then run `doctor`. At session start in a project, read its `rules.md` and run
 | Command | Use |
 |---|---|
 | `init` | Create a project in the `--project` directory; overwrites nothing |
+| `setup --input <absolute file> --actor <kind>:<name>` | Record what the author stated about the project and create the missing changelog, errata and decision log; replaces nothing unless the input names it. Read [modes/start.md](modes/start.md). Without `--input`, `setup` is the launcher's one-time setup below |
+| `log add --record <governing record id> --input <absolute file> --actor <kind>:<name>` | Add an entry to the changelog, errata or decision log |
 | `takeover <file.docx\|file.pdf> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]` | Take one Word or PDF chapter into the project; the originals are only read. Read [modes/takeover.md](modes/takeover.md) first |
 | `import <absolute file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` | Bring a reference library in as candidate sources; the file is only read. The same bytes again write nothing without `--again`. A fault names its line and nothing is written (see Reference libraries) |
 | `export --kind <csl-json\|biblatex\|ris> --out <new file> [--batch <import id>] [--policy report\|strict]` | Write sources as one library, with a report of what the file cannot hold. `--out` is taken from the project directory and never overwrites |

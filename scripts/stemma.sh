@@ -7,6 +7,8 @@
 #   sh stemma.sh <absolute data directory> setup
 #   sh stemma.sh <absolute data directory> <command> [options]
 #
+# `setup` with --input is the command line's, which records a project's inputs.
+#
 # `mcp` is started by the host in every session (CONTRACT-005 N), so for it
 # nothing is ever fetched or written: without the pinned Bun, this script answers
 # the protocol itself and says that setup has not run.
@@ -212,9 +214,17 @@ if ! ready; then
   ready || die "the fetched Bun does not run on this computer."
 fi
 
+# The command line has a `setup` of its own, which records a project's inputs and
+# always takes --input. Without it, `setup` is this script's.
 if [ "$1" = setup ]; then
-  echo "Bun $version is ready in $dir."
-  exit 0
+  project_setup=
+  for argument in "$@"; do
+    case "$argument" in --input | --input=*) project_setup=yes ;; esac
+  done
+  if [ -z "$project_setup" ]; then
+    echo "Bun $version is ready in $dir."
+    exit 0
+  fi
 fi
 
 [ -f "$root/dist/stemma.js" ] || die "this copy of the plugin holds no built command line."

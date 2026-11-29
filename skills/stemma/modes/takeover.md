@@ -37,6 +37,11 @@ Run `setup` and `doctor` as in Run Stemma. If there is no project, run `init`.
 In a project, read `rules.md` and run `check` first, so that you can tell what
 was already open.
 
+A taken-over project gets the same records as a new one: its thesis, audience,
+scope and citation style, and its changelog, errata and decision log
+([start.md](start.md)). Offer that when it suits the author; never make the
+takeover wait for it.
+
 ```sh
 sh "${CLAUDE_PLUGIN_ROOT}/scripts/stemma.sh" "${CLAUDE_PLUGIN_DATA}" takeover "<absolute path to the .docx or .pdf>" --project "<absolute project path>"
 ```

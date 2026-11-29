@@ -115,7 +115,8 @@ ROL-02 (FR-5, P1). Wherever the role record is explained or reported, it must be
 - Standing rules and roles guide a model. Stemma cannot guarantee that a model follows them (ADR-003, `honest-assurance`).
 - Standing rules (RUL-01 to RUL-03) are M1 and project setup is M2, so M1 takeover has standing rules and none of the other governing records.
 - Assumption: a rule identifier is not reassigned to a different rule after removal.
-- Open: which registers does setup create, and how will persona defaults vary them once FR-51 (P1) arrives?
+- The registers are the claim register and the construct register. Each is a view of its records, so setup creates no register file or register record.
+- Open: how will persona defaults vary the registers once FR-51 (P1) arrives?
 - An author's own constructs are register entries marked as the author's (FEAT-005). Advice on how drafts use constructs and methodology is not a finding.
 - Assumption: the DOC-01 and DOC-03 checks report like any other (PRD FR-30).
 - Open: what counts as a change to a decision, and as an update to a dependent document (design)?
