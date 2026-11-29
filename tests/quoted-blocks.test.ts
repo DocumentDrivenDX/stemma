@@ -5,6 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { capturePassage, citationFromPassage, quoteResults, sourceBinding } from "@stemma/core";
 import { buildReport } from "@stemma/publish";
+import { markdownBlock } from "../packages/publish/src/blocks.ts";
 import { type Block, type Corpus, encodeText, loadCorpus } from "@stemma/records";
 import { AT, content, type Page, project, type Rec, source, TEXT, VOLUME } from "./source-view-fixture.ts";
 
@@ -211,6 +212,46 @@ describe("a built report prints them as blocks", () => {
       { manuscript: "r.src", quotations: [spec.quotations[0]!] }, "{{q:code}}\n");
     expect(wide.layout).toEqual([expect.stringContaining("report.pdf wraps it")]);
     expect(wide.files["report.md"]).toContain(long);
+  });
+
+  test("running text after a block stays running text in report.md, whatever opens its line", () => {
+    const code = "x = 1";
+    const openers: [string, string][] = [
+      ["# not a heading", "\\# not a heading"], ["## nor this", "\\## nor this"], ["- not a list", "\\- not a list"], ["+ nor this", "\\+ nor this"],
+      ["* nor this", "\\* nor this"], ["1. step", "1\\. step"], ["12) step", "12\\) step"], ["> not a quotation", "\\> not a quotation"],
+      [">nor this", "\\>nor this"], ["---", "\\---"], ["===", "\\==="], ["- - -", "\\- - -"], ["***", "\\***"], ["___", "\\___"],
+      // What opens nothing is left as it is, italics among it.
+      ["*set* in italics, # 1. - > within", "*set* in italics, # 1. - > within"], ["***both*** kinds", "***both*** kinds"],
+      ["#hashtag", "#hashtag"], ["-1 degrees", "-1 degrees"], ["3.5 times", "3.5 times"], ["1901. was the year", "1901\\. was the year"],
+    ];
+    for (const [words, written] of openers) {
+      const exact = `${code}\n${words}`;
+      const made = buildReport(unheld([{ ...records[0]!, quote: { exact }, layout: [{ role: "preformatted", start: 0, end: code.length }] }]),
+        { manuscript: "r.src", quotations: [spec.quotations[0]!] }, "{{q:code}}\n");
+      expect(made.files["report.md"]).toContain(`\`\`\`\n${code}\n\`\`\`\n\n> ${written}\n`);
+    }
+    // Every line of the prose, not the first alone.
+    expect(markdownBlock({ kind: "prose", text: "first\n# second\n---" })).toBe("> first\n> \\# second\n> \\---");
+  });
+
+  test("a correction that runs across table cells stops the build, even where the new words hold the old", () => {
+    const build = (was: string, now: string) => buildReport(load(records),
+      { manuscript: "r.src", quotations: [{ ...spec.quotations[1]!, corrections: [{ was, now, by: "person:Author", basis: "page image" }] }] }, "{{q:table}}\n");
+    for (const now of ["work_mem 4 [sic]", "work_mem 5"]) expect(() => build("work_mem 4", now)).toThrow("runs across table cells or blocks");
+    expect(build("work_mem", "work_mem [sic]").files["report.md"]).toContain("work\\_mem \\[sic\\]");
+    // `$` is a character of the correction, not a pattern of the replacement.
+    expect(build("pool_size", "$$ $&").files["report.md"]).toContain("\\$\\$ \\$\\&");
+  });
+
+  test("a recorded version that looks like a path on someone's machine is in no output, and the build says so", () => {
+    const local = "/Users/someone/drafts/engine";
+    for (const tie of [{ version: local, version_basis: "plan" }, { version: local }]) {
+      const original = { ...manifest().original as Rec, ...tie };
+      const made = buildReport(load(records, { ...manifest(), original }), spec, template);
+      for (const output of Object.values(made.files)) expect(output).not.toContain("someone");
+      expect(made.problems.filter((p) => p.includes("looks like a path on someone's machine"))).toHaveLength(2);
+      expect(made.problems.join(" ")).not.toContain("someone/drafts");
+    }
   });
 
   test("a quotation of running text is printed as before", () => {

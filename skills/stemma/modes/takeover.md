@@ -313,6 +313,12 @@ included. Then offer the next item.
 | "That is not a citation" | `restore_text --citation <id>` (the words go back as typed; every citation of that marker goes with it) |
 | "Same for every copy of that entry" | the `bind` or `close` with `--repeats` |
 
+- **Words in a marker.** `remove` is refused for an item with a `prefix` or
+  `suffix`, and `restore_text` where the text it puts back lacks some of those
+  words, since they would be lost. Show the author the words the refusal names.
+  Only with their say-so, move them or take them out in the chapter file, then
+  run the action again.
+
 - **Binding a reference-list entry** moves its linked citations with it, and
   retires the source takeover made from the entry's text if nothing else uses
   it. Say which citations moved. To keep the entry's own source, `close` the

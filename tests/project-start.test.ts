@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runChecks } from "@stemma/core";
-import { loadCorpus, validateRecord } from "@stemma/records";
+import { canonical, loadCorpus, validateRecord } from "@stemma/records";
 import { initProject, readProject } from "@stemma/workspace";
 import { STYLE } from "../packages/cite/src/format.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
@@ -130,6 +130,28 @@ describe("the command line", () => {
     expect(states(kept.out)["construct:charter community"]).toBe("differs");
     setup(root, { constructs: [{ label: "charter community", definition: "Another definition." }], replace: ["construct:charter community"] });
     expect(records(root, "constructs").map((c) => [c.definition, c.ownership])).toEqual([["Another definition.", "author"]]);
+  });
+
+  test("a citation style recorded as plain text is the same style when restated, and another when it names another", () => {
+    const held = (name: string) => {
+      const root = project();
+      writeFileSync(join(root, "stemma.json"), canonical({ ...settings(root), citation_style: name }));
+      return root;
+    };
+    const pinned = { id: "chicago-notes-bibliography", sha256: STYLE.sha256, locale: "en-US" };
+    const root = held("chicago-notes-bibliography");
+    const same = setup(root, { citation_style: "chicago-notes-bibliography", scope: "1180-1320" });
+    expect(same.code).toBe(0);
+    expect(states(same.out)).toMatchObject({ citation_style: "revised", scope: "added" });
+    expect(settings(root)).toMatchObject({ citation_style: pinned, scope: "1180-1320" });
+    expect(states(setup(root, { citation_style: "chicago-notes-bibliography" }).out)).toMatchObject({ citation_style: "unchanged" });
+
+    const other = held("author-date");
+    const differs = setup(other, { citation_style: "chicago-notes-bibliography" });
+    expect((JSON.parse(differs.out).inputs as Value[]).find((i) => i.name === "citation_style")).toMatchObject({ state: "differs", value: "author-date", stated: "chicago-notes-bibliography" });
+    expect(settings(other).citation_style).toBe("author-date");
+    expect(states(setup(other, { citation_style: "chicago-notes-bibliography", replace: ["citation_style"] }).out)).toMatchObject({ citation_style: "revised" });
+    expect(settings(other).citation_style).toEqual(pinned);
   });
 
   test("a request that is not valid writes nothing", () => {

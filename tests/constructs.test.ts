@@ -4,6 +4,7 @@
 // check has a seeded error and a clean input. Every name and text is invented.
 import { describe, expect, test } from "bun:test";
 import { claimReach, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
+import { CREDIT_COVERAGE } from "../packages/core/src/checks/constructs.ts";
 import { exportGraph } from "@stemma/graph";
 import { type Corpus, loadCorpus, validateRecord } from "@stemma/records";
 import { AT, content, LETTER, OTHER, project, type Rec, sources, VOLUME } from "./source-view-fixture.ts";
@@ -42,11 +43,13 @@ const of = (c: Corpus, check: string) => run(c).results.filter((r) => r.check ==
 const value = (result: Result, name: string) => result.evidence.find((e) => e.name === name)?.value;
 const verdicts = (c: Corpus, check: string) => of(c, check).map((r) => [r.outcome, r.reason_code, r.open]);
 const PASS = ["pass", undefined, false];
-const WRONG = ["fail", "other_party", true];
 const UNREAD = ["unverifiable", "attribution_not_read", false];
+/** A form that names another party: not judged, like any unread one, and told apart by its coverage line. */
+const OTHER_PARTY = [...UNREAD, "other_party"];
+const toldApart = (r: Result) => [r.outcome, r.reason_code, r.open, ...(value(r, "coverage") === CREDIT_COVERAGE.other_party ? ["other_party"] : [])];
 const credit = (text: string, records: Rec[] = [construct()], extra = [...people]) =>
   of(corpus(text, [...extra, ...records]), "construct.credit");
-const said = (text: string, records?: Rec[], extra?: Rec[]) => credit(text, records, extra).map((r) => [r.outcome, r.reason_code, r.open]);
+const said = (text: string, records?: Rec[], extra?: Rec[]) => credit(text, records, extra).map(toldApart);
 
 describe("record rules", () => {
   const codes = (record: Rec) => validateRecord(JSON.parse(JSON.stringify(record)), `records/${record.kind}s/${record.id}.json`).problems.map((p) => [p.code, p.field]);
@@ -141,10 +144,10 @@ describe("construct.complete", () => {
 });
 
 describe("construct.credit", () => {
-  test("a possessive naming a recorded person who is no originator fails, showing both names", () => {
+  test("a possessive naming a recorded person who is no originator is not judged, and keeps both names", () => {
     const [result, ...rest] = credit("Here Mapp's charter community grew.");
     expect(rest).toEqual([]);
-    expect([result!.outcome, result!.reason_code, result!.open]).toEqual(WRONG);
+    expect(toldApart(result!)).toEqual(OTHER_PARTY);
     expect(["marked_text", "credited_to", "registered_originators", "construct", "form"].map((n) => value(result!, n)))
       .toEqual(["Here Mapp's charter community", "Here Mapp", "Ada Ellery", CONSTRUCT, "possessive"]);
     expect(result!.subject).toBe(PATH);
@@ -163,20 +166,34 @@ describe("construct.credit", () => {
     expect(said(text)).toEqual([PASS]);
   });
 
-  test("a parenthesis naming another recorded person fails where the sentence goes on", () => {
-    expect(said("The charter community (Mapp 1901) grew.")).toEqual([WRONG]);
-    expect(said("The charter community (Mapp et al. 1901), as it was, grew.")).toEqual([WRONG]);
+  test("a parenthesis naming another recorded person is not judged where the sentence goes on", () => {
+    expect(said("The charter community (Mapp 1901) grew.")).toEqual([OTHER_PARTY]);
+    expect(said("The charter community (Mapp et al. 1901), as it was, grew.")).toEqual([OTHER_PARTY]);
+  });
+
+  // Each writes a person's own use of a concept, or cites the claim: no failure may rest on it.
+  test.each([
+    "Mapp's charter community met on Sundays.",
+    "The charter community (Mapp 1901) shapes what a child expects.",
+    "The charter community [@other1850] shapes what a child expects.",
+  ])("never fails on a form that may not be credit, with an author the project records: %s", (text) => {
+    const body = run(corpus(text, [...people, construct()]));
+    const results = body.results.filter((r) => r.check === "construct.credit");
+    expect(results.map(toldApart)).toEqual([OTHER_PARTY]);
+    expect(value(results[0]!, "credited_to")).toContain("Mapp");
+    expect(value(results[0]!, "registered_originators")).toBe("Ada Ellery");
+    expect(renderReport(body)).toContain("may give that person's own use of the concept or cite the claim made");
   });
 
   test("a citation directly after the label is read by its work's authors, or its being the construct's source", () => {
-    expect(said(`The charter community [@other1850] grew.`)).toEqual([WRONG]);
+    expect(said(`The charter community [@other1850] grew.`)).toEqual([OTHER_PARTY]);
     expect(said(`The charter community [@volume1850] grew.`)).toEqual([PASS]);
     expect(said(`The charter community [@letter1850] grew.`)).toEqual([PASS]);
     expect(said(`The charter community [@volume1850; @other1850] grew.`)).toEqual([PASS]);
   });
 
   test("a narrative citation leaves the name in the prose, where the possessive reads it", () => {
-    expect(said(`Mapp [@other1850 mode="suppress-author"]'s charter community grew.`)).toEqual([WRONG]);
+    expect(said(`Mapp [@other1850 mode="suppress-author"]'s charter community grew.`)).toEqual([OTHER_PARTY]);
   });
 
   test.each([
@@ -224,30 +241,32 @@ describe("construct.credit", () => {
     const second = construct({ originators: [MAPP] }, "con-charter00002");
     expect(said("Mapp's charter community grew.", [construct(), second])).toEqual([PASS]);
     const short = construct({ label: { value: "community" }, originators: [MAPP] }, "con-short0000001");
-    expect(said("Mapp's charter community grew.", [construct(), short])).toEqual([WRONG]);
+    expect(said("Mapp's charter community grew.", [construct(), short])).toEqual([OTHER_PARTY]);
     expect(said("Mapp's community grew.", [construct(), short])).toEqual([PASS]);
   });
 
   test("a name the sources only print is a recorded person", () => {
     const printed = written().map((s) => (s.id === OTHER ? { ...s, contributions: [{ lid: "a", role: "author", as_printed: { family: "Roe" } }] } : s));
-    expect(verdicts(corpus("Roe's charter community grew.", [...people, construct()], { sources: printed }), "construct.credit")).toEqual([WRONG]);
+    expect(of(corpus("Roe's charter community grew.", [...people, construct()], { sources: printed }), "construct.credit").map(toldApart)).toEqual([OTHER_PARTY]);
   });
 
   test("without a manuscript, the citation records' sentences are read", () => {
     const citing = made("citation", "cit-credit000001", { intake: "parsed", key: "volume1850", sentence: { text: "Mapp's charter community grew.", sha256: "0".repeat(64) } });
     const [result] = of(corpus(undefined, [...people, construct(), citing]), "construct.credit");
-    expect([result!.outcome, result!.subject]).toEqual(["fail", "cit-credit000001"]);
+    expect([...toldApart(result!), result!.subject]).toEqual([...OTHER_PARTY, "cit-credit000001"]);
   });
 
   test("a person's dismissal holds until the words change, and the finding marks the chapter", () => {
-    const before = corpus("Mapp's charter community grew.", [...people, construct()]);
+    // The one open result of this check: an originator's record that cannot be read.
+    const lost = { unreadable: `records/agents/${ELLERY}.json` };
+    const before = corpus("Mapp's charter community grew.", [people[1]!, construct()], lost);
     const found = of(before, "construct.credit")[0]!;
     const note = planAnnotation(before, run(before).results, {
       finding: found.finding_key, effect: "dismiss", reason: "an invented reason", actor: { kind: "person", name: "Author" },
       now: new Date(AT), token: () => "annotation0001",
     });
-    const kept = [...people, construct(), JSON.parse(note.text) as Rec];
-    const open = (text: string) => of(corpus(text, kept), "construct.credit").map((r) => r.open);
+    const kept = [people[1]!, construct(), JSON.parse(note.text) as Rec];
+    const open = (text: string) => of(corpus(text, kept, lost), "construct.credit").map((r) => r.open);
     expect(open("Another line first.\n\nMapp's charter community grew.")).toEqual([false]);
     expect(open("Mapp's charter community shrank.")).toEqual([true]);
     const chapter = made("chapter", CHAPTER, { manuscript_path: PATH, title: { value: "A chapter" }, order: 1 });

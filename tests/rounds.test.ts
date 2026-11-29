@@ -205,6 +205,56 @@ describe("choices on a citation (US-102)", () => {
     expect(open(project, "record.valid")).toEqual([]);
   });
 
+  test.each([
+    ["prefix", "but compare the opposite view in"],
+    ["suffix", "emphasis added"],
+  ])("remove and restore_text refuse to drop the words of a marker's %s, and repoint keeps them", (part, words) => {
+    const project = taken();
+    const target = cites(project, "adair2017")[0]!;
+    const path = join(project.root, chapterFile(project).path);
+    writeFileSync(path, copy(project).replace('page="12"', `page="12" ${part}="${words}"`));
+    const before = everything(project);
+    for (const action of ["remove", "restore_text"] as const) {
+      expect(() => plan(project, { action, citation: target.id! })).toThrow(`${part} "${words}"`);
+      expect(() => plan(project, { action, citation: target.id! })).toThrow(`Then run ${action} again.`);
+    }
+    expect(everything(project)).toEqual(before);
+    choose(project, { action: "repoint", citation: target.id!, source: "brel2001" });
+    expect(chapter(project).citations.find((c) => c.id === target.id)).toMatchObject({ key: "brel2001", [part]: words });
+  });
+
+  test("remove takes one item of a marker only where that item has no words of its own", () => {
+    const project = taken();
+    const brel = cites(project, "brel2001")[0]!;
+    const corso = cites(project, "corso1999")[0]!;
+    expect(brel.prefix).toBe("cf.");
+    expect(() => plan(project, { action: "remove", citation: brel.id! })).toThrow('prefix "cf."');
+    choose(project, { action: "remove", citation: corso.id! });
+    expect(chapter(project).citations.find((c) => c.id === brel.id)!.prefix).toBe("cf.");
+  });
+
+  test("a chapter file the reader refuses stops a choice, which says what is wrong and where", () => {
+    const project = taken();
+    const gate = item(project, "(in 1999)");
+    const path = join(project.root, chapterFile(project).path);
+    const sound = copy(project);
+    const bind = () => plan(project, { action: "bind", item: gate, source: "corso1999", prefix: "in" });
+    for (const [written, why] of [
+      ["The `gate` was", "code span, which the chapter format does not have"],
+      ["The [old] gate was", "`[…]` must be followed by `{…}`"],
+    ]) {
+      writeFileSync(path, sound.replace("The gate was", written!));
+      const line = sound.slice(0, sound.indexOf("The gate was")).split("\n").length;
+      expect(bind).toThrow(why!);
+      expect(bind).toThrow(`line ${line}, column 5`);
+    }
+    // Written as text, a backtick or a bracket does not stand in the way, and only the typed words change.
+    const literal = sound.replace("The gate was", "The \\`gate\\` \\[old\\] was");
+    writeFileSync(path, literal);
+    const made = choose(project, { action: "bind", item: gate, source: "corso1999", prefix: "in" });
+    expect(copy(project)).toBe(literal.replace("(in 1999)", `[@corso1999 id="${made.choices[0]!.citation}" prefix="in" mode="suppress-author"]`));
+  });
+
   test("a choice is the author's: a model or software actor, a retired citation and a stray option change nothing", () => {
     const project = taken();
     const target = cites(project, "adair2017")[0]!;

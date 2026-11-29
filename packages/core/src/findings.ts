@@ -242,10 +242,6 @@ export const TEMPLATES = {
     "The link from the concept to where it came from cannot be followed.",
     ["Repair the file named in the evidence (see the record.valid findings), then run `check` again."]),
   "construct.complete:check_error": CHECK_FAILED,
-  "construct.credit:other_party": explain(
-    "The text credits a construct to someone who is not its registered originator. The evidence shows the words, whom they name, and who is registered.",
-    "A reader takes the concept to be that person's, so the wrong person gets the credit and its originator gets none.",
-    ["Look at the words. If the credit is wrong, correct the name. If this person is an originator too, add their agent record to the construct's `originators`; only the author or a source can say so. This check reads only a possessive or a parenthetical citation directly beside the label, so the words may mean something else, such as that person's own use or case of the concept: then reword, or explain or dismiss the finding. Writing can carry on meanwhile."]),
   "construct.credit:record_unreadable": explain(
     "Whom the text credits a construct to could not be checked: a registered originator's record cannot be read.",
     "The person named may be that originator.",
@@ -253,7 +249,7 @@ export const TEMPLATES = {
   "construct.credit:attribution_not_read": explain(
     "A registered construct stands beside a name or a citation in a way this check does not judge. It is listed for information.",
     "Credit given in these words was not compared with the register, so a wrong one would not be reported.",
-    ["Nothing needs doing. The check reads only a possessive or a parenthetical citation directly beside a construct's label, against the people the project records."]),
+    ["Nothing needs doing. The check reads only a possessive or a parenthetical citation directly beside a construct's label, against the people the project records, and never reports a failure: one that names someone other than a registered originator may give that person's own use of the concept, or cite the claim made. To look at those, read the words and whom they name in the evidence."]),
   "construct.credit:check_error": CHECK_FAILED,
   "claim.inactive:claim_retired": explain(
     "A passage in the manuscript is marked as asserting a claim that has been retired. The mark now links the text to nothing.",

@@ -202,8 +202,15 @@ export function planSetup(request: SetupRequest): SetupPlan {
   }
   const held = isObject(settings.citation_style) ? settings.citation_style : undefined;
   const pinned = { id: CITATION_STYLE_NAME, sha256: style.sha256, locale: style.locale };
-  setting("citation_style", stated.citation_style, settings.citation_style, held ? textOf(held.id) : undefined, pinned,
-    held !== undefined && canonical(held) === canonical(pinned));
+  if (stated.citation_style !== undefined && settings.citation_style === stated.citation_style) {
+    // Only the style's name is recorded: the same style, so there is nothing for the author to choose, but not yet in the form a project holds.
+    settings.citation_style = pinned;
+    settingsChanged = true;
+    plan.inputs.push({ name: "citation_style", state: "revised", value: stated.citation_style });
+  } else {
+    setting("citation_style", stated.citation_style, settings.citation_style, textOf(held ? held.id : settings.citation_style), pinned,
+      held !== undefined && canonical(held) === canonical(pinned));
+  }
   if (settingsChanged) {
     if (!corpus.settings.formattable) throw new InvalidInput("stemma.json holds values that rewriting would change. Correct it first.");
     const text = canonical(settings);

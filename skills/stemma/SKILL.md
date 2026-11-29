@@ -304,12 +304,15 @@ fill the ledger.
   originator to clear it: ask the author, or leave it open.
 - **Credit.** `construct.credit` reads only a possessive ("X's term") or a
   parenthetical citation ("term (X 2001)", or a citation right after the term,
-  mid-sentence) directly beside a construct's label, and judges only names the
-  project records against `originators`. It misses other wording, so never say
-  credit was checked throughout, and a pass does not show that credit is right.
-  What it lists as not judged needs nothing done. A possessive can mean a
-  person's own use of a concept: show the author the words. Never add an
-  originator, or reword the author's text, just to quiet it.
+  mid-sentence) directly beside a construct's label. One that names a registered
+  originator passes. It never reports a failure: one that names someone else may
+  give that person's own use of the concept, or cite the claim made, so it is
+  listed as not judged. It misses other wording, so never say credit was checked
+  throughout, and a pass does not show that credit is right. What it lists as
+  not judged needs nothing done. If the author asks about credit, show them the
+  words and whom they name from `check --format json`, and do not call them
+  wrong on that evidence. Never add an originator, or reword the author's text,
+  because of this check.
 - **Advice.** You may tell the author where a construct or the methodology seems
   to be used inconsistently. Say that this is your reading, not a check result,
   and write no record or finding that presents it as one.

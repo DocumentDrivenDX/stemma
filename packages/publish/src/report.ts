@@ -6,7 +6,7 @@
 // same bytes.
 import { type Captured, type Cluster, containerOf, formatCitations, type Formatted, problemWords, sourceByKey, type TextVersion, versionOfText } from "@stemma/cite";
 import { keepsLayout, layoutAt, type LayoutPiece, placeLink, preformatted, recordedLayout, runInQuotation, SourceTexts, textAt, type TextView, unitAt } from "@stemma/core";
-import { type Corpus, isObject, isRetired, joinPlaces, type JsonObject, versionWords } from "@stemma/records";
+import { type Corpus, isLocalPath, isObject, isRetired, joinPlaces, type JsonObject, versionWords } from "@stemma/records";
 import { blockPlain, mapBlock, markdownBlock, markdownLimits, type QuoteBlock, quoteBlocks, type Segment as QuotedSegment, typstBlock, typstLimits } from "./blocks.ts";
 
 export class ReportError extends Error {}
@@ -47,6 +47,8 @@ export interface Rendered {
   untraced?: string[];
   /** The versions of passages that do not come from one version, so that the citation shows none. */
   versionsDiffer?: string[];
+  /** A version recorded for a text quoted looks like a path on someone's machine, so no output gives it. */
+  versionWithheld?: true;
   /** For a quotation of preformatted text or a table, what it prints as, instead of in quotation marks (FR-108). */
   blocks?: QuoteBlock[];
   /** Of the layout, what the build could not keep or could not tell. */
@@ -187,17 +189,25 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
   const everything = () => (blocks ? blocks.map(blockPlain).join("\n") : text);
   for (const c of spec.corrections ?? []) {
     if (everything().split(c.was).length !== 2) throw new ReportError(`${spec.id}: the correction ${JSON.stringify(c.was)} does not match exactly once`);
+    // A function, so that `$` in a correction's words is written as it stands.
+    const correct = (words: string) => words.replace(c.was, () => c.now);
     if (blocks) {
-      blocks = blocks.map((block) => mapBlock(block, (words) => words.replace(c.was, c.now)));
-      if (everything().includes(c.was) && !c.now.includes(c.was)) throw new ReportError(`${spec.id}: the correction ${JSON.stringify(c.was)} runs across table cells, which keep their own words`);
-    } else text = text.replace(c.was, c.now);
+      // Counted, since words that run across cells or blocks stand in no one string to be replaced.
+      let made = 0;
+      blocks = blocks.map((block) => mapBlock(block, (words) => {
+        if (words.includes(c.was)) made++;
+        return correct(words);
+      }));
+      if (made !== 1) throw new ReportError(`${spec.id}: the correction ${JSON.stringify(c.was)} runs across table cells or blocks, which keep their own words, so it cannot be applied. Correct the words of one cell or block at a time`);
+    } else text = correct(text);
   }
   for (const word of spec.italic ?? []) {
     if (!everything().includes(word)) throw new ReportError(`${spec.id}: the italic ${JSON.stringify(word)} is not in the quotation`);
+    const italic = (words: string) => words.replaceAll(word, () => `*${word}*`);
     if (blocks) {
       if (blocks.some((block) => block.kind !== "prose" && blockPlain(block).includes(word))) layoutLost.add(ITALIC_NOT_SET);
-      blocks = blocks.map((block) => (block.kind === "prose" ? mapBlock(block, (words) => words.replaceAll(word, `*${word}*`)) : block));
-    } else text = text.replaceAll(word, `*${word}*`);
+      blocks = blocks.map((block) => (block.kind === "prose" ? mapBlock(block, italic) : block));
+    } else text = italic(text);
   }
   if (blocks) text = blocks.map(blockPlain).join("\n");
   const seen = [...new Set(locators)];
@@ -207,10 +217,17 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
   // Places named by section are listed, not run into a range as page numbers are.
   let locator = seen.length === 1 ? seen[0]! : label === "section" ? joinPlaces(seen) ?? seen.join("; ") : pageRange(seen[0]!, seen.at(-1)!);
   if (spec.note) locator += /\d$/.test(locator) ? "n" : " n";
+  // A recorded version that looks like a path on someone's machine reaches no output.
+  const pathVersion = versions.some((v) => isLocalPath(v.captured?.version ?? "") || isLocalPath(v.untraced ?? ""));
+  const releasable = versions.map((v): TextVersion => ({
+    ...(v.captured && !isLocalPath(v.captured.version ?? "") ? { captured: v.captured } : {}),
+    ...(v.untraced === undefined || isLocalPath(v.untraced) ? {} : { untraced: v.untraced }),
+  }));
   // One citation gives one version: passages that do not agree on it are given none.
-  const traced = [...new Map(versions.map((v) => [JSON.stringify(v.captured ?? null), v.captured])).values()];
-  const untraced = [...new Set(versions.flatMap((v) => (v.untraced === undefined ? [] : [v.untraced])))];
+  const traced = [...new Map(releasable.map((v) => [JSON.stringify(v.captured ?? null), v.captured])).values()];
+  const untraced = [...new Set(releasable.flatMap((v) => (v.untraced === undefined ? [] : [v.untraced])))];
   return {
+    ...(pathVersion ? { versionWithheld: true as const } : {}),
     id: spec.id, cites: spec.cites, text, locator, label, joined, spec, provenance, ...(links.size > 0 ? { links: [...links] } : {}),
     ...(blocks ? { blocks } : {}), ...(layoutLost.size > 0 ? { layoutLost: [...layoutLost] } : {}),
     ...(traced.length === 1 && traced[0] ? { captured: traced[0] } : {}),
@@ -424,6 +441,8 @@ export function buildReport(corpus: Corpus, spec: ReportSpec, manuscript: string
       ? problemWords(p) : `note ${p.note}: ${problemWords(p)}`))),
     ...[...passages.values()].flatMap((q) => (q.versionsDiffer
       ? [`the quotation ${q.id} joins passages of texts that record different versions (${q.versionsDiffer.join("; ")}), so its note shows no version; quote each version separately`] : [])),
+    ...[...passages.values()].flatMap((q) => (q.versionWithheld
+      ? [`the quotation ${q.id} is of a text whose recorded version looks like a path on someone's machine, so no output gives that version, and a reader cannot tell from it which version was quoted. Correct the version in the record of the text or its original`] : [])),
   ];
   let at = 0;
   for (const [index, n] of notes.entries()) {

@@ -478,7 +478,14 @@ an action would pass over is refused.
 
 - **The Stemma copy.** Only the bytes of the marker are changed (CONTRACT-006
   F). The edited chapter is read back, and an edit that would change any other
-  citation, claim mark, or word is refused, for the author to make by hand. A
+  citation, claim mark, or word is refused, for the author to make by hand. The
+  words of a marker's `prefix` and `suffix` are words of the text: `remove` is
+  refused for an item that has any, and `restore_text` where the `as_found` it
+  puts back does not hold every one of the marker's, naming them and saying how
+  to move them by hand and run the action again. `repoint`, `replace`, and
+  `bind` keep them. While any chapter file cannot be read (CONTRACT-006), no
+  choice is applied, and the refusal gives each such file, line, column, and
+  reason. A
   footnote or endnote left with no words and no citation goes with its marker.
   No citation record's `key`, `locator`, or other found field is updated
   (CONTRACT-001 G). `remove` of a citation that no chapter file holds retires
@@ -761,7 +768,7 @@ reviewed or not.
 | `meta.resolver` | FR-29, FR-33 | The same fields disagree with a saved lookup | no saved lookup, or a lookup that states none of them |
 | `id.resolves` | FR-29 | A saved lookup says the identifier is not found or names another work | no saved lookup for it |
 | `number.present` | FR-29 | A figure in a cited sentence is not in the cited source's text | several citations or ambiguous separators, or no usable text |
-| `construct.credit` | FR-29 | A possessive or a parenthetical citation directly beside a construct's label credits it to a party other than a registered originator | attribution not read (coverage), or an originator's record cannot be read |
+| `construct.credit` | FR-29 | Never. A possessive or a parenthetical citation directly beside a construct's label that names a registered originator passes | attribution not read (coverage), one naming another party included, or an originator's record cannot be read |
 | `claim.complete` | FR-21 | A claim reaches no note, or lacks a confidence level or a reason | no note is reached and a record that could lead to one cannot be read |
 | `construct.complete` | FR-22 | A construct lacks a definition or ownership, or a borrowed one lacks its source | a borrowed one's source record cannot be read |
 | `claim.inactive` | FR-53 | A claim span points at a retired claim | none; without a manuscript it emits nothing |
@@ -1022,8 +1029,12 @@ the agent's advice about it is not a result (FR-22).
 
 **`construct.credit`** (SD-007 BR-720; assumptions). It is narrow on purpose: it
 reads two fixed forms that stand directly beside a construct's label, and it
-cannot tell what any other wording says about whom a concept is from. A pass, or
-no result, is no proof that credit is right.
+cannot tell what any other wording says about whom a concept is from. It never
+fails: either form also writes a person's own use of a concept ("Mapp's charter
+community" may be the one Mapp studied or belongs to) or cites the claim made
+about it, and no rule over these words tells those apart from credit. It reports
+that it cannot check them (FEAT-007 CHK-08). A pass, or no result, is no proof
+that credit is right.
 
 - **Labels.** The `label.value` of each construct in effect that breaks no rule,
   as whole words, without regard to case or to the two apostrophes. Variants and
@@ -1048,14 +1059,18 @@ no result, is no proof that credit is right.
 - **Citation.** In a manuscript, a citation cluster directly after the label,
   with no punctuation between. It passes when a cited source is the construct's
   `origin_source`, or has among its authors a registered originator (by agent
-  record or name). It fails when every cited key names one source with recorded
-  authors, none of them an originator. A cluster whose items all have
+  record or name). It names another party when every cited key names one source
+  with recorded authors, none of them an originator. A cluster whose items all
+  have
   `mode="suppress-author"` prints no name beside the label and gives nothing; the
   name written in the prose is read as a possessive when it is one.
 - **Outcomes.** A form naming a registered originator passes. One naming a
-  recorded person who is none fails (`other_party`), with the words, whom they
-  name, and the registered originators. While a registered originator's record
-  cannot be read, that is `unverifiable` (`record_unreadable`) and open.
+  recorded person or work that is none is `unverifiable`
+  (`attribution_not_read`), coverage with a line that says it may give that
+  person's own use of the concept or cite the claim; its evidence still holds the
+  words, the form, whom they name, and the registered originators, which the
+  JSON report shows. While a registered originator's record cannot be read, it is
+  instead `unverifiable` (`record_unreadable`) and open.
 - **Coverage.** Everything else beside a label is `unverifiable`
   (`attribution_not_read`), always coverage, with a line that says why: no
   originator is registered; a possessive or parenthesis names nobody the project

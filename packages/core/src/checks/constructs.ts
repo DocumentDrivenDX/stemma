@@ -1,7 +1,9 @@
 // construct.complete and construct.credit (CONTRACT-002 C; SD-005 BR-511;
 // SD-007 BR-720) over the construct register. The first reads records only. The
-// second reads fixed forms that stand directly beside a registered label, and
-// judges a form only when it names someone the project records. It reads no
+// second reads fixed forms that stand directly beside a registered label. A form
+// that names a registered originator passes. One that names another recorded
+// person is not judged: such a form also writes that person's own use of a
+// concept, or cites the claim made, so the check never fails on it. It reads no
 // other wording: it cannot tell what a sentence says about who a concept is
 // from, so a pass or silence is no proof that credit is right.
 import { type Corpus, idOf, isObject, isRetired, type JsonObject, type LoadedFile, sha256 } from "@stemma/records";
@@ -198,6 +200,7 @@ const LEAD_IN = /^(?:see|cf\.?|compare|also|e\.g\.)(?:\s|$)/iu;
 /** What was not judged, in the words the report's coverage lines use. */
 export const CREDIT_COVERAGE = {
   no_originator: "text that credits a construct with no registered originator was not judged (name its originator's agent record in `originators`)",
+  other_party: "a possessive, parenthesis or citation beside a construct label that names a recorded person or work other than a registered originator's was not judged, since it may give that person's own use of the concept or cite the claim made (`check --format json` shows the words and whom they name)",
   unknown_name: "a possessive or a parenthesis beside a construct label that names no person the project records was not judged",
   other_wording: "a sentence that names a recorded person and a construct label in some other wording was not judged",
   clause_end: "a citation that ends a clause after a construct label may cite the whole clause, so it was not read as crediting the construct",
@@ -358,16 +361,20 @@ export function constructCreditResults(corpus: Corpus): Result[] {
       const key = JSON.stringify([read.anchor, sentence?.sha256 ?? sha256(read.text), ids, "uncovered" in reading ? reading.uncovered : reading.form]);
       const n = seen.get(key) ?? 0;
       seen.set(key, n + 1);
-      const unreadable = !("uncovered" in reading) && !reading.originator && entry.unread.length > 0;
-      const outcome = "uncovered" in reading ? "unverifiable" : reading.originator ? "pass" : unreadable ? "unverifiable" : "fail";
-      const reason = "uncovered" in reading ? "attribution_not_read" : outcome === "pass" ? undefined : unreadable ? "record_unreadable" : "other_party";
+      // A form that names another party is never a failure: it may not be credit at all.
+      const other = !("uncovered" in reading) && !reading.originator;
+      const unreadable = other && entry.unread.length > 0;
+      const covered = "uncovered" in reading ? reading.uncovered : other && !unreadable ? "other_party" : undefined;
+      const outcome = "uncovered" in reading || other ? "unverifiable" : "pass";
+      const reason = covered !== undefined ? "attribution_not_read" : unreadable ? "record_unreadable" : undefined;
       const evidence: Evidence[] = [
         ...read.where,
         ...(held ? [{ name: "sentence", class: "manuscript" as const, value: sentence?.text ?? read.text.slice(held.start, held.end) }] : []),
         { name: "construct_label", class: "manuscript", value: entry.label },
         { name: "construct", class: "location", value: ids.join(", ") },
+        ...(covered !== undefined ? [{ name: "coverage", class: "metadata" as const, value: CREDIT_COVERAGE[covered] }] : []),
         ...("uncovered" in reading
-          ? [{ name: "coverage", class: "metadata" as const, value: CREDIT_COVERAGE[reading.uncovered] }]
+          ? []
           : [
             { name: "marked_text", class: "manuscript" as const, value: read.text.slice(reading.start, reading.end).trim() },
             { name: "form", class: "metadata" as const, value: reading.form },
@@ -377,7 +384,7 @@ export function constructCreditResults(corpus: Corpus): Result[] {
         ...(unreadable ? entry.unread.map((id) => ({ name: "cannot_be_read", class: "location" as const, value: id })) : []),
       ];
       out.push(result({
-        check, outcome, ...(reason ? { reason } : {}), ...("uncovered" in reading ? { coverage: true } : {}),
+        check, outcome, ...(reason ? { reason } : {}), ...(covered !== undefined ? { coverage: true } : {}),
         subject: read.subject, locus: `${read.anchor}#credit#${sha256(key)}#${n}`, evidence,
         ...(sentence ? { sentence } : read.item ? { item: read.item } : {}),
       }));

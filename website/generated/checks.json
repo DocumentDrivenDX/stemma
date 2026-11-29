@@ -211,17 +211,9 @@
   },
   {
     "id": "construct.credit",
-    "summary": "A possessive, such as a name followed by 's, or a parenthetical citation directly beside a registered construct's label must name one of its registered originators. It judges only names the project records.",
-    "limits": "It reads those two forms only. Credit in other wording, such as a verb saying who coined a term, is not judged, nor is a citation that ends a clause or a name the project does not record; those it notices are listed as not judged. A possessive can mean something other than credit.",
+    "summary": "Reads a possessive, such as a name followed by 's, and a parenthetical citation directly beside a registered construct's label. One that names a registered originator passes; one that names someone else is listed as not judged.",
+    "limits": "It never reports a failure: a possessive or a citation beside a term can give a person's own use of it, or cite the claim made, so it cannot tell that credit is wrong. It reads those two forms only. Credit in other wording, such as a verb saying who coined a term, is not judged, nor is a citation that ends a clause or a name the project does not record; those it notices are listed as not judged.",
     "findings": [
-      {
-        "reason": "other_party",
-        "message": "The text credits a construct to someone who is not its registered originator. The evidence shows the words, whom they name, and who is registered.",
-        "why": "A reader takes the concept to be that person's, so the wrong person gets the credit and its originator gets none.",
-        "suggestions": [
-          "Look at the words. If the credit is wrong, correct the name. If this person is an originator too, add their agent record to the construct's `originators`; only the author or a source can say so. This check reads only a possessive or a parenthetical citation directly beside the label, so the words may mean something else, such as that person's own use or case of the concept: then reword, or explain or dismiss the finding. Writing can carry on meanwhile."
-        ]
-      },
       {
         "reason": "record_unreadable",
         "message": "Whom the text credits a construct to could not be checked: a registered originator's record cannot be read.",
@@ -235,7 +227,7 @@
         "message": "A registered construct stands beside a name or a citation in a way this check does not judge. It is listed for information.",
         "why": "Credit given in these words was not compared with the register, so a wrong one would not be reported.",
         "suggestions": [
-          "Nothing needs doing. The check reads only a possessive or a parenthetical citation directly beside a construct's label, against the people the project records."
+          "Nothing needs doing. The check reads only a possessive or a parenthetical citation directly beside a construct's label, against the people the project records, and never reports a failure: one that names someone other than a registered originator may give that person's own use of the concept, or cite the claim made. To look at those, read the words and whom they name in the evidence."
         ]
       },
       {

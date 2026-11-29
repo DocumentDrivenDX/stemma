@@ -109,11 +109,34 @@ function noteChanges(text: string, found: Occurrence): Change[] | undefined {
   return [{ start: marker.index, end: marker.index + marker[0].length, text: "" }, { start: from, end: to, text: "" }];
 }
 
+const wordsOf = (value: string): string[] => value.normalize("NFC").match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+
+/** A marker's own words, in the prefix or suffix of these items, each as written. */
+const markerWords = (items: Citation[]): { part: "prefix" | "suffix"; value: string }[] => items.flatMap((c) =>
+  (["prefix", "suffix"] as const).flatMap((part) => (wordsOf(c[part] ?? "").length > 0 ? [{ part, value: c[part]! }] : [])));
+
+const named = (held: { part: string; value: string }[]): string => held.map((w) => `${w.part} ${JSON.stringify(w.value)}`).join(", ");
+
+/** Those of a marker's own words that `written` does not hold, each run of them taken once. */
+function unwritten(items: Citation[], written: string): { part: "prefix" | "suffix"; value: string }[] {
+  const left: (string | undefined)[] = wordsOf(written);
+  return markerWords(items).filter(({ value }) => {
+    const run = wordsOf(value);
+    const at = left.findIndex((_, from) => run.every((word, n) => left[from + n] === word));
+    if (at >= 0) left.fill(undefined, at, at + run.length);
+    return at < 0;
+  });
+}
+
 /** The file without one citation. Its cluster goes when it held no other. */
 export function withoutItem(path: string, text: string, id: string): string {
   const before = readOne(path, text)!;
   const found = occurrenceIn(before, id)!;
   const { place, index } = placeOf(text, found);
+  const own = markerWords([found.citation]);
+  if (own.length > 0) {
+    throw new InvalidInput(`The marker of ${id} holds words of its own (${named(own)}), and removing it would drop them, so nothing was written. Edit the chapter file by hand: move the words you want to keep into the sentence, or into the prefix or suffix of another item, and take this item's prefix and suffix out. Then run remove again.`);
+  }
   let changes: Change[];
   let dropped = false;
   if (place.items.length > 1) {
@@ -146,6 +169,11 @@ export function restored(path: string, text: string, id: string, asFound: string
     if (!/^[([]/.test(asFound.slice(k)) || !ahead.endsWith(escapeText(asFound.slice(0, k).trimEnd()))) continue;
     rest = asFound.slice(k);
     break;
+  }
+  // The marker goes whole, so any word it holds that the words put back lack would be lost.
+  const lost = unwritten(found.cluster, rest);
+  if (lost.length > 0) {
+    throw new InvalidInput(`The marker holds words that the text as found does not put back (${named(lost)}), and restore_text would drop them, so nothing was written. Edit the chapter file by hand: move the words you want to keep into the sentence beside the marker, and take them out of the marker's prefix and suffix. Then run restore_text again.`);
   }
   const markup = escapeText(rest.replace(/\s+/g, " ").trim());
   const out = apply(path, text, [{ start: place.start, end: place.end, text: markup }]);

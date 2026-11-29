@@ -80,8 +80,19 @@ function markdownTable(block: Extract<QuoteBlock, { kind: "table" }>): string {
   return [line(first), `|${" --- |".repeat(width)}`, ...[...more, ...block.rows].map(line)].join("\n");
 }
 
+/** A rule or a setext underline, which takes its whole line. */
+const MARKDOWN_RULE = /^\s{0,3}(?:([-*_])(?:[ \t]*\1){2,}|=+|-+)[ \t]*$/;
+/** A heading, bullet or quotation marker that opens a line, or the stop of the number that opens an ordered list. */
+const MARKDOWN_OPENER = /^(\s{0,3}(?:\d{1,9}(?=[.)](?:\s|$)))?)((?<!\d)(?:#{1,6}(?=\s|$)|[-+*](?=\s|$)|>)|(?<=\d)[.)])/;
+
+/**
+ * A line of quoted prose that Markdown reads as running text: only what would
+ * make a block of the line's start is escaped, so italics already set stay.
+ */
+const asRunningText = (line: string): string => (MARKDOWN_RULE.test(line) ? line.replace(/\S/, "\\$&") : line.replace(MARKDOWN_OPENER, "$1\\$2"));
+
 export function markdownBlock(block: QuoteBlock): string {
-  if (block.kind === "prose") return `> ${block.text}`;
+  if (block.kind === "prose") return block.text.split("\n").map((line) => `> ${asRunningText(line)}`).join("\n");
   if (block.kind === "table") return markdownTable(block);
   const fence = "`".repeat(Math.max(3, ...[...block.text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
   return `${fence}\n${block.text}\n${fence}`;

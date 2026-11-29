@@ -94,8 +94,8 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     limits: "It counts what is there. It does not show that the definition is right, that the concept is used consistently, or that the named source is where it comes from.",
   },
   "construct.credit": {
-    summary: "A possessive, such as a name followed by 's, or a parenthetical citation directly beside a registered construct's label must name one of its registered originators. It judges only names the project records.",
-    limits: "It reads those two forms only. Credit in other wording, such as a verb saying who coined a term, is not judged, nor is a citation that ends a clause or a name the project does not record; those it notices are listed as not judged. A possessive can mean something other than credit.",
+    summary: "Reads a possessive, such as a name followed by 's, and a parenthetical citation directly beside a registered construct's label. One that names a registered originator passes; one that names someone else is listed as not judged.",
+    limits: "It never reports a failure: a possessive or a citation beside a term can give a person's own use of it, or cite the claim made, so it cannot tell that credit is wrong. It reads those two forms only. Credit in other wording, such as a verb saying who coined a term, is not judged, nor is a citation that ends a clause or a name the project does not record; those it notices are listed as not judged.",
   },
   "claim.inactive": {
     summary: "Text in the manuscript files that a claim mark links to a claim must not be linked to a retired one.",

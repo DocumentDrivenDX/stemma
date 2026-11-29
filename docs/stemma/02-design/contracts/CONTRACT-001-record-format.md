@@ -593,7 +593,11 @@ author's statement.
 **Project settings.** `Project.citation_style` is optional: it is absent until
 the author states a style. `setup` writes the one Stemma formats: `id`
 `chicago-notes-bibliography`, the pinned style file's `sha256` (CONTRACT-006 G),
-and `locale` `en-US`.
+and `locale` `en-US`. A `citation_style` that holds only a name, as plain text,
+breaks the record rules. Where that name is the one the author states, `setup`
+writes the pinned form in its place and reports it `revised`, with no `replace`:
+the style is the same. Any other recorded name `differs`, as a different value
+does.
 
 **Citations.** A `citation` record is written only for an occurrence in the
 author's existing manuscript: by takeover for an imported one, by `rounds

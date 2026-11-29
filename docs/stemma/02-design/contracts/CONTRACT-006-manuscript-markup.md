@@ -399,7 +399,9 @@ the text's own `original`, or the upstream record of the same original. A
 version is put into a citation only where the record says how it was learned. A
 version recorded with no `version_basis` is in no citation, and the table of
 `verification.md` quotes it and says why; a version not recorded is not guessed
-from an address. The value goes into a variable the style prints, in a copy of
+from an address. A recorded version of a text that looks like a path on
+someone's machine (CONTRACT-005 E) is in no citation and no output file, with or
+without a basis, and the build says which quotation it is of. The value goes into a variable the style prints, in a copy of
 the CSL item, never into the record:
 
 - a repository file's commit, or a commit read from an address, is `number`,
@@ -521,7 +523,10 @@ them marked and no header row added that was not quoted; other words of the
 passage as running text, given as above. The layout is read from the source
 text, or where it is not held from the passage record, and a file of a
 repository is preformatted throughout. `corrections` apply to the blocks'
-words; `italic` applies to running text only. Line-end hyphens are never joined
+words, and one that runs across table cells or blocks stops the build, which says
+so; `italic` applies to running text only. In `report.md`, running text among the
+blocks stays running text: where a line of it would open a heading, a list, or a
+quotation, or be a rule or a heading's underline, that mark is escaped. Line-end hyphens are never joined
 within a block, and no line is rejoined, wrapped, or retyped on purpose.
 
 - In a note, each block stands above a citation of its own, which no other

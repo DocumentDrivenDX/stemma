@@ -426,7 +426,7 @@ function writeCitation(step: Step, item: LoadedFile, target: LoadedFile, kind: "
   }
   const places = chaptersOf(corpus, data.import).flatMap((chapter) => typedPlaces(chapter.path, draft.chapterText(chapter.path), words, marker));
   if (places.length === 0) {
-    throw new InvalidInput("These words are not found as ordinary text in the chapter this import made: they may have been edited, or stand in a table or another marker. Edit the chapter file by hand, then close the item.");
+    throw new InvalidInput("These words are not found as ordinary text in the chapter this import made: they may have been edited, be formatted in part (such as in italics), or stand in an unconverted block or another marker. Edit the chapter file by hand, then close the item.");
   }
   if (request.occurrence === undefined ? places.length > 1 : request.occurrence > places.length) {
     throw new InvalidInput(`These words stand in ${places.length} places. Say which with --occurrence <n>:\n${places.map((p, n) => `  ${n + 1}. ${p.path}, line ${p.line}: ${p.sentence}`).join("\n")}`);
@@ -682,8 +682,10 @@ export function planChoice(content: ProjectContent, given: ChoiceRequest, check:
   const draft = new Draft(content);
   const before = draft.corpus;
   if (!hasManuscript(before)) throw new InvalidInput("Rounds change the Stemma copy under manuscript/, and this project has no chapter file.");
-  const unread = manuscriptOf(before).problems.map((p) => p.path);
-  if (unread.length > 0) throw new InvalidInput(`Some chapter files cannot be read (${unread.join(", ")}), so no choice can be applied safely. Run \`check\` and correct them.`);
+  const unread = manuscriptOf(before).problems.map((p) => `${p.path}, line ${p.line}, column ${p.column}: ${p.code === "manuscript_unsupported" ? `${p.detail}, which the chapter format does not have` : p.detail}`);
+  if (unread.length > 0) {
+    throw new InvalidInput(`Some chapter files cannot be read, so no choice can be applied safely and nothing was written:\n${unread.map((u) => `  ${u}`).join("\n")}\nCorrect each place (a backslash before a character such as [ or a backtick keeps it as text), run \`check\`, then make the choice again.`);
+  }
   const unreadRecords = before.records.filter((f) => f.state !== "ok" && /^records\/(?:intake-items|citations|sources|round-choices)\//.test(f.path)).map((f) => f.path);
   if (unreadRecords.length > 0) throw new InvalidInput(`Some records cannot be read (${unreadRecords.join(", ")}). Run \`check\` and correct them.`);
 
