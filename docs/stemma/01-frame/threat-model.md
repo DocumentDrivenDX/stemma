@@ -232,7 +232,7 @@ modules, or the product owner for accepted risks.
 
 | ID | Threat | I | L | Score | Owner | Controls |
 |----|--------|---|---|-------|-------|----------|
-| TM-D-001 | Archive bombs, deep XML, huge fields, or hostile PDFs and images exhaust memory or time | 2 | 3 | 6 | `intake`, `extract` | SEC-006, SEC-007. A PDF of a few KB can take gigabytes: every command that parses one reads it in a separate process killed past 4 GiB of resident memory (CONTRACT-002 B). Up to that much can still be taken, the system's own figure was seen at 4.8 GiB, and compressed and swapped pages are not counted. Versions 0.0.17 and earlier have no such bound. Other formats have expanded-size caps and no memory bound |
+| TM-D-001 | Archive bombs, deep XML, huge fields, or hostile PDFs and images exhaust memory or time | 2 | 3 | 6 | `intake`, `extract` | SEC-006, SEC-007. A PDF of a few KB can take gigabytes: every command that parses one reads it in a separate process killed past 4 GiB of resident memory, less, for an original, what the command itself holds, and an original of more than 7,000,000 pieces of text is refused (CONTRACT-002 B). Up to that much can still be taken, the system's own figure was seen at 4.8 GiB, and compressed and swapped pages are not counted. Versions 0.0.17 and earlier have no such bound. Other formats have expanded-size caps and no memory bound |
 | TM-D-002 | The restricted store is lost, and coordinates are gone | 4 | 3 | 12 | Author | SEC-019 |
 | TM-D-003 | A bad record or merge keeps parts of a build unreadable or stops a tool | 2 | 3 | 6 | `records` | SEC-008; named errors |
 | TM-D-004 | A very large export or comment file hangs the explorer or import | 2 | 2 | 4 | `explorer`, `core` | SEC-008; chapter scope |

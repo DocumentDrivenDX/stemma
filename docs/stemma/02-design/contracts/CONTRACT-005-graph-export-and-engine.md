@@ -1145,10 +1145,41 @@ highlighted.
   where pdf.js cuts it down. An annotation that pdf.js itself cannot read is not
   detected.
 - **Unclear geometry.** No highlight is given for a rotated page; rotated, skewed, or
-  mirrored text; vertical text; right-to-left text on a quoted line; a quoted
-  ligature (one glyph for several characters); a quotation that joins, begins, or
-  ends at a word split by a hyphen at a line end, a page break included; or a
-  quoted glyph with no width.
+  mirrored text; vertical text; right-to-left text on a quoted line; or a quoted
+  glyph with no width. Ligatures and words split at a line end are held to the
+  two rules below.
+- **Ligatures.** One glyph for several characters is marked only where its text
+  is exactly one of U+FB00 to U+FB06, or exactly `ff`, `fi`, `fl`, `ffi`, or
+  `ffl`, and the quotation takes in every character the glyph stands for; its box
+  then covers the whole glyph. Any other glyph for several characters, whatever
+  the file's character map calls it (a word, digits, other letters), and a
+  quotation that begins or ends inside one, give `ligature`. As for single
+  letters, the map is trusted for what the glyph's shape is.
+- **A word split at a line end** (a line ending in a hyphen-minus, soft hyphen,
+  U+2010, U+2011, or `¬`) is marked only where the quotation holds the whole of
+  it, both halves and the hyphen, so that no mark lies on a part of a word, as on
+  "can" of a split "cannot". The word is the unbroken run of characters before
+  the hyphen and the one that begins the next line; punctuation around it, signs
+  of numbers apart, may be left out. All of these must hold, or the answer is
+  `hyphen_split`:
+  - from the recorded offsets: a letter (combining marks aside) stands directly
+    before the hyphen and another begins the next line of the quoted stream;
+    neither half holds a number; the break does not cross from one part to
+    another, a page break included, and a quotation that takes in the first word
+    of a part after one that ends in a hyphen is refused; the part is not code
+    set on a character grid. A hyphen after a space, a dash, is refused with the
+    rest wherever the quotation meets it;
+  - on the page read again: only white space lies between the two halves in the
+    page's text; the next line's first glyph is of the hyphen's size (within 2
+    in 100), from 0.6 to 2.2 text sizes below it and left of it; the unbroken
+    line of glyphs that begins there ends right of where the line the hyphen ends
+    begins; and no text of that size lies on a line between the two. So the top
+    of a next column, columns set row by row, and lines out of order are
+    refused. A line is followed across gaps of at most one text size, so columns
+    closer than that are not told apart; the boxes still lie only on the glyphs
+    at the recorded offsets.
+  The boxes are those of the quoted glyphs, the hyphen included, one for each
+  line.
 - **A scan gets no highlight.** Such a page shows an image, and its text is drawn
   invisibly over it (rendering mode 3), or under it. The positions are the
   recognition engine's estimate of where words are in that image. Nothing the
@@ -1158,8 +1189,9 @@ highlighted.
   file says. So at most an estimate is shown.
 - **Estimates on scans.** The product owner requires that scanned pages show
   approximate highlights where possible, by a method that can be refined. Where
-  no highlight is placed, whatever the reason (a quotation split by a hyphen
-  included, so its page is read too), the same process looks for an estimate:
+  no highlight is placed, whatever the reason (a split word that cannot be
+  marked included, so its page is read too), the same process looks for an
+  estimate:
   - *Which pages.* Images must cover at least half the page. The part covered is
     that of their union, counted over the centers of a grid of 200 by 200 cells.
     At least half of the page's glyphs (white space and glyphs off the page
