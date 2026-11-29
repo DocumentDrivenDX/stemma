@@ -476,14 +476,19 @@ mismatch is a tool failure, because the citations would be wrong.
     `build/`. The typesetter carries a JPEG file whole into the PDF, wherever it
     stands, so the copy of a JPEG keeps the coded picture byte for byte and
     drops its application and comment segments (Exif, XMP, IPTC and others) and
-    anything after the picture's end, keeping JFIF, a colour profile, Adobe's
-    colour transform and, where the picture is turned, an Exif block that holds
-    the orientation alone. The copy of a PNG keeps the chunks that say how it is
-    drawn and the orientation. The JPEG and PNG pictures an SVG holds as base64
-    `data:` addresses are treated the same. In a PDF figure, the metadata
-    segments of JPEG pictures stored as they are get zeros in place, so that no
-    offset moves. The typesetter takes no metadata from a GIF, a WebP, or an
-    SVG's own elements. After typesetting, the PDF is searched, unpacked streams
+    anything after the picture's end, keeping the JFIF header, a colour profile,
+    Adobe's colour transform and, where the picture is turned, an Exif block
+    that holds the orientation alone. A JFIF segment is cut to its header of
+    length 16 with a preview size of 0 by 0, and a JFXX segment is dropped; a
+    preview in either is told as `thumbnail`. The copy of a PNG keeps the chunks
+    that say how it is drawn and the orientation. A colour profile, in a JPEG or
+    a PNG (`iCCP`), and a PNG's suggested palettes (`sPLT`) are kept as they
+    are, are not read, and can hold names, such as a profile's description or
+    copyright or a palette's name. The JPEG and PNG pictures an SVG holds as
+    base64 `data:` addresses are treated the same. In a PDF figure, the metadata
+    segments of JPEG pictures stored as they are, and a JFIF preview, get zeros
+    in place, so that no offset moves. The typesetter takes no metadata from a
+    GIF, a WebP, or an SVG's own elements. After typesetting, the PDF is searched, unpacked streams
     included, for JPEG pictures that still hold metadata naming a place or a
     person, and each is an `image.metadata` finding. Other data a PDF figure
     holds is not read or removed, and the build says so.

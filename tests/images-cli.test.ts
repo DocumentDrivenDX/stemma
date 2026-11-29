@@ -127,6 +127,30 @@ describe("a build places figures' images", () => {
     expect(report).toContain("none resampled");
   }, 120_000);
 
+  test("a JFIF preview never reaches the PDF, in a photograph or in one held by an SVG or a PDF figure", () => {
+    /** The photograph with a JFIF header that carries a 4 by 1 preview whose pixels spell a word. */
+    const withPreview = (width: number, word: string): Uint8Array => {
+      const base = makeJpeg(width, 32);
+      const rest = base[3] === 0xe0 ? base.subarray(4 + (base[4]! << 8 | base[5]!)) : base.subarray(2);
+      const body = Buffer.concat([Buffer.from("JFIF\0\x01\x01\0\0\x48\0\x48\x04\x01", "latin1"), Buffer.from(word)]);
+      return new Uint8Array(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, body.length + 2]), body, rest]));
+    };
+    const pictures: Pictured[] = [
+      { id: "fig-photo", file: withPreview(64, "PREVIEWSECR1"), name: "photo.jpg", media: "image/jpeg" },
+      { id: "fig-drawing", file: makeSvg(`<image width="40" height="20" href="data:image/jpeg;base64,${Buffer.from(withPreview(48, "PREVIEWSECR2")).toString("base64")}"/>`), name: "drawing.svg", media: "image/svg+xml" },
+      { id: "fig-page", file: pdfFigure(withPreview(80, "PREVIEWSECR3")), name: "page.pdf", media: "application/pdf" },
+    ];
+    // The typesetter carries a JPEG's bytes as they are, preview included, where nothing takes it out.
+    expect(unpacked(Buffer.from(pictures[2]!.file))).toContain("PREVIEWSECR3");
+    const root = project(pictures);
+    const made = run(root, "build", "camera-ready", "--format", "json");
+    expect([made.code, made.err]).toEqual([1, ""]);
+    const all = unpacked(readFileSync(join(root, "build/camera-ready/book.pdf")));
+    expect(all).not.toContain("PREVIEWSECR");
+    const told = (read(root, "build/camera-ready/report.json").body.results as Found[]).filter((r) => r.check === "image.metadata");
+    expect(told.map((r) => [r.outcome, r.reason_code])).toEqual([["fail", "personal_metadata"], ["fail", "personal_metadata"], ["fail", "personal_metadata"]]);
+  }, 120_000);
+
   test("an image the typesetter cannot read, or that no record places, becomes a labelled box and stops nothing", () => {
     const broken = pngWith(8, 8);
     broken.fill(7, 45, 60);

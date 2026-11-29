@@ -322,15 +322,41 @@ const EXIF_HEAD = "Exif\0\0";
 const XMP_HEAD = "http://ns.adobe.com/xap/1.0/\0";
 const FRAME_MARKERS = [0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf];
 
-/** Whether a segment is one a copy keeps: not an application's own data or a comment. JFIF, a colour profile and Adobe's colour transform are needed to draw it. */
+/** A JFIF header without a preview: its name, version, density, and a preview of 0 by 0 pixels. */
+const JFIF_BYTES = 14;
+const isJfif = (s: Segment): boolean => s.marker === 0xe0 && starts(s.data, "JFIF\0") && s.data.length >= JFIF_BYTES;
+
+/** Whether a segment is one a copy keeps: not an application's own data or a comment. JFIF's header, a colour profile and Adobe's colour transform are needed to draw it. */
 const needed = (s: Segment): boolean => (s.marker < 0xe0 || s.marker > 0xef) && s.marker !== 0xfe
-  || s.marker === 0xe0 && (starts(s.data, "JFIF\0"))
+  || isJfif(s)
   || s.marker === 0xe2 && starts(s.data, "ICC_PROFILE\0")
   || s.marker === 0xee && starts(s.data, "Adobe");
+
+/**
+ * An APP0 segment. A JFIF header can carry a small preview after it, and a JFXX
+ * segment is a preview or more of one. Neither is needed to draw the picture.
+ */
+function tellApp0(s: Segment, told: Metadata): void {
+  if (isJfif(s)) {
+    if (s.data[12] !== 0 && s.data[13] !== 0) told.kinds.add("thumbnail");
+    else if (s.data.subarray(JFIF_BYTES).some((b) => b !== 0)) told.kinds.add("other");
+  } else if (starts(s.data, "JFXX\0")) told.kinds.add("thumbnail");
+  else if (s.data.some((b) => b !== 0)) told.kinds.add("other");
+}
+
+/** A kept segment as a copy holds it: a JFIF header ends at its 16th byte, with no preview. */
+function copied(bytes: Uint8Array, s: Segment): Uint8Array {
+  if (!isJfif(s)) return bytes.subarray(s.at, s.end);
+  return concat([new Uint8Array([0xff, 0xe0, 0, JFIF_BYTES + 2]), s.data.subarray(0, JFIF_BYTES - 2), new Uint8Array(2)]);
+}
 
 function tellSegment(s: Segment, told: Metadata): number | undefined {
   // A segment overwritten with zeros says nothing.
   if (!needed(s) && s.data.every((b) => b === 0)) return undefined;
+  if (s.marker === 0xe0) {
+    tellApp0(s, told);
+    return undefined;
+  }
   if (s.marker === 0xe1 && starts(s.data, EXIF_HEAD)) return tellExif(s.data.subarray(EXIF_HEAD.length), told);
   if (s.marker === 0xe1 && starts(s.data, XMP_HEAD)) tellXmp(utf8(s.data.subarray(XMP_HEAD.length)), told);
   else if (s.marker === 0xfe) {
@@ -338,7 +364,7 @@ function tellSegment(s: Segment, told: Metadata): number | undefined {
     keep(told, utf8(s.data));
   } else if (s.marker === 0xed) tellIptc(s.data, told);
   else if (s.marker === 0xe2 && starts(s.data, "MPF\0")) told.kinds.add("appended");
-  else if (!needed(s) && s.marker !== 0xe0 && s.data.some((b) => b !== 0)) told.kinds.add("other");
+  else if (!needed(s) && s.data.some((b) => b !== 0)) told.kinds.add("other");
   return undefined;
 }
 
@@ -373,7 +399,7 @@ function stripJpeg(bytes: Uint8Array, orientation: number): Uint8Array | undefin
   const read = jpegSegments(bytes);
   if (!read) return undefined;
   const pieces: [number, Uint8Array][] = [
-    ...read.segments.filter(needed).map((s): [number, Uint8Array] => [s.at, bytes.subarray(s.at, s.end)]),
+    ...read.segments.filter(needed).map((s): [number, Uint8Array] => [s.at, copied(bytes, s)]),
     ...read.scans.map(([from, to]): [number, Uint8Array] => [from, bytes.subarray(from, to)]),
   ];
   pieces.sort(([a], [b]) => a - b);
@@ -407,7 +433,11 @@ function* jpegsWithin(bytes: Uint8Array): Generator<Segment[]> {
 export function blankEmbeddedMetadata(bytes: Uint8Array): Uint8Array {
   const out = new Uint8Array(bytes);
   for (const segments of jpegsWithin(bytes)) {
-    for (const segment of segments) if (!needed(segment)) out.fill(0, segment.at + 4, segment.end);
+    for (const segment of segments) {
+      if (!needed(segment)) out.fill(0, segment.at + 4, segment.end);
+      // The preview's size and pixels, which stand after the rest of a JFIF header.
+      else if (isJfif(segment)) out.fill(0, segment.at + 4 + JFIF_BYTES - 2, segment.end);
+    }
   }
   return out;
 }

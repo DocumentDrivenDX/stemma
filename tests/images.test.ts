@@ -50,6 +50,36 @@ describe("what is read from a file", () => {
     expect(text(placedCopy(upright, imageFacts(upright)!)!)).not.toContain("Exif");
   });
 
+  test("a JFIF preview and a JFXX segment are told and left out, and the JFIF header ends at its 16th byte", () => {
+    const base = makeJpeg(16, 16);
+    // Any JFIF segment of the made picture is dropped, and these two stand in its place.
+    const rest = base.subarray(2)[1] === 0xe0 ? base.subarray(4 + (base[4]! << 8 | base[5]!)) : base.subarray(2);
+    const app0 = (body: Buffer) => Buffer.concat([Buffer.from([0xff, 0xe0, (body.length + 2) >> 8, (body.length + 2) & 0xff]), body]);
+    const header = (x: number, y: number, pixels = "") => app0(Buffer.concat([Buffer.from("JFIF\0\x01\x02\x01\0\x48\0\x48", "latin1"), Buffer.from([x, y]), Buffer.from(pixels)]));
+    const jfxx = app0(Buffer.from("JFXX\0\x10INVENTED-EXTENSION", "latin1"));
+    const original = new Uint8Array(Buffer.concat([Buffer.from([0xff, 0xd8]), header(2, 1, "SECRET"), jfxx, rest]));
+    const facts = imageFacts(original)!;
+    expect([...facts.metadata.kinds]).toEqual(["thumbnail"]);
+    const copy = placedCopy(original, facts)!;
+    expect(text(copy)).not.toContain("SECRET");
+    expect(text(copy)).not.toContain("INVENTED-EXTENSION");
+    expect(copy.subarray(2, 20)).toEqual(new Uint8Array(header(0, 0)));
+    expect([...imageFacts(copy)!.metadata.kinds]).toEqual([]);
+    // In a PDF, where nothing may move, the preview is overwritten.
+    const around = new Uint8Array(Buffer.concat([Buffer.from("%PDF-1.7\nstream\n"), original, Buffer.from("\nendstream\n%%EOF")]));
+    expect([...embeddedPictureMetadata(around).kinds]).toEqual(["thumbnail"]);
+    const blank = blankEmbeddedMetadata(around);
+    expect(blank).toHaveLength(around.length);
+    expect(text(blank)).not.toContain("SECRET");
+    expect(text(blank)).not.toContain("INVENTED-EXTENSION");
+    expect([...embeddedPictureMetadata(blank).kinds]).toEqual([]);
+    // Either segment alone is told, and so is any other APP0 segment; a header with no preview is not.
+    const alone = (segment: Buffer) => [...imageFacts(new Uint8Array(Buffer.concat([Buffer.from([0xff, 0xd8]), segment, rest])))!.metadata.kinds];
+    expect(alone(jfxx)).toEqual(["thumbnail"]);
+    expect(alone(app0(Buffer.from("INVENTED\0data")))).toEqual(["other"]);
+    expect(alone(header(0, 0))).toEqual([]);
+  });
+
   test("a PNG's text, Exif and compressed XMP are read, and its copy keeps the pixel chunks as they are", () => {
     const png = pngWith(40, 20, [textChunk("Author", OWNER), ["eXIf", exifBlock({ position: true }, true)], textChunk("Comment", "INVENTED-COMMENT")]);
     const facts = imageFacts(png)!;
