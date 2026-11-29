@@ -220,6 +220,7 @@ describe("a built report prints them as blocks", () => {
       ["# not a heading", "\\# not a heading"], ["## nor this", "\\## nor this"], ["- not a list", "\\- not a list"], ["+ nor this", "\\+ nor this"],
       ["* nor this", "\\* nor this"], ["1. step", "1\\. step"], ["12) step", "12\\) step"], ["> not a quotation", "\\> not a quotation"],
       [">nor this", "\\>nor this"], ["---", "\\---"], ["===", "\\==="], ["- - -", "\\- - -"], ["***", "\\***"], ["___", "\\___"],
+      ["```sh", "\\```sh"], ["~~~ nor a fence", "\\~~~ nor a fence"], ["| not a table", "\\| not a table"], ["<!-- not hidden -->", "\\<!-- not hidden -->"],
       // What opens nothing is left as it is, italics among it.
       ["*set* in italics, # 1. - > within", "*set* in italics, # 1. - > within"], ["***both*** kinds", "***both*** kinds"],
       ["#hashtag", "#hashtag"], ["-1 degrees", "-1 degrees"], ["3.5 times", "3.5 times"], ["1901. was the year", "1901\\. was the year"],

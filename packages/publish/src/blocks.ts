@@ -82,8 +82,11 @@ function markdownTable(block: Extract<QuoteBlock, { kind: "table" }>): string {
 
 /** A rule or a setext underline, which takes its whole line. */
 const MARKDOWN_RULE = /^\s{0,3}(?:([-*_])(?:[ \t]*\1){2,}|=+|-+)[ \t]*$/;
-/** A heading, bullet or quotation marker that opens a line, or the stop of the number that opens an ordered list. */
-const MARKDOWN_OPENER = /^(\s{0,3}(?:\d{1,9}(?=[.)](?:\s|$)))?)((?<!\d)(?:#{1,6}(?=\s|$)|[-+*](?=\s|$)|>)|(?<=\d)[.)])/;
+/**
+ * A heading, bullet, quotation, code fence, table or HTML marker that opens a
+ * line, or the stop of the number that opens an ordered list.
+ */
+const MARKDOWN_OPENER = /^(\s{0,3}(?:\d{1,9}(?=[.)](?:\s|$)))?)((?<!\d)(?:#{1,6}(?=\s|$)|[-+*](?=\s|$)|>|```|~~~|\||<)|(?<=\d)[.)])/;
 
 /**
  * A line of quoted prose that Markdown reads as running text: only what would
