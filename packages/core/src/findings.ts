@@ -282,6 +282,9 @@ export const TEMPLATES = {
   "quote.present:absent": explain(
     "A quotation was not found in the source's text.", QUOTE_WHY,
     ["Find the words (`passage find`) and capture them, or remove the quotation marks if these are your words or a paraphrase. If the page does hold these words, the source text is wrong there, or it is a different edition: record that, or capture the copy you quoted."], ["capture_passage", "capture_source"]),
+  "quote.present:layout_differs": explain(
+    "A quotation of preformatted text, such as code or command output, has the source's words but not its line breaks, indentation, or spacing; both are shown.", QUOTE_WHY,
+    ["Capture the lines by their address so that they are copied with their layout, and for a citation record add it again from the passage and retire this one. A chapter file has no code block yet: quote one line within a sentence, exactly as it is spaced."], ["capture_passage"]),
   "quote.present:passage_differs": explain(
     "A passage record no longer matches the words at its address.", QUOTE_WHY,
     ["Do not edit the record's words. Capture the passage again from the source text and retire this one."], ["capture_passage"]),

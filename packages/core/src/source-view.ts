@@ -10,10 +10,9 @@ import {
   type LoadedFile,
 } from "@stemma/records";
 import { placeOf, slicePoints, SourceTexts, type StreamName, type TextView, codePoints } from "./matching/texts.ts";
-import { renderQuotation } from "./matching/quote-fold.ts";
 import { InvalidInput } from "./operations.ts";
 import { grouped } from "./corpus-index.ts";
-import { anchorsOf, textAt } from "./passages.ts";
+import { anchorsOf, passageQuotation, textAt } from "./passages.ts";
 import { comparedDigest, currentReview } from "./verification.ts";
 
 export const SOURCE_VIEW_SCHEMA = "stemma.sourceview/0";
@@ -431,7 +430,7 @@ export class SourceViews {
     if (failed) return give(failed);
     const passage = this.record(pointer, "passage")!.data!;
     const found: string[] = [];
-    if (data.quotation !== renderQuotation(String((passage.quote as JsonObject).exact))) {
+    if (data.quotation !== passageQuotation(this.texts, passage)) {
       found.push(data.quotation === undefined ? "the citation records no quotation" : "its recorded quotation is not the passage's words");
     }
     if (data.locator === undefined || canonical(data.locator as Json) !== canonical(passage.locator as Json)) found.push("its cited place is not the passage's");

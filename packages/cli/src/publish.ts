@@ -64,7 +64,7 @@ export async function buildReportCommand(options: Options, dir: string | undefin
     }
     throw error;
   }
-  const problems = built.problems.map((p) => `cite.format: ${p}`);
+  const problems = [...built.problems.map((p) => `cite.format: ${p}`), ...built.layout.map((p) => `quotation layout: ${p}`)];
   const ledger = evidenceLedger({
     corpus, spec, assembly: built.assembly, quotations: built.quotations,
     outputs: { "report.md": built.files["report.md"]!, "report.typ": built.files["report.typ"]! },

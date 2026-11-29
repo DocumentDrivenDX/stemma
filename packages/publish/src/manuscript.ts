@@ -196,6 +196,7 @@ function read(corpus: Corpus, spec: ReportSpec, template: string, include: strin
       if (holdsPath(inserted)) shown.view = { ...cleaned, state: "not_exported", why: WITHHELD_PATH, passages: [] };
       else {
         shown.text = built.text;
+        if (built.blocks) shown.block = true;
         if (italics.length > 0) shown.italic = italics;
         // A change is a sentence made of the list's values, so one path among them withholds them all.
         shown.changes = secret ? [WITHHELD_PATH] : changesOf(built).map((change) => (isLocalPath(change) ? WITHHELD_PATH : change));
@@ -211,6 +212,7 @@ function read(corpus: Corpus, spec: ReportSpec, template: string, include: strin
     return {
       ...(one.cites === undefined ? {} : { cites: one.cites }),
       ...(one.built ? { locator: one.built.locator, label: one.built.label, text: one.built.text } : {}),
+      ...(one.built?.blocks ? { blocks: one.built.blocks } : {}),
       // A recorded version that looks like a path on someone's machine is kept out of the view.
       ...(one.built?.captured && !holdsPath(one.built.captured.version ?? "") ? { captured: one.built.captured } : {}),
     };

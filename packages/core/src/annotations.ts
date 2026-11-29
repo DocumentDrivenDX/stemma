@@ -33,7 +33,7 @@ const valueOf = (found: Result, name: string): string | undefined => found.evide
 /** For a near match: the two texts the writer was shown. */
 function comparedOf(found: Result): Record<string, string> | undefined {
   const [cited, stored, profile] = [valueOf(found, "cited_text"), valueOf(found, "source_passage"), valueOf(found, "profile")];
-  return found.reason_code === "near_match" && cited !== undefined && stored !== undefined && profile !== undefined
+  return (found.reason_code === "near_match" || found.reason_code === "layout_differs") && cited !== undefined && stored !== undefined && profile !== undefined
     ? { cited_text: cited, stored_text: stored, profile } : undefined;
 }
 

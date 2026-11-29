@@ -99,7 +99,7 @@ CHK-18 (FR-30, P0, M1). A source detail that the copy's title page text does not
 
 TCH-01 (FR-107, FR-29, P0, M1). The figure check of CHK-07 must not take a software version, a section or standard number, or another identifier for a figure to find in the cited source. It must do so by a stated rule, and the report must say what it left out. **Built** (CONTRACT-002 C, "Numbers left out"), tried on invented sentences; an identifier the rule does not recognize is still looked for.
 
-TCH-02 (FR-107, FR-29, P0, M1). In a quotation of preformatted text, line breaks, indentation, and spacing, apart from the style of line ending, must not count as the harmless differences of CHK-16. **Not built.**
+TCH-02 (FR-107, FR-29, P0, M1). In a quotation of preformatted text, line breaks, indentation, and spacing, apart from the style of line ending, must not count as the harmless differences of CHK-16. **Built** (CONTRACT-002 D, `quote-preformatted/0`), tested on invented pages: for text its conversion marked as preformatted. Straight against curly quotation marks, and the other differences of CHK-16 that change no layout, stay allowed.
 
 TCH-03 (FR-107, CHK-04, P0, M1). Bibliographic details of a web page must be corroborated from what the page states about itself, not from its navigation or a title shared by the whole site. A detail it does not show is coverage; a contradiction is a finding (CHK-18). **Built, with limits** (CONTRACT-002 C, "Web pages"): the conversion does not tell a `title` element from a `meta` title, and a page whose site furniture is not marked has its menus in its own text.
 

@@ -892,7 +892,34 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
    "type": "string"
   }
  },
+ "LayoutPiece": {
+  "role": {
+   "type": "string",
+   "required": true,
+   "values": [
+    "preformatted",
+    "table"
+   ]
+  },
+  "start": {
+   "type": "integer",
+   "required": true
+  },
+  "end": {
+   "type": "integer",
+   "required": true
+  },
+  "table": {
+   "type": "string"
+  }
+ },
  "Passage": {
+  "layout": {
+   "type": {
+    "value": "LayoutPiece"
+   },
+   "many": true
+  },
   "schema": {
    "type": "string",
    "required": true,

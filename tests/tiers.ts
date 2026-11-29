@@ -55,6 +55,7 @@ export const FAST: string[] = [
   "pdf-takeover",
   "postgres-example",
   "quote-fold",
+  "quoted-blocks",
   "record-changes",
   "record-reading",
   "records",

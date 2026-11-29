@@ -4,14 +4,14 @@
 // and a citation made from a passage still says what the passage says.
 // quote.page: the words are on the cited pages, or in the cited chapter,
 // section or paragraph. A match against recognized text shows agreement with that text only.
-import { canonical, type Corpus, idOf, isObject, type JsonObject, type LoadedFile, type Place, sha256 } from "@stemma/records";
+import { canonical, type Corpus, idOf, isObject, type Json, type JsonObject,type LoadedFile, type Place, sha256 } from "@stemma/records";
 import { citedPlaces, sectionedViews, spanAmongSections } from "../sections.ts";
 import { result } from "../findings.ts";
 import { linesOf } from "../lines.ts";
 import { keptHyphensIn, readingsWithout } from "../matching/kept-hyphens.ts";
-import { type Closest, findClosest, findQuotation, FOLD_WORDS, type Found, QUOTE_PROFILE, renderQuotation, type Span, type Within } from "../matching/quote-fold.ts";
-import { paragraphNumbers, placeOf, SourceTexts, type StreamName, type TextView } from "../matching/texts.ts";
-import { addressText, textAt } from "../passages.ts";
+import { type Closest, findClosest, findQuotation, FOLD_WORDS, type Found, PREFORMATTED_PROFILE, QUOTE_PROFILE, renderQuotation, type Span, type Within } from "../matching/quote-fold.ts";
+import { paragraphNumbers, placeOf, preformatted, SourceTexts, type StreamName, type TextView } from "../matching/texts.ts";
+import { addressText, layoutAt, passageQuotation, textAt } from "../passages.ts";
 import type { Evidence, Result } from "../report.ts";
 import { active, hasManuscript } from "./bibliography.ts";
 import { cited, manuscriptOf, positionOf, type QuotedUse, type Unattributed } from "./cited.ts";
@@ -31,7 +31,7 @@ interface Search { view: TextView; stream: StreamName; within?: Within; /** The 
 
 type Verdict =
   | { outcome: "pass"; evidence: Evidence[] }
-  | { outcome: "fail"; reason: "near_match" | "absent" | "passage_differs" | "citation_differs"; evidence: Evidence[] }
+  | { outcome: "fail"; reason: "near_match" | "absent" | "layout_differs" | "passage_differs" | "citation_differs"; evidence: Evidence[] }
   | { outcome: "unverifiable"; reason: "text_unavailable" | "poor_quality" | "anchor_not_found"; evidence: Evidence[] };
 
 function place(search: Search, start: number, end: number): Evidence[] {
@@ -51,9 +51,13 @@ function place(search: Search, start: number, end: number): Evidence[] {
  */
 export function compareQuotation(quotation: string, searches: Search[], skipped: number, keptHyphens: string[] = []): Verdict {
   const profile = meta("profile", QUOTE_PROFILE);
+  const kept = (search: Search) => (search.stream === "main" ? preformatted(search.view) : []);
+  /** The profile a comparison with this stretch went by. */
+  const profileAt = (search: Search, span: Span) => (
+    kept(search).some((r) => r.start < span.end && r.end > span.start) ? meta("profile", PREFORMATTED_PROFILE) : profile);
   let found: { search: Search; match: Found; removed: string[] } | undefined;
   for (const search of searches) {
-    const match = findQuotation(search.view.folded(search.stream), quotation, search.within);
+    const match = findQuotation(search.view.folded(search.stream), quotation, search.within, kept(search));
     if (match && (!found || (found.match.match === "normalized" && match.match === "exact"))) found = { search, match, removed: [] };
   }
   // Only where the words are nowhere as printed is a PDF's line-end hyphen read as no part of its word (BR-1535).
@@ -61,7 +65,7 @@ export function compareQuotation(quotation: string, searches: Search[], skipped:
   for (const search of hyphens.length > 0 ? searches : []) {
     const stored = search.view.folded(search.stream);
     for (const reading of readingsWithout(stored, quotation, hyphens)) {
-      const match = findQuotation(stored, reading.quotation, search.within);
+      const match = findQuotation(stored, reading.quotation, search.within, kept(search));
       if (match) found ??= { search, match: { ...match, match: "normalized" }, removed: reading.removed };
     }
   }
@@ -71,7 +75,7 @@ export function compareQuotation(quotation: string, searches: Search[], skipped:
     return {
       outcome: "pass",
       evidence: [
-        meta("match", match.match), profile,
+        meta("match", match.match), profileAt(search, match),
         ...(allowed.length > 0 ? [meta("differences_allowed", allowed.join("; "))] : []),
         ...match.joined.map((word) => sourceText("joined_at_line_end", word)),
         ...removed.map((word): Evidence => ({ name: "pdf_line_end_hyphen_removed", class: "manuscript", value: word })),
@@ -81,6 +85,17 @@ export function compareQuotation(quotation: string, searches: Search[], skipped:
     };
   }
   if (searches.length === 0) return { outcome: "unverifiable", reason: "text_unavailable", evidence: [profile] };
+  // The same words in preformatted text, laid out otherwise, are a difference of their own.
+  for (const search of searches) {
+    if (kept(search).length === 0) continue;
+    const words = findQuotation(search.view.folded(search.stream), quotation, search.within);
+    if (!words) continue;
+    return {
+      outcome: "fail", reason: "layout_differs",
+      evidence: [meta("match", "near"), meta("profile", PREFORMATTED_PROFILE),
+        sourceText("source_passage", search.view.streams[search.stream].text.slice(words.start, words.end)), ...place(search, words.start, words.end)],
+    };
+  }
   let closest: { search: Search; span: Closest } | undefined;
   for (const search of searches) {
     const span = findClosest(search.view.folded(search.stream), quotation, search.within, search.region);
@@ -116,6 +131,13 @@ function passageVerdict(texts: SourceTexts, passage: JsonObject): Verdict {
       evidence: [meta("problem", "the words recorded are not the words at the passage's address"), sourceText("source_passage", now.text)],
     };
   }
+  // A record made before layout was kept has none. One that has it must say what the text says.
+  if (passage.layout !== undefined && canonical(passage.layout as Json) !== canonical(layoutAt(now.view, passage) as unknown as Json)) {
+    return {
+      outcome: "fail", reason: "passage_differs",
+      evidence: [meta("problem", "the preformatted text and tables the record says the passage holds are not those at its address"), sourceText("source_passage", now.text)],
+    };
+  }
   return {
     outcome: "pass",
     evidence: [meta("match", "exact"), meta("profile", QUOTE_PROFILE), at("source_text", now.view.loaded.manifest.path),
@@ -124,17 +146,23 @@ function passageVerdict(texts: SourceTexts, passage: JsonObject): Verdict {
 }
 
 /** How a citation made from a passage departs from it, if it does. */
-function departures(corpus: Corpus, citation: JsonObject): Evidence[] | undefined {
+function departures(corpus: Corpus, texts: SourceTexts, citation: JsonObject): Extract<Verdict, { outcome: "fail" }> | undefined {
   if (citation.passage === undefined) return undefined;
   const passage = corpus.byId.get(String(citation.passage))?.data;
   if (passage?.kind !== "passage" || !isObject(passage.quote)) return undefined;
-  const expected = renderQuotation(String(passage.quote.exact));
+  const expected = passageQuotation(texts, passage);
   const out: Evidence[] = [];
   if (citation.quotation !== expected) out.push(sourceText("passage_quotation", expected));
-  if (citation.locator === undefined || canonical(citation.locator) !== canonical(passage.locator)) {
+  const moved = citation.locator === undefined || canonical(citation.locator) !== canonical(passage.locator);
+  if (moved) {
     out.push(meta("passage_locator", isObject(passage.locator) ? `${String(passage.locator.label)} ${String(passage.locator.value)}` : "none"));
   }
-  return out.length > 0 ? out : undefined;
+  if (out.length === 0) return undefined;
+  // The passage's words with its lines run together: the layout of preformatted text is what differs.
+  const joined = !moved && citation.quotation === renderQuotation(String(passage.quote.exact));
+  return joined
+    ? { outcome: "fail", reason: "layout_differs", evidence: [meta("profile", PREFORMATTED_PROFILE), ...out] }
+    : { outcome: "fail", reason: "citation_differs", evidence: out };
 }
 
 function usedPassages(corpus: Corpus): LoadedFile[] {
@@ -186,10 +214,8 @@ export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): R
     const source = idOf(matches[0]!)!;
     const { views, unusable } = texts.of(source);
     // A record's quotation and locator are history once the manuscript says what is quoted.
-    const departed = use.written ? undefined : departures(corpus, use.record!.data!);
-    const verdict: Verdict = departed
-      ? { outcome: "fail", reason: "citation_differs", evidence: departed }
-      : compareQuotation(quotation, searchesOf(views), unusable, keptHyphens);
+    const departed = use.written ? undefined : departures(corpus, texts, use.record!.data!);
+    const verdict: Verdict = departed ?? compareQuotation(quotation, searchesOf(views), unusable, keptHyphens);
     results.push(result({
       check: CHECK, outcome: verdict.outcome, ...("reason" in verdict ? { reason: verdict.reason } : {}),
       subject: use.subject, locus: `${locus}#quotation`, source,
