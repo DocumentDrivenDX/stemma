@@ -43,6 +43,8 @@ interface Entry {
   fields: JsonObject;
   /** The entries of this file it names, by their place in the file. */
   needs: Entry[];
+  /** For a citation of a report sentence: the sentence's citations, itself among them. */
+  together?: Entry[];
   made?: { path: string; text: string };
   why?: string;
 }
@@ -92,6 +94,7 @@ function read(input: string, token: () => string): Entry[] {
         : typeof sentence.text !== "string" || sentence.text.trim() === "" ? "it has no `text`"
           : cites.length === 0 ? "it cites no passage, so there is no citation to make, and none is made up" : undefined;
     if (why !== undefined) return add(at, "citation", {}, { why });
+    const first = entries.length;
     cites.forEach((cite, n) => {
       const given = typeof cite === "string" ? { passage: cite } : isObject(cite as JsonObject) ? cite as JsonObject : undefined;
       const bad = !given || typeof given.passage !== "string" || Object.keys(given).some((k) => !["passage", "key", "source"].includes(k))
@@ -101,6 +104,8 @@ function read(input: string, token: () => string): Entry[] {
         ...(sentence!.claims === undefined ? {} : { claims: sentence!.claims }), ...(sentence!.chapter === undefined ? {} : { chapter: sentence!.chapter }),
       }, bad === undefined ? {} : { why: bad });
     });
+    const together = entries.slice(first);
+    for (const one of together) one.together = together;
   });
   return entries;
 }
@@ -196,6 +201,13 @@ export function planReportRecords(request: ReportRecordsRequest): ReportRecords 
         const lost = one.why === undefined ? one.needs.find((needed) => needed.why !== undefined) : undefined;
         if (!lost) continue;
         one.why = `it names ${lost.entry}${lost.ref === undefined ? "" : ` (${lost.ref})`}, which was not written; it is not written without that link`;
+        changed = true;
+      }
+      // A sentence written with some of its citations would read as resting on those alone.
+      for (const one of entries) {
+        const lost = one.why === undefined ? one.together?.find((other) => other.why !== undefined) : undefined;
+        if (!lost) continue;
+        one.why = `${lost.entry}, a citation of the same sentence, was not written; a sentence's citations are written together or not at all`;
         changed = true;
       }
     }

@@ -1,7 +1,7 @@
 // Fixed explanation templates (CONTRACT-002 C and E). They are filled only with
 // structured values such as field names, never with source or manuscript text.
 import { compareCodePoints, digest, type Problem, type ProblemCode } from "@stemma/records";
-import type { Evidence, Outcome, Result } from "./report.ts";
+import { type Evidence, KEYED_FROM, type Outcome, type Result } from "./report.ts";
 
 export interface Explanation { message: string; why: string; suggestions: string[]; fixes: string[] }
 
@@ -637,13 +637,16 @@ interface FindingParts {
   evidence?: Evidence[];
   /** Nothing shows anything wrong: the result says only what was not covered. */
   coverage?: boolean;
+  /** The project text whose digest `locus` holds. Where it holds a restricted value, the key is replaced. */
+  keyedFrom?: string[];
 }
 
 export function result(parts: FindingParts): Result {
-  const { check, outcome, reason, subject, locus, source, sentence, item } = parts;
+  const { check, outcome, reason, subject, locus, source, sentence, item, keyedFrom } = parts;
   const explanation = outcome === "pass" ? undefined : TEMPLATES[`${check}:${reason}` as TemplateId];
   if (outcome !== "pass" && !explanation) throw new Error(`no explanation for ${check}:${reason}`);
   return {
+    ...(keyedFrom ? { [KEYED_FROM]: keyedFrom } : {}),
     finding_key: digest({ check, subject, source, locus }),
     check,
     outcome,

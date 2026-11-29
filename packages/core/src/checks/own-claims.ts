@@ -104,7 +104,7 @@ export function ownClaimResults(corpus: Corpus): Result[] {
     ];
     return [result({
       check: CHECK, outcome, ...(outcome === "pass" ? {} : { reason: "own_claim" }),
-      subject: use.subject, locus: `${locus}#own`, ...(source ? { source } : {}), evidence,
+      subject: use.subject, locus: `${locus}#own`, keyedFrom: [text], ...(source ? { source } : {}), evidence,
       ...(use.item ? { item: use.item } : {}), ...(use.sentence ? { sentence: use.sentence } : {}),
     })];
   });

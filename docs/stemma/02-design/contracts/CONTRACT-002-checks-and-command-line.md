@@ -1044,8 +1044,10 @@ retired, or whose address no longer gives its words, copies nothing.
 record rules (`record.valid`) are applied to the project as it would be with
 every new record in it. Unlike `record add`, an entry that cannot be made or
 breaks a rule is **not written**, and neither is an entry that names it by
-`ref`: its link is not dropped to save it. The rules are applied again until no
-remaining entry breaks one. The rest are written in one staged write, as new
+`ref`: its link is not dropped to save it. The citations of one sentence are
+written together or not at all: where one is not written, none of them is, each
+saying which one failed, so that no sentence appears to rest on only some of
+what it cites. The rules are applied again until no remaining entry breaks one. The rest are written in one staged write, as new
 files. The run adds no confidence, reason, stance, role, or link that the file
 does not give: a claim with none of the first two is written and reported by
 `claim.complete` at the next `check`. The command runs no other check and
@@ -1105,7 +1107,16 @@ project, or inside the git work tree that holds it, is refused (exit 5): a
 relative path is resolved against the project and so is refused. It changes no
 record. A replaced value is kept in the entry's `earlier`, and is still looked
 for. It says where the store is, that Stemma neither encrypts nor copies it,
-and where the value already stands in project files, positions only.
+and where the value already stands in project files, positions only. It takes
+no project write lock. It and `restricted mark` each hold a lock on the entry,
+`<location id>.lock` in the store, from reading the entry until it is written,
+so that two commands, from two copies of a project too, cannot drop a value one
+of them stored. While another holds it, a command exits 3 with `busy`, stores
+nothing, and does not wait; a lock left by a process that has ended is taken
+over.
+
+A relative `APPDATA` on Windows (one with no drive or share) is not used for
+the default store, as a relative `XDG_CONFIG_HOME` is not used elsewhere.
 
 **`restricted get <location id>`** prints the entry's geometry and strings after
 a warning that they go to whatever reads the output, a model included. Without
@@ -1116,11 +1127,22 @@ reads and in the report's specification and template. The entries looked for are
 all but those of a location that is now public; an entry whose record is gone or
 retired is looked for. It finds: a latitude and a longitude of one position
 within 200 characters of each other, in either order, signs aside, each agreeing
-with the stored value, cut off or rounded, to at least three decimals (or all it
-has); either number alone where the stored value has five or more decimals and
-all are written; degrees with hemisphere letters within 0.001 degree, or within
-the last unit written where that is coarser; and each listed string of three
-characters or more, ignoring letter case and runs of white space. Its results:
+with the stored value; either number alone where the stored value has five or
+more decimals, at least as many are written, and it agrees; degrees with
+hemisphere letters within 0.001 degree, or within the last unit written where
+that is coarser; and each listed string of three characters or more, ignoring
+letter case and runs of white space. A written number **agrees** where it gives
+at least three decimals (or as many as the stored value has) and differs from it
+by no more than one unit of the last decimal both give, so that a value cut off,
+rounded, or off by one there is found. This lets at most three values of each
+coordinate pass at a given precision; a pair is still asked for within the
+window, so ordinary numbers rarely meet it, and a finding that is wrong costs
+less than a position missed.
+
+Among what it does **not** match: a decimal number given to only one or two
+decimals where the stored value has three or more; a difference of more than one
+unit; decimal commas; scientific notation; and degrees with hemisphere letters
+written longitude first. Its results:
 `value_found` (file and position only), `record_holds_value` (a restricted
 record holds geometry, with or without the store), `store_absent`
 (`unverifiable`; the project has a location that is not public and the store
@@ -1131,11 +1153,22 @@ names a location by ID, other than the record file that holds geometry.
 
 **No report field holds a stored value** (E1). After every check has run, a
 string of the report's results, unreviewed list, coverage, left-out numbers,
-non-quotations, or takeover groups that `restricted.leak` would find, or that
-holds one number agreeing with a stored coordinate to four decimals (or all it
-has), is replaced by a fixed note. A finding so changed loses its `sentence` and
-`item`, is marked `withheld`, and takes no new annotation. Without the store this
-cannot be done, which `store_absent` reports.
+non-quotations, takeover groups, inputs, or build notes that `restricted.leak`
+would find, or that holds one number agreeing with a stored coordinate to four
+decimals (or all it has), is replaced by a fixed note. A finding so changed, or
+whose finding key holds a digest of text that holds such a string, whether or
+not the finding quotes it, loses its `sentence` and `item`, is marked
+`withheld`, and takes no new annotation. Its `finding_key` is replaced by the
+digest of its check, its subject as shown, and its place among the withheld
+findings with both, ordered by what they show. A note written on it before the
+value was stored still applies, and `annotate list` gives the present key, not
+the one in the note's file, and withholds such strings of the note. The note's
+file is not changed. A build's record, its text on screen, and what Typst said
+when it could not typeset are withheld the same way; the PDF and the Typst
+source hold the book's text as written. `restricted set`, `restricted mark`,
+and `scan release` do not print a path that holds a coordinate or a stored
+value. Without the store none of this can be done, which `store_absent`
+reports.
 
 A default or environment store that may not be used (it lies in the project)
 counts as absent for the checks, said on standard error where it was needed; one
@@ -1153,7 +1186,7 @@ positions, never values, with the record and store results above. A path that
 itself holds a coordinate or a stored value is not printed. Every run states
 what is checked and what is not (pictures and their metadata, so `image.metadata`
 is not looked at here; archives and Word and EPUB files; other binary or encoded
-data; git history; ignored files not named; decimal commas; other grids; numbers
+data; git history; ignored files not named; decimal commas; scientific notation; positions given to only one or two decimals; other grids; numbers
 broken by lines or PDF layout; place names and other words; PDF annotations,
 attachments, and metadata; and long source text, which is `package.leak`'s),
 and lists each file not read with why. A clean result is stated not to be proof.
@@ -1964,7 +1997,9 @@ and passes when one occurrence lies wholly on cited pages.
 
 - `finding_key` is the digest of the canonical form of
   `{check, subject, source, locus}`, where `locus` is the check's stable pointer
-  to what it tested. It excludes evidence text and time.
+  to what it tested. It excludes evidence text and time. A finding withheld for
+  a restricted value has another key (B12), so that no digest of the hidden text
+  is written.
 - Results are sorted by `check`, `subject`, `finding_key`. For equal `inputs`
   and `tools`, `body` MUST be byte-identical in canonical form. `run` is
   excluded from comparison.

@@ -8,7 +8,18 @@ export type Outcome = "pass" | "fail" | "unverifiable";
 
 export interface Evidence { name: string; class: "source_text" | "manuscript" | "metadata" | "location"; value: string }
 
+/**
+ * Two things a result carries in memory only: a symbol key is in no report
+ * written from it. They are what withholding needs and no output may hold.
+ */
+export const KEYED_FROM: unique symbol = Symbol("stemma.keyed-from");
+export const HIDDEN_KEY: unique symbol = Symbol("stemma.hidden-key");
+
 export interface Result {
+  /** Project text whose digest is in the finding key, whether or not the finding quotes it. */
+  [KEYED_FROM]?: string[];
+  /** The key a withheld finding had before, by which a note written then is still matched. It is never printed. */
+  [HIDDEN_KEY]?: string;
   finding_key: string;
   check: string;
   outcome: Outcome;

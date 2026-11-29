@@ -13,7 +13,7 @@ export const group: CommandGroup = {
     "  scan release [<path>...]",
   ],
   commands: {
-    // The store lies outside the project, so only `mark` writes the project.
+    // The store lies outside the project, so only `mark` writes the project. Both lock the entry they rewrite.
     "restricted set": { options: ["input"], args: 1, run: (options, rest) => restrictedSet(options, rest[0]) },
     "restricted get": { options: [], args: 1, run: (options, rest) => restrictedGet(options, rest[0]) },
     "restricted mark": { options: ["actor", "reason", "class", "release"], args: 1, writes: true, run: (options, rest) => restrictedMark(options, rest[0]) },

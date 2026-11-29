@@ -79,7 +79,7 @@ function pairResult(pair: Pair, where: Evidence[], unreadable: string[]): Result
   const inputs = [text, quote ?? "", JSON.stringify(record?.anchor ?? [])];
   const found = result({
     check: CHECK, outcome, ...(outcome === "pass" ? {} : { reason: pair.status }), subject: subjectOf(claim),
-    locus: `${id}#${passage.id}#${JSON.stringify(inputs)}#${pair.status}`,
+    locus: `${id}#${passage.id}#${JSON.stringify(inputs)}#${pair.status}`, keyedFrom: [text, quote ?? ""],
     ...(passage.source === undefined ? {} : { source: passage.source }), evidence, item: itemOf(claim),
   });
   if (outcome === "pass") found.message = SUPPORT_PASS;
@@ -116,6 +116,7 @@ export function supportResults(corpus: Corpus, texts = new SourceTexts(corpus)):
       check: CHECK, outcome: hidden.length > 0 ? "unverifiable" : "fail",
       reason: hidden.length > 0 ? "record_unreadable" : "no_source_passage",
       subject: subjectOf(claim), locus: `${id}#no-passage#${JSON.stringify(claim.data!.text ?? "")}`, item: itemOf(claim),
+      keyedFrom: [String(claim.data!.text ?? "")],
       evidence: [
         ...places, location("claim_file", claim.path),
         manuscript("claim_text", typeof claim.data!.text === "string" ? claim.data!.text : ""),

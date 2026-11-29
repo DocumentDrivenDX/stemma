@@ -33,7 +33,8 @@ const held = new Map<string, number>();
 
 const keyOf = (root: string): string => join(realpathSync(root), LOCK);
 
-function createLock(path: string): void {
+/** Makes a lock file, or throws ProjectBusy where a running process holds it. One left by a process that has ended is taken over. */
+export function createLock(path: string): void {
   const take = () => writeFileSync(path, `${process.pid}\n`, { flag: "wx" });
   try {
     take();

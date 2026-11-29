@@ -177,6 +177,7 @@ function usedPassages(corpus: Corpus): LoadedFile[] {
 /** A quoted-looking span whose citation cannot be told (CONTRACT-006 D). */
 const unattributed = (found: Unattributed): Result => result({
   check: CHECK, outcome: "unverifiable", reason: "unattributed_quotation", subject: found.subject, locus: `${found.locus}#quotation`,
+  keyedFrom: [found.text],
   evidence: [...found.where, { name: "cited_text", class: "manuscript", value: found.text }],
   ...(found.sentence ? { sentence: found.sentence } : {}),
 });
@@ -198,7 +199,7 @@ function unpairedResults(corpus: Corpus): Result[] {
       seen.set(digest, n + 1);
       return result({
         check: CHECK, outcome: "unverifiable", reason: "unpaired_quote_mark", subject: chapter.path,
-        locus: `${chapter.id}#unpaired#${digest}#${n}`, evidence: [positionOf(chapter.path, { line, column })],
+        locus: `${chapter.id}#unpaired#${digest}#${n}`, keyedFrom: [lines[line - 1] ?? ""], evidence: [positionOf(chapter.path, { line, column })],
       });
     });
   });
@@ -218,7 +219,7 @@ export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): R
     const verdict: Verdict = departed ?? compareQuotation(quotation, searchesOf(views), unusable, keptHyphens);
     results.push(result({
       check: CHECK, outcome: verdict.outcome, ...("reason" in verdict ? { reason: verdict.reason } : {}),
-      subject: use.subject, locus: `${locus}#quotation`, source,
+      subject: use.subject, locus: `${locus}#quotation`, keyedFrom: [quotation], source,
       evidence: [...use.where, meta("key", key ?? String(matches[0]!.data!.citation_key ?? source)),
         { name: "cited_text", class: "manuscript", value: quotation }, ...verdict.evidence],
       ...(use.item ? { item: use.item } : {}), ...(use.sentence ? { sentence: use.sentence } : {}),
@@ -353,7 +354,7 @@ export function quotePageResults(corpus: Corpus, texts = new SourceTexts(corpus)
     const outcome = best === "covered" ? "pass" : best === "unknown" ? "unverifiable" : "fail";
     const reason = best === "partly" ? "partly_on_page" : best === "elsewhere" ? "wrong_page" : best === "unknown" ? "place_unknown" : undefined;
     return [result({
-      check: "quote.page", outcome, ...(reason ? { reason } : {}), subject: use.subject, locus: `${locus}#page`, source,
+      check: "quote.page", outcome, ...(reason ? { reason } : {}), subject: use.subject, locus: `${locus}#page`, keyedFrom: [text], source,
       evidence: [
         ...use.where, meta("key", key ?? String(matches[0]!.data!.citation_key ?? source)),
         // A chapter can hold several quotations under one citation, so each is shown.

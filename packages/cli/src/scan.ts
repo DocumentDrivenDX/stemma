@@ -8,6 +8,7 @@ import {
   findCoordinates, guardedEntries, InvalidInput, lineColumns, printable, renderFindings, type RestrictedMatcher, restrictedMatcher, restrictedResults,
   result, type Result, sortResults,
 } from "@stemma/core";
+import { digest } from "@stemma/records";
 import { assetDirectory, openPdf } from "@stemma/extract";
 import { projectFiles, walkFiles } from "@stemma/workspace";
 import { emit, openCorpus, type Options, requireProject } from "./context.ts";
@@ -19,14 +20,14 @@ const MOST_POSITIONS = 20;
 export const SCAN_CHECKED = [
   "UTF-8 text files, whatever their name, and the text layer of PDF files.",
   "Written forms: `geo:` addresses; degrees with hemisphere letters, latitude then longitude; two decimal degrees with at least three decimals each and a comma between.",
-  "Stored restricted values: a latitude and a longitude within 200 characters of each other, agreeing to at least three decimals; either one alone where all of five or more stored decimals are written; degrees with hemisphere letters that agree to about 100 metres, or as closely as they are written; and each string the author listed, in any letter case and spacing.",
+  "Stored restricted values: a latitude and a longitude within 200 characters of each other, each sharing at least three decimals with the stored one and within one unit of the last they share; either one alone where it is written to all of five or more stored decimals; degrees with hemisphere letters that agree to about 100 metres, or as closely as they are written; and each string the author listed, in any letter case and spacing.",
 ];
 
 export const SCAN_NOT_CHECKED = [
   "Pictures: no text in them and no location data inside image files is read. A picture can show a site or carry its coordinates.",
   "Archives and Word, EPUB and other zipped files; any other binary file; text that is encoded or compressed.",
   "Git history; files git ignores, and anything outside the project, unless named here.",
-  "Numbers written with a decimal comma; UTM, MGRS, plus codes, grid references and other grids; a number broken across lines or by the layout of a PDF.",
+  "Numbers written with a decimal comma or in scientific notation; stored positions written with only one or two decimals; UTM, MGRS, plus codes, grid references and other grids; a number broken across lines or by the layout of a PDF.",
   "Place names, directions, landmarks, gazetteer identifiers and relations, which can give a site away with no coordinate.",
   "In a PDF: pictures of text, annotations, attachments and the file's own metadata.",
   "Source text beyond short excerpts in outputs, which this version does not look for.",
@@ -90,11 +91,36 @@ async function readTexts(path: string): Promise<Read> {
 const posix = (path: string): string => path.split(sep).join("/");
 
 /** A path as it may be printed: one that itself holds a coordinate or a stored value is not repeated. */
-function shownPath(path: string, number: number, matcher: RestrictedMatcher): string {
+export function shownPath(path: string, number: number, matcher: RestrictedMatcher): string {
   if (findCoordinates(path).length === 0 && !matcher.touches(path)) return path;
   const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-  const clean = folder !== "" && findCoordinates(folder).length === 0 && !matcher.touches(folder);
+  // A folder with a decimal number in it could hold one half of the pair, so it is not named either.
+  const clean = folder !== "" && !/\d\.\d/.test(folder) && findCoordinates(folder).length === 0 && !matcher.touches(folder);
   return `(file ${number}${clean ? ` in ${folder}` : ""}, whose name holds a coordinate or a stored value)`;
+}
+
+/**
+ * Results of `restrictedResults` as they may be printed. One whose paths hold a
+ * value shows them as `shownPath` does, and loses the finding key made from them.
+ */
+export function shownResults(results: Result[], matcher: RestrictedMatcher): Result[] {
+  return results.map((found, i) => {
+    let changed = false;
+    const shown = (path: string): string => {
+      const out = shownPath(path, i + 1, matcher);
+      changed ||= out !== path;
+      return out;
+    };
+    const subject = shown(found.subject);
+    const evidence = found.evidence.map((e) => {
+      if (e.name === "file") return { ...e, value: shown(e.value) };
+      // The files of one group are named beside their positions.
+      if (e.name !== "positions" || (findCoordinates(e.value).length === 0 && !matcher.touches(e.value))) return e;
+      changed = true;
+      return { ...e, value: "(not repeated: a file's name holds a coordinate or a stored value)" };
+    });
+    return changed ? { ...found, subject, evidence, finding_key: digest({ check: found.check, subject, withheld: i }), withheld: true } : found;
+  });
 }
 
 export interface ReleaseScan {
@@ -122,13 +148,13 @@ export async function scanRelease(options: Options, root: string, named: string[
       const inside = posix(relative(root, path));
       if (!paths.has(path)) paths.set(path, inside.startsWith("../") ? posix(path) : inside);
     }
-    notRead.push(...walked.unlisted.map((path) => ({ path: posix(path), why: "a folder that cannot be listed" })));
+    notRead.push(...walked.unlisted.map((path, i) => ({ path: shownPath(posix(path), i + 1, matcher), why: "a folder that cannot be listed" })));
   }
 
   // What the project's records say: a restricted record holding geometry, and a store that is not here or cannot be read.
   const fromRecords = restrictedResults(corpus, store).filter((r) => r.reason_code === "record_holds_value" || r.reason_code?.startsWith("store_"));
   const holding = new Set(fromRecords.filter((r) => r.reason_code === "record_holds_value").map((r) => r.subject));
-  const results: Result[] = [...fromRecords];
+  const results: Result[] = shownResults(fromRecords, matcher);
   let read = 0;
   let number = 0;
   for (const [full, path] of [...paths].sort(([, a], [, b]) => (a < b ? -1 : 1))) {

@@ -3,13 +3,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CITEPROC_VERSION, type CiteItem, formatCitations, LOCALE, problemWords, STYLE, technicalWords } from "@stemma/cite";
-import { InvalidInput } from "@stemma/core";
-import { checksOf } from "./restricted-store.ts";
+import { InvalidInput, runChecks } from "@stemma/core";
+import { storeForChecks } from "./restricted-store.ts";
 import { buildReport, compileTypst, evidenceLedger, ledgerWords, obtainTypst, ReportError, type ReportSpec, TYPST_VERSION } from "@stemma/publish";
 import { typstFailure } from "./chapter-build.ts";
 import { isObject, sha256 } from "@stemma/records";
 import { projectRelative } from "@stemma/workspace";
-import { CommandError, emit, openCorpus, type Options, requireProject, usageError } from "./context.ts";
+import { CommandError, emit, openCorpus, type Options, requireProject, tools, usageError } from "./context.ts";
 
 const readJson = (path: string, what: string): unknown => {
   try {
@@ -67,7 +67,8 @@ export async function buildReportCommand(options: Options, dir: string | undefin
     throw error;
   }
   const problems = [...built.problems.map((p) => `cite.format: ${p}`), ...built.layout.map((p) => `quotation layout: ${p}`)];
-  const checks = checksOf(options, root, corpus).body;
+  const restricted = storeForChecks(options, root, corpus);
+  const checks = runChecks(corpus, tools(), restricted).body;
   const ledger = evidenceLedger({
     corpus, spec, assembly: built.assembly, quotations: built.quotations,
     outputs: { "report.md": built.files["report.md"]!, "report.typ": built.files["report.typ"]! },
@@ -111,7 +112,7 @@ export async function buildReportCommand(options: Options, dir: string | undefin
       const typst = await obtainTypst(data, (line) => process.stderr.write(`${line}\n`));
       compileTypst(typst, base, join(base, "report.typ"), join(base, "report.pdf"));
     } catch (error) {
-      throw typstFailure(error, "The Markdown and Typst files were written; the PDF was not.") ?? error;
+      throw typstFailure(error, "The Markdown and Typst files were written; the PDF was not.", corpus, restricted) ?? error;
     }
     lines.push(`Typeset ${rel}/report.pdf with Typst ${TYPST_VERSION}.`);
   }

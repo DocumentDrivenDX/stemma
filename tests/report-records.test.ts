@@ -86,6 +86,20 @@ describe("what is not written", () => {
     for (const entry of ["attestations[0]", "sentences[0].cites[0]"]) expect(reasons(result)[entry]).toContain("claims[0] (bad), which was not written");
   });
 
+  test("a sentence's citations are written together or not at all", () => {
+    const result = run({
+      sentences: [
+        { text: "It rests on both.", cites: [one.id, "psg-nothing000001"] },
+        { text: "One of these is misspelled.", cites: [{ passage: two.id, page: "3" }, one.id] },
+        { text: "It stands alone.", cites: [one.id, two.id] },
+      ],
+    });
+    expect(result.written.map((w) => w.entry)).toEqual(["sentences[2].cites[0]", "sentences[2].cites[1]"]);
+    expect(result.files).toHaveLength(2);
+    expect(reasons(result)["sentences[0].cites[0]"]).toContain("sentences[0].cites[1], a citation of the same sentence");
+    expect(reasons(result)["sentences[1].cites[1]"]).toContain("sentences[1].cites[0], a citation of the same sentence");
+  });
+
   test("typed quotations, places, IDs, authorship, and review are refused", () => {
     const result = run({
       notes: [

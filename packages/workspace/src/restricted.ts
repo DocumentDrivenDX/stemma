@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { createLock, ProjectBusy } from "./staged.ts";
 
 /** A place the store may not be, or that cannot be used as one. */
 export class RefusedStore extends Error {}
@@ -47,10 +48,13 @@ export function insideProjectTree(root: string, path: string): boolean {
   }
 }
 
-/** The per-user configuration directory of this system. */
-function configHome(env: Record<string, string | undefined>): string {
-  if (process.platform === "win32") return env.APPDATA || join(homedir(), "AppData", "Roaming");
-  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support");
+/** A path with its drive, or on a share: anything less is resolved against where the command happens to run. */
+const WINDOWS_FULL = /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/;
+
+/** The per-user configuration directory of this system. A variable that names no whole path is not used. */
+export function configHome(env: Record<string, string | undefined>, platform: string = process.platform): string {
+  if (platform === "win32") return env.APPDATA && WINDOWS_FULL.test(env.APPDATA) ? env.APPDATA : join(homedir(), "AppData", "Roaming");
+  if (platform === "darwin") return join(homedir(), "Library", "Application Support");
   return env.XDG_CONFIG_HOME?.startsWith("/") ? env.XDG_CONFIG_HOME : join(homedir(), ".config");
 }
 
@@ -119,6 +123,33 @@ export function readStoreFiles(directory: string): StoreFiles {
   }
 }
 
+/** Another command holds the entry. */
+export class StoreBusy extends Error {}
+
+const UNWRITABLE = "The restricted store could not be written. Check that its directory can be written, or choose another with --restricted-dir.";
+
+/**
+ * Runs `work` while holding the lock of one entry, so that of two commands that
+ * read it and write it again neither drops a value the other stored. The lock
+ * lies in the store, which several copies of a project can share.
+ */
+export function withEntryLock<T>(directory: string, id: string, work: () => T): T {
+  if (!ENTRY.test(`${id}.json`)) throw new RefusedStore("That is not a location record's ID.");
+  const path = join(directory, `${id}.lock`);
+  try {
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    createLock(path);
+  } catch (error) {
+    if (error instanceof ProjectBusy) throw new StoreBusy(path);
+    throw new RefusedStore(UNWRITABLE);
+  }
+  try {
+    return work();
+  } finally {
+    rmSync(path, { force: true });
+  }
+}
+
 /** Writes one entry whole, readable by this user only where the system keeps such modes. */
 export function writeStoreEntry(directory: string, id: string, text: string): void {
   if (!ENTRY.test(`${id}.json`)) throw new RefusedStore("That is not a location record's ID.");
@@ -131,7 +162,7 @@ export function writeStoreEntry(directory: string, id: string, text: string): vo
     renameSync(temporary, target);
   } catch (error) {
     if (error instanceof RefusedStore) throw error;
-    throw new RefusedStore("The restricted store could not be written. Check that its directory can be written, or choose another with --restricted-dir.");
+    throw new RefusedStore(UNWRITABLE);
   } finally {
     rmSync(temporary, { force: true });
   }

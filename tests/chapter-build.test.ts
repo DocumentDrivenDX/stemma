@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   annotate, buildBody, citeFormatResults, leftOutResults, manuscriptOf,placementResults, planAnnotation, renderReport, runChecks, uncommittedResults,
-  unconvertedResults,
+  unconvertedResults, NO_STORE, WITHHELD_VALUE,
 } from "@stemma/core";
 import { type Book, buildBook, citationStyle, TypesettingFailed, TypstUnavailable, WATERMARK } from "@stemma/publish";
 import { typstFailure } from "../packages/cli/src/chapter-build.ts";
@@ -241,10 +241,23 @@ describe("citations become notes", () => {
   });
 
   test("what Typst cannot typeset has its own error, apart from a Typst that is not there", () => {
-    expect(typstFailure(new TypesettingFailed("Typst could not typeset it"), "Nothing was built.")).toMatchObject({ exit: 70, code: "typesetting_failed" });
-    expect(typstFailure(new TypstUnavailable("no download"), "Nothing was built.")).toMatchObject({ exit: 4, code: "typst_unavailable" });
-    expect(typstFailure(new TypesettingFailed("assertion failed: note_numbering_mismatch at note 2"), "")).toMatchObject({ exit: 70, code: "note_numbering_mismatch" });
-    expect(typstFailure(new Error("other"), "")).toBeUndefined();
+    const failure = (error: unknown, after: string) => typstFailure(error, after, bookCorpus(), NO_STORE);
+    expect(failure(new TypesettingFailed("Typst could not typeset it"), "Nothing was built.")).toMatchObject({ exit: 70, code: "typesetting_failed" });
+    expect(failure(new TypstUnavailable("no download"), "Nothing was built.")).toMatchObject({ exit: 4, code: "typst_unavailable" });
+    expect(failure(new TypesettingFailed("assertion failed: note_numbering_mismatch at note 2"), "")).toMatchObject({ exit: 70, code: "note_numbering_mismatch" });
+    expect(failure(new Error("other"), "")).toBeUndefined();
+  });
+
+  test("what Typst quotes from a line that holds a restricted value is not passed on", () => {
+    // An invented position.
+    const geometry = { type: "Point", positions: [{ lat: "-12.345678", lon: "98.765432" }] };
+    const store = { present: true, unreadable: [], entries: [{ location_id: "loc-invented00001", geometry, strings: [], earlier: [] }] };
+    for (const code of ["", "note_numbering_mismatch "]) {
+      const said = typstFailure(new TypesettingFailed(`Typst could not typeset book.typ: error: ${code}unknown\n 3 │ #"At -12.345678, 98.765432.";`), "", bookCorpus(), store)!;
+      expect(said.message).not.toMatch(/12\.34|98\.76/);
+      expect(said.message).toContain(WITHHELD_VALUE);
+    }
+    expect(typstFailure(new TypesettingFailed("error: unknown variable"), "", bookCorpus(), store)!.message).toContain("unknown variable");
   });
 
   test("a build with nothing to report passes cite.format", () => {

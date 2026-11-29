@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { CITEPROC_VERSION, LOCALE, STYLE } from "@stemma/cite";
 import {
   annotate, BUILD_CHECKS, buildBody, type CheckReport, citeFormatResults, leftOutResults, manuscriptOf, type MissingCharacter, missingCharacterResults,
-  placementResults, printable, renderFindings, renderReport, type Result, runChecks, uncommittedResults, unconvertedResults, withholdRestricted,
+  placementResults, printable, renderFindings, renderReport, type RestrictedRead, type Result, runChecks, uncommittedResults, unconvertedResults,
+  withholdFindings, withholdRestricted, withholdValues,
 } from "@stemma/core";
 import { assetDirectory, openPdf } from "@stemma/extract";
 import {
@@ -46,24 +47,29 @@ const dataDirectory = (): string => {
 
 const fetching = (line: string): void => void process.stderr.write(`${line}\n`);
 
-/** The failure to report for what Typst could not do, or nothing for another error. `after` says what is left. */
-export function typstFailure(error: unknown, after: string): CommandError | undefined {
+/**
+ * The failure to report for what Typst could not do, or nothing for another
+ * error. `after` says what is left. Typst quotes the lines it could not take, so
+ * what it said is passed on only where it holds no part of a restricted value.
+ */
+export function typstFailure(error: unknown, after: string, corpus: Corpus, store: RestrictedRead): CommandError | undefined {
   if (error instanceof TypstUnavailable) return new CommandError(4, "typst_unavailable", `${error.message} ${after}`);
   if (!(error instanceof TypesettingFailed)) return undefined;
+  const said = withholdValues(error.message, corpus, store);
   if (error.message.includes("note_numbering_mismatch")) {
-    return new CommandError(70, "note_numbering_mismatch", `Typst numbered a note differently from the number the citation processor was given, so the citations could be wrong. This is a Stemma defect to report. ${after} ${error.message}`);
+    return new CommandError(70, "note_numbering_mismatch", `Typst numbered a note differently from the number the citation processor was given, so the citations could be wrong. This is a Stemma defect to report. ${after} ${said}`);
   }
-  return new CommandError(70, "typesetting_failed", `Typst ran and could not typeset the document. This is not a missing tool: either the layout cannot be made as the text stands, or Stemma wrote something Typst does not take, which is a defect to report. ${after} ${error.message}`);
+  return new CommandError(70, "typesetting_failed", `Typst ran and could not typeset the document. This is not a missing tool: either the layout cannot be made as the text stands, or Stemma wrote something Typst does not take, which is a defect to report. ${after} ${said}`);
 }
 
 /** The characters of a camera-ready PDF that do not show, from a copy typeset in a temporary folder and thrown away. */
-async function glyphsNow(corpus: Corpus, book: Book): Promise<Glyphs> {
+async function glyphsNow(corpus: Corpus, book: Book, store: RestrictedRead): Promise<Glyphs> {
   const staging = mkdtempSync(join(tmpdir(), "stemma-glyphs-"));
   try {
     const typst = await obtainTypst(dataDirectory(), fetching);
     return (await typesetBook(corpus, book, "camera-ready", typst, staging)).glyphs;
   } catch (error) {
-    throw typstFailure(error, "No note was written or compared.") ?? error;
+    throw typstFailure(error, "No note was written or compared.", corpus, store) ?? error;
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
@@ -76,15 +82,18 @@ async function glyphsNow(corpus: Corpus, book: Book): Promise<Glyphs> {
  * says the missing characters are asked about, and it is not kept.
  */
 export async function withBuildResults(
-  corpus: Corpus, root: string, checked: Result[], wanted: (checked: Result[]) => boolean, characters: (found: Result[]) => boolean,
+  corpus: Corpus, root: string, store: RestrictedRead, checked: Result[], wanted: (checked: Result[]) => boolean,
+  characters: (found: Result[]) => boolean,
 ): Promise<Result[]> {
   if (!wanted(checked)) return checked;
   const book = buildBook(corpus, "camera-ready");
   const tree = treeState(root);
-  const results = [...checked, ...annotate(corpus, buildResults(corpus, book, "camera-ready", tree))];
+  // As in a build's report, no result holds a restricted value.
+  const added = (glyphs?: Glyphs) => withholdFindings([...checked, ...annotate(corpus, buildResults(corpus, book, "camera-ready", tree, glyphs))], corpus, store);
+  const results = added();
   // Characters beyond ASCII are the only ones the built-in faces can lack.
   if (book.chapterPaths.length === 0 || !/[^\u0000-\u007f]/.test(book.typ) || !characters(results)) return results;
-  return [...checked, ...annotate(corpus, buildResults(corpus, book, "camera-ready", tree, await glyphsNow(corpus, book)))];
+  return added(await glyphsNow(corpus, book, store));
 }
 
 /** Makes `build/<mode>` free, removing the last build's output and nothing else. */
@@ -321,7 +330,9 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
       ...(tree.available ? { uncommitted: tree.commit === undefined || tree.changed.length > 0 } : {}),
       tools: { ...tools(), typst: TYPST_VERSION, "citeproc-js": CITEPROC_VERSION },
       citation_style: { id: book.style.id, file: STYLE.file, sha256: STYLE.sha256, locale: LOCALE.file, status: "unverified" },
-      trim_size: book.trim, layout: book.layout, fonts: glyphs.fonts, counts: book.counts,
+      // The index headings and font names are the project's own words.
+      ...withholdValues({ trim_size: book.trim, layout: book.layout, fonts: glyphs.fonts }, corpus, restricted),
+      counts: book.counts,
       report_sha256: sha256(reportText),
       outputs: Object.fromEntries(["book.pdf", "book.typ", "report.txt"].map((name) => [name, sha256(readFileSync(join(staging!, name)))])),
     };
@@ -335,24 +346,26 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
     const label = body.label === "checked_clean"
       ? "CHECKED CLEAN: the checks found nothing open. This does not mean the book is correct, or that the pages look right."
       : `OPEN FINDINGS: ${open} open, ${body.summary.not_implemented} kind(s) of check this version does not run. The PDF is not checked clean. Nothing was blocked.`;
+    // The notes as the report holds them, with what could hold a restricted value withheld.
+    const said = body.build!.notes;
     const lines = [
       // What can disclose or strand something is said first (SD-008, BR-806).
       ...(warnings.length > 0 ? ["WARNINGS", ...renderFindings(warnings), ""] : []),
       `Built ${rel}/book.pdf (${mode}, ${book.trim}) with Typst ${TYPST_VERSION}: ${book.counts.chapters} chapter(s), ${book.counts.footnotes} footnote(s), ${book.counts.endnotes} endnote(s), ${book.counts.bibliography_entries} bibliography entries.`,
       label,
       `${body.unreviewed.length} cited item(s) are unreviewed or not admitted.`,
-      "", "About this PDF:", ...notes.map((n) => `   - ${printable(n)}`),
+      "", "About this PDF:", ...said.map((n) => `   - ${printable(n)}`),
       ...(own.length > 0 ? ["", "Found while building:", ...renderFindings(own)] : []),
       "", `All findings are in ${join(root, rel, "report.txt")} (data: report.json). The build record is build.json.`,
     ];
-    emit(options, { mode, label: body.label, summary: body.summary, notes, outputs: OUTPUTS.map((name) => `${rel}/${name}`), report, build: record }, `${lines.join("\n")}\n`);
+    emit(options, { mode, label: body.label, summary: body.summary, notes: said, outputs: OUTPUTS.map((name) => `${rel}/${name}`), report, build: record }, `${lines.join("\n")}\n`);
     if (checked.errors.length > 0) {
       process.stderr.write(`A check failed to run. This is a Stemma defect and no result may be read as a pass.\n${checked.errors.join("\n")}\n`);
       return 70;
     }
     return body.label === "checked_clean" ? 0 : 1;
   } catch (error) {
-    throw typstFailure(error, `No PDF was built, and no earlier one is left in ${rel}.`) ?? error;
+    throw typstFailure(error, `No PDF was built, and no earlier one is left in ${rel}.`, corpus, restricted) ?? error;
   } finally {
     if (staging !== undefined) rmSync(staging, { recursive: true, force: true });
   }

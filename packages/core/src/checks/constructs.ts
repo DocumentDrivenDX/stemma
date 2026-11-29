@@ -389,7 +389,7 @@ export function constructCreditResults(corpus: Corpus): Result[] {
       ];
       out.push(result({
         check, outcome, ...(reason ? { reason } : {}), ...(covered !== undefined ? { coverage: true } : {}),
-        subject: read.subject, locus: `${read.anchor}#credit#${sha256(key)}#${n}`, evidence,
+        subject: read.subject, locus: `${read.anchor}#credit#${sha256(key)}#${n}`, keyedFrom: [sentence?.text ?? read.text], evidence,
         ...(sentence ? { sentence } : read.item ? { item: read.item } : {}),
       }));
     };

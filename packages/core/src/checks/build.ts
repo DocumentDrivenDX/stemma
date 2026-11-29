@@ -49,6 +49,7 @@ export function missingCharacterResults(missing: MissingCharacter[], unnamed: nu
       check, outcome: "fail", reason: "no_glyph", subject: "project",
       // A note on it applies while the lines that hold the character are as they were.
       locus: `characters#${codePoint(one.character)}#${digest(one.places.map((p) => [p.path, p.text]))}`,
+      keyedFrom: one.places.map((p) => p.text),
       evidence: [
         { name: "character", class: "manuscript", value: `${codePoint(one.character)} (${one.character})` },
         ...pages(one.pages),
@@ -70,6 +71,7 @@ export const unconvertedResults = (blocks: UnconvertedBlock[]): Result[] => bloc
   check: "build.unconverted", outcome: "fail", reason: "printed_as_written", subject: block.path,
   // A note on it applies while the block's words are as they were.
   locus: `${block.chapter}#${block.id ?? ""}#${digest(block.text)}`,
+  keyedFrom: [block.text],
   evidence: [
     { name: "manuscript_position", class: "location", value: `${block.path}, line ${block.line}` },
     ...(block.id === undefined ? [] : [{ name: "block", class: "location" as const, value: block.id }]),

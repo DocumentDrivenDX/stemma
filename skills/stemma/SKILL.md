@@ -296,7 +296,8 @@ not in the project, such as:
 `citations` also takes single citation records. Capture each passage first with
 `passage capture`; the run copies quotations and places from them, so give no
 `quotation`, `locator`, `id`, `created`, or `review`, and no `body` for an
-extract. Each `sentences` entry makes one citation for each passage it cites.
+extract. Each `sentences` entry makes one citation for each passage it cites,
+all of them or none: if one cannot be made, rerun the whole sentence.
 
 - Everything written is unreviewed and in effect. Nothing waits for review.
 - Entries that cannot be made or break a record rule are not written, nor is

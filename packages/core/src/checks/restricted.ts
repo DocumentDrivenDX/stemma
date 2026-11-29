@@ -2,10 +2,10 @@
 // values written in project files, and restricted records that still hold their
 // geometry. A finding gives the file and position and nothing else. The same
 // rule takes any such value out of what the other checks report.
-import { type Corpus, hidesGeometry, idOf, isObject, isRetired, maybeRestricted, type SourceFile } from "@stemma/records";
-import { result } from "../findings.ts";
-import type { ReportBody, Result } from "../report.ts";
-import { lineColumns, type RestrictedEntry, restrictedMatcher, type RestrictedRead } from "../restricted-match.ts";
+import { canonical, compareCodePoints, type Corpus, digest, hidesGeometry, idOf, isObject, isRetired, maybeRestricted, type SourceFile } from "@stemma/records";
+import { result, sortResults } from "../findings.ts";
+import { HIDDEN_KEY, KEYED_FROM, type ReportBody, type Result } from "../report.ts";
+import { lineColumns, type RestrictedEntry, type RestrictedMatcher, restrictedMatcher, type RestrictedRead } from "../restricted-match.ts";
 import { scannedGroups } from "./coordinates.ts";
 
 const CHECK = "restricted.leak";
@@ -93,45 +93,94 @@ export function restrictedResults(corpus: Corpus, store: RestrictedRead): Result
 
 export const WITHHELD_VALUE = "(withheld: it holds part of a restricted location's value)";
 
-/** The parts of a report that quote what the project's files say. */
-const QUOTING = ["results", "unreviewed", "verification", "not_quotes", "numbers_left_out", "takeover"] as const;
-
 /**
- * No report field holds a restricted value (CONTRACT-002 E1). Where one could,
- * the whole string is withheld, and a finding whose text was withheld loses the
- * digests made from that text, which would let a guess be tested.
+ * The parts of a report that quote or name what the project's files hold. A
+ * build's notes name keys, terms and paths, and the inputs name files.
  */
-export function withholdRestricted(body: ReportBody, corpus: Corpus, store: RestrictedRead): ReportBody {
-  const matcher = restrictedMatcher(guardedEntries(corpus, store));
-  if (matcher.empty) return body;
-  let withheld = false;
+const QUOTING = ["results", "unreviewed", "verification", "not_quotes", "numbers_left_out", "takeover", "build", "inputs", "changed"] as const;
+
+/** Replaces each string that could hold part of a value, and says that it did. */
+function cleaner(matcher: RestrictedMatcher) {
+  const state = { withheld: false };
   const clean = (value: unknown): unknown => {
     if (typeof value === "string") {
       if (!matcher.touches(value)) return value;
-      withheld = true;
+      state.withheld = true;
       return WITHHELD_VALUE;
     }
     if (Array.isArray(value)) return value.map(clean);
     return isObject(value) ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, clean(one)])) : value;
   };
+  return { state, clean };
+}
+
+/** Any value that is about to be shown or written, with each such string replaced. */
+export function withholdValues<T>(value: T, corpus: Corpus, store: RestrictedRead): T {
+  const matcher = restrictedMatcher(guardedEntries(corpus, store));
+  return matcher.empty ? value : cleaner(matcher).clean(value) as T;
+}
+
+/**
+ * Gives each withheld finding a key made only from its check, its subject as it
+ * is now shown, and its place among the withheld findings that share both. Their
+ * order comes from what is shown, never from the keys they had.
+ */
+function rekey(results: Result[]): Result[] {
+  const shown = (r: Result): string => {
+    const { finding_key: _, ...rest } = r;
+    return canonical(JSON.parse(JSON.stringify(rest)));
+  };
+  const seen = new Map<string, number>();
+  const keys = new Map<Result, string>();
+  for (const [found] of results.filter((r) => r.withheld).map((r) => [r, shown(r)] as const).sort(([, a], [, b]) => compareCodePoints(a, b))) {
+    const { check, subject } = found;
+    const group = canonical({ check, subject });
+    const ordinal = seen.get(group) ?? 0;
+    seen.set(group, ordinal + 1);
+    keys.set(found, digest({ check, subject, withheld: ordinal }));
+  }
+  return sortResults(results.map((r) => (keys.has(r) ? { ...r, finding_key: keys.get(r)! } : r)));
+}
+
+function withholdResults(results: Result[], matcher: RestrictedMatcher): Result[] {
+  const { state, clean } = cleaner(matcher);
+  return rekey(results.map((found) => {
+    // Fixed template text is Stemma's own, and keys and digests hold no number as written.
+    const { message, why, suggestions, finding_key, item, sentence, [KEYED_FROM]: keyedFrom, [HIDDEN_KEY]: hidden, ...rest } = found;
+    state.withheld = false;
+    const quoted = sentence === undefined ? undefined : clean(sentence);
+    const cleaned = clean(rest) as typeof rest;
+    // The key may hold a digest of text that the finding itself does not quote.
+    const withheld = state.withheld || rest.withheld === true || (keyedFrom ?? []).some((text) => matcher.touches(text));
+    return {
+      ...cleaned, message, why, suggestions, finding_key,
+      ...(withheld
+        ? { withheld: true, [HIDDEN_KEY]: hidden ?? finding_key }
+        : { ...(item === undefined ? {} : { item }), ...(quoted === undefined ? {} : { sentence }), ...(keyedFrom ? { [KEYED_FROM]: keyedFrom } : {}) }),
+    } as Result;
+  }));
+}
+
+/** Results made outside `runChecks`, as a report would show them. */
+export function withholdFindings(results: Result[], corpus: Corpus, store: RestrictedRead): Result[] {
+  const matcher = restrictedMatcher(guardedEntries(corpus, store));
+  return matcher.empty ? results : withholdResults(results, matcher);
+}
+
+/**
+ * No report field holds a restricted value (CONTRACT-002 E1). Where one could,
+ * the whole string is withheld, and a finding whose text was withheld loses the
+ * digests made from that text, its finding key's among them, which would let a
+ * guess be tested.
+ */
+export function withholdRestricted(body: ReportBody, corpus: Corpus, store: RestrictedRead): ReportBody {
+  const matcher = restrictedMatcher(guardedEntries(corpus, store));
+  if (matcher.empty) return body;
+  const { clean } = cleaner(matcher);
   const out: Record<string, unknown> = { ...body };
   for (const part of QUOTING) {
     if (out[part] === undefined) continue;
-    if (part !== "results") {
-      out[part] = clean(out[part]);
-      continue;
-    }
-    out.results = body.results.map((found) => {
-      // Fixed template text is Stemma's own, and keys and digests hold no number as written.
-      const { message, why, suggestions, finding_key, item, sentence, ...rest } = found;
-      withheld = false;
-      const quoted = sentence === undefined ? undefined : clean(sentence);
-      const cleaned = clean(rest) as typeof rest;
-      return {
-        ...cleaned, message, why, suggestions, finding_key,
-        ...(withheld ? { withheld: true } : { ...(item === undefined ? {} : { item }), ...(quoted === undefined ? {} : { sentence }) }),
-      } as Result;
-    });
+    out[part] = part === "results" ? withholdResults(body.results, matcher) : clean(out[part]);
   }
   return out as unknown as ReportBody;
 }

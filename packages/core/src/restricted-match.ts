@@ -81,17 +81,18 @@ function numbersIn(text: string): Written[] {
 }
 
 /**
- * Whether a written number agrees with a stored one: the same whole part, and,
- * over at least `least` decimals (or all the stored value has), the stored value
- * cut off or rounded there.
+ * Whether a written number agrees with a stored one: it shares at least `least`
+ * decimals with it (or all the stored value has), and differs by no more than
+ * one unit of the last decimal they share. So a value cut off, rounded, or off
+ * by one in that decimal is still found.
  */
 function agrees(written: Written, stored: Component, least: number): boolean {
   const need = Math.min(least, stored.decimals.length);
   const shared = Math.min(written.decimals.length, stored.decimals.length);
   if (shared < need) return false;
-  if (written.whole === stored.whole && written.decimals.slice(0, shared) === stored.decimals.slice(0, shared)) return true;
-  if (written.decimals.length >= stored.decimals.length) return false;
-  return Number(`${written.whole}.${written.decimals}`).toFixed(shared) === Math.abs(stored.value).toFixed(shared);
+  const unit = 10 ** -shared;
+  // The allowance is for binary arithmetic only: exactly one unit apart still agrees.
+  return Math.abs(Number(`${written.whole}.${written.decimals}`) - Math.abs(stored.value)) <= unit * (1 + 1e-6) + 1e-12;
 }
 
 const PART = String.raw`(\d{1,3}(?:\.\d+)?)\s*°\s*(?:(\d{1,2}(?:\.\d+)?)\s*(?:′|’|')\s*)?(?:(\d{1,2}(?:\.\d+)?)\s*(?:″|”|\\"|")\s*)?`;
@@ -173,8 +174,8 @@ export function restrictedMatcher(entries: RestrictedEntry[]): RestrictedMatcher
       }
       for (const { lat, lon } of targets) {
         const near = (stored: Component, least: number): Written[] => {
-          // Rounding can carry into the whole part, so its neighbours are looked at too.
-          const wholes = new Set([stored.whole, String(Number(stored.whole) + 1)]);
+          // One unit can cross into the next whole number either way, so its neighbours are looked at too.
+          const wholes = [-1, 0, 1].map((step) => String(Number(stored.whole) + step));
           return [...wholes].flatMap((w) => byWhole.get(w) ?? []).filter((n) => agrees(n, stored, least));
         };
         const lats = near(lat, PAIR_DECIMALS);

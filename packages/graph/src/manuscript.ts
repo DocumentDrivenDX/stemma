@@ -49,6 +49,7 @@ function chapterProse(chapters: ChaptersView): [string, string[]][] {
       ...lines(n.body),
       ...n.citations.flatMap((c) => [
         (c.text ?? []).map((r) => r.text).join(""), c.sentence ?? "", c.as_found ?? "", ...c.quoted, c.note_quotation?.text ?? "", c.view.why,
+        c.key, c.locator ?? "", c.original?.file ?? "", c.original?.citation ?? "", c.original?.sentence ?? "",
       ]),
     ]]),
     ...chapters.bibliography.map((e, i): [string, string[]] => [`chapter bibliography entry ${i + 1}`, [(e.text ?? []).map((r) => r.text).join("")]]),

@@ -123,7 +123,7 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
   },
   "restricted.leak": {
     summary: "Searches the project's files for the exact positions of restricted sites that are stored outside the project, and reports a restricted record that still holds geometry. A finding gives the file and position, never the value.",
-    limits: "Finds a position written as decimal numbers or as degrees with N, S, E and W, and strings the author listed. It cannot find a place name, a description, a picture or its location data, other grids, or what git history holds. Where the store is not present, it reports that nothing was compared. A pass is not proof that no file gives a site away.",
+    limits: "Finds a position written as decimal numbers (a latitude and a longitude near each other, each sharing at least three decimals with the stored one and within one unit of the last they share) or as degrees with N, S, E and W, and strings the author listed. It does not find numbers cut to one or two decimals, written with a decimal comma or in scientific notation. It cannot find a place name, a description, a picture or its location data, other grids, or what git history holds. Where the store is not present, it reports that nothing was compared. A pass is not proof that no file gives a site away.",
   },
   "coordinate.stray": {
     summary: "Warns about written map coordinates in project files, without repeating the value.",
