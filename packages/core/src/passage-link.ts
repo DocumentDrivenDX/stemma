@@ -72,6 +72,11 @@ export const LINK_REASONS = {
     why: "Each source file of the source is damaged or breaks a record rule.",
     next: "Run `check`, correct what it names, then run this again.",
   },
+  not_all_searched: {
+    label: "some of the source's text could not be searched",
+    why: "A source file of the cited work, or of the work it is part of, is damaged or not held here. An unsearched copy may be the edition meant, so no link is made to the words where they were found.",
+    next: "Restore the text from its original (`ingest --originals <folder>`, or --fetch), or correct or retire the source file `check` names, then run this again.",
+  },
   not_found: {
     label: "the words are not in the source's text",
     why: "Under the quotation rules the quoted words are nowhere in the text that was searched. The quotation, the citation or the conversion may be wrong; punctuation set inside the closing mark, an ellipsis or a bracketed change also does this.",
@@ -139,8 +144,6 @@ export interface LinkedRow extends CitationRow {
   words: string;
   /** Where the passage differs from what the chapter or the record says. Neither was changed. */
   differs: string[];
-  /** Source files of the cited works that could not be searched. */
-  not_searched?: number;
 }
 
 export interface UnlinkedRow extends CitationRow {
@@ -150,6 +153,7 @@ export interface UnlinkedRow extends CitationRow {
   /** Places where words it quotes were found, the first few. */
   found?: FoundAt[];
   places_found?: number;
+  /** Source files of the cited works that could not be searched. */
   not_searched?: number;
 }
 
@@ -358,16 +362,17 @@ export function planPassageLinks(request: PassageLinkRequest): PassageLinkPlan {
       const chosen = choose(usable, citation, quoted, keptHyphens ?? []);
       if (!("hit" in chosen)) { leave(chosen.reason, { ...chosen, ...not_searched }); continue; }
       const { hit } = chosen;
+      if (unsearched > 0) { leave("not_all_searched", { ...shown([hit]), ...not_searched }); continue; }
       let captured;
       try {
         captured = capturePassage(corpus, { address: addressText(hit.view.id, hit.view.address(hit.stream, hit.start, hit.end)), actor, now, token, texts });
       } catch (error) {
         if (!(error instanceof InvalidInput)) throw error;
-        leave("no_locator", { detail: error.message, ...shown([hit]), ...not_searched });
+        leave("no_locator", { detail: error.message, ...shown([hit]) });
         continue;
       }
       if (quotationsAway(captured.exact, quoted, keptHyphens).length > 0) {
-        leave("quotations_apart", { ...shown([hit]), ...not_searched });
+        leave("quotations_apart", { ...shown([hit]) });
         continue;
       }
       const record = JSON.parse(captured.record.text) as JsonObject;
@@ -385,7 +390,6 @@ export function planPassageLinks(request: PassageLinkRequest): PassageLinkPlan {
           ...differences(live, citation, quoted, record, captured.quotation, hit),
           ...(hit.view.source !== works.works[0] ? ["The words are in the text of the work that the cited one is part of."] : []),
         ],
-        ...not_searched,
       };
       const text = canonical({ ...live, passage, changed: { at: stampTime(now), by: { ...actor } as unknown as JsonObject } });
       candidates.push({ row: linked, cited, file, text });
@@ -458,8 +462,6 @@ export function renderPassageLinks(body: PassageLinkBody, most = 8): string {
     const differing = body.linked.filter((r) => r.differs.length > 0);
     lines.push("", "A link says where the quoted words stand. No one has reviewed it, and it does not show that the source supports anything.",
       "Each passage's words were copied from the source file. Chapter files were not changed, and citation records keep what was first found.");
-    const unsearched = body.linked.filter((r) => r.not_searched !== undefined).length;
-    if (unsearched > 0) lines.push(`For ${count(unsearched, "linked citation")}, some source files of the cited work could not be searched, so the words may stand elsewhere too.`);
     if (differing.length > 0) {
       lines.push("", `WHERE A LINKED PASSAGE DIFFERS from what the chapter or the record says (${differing.length}; quoted text is data):`);
       for (const r of differing.slice(0, most)) lines.push(rowLine(r), ...r.differs.map((d) => `      ${cut(d)}`));

@@ -10,7 +10,7 @@ import { type PassageLinkBody, SourceViews } from "@stemma/core";
 import { buildBook, manuscriptView } from "@stemma/publish";
 import { canonical } from "@stemma/records";
 import { type Citing, corpusOf, type TakenOver, takenOverChapter } from "./passage-link-fixture.ts";
-import { AUTHOR, bundleCli } from "./sources-book.ts";
+import { ACQUIRED, AUTHOR, bundleCli } from "./sources-book.ts";
 
 bundleCli();
 
@@ -163,6 +163,28 @@ describe("passage link over a taken-over chapter", () => {
     expect([row.passage, row.reused]).toEqual([mine, true]);
     expect(records(made, "passages").length).toBe(later.body.counts.passages_made + 2);
     expect(byWords(later.body.linked, "never rebuilt")).toEqual([]);
+  }, 60_000);
+
+  test("links nothing to a work that has text which could not be searched: it may be the edition meant", () => {
+    const made = takenOverChapter();
+    made.hold("brel2001");
+    const first = made.book.files().filter((f) => f.startsWith("sources/") && f.includes("/pages/"));
+    const other = '<!-- stemma:page index="0" label="4" basis="page_image" -->\n<!-- stemma:block role="paragraph" -->\nAnother printing of the weir.';
+    const added = made.book.run("source", "convert", "--source", made.source("brel2001"), ...AUTHOR, ...ACQUIRED, "--method", "manual",
+      "--held-at", "another invented shelf", "--description", "Another invented printing", "--transcription", made.book.file("other.txt", other));
+    expect(added.code, added.out + added.err).toBeLessThan(2);
+    // The second copy of the text is damaged, so only the first can be searched.
+    const damaged = made.book.files().find((f) => f.startsWith("sources/") && f.includes("/pages/") && !first.includes(f))!;
+    made.book.write(damaged, "other words\n");
+    const before = snapshot(made);
+    const { body } = link(made);
+    expect([body.counts.linked, body.counts.passages_made]).toEqual([0, 0]);
+    const rows = byWords(body.unlinked, "never rebuilt");
+    expect(rows.map((r) => [r.reason, r.not_searched, r.places_found, r.found!.length])).toEqual([["not_all_searched", 1, 1, 1]]);
+    expect(snapshot(made)).toEqual(before);
+    const said = made.book.run("passage", "link").out;
+    expect(said).toContain("some of the source's text could not be searched [not_all_searched]");
+    expect(said).toContain("1 source file of the cited work could not be searched.");
   }, 60_000);
 
   test("writes nothing while another command writes, and nothing for a record it cannot rewrite", () => {

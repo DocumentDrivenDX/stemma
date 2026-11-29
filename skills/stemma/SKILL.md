@@ -497,7 +497,7 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `source seal <text id> --actor person:<name>` | Record edits a person made to page files |
 | `review add …` / `review list` / `coverage [<text id>]` | Track reviews and flags; show verification coverage and disagreements |
 | `passage find --source <id> <words>` / `passage capture --address <address> [--to <later address>]` | Find words in any kind of block, whatever their case and inside longer words; copy a passage, or everything from one place to a later one, with its locator |
-| `passage link [--actor <kind>:<name>]` | Once cited sources' text is held: for every chapter citation with a quotation, find the words in the cited source, copy them into a passage and name it in the citation record, only where they stand in one place that fits the cited page. Lists every other citation with why. Safe to run again (see The chapters in the browser) |
+| `passage link [--actor <kind>:<name>]` | Once cited sources' text is held: for every chapter citation with a quotation, find the words in the cited source, copy them into a passage and name it in the citation record, only where all of its source files could be searched and they stand in one place that fits the cited page. Lists every other citation with why. Safe to run again (see The chapters in the browser) |
 | `resolve <source id> [--via crossref\|internet_archive --identifier <value>]` | Make and save a catalogue lookup (uses the network) |
 | `cite format --input <absolute file>` | Format notes and a bibliography in Chicago notes-and-bibliography style (18th edition, citeproc-js) from source records: `{"notes": [[{"key": "…", "locator": "…"}], …]}` |
 | `build report [<dir>] [--check] [--pdf]` | Build a report from `<dir>/report.json` (its manuscript file and quotation list) and the passage and source records: Markdown, Typst, a verification table, the evidence ledger, and with `--pdf` a PDF typeset by the pinned Typst, fetched once into the data directory and checked against its digest. `--check` writes nothing and exits 1 if the files are stale. Where a quoted work's text is not held, quotations come from their passage records: pass on how many were not compared with source text, and never call those checked |
@@ -701,7 +701,8 @@ included. It is the chapter files as read, not the PDF.
   project, then run `passage link` once for the whole book. Run it again after
   adding text or correcting a citation: it adds no duplicates. It copies the
   words by script and links a citation only where the quotation, under the
-  quotation rules, stands in exactly one place that fits the cited page. It
+  quotation rules, stands in exactly one place that fits the cited page, and
+  only where all of the cited work's source files could be searched. It
   changes no chapter, and each citation record keeps what takeover found.
   Without `--actor`, its records name the software `stemma passage link`.
   - Pass on the counts; each reason with its count, why it matters, and what to

@@ -1333,6 +1333,8 @@ judged by the rules of `quote.page` (C).
 **When it links.** All of these hold, for the longest of the citation's
 quotations:
 
+- every source file of the cited works could be searched (an unsearched copy may
+  be the edition meant);
 - the chapter cites a place;
 - exactly one place the words stand lies wholly within the cited place;
 - no place the words stand is one that cannot be judged against it;
@@ -1360,12 +1362,14 @@ to the citation), `tied_to_no_source`, `unknown_source`, `no_record`,
 `unusable_record`, `names_another_passage` (the record's passage would not be
 highlighted; it is left), `no_source_file`, `text_not_held`, `unusable_text`,
 `not_found`, `no_cited_place`, `other_place`, `place_unknown`,
-`several_places`, `quotations_apart`, `no_locator`, and `would_not_highlight`.
+`several_places`, `quotations_apart`, `no_locator`, `would_not_highlight`, and
+`not_all_searched` (the words were found in one place that fits, but some source
+file of the cited works could not be searched; the place is listed).
 Each reason is printed once with its count, why it matters, and what to do; the
 places found are listed, the first five of each citation. The text form shows
 the first eight citations of each reason. Where some source file of the cited
-works could not be searched, a row says how many (`not_searched`): a link is
-then made on what could be searched.
+works could not be searched, an unlinked row says how many (`not_searched`),
+whatever its reason.
 
 **Differences.** A linked row's `differs[]` says where the passage differs from
 what is written: the cited place is wider than the passage's, the chapter's
