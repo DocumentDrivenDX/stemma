@@ -92,7 +92,7 @@ STO-03 (FR-6, FR-86, P0, M1). A library source must be fetched only by a route t
 
 #### Locations and text not held
 
-LOC-01 (FR-98, P0, M1). One upstream record for one original, known by its hash, must be able to list several locations: the publisher's or live address, web-archive snapshots, other archival copies, and a private copy the author keeps. Each location is a reference; no copy at it may be stored in the repository. **Built** (`source locate`). The explorer and excerpt views show only the address the original was retrieved from.
+LOC-01 (FR-98, P0, M1). One upstream record for one original, known by its hash, must be able to list several locations: the publisher's or live address, web-archive snapshots, other archival copies, and a private copy the author keeps. Each location is a reference; no copy at it may be stored in the repository. **Built** (`source locate`). The explorer and excerpt views show the retrieval address and every listed location.
 
 LOC-02 (FR-98, P0, M1). A copy from a location must count as the original only when its bytes have the recorded hash. Other bytes, such as a re-rendered page or an archive's wrapper, must be reported as differing and never treated as the same. **Built.**
 
@@ -124,11 +124,11 @@ PLC-02 (FR-101, P0, M2). Passage search must find headings and every other kind 
 
 EXA-01 (FR-102, P0, M2). Conversion must keep preformatted text's line breaks, indentation, and spacing, and a table's rows, cells, and headings, marked as what they are, and report what it cannot keep. **Built, with limits**, for HTML, Markdown, and PDF (CONTRACT-007 I, rules version 3): in a PDF, only code in a fixed-width font on one character grid, and only tables the file's tags state. **Not built** for the other formats.
 
-EXA-02 (FR-102, FR-90, P0, M2). A passage must be able to take such a block whole or as lines or rows of it, copying its text without joining lines. **Not built.**
+EXA-02 (FR-102, FR-90, P0, M2). A passage must be able to take such a block whole or as lines or rows of it, copying its text without joining lines. **Built in part**: a passage given by a character address holds the block's exact lines. Naming the lines or rows of a block is not built; only a file kept line for line, such as a repository file (REP-02), takes a line range.
 
-WEB-01 (FR-103, FR-84, P0, M2). Conversion of a web page must tell its own content from the rest of the site by stated rules from its markup; keep the rest, marked and never matched as source text; and mark what the rules cannot settle as undetermined, dropping nothing. **Not built.**
+WEB-01 (FR-103, FR-84, P0, M2). Conversion of a web page must tell its own content from the rest of the site by stated rules from its markup; keep the rest, marked and never matched as source text; and mark what the rules cannot settle as undetermined, dropping nothing. **Built, with limits** (CONTRACT-007 I, rules version 3), for HTML pages converted from then on, tested on invented pages; sources converted earlier keep all of the page as source text until converted again. A part the markup marks neither way is not seen as the site's.
 
-WEB-02 (FR-103, P0, M2). A change only to the rest of the site must renumber no place in the content and change no passage. **Not built.**
+WEB-02 (FR-103, P0, M2). A change only to the rest of the site must renumber no place in the content and change no passage. **Built, with limits**, under rules version 3, tested on invented pages: the content's places and passage digests stay the same. The page still gives other bytes and part files, so restoring text not held (HLD-03) needs the rest of the site unchanged too.
 
 #### Iterative capture
 

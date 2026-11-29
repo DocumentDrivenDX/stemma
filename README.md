@@ -39,7 +39,8 @@ Installing the plugin is the only installation there is. The plugin and Claude
 set up everything else themselves.
 
 Install it from the DocumentDrivenDX marketplace with Claude Code. On Windows,
-setup needs Git Bash.
+Stemma's tools need Git Bash; without it, Claude runs Stemma's commands through
+its PowerShell launcher.
 
 ```sh
 claude plugin marketplace add DocumentDrivenDX/plugins
@@ -62,6 +63,12 @@ changes no system or shell setting, and Claude's usual permission prompts apply.
 ## What to ask Claude
 
 - "Start a Stemma project in this folder."
+- "Take over my chapter from this Word file, with my reference library."
+- "Go through the references that failed, one at a time."
+- "Search for sources on connection pooling, our own sources first."
+- "Outline the book from my thesis and claims, then draft chapter 2."
+- "Build a draft PDF of my chapters."
+- "Make a package for my reviewer."
 - "Add a source record for this book, taking the details from its title page."
 - "Capture this PDF as my copy of that source. I downloaded it from the library today."
 - "Tag these three as arguing against the theory, then list them."
@@ -85,6 +92,28 @@ PDFs and page images stay out of the repository.
 ## What it does
 
 - Keeps sources and citations as plain record files in your project.
+- Takes over a chapter you have already written, from a Word file or a PDF, with
+  your reference library in BibLaTeX, CSL-JSON or RIS. It reads author-date
+  citations, Zotero, Mendeley and EndNote fields in Word, and references typed
+  in footnotes and endnotes. It records the sources and citations it finds,
+  writes a Stemma copy of the chapter, and reports what it could not match; your
+  file is only read. A PDF shows less than a Word file, and the report says what
+  it could not tell. Claude then goes through the failing references with you,
+  one choice of yours at a time, and the checks run again after each.
+- Once your sources' text is held, links each quotation in a taken-over chapter
+  to the place in its source where the words stand, so that the explorer can
+  highlight it, and lists each citation it could not place, with why.
+- Searches your project's own sources first and says which it could not search.
+  Claude searches elsewhere with its own tools, within the limits you set, and
+  Stemma records each search, its candidates, and your decision to admit or
+  reject each one, with coverage by language, period and region. Stemma itself
+  searches nothing outside your project.
+- Records your thesis, audience, scope and citation style, and keeps the outline
+  and chapter plans Claude derives from them and your claims. Claude drafts a
+  chapter from the notes and claims its plan names, carrying citation keys and
+  pages, in a voice profile you choose or adjust from your own writing. It can
+  audit a chapter, rival readings first, and state from the records how AI was
+  used. What Claude proposes is marked unreviewed until you review it.
 - Lets a source start as just its file and gain text, identifiers, catalogue
   details, and tags over time, without changing its text or your passages. It
   lists sources by tag and stage and shows each one's history.
@@ -126,7 +155,9 @@ PDFs and page images stay out of the repository.
   that are unreviewed, rest on something retired, or have open findings from many
   of the checks, claims with missing or stale support among them. The page holds
   your records' text, passages included, so anyone you give it to can read them.
-  It is not a reviewer copy.
+  It is not a reviewer copy. Your chapters can be read there too: click a
+  citation or a bibliography entry to open its source, with the quoted words
+  highlighted where the citation's record names a captured passage.
 - Makes a package to send a reviewer: your chapters as a PDF, an offline page of
   your claims and what your records link them to, the check report and the AI-use
   disclosure. It holds no source files, and its page, report and disclosure hold
@@ -201,8 +232,9 @@ that no native drawing module is there; the plugin ships none, and reading text
 draws nothing. When the project has manuscript files in Stemma's marked-up
 Markdown, citations, quotations, pages and figures are checked as written there,
 in footnotes and endnotes alike, and a basic PDF is built from those files.
-Otherwise they are checked from citation records. Word and other manuscript files
-are not read by the checks.
+Otherwise they are checked from citation records. A Word or PDF chapter is
+checked through the Stemma copy that takeover writes; the checks never read the
+original file.
 
 ## Layout
 

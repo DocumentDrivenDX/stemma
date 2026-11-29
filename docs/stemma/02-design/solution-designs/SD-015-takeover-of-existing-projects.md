@@ -129,11 +129,10 @@ Steps 1 to 6 are joined by `takeover <file.docx>`, with `--library` and
   for bindings the project neither holds nor has listed, retired citations and
   settled items included. It writes no chapter, citation, claim, or setting, and
   changes no file. Applying a binding is the author's edit.
-- **Not built.** Chapter division inside a file and rounds are later
-  steps, as are provisional sources from typed references. A PDF takes this same
-  path ("PDF reader build plan"). An author can settle
-  an unresolved citation now only by editing its key in the chapter file; its
-  intake item stays open.
+- **Not built.** Chapter division inside a file. A reference-list entry that
+  binds to no source becomes a provisional source of its own, and rounds
+  (`rounds status`, `rounds choose`) settle unresolved citations one choice at a
+  time. A PDF takes this same path ("PDF reader build plan").
 
 ### PDF reader build plan (FR-95)
 
@@ -153,8 +152,8 @@ that reading in the process that reads originals, under its memory bound
 
 Steps 4 and 5 include endnotes (FR-96). The manuscript reader reads `[^en-…]`
 as it reads footnotes, keeping each note's kind, and the checks that read the
-copy read both. The writer, which is not built, writes them, and the basic PDF,
-which is not built, prints them (SD-008).
+copy read both. The writer writes them, and the chapter build prints them
+(SD-008).
 
 **P5 as built.** These choices fill what this design had left open
 (assumptions; CONTRACT-003 I states the output).
@@ -549,7 +548,7 @@ Agent turns are in [UF-015](../flows/UF-015-takeover-rounds/UF-015.md) and follo
 
 - [ ] **PDF reading is untested and partly blind.** The layout reader and takeover of a PDF are built and tested on invented files only, and no real producer's manuscript has been examined. Its body size is the size of most characters, so a file whose notes hold more text than its body would be read with body lines as headings. Footnotes numbered from 1 that all stand on a file's last page are read as endnotes, and are reported as in doubt only where every marker is on that page too. A reference list whose entries all fit on one line each has no hanging line, so it links nothing. Tracked changes, hidden or struck text, tables, block quotations, and text off the page cannot be detected or recovered, so a report with nothing listed does not show that the reading is right. A running head that fewer than three pages repeat can stay in the text.
 - [ ] **PDF may link little.** Page breaks, hyphens, other list layouts, and any unread page withhold links. How much a real chapter loses is unknown; measure it before loosening a rule.
-- [ ] **Sentence places.** A claim's origin names its sentence's pages and lines, not rectangles, and no browser view reads them yet (CONTRACT-005 L). A sentence whose words are not found as one run in its paragraph gets the paragraph's lines. A line's number follows the file's order, which in a file that does not write its lines top to bottom is not the order on the page.
+- [ ] **Sentence places.** A claim's origin names its sentence's pages and lines, not rectangles. The manuscript browser shows the place in the original for citing sentences only (a chapter citation's `original`, CONTRACT-005 L). A sentence whose words are not found as one run in its paragraph gets the paragraph's lines. A line's number follows the file's order, which in a file that does not write its lines top to bottom is not the order on the page.
 - [ ] **PDF doubt withholds much from notes.** An endnote divided by a page has a seam and is never rewritten. Footnotes numbered anew on each page give "ibid." no earlier note across pages.
 - [ ] **Some references are never checked.** Author-date citations in brackets that hold a year are now accounted for (BR-1523): unresolved ones are open findings, but left-unlinked ones are only listed. Citations with no bracketed year, unrecognized short forms the reader misreads as prose, and unclassified notes stay as text with no listing or check beyond the notes. An unclassified note left unsettled is listed by `rounds status` and the intake report only. Intake items with no citation are not findings, so a book can be labelled checked clean while they remain; text the reader never recognized stays invisible. The intake report must state each count and limit.
 - [ ] **Layout is carried by rule, and only partly.** Block quotations come from style names, lists from numbering definitions, and italic and bold from runs and character styles (CONTRACT-003 F), tested on invented files only. A quotation set off only by indentation is body text. Captions are ordinary paragraphs until takeover writes figure or table blocks. Every place of formatting not kept is listed, which in a chapter heavy with superscripts or links makes long lines in the import record.

@@ -237,7 +237,7 @@ N/A: FEAT-008 user stories name the tasks.
 ### Gaps
 
 - [ ] Open (owner): Chicago edition and who reviews the examples. The default print threshold is 300 pixels per inch, set by `book_style.print_threshold_ppi`.
-- [ ] How Typst reaches a non-technical author is undecided.
+- [ ] As built, the first build fetches the pinned Typst into the plugin's data directory and checks its digest (SD-010); only the macOS arm64 build has been run.
 
 ## Concern Alignment
 

@@ -49,7 +49,7 @@ and the obligations the agent has toward the command line and the records.
 | `scripts/stemma.ps1` | The same launcher for Windows PowerShell, used where there is no `sh` (D) |
 | `dist/stemma.js` | The bundled command line; needs only the pinned Bun. Not committed to the Stemma repository; present in a release tree |
 | `skills/stemma/voices/<profile id>/<version>.md` | A shipped voice profile; read-only, and a released version is never edited |
-| `templates/` | Files `init` copies into a project |
+| `templates/` | Files `init` copies into a project. Not built: `init` writes its files from the command line's own code, and the plugin has no `templates/` |
 
 - The plugin MUST NOT add other public skills.
 - The manifest MUST declare exactly one MCP server, `stemma`, which starts the

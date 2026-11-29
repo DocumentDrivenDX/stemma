@@ -234,5 +234,5 @@ a link is unverified when it is unreviewed or, for evidence, has no current
 support record answering supported, and the map says which; a restricted site shows nothing unless the author sets release `area` and
 records a broad polygon, and no limit is set on how broad it is; the places map
 has no background and no map data or tiles are bundled or downloaded; the release
-scan covers what CONTRACT-002 B12 states, and no picture's content or metadata;
+scan covers what CONTRACT-002 B12 states, including pictures' own metadata but not what a picture shows;
 the outside coordinate store is at CONTRACT-001 H's default location.

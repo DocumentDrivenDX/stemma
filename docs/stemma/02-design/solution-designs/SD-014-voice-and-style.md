@@ -166,7 +166,7 @@ N/A — guidance text and records only; no model training or new library.
 - [ ] The comparison cannot prove in advance what a profile will do. The 100% quotation requirement is observed per run.
 - [ ] No script proves that a claim's meaning survived a rewrite.
 - [ ] The voice record shapes (CONTRACT-001) and the shipped-profile file format (CONTRACT-002 B7) are tested on invented projects only.
-- [ ] BR-1409: nothing records which profile a draft was written under until drafting records exist.
+- [ ] BR-1409: an `ai_activity` record can name the profile a draft was written under (`activity record`); it is only as complete as the records the agent writes.
 - [ ] Learning from examples was not tested; whether drafts move closer to the author is unknown.
 
 ## Concern Alignment

@@ -20,8 +20,10 @@ Stemma has two interfaces: turns in an agent chat (M1 on) and the offline browse
 explorer (M3). The command line's output (CONTRACT-002) reaches the author through the agent.
 Stemma is first and foremost a Claude plugin, and both interfaces serve it.
 Parts of the explorer are built (record browser, source panel, manuscript and the
-served page's search, and the argument and places maps); its connected-graph
-view and typeset pages are not. It does not yet
+served page's search, the argument and places maps, originals, the chapters,
+reviewer comments, and, in the served page only, a build's typeset pages and a
+preview); its connected-graph view and a preview compiled in the browser are
+not. It does not yet
 meet all of this document: see the
 [adoption plan](../04-build/explorer-ux-adoption-plan.md). The documentation
 microsite (`website/`, see Microsite) is not a product interface. Screen readers

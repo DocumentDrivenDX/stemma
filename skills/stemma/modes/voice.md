@@ -103,8 +103,9 @@ while the recorded claim is unchanged, so only reading it catches a stronger
 sentence. Never say a comparison with no difference shows the meaning is
 unchanged.
 
-## Not built
+## Not measured
 
-There is no drafting bundle or activity record, so nothing records which
-profile a draft was written under. Whether drafts move closer to the author's
-writing after a change has not been measured; do not say that they do.
+The drafting bundle names the profile in use, and an activity record can name
+the profile a draft was written under ([draft.md](draft.md)). Whether drafts
+move closer to the author's writing after a change has not been measured; do
+not say that they do.

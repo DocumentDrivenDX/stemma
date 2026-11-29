@@ -134,7 +134,7 @@ ${band("When a quotation differs", `<p>In our made-up demo book, one typed citat
 ${transcript(demoFinding("3. PROBLEM: A quotation"), "<strong>Transcript</strong> of a real run of the demo: one finding of three, exactly as the tool printed it. All names and sources are invented. When you use Stemma, Claude explains findings like this to you.")}
 <p><a href="examples.html#demo">The whole demo, step by step</a></p>`)}
 ${band("What stays yours", `<p>Judgment stays with you. A pass only means that your record agrees with the text made from your source, and that text can be wrong, especially when a computer read it from a scan. No check tells you that a source supports your argument.</p>
-<p>Stemma does not compare text with pictures of pages, and it cannot read a scan itself. It checks the citations in manuscript files written in Stemma's marked-up Markdown, or else the citations that have been recorded; it does not check a Word file. Nothing ever stops you from writing.</p>`)}
+<p>Stemma does not compare text with pictures of pages, and it cannot read a scan itself. It checks the citations in manuscript files written in Stemma's marked-up Markdown, such as the copy it writes when it takes over a Word or PDF chapter, or else the citations that have been recorded; it never checks the Word or PDF file itself. Nothing ever stops you from writing.</p>`)}
 ${band("Part of a family", `<p>Stemma belongs to <a href="https://documentdrivendx.github.io/">DocumentDrivenDX</a>. The project plans its own work with <a href="https://github.com/DocumentDrivenDX/helix">HELIX</a>; you do not need it. The drawings of boxes and lines on this site are made from data with <a href="https://github.com/DocumentDrivenDX/umf-visual">umf-visual</a>.</p>`)}`;
 }
 
@@ -386,7 +386,7 @@ ${band("The checks", built.join("\n"), { id: "checks", aside: contents("Checks o
 ${band("What is not checked", `<p>A report runs the checks that apply to what is in your project. These are left to you:</p>
 <ul class="plain-list"><li>Whether the text made from a source matches the pictures of its pages, unless a person compares them.</li>
 <li>Figures written as words, and whether a figure in a source means what your sentence says.</li>
-<li>Manuscripts in Word or another form. Only files in Stemma's marked-up Markdown are read.</li>
+<li>A manuscript's Word or PDF file itself. Stemma reads it only to take it over into its marked-up Markdown, and checks that copy.</li>
 <li>In those files, what your own words say, apart from figures, and quotations marked in other ways than double quotation marks, block quotations or Stemma's own mark.</li></ul>
 <p>No check tells you whether a source supports your argument, or whether you chose the right source.</p>`, { id: "not-checked" })}`;
 }

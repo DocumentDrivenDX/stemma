@@ -41,7 +41,8 @@ writing of thesis support and discussion is not.
 ## Core Pipeline
 
 Claude drives four stages. Stages 1 and 2 are one command (`ingest`); stages 3
-and 4 build on passage capture and are not yet built.
+and 4 build on passage capture (`passage capture`, `research record`, `plan
+bundle`, `build report`, `build draft`, `build camera-ready`).
 
 1. **Capture**: obtain each upstream original, by a library's documented route
    for automated use or from a file the author supplies, and record it.
@@ -121,12 +122,12 @@ graph TB
 | Project files | Canonical JSON and Markdown in the author's repository | The evidence graph, source files, manuscript copy, and settings; source of truth | Filesystem (CONTRACT-001, 006, 007) |
 | Originals cache | `.stemma/originals/`, ignored by git, files named by SHA-256 | Originals fetched or supplied for conversion and optional comparison; nothing depends on it | Filesystem |
 | Restricted store | Local directory outside the project | Exact restricted coordinates | Filesystem |
-| Derived index | SQLite through `bun:sqlite` | Disposable query index; later replaced behind one port by the graph engine, also on SQLite | In process |
+| Derived index | SQLite through `bun:sqlite` | Disposable query index; later replaced behind one port by the graph engine, also on SQLite. Not built: `doctor` only reports the SQLite version | In process |
 | Typst compiler | Typst 0.15.1, native program | Lays out the book | Subprocess, generated files |
-| Explorer | React and `@documentdrivendx/arras-ui` 0.8.1, Tailwind alongside arras styles, TypeScript bundle | Reads a graph export in the browser; later maps, pages, live preview | Static files (CONTRACT-005) |
+| Explorer | React and `@documentdrivendx/arras-ui` 0.8.1, Tailwind alongside arras styles, TypeScript bundle | Reads a graph export in the browser, or is served on the author's computer by `browse`, with maps; built pages and a preview typeset by the local command in the served page only | Static files, or the local server (CONTRACT-005 M) |
 
 citeproc-js 2.4.63 (a Citation Style Language processor) runs inside the command
-line and, for preview, the explorer. Fonts and Typst packages are vendored or
+line, which also typesets the served preview; the explorer runs none. Fonts and Typst packages are vendored or
 pinned by digest.
 
 ```mermaid
@@ -184,7 +185,7 @@ Paths below are Bun workspace packages.
 | `packages/intake` | Word reader; PDF manuscript layout reader over the `core` page-facts port; CSL-JSON, BibLaTeX, RIS codecs; loss reports | CONTRACT-003 operations through ports | `records`, `manuscript`, `core`, pinned parsing libraries | Other adapters, network, process |
 | `packages/cite` | CSL-JSON projection, citeproc-js, citation Typst output | `CitationFormatter` | `records`, `manuscript`, `core`, citeproc-js | Other adapters; Bun-only APIs |
 | `packages/publish` | Markdown-to-Typst conversion, build orchestration, Typst process, reviewer package, which applies `core` redaction and runs the package scan | `Typesetter`, `Packager` | `records`, `manuscript`, `core`; `cite` and `graph` only through core ports | Direct citeproc-js import |
-| `packages/graph` | `GraphStore` implementations (disposable index now, engine later), arras export | CONTRACT-005 | `records`, `core`, `bun:sqlite` in its index code | Other adapters; writing record files |
+| `packages/graph` | arras export and the served data; `GraphStore` implementations (disposable index, then engine) are not built | CONTRACT-005 | `records`, `core`, `bun:sqlite` in its index code | Other adapters; writing record files |
 | `packages/server` | The local explorer server: HTTP rules, one-time code and secret, signatures and proofs, launch file, rebuild states (CONTRACT-005 M) | The `browse` server and the snapshot protocol | Bun and Node APIs, arras static client, the pure proof encoding in `core` | Reading or writing records; outbound network |
 | `packages/cli` | Argument parsing, environment, output, composition root | CONTRACT-002 commands | All packages above | `explorer` |
 | `packages/explorer` | Browser application and host page | Built bundle | Browser-safe exports of `records`, `core` operations, `manuscript`, `cite`, and the pure Typst conversion in `publish/convert`; graph export types, React, arras UI | `workspace`, `extract`, `intake`, the rest of `publish`, `cli`; any Bun or Node API |
@@ -247,7 +248,7 @@ copyrighted source.
 | Project files | Author's disk and chosen git remote | One working copy per machine | Bounded by record count; measured only to 25,000 synthetic records | git history |
 | Restricted store | Per-user directory outside the project | One per machine | Not applicable | Author's separate protected backup; Stemma copies it nowhere |
 | Derived index | `.stemma/` | One per working copy | Rebuilt | None needed |
-| Typst | Pinned program the plugin sets up in its data directory (not built) | One | Not applicable | Set up again |
+| Typst | Pinned program a build fetches once into the plugin's data directory and checks against its digest | One | Not applicable | Set up again |
 | Explorer | Offline HTML file, or a static file host the author chooses | Per export | Graph size; chapter scope | Regenerate |
 
 ```mermaid

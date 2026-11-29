@@ -168,8 +168,9 @@ The baseline is a disposable file under `.stemma/` that holds digests and subjec
 **Built so far**: the `author` export. `packages/graph` is pure and imports only
 `records` and `core`: it returns the files as text. `cli` composes it with
 `workspace`, which holds the git ignore rule and writes the files, so no `core`
-port was needed for it. The reviewer allow list and restricted-value scan are not
-built. The disposable index and engine are not built.
+port was needed for it. The reviewer allow list, with `--chapter`, and the
+restricted-value scan are built since (CONTRACT-005 E). The disposable index and
+engine are not built.
 
 A reviewer export can disclose a restricted site: a coordinate typed in prose is warned about and does not stop the export (CONTRACT-005 E). A site nobody marked restricted is exported as public. Both are reported, not prevented.
 

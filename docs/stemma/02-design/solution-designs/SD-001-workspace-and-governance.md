@@ -176,7 +176,7 @@ N/A: this feature adds no technology.
 ### Gaps
 
 - [ ] SET-02: setup makes no register record; the claim and construct registers are views of those records (CONTRACT-001 G). Persona variation waits for FR-51.
-- [ ] SET-05 to SET-07: constructs have no record rules or checks yet, and no step reads the methodology. `check` lists construct checks as not run once a construct exists.
+- [ ] SET-05 to SET-07: constructs and methods have record rules, `construct.complete` and `construct.credit` (CONTRACT-002 C), and plans and the drafting bundle name them (B9). No check reads the methodology's content.
 - [ ] SET-02, ROL-01, DOC-02: the governing-record and role shapes in CONTRACT-001 are minimal and untested.
 - [ ] SET-01: the thesis is a claim, and a claim that reaches no note is reported by `claim.complete`. A book's own thesis may have no supporting note, so it stays open or dismissed. Whether the thesis is exempt is an open product-owner question (PRD).
 - [ ] DOC-01: what counts as a change and an update is open.
