@@ -40,6 +40,8 @@ export interface QuotedUse {
   text: string;
   /** The pointer of this quotation's findings, without the check's suffix. */
   locus: string;
+  /** In a chapter taken over from a PDF, the words in which it kept a line-end hyphen (CONTRACT-002 D). */
+  keptHyphens?: string[];
 }
 
 export interface Unattributed {
@@ -119,6 +121,14 @@ function ordinals(): (parts: string[]) => string {
   };
 }
 
+/** The words the batch that made a chapter lists as holding a line-end hyphen. Only a PDF batch lists any. */
+function keptHyphensOf(corpus: Corpus, chapter: string): string[] | undefined {
+  const created = corpus.byId.get(chapter)?.data?.created;
+  if (!isObject(created) || typeof created.import !== "string") return undefined;
+  const words = corpus.byId.get(created.import)?.data?.kept_hyphen_words;
+  return Array.isArray(words) && words.length > 0 ? words.map(String) : undefined;
+}
+
 function fromChapter(corpus: Corpus, chapter: Chapter, sources: (key: string) => LoadedFile[], out: Cited): void {
   const next = ordinals();
   const nextQuotation = ordinals();
@@ -155,6 +165,7 @@ function fromChapter(corpus: Corpus, chapter: Chapter, sources: (key: string) =>
     else bySentence.set(citation.sentence, [use]);
   }
 
+  const keptHyphens = keptHyphensOf(corpus, chapter.id);
   const words = new Map<number, Quotation[]>();
   const blocks: string[] = [];
   for (const quotation of chapter.quotations) {
@@ -165,7 +176,7 @@ function fromChapter(corpus: Corpus, chapter: Chapter, sources: (key: string) =>
     const digest = sha256(quotation.text);
     if (use) {
       out.quoted.push({ use: { ...use, where: [positionOf(chapter.path, quotation), ...shown(use.sentence)] }, text: quotation.text,
-        locus: `${use.locus}#${nextQuotation([use.locus, digest])}` });
+        locus: `${use.locus}#${nextQuotation([use.locus, digest])}`, ...(keptHyphens ? { keptHyphens } : {}) });
     } else {
       const sentence = sentenceOf(quotation.sentence);
       out.unattributed.push({

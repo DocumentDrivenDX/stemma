@@ -2659,7 +2659,8 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "csl_json",
     "biblatex",
     "ris",
-    "docx"
+    "docx",
+    "pdf"
    ]
   },
   "codec": {
@@ -2698,6 +2699,10 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "separate": {
    "type": "boolean"
+  },
+  "kept_hyphen_words": {
+   "type": "string",
+   "many": true
   }
  },
  "Project": {

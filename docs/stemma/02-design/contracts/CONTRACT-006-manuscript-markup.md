@@ -288,6 +288,12 @@ records, not from the files.
   reference list is not listed, and fonts, sizes, colours, spacing,
   indentation, alignment, and language tags on left-to-right text are not
   carried at all; the report's coverage says so.
+- A PDF is written the same way (CONTRACT-003 I): one PDF file is one chapter,
+  and the reader assigns no table or caption, so layout it cannot tell is
+  ordinary paragraphs. An endnote that no number in the text refers to is not
+  written as a definition: its text goes into an `unconverted` block with an
+  `intake_item`. A reference list whose entries cannot be separated carries no
+  entry, so its title and lines stay in the chapter.
 - It converts only features in E available at its step. Other content that
   carries text goes into an `unconverted` block holding the extracted text, with
   an `intake_item`; content without text is reported with its position. Nothing

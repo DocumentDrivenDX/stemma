@@ -11032,6 +11032,10 @@
       {
        "module": "stemma_record",
        "element": "ImportBatch.separate"
+      },
+      {
+       "module": "stemma_record",
+       "element": "ImportBatch.kept_hyphen_words"
       }
      ],
      "extensions": {
@@ -11161,6 +11165,13 @@
          },
          "cardinality": "optional"
         },
+        "kept_hyphen_words": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
+        },
         "losses": {
          "type": {
           "kind": "concept",
@@ -11282,6 +11293,9 @@
       },
       {
        "string": "docx"
+      },
+      {
+       "string": "pdf"
       }
      ]
     },
@@ -11351,6 +11365,14 @@
      "name": "losses",
      "nullability": "absent-allowed",
      "extensions": {}
+    },
+    {
+     "id": "ImportBatch.kept_hyphen_words",
+     "kind": "field",
+     "name": "kept_hyphen_words",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "scalarType": "string"
     },
     {
      "id": "Project",

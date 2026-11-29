@@ -258,7 +258,7 @@ describe("takeover refusals (INT-08)", () => {
     expect(command(made.root, "takeover", broken).code).toBe(3);
     const pdf = join(made.dir, "chapter.pdf");
     writeFileSync(pdf, "%PDF-1.7\n");
-    expect(command(made.root, "takeover", pdf)).toMatchObject({ code: 2, err: expect.stringContaining("PDF") });
+    expect(command(made.root, "takeover", pdf)).toMatchObject({ code: 3, err: expect.stringContaining("PDF") });
     // A library that is not there, or whose name says no format, and --again on a file never taken over.
     expect(command(made.root, "takeover", made.file("a.docx", LOCKS), "--library", "refs.bib").code).toBe(5);
     expect(command(made.root, "takeover", made.file("a.docx", LOCKS), "--library", "refs.xml").code).toBe(2);

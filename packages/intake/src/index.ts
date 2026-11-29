@@ -10,4 +10,5 @@ export * from "./legacy-import.ts";
 export * from "./legacy-export.ts";
 export { type IntakeReport, NotTakenOver, planTakeover, RepeatedChapter, TAKEOVER_COVERAGE, TakeoverDefect, type TakeoverPlan, type TakeoverRequest, TakeoverRefused } from "./takeover.ts";
 export type { AgainReport } from "./takeover-again.ts";
+export { type PdfIntake, PDF_TAKEOVER_COVERAGE, readPdfManuscript } from "./takeover-pdf.ts";
 export { type LibraryFile, LibraryFailed } from "./takeover-libraries.ts";

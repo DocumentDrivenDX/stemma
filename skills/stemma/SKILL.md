@@ -15,7 +15,7 @@ description: |
   judgment, whether cited passages support claims; compare or review source text; show what a
   source says on a page; browse and search the records, served on the author's
   own computer or as an offline page; find out which sources are missing,
-  damaged, or changed; or take over a Word chapter.
+  damaged, or changed; or take over a Word or PDF chapter.
 argument-hint: "[mode] [intent or scope]"
 ---
 
@@ -48,7 +48,7 @@ imitate the missing commands by editing record or source files in unchecked ways
 
 | Mode | What this version does |
 |---|---|
-| `takeover` | Takes over a Word chapter, with any reference libraries: [modes/takeover.md](modes/takeover.md). `import` and `export` move reference libraries in and out (see Reference libraries). PDF manuscripts and resolution rounds are not built |
+| `takeover` | Takes over a Word or PDF chapter, with any reference libraries: [modes/takeover.md](modes/takeover.md). `import` and `export` move reference libraries in and out (see Reference libraries). Resolution rounds are not built |
 | `start` | Partly built: `init`. Recording a project's thesis, audience, scope and style is not built |
 | `research` | Partly built: capturing, finding and quoting sources, research notes, and recording the author's decision to admit or reject a source. Search records are not built |
 | `note` | Partly built: passages, notes, claims and excerpts. Places and restriction marks are not built |
@@ -371,7 +371,7 @@ Then run `doctor`. At session start in a project, read its `rules.md` and run
 | Command | Use |
 |---|---|
 | `init` | Create a project in the `--project` directory; overwrites nothing |
-| `takeover <file.docx> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]` | Take one Word chapter into the project; the originals are only read. Read [modes/takeover.md](modes/takeover.md) first |
+| `takeover <file.docx\|file.pdf> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]` | Take one Word or PDF chapter into the project; the originals are only read. Read [modes/takeover.md](modes/takeover.md) first |
 | `import <absolute file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` | Bring a reference library in as candidate sources; the file is only read. The same bytes again write nothing without `--again`. A fault names its line and nothing is written (see Reference libraries) |
 | `export --kind <csl-json\|biblatex\|ris> --out <new file> [--batch <import id>] [--policy report\|strict]` | Write sources as one library, with a report of what the file cannot hold. `--out` is taken from the project directory and never overwrites |
 | `record add <kind> --input <absolute file> --actor <person\|model\|software>:<name>` | Add a record, such as a `source`, `citation`, `claim`, or `note` |
@@ -821,7 +821,7 @@ asks, and carry on in the file. Nothing else in Stemma uses it.
 - Before the first doc, tell the author it is a hosted copy of the whole
   manuscript, quotations included. Before the first Word file in a shared folder,
   tell them everyone with access to the folder can read it.
-- Never bind a Word file that `takeover` read as an original: a push would change
+- Never bind a file that `takeover` read as an original: a push would change
   it, and Stemma does not change originals. Make a separate copy to share.
 - Editors can change quotations and citations in the doc or Word file. Never
   repair or retype one yourself; show the author each such change in the diff,

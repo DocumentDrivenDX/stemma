@@ -525,11 +525,14 @@ found. The manuscript, which links to it by the record ID, is authoritative for
 the current key, locator, quotation, sentence, and claim links (CONTRACT-006
 D); those record fields are never updated.
 
-**PDF manuscripts.** Takeover of a PDF (CONTRACT-003 I) uses these records
-unchanged, with one addition to the record schema that is made with the code that
-writes it (SD-015, step P5): `ImportBatch.format` gains `pdf`, and the batch
-gains a field listing the words in which a line-end hyphen was kept (CONTRACT-003
-I). Until then the schema accepts neither.
+**PDF manuscripts.** Takeover of a PDF (CONTRACT-003 I) uses these records, with
+two additions. Its batch's `ImportBatch.format` is `pdf`, and
+`ImportBatch.kept_hyphen_words` lists each word of the chapter in which a hyphen
+was kept at a line end: the text between the white space on either side, without
+surrounding punctuation, folded as `quote-fold/0` folds, with `|` after each
+kept hyphen, as in `reef-|building`. Only a PDF batch has the field, and
+quotation checks read it (CONTRACT-002 D). The `document_position` of a record
+from a PDF begins with its page and line (CONTRACT-003 I, "Places").
 
 **Takeover batches and chapters.** `ImportBatch.separate` is `true` when the
 author said at takeover that the file is a different text from those already
