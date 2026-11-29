@@ -82,6 +82,8 @@ export interface HighlightTarget {
   text_sha256: string;
   /** Where the quoted words lie in that text, as string offsets. None where they are not known. */
   ranges: [number, number][];
+  /** The digest and the ranges are of the text with all white space left out, as where the source text sets code on a grid. */
+  unspaced?: true;
   /** Why no highlight can be placed, whatever the page shows. An estimate on a scan still can be. */
   refused?: "hyphen_split" | "unsupported_text";
   words?: HighlightWords;

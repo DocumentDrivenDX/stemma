@@ -102,7 +102,7 @@ export async function answersOf(data: ServedData, mostBytes: number = MOST_ANSWE
     return {
       target: {
         sha256: page.sha256, size: page.size, page: page.page, page_count: page.page_count,
-        ...("ranges" in found ? { text_sha256: found.text_sha256, ranges: found.ranges } : { text_sha256: "", ranges: [] }),
+        ...("ranges" in found ? { text_sha256: found.text_sha256, ranges: found.ranges, ...(found.unspaced ? { unspaced: found.unspaced } : {}) } : { text_sha256: "", ranges: [] }),
         ...("refused" in found ? { refused: found.refused as "hyphen_split" | "unsupported_text" } : {}), words,
       },
     };

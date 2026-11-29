@@ -4,7 +4,9 @@
 
 /** A line with its own place or size, or made of pieces such as a raised note marker. */
 export interface PdfLineSpec {
-  segments: { text: string; size?: number; rise?: number }[]; x?: number; y?: number; size?: number;
+  segments: { text: string; size?: number; rise?: number; /** Set in the fixed-width font Courier. */ mono?: boolean }[]; x?: number; y?: number; size?: number;
+  /** The marked-content number a tagged file gives the line, which `tags` refers to. */
+  mcid?: number;
   /** The text rendering mode, such as 3 for text drawn invisibly. */
   mode?: number;
   /** Turned a quarter turn. */
@@ -44,7 +46,12 @@ export interface PdfOptions {
   paint?: { page: number; operators: string }[];
   /** Entries of the document information dictionary. */
   info?: { producer?: string; creator?: string };
+  /** The structure tree of a tagged file: the elements of each page, which name lines by their `mcid`. */
+  tags?: { page: number; tree: PdfTag }[];
 }
+
+/** One element of a structure tree: its role, what it holds, and further dictionary entries as PDF source. */
+export interface PdfTag { role: string; kids: (PdfTag | number)[]; entries?: string }
 
 /** An image of a PDF page; `data` is what `filter` decodes, written in hexadecimal. */
 export interface PdfImage { page: number; x: number; y: number; width: number; height: number; filter: string; entries: string; data: Uint8Array }
@@ -70,6 +77,9 @@ export function makePdf(options: PdfOptions): Uint8Array {
   } else {
     objects[font - 1] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
   }
+  // The second font is there only where a page uses it, so other files keep their bytes.
+  const mono = options.pages.some((lines) => lines.some((l) => typeof l !== "string" && l.segments.some((s) => s.mono)))
+    ? add("<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>") : undefined;
   /** The annotations of the first page, when the file is hostile. */
   let annotations = "";
   let catalogEntries = "";
@@ -96,9 +106,10 @@ export function makePdf(options: PdfOptions): Uint8Array {
     const stream = lines.map((line, i) => {
       if (typeof line === "string") return `BT /F1 10 Tf 40 ${760 - i * 20} Td ${encode(line)} Tj ET`;
       const size = line.size ?? 10;
-      const pieces = line.segments.map((s) => `/F1 ${s.size ?? size} Tf ${s.rise ?? 0} Ts ${encode(s.text)} Tj`).join(" ");
+      const pieces = line.segments.map((s) => `/F${s.mono ? 2 : 1} ${s.size ?? size} Tf ${s.rise ?? 0} Ts ${encode(s.text)} Tj`).join(" ");
       const place = line.turned ? `0 1 -1 0 ${line.x ?? 40} ${line.y ?? 760 - i * 20} Tm` : `${line.x ?? 40} ${line.y ?? 760 - i * 20} Td`;
-      const shown = `BT ${place} ${pieces} ET`;
+      const set = `BT ${place} ${pieces} ET`;
+      const shown = line.mcid === undefined ? set : `/P << /MCID ${line.mcid} >> BDC ${set} EMC`;
       return line.mode === undefined ? shown : `q BT ${line.mode} Tr ET ${shown} Q`;
     }).join("\n");
     const pictures = (options.images ?? []).filter((image) => image.page === number).map((image, i) => {
@@ -112,8 +123,30 @@ export function makePdf(options: PdfOptions): Uint8Array {
     const noteRefs = noted.length > 0 ? ` /Annots [${noted.map((n) => `${n} 0 R`).join(" ")}]` : "";
     const content = add(`<< /Length ${drawn.length} >>\nstream\n${drawn}\nendstream`);
     const shown = pictures.length > 0 ? ` /XObject << ${pictures.map((p) => `/${p.name} ${p.object} 0 R`).join(" ")} >>` : "";
-    return add(`<< /Type /Page /Parent ${tree} 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 ${font} 0 R >>${shown} >> /Contents ${content} 0 R${number === 0 ? annotations : ""}${noteRefs} >>`);
+    const second = mono === undefined ? "" : ` /F2 ${mono} 0 R`;
+    const parents = options.tags?.some((t) => t.page === number) ? ` /StructParents ${number}` : "";
+    return add(`<< /Type /Page /Parent ${tree} 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 ${font} 0 R${second} >>${shown} >> /Contents ${content} 0 R${parents}${number === 0 ? annotations : ""}${noteRefs} >>`);
   });
+  if (options.tags) {
+    const root = add("");
+    const parents = new Map<number, number[]>();
+    const element = (tag: PdfTag, parent: number, page: number): number => {
+      const id = add("");
+      const held = tag.kids.map((kid) => {
+        if (typeof kid !== "number") return `${element(kid, id, page)} 0 R`;
+        (parents.get(page) ?? parents.set(page, []).get(page)!)[kid] = id;
+        return String(kid);
+      });
+      objects[id - 1] = `<< /Type /StructElem /S /${tag.role} /P ${parent} 0 R /Pg ${kids[page]} 0 R /K [${held.join(" ")}] ${tag.entries ?? ""} >>`;
+      return id;
+    };
+    const top = options.tags.map((t) => element(t.tree, root, t.page));
+    const numbers = [...parents].sort(([a], [b]) => a - b)
+      .map(([page, ids]) => `${page} [${Array.from({ length: ids.length }, (_, i) => (ids[i] ? `${ids[i]} 0 R` : "null")).join(" ")}]`);
+    const parentTree = add(`<< /Nums [${numbers.join(" ")}] >>`);
+    objects[root - 1] = `<< /Type /StructTreeRoot /K [${top.map((n) => `${n} 0 R`).join(" ")}] /ParentTree ${parentTree} 0 R >>`;
+    catalogEntries += ` /StructTreeRoot ${root} 0 R /MarkInfo << /Marked true >>`;
+  }
   if (options.attachment) {
     const file = add("<< /Type /EmbeddedFile /Length 15 >>\nstream\nATTACHED-SECRET\nendstream");
     const spec = add(`<< /Type /Filespec /F ${latin(options.attachment)} /UF ${latin(options.attachment)} /EF << /F ${file} 0 R >> >>`);

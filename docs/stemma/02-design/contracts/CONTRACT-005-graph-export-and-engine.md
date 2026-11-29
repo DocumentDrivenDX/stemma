@@ -939,8 +939,14 @@ highlighted.
   The two must be equal, character for character. For a highlight, nothing is
   folded, trimmed, reordered, or matched approximately, so an edited or corrected
   part, a transcription that differs, and a page whose columns the converter
-  reordered get none. A highlight's quoted words are found by their recorded
-  offsets in the part, never by search.
+  reordered get none. One exception: where the part holds code set from the
+  page's character grid (a `preformatted` block of basis `fixed-pitch`,
+  CONTRACT-007 I), whose spaces and blank lines the page's text does not hold,
+  both texts are compared with all white space left out, and the recorded
+  offsets are moved to match; every other character must still be equal, in
+  order. A part whose quoted stream holds a table gets no highlight. A
+  highlight's quoted words are found by their recorded offsets in the part,
+  never by search.
 - **Positions.** Boxes come from the page's drawing operators, not from the text
   layer's word list. Every non-space character of the page's text must come, in
   order, from a glyph the operators draw: the two sequences must be equal for the

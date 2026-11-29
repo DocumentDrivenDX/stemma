@@ -450,6 +450,10 @@ function pageRead(pdfjs: any, page: any): PageRead {
   };
 }
 
+/** The page's text as the target's digest and ranges take it. */
+const asTargeted = <T extends { text: string }>(content: T, target: HighlightTarget): T =>
+  (target.unspaced ? { ...content, text: content.text.replace(/\s/gu, "") } : content);
+
 const viewOfPage = (page: any): Rect => {
   const [x0, y0, x1, y1] = page.view as number[];
   return { x0: x0!, y0: y0!, x1: x1!, y1: y1! };
@@ -506,7 +510,7 @@ function quotedGlyphs(
 }
 
 async function place(page: any, target: HighlightTarget, once: PageRead): Promise<Rect[]> {
-  const content = await once.content();
+  const content = asTargeted(await once.content(), target);
   const { text } = content;
   if (sha256(text) !== target.text_sha256) throw new Refused("text_differs");
   if (page.rotate % 360 !== 0) throw new Refused("rotated_page");
@@ -667,7 +671,7 @@ async function pictures(page: any, paints: Paint[]): Promise<(Paint & { solid: b
 async function estimate(page: any, target: HighlightTarget, once: PageRead, why: NoHighlightReason): Promise<Highlight> {
   // The library reorders such text, so its order here says little.
   if (why === "right_to_left" || why === "page_count") return noHighlight(why);
-  const [content, { glyphs, paints }] = [await once.content(), await once.drawing()];
+  const [content, { glyphs, paints }] = [asTargeted(await once.content(), target), await once.drawing()];
   const view = viewOfPage(page);
   const images = await pictures(page, paints);
   // Strips and layers of a scan count together, each part of the page once; a picture beside the text of an ordinary page does not make it a scan.
