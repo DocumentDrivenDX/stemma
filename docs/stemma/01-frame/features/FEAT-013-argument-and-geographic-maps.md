@@ -225,10 +225,9 @@ N/A — requirement verification covers this feature.
 
 ## Open Questions
 
-- [ ] Which states make a link "unverified"? Blocks ARG-04; product owner.
-
 Defaults adopted when this was built, each open to the product owner's change:
-a restricted site shows nothing unless the author sets release `area` and
+a link is unverified when it is unreviewed or, for evidence, has no current
+support record answering supported, and the map says which; a restricted site shows nothing unless the author sets release `area` and
 records a broad polygon, and no limit is set on how broad it is; the release
 scan covers what CONTRACT-002 B11 states, and no picture's content or metadata;
 the outside coordinate store is at CONTRACT-001 H's default location.

@@ -71,6 +71,24 @@ The store is on the author's computer, in their user configuration folder unless
 they name another with `--restricted-dir`. Stemma does not encrypt it or back it
 up; say that once.
 
+## Maps
+
+`map argument [--chapter <id> | --branch <claim id>]` and `map places` print the
+maps' data; `graph export` writes both for the whole project as
+`stemma.maps.json`. No map is drawn yet: say so, and give the list. Neither reads
+the restricted store.
+
+- **Argument map.** It shows only links that records state. Never add a link, or
+  call two claims opposed, because their words suggest it. Pass on each
+  `UNVERIFIED` mark with its reason. `no_support_judgment_for_this_stance` means
+  only that support is not judged for opposing, qualifying or context evidence.
+  A link with no mark is not shown to be right, and the map says nothing about
+  whether the argument is sound.
+- **Places map.** Give each location with its source and uncertainty, and keep
+  two sources' locations apart. "Uncertainty unstated" is not "exact". Pass on
+  what is not drawn and why, `Restricted: not shown` included; never fill it in.
+  Pass on the warning where a public location stands beside a restricted one.
+
 ## Before something leaves the project
 
 Run `scan release <output folder>`: it searches the project's files and what you

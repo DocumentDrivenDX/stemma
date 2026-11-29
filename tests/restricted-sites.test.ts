@@ -343,7 +343,11 @@ describe("the commands", () => {
     for (const args of [
       ["check"], ["check", "--format", "json"], ["record", "show", SITE], ["record", "search", "shelter"], ["record", "search", "invented", "--format", "json"],
       ["record", "trace", "clm-nothing000001"], ["graph", "neighbors", PLACE, "--depth", "3"], ["unreviewed", "list"], ["graph", "export", "--audience", "author"],
+      ["map", "places"], ["map", "places", "--format", "json"], ["map", "argument"],
     ]) cli(args);
+    const places = cli(["map", "places"]);
+    expect(places.out).toContain("Restricted: not shown");
+    expect(cli(["map", "places", "--audience", "reviewer"]).code).toBe(2);
 
     // Typed into prose, it is reported with its place.
     mkdirSync(join(dir, "research"), { recursive: true });

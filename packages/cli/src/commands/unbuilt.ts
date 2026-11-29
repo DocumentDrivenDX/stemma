@@ -14,6 +14,5 @@ export const group: CommandGroup = {
     "checkpoint",
     "authorship",
     "disclosure",
-    "map",
   ],
 };

@@ -45,6 +45,7 @@ export const FAST: string[] = [
   "manuscript",
   "manuscript-blocks",
   "manuscript-checks",
+  "maps",
   "matcher-marks",
   "mcp",
   "notes-claims",

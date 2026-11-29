@@ -240,9 +240,12 @@ FEAT-013 has no Task Model; task names come from the UF-013 journeys.
 
 ## Open Questions
 
-- [ ] Which states make a link unverified? Product owner. Blocks ARG-04.
-
 Defaults adopted when this was built, each open to the owner's change:
+
+- A link is unverified when it is unreviewed or, for evidence, has no current
+  support record that answers supported; the map says which. Evidence recorded
+  with another stance than support has no such judgment and is always marked
+  (CONTRACT-005 J). Marks are not proof, and the legend says so.
 
 - A restricted site shows nothing unless a person set release `area` and
   recorded a broad polygon. Stemma sets no limit on how broad it is.

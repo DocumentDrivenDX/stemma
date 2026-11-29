@@ -4,6 +4,7 @@
 import { highlightTargets, type HighlightTargets, type ManuscriptView, type RecordStates, recordStates, type TextOriginal, textOriginals } from "@stemma/core";
 import { compareCodePoints, type Corpus, corpusDigest, decodeUtf8, isObject, type LoadedFile, SEARCH_FOLD_VERSION, sha256, type SourceFile } from "@stemma/records";
 import { searchData } from "./inspect.ts";
+import { argumentMap, MAPS_SCHEMA, placesMap } from "./maps.ts";
 import { graphDocument, jsonText, MODULE_NAME, moduleDocument, VIEW_VERSION } from "./module.ts";
 import { type ManuscriptPort, manuscriptFile, manuscriptOf, quotedPassages } from "./manuscript.ts";
 import { fillPage } from "./page.ts";
@@ -16,7 +17,7 @@ export const MANIFEST = "stemma.export.json";
 export const PAGE = "explorer.html";
 export const FILES = {
   module: "stemma.umf.json", graph: "stemma.graph.json", config: "arras-static.json", states: "stemma.states.json",
-  sourceviews: "stemma.sourceviews.json", manuscript: "stemma.manuscript.json",
+  sourceviews: "stemma.sourceviews.json", manuscript: "stemma.manuscript.json", maps: "stemma.maps.json",
 } as const;
 /** The largest graph arras states support for. Beyond it an export is written with a warning. */
 export const MEASURED = { entities: 1024, bytes: 7_900_000 };
@@ -191,6 +192,11 @@ export function exportGraph(corpus: Corpus, request: ExportRequest): Export {
     },
     { name: FILES.sourceviews, text: sources.text },
     { name: FILES.manuscript, text: manuscript.text },
+    // Filtered before it is written, as every other file is: no page filters a map.
+    {
+      name: FILES.maps,
+      text: jsonText({ schema: MAPS_SCHEMA, argument: argumentMap(corpus, projection, states), places: placesMap(corpus, projection, states) }),
+    },
   ];
   if (request.template !== undefined) {
     files.push({ name: PAGE, text: fillPage(request.template, { banner: jsonText(banner()), [MODULE_NAME]: moduleText, graph: graphText, sourceviews: sources.text, manuscript: manuscript.text }) });

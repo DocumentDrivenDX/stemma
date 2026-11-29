@@ -17,6 +17,7 @@ import { group as graph } from "./commands/graph.ts";
 import { group as ingest } from "./commands/ingest.ts";
 import { group as key } from "./commands/key.ts";
 import { group as library } from "./commands/library.ts";
+import { group as map } from "./commands/map.ts";
 import { group as mcp } from "./commands/mcp.ts";
 import { group as passage } from "./commands/passage.ts";
 import { group as plan } from "./commands/plan.ts";
@@ -68,6 +69,7 @@ export const GROUPS: CommandGroup[] = [
   research,
   graph,
   restricted,
+  map,
   browse,
   mcp,
   unbuilt,

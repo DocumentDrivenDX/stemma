@@ -59,6 +59,7 @@ fact.
 | `stemma.states.json` | Record states (J), for exported records |
 | `stemma.sourceviews.json` | Source views (K) of exported passages and citations, `author` audience only |
 | `stemma.manuscript.json` | The manuscript view (L), `author` audience only. Written by every export; it says so when the project has no report |
+| `stemma.maps.json` | The argument and places map data (J), `author` audience only |
 | `stemma.export.json` | Manifest, schema `stemma.graph-export/0`: `audience`, `scope`, `corpus_digest`, `data_identity` (J), `exporter`, `arras`, `arras_view`, `search_fold`, SHA-256 of each other file (`files`), `counts`, `omissions[]` (type, reason, count), `dropped_links[]` (relationship, reason, count), `states` (computed, not computed, the checks used and those left out with why), `warnings[]` (code, message, records) |
 | `explorer.html` | With `--page`: one self-contained page with the module and graph texts inlined |
 
@@ -452,7 +453,63 @@ with no state is not shown to be clear.
 | `stemma.preview.json` (`stemma.preview/0`), with `--page` for `author` | `data_identity`, `chapters[]` (id, order, manuscript text), `citations[]` (CSL-JSON items), style and locale digests, `assets[]` (SHA-256, kind; bytes inlined in the page), pinned compiler version, an optional print reference, and optional `built_pages[]` (linked page images from a native build of the same manuscript inputs, with that build's identity and watermark state). Whether the reviewer audience gets preview data is open |
 | `stemma.sentences.json` (`stemma.sentences/0`) | `loci[]`: locus, chapter, sentence digest, `claims[]`, `citations[]` (CONTRACT-006 D, H) |
 | `stemma.states.json` (`stemma.states/0`) | `records{id: states[]}` computed by `core`: `unreviewed`, `retired_link`, `support_missing`, `support_stale`, `support_unsupported`, `annotated`, `open_finding` |
-| `stemma.maps.json` (`stemma.maps/0`) | `argument`: `nodes[]` (record ID, kind, label, states), `links[]` (from, to, stance or relation, states). `places`: `assertions[]` (place, location record, geometry or `withheld`, certainty, `uncertainty_m?`, sources), `not_drawn[]` (record ID, reason). Audience filtering (E) applies before writing |
+| `stemma.maps.json` (`stemma.maps/0`) | The data of the two maps, below. Audience filtering (E) applies before writing |
+
+**Map data.** `graph export --audience author` writes `stemma.maps.json` for
+the whole project, and `map argument` and `map places` (CONTRACT-002 B12) give
+the same data for a scope. Both are made only from records the graph projection
+holds: a retired record or one left out whole gives nothing but, where a map
+lists it, its ID or file path and why. Neither reads the restricted store. No
+map is drawn yet, and `explorer.html` holds no map data. The reviewer audience
+is not built.
+
+`argument` holds `scope` (`chapter?`, `branch?`), `empty?` (why there is no
+claim), `nodes[]`, `links[]`, `unconnected_thesis[]` (`id`, `label`), and
+`not_drawn[]` (`record`, `reason`: `no_record`, `retired`, or
+`record_left_out`).
+
+- **Scope.** A chapter's claims are those that name it in `chapters` or are
+  marked in its manuscript file. With them come their attestations and
+  evidence; each relation that concludes on one, with its premises; relations
+  that undercut those, with theirs; a `rival_reading` claim that one of them is
+  a premise against or for, with what concludes on it; the evidence of every
+  claim shown; and the constructs they name. A premise's own concluding
+  relations are not followed. A branch is one claim and the premises that reach
+  it through relations, however many steps away. With no scope, every claim and
+  relation is shown. A thesis no link reaches is listed in
+  `unconnected_thesis`.
+- **Nodes** (`id`, `kind` `claim`, `note`, `passage`, `inference`, or
+  `construct`, `role?` of a claim, `relation?` of an inference, `label`,
+  `states[]`). Each relation between claims is a node of its own, so that
+  several premises support jointly and an undercut points at a relation.
+- **Links** (`from`, `to`, `record`: the record that states it, `stance?`,
+  `relation?`, `states[]`, `unverified[]`): evidence to claim with the
+  attestation's stance; premise to relation (`premise`; an attestation premise
+  links its evidence); relation to its conclusion; claim to construct (`uses`);
+  and a stated relation between two constructs already shown. No other link is
+  made.
+- **Unverified** (`unverified` not empty): `unreviewed`, where the link's record
+  has no review mark that applies; and for an evidence link, no current support
+  record answering `supported` for each passage the attestation offers
+  (`no_passage`, `support_missing`, `support_stale`, `support_only_partial`,
+  `support_unsupported`, `support_cannot_be_told`). Support is judged only for
+  evidence offered as support, so a link with any other stance carries
+  `no_support_judgment_for_this_stance`.
+
+`places` holds `assertions[]` (`place`, `place_label`, `location`, `geometry`,
+`restricted?: "broad_area"`, `certainty`, `method`, `uncertainty_m?` (absent
+where unstated, never zero), `period?`, `sources[]` (`id`, `label`,
+`passage?`), `states[]`, `unverified[]` (`unreviewed`)), `not_drawn[]`
+(`record`, `place?`, `place_label?`, `reason`, `sources[]`), and
+`public_beside_restricted[]`. Each location is its own assertion; none is
+merged. `geometry` is that of a public location or a released area
+(CONTRACT-001 H) and nothing else. `not_drawn` reasons, in the order they are
+tried: `record_left_out` (the file path alone); `restricted_not_shown` and
+`restricted_no_area`; `untraced` (no evidence that is a source or passage
+shown); `no_geometry`; and `no_location` for a place with no location shown.
+Assertions that relate places (`place_assertion`) are in the graph and draw
+nothing here. `public_beside_restricted` names places that show a public
+location and have a restricted one.
 
 ### K. Source views
 

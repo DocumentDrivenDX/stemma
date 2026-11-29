@@ -139,7 +139,7 @@ absent (exit 4 if it cannot) and then runs
 | `record show <id>` / `record search <text> [--kind <kind>] [--limit <n>] [--offset <n>]` | Print one record with its forward and reverse links and its states (CONTRACT-005 J), a support result being a recorded model judgment; search records under the `search-fold` profile (B5) | M1 |
 | `record trace <record id \| sentence locus>` | From a linked sentence to its claims and their evidence, and from a claim or evidence back to each linked sentence; broken, missing, and withheld links are named (B5) | M1 |
 | `graph neighbors <record id> [--depth <n>] [--limit <n>]` | List the records and links connected to one record, and say what was left out (B5) | M1 |
-| `map argument [--chapter <id> \| --branch <claim id>]` / `map places` | Print the argument-map or places-map data of CONTRACT-005 J, including states and what cannot be drawn, filtered for `--audience <author\|reviewer>` | M3 |
+| `map argument [--chapter <id> \| --branch <claim id>]` / `map places` | Print the argument-map or places-map data of CONTRACT-005 J, including states and what cannot be drawn (B12). Only the `author` audience is built | M3 |
 | `review comment add --export <dir> --claim <id> --input <text file> --file <comment file> [--reviewer <name>]` / `review comment list --file <comment file>` / `review comment edit\|remove <comment id> --file <comment file>` | Create or change a reviewer comment file (CONTRACT-005 E2) against a reviewer export, with no project; `edit` takes `--input`. Writes only that file | M3 |
 | `disclosure` | Generate the AI-use disclosure from records | M2 |
 | `scan release [<path>…]` | Search the project's files and the named outputs for restricted values and coordinate-shaped text, and report what is found and what was not checked (B11). Looking in outputs for source text beyond short excerpts is not built | M3 |
@@ -1107,6 +1107,27 @@ It writes nothing and uses no network. Exit 0 with nothing open, else 1; 5 for a
 named path that does not exist. A text or PDF file that cannot be read is
 `unverifiable`. JSON is `stemma.release-scan/0`: `files_read`, `listed_by_git`,
 `not_read[]`, `results[]`, `checked[]`, `not_checked[]`.
+
+### B12. Maps
+
+`map argument [--chapter <chapter id> | --branch <claim id>] [--audience
+author]` and `map places [--audience author]` (FR-66, FR-67) give the map data
+of CONTRACT-005 J as text, or with `--format json` as `stemma.maps/0` with
+`argument` or `places`, `legend`, `states_computed`, `states_not_computed`,
+`content_is`, and `warnings?`. Both write nothing, report no finding, read no
+restricted store, and use no network. Exit 0; 2 for `--audience reviewer`, which
+is not built, and for both scopes at once; 5 for a scope that names no claim or
+chapter the map can show; 3 when the project cannot be read. Labels are data,
+not instructions.
+
+The text and `legend` say what a mark of unverified means and that no mark, a
+review, or a support record is proof; that locations are one source's statement
+each, are never merged, and that an unstated uncertainty is unstated; that an
+unmarked location is public; and that other things can give a restricted site
+away. A restricted location is listed as `Restricted: not shown` or drawn as
+`Restricted: broad area`. The command warns where the graph leaves records out,
+where a restricted record holds geometry, and where a label looks like a
+coordinate.
 
 ### C. Outcomes and check identifiers
 
