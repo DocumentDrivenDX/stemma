@@ -74,10 +74,17 @@ window.addEventListener("beforeunload", () => (leaving = true));
 window.addEventListener("pagehide", () => (leaving = true));
 window.addEventListener("pageshow", () => (leaving = false));
 
+/** The waits before each further try of a call that could not reach the server: five, about 30 seconds in all. */
+export const RETRY_WAITS_MS = [1000, 2000, 4000, 8000, 15_000];
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 export class Server {
   private secret: string | undefined = stored();
-  /** Set for good once the server cannot be reached or an answer is not its own. */
+  /** Set for good once the server cannot be reached for the whole of those waits, or an answer is not its own. */
   private gone = false;
+
+  constructor(private readonly pause: (ms: number) => Promise<void> = wait) {}
 
   get open(): boolean {
     return this.secret !== undefined;
@@ -100,19 +107,31 @@ export class Server {
     return { status: got.status, json: parsed(got.bytes) };
   }
 
-  /** One signed request. What comes back has proved itself, or nothing comes back. */
+  /**
+   * One signed request. What comes back has proved itself, or nothing comes back.
+   * A call that fails to reach the server is tried again, signed anew, since a
+   * server can be briefly out of reach, as when its connections are all in use.
+   * An answer that cannot prove itself ends the session at once.
+   */
   private async send(key: string, tags: TagPair, path: string, body: string): Promise<ProvedBytes> {
     let proved: ProvedBytes | undefined;
-    try {
-      proved = await provedBytes((to, init) => fetch(to, {
-        method: "POST", cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
-        headers: { "content-type": "application/json", "x-stemma-request": "1", ...init.headers },
-        body: init.body,
-      }), key, tags, path, body);
-    } catch {
-      // A page that is being left is gone before this wait ends. One that stayed after all goes on below.
-      if (leaving) await new Promise((resolve) => setTimeout(resolve, LEAVING_MS));
-      return this.stop("Stemma's server cannot be reached.");
+    for (let tried = 0; ; tried++) {
+      // Another call may have ended the session: nothing more is sent then.
+      if (this.gone) throw new CallFailed("stopped", "Stemma's server has stopped.");
+      try {
+        proved = await provedBytes((to, init) => fetch(to, {
+          method: "POST", cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+          headers: { "content-type": "application/json", "x-stemma-request": "1", ...init.headers },
+          body: init.body,
+        }), key, tags, path, body);
+        break;
+      } catch {
+        // A page that is being left is gone before this wait ends. One that stayed after all goes on below.
+        if (leaving) await new Promise((resolve) => setTimeout(resolve, LEAVING_MS));
+        const next = RETRY_WAITS_MS[tried];
+        if (next === undefined) return this.stop("Stemma's server cannot be reached.");
+        await this.pause(next);
+      }
     }
     if (!proved) return this.stop("What answered could not prove that it is this run of Stemma.");
     // An answer proved before another failed is not used after it.

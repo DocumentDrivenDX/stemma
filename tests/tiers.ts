@@ -19,6 +19,7 @@ export const FAST: string[] = [
   "binaries",
   "browse-altered",
   "browse-proof",
+  "browse-retry",
   "checks",
   "cite",
   "claim-marks",

@@ -97,7 +97,8 @@ describe.skipIf(!browser)("US-119 the served explorer in a browser", () => {
       expect(seen.notFound.filter((u) => u !== `${origin}/original`)).toEqual([]);
 
       expect(await run.stop()).toBe(0);
-      await notice(page, "Stemma’s server has stopped").waitFor({ timeout: 15_000 });
+      // The page tries for about half a minute before it says so.
+      await notice(page, "Stemma’s server has stopped").waitFor({ timeout: 50_000 });
       await takenDown(page);
       expect(Object.keys((await stored(page)).session)).toEqual([]);
       expect(run.stdout + run.stderr).not.toContain(secret);

@@ -261,10 +261,10 @@ Before and after were both run on these projects.
 3. Take search paging, query limits and exact link totals to arras.
 ## Open follow-ups
 
-- `stemma browse`: another local user can fill its connections; the page then
-  treats the server as stopped, ending the session, and its notice names the
-  wrong cause. Retry with backoff, keeping the secret, and stop only on an
-  unproved answer or a sustained outage.
+- Closed: the `stemma browse` page tries an unreachable server five more times
+  over about 30 seconds, keeping the secret, and stops at once only on an
+  unproved answer (CONTRACT-005 M, rule 9). Tried with an invented network, not
+  with another user filling the connections.
 - The scale test does not catch scans that compare records by identity.
 - Adding a research note changes a count in the export but not its data
   identity, so `graph status` still calls the export current.

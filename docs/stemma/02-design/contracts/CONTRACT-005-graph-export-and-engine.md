@@ -736,11 +736,17 @@ are refused in the page as the static profile refuses them.
    keeps no request log. The file is removed when the code is used or expires,
    and when the command ends. The secret is written to no file by Stemma.
 9. The page removes the code from its address at once and keeps the secret in
-   `sessionStorage` only. It signs with both and sends neither. When it cannot
-   reach the server, other than because the page itself is being left, or an
-   answer's proof is missing or wrong, it drops the secret, shows nothing it
-   loaded, says that the server has stopped, tells the author to close the tab
-   without reloading it, and asks no more. On `code_used`, when it has no secret
+   `sessionStorage` only. It signs with both and sends neither. A call that
+   cannot reach the server is tried five more times, after waits of 1, 2, 4, 8,
+   and 15 seconds, each try signed anew; meanwhile the page keeps its secret,
+   and what it shows is covered once it has gone unconfirmed ("Freshness"). A
+   proved answer to any try carries on as before. When the last try fails too,
+   other than because the page itself is being left, or as soon as any answer's
+   proof is missing or wrong, which is never tried again, it drops the secret,
+   shows nothing it loaded, says that the server has stopped, tells the author
+   to close the tab without reloading it, and asks no more. Where the exchange
+   reached the server and its answer was lost, the next try is answered
+   `code_used`. On `code_used`, when it has no secret
    already, it says that another page or program opened the link first, that
    unless that was the author another program may be reading the records, and to
    stop the command before running it again. On `code_expired` it says that the
@@ -1225,12 +1231,14 @@ running. It then removes the launch file and ends its child.
   author should close a tab that says the server has stopped, and open only what
   a running `browse` opens.
 - Another program on the port gets the body of each call the page makes before
-  it sees that the answer is unproved, at most the calls already under way: a
+  it sees that the answer is unproved, at most the calls already under way, and
+  any begun while the server could not be reached, which are tried again: a
   search's words, a query, or a record ID, never record contents, the secret, or
   the code. Their signatures open nothing: the server that took that key has
   stopped.
 - Another program can still stop the page, by holding the port or by answering
-  nothing.
+  nothing, and another user who keeps the connections full for longer than the
+  page's tries (rule 9) ends its session.
 - An original is a file from outside, parsed by pdf.js or the browser's image
   decoders. A flaw in either could do what the page can. The worker holds no
   secret, and the policy lets it connect nowhere but the server's own address,
