@@ -144,9 +144,10 @@ PDFs and page images stay out of the repository.
   until used.
 - Typesets your chapters to a basic PDF, as a marked draft or without a mark,
   with citations and a bibliography in Chicago notes-and-bibliography style,
-  whatever the checks find, and says what the PDF leaves out or changes. It
-  places no images, has no contents, running heads or index, and is not ready to
-  print. The citation forms are unverified, and citations written in the text
+  whatever the checks find, and says what the PDF leaves out or changes. When you
+  ask, it adds contents and running heads; it numbers front matter apart and
+  makes an index from the entries you mark. It places no images and is not ready
+  to print. The citation forms are unverified, and citations written in the text
   are set as notes.
 - Explains every finding: what is wrong, the evidence, why it matters, and what
   to do. Nothing is blocked. A project is called checked clean only when nothing

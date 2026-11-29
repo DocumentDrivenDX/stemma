@@ -74,7 +74,7 @@ describe("what the book holds", () => {
 
   test("cross-references name the figure's and table's numbers and a heading's page", () => {
     expect(body(book)).toMatch(/#link\(label\("anchor-\d"\)\)\[#"1";\];/);
-    expect(body(book)).toContain("counter(page).at(label(\"anchor-1\"))");
+    expect(body(book)).toContain('stemma-page(locate(label("anchor-1")))');
     expect(body(book)).toContain('#heading(level: 1)[#"The Reef";] #label("anchor-1");');
   });
 
@@ -86,7 +86,8 @@ describe("what the book holds", () => {
 
   test("what it cannot do is said: index entries, unconverted content, the citation style", () => {
     const notes = book.notes.join("\n");
-    expect(notes).toContain("1 index entry is marked");
+    expect(notes).toContain("made from the 1 index entry marked in the chapters");
+    expect(notes).toContain("no contents or running heads");
     expect(notes).toContain(`manuscript/${SECOND}.md, line 3`);
     expect(notes).toContain("3 citations stand in the running text, where an author-date manuscript gives author and year. This PDF has no author-date form");
     expect(notes).toContain("It is unverified");

@@ -918,9 +918,23 @@ reported as unchecked.
 ## Building chapter files
 
 `build draft` and `build camera-ready` make a basic PDF of `manuscript/`. It is
-not a print-ready book: no contents, running heads, index, images, trim marks or
-archival PDF. Say so when you hand it over. Build whenever the author asks,
+not a print-ready book: no title or copyright page of its own, images, trim marks
+or archival PDF. Say so when you hand it over. Build whenever the author asks,
 whatever is open.
+
+- **Book layout, only when asked.** These are for chapter builds; never add them
+  to a research report (`build report`).
+  - **Contents and running heads:** when the author asks for them, set
+    `"book_style": {"style": "book"}` in `stemma.json`. The contents come first
+    and list headings of levels 1 and 2.
+  - **Front and back matter:** a chapter record's `matter` is `front`, `body` or
+    `back`. Front matter is numbered i, ii, … and the next chapter starts at 1.
+  - **Index:** the chapters' own entries make it, `[]{.index term="…"}` with
+    optional `sub`, `sort` and `index` (a second, named index). Write entries
+    only where the author asks for an index, never add or invent terms unasked,
+    and ask them to check the terms and their order. There are no page ranges and
+    no "see" entries; `sort` fixes a term that is in the wrong place.
+  - **Trim size:** `trim_size` is `6x9in` (the default), `5.5x8.5in` or `a5`.
 
 - **Which one.** A draft carries "UNVERIFIED DRAFT" on every page, even with
   nothing open. Camera-ready pages carry no mark; the label in the report, not

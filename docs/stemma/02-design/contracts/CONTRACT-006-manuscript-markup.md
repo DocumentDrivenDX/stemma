@@ -450,11 +450,50 @@ mismatch is a tool failure, because the citations would be wrong.
 - **Not in this version.** A figure's image is not placed: a box says so, with
   the figure's number and alternative text, above the caption, and each figure is
   an `image.placement` finding. A cross-reference gives a figure's or table's
-  number, or any target's page; a number asked of a heading or an alternatives
-  section, or a target that does not exist, is printed as a bracketed mark and
-  named. Index entries print nothing and are counted. There are no contents,
-  running heads, or print or archival forms. No font is bundled beside Typst's
-  own.
+  number, or any target's page, written as that page prints it; a number asked
+  of a heading or an alternatives section, or a target that does not exist, is
+  printed as a bracketed mark and named. There are no print or archival forms,
+  and no title, half-title, or copyright page is generated. No font is bundled
+  beside Typst's own.
+- **Book layout (as built, FR-36 in part; chapter builds only).** A part appears
+  only when the manuscript or the settings ask for it. An assembled report (I)
+  has none of this.
+  - **Contents and running heads** are asked for by `book_style.style` `"book"`
+    in `stemma.json`. Any other value is not applied, and the build says so;
+    `book_style.bleed` and `book_style.print_threshold_ppi` are not applied and
+    are named. The contents stand first, before any front matter. They list the
+    chapters' headings of levels 1 and 2 that no block quote, list, or note
+    holds, then the bibliography and the indexes, each with its page number and
+    a link. A heading's words there and in a running head keep emphasis and
+    language and leave out its notes, citations, and index entries, which stay
+    with the heading; the names an `author-only` citation prints are kept. A
+    running head gives the title (the first level-1 heading) of the chapter,
+    bibliography, or index, centred on every page but the one that opens it. A
+    chapter with no level-1 heading has none, and the build names it. Heads do
+    not differ between left and right pages, since the settings hold no book
+    title.
+  - **Matter.** `chapter.matter` orders the book. Where there are contents or a
+    front-matter chapter, and a chapter that is not front matter follows, the
+    contents and front matter are numbered i, ii, … and the pages from that
+    chapter on from 1. Back matter continues those numbers and stands before the
+    bibliography. A chapter need not start on a right-hand page.
+  - **Folios** stand at the foot of every page.
+  - **Indexes** are asked for by index entries. Each value of `index` gives an
+    index of its own, headed "Index: <value>"; entries without it give
+    "Index", which comes first. They follow the bibliography. An entry's page is
+    the page where it is printed, so for one in a footnote or an endnote it is
+    the page that prints the note. A term lists each page once, in page order,
+    as that page prints its number; pages are never joined into a range, since
+    an entry marks a place and not an extent. Sub-entries stand under their
+    term. Stemma orders terms and sub-entries itself: compatibility
+    decomposition, combining marks removed, lower case, punctuation at the start
+    left out, compared by code unit, then the term as written. So a letter that
+    does not decompose, such as "ø", sorts after "z", and other scripts follow
+    code order. `sort` replaces the term in that comparison; where entries of one
+    term give different values, the first in the book is used and the build says
+    so. There are no cross-references between entries ("see", "see also").
+  - `build.json` records which parts were made (`layout`) and counts the
+    contents lines and index entries.
 - **Characters and faces (step 7).** After compiling, the build reads the PDF for
   empty glyphs. Where it finds any, it identifies each missing character by
   typesetting each character beyond ASCII alone, finds its PDF pages by having
@@ -816,6 +855,7 @@ containing raw HTML, expecting `manuscript_unsupported`.
 | Edits | The span edit, tested over invented bytes on one macOS system | Any command that edits a chapter; working out the ranges of a citation or a claim; Linux, Windows |
 | Takeover output | Written for Word files and read back by the reader; tests over invented files and over seeded markup-like text, nested quotes and lists, and formatting, on one macOS system | Real manuscripts; how files saved by real tools mark quotations, lists, and formatting; agreement with another CommonMark library; Linux, Windows |
 | Building chapter files (G) | Tests over invented chapters, one Word file made by the test, and invented records, one macOS system: the Typst source for each block and inline form of E, text from a chapter or a record kept inside string literals, notes in headings, lists, quotations, tables and captions passing the numbering assertion, the PDF's text read back, and a missing character named | Real manuscripts; how the pages look to an author; right-to-left text and other scripts beyond one word; agreement with the style manual; a long book; Linux, Windows |
+| Book layout (G): contents, running heads, front-matter numbering, indexes | Tests over invented chapters, one macOS system: the Typst source, the index order, input kept inside string literals, and page numbers read back from the PDF in the contents, cross-references, and indexes | Real books, a long index, how the pages look to an author, agreement with a style manual, Linux, Windows |
 | citeproc-js to Typst | A feasibility test with 10 records and a 14-note sequence passed 12 of 14 Chicago rows, byte-identical across runs, one macOS system; expected strings were not checked against the manual | This markup, the output format, note-number agreement |
 | Typst features | Feasibility tests: footnote markers after Arabic or Hebrew quotations needed a direction-mark helper; indexes and per-chapter endnotes worked with the packages in-dexter 0.7.2 and deixis 0.2.0; TIFF and EPS were rejected; bleed wrote no BleedBox; fixed timestamps gave identical bytes | Conversion from this markup; right-to-left quotations at book length |
 | Sentence links | 43 test sentences linked both ways, with hanging punctuation off and nested links flattened | Converter-generated links |

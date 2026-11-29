@@ -276,7 +276,7 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
       ...(tree.available ? { uncommitted: tree.commit === undefined || tree.changed.length > 0 } : {}),
       tools: { ...tools(), typst: TYPST_VERSION, "citeproc-js": CITEPROC_VERSION },
       citation_style: { id: book.style.id, file: STYLE.file, sha256: STYLE.sha256, locale: LOCALE.file, status: "unverified" },
-      trim_size: book.trim, counts: book.counts,
+      trim_size: book.trim, layout: book.layout, counts: book.counts,
       report_sha256: sha256(reportText),
       outputs: Object.fromEntries(["book.pdf", "book.typ", "report.txt"].map((name) => [name, sha256(readFileSync(join(staging!, name)))])),
     };

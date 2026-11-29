@@ -22,7 +22,7 @@ work in progress elsewhere and wait until it reaches `main`.
 | 14 | Research and admission | FR-16, 17, 19 | 3 | `research record`, `corpus`, `admit`, `reject` and `coverage` (FR-18) and the research mode built. Stemma searches nothing outside the project: the agent does, and reports; limits are recorded, not enforced. `research admit` runs the checks and fetches no copy. Invented records only; no live search session |
 | 15 | Outline and drafting | FR-24, 25 | 12, 13 | Open |
 | 16 | Voice profiles | FR-69, 70 | 12 | Open |
-| 17 | Full typesetting (contents, images, right-to-left, PDF/A, footnotes) | FR-36 to 38, 55 to 57, 91 | 5 | Held; report and book scope undecided |
+| 17 | Full typesetting (contents, images, right-to-left, PDF/A, footnotes) | FR-36 to 38, 55 to 57, 91 | 5 | Partly built, for chapter manuscripts only and only where asked: contents and running heads, front-matter numbering, folios and indexes (CONTRACT-006 G, "Book layout"). Reports keep `build report`. Invented chapters only. No images, print or archival PDF |
 | 18 | Audit and AI-use disclosure | FR-43, 45 | 9, 13, 17 | Held |
 | 19 | Takeover suggestions | FR-82 | 8, 13 | Held |
 | 20 | Typeset pages and preview in the explorer | FR-65, 76 | 5, 11 | Held |

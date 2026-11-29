@@ -1,3 +1,4 @@
+export { type IndexUse, indexesOf, sortKey } from "./apparatus.ts";
 export { literal, type QuoteBlock } from "./blocks.ts";
 export * from "./book.ts";
 export * from "./citation-style.ts";
