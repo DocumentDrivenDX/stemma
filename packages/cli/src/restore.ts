@@ -53,7 +53,8 @@ export async function restoreText(
   for (const { how, options } of settings(original.media_type, entry, base)) {
     let made;
     try {
-      made = partTexts((await convertOriginal(original, { recognized: conversion.method === "ocr", ...(version ? { version } : {}), ...options() })).converted);
+      const lines = isObject(tie.repository_file);
+      made = partTexts((await convertOriginal(original, { recognized: conversion.method === "ocr", ...(version ? { version } : {}), ...(lines ? { lines } : {}), ...options() })).converted);
     } catch (error) {
       if (!(error instanceof InvalidInput)) throw error;
       failures.push(error.message);

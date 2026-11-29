@@ -3800,6 +3800,24 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "version": {
    "type": "string"
+  },
+  "version_basis": {
+   "type": "string",
+   "values": [
+    "author",
+    "plan",
+    "postgresql_docs_address",
+    "arxiv_address",
+    "rfc_address",
+    "commit_address",
+    "plan_path_address",
+    "gutenberg_header"
+   ]
+  },
+  "repository_file": {
+   "type": {
+    "value": "RepositoryFile"
+   }
   }
  },
  "TextConversion": {
@@ -4029,6 +4047,27 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "value": "Removal"
    },
    "many": true
+  },
+  "first_line": {
+   "type": "integer"
+  }
+ },
+ "RepositoryFile": {
+  "repository": {
+   "type": "string",
+   "required": true
+  },
+  "commit": {
+   "type": "string",
+   "required": true
+  },
+  "path": {
+   "type": "string",
+   "required": true
+  },
+  "blob": {
+   "type": "string",
+   "required": true
   }
  },
  "Removal": {
@@ -4207,6 +4246,24 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "version": {
    "type": "string"
+  },
+  "version_basis": {
+   "type": "string",
+   "values": [
+    "author",
+    "plan",
+    "postgresql_docs_address",
+    "arxiv_address",
+    "rfc_address",
+    "commit_address",
+    "plan_path_address",
+    "gutenberg_header"
+   ]
+  },
+  "repository_file": {
+   "type": {
+    "value": "RepositoryFile"
+   }
   },
   "identifiers": {
    "type": {

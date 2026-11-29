@@ -683,7 +683,7 @@ the author before anything is published, without repeating the value.
 
 A plan for `ingest` is JSON: `{"captures": [{"source": "<source id>", "file":
 "<path from the plan>", "url": "<address>", "retrieved_at": "<time>",
-"version": "…", "identifiers": [{"scheme": "doi", "value": "…"}], "lookups":
+"version": "…", "version_path": "…", "identifiers": [{"scheme": "doi", "value": "…"}], "lookups":
 [{"resolver": "crossref", "identifier": {"scheme": "doi", "value": "…"}}],
 "convert": {"method": "ocr", "recognition": "…", "identity": {…}}}]}`. Use
 `"method": "ocr"` when a PDF's text layer was made by character recognition, so
@@ -703,6 +703,40 @@ or a catalogue disagrees, show the author both values.
 **Technical sources.** For documentation, release notes and anything else that
 changes, capture the version the author names and record it (`--source-version`,
 or `version` in a plan); never guess one.
+
+- **Which version.** Each upstream record and source file keeps `version` and
+  `version_basis`, how it was learned. Without a stated version, Stemma reads one
+  only from these addresses: `postgresql.org/docs/<number>/`, an arXiv
+  identifier ending in `vN`, a request-for-comments address, a repository
+  address with a full 40-digit commit, and a semantic version where a plan
+  entry's `version_path` (such as
+  `https://docs.example.org/engine/{version}/`) says it stands; and from a
+  Project Gutenberg header. `current`, `latest`, `stable` and branch addresses
+  pin nothing; prefer the pinned address. If a command prints that no version is
+  recorded, tell the author and ask which they read; record only their answer.
+  That is coverage, not a problem to clear. A newer version is a new original:
+  capture it beside the old one, and move a passage to it only when the author
+  asks. `coverage` lists each source file's version. A rule shows what an
+  address says, not that the bytes are that release. Built citations may not
+  show the version; check the built notes, and tell the author where it is
+  missing.
+- **Files from a code repository.** Capture the file itself with its
+  repository, full commit and path: `source convert <file> --source <id>
+  --repository <https address> --commit <40 hex> --path <path in it>
+  --acquired-at <time>` (the same three options on `source capture`), or a plan
+  entry with `"repository_file": {"repository": "…", "commit": "…", "path":
+  "…"}` and either `file` with `retrieved_at`, or `url` with `--fetch`. That
+  `url` must be the raw `https` address at the full commit, never a web page
+  about the file; fetch it only when the author asks. Take the commit and path
+  from the author or from where they got the file, never from memory, and
+  resolve no branch or tag yourself without saying so. Stemma reads no
+  repository, calls no git and runs nothing from the file, so it does not check
+  that the repository holds those bytes there: it prints the git blob id, which
+  the author can compare with `git rev-parse <commit>:<path>`. Say that. Every
+  line keeps its number (blank lines at the very start and end are not kept).
+  Take a passage by lines, `passage capture --address <text id>/lines:12-18`;
+  its text and `line` locator are copied. A built quotation still joins the
+  lines, so show the passage's own text for code.
 
 - **Code and tables.** HTML and Markdown conversions by converter version 3
   keep preformatted text and code line for line (`preformatted` blocks) and

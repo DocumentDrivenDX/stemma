@@ -7,6 +7,7 @@
 import { canonical, type Corpus, idOf, isObject, type JsonObject, type LoadedFile, type Place, sha256 } from "@stemma/records";
 import { citedPlaces, sectionedViews, spanAmongSections } from "../sections.ts";
 import { result } from "../findings.ts";
+import { linesOf } from "../lines.ts";
 import { type Closest, findClosest, findQuotation, FOLD_WORDS, type Found, QUOTE_PROFILE, renderQuotation, type Span, type Within } from "../matching/quote-fold.ts";
 import { paragraphNumbers, placeOf, SourceTexts, type StreamName, type TextView } from "../matching/texts.ts";
 import { addressText, textAt } from "../passages.ts";
@@ -261,6 +262,10 @@ function whereIs(o: Occurrence, term: string, cited: string[], places: Place[]):
     });
     return numbers.length === 0 ? "unknown" : among(numbers, (a, b) => a === b);
   }
+  if (term === "line" && o.stream === "main" && o.view.firstLine !== undefined) {
+    const { first, last } = linesOf(o.view, o.start, o.end);
+    return among(Array.from({ length: last - first + 1 }, (_, i) => String(first + i)), (a, b) => a === b);
+  }
   return "unknown";
 }
 
@@ -268,15 +273,17 @@ function whereIs(o: Occurrence, term: string, cited: string[], places: Place[]):
 function citedLabels(locator: JsonObject): string[] | undefined {
   const term = String(locator.label);
   if (term === "page" || term === "folio") return citedPages(locator);
-  if (term !== "chapter" && term !== "paragraph") return undefined;
+  if (term !== "chapter" && term !== "paragraph" && term !== "line") return undefined;
+  // A cited range of lines can run far longer than one of chapters or paragraphs.
+  const longest = term === "line" ? 10_000 : 100;
   return locatorParts(String(locator.value), locator.end).flatMap((p) => {
     const [a, b] = [Number(p.first), Number(p.last)];
-    return p.first !== p.last && Number.isInteger(a) && Number.isInteger(b) && b >= a && b - a < 100
+    return p.first !== p.last && Number.isInteger(a) && Number.isInteger(b) && b >= a && b - a < longest
       ? Array.from({ length: b - a + 1 }, (_, i) => String(a + i)) : [p.first, ...(p.last === p.first ? [] : [p.last])];
   });
 }
 
-const PAGE_TERMS = ["page", "folio", "chapter", "paragraph", "section"];
+const PAGE_TERMS = ["page", "folio", "chapter", "paragraph", "section", "line"];
 
 const pageQuotations = (corpus: Corpus): QuotedUse[] =>
   cited(corpus).quoted.filter(({ use }) => PAGE_TERMS.includes(String(use.locator?.label)));
@@ -292,6 +299,8 @@ export function quotePageResults(corpus: Corpus, texts = new SourceTexts(corpus)
     const places = locator.label === "section" && sectionedViews(views).length > 0 ? citedPlaces(locator) : undefined;
     const named = locator.label === "section" ? places && [] : citedLabels(locator);
     const found = occurrences(views, text);
+    // Lines are judged only for a source with text kept line for line; a line of a poem or a play is not numbered by Stemma.
+    if (locator.label === "line" && !texts.of(source).views.some((v) => v.firstLine !== undefined)) return [];
     // Words that are not found are quote.present's finding; an unreadable locator is locator.extent's.
     if (!named || found.length === 0) return [];
     const judged = found.map((o) => ({ o, where: whereIs(o, String(locator.label), named, places ?? []) }));

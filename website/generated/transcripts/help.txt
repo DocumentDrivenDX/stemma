@@ -6,7 +6,7 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   init --project <dir>
   ingest --actor <kind>:<name> [--plan <file>] [--originals <dir>]... [--fetch] [--reconvert] [--refresh-lookups]
   source capture <original> --actor <kind>:<name> --acquired-at <time> [--source <id|key>] [--origin <text>]
-             [--source-version <text>]
+             [--source-version <text>] [--repository <address> --commit <40 hex> --path <path in it>]
   source enrich <id|key> --actor <kind>:<name> [--from <text>] [--add-identifier <scheme>:<value>]...
              [--set <name>=<value>]... [--author "<Family, Given>"]... [--replace] | --lookup <resolution id>
   source tag <id|key>... --actor <kind>:<name> [--add <tag>]... [--remove <tag>]... [--from <text>]
@@ -23,6 +23,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              [--transcription <file> | --text-layer <file>] [--method born_text|text_layer|markup|ocr|manual]
              [--recognition <text>] [--tool <name> --tool-version <version>] [--page-map <file> | --auto-pages]
              [--page-numbers <file>] [--identity <file>] [--coverage-note <text>] [--note <text>] [--name <name>]
+             [--repository <address> --commit <40 hex> --path <path in it>]  a file from a code repository, kept
+             line for line; Stemma reads no repository and runs nothing from one
   source label <text id> --page-map <file> --actor <kind>:<name>
   source seal <text id> --actor person:<name> [--note <text>]
   source verify <text id> --original <file> --actor <kind>:<name>
@@ -34,7 +36,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   review list [<text id>]
   coverage [<text id>]
   passage find --source <id> <words>
-  passage capture --address <address> [--to <last address>] --actor <kind>:<name>
+  passage capture --address <address> --actor <kind>:<name>   an address as passage find prints it, or
+             <text id>/lines:<first>-<last> for whole lines of a file from a code repository
   cite format --input <file|->
   build report [<dir>] [--check] [--pdf]
   takeover <file.docx> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]

@@ -110,6 +110,8 @@ object with no digital file).
 | `obtained_from` | Where the author got it; `unknown` when not stated |
 | `acquired_at` | When it was acquired or consulted, as stated; never guessed |
 | `version` | Edition, release, or item version of what was acquired |
+| `repository_file` | For a file from a code repository: `repository`, `commit`, `path`, and `blob` (CONTRACT-001 G, "Repository files"). Its text is kept line for line (I) |
+| `version_basis` | How that version was learned (CONTRACT-001 G, "Versions"). A converter that reads a version from the content, as from a Project Gutenberg header, records `gutenberg_header`; a version the caller gives takes its place |
 
 For a paged source with `coverage` `all` and a `page_count`, the part list MUST
 hold exactly the indexes `0` to `page_count - 1`. A part list always runs from
@@ -155,6 +157,7 @@ A part's front matter is a `SourcePage` value of the UMF schema:
 | `columns` | `1`, `2`, or `undetermined` |
 | `undetermined` | Structural elements not determined in this part: any of `paragraphs`, `headings`, `footnotes`, `block-quotes`, `tables`, `captions`, `figures`, `running-heads`, `folio`, `reading-order`, `site-furniture` (which of a web page's text belongs to its site and not to the page, I) |
 | `note` | Free text about this part's extraction |
+| `first_line` | Only for a repository file: the file's number, from 1, for the first line of this part's text |
 | `removed` | What a rule of this contract removed from this part: for each, its `kind` (`download_stamp`), the `rule`, and the `rules_version`. The removed words are recorded nowhere |
 
 No label is ever worked out from a page's position, and no page number is ever
@@ -266,6 +269,18 @@ joined the same way. Each offset range maps back to the parts it lies in.
   never edits.
 - A source file is retired, never deleted by a command (CONTRACT-001 C).
 
+**Lines (FR-100).** The text of a repository file has one part whose main stream
+is the file's lines, so a line's number is `first_line` plus the line feeds
+before it. The address `<text id>/lines:<first>-<last>`, or
+`<text id>/lines:<line>`, names whole lines by the file's numbers; a range that
+goes outside the lines the text holds is refused, and blank lines at the range's
+own edges are left out. A passage taken that way records the same anchor as any
+other, in characters. The locator of any passage of such a text is `line`, with
+the numbers of the first and last lines it has characters of. `locator.extent`
+and `quote.page` judge a `line` locator against these numbers (CONTRACT-002 C).
+For a source with no repository file a `line` locator is judged as before: it
+has no extent here.
+
 **Text that is not here (FR-104).** A copy of a project may hold a source file's
 manifest and none of its parts, for example because the author does not commit
 that text. This is the case **text not held** when the manifest is sound, it
@@ -348,6 +363,21 @@ A superscript with the role `doc-noteref` that holds a link, the form kramdown
 gives, is a note marker, and an element with the role `doc-endnote` is a note
 body. A note body that prints no number of its own takes the label of the first
 marker that links to its `id` in the same document.
+
+**Repository files (FR-100).** An original whose tie names a repository file is
+converted line for line whatever kind of file it is: no Markdown, HTML, or other
+markup is read, nothing in it is run, and no download stamp is looked for. It is
+UTF-8 text with no null character. The one section holds one `preformatted`
+block, basis `boundary-mark`, with every line from the first to the last that
+holds more than spaces and tabs; `first_line` records the number of the first,
+and the conversion's note says how many lines the file has and which the text
+holds. Blank lines before and after are not block content (E), so they are not
+kept; every line kept has the file's number. A line ends at a line feed. A
+byte-order mark at the start is left out; CRLF is written as LF, and other
+control characters than tabs and form feeds, a lone carriage return included,
+are written as spaces, which the note says. The method is `born_text`. These
+rules are the same under every rules version below, and converting such an
+original again, to restore or compare it, applies them.
 
 **Rules versions.** The manifest's `conversion.tools` records the version of
 Stemma's converter, `stemma-convert`. Whatever changes the part files an

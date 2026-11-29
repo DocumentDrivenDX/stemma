@@ -9,6 +9,7 @@ import { convertMarkdown, convertText } from "./text.ts";
 
 export { convertPdf, PDF_RULES } from "./pdf-structure.ts";
 export { convertDocx, convertEpub, convertHtml, convertMarkdown, convertText };
+export { convertLines } from "./lines.ts";
 
 const decode = (bytes: Uint8Array): string => {
   try {

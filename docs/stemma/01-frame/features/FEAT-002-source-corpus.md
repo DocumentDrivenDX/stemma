@@ -110,13 +110,13 @@ HLD-04 (FR-104, P0, M1). Where fetched bytes differ from the recorded original a
 
 #### Technical sources
 
-VSN-01 (FR-99, P0, M2). A source that changes must keep which version was read (a documented release, a revision or version, or a commit), stated by the author or a capture plan or read by a stated rule, with which of these. It must never be guessed, and a moving address must pin no version by itself. **Not built**, apart from recording a version stated at capture.
+VSN-01 (FR-99, P0, M2). A source that changes must keep which version was read (a documented release, a revision or version, or a commit), stated by the author or a capture plan or read by a stated rule, with which of these. It must never be guessed, and a moving address must pin no version by itself. **Built, with limits** (CONTRACT-001 G, "Versions"): the rules read only the stated address forms and a Project Gutenberg header; no other content is read, and a rule shows what an address says, not that the bytes are that release.
 
-VSN-02 (FR-99, FR-10, P0, M2). A newer version must be another original: it must replace nothing and move no passage unless the author makes the change. A version not recorded must be coverage, not a finding. **Not built** as a rule about versions.
+VSN-02 (FR-99, FR-10, P0, M2). A newer version must be another original: it must replace nothing and move no passage unless the author makes the change. A version not recorded must be coverage, not a finding. **Built**: `coverage` lists each source file's version or says none is recorded. A plan entry whose address is already recorded for the source is skipped, so a newer copy of a moving address is captured with `source capture` and `source convert --source`.
 
-REP-01 (FR-100, P0, M2). A file captured from a repository must record the repository, commit, path, and hash. Nothing from the repository may be run. **Not built.**
+REP-01 (FR-100, P0, M2). A file captured from a repository must record the repository, commit, path, and hash. Nothing from the repository may be run. **Built, with limits** (CONTRACT-001 G, "Repository files"): the author supplies the file, or names its raw address at the full commit for fetching; Stemma computes its git blob id, reads no repository and calls no git, so it does not check that the repository holds those bytes at that commit and path. Repositories with SHA-256 object names, and files that are not UTF-8 text, are not supported.
 
-REP-02 (FR-100, P0, M2). Its conversion must keep every line, its spacing, and its number; a passage must be addressed by a line range, and its text and line locator copied by script. **Not built.**
+REP-02 (FR-100, P0, M2). Its conversion must keep every line, its spacing, and its number; a passage must be addressed by a line range, and its text and line locator copied by script. **Built, with limits** (CONTRACT-007 H and I): blank lines before the first and after the last line with text are not kept (the lines kept have the file's numbers), CRLF is written as LF, and other control characters as spaces. As for any source, a quotation made from a passage joins its lines (FR-102, FR-107), and no build prints it as a block (FR-108).
 
 PLC-01 (FR-101, P0, M2). A source with no pages must be located by what the original shows: a stated section number or a heading, with the original's anchor where it has one, and a paragraph counted within the section. No section may be invented; without one, TXT-01 applies. **Built, with limits** (PRD FR-101; CONTRACT-001 G, CONTRACT-007 I), for web pages and Markdown converted by converter version 3, tested on invented pages.
 
@@ -244,7 +244,7 @@ RGT-06 (FR-61, P0, M1). Stemma must not hold back a source individually, and mus
 - Open: what quality values does TXT-02 record beyond the stated levels, and does low quality change a check result?
 
 - Evidence for FR-99 to FR-104 is one worked example made by a model, [PostgreSQL for web applications](../../../../examples/postgres-web-apps/README.md), and one conversion of an invented HTML page for FR-102. No user has asked for them. FR-98 is the product owner's requirement.
-- Open: which repository hosts and local repositories can REP-01 capture from? Design owner.
+- REP-01 takes a file the author supplies, from any host, or fetches a raw `https` address at a full commit when asked. It reads no local clone: that would need git or a reader of its object files, which ADR-004 does not record.
 
 ## Dependencies
 

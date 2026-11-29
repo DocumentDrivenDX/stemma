@@ -7,7 +7,8 @@ export const group: CommandGroup = {
   options: { source: STRING, actor: STRING, address: STRING, to: STRING },
   usage: [
     "  passage find --source <id> <words>",
-    "  passage capture --address <address> [--to <last address>] --actor <kind>:<name>",
+    "  passage capture --address <address> [--to <last address>] --actor <kind>:<name>   an address as passage find prints it, or",
+    "             <text id>/lines:<first>-<last> for whole lines of a file from a code repository",
   ],
   commands: {
     "passage find": { options: ["source"], args: 1, run: (options, rest) => passageFind(options, rest[0]) },

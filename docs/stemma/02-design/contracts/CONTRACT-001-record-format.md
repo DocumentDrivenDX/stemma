@@ -307,6 +307,77 @@ recorded originals; for others it gave a different capture of the page. Stemma
 rewrites no address; the author records the one to use, and the comparison says
 what it gave.
 
+**Versions (FR-99).** An `upstream` and a `source_text`'s `original` MAY hold
+`version`, which version of a changing source was read, and `version_basis`,
+how that was learned. A writer that records a version MUST record its basis. A
+record made before the field has a version and no basis, which readers report
+as "how it was learned is not recorded"; no basis is added to it later. A
+version is stated, or read by one of these rules, and is never guessed:
+
+| `version_basis` | Version recorded, and the rule |
+|---|---|
+| `author` | What the author gives with `--source-version` |
+| `plan` | The `version` of a capture plan's entry |
+| `postgresql_docs_address` | `<n>` of `postgresql.org/docs/<n>/…` (with or without `www.`), where `<n>` is a release number: 10 to 99, or one of the form 9.6. `current` and `devel` give nothing |
+| `arxiv_address` | `v<n>` of an arXiv identifier that ends in it, in an `abs`, `pdf`, `html`, `src`, `e-print` or `format` address on `arxiv.org` or `export.arxiv.org`. An identifier with no `vN` gives nothing |
+| `rfc_address` | `RFC <n>` of a request for comments at `rfc-editor.org/rfc/rfc<n>`, `ietf.org/rfc/rfc<n>`, `datatracker.ietf.org/doc/rfc<n>` (also under `html/` or `pdf/`), or `tools.ietf.org/html/rfc<n>` (also `pdf/`), with or without a file ending. Information and errata pages give nothing |
+| `commit_address` | A full commit of 40 lowercase hexadecimal digits where a repository address names one: `github.com/<owner>/<name>/blob\|raw\|tree/<commit>`, `raw.githubusercontent.com/<owner>/<name>/<commit>`, `bitbucket.org/<owner>/<name>/src\|raw/<commit>`, and on any host `…/-/blob\|raw\|tree/<commit>` or `/<owner>/<name>/src\|raw/commit/<commit>`. A branch, a tag and a shortened commit give nothing |
+| `plan_path_address` | A semantic version (MAJOR.MINOR.PATCH, with an optional `v`, pre-release and build) standing in the address where the plan entry's `version_path` has `{version}`: an `http` or `https` address in which `{version}` is one whole step of the path, such as `https://docs.example.org/engine/{version}/`. The address must begin with what is before it and go on with what is after it |
+| `gutenberg_header` | The release and update dates a Project Gutenberg header in the original states (CONTRACT-007 I) |
+
+An address no rule reads gives nothing: `current`, `latest`, `stable` and
+branch addresses so pin no version. The address a rule reads is the one the
+original was retrieved from, never a listed location. Where `ingest --fetch` was
+redirected, the address asked and the address that answered MUST give the same
+version, or none is recorded. A stated version is recorded as stated even where
+the address reads differently, and the command says so. A source text takes the
+version and basis of its original's `upstream` record; only where there is none
+is the address named at conversion read. A newer version is another original,
+with its own upstream record and source file: it replaces nothing, and no
+passage moves. A version not recorded is coverage, shown by `coverage`, and
+never a finding.
+
+`record.valid` reports, as `record_invalid` (`untraceable_version`), a basis
+with no version, and, on an upstream record, an address rule that does not give
+the recorded version from `url`. For `plan_path_address`, whose plan is not in
+the record, it asks only that the version is a semantic version and one step of
+the `url` path. An older version of Stemma reports `version_basis` as an unknown
+field. A rule shows what an address or a header says, not that the bytes are
+that release.
+
+**Repository files (FR-100).** An `upstream` and a `source_text`'s `original`
+MAY hold `repository_file` (`RepositoryFile`), which says the original is a
+file of a code repository:
+
+| Field | Holds |
+|---|---|
+| `repository` | The repository's `http` or `https` address, with no user name, password, query, or fragment, as the author gives it. Any host. Never a path on a machine |
+| `commit` | The full commit, 40 lowercase hexadecimal digits. A branch, a tag, and a shortened commit are refused. Repositories that use SHA-256 object names are not supported |
+| `path` | The file's path in the repository: relative, with `/` between its steps, no step empty, `.`, or `..`, and no backslash or control character |
+| `blob` | The git blob id of the original's bytes: the SHA-1 of `blob <size>`, a null byte, and the bytes. A script computes it |
+
+A value that breaks one of these rules is `record_invalid`
+(`bad_repository_file`). The author supplies the file and names the repository,
+commit, and path. Stemma reads no repository, calls no git, and runs nothing
+from one, so it MUST NOT say that the repository holds these bytes at that
+commit and path: the blob id lets someone with the repository compare it
+(`git rev-parse <commit>:<path>`), and each capture says so. The original's
+`sha256` and `size` are recorded as for any original; its `media_type` is
+`text/plain` whatever the file holds. The commit is the version unless another
+is stated, with `version_basis` `author` or `plan` according to who named the
+commit. Bytes that are the same at two commits are one original (FR-98): a
+second capture of them for a source adds nothing and says what is recorded.
+Other bytes at a newer commit are another original.
+
+The `url` of such an upstream, when it has one, is the file's raw address at the
+commit: `https`, with the full commit as a step of its path or as a query value,
+its path ending with the file's path, and not GitHub's `blob` page. A capture
+with any other `http` or `https` address is refused. That address is asked only
+on `--fetch`, under the rules for every fetch; the address that answers MUST
+satisfy the same rule, and a web page given for a file whose name is not a web
+page's is not taken for the file. An older version of Stemma reports
+`repository_file` as an unknown field.
+
 **Saved lookups.** A `resolution` holds the resolver, the identifier looked up,
 the address queried and when, the outcome, the response as received or reduced
 as it states, its digest, and `found`, the title, contributors, issue date,
@@ -316,7 +387,8 @@ publisher, and venue read from the response, each only when present.
 source file), `anchor` (the passage address of CONTRACT-007 H), `quote.exact`
 (the stream text at that address, joined across parts by a line feed, copied by
 script), and `locator`, derived from the printed labels of the pages it lies on,
-or, for a source with no pages, from its chapter and paragraph. A passage wholly
+or, for a source with no pages, from its chapter and paragraph, or, for a
+repository file, from its line numbers (`line`, such as `12` or `12-18`). A passage wholly
 on an unnumbered page that the source file's identity names as a title page has
 the locator `title page`. A writer copies
 `quote.exact` and `locator` from the source file; they are never typed.

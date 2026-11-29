@@ -5,7 +5,7 @@
 import {
   type Block, canonical, type Corpus, fileDigest, idOf, isObject, isRecordId, isRetired, type Json, type JsonObject, JsonUnreadable,
   KINDS, checkPageSegments, pageLabels, type PageSegment, parseJson, partFile, RECORD_SCHEMA, recordPath, serializeManifest,
-  serializePart, slugOf, splitFrontMatter, textDigest, checkShape, type Problem,
+  serializePart, slugOf, splitFrontMatter, textDigest, checkShape, type Problem, type RepositoryFile, type VersionBasis,
 } from "@stemma/records";
 import { type Actor, InvalidInput } from "./operations.ts";
 import { viewOf } from "./matching/texts.ts";
@@ -57,7 +57,7 @@ export interface ConvertedInput {
   page_count?: number;
   parts: {
     index: number; label: { status: string; label?: string; basis?: string }; section?: string; chapter?: string;
-    columns: string; undetermined: string[]; blocks: Block[]; note?: string;
+    columns: string; undetermined: string[]; blocks: Block[]; note?: string; first_line?: number;
     removed?: { kind: string; rule: string; rules_version: string }[];
   }[];
   identity: object;
@@ -106,6 +106,9 @@ export interface OriginalTie {
   obtained_from?: string;
   acquired_at: string;
   version?: string;
+  version_basis?: VersionBasis;
+  /** For a file from a code repository: which repository, commit and path it is, and its blob id. */
+  repository_file?: RepositoryFile;
 }
 
 export interface NewSourceText {
@@ -150,6 +153,7 @@ const partFront = (part: ConvertedInput["parts"][number], paged: boolean, method
   undetermined: part.undetermined,
   ...(part.note !== undefined ? { note: part.note } : {}),
   ...(part.removed !== undefined ? { removed: part.removed } : {}),
+  ...(part.first_line !== undefined ? { first_line: part.first_line } : {}),
 });
 
 function directoryFor(corpus: Corpus, wanted: string | undefined, key: unknown, id: string): string {
@@ -217,7 +221,12 @@ export function planSourceText(corpus: Corpus, request: NewSourceText): SourceTe
       ...(original.description !== undefined ? { description: original.description } : {}),
       ...(original.held_at !== undefined ? { held_at: original.held_at } : {}),
       obtained_from: original.obtained_from ?? "unknown", acquired_at: original.acquired_at,
-      ...(original.version ?? converted.version ? { version: original.version ?? converted.version } : {}),
+      // Which version, and how it was learned. A converter states a version only
+      // where the content does, in a Project Gutenberg header (FR-99).
+      ...(original.version !== undefined
+        ? { version: original.version, ...(original.version_basis !== undefined ? { version_basis: original.version_basis } : {}) }
+        : converted.version ? { version: converted.version, version_basis: "gutenberg_header" } : {}),
+      ...(original.repository_file ? { repository_file: original.repository_file } : {}),
     },
     conversion: {
       method: converted.method, tools: converted.tools, level: "unassessed",
