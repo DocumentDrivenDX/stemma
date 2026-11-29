@@ -512,7 +512,11 @@ writes MAY start `reviewed`. The author reviews when they choose, one record or
 a batch with a shared `batch` token, and retires or edits what is wrong.
 `review` records what the author said and is not proof of who wrote it.
 `origins` holds the manuscript passages behind a claim, or behind a construct or
-method that takeover suggested. A construct needs `ownership` (`author` or
+method that takeover suggested. A suggestion's passages are copied by
+`suggestion record` (CONTRACT-002 B10) from the chapter as it then reads: `import`
+is the batch that made the chapter, and `document_position` is the place in the
+chapter file, as `manuscript/<chapter id>.md, line <n>`, not in the original.
+`record edit` does not change a construct's or method's `origins`. A construct needs `ownership` (`author` or
 `borrowed`) and a definition to be complete; `borrowed` also needs
 `origin_source`. `originators` names the agent records of the registered
 originators used by the construct-credit check. One register holds the author's
@@ -548,6 +552,17 @@ role `thesis`, and as not own otherwise).
 No check requires one. It adds to coverage and applies only while the pages'
 digests and the source's bibliographic digest are unchanged. It states what the
 person said and is not verification or proof.
+
+**Plans and AI activity: record rules.** An `outline` is a `plan` with no
+`chapter`; a `chapter_spec` names its chapter. A change is a new record, and the
+earlier one is retired with `replaced_by` (CONTRACT-002 B9). Each breaks a rule
+(`record_invalid`):
+
+| Record | Rule | Code |
+|---|---|---|
+| `plan` | `body` is not blank; `claims`, `constructs`, and `methods` hold no ID twice | `empty_value`, `repeated_entry` |
+| `plan` | A `chapter_spec` has a `chapter`; an `outline` has none | `missing_field`, `value_not_allowed` |
+| `ai_activity` | `mode`, `model`, and `summary` are not blank; `records` holds no ID twice | `empty_value`, `repeated_entry` |
 
 **Other feature records.** `plan` and `voice_profile` carry `review` as above.
 `checkpoint_input` records an author's answer at a checkpoint; an unanswered

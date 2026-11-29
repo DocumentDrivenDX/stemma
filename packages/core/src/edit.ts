@@ -39,6 +39,7 @@ const NOT_EDITED: Record<string, string> = {
   support_record: "A support record is never edited (CONTRACT-001 G).",
   search: "A search record is history: what was searched, within what limits, and what came back. Retire it and record the search again with `research record`.",
   import_batch: "An import record keeps what was imported as it was.",
+  plan: "A plan is changed with `plan record`, which writes a new version and keeps the earlier one. A new version the author wrote keeps a reviewed plan reviewed.",
 };
 
 /** Fields no edit sets, whatever the kind. */
@@ -57,6 +58,8 @@ const OWNED: Record<string, Record<string, string>> = {
     changes: "commands add to this log",
   },
   upstream: { locations: "`source locate` adds and compares locations" },
+  construct: { origins: "they are passages a command copied from a chapter" },
+  method: { origins: "they are passages a command copied from a chapter" },
 };
 
 /** What a chapter file is authoritative for, so that a citation record it names keeps what was found (CONTRACT-001 G). */

@@ -79,6 +79,8 @@ function fix(record: Value, n: number): Value {
   if (kind === "governing_entry") record.date = "2026-01-05";
   // A search's limits are sites, dates and CSL types, which follow rules.
   if (kind === "search") record.bounds = { sites: ["fixture.invalid"], excluded_sites: ["old.fixture.invalid"], from: "2000", to: "2020", languages: ["en"], source_types: ["book"] };
+  // Only a chapter specification names a chapter.
+  if (kind === "plan") record.plan_type = "chapter_spec";
   if (kind === "voice_profile") for (const [i, entry] of (record.entries as Value[]).entries()) Object.assign(entry, { lid: `entry-${i}`, overrides: "earlier-entry" });
   // A location has an address or, for a private copy, a label: one of each, so that both fields are made.
   if (kind === "upstream") {

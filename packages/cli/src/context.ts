@@ -32,7 +32,7 @@ export interface Options {
   separate?: boolean; again?: boolean; library?: string[]; batch?: string; policy?: string;
   check?: boolean; pdf?: boolean; "no-open"?: boolean; "idle-minutes"?: string; opener?: string;
   limit?: string; offset?: string; depth?: string; record?: string;
-  repository?: string; commit?: string; path?: string;
+  repository?: string; commit?: string; path?: string; claim?: string[];
   save?: boolean; search?: string;
   action?: string; item?: string; locator?: string; prefix?: string; suffix?: string; occurrence?: string; repeats?: boolean; unlinked?: boolean;
 }
