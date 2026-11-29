@@ -321,9 +321,18 @@ MUST say so.
 text, and 200 of the reviewer's name, which is one line. Text holds no control
 character but a line break and a tab. A file with any other key, a duplicate
 key, or a value that breaks a rule is refused whole, and no refusal repeats what
-it holds; `package.audience` must be `reviewer`. A comment, or a reviewer name,
-holding a local path or a key in an address is not imported, since a project may
-be public. `claim_sha256` matches when it is the digest of the claim's text now,
+it holds; `package.audience` must be `reviewer`. The one exception is the
+reviewer name: one that breaks its rule is left out, with why, and the comments
+are read. Since a project may be public, a comment holding a local path or a key
+in an address is not imported; a reviewer name holding one is not saved, and its
+comments are imported without it; and each email address in an imported
+comment's text or reviewer name is saved as `[email address withheld]`, as a
+reviewer export writes it. The command says how many it replaced and that the
+comment file is unchanged. In a record's limits that replacement counts as one
+character. The offline page and `review comment add` and `edit` refuse, with why,
+a comment or name holding a local path or such a key, so that nothing the
+reviewer saves is lost at import; a name the page refuses stops the save until it
+is changed or cleared, and every comment stays. `claim_sha256` matches when it is the digest of the claim's text now,
 or of that text as a reviewer export would show it now, so that a redaction is
 not taken for a change. An imported record is `created` by software `stemma
 review import`, since the file proves no one's identity, with `handled` `open`.

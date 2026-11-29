@@ -5,7 +5,7 @@
 // context, note text, quotation typed in a citation, citing sentence,
 // support-record text, saved lookup, manuscript origin, rights note, or the
 // words of a note on a finding.
-import { type ReviewerScrub, stringsOf } from "@stemma/core";
+import { BIBLIOGRAPHY_FIELDS, type ReviewerScrub, stringsOf } from "@stemma/core";
 import { type Corpus, hidesGeometry, idOf, isObject, isRetired, type Json, type JsonObject } from "@stemma/records";
 
 /** `meta` is a name, title, locator, code or ID. `prose` is words that can copy a source. An object lists what of a value is kept. */
@@ -17,13 +17,6 @@ const DATE: Allow = { edtf: "meta", calendar: "meta", as_printed: "meta", litera
 const LOCATOR: Allow = { label: "meta", value: "meta", end: "meta", page_index: "meta" };
 const IDENTIFIERS: Allow = { scheme: "meta", value: "meta" };
 const REVIEW: Allow = { state: "meta" };
-
-/** The bibliography fields that say where a work was published. Others, an abstract among them, can hold the work's own words. */
-export const BIBLIOGRAPHY_FIELDS = new Set([
-  "archive", "archive-place", "chapter-number", "collection-number", "collection-title", "container-title", "container-title-short", "edition",
-  "event", "event-place", "genre", "issue", "medium", "number", "number-of-pages", "number-of-volumes", "page", "publisher", "publisher-place",
-  "title-short", "version", "volume", "volume-title",
-]);
 
 export const REVIEWER_ALLOW: Record<string, Allow> = {
   agent: { name: NAME_PARTS, variants: { kind: "meta", value: "meta", lang: "meta" }, identifiers: IDENTIFIERS },
@@ -116,20 +109,6 @@ export function fieldsWithheld(data: JsonObject, out: JsonObject): number {
 /** The strings a reviewer export may take from the records, so that source text is read once for all of them. */
 export function reviewerStrings(corpus: Corpus): string[] {
   return corpus.records.flatMap((f) => (f.data && Object.hasOwn(REVIEWER_ALLOW, String(f.data.kind)) ? stringsOf(f.data) : []));
-}
-
-/** Catalogue facts, which a reviewer output shows as recorded though a source states them too: titles, names, where it was published. */
-export function catalogueWords(corpus: Corpus): string[] {
-  return corpus.records.flatMap((f) => {
-    const d = f.data;
-    if (!d || isRetired(d)) return [];
-    if (d.kind === "source") {
-      const bib = Array.isArray(d.bib) ? d.bib.filter((b) => isObject(b) && BIBLIOGRAPHY_FIELDS.has(String(b.name).toLowerCase())) : [];
-      return stringsOf([d.title ?? null, d.contributions ?? null, bib]);
-    }
-    if (d.kind === "agent") return stringsOf([d.name ?? null, d.variants ?? null]);
-    return d.kind === "chapter" && typeof d.title === "string" ? [d.title] : [];
-  });
 }
 
 const list = (value: Json | undefined): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);

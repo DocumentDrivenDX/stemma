@@ -4,14 +4,18 @@
 // instructions or markup, acts on them, or changes the manuscript, and no
 // refusal repeats them.
 import {
-  canonical, COMMENT_LIMITS, type CommentFile, commentFileOf, type Corpus, idOf, isRetired, JsonUnreadable, type JsonObject, KINDS,
-  parseJson, RECORD_SCHEMA, recordPath, sha256, unsafeText,
+  canonical, COMMENT_LIMITS, type CommentFile, commentFileOf, commentUnsafe, type Corpus, idOf, isRetired, JsonUnreadable, type JsonObject, KINDS,
+  parseJson, RECORD_SCHEMA, recordPath, sha256,
 } from "@stemma/records";
 import { InvalidInput, stampTime } from "./operations.ts";
+import { maskEmails } from "./reviewer-scrub.ts";
 import type { RecordWrite } from "./capture.ts";
 
-/** Reads a comment file's bytes, or refuses it whole. */
-export function readCommentFile(bytes: Uint8Array): CommentFile {
+/**
+ * Reads a comment file's bytes, or refuses it whole. A reviewer name that
+ * cannot be used is the one thing left out instead, with why.
+ */
+export function readCommentFile(bytes: Uint8Array): { file: CommentFile; nameLeftOut?: string } {
   if (bytes.length > COMMENT_LIMITS.bytes) throw new InvalidInput(`The comment file is over ${COMMENT_LIMITS.bytes} bytes, so it is not read.`);
   let value: unknown;
   try {
@@ -22,7 +26,7 @@ export function readCommentFile(bytes: Uint8Array): CommentFile {
   }
   const read = commentFileOf(JSON.parse(JSON.stringify(value)));
   if ("problem" in read) throw new InvalidInput(read.problem);
-  return read.file;
+  return read;
 }
 
 export interface ImportedComment {
@@ -47,12 +51,20 @@ export interface CommentImport {
   /** Comments already held with the same content. */
   already: string[];
   not_imported: { comment_id: string; claim: string; reason: NotImportedReason }[];
+  /** The reviewer's name as saved with the imported comments, where one was. */
+  reviewer?: string;
+  /** Why the file's reviewer name was not saved, where it held one that cannot be. */
+  reviewer_left_out?: string;
+  /** Email addresses replaced in what was saved: in the comments imported, and in the name, counted once. */
+  emails_masked: number;
   files: RecordWrite[];
 }
 
 export interface CommentImportRequest {
   corpus: Corpus;
   file: CommentFile;
+  /** Why reading the file left out its reviewer name. */
+  nameLeftOut?: string | undefined;
   fileSha256: string;
   /** The claim's text as a reviewer export would show it now, which can differ from the record where something is withheld. */
   shown: (claimText: string) => string;
@@ -64,16 +76,23 @@ export interface CommentImportRequest {
 const contentOf = (claim: unknown, digest: unknown, text: unknown, at: unknown, reviewer: unknown): string =>
   canonical([claim, digest, text, at, reviewer ?? ""]);
 
-export function planCommentImport({ corpus, file, fileSha256, shown, now, token }: CommentImportRequest): CommentImport {
+export function planCommentImport({ corpus, file, nameLeftOut, fileSha256, shown, now, token }: CommentImportRequest): CommentImport {
   const held = new Map<string, string>();
   for (const record of corpus.records) {
     const d = record.data;
     if (d?.kind !== "review_comment" || typeof d.comment_id !== "string") continue;
     held.set(d.comment_id, contentOf(d.claim, d.claim_sha256, d.text, d.commented_at, d.reviewer));
   }
-  const out: CommentImport = { imported: [], already: [], not_imported: [], files: [] };
+  const out: CommentImport = { imported: [], already: [], not_imported: [], emails_masked: 0, files: [] };
+  // A project may be public, so it saves no path on a computer, no key in an address, and no email address.
+  const nameUnsafe = file.reviewer === undefined ? undefined : commentUnsafe(file.reviewer);
+  const leftOut = nameLeftOut ?? nameUnsafe;
+  if (leftOut !== undefined) out.reviewer_left_out = leftOut;
+  const name = file.reviewer === undefined || nameUnsafe !== undefined ? undefined : maskEmails(file.reviewer);
+  const reviewer = name?.text;
   for (const comment of file.comments) {
-    const content = contentOf(comment.claim, comment.claim_sha256, comment.text, comment.commented_at, file.reviewer);
+    const words = maskEmails(comment.text);
+    const content = contentOf(comment.claim, comment.claim_sha256, words.text, comment.commented_at, reviewer);
     const before = held.get(comment.comment_id);
     const refuse = (reason: NotImportedReason) => out.not_imported.push({ comment_id: comment.comment_id, claim: comment.claim, reason });
     if (before !== undefined) {
@@ -81,8 +100,7 @@ export function planCommentImport({ corpus, file, fileSha256, shown, now, token 
       else refuse("conflict");
       continue;
     }
-    // A project may be public, so it saves no path on a computer and no key in an address.
-    if (unsafeText(comment.text) !== undefined || (file.reviewer !== undefined && unsafeText(file.reviewer) !== undefined)) {
+    if (commentUnsafe(comment.text) !== undefined) {
       refuse("holds_path_or_key");
       continue;
     }
@@ -97,18 +115,23 @@ export function planCommentImport({ corpus, file, fileSha256, shown, now, token 
       schema: RECORD_SCHEMA, id, kind: "review_comment",
       // Who wrote the words is not known: the file says a name at most, which is kept as typed.
       created: { at: stampTime(now), by: { kind: "software", name: "stemma review import" } },
-      claim: comment.claim, claim_sha256: comment.claim_sha256, comment_id: comment.comment_id, text: comment.text,
-      ...(file.reviewer === undefined ? {} : { reviewer: file.reviewer }),
+      claim: comment.claim, claim_sha256: comment.claim_sha256, comment_id: comment.comment_id, text: words.text,
+      ...(reviewer === undefined ? {} : { reviewer }),
       commented_at: comment.commented_at, file_sha256: fileSha256, package_corpus_digest: file.package.corpus_digest, handled: "open",
     };
     out.files.push({ id, path: recordPath("review_comment", id), text: canonical(record) });
     held.set(comment.comment_id, content);
+    out.emails_masked += words.count;
     out.imported.push({
       comment_id: comment.comment_id, record: id, claim: comment.claim, claim_text: now_text,
-      ...(file.reviewer === undefined ? {} : { reviewer: file.reviewer }), text: comment.text, commented_at: comment.commented_at,
+      ...(reviewer === undefined ? {} : { reviewer }), text: words.text, commented_at: comment.commented_at,
       earlier_text: ![now_text, shown(now_text)].some((t) => sha256(t) === comment.claim_sha256),
       claim_retired: isRetired(claim.data),
     });
+  }
+  if (out.imported.length > 0 && name) {
+    out.reviewer = name.text;
+    out.emails_masked += name.count;
   }
   return out;
 }

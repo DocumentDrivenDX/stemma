@@ -39,6 +39,10 @@ const OWN_FILES = ["book.typ", "report.json", "report.txt", "build.json"];
 /** Whether a check found that something may give a restricted site away, or could not compare. */
 export const canDisclose = (results: Result[]): boolean => results.some((r) => r.open && (r.check === "restricted.leak" || r.check === "coordinate.stray"));
 
+/** A picture in the built PDF that still holds data about a place or a person. A search of text finds none of it. */
+const inPicture = (r: Result): boolean => r.check === "image.metadata" && r.reason_code === "carried_into_pdf";
+export const PICTURE_WARNING = "A picture in book.pdf still holds data inside its file, which can include where it was taken (such as a GPS position) or who made it, though the page does not show it. Whoever is given the package can read it. The image.metadata finding below names the kinds of data.";
+
 /** Makes build/reviewer free, removing an earlier reviewer build's files and nothing else. */
 function clearOutput(root: string): void {
   const directory = join(root, REL);
@@ -199,6 +203,7 @@ export async function buildReviewer(options: Options): Promise<number> {
       const exported = exportGraph(corpus, { version: VERSION, template, reviewer: { scrub, canDisclose: discloses } });
       const warnings = [
         ...(discloses ? [RESTRICTED_WARNING] : []),
+        ...(authors.results.some((r) => r.open && inPicture(r)) ? [PICTURE_WARNING] : []),
         ...(copies.length > 0 ? [`${copies.length} open package.leak finding(s): this package may hold source text or other material that was meant to be withheld, or part of it could not be searched. The findings below say which part.`] : []),
       ];
       return {
@@ -256,7 +261,7 @@ export async function buildReviewer(options: Options): Promise<number> {
     renameSync(staging, join(root, REL));
 
     const open = full.results.filter((r) => r.open);
-    const warnings = open.filter((r) => r.check === "restricted.leak" || r.check === "coordinate.stray" || r.check === "package.leak" || r.check === "takeover.removal");
+    const warnings = open.filter((r) => r.check === "restricted.leak" || r.check === "coordinate.stray" || inPicture(r) || r.check === "package.leak" || r.check === "takeover.removal");
     const own = open.filter((r) => (BUILD_CHECKS as readonly string[]).includes(r.check) && r.check !== "package.leak");
     const { source_text, paths, restricted: values, emails } = scrub.withheld;
     const lines = [

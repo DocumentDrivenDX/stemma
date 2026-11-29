@@ -7,12 +7,15 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { deflateSync } from "node:zlib";
 import { type Browser, chromium } from "@playwright/test";
 import { obtainTypst } from "@stemma/publish";
 import { canonical, recordPath, sha256 } from "@stemma/records";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { bookFiles, FIRST } from "./chapter-book.ts";
 import { builtCli, ROOT, temporary } from "./helpers.ts";
+import { rawPdf, stream } from "./highlight-pdf.ts";
+import { makeJpeg } from "./image-fixtures.ts";
 import { AT, type Rec } from "./source-view-fixture.ts";
 
 const DATA = join(ROOT, ".tools");
@@ -38,7 +41,20 @@ const CLAIM = "clm-packageclaim001";
 const made = (id: string, kind: string, more: Rec): Rec => ({ schema: "stemma.record/0", id, kind, created: { at: AT, by: { kind: "person", name: "Quill Placeholder" } }, ...more });
 const unreviewed = { review: { state: "unreviewed" } };
 
-function project(): string {
+/**
+ * A one-page PDF figure that holds a photograph with an invented GPS position,
+ * compressed a second time, so that a build cannot take the position out.
+ */
+function pictureHolding(): Uint8Array {
+  const photo = Buffer.from(deflateSync(makeJpeg(64, 32, { position: true }))).toString("latin1");
+  return rawPdf({
+    content: "q 64 0 0 32 40 700 cm /Im Do Q",
+    resources: "/XObject << /Im 6 0 R >>",
+    objects: [stream("/Type /XObject /Subtype /Image /Width 64 /Height 32 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter [/FlateDecode /DCTDecode]", photo)],
+  });
+}
+
+function project(figure?: Uint8Array): string {
   const root = join(temporary(), "book");
   const chapter = [
     "# The Rim",
@@ -47,6 +63,7 @@ function project(): string {
     "",
     `The hut stands at ${SECRET.lat}, ${SECRET.lon} by the shore.`,
     "",
+    ...(figure ? [`::: figure {#fig-site sha256="${sha256(figure)}" media="application/pdf" alt="An invented plate"}`, "A plate.", ":::", ""] : []),
   ].join("\n");
   const records: Rec[] = [
     made("nte-packagenote001", "note", { type: "extract", source: "src-volume000001", passages: ["psg-onepage00001"], body: COPIED, ...unreviewed }),
@@ -55,7 +72,12 @@ function project(): string {
     made("aia-packageactivit", "ai_activity", { mode: "drafting", model: "invented-model", chapter: FIRST, records: [CLAIM], summary: "SECRETSUMMARY of what was drafted", performed: { at: AT, by: { kind: "model", name: "invented-model" } } }),
     made("plc-packageplace01", "place", { label: "A hut", feature_type: "hut", ...unreviewed }),
     made("loc-packagesite001", "place_location", { place: "plc-packageplace01", sensitivity: { class: "restricted", release: "withhold" }, geometry: { type: "Point", positions: [SECRET] }, certainty: "certain", method: "surveyed", evidence: ["nte-packagenote001"], ...unreviewed }),
+    ...(figure ? [made("img-packageplate1", "image", { file_sha256: sha256(figure), file_path: "images/plate.pdf", credit: "Invented", permission: "Own work" })] : []),
   ];
+  if (figure) {
+    mkdirSync(join(root, "images"), { recursive: true });
+    writeFileSync(join(root, "images/plate.pdf"), figure);
+  }
   for (const file of bookFiles({ chapters: { [FIRST]: chapter } })) {
     mkdirSync(dirname(join(root, file.path)), { recursive: true });
     writeFileSync(join(root, file.path), file.bytes);
@@ -163,11 +185,19 @@ describe("build reviewer", () => {
     await page.goto(`${pathToFileURL(join(root, PACKAGE, "explorer.html")).href}#/explore/stemma/Claim/${CLAIM}`);
     await page.getByText("Stemma reviewer export.").waitFor();
     await page.getByText("Comment on this claim", { exact: false }).first().click();
+    // What `review import` would not save is refused here, with why, and the words stay to be changed.
+    await page.getByLabel("Your comment on this claim").fill("See /Users/someone/notes.txt");
+    await page.getByRole("button", { name: "Add comment" }).click();
+    await page.getByText("The comment cannot be added: it holds a path to a file on a computer", { exact: false }).waitFor();
     await page.getByLabel("Your comment on this claim").fill("Does the floor really sink? <b>Not markup</b>");
     await page.getByRole("button", { name: "Add comment" }).click();
     await page.getByRole("link", { name: "Your comments (1)" }).click();
     await page.getByText("Comments live only in this page", { exact: false }).first().waitFor();
     await page.getByText("<b>Not markup</b>", { exact: false }).waitFor();
+    await page.getByLabel(/Your name/).fill("https://example.org/me?token=invented123");
+    await page.getByRole("alert").getByText("The name cannot be used", { exact: false }).waitFor();
+    await page.getByRole("button", { name: "Save comment file" }).click();
+    await page.getByText("Your comments are all still here.", { exact: false }).waitFor();
     await page.getByLabel(/Your name/).fill("A Reader");
     // Delete, undo, then save.
     await page.getByRole("button", { name: `Delete comment on claim ${CLAIM}` }).click();
@@ -189,6 +219,26 @@ describe("build reviewer", () => {
     expect(imported.out).toContain("Does the floor really sink?");
     await page.context().close();
   }, 60_000);
+
+  test("picture data that book.pdf still carries is printed with the disclosures, and the package warns of it", () => {
+    // Without such a picture nothing is said of one.
+    expect(said.out).not.toContain("image.metadata");
+    const pictured = project(pictureHolding());
+    const built = run(pictured, "build", "reviewer");
+    expect([built.code, built.err]).toEqual([1, ""]);
+    const first = built.out.slice(0, built.out.indexOf("Built the reviewer package"));
+    expect(first).toStartWith("WARNINGS. The package was written");
+    expect(first).toContain("[image.metadata]");
+    for (const name of ["README.txt", "report.txt"]) {
+      expect(readFileSync(join(pictured, PACKAGE, name), "utf8")).toContain("WARNING: A picture in book.pdf still holds data inside its file");
+    }
+    expect(read(pictured, `${PACKAGE}/stemma.package.json`).warnings.join(" ")).toContain("A picture in book.pdf still holds data");
+    const carried = (read(pictured, "build/reviewer/report.json").body.results as { check: string; open: boolean; reason_code?: string; evidence: { name: string; value: string }[] }[])
+      .find((r) => r.check === "image.metadata" && r.reason_code === "carried_into_pdf")!;
+    expect(carried.open).toBe(true);
+    expect(carried.evidence.find((e) => e.name === "metadata_found")!.value).toContain("GPS");
+    for (const name of ["README.txt", "report.txt", "report.json"]) expect(readFileSync(join(pictured, PACKAGE, name), "utf8")).not.toContain("12.575");
+  }, 180_000);
 
   test("a folder holding what no build wrote is left alone", () => {
     writeFileSync(join(root, PACKAGE, "mine.txt"), "keep\n");

@@ -2,6 +2,10 @@
 // nothing of the runtime, so the command line and the reviewer's page hold a
 // file to the same rules. A comment file comes from outside the project: its
 // words are data, never instructions, and no message here repeats them.
+import { type UnsafeText, unsafeText } from "./local-path.ts";
+
+/** What stands where an email address was taken out of words that leave, or enter, a project. */
+export const EMAIL_WITHHELD = "[email address withheld]";
 
 export const COMMENT_SCHEMA = "stemma.review-comments/0";
 
@@ -53,8 +57,28 @@ export function reviewerProblem(name: unknown): string | undefined {
   return CONTROL.test(name) || /[\n\r\t]/.test(name) ? "it holds a control character or a line break" : undefined;
 }
 
-/** The file, or what is wrong with it in words that repeat nothing it holds. */
-export function commentFileOf(value: unknown): { file: CommentFile } | { problem: string } {
+const UNSAFE: Record<UnsafeText, string> = {
+  local_path: "a path to a file on a computer",
+  credentials: "an address with a user name or password in it",
+  secret_parameter: "an address with what looks like a key, token or password in it",
+};
+
+/**
+ * Why a comment's words or a reviewer's name cannot go into a project, which
+ * may be public, or nothing. `review import` saves no such words, so the
+ * command line and the reviewer's page refuse them while they can be changed.
+ */
+export function commentUnsafe(value: string): string | undefined {
+  const why = unsafeText(value);
+  return why === undefined ? undefined : `it holds ${UNSAFE[why]}, which is not saved into the author’s project because a project may be public`;
+}
+
+/**
+ * The file, or what is wrong with it in words that repeat nothing it holds. A
+ * reviewer name that cannot be used is left out, and said to be: it is no
+ * reason to lose the comments beside it.
+ */
+export function commentFileOf(value: unknown): { file: CommentFile; nameLeftOut?: string } | { problem: string } {
   const wrong = (problem: string) => ({ problem });
   if (!isRecord(value) || !only(value, ["schema", "package", "comments"], ["reviewer"])) return wrong("It is not a comment file: it must hold `schema`, `package` and `comments`, with `reviewer` at most beside them.");
   if (value.schema !== COMMENT_SCHEMA) return wrong(`Its \`schema\` is not ${COMMENT_SCHEMA}.`);
@@ -62,10 +86,7 @@ export function commentFileOf(value: unknown): { file: CommentFile } | { problem
   if (!isRecord(from) || !only(from, ["corpus_digest", "audience"]) || typeof from.corpus_digest !== "string" || !DIGEST.test(from.corpus_digest) || from.audience !== "reviewer") {
     return wrong("Its `package` does not name a reviewer export by `corpus_digest` and `audience`.");
   }
-  if (value.reviewer !== undefined) {
-    const problem = reviewerProblem(value.reviewer);
-    if (problem) return wrong(`Its reviewer name cannot be used: ${problem}.`);
-  }
+  const nameLeftOut = value.reviewer === undefined ? undefined : reviewerProblem(value.reviewer);
   const { comments } = value;
   if (!Array.isArray(comments)) return wrong("Its `comments` is not a list.");
   if (comments.length > COMMENT_LIMITS.comments) return wrong(`It holds more than ${COMMENT_LIMITS.comments} comments.`);
@@ -79,5 +100,7 @@ export function commentFileOf(value: unknown): { file: CommentFile } | { problem
     const problem = commentTextProblem(one.text);
     if (problem) return wrong(`${at}: its text cannot be used: ${problem}.`);
   }
-  return { file: value as unknown as CommentFile };
+  if (nameLeftOut === undefined) return { file: value as unknown as CommentFile };
+  const { reviewer: _, ...rest } = value;
+  return { file: rest as unknown as CommentFile, nameLeftOut };
 }

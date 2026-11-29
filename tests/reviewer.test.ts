@@ -7,11 +7,13 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { dirname, join } from "node:path";
 import {
   annotationListing, disclosureOf, EXCERPT_LIMIT, excerptOf, generatedLeakResults, NO_STORE, packagedDisclosure, packagedReport, pdfLeakResults,
-  prepareScrub, readCommentFile, renderPackagedDisclosure, renderPackagedReport, type ReportBody, ReviewerScrub, runChecks, SourceGuard,
+  planCommentImport, prepareScrub, readCommentFile, renderPackagedDisclosure, renderPackagedReport, type ReportBody, ReviewerScrub, runChecks, SourceGuard,
   SOURCE_WITHHELD, withholdRestricted,
 } from "@stemma/core";
 import { catalogueWords, exportGraph, FILES, MANIFEST, PAGE } from "@stemma/graph";
 import { canonical, type Corpus, loadCorpus, normalizeSentence, type ProjectContent, recordPath, serializeManifest, sha256 } from "@stemma/records";
+import { readProject } from "@stemma/workspace";
+import { exportLeakResults } from "../packages/cli/src/reviewer.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { everyShape, fixtureId, type Value } from "./graph-fixture.ts";
 import { builtCli, ROOT, temporary } from "./helpers.ts";
@@ -247,6 +249,57 @@ describe("copies in words that are kept", () => {
   });
 });
 
+describe("a catalogue title, which a source states too", () => {
+  const TITLE = "An invented account of one lagoon and the slow rim around it";
+  const BESIDE = "Quiet herons count the tide marks along the northern spit on every single morning";
+  const UNSPACED_TITLE = "潟湖の底はゆっくりと沈み生きた縁は水位に追いつく話";
+  const UNSPACED_BESIDE = "鷺は毎朝北の砂州で潮の跡を静かに数えている";
+  const withTitles = (): Corpus => {
+    const content = planted([base("src-reviewtest00002", "source", { citation_key: "spit", type: "book", intake: "raw", admission: "candidate", title: { value: UNSPACED_TITLE } })]);
+    // The source states its own title, words just before it, and other words just after it.
+    const part = `<!-- stemma:block role="paragraph" -->\nCited by its value ${TITLE} ${BESIDE}.\n${UNSPACED_TITLE}${UNSPACED_BESIDE}\n`;
+    return loadCorpus({ ...content, sources: [...content.sources, { path: "sources/lagoon/p0002.md", bytes: bytes(part) }] });
+  };
+  const corpus = withTitles();
+  const scrub = new ReviewerScrub(corpus, NO_STORE);
+  const found = (value: string) => generatedLeakResults([{ name: "part.json", strings: [value] }], catalogueWords(corpus), scrub.guard, scrub.matcher);
+
+  test("a rendering one word wider than the title is not a finding, in a part Stemma wrote or in the PDF", () => {
+    const rendered = `name: container-title; value: ${TITLE}`;
+    // The source holds a run that is wider than the title, so it is a copy where no title is allowed.
+    expect(scrub.guard.spans(rendered).length).toBe(1);
+    expect(found(rendered)).toEqual([]);
+    const scanned = pdfLeakResults({ pages: [{ page: 1, text: `By its value ${TITLE}.` }], own: catalogueWords(corpus), guard: scrub.guard, matcher: scrub.matcher });
+    expect(scanned.filter((r) => r.reason_code === "source_text_in_part")).toEqual([]);
+  });
+
+  test("copied words next to a title are still found, before it or after it, and the title is kept", () => {
+    expect(found(`${TITLE} ${BESIDE}`).map((r) => r.reason_code)).toEqual(["left_in_generated_part"]);
+    expect(scrub.prose(`${TITLE}: ${BESIDE}.`)).toBe(`${TITLE}: ${SOURCE_WITHHELD}.`);
+    expect(scrub.prose(`${BESIDE}, in ${TITLE}.`)).toContain(`in ${TITLE}.`);
+    const scanned = pdfLeakResults({ pages: [{ page: 1, text: `${TITLE} ${BESIDE}` }], own: catalogueWords(corpus), guard: scrub.guard, matcher: scrub.matcher });
+    const leak = scanned.find((r) => r.reason_code === "source_text_in_part")!;
+    expect(leak.evidence.find((e) => e.name === "text_found")?.value).toBe(BESIDE);
+    // In writing with no spaces between words the shorter length applies to what is left too.
+    expect(scrub.prose(`${UNSPACED_TITLE}${UNSPACED_BESIDE}`)).toBe(`${UNSPACED_TITLE}${SOURCE_WITHHELD}`);
+  });
+
+  test("a claim that names a long title keeps it, quoted or not", () => {
+    const before = scrub.withheld.source_text;
+    for (const text of [`The case is made in ${TITLE}.`, `The case is made in “${TITLE}” at length.`, `Value ${TITLE}.`]) expect(scrub.prose(text)).toBe(text);
+    expect(scrub.withheld.source_text).toBe(before);
+  });
+
+  test("a reviewer export of either worked example leaves nothing to report in what Stemma wrote", () => {
+    for (const example of ["coral-reefs", "postgres-web-apps"]) {
+      const held = loadCorpus(readProject(join(ROOT, "examples", example)));
+      const used = new ReviewerScrub(held, NO_STORE);
+      const made = exportGraph(held, { version: "t", template: TEMPLATE, reviewer: { scrub: used, canDisclose: false } });
+      expect({ example, left: exportLeakResults(held, used, made) }).toEqual({ example, left: [] });
+    }
+  });
+});
+
 describe("package.leak and the packaged report", () => {
   const corpus = loadCorpus(planted());
   const scan = (pages: string[] | undefined) => {
@@ -330,7 +383,7 @@ describe("a comment file is untrusted", () => {
       "not json PLANTED", [], commentFile([comment()], { extra: "PLANTED" }), commentFile([comment({ run: "PLANTED" })]),
       commentFile([comment({ comment_id: "PLANTED" })]), commentFile([comment({ claim: "../PLANTED" })]), commentFile([comment({ text: "PLANTED\u0000" })]),
       commentFile([comment({ text: "x".repeat(5001) })]), commentFile([comment({ commented_at: "PLANTED" })]),
-      commentFile([comment()], { reviewer: "PLANTED\nsecond line" }), commentFile([comment()], { package: { corpus_digest: sha256("c"), audience: "author" } }),
+      commentFile([comment()], { package: { corpus_digest: sha256("c"), audience: "author" } }),
       commentFile(Array.from({ length: 501 }, () => comment())),
     ];
     for (const value of bad) {
@@ -345,7 +398,45 @@ describe("a comment file is untrusted", () => {
     }
     expect(() => readCommentFile(new Uint8Array(1_000_001))).toThrow("over 1000000 bytes");
     expect(() => readCommentFile(bytes('{"schema":"stemma.review-comments/0","schema":"x"}'))).toThrow("duplicate_key");
-    expect(readCommentFile(bytes(canonical(commentFile([comment()])))).comments).toHaveLength(1);
+    expect(readCommentFile(bytes(canonical(commentFile([comment()])))).file.comments).toHaveLength(1);
+  });
+
+  const imported = (file: Value) => {
+    const corpus = loadCorpus(planted());
+    const read = readCommentFile(bytes(JSON.stringify(file)));
+    let n = 0;
+    return planCommentImport({ corpus, ...read, fileSha256: sha256("file"), shown: (text) => text, now: new Date(AT), token: () => `importedtoken000${++n}` });
+  };
+
+  test("an email address in a comment or a reviewer's name is not saved, and the import says how many it replaced", () => {
+    // As long as a comment may be, with an address shorter than what replaces it.
+    const words = `Write to a@b.co or reader.person@example.org. ${"x".repeat(5000)}`.slice(0, 5000);
+    const file = commentFile([comment({ text: words })], { reviewer: "R. Reader <r@c.org>" });
+    const made = imported(file);
+    expect(made.emails_masked).toBe(3);
+    expect(made.reviewer).toBe("R. Reader <[email address withheld]>");
+    const saved = made.files.map((f) => f.text).join("");
+    for (const address of ["a@b.co", "reader.person@example.org", "r@c.org"]) expect(saved + JSON.stringify(made.imported)).not.toContain(address);
+    expect(saved).toContain("Write to [email address withheld] or [email address withheld].");
+    // The saved record keeps to the limits, and the same file again is held already, not in conflict.
+    const content = planted();
+    const corpus = loadCorpus({ ...content, records: [...content.records, ...made.files.map((f) => ({ path: f.path, bytes: bytes(f.text) }))] });
+    expect(corpus.records.find((f) => f.path === made.files[0]!.path)).toMatchObject({ state: "ok" });
+    expect(runChecks(corpus, { stemma: "t" }, NO_STORE).body.results.filter((r) => r.check === "record.valid" && r.open && r.subject === made.files[0]!.path)).toEqual([]);
+    const again = planCommentImport({ corpus, ...readCommentFile(bytes(JSON.stringify(file))), fileSha256: sha256("file"), shown: (text) => text, now: new Date(AT), token: () => "unusedtoken00001" });
+    expect([again.already.length, again.files.length, again.emails_masked]).toEqual([1, 0, 0]);
+  });
+
+  test("a reviewer name that cannot be saved is left out, and every comment is still imported", () => {
+    for (const reviewer of ["/Users/someone/me.txt", "PLANTED\nsecond line", "x".repeat(201), 7]) {
+      const made = imported(commentFile([comment(), comment({ comment_id: "secondcomment2222222" })], { reviewer }));
+      expect([made.imported.length, made.not_imported.length, made.reviewer]).toEqual([2, 0, undefined]);
+      expect(made.reviewer_left_out).toBeString();
+      expect(made.reviewer_left_out! + made.files.map((f) => f.text).join("")).not.toMatch(/PLANTED|Users|"reviewer"/);
+    }
+    // Words with a path or key are still not saved, and only their own comment is held back.
+    const made = imported(commentFile([comment({ text: "See /Users/someone/notes.txt" }), comment({ comment_id: "secondcomment2222222" })]));
+    expect([made.imported.length, made.not_imported.map((n) => n.reason)]).toEqual([1, ["holds_path_or_key"]]);
   });
 });
 
@@ -388,6 +479,10 @@ describe("graph export for a reviewer, review comment, and review import, throug
     const add = (claim: string) => run(desk, "review", "comment", "add", "--export", join(desk, "got"), "--claim", claim, "--input", join(desk, "words.txt"), "--file", file, "--reviewer", "R. Reader");
     expect([add(CLAIM).code, add(CLAIM).code]).toEqual([0, 0]);
     expect(add("clm-nosuchclaim00001").code).toBe(5);
+    // What an import would not save is refused while the reviewer can change it.
+    writeFileSync(join(desk, "path.txt"), "See /Users/someone/notes.txt\n");
+    const unsaved = run(desk, "review", "comment", "add", "--export", join(desk, "got"), "--claim", CLAIM, "--input", join(desk, "path.txt"), "--file", file);
+    expect([unsaved.code, unsaved.err.includes("a path to a file on a computer")]).toEqual([5, true]);
     const second = JSON.parse(readFileSync(file, "utf8")).comments[1].comment_id;
     expect(run(desk, "review", "comment", "remove", second, "--file", file).code).toBe(0);
     const listed = run(desk, "review", "comment", "list", "--file", file);

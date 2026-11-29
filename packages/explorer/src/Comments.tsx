@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { canonical } from "../../records/src/canonical.ts";
 import {
-  COMMENT_LIMITS, COMMENT_SCHEMA, type CommentFile, commentTextProblem, type ReviewComment, reviewerProblem,
+  COMMENT_LIMITS, COMMENT_SCHEMA, type CommentFile, commentTextProblem, commentUnsafe, type ReviewComment, reviewerProblem,
 } from "../../records/src/comment-file.ts";
 import { recordHref } from "./route.ts";
 import { Text } from "./SourcePanel.tsx";
@@ -17,6 +17,9 @@ export const UNSAVED_WARNING = "Comments live only in this page until you save t
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
 const randomId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(20)), (byte) => ALPHABET[byte % 32]).join("");
 const now = (): string => new Date().toISOString().replace(/\.\d+Z$/, "Z");
+/** Why a comment or a name would not reach the author's project: what `review import` would refuse is refused here, while it can be changed. */
+const textProblem = (text: string): string | undefined => commentTextProblem(text) ?? commentUnsafe(text);
+const nameProblem = (name: string): string | undefined => (name === "" ? undefined : reviewerProblem(name) ?? commentUnsafe(name));
 const sha256 = async (text: string): Promise<string> =>
   Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
@@ -60,7 +63,7 @@ export function useComments(claims: Map<string, string>, corpusDigest: string): 
     async add(claim, text) {
       const shown = claims.get(claim);
       if (shown === undefined) return "This page shows no such claim.";
-      const problem = commentTextProblem(text);
+      const problem = textProblem(text);
       if (problem) return `The comment cannot be added: ${problem}.`;
       if (comments.length >= COMMENT_LIMITS.comments) return `A comment file holds at most ${COMMENT_LIMITS.comments} comments.`;
       const comment = { comment_id: randomId(), claim, claim_sha256: await sha256(shown), text, commented_at: now() };
@@ -70,7 +73,7 @@ export function useComments(claims: Map<string, string>, corpusDigest: string): 
       return undefined;
     },
     change(id, text) {
-      const problem = commentTextProblem(text);
+      const problem = textProblem(text);
       if (problem) return `The comment cannot be changed: ${problem}.`;
       setComments((held) => held.map((c) => (c.comment_id === id ? { ...c, text, commented_at: now() } : c)));
       touched();
@@ -90,7 +93,8 @@ export function useComments(claims: Map<string, string>, corpusDigest: string): 
     }),
     save() {
       const name = reviewer.trim();
-      if (name !== "" && reviewerProblem(name)) return `The name cannot be used: ${reviewerProblem(name)}.`;
+      const problem = nameProblem(name);
+      if (problem) return `The name cannot be used: ${problem}. Change or clear it, then save again. Your comments are all still here.`;
       const file: CommentFile = {
         schema: COMMENT_SCHEMA, package: { corpus_digest: corpusDigest, audience: "reviewer" },
         ...(name === "" ? {} : { reviewer: name }), comments,
@@ -174,6 +178,7 @@ function Held({ store, comment }: { store: CommentStore; comment: ReviewComment 
 /** Every comment, the reviewer's name, and saving the one file. */
 export function CommentList({ store }: { store: CommentStore }) {
   const [said, setSaid] = useState("");
+  const named = nameProblem(store.reviewer.trim());
   return (
     <main className="stemma-comments">
       <h1>Your comments</h1>
@@ -182,6 +187,7 @@ export function CommentList({ store }: { store: CommentStore }) {
         Your name (optional; saved with the file as you type it, and not checked)
         <input type="text" dir="auto" value={store.reviewer} onChange={(event) => store.setReviewer(event.target.value)} />
       </label>
+      {named === undefined ? null : <p role="alert">The name cannot be used: {named}.</p>}
       {store.comments.length === 0 ? <p>No comments yet. Open a claim from <a href="#/explore">Records</a> and add one there.</p> : (
         <ul>{store.comments.map((c) => <Held key={c.comment_id} store={store} comment={c} />)}</ul>
       )}

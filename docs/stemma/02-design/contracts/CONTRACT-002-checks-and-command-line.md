@@ -117,7 +117,7 @@ absent (exit 4 if it cannot) and then runs
 | `reviewed <id>@<sha256>... --actor person:<name>` | Record that the author said they reviewed the named records, each by the digest that was shown (B1). A model or software actor is refused. Nothing waits for it | M1 |
 | `retire <id…> --reason <text> --actor <kind>:<name> [--replaced-by <id>]` | Set `retired` on records, such as a replaced source file or a record the author rejects. The files stay. It lists the notes, claims, and citations that `source.changed` now flags. `--replaced-by` takes one record of the same kind | M1 |
 | `rounds status` / `rounds choose --action <remove\|repoint\|replace\|bind\|close\|restore_text> [--repeats] …` | List remaining failing references and intake items; apply the author's choice to records and the Stemma copy, recheck, and save a `round_choice`. `remove` takes an occurrence out of the text and retires its record, or, given a listed source, takes it off `bibliography_include`. `repoint` binds the occurrence to a source already in the project, or corrects its locator. `replace` binds it to a source the author newly supplies in its place and records both sources. `bind` settles an intake item by binding its occurrence to one of its candidates. `close` settles an intake item that needs no citation, such as an unclassified note that cites nothing; it changes no finding. `bind` also takes a source the author names for an author-date item that has no suitable candidate, including a `year_parenthesis` item, for which it writes the citation. `restore_text` puts an occurrence that is not a citation back as the text found and retires its record; it causes no `takeover.removal` finding. Binding a reference-list item also moves every citation linked to that entry to the chosen source, and retires a provisional source nothing else uses, taking it off `bibliography_include`. `--repeats` applies one `bind` or `close` to every open item in an exact-repeat group (CONTRACT-003 F7) as one staged write, with one `round_choice` and recheck for each item; if any item cannot take it, nothing is written and that item is named. `rounds status` also counts `year_parenthesis` items and lists them on request. Options, rules and output are B6 | M1 |
-| `review import <comment file>` | Import reviewer comments (CONTRACT-005 E2). Writes only `review_comment` records, under the write lock. It prints each comment as quoted data with its claim and exits 0, 1 when any comment was not imported (unknown claim, a repeated ID with other content, or a path or key in it), and 5, writing nothing, when the file is refused | M3 |
+| `review import <comment file>` | Import reviewer comments (CONTRACT-005 E2). Writes only `review_comment` records, under the write lock. It saves email addresses as `[email address withheld]`, saves no reviewer name that holds a path or key, and says so. It prints each comment as quoted data with its claim and exits 0, 1 when any comment was not imported (unknown claim, a repeated ID with other content, or a path or key in it), and 5, writing nothing, when the file is refused | M3 |
 | `support list` / `support prepare <claim id> --passage <passage id>` / `support record --input <file\|->` | List needed verdicts as claim and passage pairs; emit the input bundle for one pair; validate and save a verdict (H). None calls a model. `list` and `prepare` write nothing and exit 0; `record` exits as `record add` does, whatever the verdict | M1 |
 | `annotate --finding <key> --effect explain\|dismiss --reason <text>` / `annotate list` | Save an annotation (F), or list annotations and whether each applies (B4) | M1 |
 | `import <file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` / `export --kind <…> --out <file> [--batch <import id>] [--policy report\|strict]` | CONTRACT-003; `--again` imports bytes already imported; `--batch` exports one import batch. Without `--actor`, imported records name the software actor `stemma import`. `import` writes all its records in one staged write under the write lock, and saves its report at `.stemma/reports/import-<batch id>.json`; it exits 1 when a key was given to no record, entries look like duplicates, the codec noted something, or a written record has a problem. The same bytes without `--again` are reported with exit 0; `import_parse_error` and `input_limit` exit 5, listing each fault with its line, and write nothing. `export` writes one new file: `--out` is resolved against the project, and an existing file, `stemma.json`, `rules.md`, and anything under `records/`, `sources/`, `manuscript/`, `research/`, `.git/`, or `.stemma/` are refused (`unsafe_path`), judged by where the path leads with every symbolic link followed. A refused `--out` writes nothing, so an earlier loss report stays. Otherwise it saves the loss report at `.stemma/reports/export-<kind>.json` and exits 1 when the report holds an item other than `representation_change`. Under `--policy strict` such an item exits 5 (`strict_loss`) with the report saved and no output. `codec_incompatible`, and output that does not read back as what was to be written (`export_mismatch`), exit 5 and write nothing | M1 |
@@ -2295,9 +2295,12 @@ words between quotation marks that source text holds, and the whole of a
 quotation that a record captured. In the PDF only long runs count: a short
 quotation is not text beyond short excerpts, and the PDF's quotations, those a
 build puts in notes from passages among them, are the book's. A
-run that lies wholly within a title, a contributor's name, a publication field,
-or a chapter title is not counted, since a bibliography shows those. It does not
-find a paraphrase, a translation, an altered copy, other shorter copies, text in
+title, a contributor's name, a publication field, or a chapter title is not a
+copy, since a bibliography shows those, and a claim or other kept words may name
+one in full. Where one stands in a compared text it is taken out of the long
+runs, and what is left on either side is a copy only if it is still a long run by
+itself; a shorter copy or quoted words count unless they lie wholly within one.
+It does not find a paraphrase, a translation, an altered copy, other shorter copies, text in
 a picture, or text of a source whose file is not here.
 
 **Whether a package with a hit is written.** It is written, whatever is found,
@@ -2381,7 +2384,11 @@ value is not removed: it is warned about (`coordinate.stray`).
   `reviewer`), and `book.typ`. It runs the checks of `check`; the typesetting
   checks of a draft; `build.uncommitted`; `image.metadata` on the finished PDF;
   `package.leak`; and `restricted.leak` and `coordinate.stray` on the PDF's
-  text. It prints those that can disclose something first. A folder holding
+  text. It prints those that can disclose something first, `image.metadata`
+  with `carried_into_pdf` among them: a picture's data, which can be a position,
+  is in the file though no search of its text finds it. While that finding is
+  open, the packaged report, `README.txt`, and `stemma.package.json` warn of it
+  without saying a value. A folder holding
   anything no build wrote is left alone (exit 5). Pictures are not searched for
   words. `changelog.missing` is not run (F, below). It takes no converter
   options and no `--chapter`.

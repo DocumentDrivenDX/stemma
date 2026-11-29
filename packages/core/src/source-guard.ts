@@ -125,12 +125,32 @@ interface Known {
   quoted: Set<string>;
 }
 
+/** Whether a window is mostly writing that puts no spaces between words. */
+const mostlyUnspaced = (window: string): boolean => [...window].filter((c) => UNSPACED.test(c)).length * 2 > window.length;
+
 /** Windows of a candidate worth looking for. */
 function windows(text: string, size: number): string[] {
   const out: string[] = [];
   for (let at = 0; at + size <= text.length; at++) {
     const window = text.slice(at, at + size);
-    if (size === LONG_RUN || [...window].filter((c) => UNSPACED.test(c)).length * 2 > window.length) out.push(window);
+    if (size === LONG_RUN || mostlyUnspaced(window)) out.push(window);
+  }
+  return out;
+}
+
+/** Whether a stretch of compared text is long enough to be a long run on its own. */
+const isLongRun = (text: string): boolean => text.length >= LONG_RUN || (UNSPACED.test(text) && windows(text, LONG_RUN_UNSPACED).length > 0);
+
+/** What of `ranges` lies outside every one of `holes`. Both are in order and joined. */
+function without(ranges: [number, number][], holes: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (let [a, b] of ranges) {
+    for (const [s, e] of holes) {
+      if (e <= a || s >= b) continue;
+      if (s > a) out.push([a, s]);
+      a = Math.min(e, b);
+    }
+    if (a < b) out.push([a, b]);
   }
   return out;
 }
@@ -145,6 +165,7 @@ export class SourceGuard {
   private readonly captured = new Map<string, string[]>();
   private readonly known: Known = { runs: new Set(), quoted: new Set() };
   private readonly prepared = new Set<string>();
+  private readonly allowed = new WeakMap<readonly string[], string[]>();
   /** Source files with no text here, so nothing was compared with them. */
   readonly uncompared: string[];
 
@@ -193,44 +214,59 @@ export class SourceGuard {
     }
   }
 
+  /** A list of strings an output may show in full, folded once for the many strings compared with it. */
+  private allowing(own: readonly string[]): string[] {
+    let held = this.allowed.get(own);
+    if (!held) {
+      held = [...new Set(own.map(folded))].filter((one) => one.length >= SHORT_COPY);
+      this.allowed.set(own, held);
+    }
+    return held;
+  }
+
   /**
    * Where a string holds source text, as offsets into it, in order and joined.
-   * `own` are strings the output may show in full, such as a source's title:
-   * a run that lies wholly within one of them is not a finding. With `longOnly`,
-   * only long runs count: that is what is asked of the book, whose short
-   * quotations are its own (CONTRACT-002 E1).
+   * `own` are strings the output may show in full, such as a source's title.
+   * Where one stands in the string, it is taken out of the long runs, and what
+   * is left of a run counts only if it is still a long run by itself. A copied
+   * quotation shorter than that, whole or between quotation marks, counts
+   * unless it lies wholly within one of those strings. With `longOnly`, only
+   * long runs count: that is what is asked of the book, whose short quotations
+   * are its own (CONTRACT-002 E1).
    */
-  spans(value: string, own: string[] = [], longOnly = false): CopySpan[] {
+  spans(value: string, own: readonly string[] = [], longOnly = false): CopySpan[] {
     if (!this.prepared.has(value)) this.prepare([value]);
     const { text, from, to } = foldForCompare(value);
-    let found: [number, number][] = [];
+    const runs: [number, number][] = [];
     for (const size of [LONG_RUN, LONG_RUN_UNSPACED]) {
-      for (let at = 0; at + size <= text.length; at++) if (this.known.runs.has(text.slice(at, at + size))) found.push([at, at + size]);
+      for (let at = 0; at + size <= text.length; at++) if (this.known.runs.has(text.slice(at, at + size))) runs.push([at, at + size]);
     }
+    const short: [number, number][] = [];
     for (let at = 0; !longOnly && at + SHORT_COPY <= text.length; at++) {
       for (const whole of this.captured.get(text.slice(at, at + SHORT_COPY)) ?? []) {
-        if (text.startsWith(whole, at)) found.push([at, at + whole.length]);
+        if (text.startsWith(whole, at)) short.push([at, at + whole.length]);
       }
     }
-    if (own.length > 0 && found.length > 0) {
-      const allowed: [number, number][] = [];
-      for (const one of new Set(own.map(folded))) {
-        if (one.length < SHORT_COPY) continue;
-        for (let at = text.indexOf(one); at >= 0; at = text.indexOf(one, at + 1)) allowed.push([at, at + one.length]);
-      }
-      // Runs are joined first, so that a copy that merely passes through a title is not let by window by window.
-      found = joined(found).filter(([a, b]) => !allowed.some(([s, e]) => s <= a && b <= e));
+    const allowed: [number, number][] = [];
+    const shown = own.length > 0 && (runs.length > 0 || short.length > 0) ? this.allowing(own) : [];
+    for (const one of shown) {
+      for (let at = text.indexOf(one); at >= 0; at = text.indexOf(one, at + 1)) allowed.push([at, at + one.length]);
     }
+    const left = allowed.length === 0 ? joined(runs)
+      // Runs are joined first, so that a copy that passes through a title is measured whole on each side of it.
+      : without(joined(runs), joined(allowed)).filter(([a, b]) => isLongRun(text.slice(a, b)));
+    const found = [...left, ...short.filter(([a, b]) => !allowed.some(([s, e]) => s <= a && b <= e))];
     const spans = joined(found).map(([a, b]): [number, number] => [from[a]!, to[b - 1]!]);
     for (const { start, inner } of longOnly ? [] : quotedIn(value)) {
-      if (this.known.quoted.has(folded(inner))) spans.push([start, start + inner.length]);
+      const words = folded(inner);
+      if (this.known.quoted.has(words) && !(own.length > 0 && this.allowing(own).some((one) => one.includes(words)))) spans.push([start, start + inner.length]);
     }
     return joined(spans).map(([start, end]) => ({ start, end }));
   }
 
   /** The string with each copy of source text replaced, and how many were. */
-  withhold(value: string): { text: string; count: number } {
-    const spans = this.spans(value);
+  withhold(value: string, own: readonly string[] = []): { text: string; count: number } {
+    const spans = this.spans(value, own);
     let out = "";
     let at = 0;
     for (const { start, end } of spans) {

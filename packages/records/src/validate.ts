@@ -3,7 +3,7 @@
 import { CSL_TYPES, isBibVariable, isDateVariable, LOCATOR_TERMS } from "./csl-terms.ts";
 import { locationProblems, type PlaceProblem } from "./geo.ts";
 import { type Json, type JsonObject, normalizeSentence, sha256 } from "./json.ts";
-import { commentTextProblem, reviewerProblem } from "./comment-file.ts";
+import { commentTextProblem, EMAIL_WITHHELD, reviewerProblem } from "./comment-file.ts";
 import { isRecordId, KINDS, recordPath } from "./kinds.ts";
 import { badLocations, hasCredentials } from "./locations.ts";
 import { isLocalPath, unsafeText } from "./local-path.ts";
@@ -463,8 +463,10 @@ function checkRules(record: JsonObject, problems: Problem[]): void {
   if (record.kind === "review_comment") {
     // A reviewer's words stay within the limits of a comment file (CONTRACT-005 E2).
     if (typeof record.comment_id === "string" && !/^[0-9a-z]{16,40}$/.test(record.comment_id)) problems.push(invalid("bad_comment", "/comment_id"));
-    if (typeof record.text === "string" && commentTextProblem(record.text) !== undefined) problems.push(invalid("bad_comment", "/text"));
-    if (record.reviewer !== undefined && reviewerProblem(record.reviewer) !== undefined) problems.push(invalid("bad_comment", "/reviewer"));
+    // An import masks email addresses, and a mask can be longer than the address, so it counts as one character.
+    const asSent = (value: Json | undefined) => (typeof value === "string" ? value.replaceAll(EMAIL_WITHHELD, "@") : value);
+    if (typeof record.text === "string" && commentTextProblem(asSent(record.text)) !== undefined) problems.push(invalid("bad_comment", "/text"));
+    if (record.reviewer !== undefined && reviewerProblem(asSent(record.reviewer)) !== undefined) problems.push(invalid("bad_comment", "/reviewer"));
     if (typeof record.package_corpus_digest === "string" && !/^[0-9a-f]{64}$/.test(record.package_corpus_digest)) problems.push(invalid("bad_digest", "/package_corpus_digest"));
   }
   // Admission is the author's decision, so the record of one names a person (FR-17).
