@@ -160,9 +160,11 @@ same kind.
 
 A source's `citation_key` matches `[A-Za-z0-9_]([A-Za-z0-9_:.-]{0,126}[A-Za-z0-9_])?`.
 Keys and `key_aliases` MUST be unique across all sources, retired ones
-included, compared without ASCII case. The one exception: the source named by a
-retired source's `replaced_by` MAY take that source's keys as aliases. Renaming
-a key moves the old one to `key_aliases`. A manuscript key resolves to the one
+included, compared without ASCII case. The one exception: what replaces a
+retired source, named by its `replaced_by` directly or through further retired
+sources, MAY hold that source's keys, as its `citation_key` or as aliases, so
+that a source's record can be corrected by replacing it under the same key.
+Renaming a key moves the old one to `key_aliases`. A manuscript key resolves to the one
 non-retired source that holds it as `citation_key` or alias; none or several is
 an unknown key. Records link by ID; manuscript citations use keys.
 

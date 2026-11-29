@@ -7,7 +7,7 @@ import type { Chapter, Position } from "@stemma/manuscript";
 import { result } from "../findings.ts";
 import type { Result } from "../report.ts";
 import { hasManuscript } from "./bibliography.ts";
-import { manuscriptOf, positionOf } from "./cited.ts";
+import { cited, manuscriptOf, positionOf } from "./cited.ts";
 
 const CHECK = "record.valid";
 
@@ -46,9 +46,13 @@ function crossReferenceResults(chapters: Chapter[], someUnread: boolean): Result
 export function manuscriptFileResults(corpus: Corpus): Result[] {
   if (!hasManuscript(corpus)) return [];
   const { chapters, problems, unread } = manuscriptOf(corpus);
+  const standIn = problems.length > 0 ? cited(corpus).uses.filter((use) => !use.written).length : 0;
   const out: Result[] = problems.map((problem) => result({
     check: CHECK, outcome: "unverifiable", reason: problem.code, subject: problem.path, locus: `${problem.path}#chapter`,
-    evidence: [positionOf(problem.path, problem), { name: "problem", class: "metadata", value: problem.detail }],
+    evidence: [positionOf(problem.path, problem), { name: "problem", class: "metadata", value: problem.detail },
+      { name: "checked_instead", class: "metadata", value: standIn === 0
+        ? "no citation record stands in for what this file cites"
+        : `${standIn} citation record(s) that no chapter file read here names are checked as recorded` }],
   }));
   out.push(...unread.map((path) => result({
     check: CHECK, outcome: "unverifiable", reason: "manuscript_file_unread", subject: path, locus: path, coverage: true,

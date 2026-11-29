@@ -371,7 +371,9 @@ tests on files saved by real tools pass.
   counts, and a value left over is an error that stops the reading. Attributes
   are outside this count; only those named above are reported.
 - **Damage.** `docx_unreadable` is given for a file that is not a ZIP archive
-  (an encrypted or old binary Word file included), an encrypted, ZIP64,
+  (an encrypted or old binary Word file included; for a file that is not named
+  `.docx` and starts as neither, such as Markdown, the message says that
+  takeover reads only `.docx` and PDF), an encrypted, ZIP64,
   damaged, or unsupported archive entry, a stated size that is false, an entry
   name that is absolute, holds `..`, or occurs twice ignoring case, a missing
   main document or relationship target that is needed, two notes or two

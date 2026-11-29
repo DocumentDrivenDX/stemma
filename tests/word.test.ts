@@ -418,6 +418,19 @@ describe("Word reader: untrusted input (INT-07, INT-08, CONTRACT-003 G)", () => 
       .toEqual(Object.fromEntries(Object.keys(cases).map((name) => [name, "docx_unreadable"])));
   });
 
+  test("a file that is no Word file or PDF is named as such, and a damaged .docx as a Word file", () => {
+    const said = (name: string) => {
+      try {
+        readWord(name, new TextEncoder().encode("# A chapter\n\nTyped (Vellacott 2011).\n"));
+        return "";
+      } catch (error) {
+        return error instanceof WordError ? `${error.code}: ${error.message}` : "";
+      }
+    };
+    expect(said("chapter.md")).toStartWith("docx_unreadable: takeover reads a Word .docx file or a PDF, and this file is neither.");
+    expect(said("chapter.docx")).toStartWith("docx_unreadable: The Word file cannot be read:");
+  });
+
   test("entry names that are absolute, parent, malformed, or repeated are refused", () => {
     for (const name of ["../outside.xml", "word/../../outside.xml", "/etc/passwd", "C:/x.xml", "word\\x.xml", "word/./x.xml", "WORD/Document.xml"]) {
       expect([name, code(word(p(r("a")), { [name]: "<a/>" }))]).toEqual([name, "docx_unreadable"]);

@@ -120,7 +120,63 @@ function supportLimits(results: Result[]): string[] {
   ];
 }
 
-export function renderReport(body: ReportBody): string {
+/** Which manuscript files no check read, said before the findings so that it cannot be missed among them. */
+function notRead(results: Result[]): string[] {
+  const files = new Map<string, string>();
+  for (const r of results) {
+    if (r.check !== "record.valid" || !r.reason_code?.startsWith("manuscript_")) continue;
+    const said = r.evidence.find((e) => e.name === "problem" || e.name === "coverage")?.value ?? r.reason_code;
+    files.set(r.subject, said);
+  }
+  if (files.size === 0) return [];
+  const instead = results.flatMap((r) => r.evidence.filter((e) => e.name === "checked_instead").map((e) => e.value))[0];
+  return ["", `MANUSCRIPT FILES NOT READ: ${files.size}. Nothing written in them was checked.`,
+    ...[...files].sort(([a], [b]) => compareCodePoints(a, b)).map(([path, why]) => `   - ${printable(path)}: ${printable(why)}`),
+    ...(instead ? [`   Instead: ${instead}. Every other check of the project ran.`] : [])];
+}
+
+/** How many works or places a line of the summary names. */
+const EXAMPLES = 5;
+
+/**
+ * Each check with what is open under it: one entry for each reason, however many
+ * works it touches, with the first finding's words as the example.
+ */
+export function renderByCheck(results: Result[]): string[] {
+  const checks = new Map<string, Map<string, Result[]>>();
+  for (const result of results.filter((r) => r.open)) {
+    const reasons = checks.get(result.check) ?? new Map<string, Result[]>();
+    const reason = `${result.outcome}\u0000${result.reason_code ?? ""}`;
+    const held = reasons.get(reason);
+    if (held) held.push(result);
+    else reasons.set(reason, [result]);
+    checks.set(result.check, reasons);
+  }
+  const size = (reasons: Map<string, Result[]>) => [...reasons.values()].reduce((n, list) => n + list.length, 0);
+  const lines = ["", "OPEN FINDINGS BY CHECK, the largest first. `check --only <check>` shows each of one check's findings with its evidence."];
+  for (const [check, reasons] of [...checks].sort(([a, x], [b, y]) => size(y) - size(x) || compareCodePoints(a, b))) {
+    lines.push("", `[${check}] ${size(reasons)} open`);
+    for (const list of [...reasons.values()].sort((a, b) => b.length - a.length)) {
+      const first = list[0]!;
+      const about = [...new Set(list.map((r) => r.evidence.find((e) => e.name === "key")?.value ?? r.subject))];
+      const more = about.length - EXAMPLES;
+      lines.push(`   ${first.outcome === "fail" ? "PROBLEM" : "COULD NOT CHECK"}, ${list.length} place(s)${first.reason_code ? ` (${first.reason_code})` : ""}: ${first.message}`,
+        `     Why it matters: ${first.why}`,
+        ...first.suggestions.map((suggestion) => `     What to do: ${suggestion}`),
+        `     For: ${about.slice(0, EXAMPLES).map(printable).join(", ")}${more > 0 ? `, and ${more} more` : ""}`);
+    }
+  }
+  return lines;
+}
+
+export interface ReportView {
+  /** Counts and one entry for each check and reason, in place of every finding and the informational lists. */
+  summary?: boolean;
+  /** One check's findings alone, each with its evidence. */
+  only?: string;
+}
+
+export function renderReport(body: ReportBody, view: ReportView = {}): string {
   const { summary } = body;
   const lines: string[] = [];
   if (body.label === "checked_clean") {
@@ -142,6 +198,28 @@ export function renderReport(body: ReportBody): string {
   if (body.build) {
     lines.push("", "About this PDF, for information. The checked-clean label covers the checks only, not how the pages look.");
     for (const note of body.build.notes) lines.push(`   - ${printable(note)}`);
+  }
+  lines.push(...notRead(body.results));
+  if (view.only !== undefined) {
+    const chosen = body.results.filter((r) => r.check === view.only);
+    const found = renderFindings(chosen);
+    // A mistyped name must not read as a check with nothing open.
+    const ran = [...new Set(body.results.map((r) => r.check))].sort(compareCodePoints);
+    if (!ran.includes(view.only)) {
+      lines.push("", `NO CHECK NAMED ${printable(view.only)} HAS A RESULT HERE, so this says nothing about it. Checks with results: ${ran.join(", ")}.`);
+    } else {
+      lines.push("", `Only [${view.only}] is shown below; the counts above cover every check.`,
+        ...(found.length > 0 ? found : ["", "Nothing is open under this check."]));
+    }
+    return `${lines.join("\n")}\n`;
+  }
+  if (view.summary) {
+    lines.push(...renderByCheck(body.results), ...retiredVerdicts(body.results));
+    if (body.not_run.length > 0) {
+      lines.push("", `NOT CHECKED: this version does not run these, so the project is not called checked clean: ${body.not_run.map((e) => e.check).join(", ")}.`);
+    }
+    lines.push("", "This is the summary. `check --full` prints every finding with its evidence, with what is given for information: coverage, reviews, and what was left out.");
+    return `${lines.join("\n")}\n`;
   }
   // A taken-over project starts with many findings, so its causes are listed first.
   if (body.takeover) lines.push(...whereToStart(body));

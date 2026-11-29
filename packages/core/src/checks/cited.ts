@@ -1,6 +1,7 @@
 // What the project cites, quotes and locates now (CONTRACT-002 C, "Reading the
 // manuscript"). With manuscript files, they are authoritative: a citation record
-// then keeps only what was first written. Without them, the citation records say.
+// then keeps only what was first written. Without them, or for what may be in a
+// chapter file that cannot be read, the citation records say.
 import { type Corpus, idOf, isObject, isRetired, type JsonObject, type LoadedFile, sha256 } from "@stemma/records";
 import { type Chapter, type Citation, type Manuscript, type Position, type Quotation, readManuscript } from "@stemma/manuscript";
 import type { Evidence, Result } from "../report.ts";
@@ -78,9 +79,11 @@ export const positionOf = (path: string, place: Position): Evidence =>
 const sentenceIn = (data: JsonObject) => isObject(data.sentence) && typeof data.sentence.text === "string" && typeof data.sentence.sha256 === "string"
   ? { text: data.sentence.text, sha256: data.sentence.sha256 } : undefined;
 
-function fromRecords(corpus: Corpus): Cited {
-  const out: Cited = { uses: [], quoted: [], unattributed: [], sentences: [] };
+/** Adds what the citation records say to `out`, apart from those in `read`, which a chapter file that was read names. */
+function fromRecords(corpus: Corpus, out: Cited, read: Set<string> = new Set()): Cited {
+  const uses: Use[] = [];
   for (const { citation, key, matches } of resolveCitations(corpus)) {
+    if (read.has(idOf(citation)!)) continue;
     const data = citation.data!;
     const sentence = sentenceIn(data);
     const claims = Array.isArray(data.claims) ? data.claims.map(String) : [];
@@ -90,16 +93,17 @@ function fromRecords(corpus: Corpus): Cited {
       record: citation, written: false, claims, item: itemOf(citation),
       ...(key !== undefined ? { key } : {}), ...(isObject(data.locator) ? { locator: data.locator } : {}), ...(sentence ? { sentence } : {}),
     };
+    uses.push(use);
     out.uses.push(use);
     if (typeof data.quotation === "string") out.quoted.push({ use, text: data.quotation, locus: use.locus });
   }
   // A record holds one citation and its sentence, so records that share a sentence cite it together.
   const sharing = new Map<unknown, number>();
-  for (const use of out.uses) {
+  for (const use of uses) {
     const { sentence } = use.record!.data!;
     if (isObject(sentence)) sharing.set(sentence.sha256, (sharing.get(sentence.sha256) ?? 0) + 1);
   }
-  for (const use of out.uses) {
+  for (const use of uses) {
     const { sentence, quotation } = use.record!.data!;
     if (!isObject(sentence) || typeof sentence.text !== "string") continue;
     out.sentences.push({
@@ -203,9 +207,13 @@ export const liveRecord = (use: Use): JsonObject | undefined =>
   use.record?.data && !isRetired(use.record.data) ? use.record.data : undefined;
 
 export const cited = (corpus: Corpus): Cited => once(corpus, "cited", () => {
-  if (!hasManuscript(corpus)) return fromRecords(corpus);
-  const byKey = sourcesByKey(corpus);
   const out: Cited = { uses: [], quoted: [], unattributed: [], sentences: [] };
-  for (const chapter of manuscriptOf(corpus).chapters) fromChapter(corpus, chapter, (key) => byKey.get(key) ?? [], out);
+  if (!hasManuscript(corpus)) return fromRecords(corpus, out);
+  const byKey = sourcesByKey(corpus);
+  const { chapters, problems } = manuscriptOf(corpus);
+  for (const chapter of chapters) fromChapter(corpus, chapter, (key) => byKey.get(key) ?? [], out);
+  // A chapter file that cannot be read must not take its citations out of every check. While there is one,
+  // each citation record that no chapter read here names is checked as it was recorded.
+  if (problems.length > 0) fromRecords(corpus, out, new Set(chapters.flatMap((c) => c.citations.flatMap((x) => (x.id === undefined ? [] : [x.id])))));
   return out;
 });

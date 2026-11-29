@@ -70,6 +70,16 @@ describe("record rules", () => {
     expect(codes(load([file(old), file(next)]))).toEqual([]);
   });
 
+  test("what replaces a retired source may keep its key, through further replacements", () => {
+    const gone = (id: string, by?: string) => file(source(id, "doe-1990", { retired: { stamp: at, reason: "the title was wrong", ...(by ? { replaced_by: by } : {}) } }));
+    const kept = file(source("src-cccccccc", "doe-1990"));
+    expect(codes(load([gone("src-aaaaaaaa", "src-cccccccc"), kept]))).toEqual([]);
+    expect(codes(load([gone("src-aaaaaaaa", "src-bbbbbbbb"), gone("src-bbbbbbbb", "src-cccccccc"), kept]))).toEqual([]);
+    // Retired with no replacement, or replaced by something else, it still holds its key.
+    expect(codes(load([gone("src-aaaaaaaa"), kept]))).toEqual(["duplicate_citation_key", "duplicate_citation_key"]);
+    expect(codes(load([gone("src-aaaaaaaa", "src-dddddddd"), file(source("src-dddddddd", "roe-1991")), kept]))).toEqual(["duplicate_citation_key", "duplicate_citation_key"]);
+  });
+
   test("references must exist and be of an allowed kind", () => {
     const agent = source("src-aaaaaaaa", "a2001", { contributions: [{ lid: "a", role: "author", agent: "src-aaaaaaaa" }] });
     expect(codes(load([file(agent)]))).toEqual(["reference_wrong_kind"]);

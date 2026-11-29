@@ -1,7 +1,7 @@
 // The `record` commands.
-import { InvalidInput, MARK_LIMITS, prepareRecord, PUBLIC_NOTICE, validateFiles } from "@stemma/core";
+import { InvalidInput, MARK_LIMITS, prepareRecord, prepareRecords, PUBLIC_NOTICE, recordList, validateFiles } from "@stemma/core";
 import { type JsonObject, KINDS, maybeRestricted, parseJson, PLACE_KINDS } from "@stemma/records";
-import { randomToken, readProject, writeProjectFile } from "@stemma/workspace";
+import { randomToken, readProject, writeProjectFile, writeStaged } from "@stemma/workspace";
 import { actorOf, openCorpus, type Options, readInput, reportRecords, requireProject, underWriteLock, usageError } from "../context.ts";
 import { recordEdit } from "../edit.ts";
 import { recordSearch, recordShow, recordTrace } from "../inspect.ts";
@@ -19,6 +19,8 @@ function recordAdd(options: Options, kind: string | undefined): Promise<number> 
   if (!options.input) throw usageError("record add needs --input <file> or --input - for standard input.");
   const root = requireProject(options);
   const input = readInput(root, options.input);
+  const list = recordList(input);
+  if (list) return underWriteLock(options, () => addList(options, root, kind, list));
   return underWriteLock(options, () => {
     const corpus = openCorpus(root);
     const actor = actorOf(options);
@@ -32,11 +34,30 @@ function recordAdd(options: Options, kind: string | undefined): Promise<number> 
   });
 }
 
+/** How many of a list's new files the text output names. `--format json` gives them all. */
+const PATHS_SHOWN = 10;
+
+/** Adds every record a list gives, together or not at all. */
+function addList(options: Options, root: string, kind: string, entries: unknown[]): number {
+  const corpus = openCorpus(root);
+  const actor = actorOf(options);
+  const made = prepareRecords({ kind, entries, corpus, ...(actor ? { actor } : {}), now: new Date(), token: randomToken });
+  writeStaged(root, made, new Map());
+  const added = made.map(({ id, path }) => ({ id, path }));
+  const notices = PLACE_KINDS.has(kind)
+    ? [...new Set(made.flatMap(({ id, text }) => placeNotice(id, parseJson(text).value as JsonObject)))] : [];
+  const more = added.length - PATHS_SHOWN;
+  const head = [`Added ${added.length} ${kind} record(s).`, ...added.slice(0, PATHS_SHOWN).map((one) => `  ${one.path}`),
+    ...(more > 0 ? [`  and ${more} more (--format json lists every one).`] : []), ...notices, ""].join("\n");
+  return reportRecords(options, validateFiles(openCorpus(root), new Set(added.map((one) => one.path))), head,
+    { added, ...(notices.length > 0 ? { notice: notices } : {}) });
+}
+
 export const group: CommandGroup = {
   name: "record",
   options: { actor: STRING, input: STRING, kind: STRING, limit: STRING, offset: STRING },
   usage: [
-    "  record add <kind> --input <file|-> [--actor <kind>:<name>]",
+    "  record add <kind> --input <file|-> [--actor <kind>:<name>]   one JSON object, or an array of them added together or not at all",
     "  record edit <id> --input <file|-> --actor <kind>:<name>",
     "  record show <id>",
     "  record search <text> [--kind <kind>] [--limit <n>] [--offset <n>]",

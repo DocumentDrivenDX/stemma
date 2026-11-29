@@ -36,6 +36,7 @@ export interface Options {
   export?: string; file?: string; reviewer?: string;
   "restricted-dir"?: string; class?: string; release?: string; branch?: string;
   save?: boolean; search?: string;
+  summary?: boolean; full?: boolean; only?: string;
   action?: string; item?: string; locator?: string; prefix?: string; suffix?: string; occurrence?: string; repeats?: boolean; unlinked?: boolean;
 }
 

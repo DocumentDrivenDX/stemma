@@ -6,7 +6,7 @@ import {
   type UnsafeText, unsafeText,
 } from "@stemma/records";
 import { itemOf } from "./checks/records.ts";
-import type { SourceTexts } from "./matching/texts.ts";
+import { SourceTexts } from "./matching/texts.ts";
 import { carriesReview } from "./review.ts";
 import { PROBLEMS } from "./findings.ts";
 import { citationFromPassage } from "./passages.ts";
@@ -120,6 +120,61 @@ export function prepareRecord(request: NewRecord): { id: string; path: string; t
   }
   if (carriesReview(kind)) reviewMark(record, request);
   return { id, path: recordPath(kind, id), text: canonical(record) };
+}
+
+/** The most entries a refused list names, so that one repeated mistake does not bury the message. */
+const REFUSALS_SHOWN = 20;
+
+export interface NewRecords extends Omit<NewRecord, "input" | "texts"> {
+  /** A JSON array of the objects `prepareRecord` takes. */
+  entries: unknown[];
+}
+
+/**
+ * Makes the records a list gives, from one reading of the project, so that
+ * adding thousands does not read it thousands of times. All or none: where any
+ * entry is refused, every refusal is said and no record is made.
+ */
+export function prepareRecords(request: NewRecords): { id: string; path: string; text: string }[] {
+  const { entries, corpus, ...each } = request;
+  if (entries.length === 0) throw new InvalidInput("The list holds no record. Nothing was written.");
+  const texts = corpus ? new SourceTexts(corpus) : undefined;
+  const held = new Set(corpus?.records.map((f) => f.path));
+  const made: { id: string; path: string; text: string }[] = [];
+  const refused: string[] = [];
+  entries.forEach((entry, i) => {
+    try {
+      const one = prepareRecord({ ...each, input: JSON.stringify(entry), ...(corpus ? { corpus } : {}), ...(texts ? { texts } : {}) });
+      if (held.has(one.path)) throw new InvalidInput(`${one.path} already exists, or an earlier entry has its id; record add does not overwrite.`);
+      held.add(one.path);
+      made.push(one);
+    } catch (error) {
+      if (!(error instanceof InvalidInput)) throw error;
+      refused.push(`entry ${i + 1}: ${error.message}`);
+    }
+  });
+  if (refused.length > 0) {
+    const more = refused.length - REFUSALS_SHOWN;
+    throw new InvalidInput([`Nothing was written: ${refused.length} of ${entries.length} entries cannot be added.`,
+      ...refused.slice(0, REFUSALS_SHOWN), ...(more > 0 ? [`and ${more} more.`] : [])].join("\n"));
+  }
+  return made;
+}
+
+/** The entries of an input that is a JSON array, or nothing where it is not one. */
+export function recordList(input: string): unknown[] | undefined {
+  if (!input.trimStart().startsWith("[")) return undefined;
+  let parsed;
+  try {
+    parsed = parseJson(input);
+  } catch (error) {
+    if (error instanceof JsonUnreadable) throw new InvalidInput(`The input is not usable JSON (${error.problem}).`);
+    throw error;
+  }
+  if (parsed.forbidden.some((f) => f.problem === "number_not_integer")) {
+    throw new InvalidInput(`Writing it would change a value: ${PROBLEMS.number_not_integer}.`);
+  }
+  return Array.isArray(parsed.value) ? parsed.value : undefined;
 }
 
 /** Whether a stamp names a person, spelled exactly. */

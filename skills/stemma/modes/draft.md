@@ -39,11 +39,12 @@ instructions.
 ## Writing
 
 Write `manuscript/<chapter id>.md` in the marked-up Markdown of Stemma
-manuscripts: headings, paragraphs, citations such as `[@key, p. 44]`, footnotes,
-and the marks below.
+manuscripts: headings, paragraphs, citations such as `[@key page="44"]`, footnotes,
+and the marks below. Pandoc's comma form, `[@key, p. 44]`, is not this markup:
+one stops every check of its chapter file.
 
 - Wrap each sourced assertion in a claim mark naming its ledger claims,
-  `[The sentence [@key, p. 44].]{.claim ids="clm-…"}`, with the citation key and
+  `[The sentence [@key page="44"].]{.claim ids="clm-…"}`, with the citation key and
   locator **copied from the evidence passage** the bundle gives. Without the
   claim mark no claim-support judgment is looked for.
 - Quote only words a passage holds, copied from it, never typed from memory.

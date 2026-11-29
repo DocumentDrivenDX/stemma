@@ -179,10 +179,18 @@ function checkKeys(sources: LoadedFile[]): void {
       holders.set(folded, [...(holders.get(folded) ?? []), { file, field }]);
     }
   }
-  // CONTRACT-001 C: the replacement of a retired source MAY hold its keys as aliases.
-  const handedOver = (old: LoadedFile, other: { file: LoadedFile; field: string }) => {
-    const retired = old.data!.retired;
-    return isObject(retired) && retired.replaced_by === idOf(other.file) && other.field.startsWith("/key_aliases/");
+  // CONTRACT-001 C: what replaces a retired source MAY hold its keys, as its own key or as aliases.
+  const byId = new Map(sources.map((f) => [idOf(f), f]));
+  const handedOver = (old: LoadedFile, other: { file: LoadedFile }) => {
+    const seen = new Set<LoadedFile>();
+    for (let at: LoadedFile | undefined = old; at && !seen.has(at);) {
+      seen.add(at);
+      const retired: Json | undefined = at.data!.retired;
+      if (!isObject(retired) || typeof retired.replaced_by !== "string") return false;
+      if (retired.replaced_by === idOf(other.file)) return other.file !== old;
+      at = byId.get(retired.replaced_by);
+    }
+    return false;
   };
   for (const list of holders.values()) {
     for (const entry of list) {

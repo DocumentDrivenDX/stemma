@@ -292,6 +292,27 @@ describe("what a citation rests on", () => {
 });
 
 describe("chapter files and identity", () => {
+  test("a Markdown file that cannot be read does not take citation records out of the checks, and the report says what was not read", () => {
+    const { one } = standard();
+    const wrong = citation("cit-wrongwords001", one, { quotation: "\u201cnothing more was known\u201d" });
+    const body = run(corpus(undefined, { records: [one, wrong], files: { "manuscript/chapter-one.md": "# Chapter one\n\nSecret words.\n" } }));
+    expect(verdicts(body.results, "cite.key")).toEqual([["pass", undefined]]);
+    expect(of(body.results, "quote.present").filter((r) => r.open).map((r) => r.subject)).toEqual(["cit-wrongwords001"]);
+    const shown = renderReport(body);
+    expect(shown).toContain("MANUSCRIPT FILES NOT READ: 1.");
+    expect(shown).toContain("manuscript/chapter-one.md: a chapter file is named");
+    expect(shown).toContain("1 citation record(s) that no chapter file read here names are checked as recorded");
+    expect(shown).not.toContain("Secret");
+  });
+
+  test("with every chapter file read, a record no chapter names stays history", () => {
+    const { one } = standard();
+    const old = citation("cit-historyonly01", one, { key: "nobody1850" });
+    const body = run(corpus("# A chapter\n\nOne.[@volume1850]\n", { records: [one, old] }));
+    expect(of(body.results, "cite.key").map((r) => r.outcome)).toEqual(["pass"]);
+    expect(renderReport(body)).not.toContain("MANUSCRIPT FILES NOT READ");
+  });
+
   test("a refused chapter is reported with its place and no manuscript text; the others are checked", () => {
     const other = "chp-bbbbbbbbbbbb";
     const { results } = run(corpus(`# A chapter\n\nSecret words <br>.\n`, {

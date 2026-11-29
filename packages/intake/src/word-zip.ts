@@ -46,6 +46,10 @@ export interface WordZip {
 
 const ENCRYPTED_OR_OLD = [0xd0, 0xcf, 0x11, 0xe0];
 
+/** Whether bytes start as a ZIP archive does, or as an encrypted or old binary Word file does. */
+export const startsLikeContainer = (bytes: Uint8Array): boolean =>
+  (bytes[0] === 0x50 && bytes[1] === 0x4b) || ENCRYPTED_OR_OLD.every((b, i) => bytes[i] === b);
+
 export function openWordZip(bytes: Uint8Array, limits: WordLimits): WordZip {
   if (bytes.length > limits.file_bytes) overLimit("the file's size");
   if (ENCRYPTED_OR_OLD.every((b, i) => bytes[i] === b)) unreadable("it is encrypted or in the old binary Word format. Save an unencrypted .docx copy");

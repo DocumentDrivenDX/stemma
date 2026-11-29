@@ -20,7 +20,7 @@ import {
   childElements, childNamed, descendants, type Disposition, isElement, parseXml, pathOf, textNodes,
   type XmlElement, type XmlText,
 } from "./word-xml.ts";
-import { openWordZip, overLimit, unreadable, WORD_LIMITS, WordError, type WordLimits, type WordZip } from "./word-zip.ts";
+import { openWordZip, overLimit, startsLikeContainer, unreadable, WORD_LIMITS, WordError, type WordLimits, type WordZip } from "./word-zip.ts";
 
 export { WORD_LIMITS, WordError, type WordLimits } from "./word-zip.ts";
 
@@ -890,6 +890,10 @@ function byId(root: XmlElement, name: string): { entries: Map<string, XmlElement
  * nothing. `limits` may only be lowered, for tests.
  */
 export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = WORD_LIMITS): WordReading {
+  // A Markdown or other file handed to takeover is no damaged Word file, and the message should not call it one.
+  if (!/\.docx$/i.test(file) && !startsLikeContainer(bytes)) {
+    throw new WordError("docx_unreadable", "takeover reads a Word .docx file or a PDF, and this file is neither. Another format, such as Markdown, has to be saved as .docx or PDF first.");
+  }
   const zip = openWordZip(bytes, limits);
   const budget = { elements: 0 };
   const parsed = new Map<string, XmlElement>();

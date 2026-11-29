@@ -330,9 +330,10 @@ function blocksOf(chapter: Chapter): Read[] {
 }
 
 function reads(corpus: Corpus): Read[] {
-  if (hasManuscript(corpus)) return manuscriptOf(corpus).chapters.flatMap(blocksOf);
+  const chapters = hasManuscript(corpus) ? manuscriptOf(corpus).chapters.flatMap(blocksOf) : [];
   const seen = new Set<string>();
-  return cited(corpus).sentences.flatMap(({ uses, text }): Read[] => {
+  // The sentences that citation records hold, where those stand in for a chapter file (see `cited`).
+  return chapters.concat(cited(corpus).sentences.filter(({ uses }) => !uses[0]!.written).flatMap(({ uses, text }): Read[] => {
     // Records that share a sentence read it once.
     if (seen.has(text)) return [];
     seen.add(text);
@@ -342,7 +343,7 @@ function reads(corpus: Corpus): Read[] {
       sentences: [{ start: 0, end: text.length, ...(use.sentence ? { sentence: use.sentence } : {}) }],
       where: use.where, ...(use.item ? { item: use.item } : {}), citationsAfter: () => undefined,
     }];
-  });
+  }));
 }
 
 const CAPITALIZED = new RegExp(`(?<![\\p{L}\\p{N}])${RUN}`, "gu");

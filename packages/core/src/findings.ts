@@ -55,8 +55,8 @@ export const TEMPLATES = {
     "References and tools find records by ID, directory and file name.",
     ["Rename or move the file as the evidence shows, or move a file that does not belong out of the project. Originals are not kept in the repository."]),
   "record.valid:manuscript_unsupported": explain(
-    "A chapter file uses something the manuscript format does not have, so no check read anything in that file.", CHAPTER_WHY,
-    ["Change what the evidence names, at its line and column, to a supported form, then run `check` again. Writing can carry on meanwhile."]),
+    "A file under manuscript/ ending in .md is not a chapter file Stemma can read, or uses something the manuscript format does not have, so no check read anything in that file.", CHAPTER_WHY,
+    ["Change what the evidence names, at its line and column, to a supported form, then run `check` again. A chapter is named manuscript/<chapter ID>.md; a Markdown file that is not one can live outside manuscript/. Until then, citation records that no readable chapter names are checked as recorded; a citation written only in this file, with no record, is not checked. Writing can carry on meanwhile."]),
   "record.valid:manuscript_syntax": explain(
     "A chapter file has a marker that cannot be read, so no check read anything in that file.", CHAPTER_WHY,
     ["Correct the marker at the line and column in the evidence, then run `check` again."]),

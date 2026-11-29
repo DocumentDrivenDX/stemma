@@ -998,7 +998,7 @@ other words may be wrong.
 
 | Condition | Outcome | Retry | Recovery Expectation |
 |---|---|---|---|
-| Unsupported construct, unknown attribute, raw content | `manuscript_unsupported` with position; checks over that file cannot run; the command exits 3 | no | Use a defined feature |
+| Unsupported construct, unknown attribute, raw content | `manuscript_unsupported` with position; checks over that file cannot run, and citation records that no file read names are checked as recorded (CONTRACT-002 C); the command exits 3 | no | Use a defined feature |
 | Malformed marker or overlapping claim spans | `manuscript_syntax` with position; exit 3 | no | Correct the marker |
 | `id` or claim ID missing or of the wrong kind | `reference_dangling` | no | Repoint or remove |
 | Same citation `id` used twice | `manuscript_duplicate_id` | no | Remove one |

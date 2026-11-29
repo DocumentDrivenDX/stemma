@@ -29,7 +29,94 @@ chooses it, and say this before you run it (see A PDF chapter).
 - **A PDF manuscript** is taken over from its text. A scan or a picture of text
   cannot be: Stemma recognizes no text. Converting a PDF with `source convert`
   does not take it over. Another format has to be saved as `.docx` or PDF by the
-  author.
+  author. For Markdown, see Markdown chapters and other extraction.
+
+## What it extracts
+
+Tell the author what applies to their chapter before the run. This is for a Word
+file. A PDF follows the same citation rules, within what A PDF chapter says; its
+tables are not recognized, so their text is read as ordinary text.
+
+| In the chapter | What takeover does |
+|---|---|
+| `(Family 2011, 14)` in text or a note | Writes a citation. It links only where one reference-list entry fits; otherwise its key is `?` |
+| `Family (2011)`, `Family and Other (2004, 7)` | Writes a citation where the names fit the list. A year alone after names no list has stays as text |
+| A place that is not a page, as in `(Family 2011, ch. 3)` or `(Family 2011, 3.2)` | Leaves it as text and lists it |
+| `Family (2011) 3.2.4` | Writes the citation with no place. The numbers stay as text after it |
+| Any citation in a table | Not extracted. The table is kept as a block no check reads. Only years in round brackets are listed one by one (`in_table`); `Family 2011` or a classical reference in a cell is not. A footnote marked only in a table is not read either |
+| A classical or canonical reference with no year, such as `(Author 3.2.4)`, `(Abbr. Work 2.14–18)` or `Author, Work 3.2.4` | Not extracted. In running text nothing lists it. In a footnote it stays as typed, listed as a note not read as a citation or one with candidates. There is no grammar for these references |
+| A place in a typed footnote or short form | Only page numbers and Roman numerals are read, and written as a page. A note ending `3.2.4` is not rewritten as that reference. Where a classical work's note is rewritten, check that its number is a page |
+| A number such as `[1]`, `(4)` or a raised figure typed as text | Not extracted or linked to a numbered list. Raised text is reported only as lost formatting |
+
+Two results can mislead:
+
+- A line or section number from 1000 to 2099 can be read as a year:
+  `(Name 1450)` can become a citation with the key `?`. If it is not one, offer
+  `restore_text`.
+- Beside a linked citation, as in `(Family 2011; Author 3.2.4)`, a classical
+  reference is only kept words in that citation's `suffix`. The work it names is
+  not cited.
+
+So the counts cover bracketed years, notes and fields, not every citation. Where
+the author cites in a form takeover does not extract, say so, and never read an
+empty list or a clean `check` as showing there is nothing more: `check` does not
+find citations typed as plain text.
+
+## Markdown chapters and other extraction
+
+`takeover` reads no Markdown (`docx_unreadable`, nothing written), and
+`source convert` on a Markdown chapter makes a source file, not citation
+records. Ask the author which of these they want. Do not convert or rewrite
+their chapter unasked, and leave their original unchanged.
+
+1. **Take over a Word file.** The author saves the chapter as `.docx`, with the
+   reference list under its own heading and notes as real footnotes. Takeover
+   then reads it by the rules above. Ask them to compare that file with their
+   Markdown first. This suits author-date and footnote citations.
+2. **Keep it in Markdown as the Stemma chapter.** Add each cited work as a source
+   with a citation key (`import` for a library, or `record add source`), then
+   `record add chapter` with `title`, `order` and `matter`. Put a copy of their
+   text at `manuscript/<chapter id>.md` and, with their say-so, replace each
+   typed citation with a marker:
+
+   | Citation | Marker |
+   |---|---|
+   | With a place | `[@key page="14"]`, `[@key line="14–18"]`, `[@key section="3.2.4"]` |
+   | Lead-in or several works | `[@key prefix="see"; @other page="7"]` |
+   | Author named in the sentence | `Family [@key mode="suppress-author"]` |
+   | In a footnote | the same, inside `[^1]: …` |
+   | In a table | the same, in a cell of a `::: table {#tbl-name}` block, closed by `:::`; the pipe table has its `\|---\|` row and every row begins with `\|` |
+
+   A place is one citation style (CSL) locator term, such as `page`, `line`,
+   `verse`, `section`, `book`, `chapter` or `folio`, with the printed value. An
+   item takes one. Ask the author which work an abbreviation means and what its
+   numbers count; never guess. Pandoc's `[@key, p. 14]` and `[see @key]` are not
+   this markup, and `@key` alone is read as plain text. A pipe table outside a
+   table block, or any marker that cannot be read, stops every check of that
+   file. Run `check` and clear each `record.valid` finding about it.
+3. **Record citations already extracted.** For a list the author or their own
+   tool made, use `record add citation --input <file|-> --actor <kind>:<name>`.
+   Each object takes `key` (or `source`), `sentence` (`{"text": "…"}`), and, as
+   the chapter has them, `locator` (`{"label": "verse", "value": "3.2.4"}`),
+   `as_found` (the citation as typed) and `quotation` (their words exactly).
+   `record add <kind> --input <file|->` now also accepts a JSON array of the same
+   objects, written all or nothing. Never fill in what the chapter does not say.
+   These records do not follow later edits. **Once `manuscript/` holds chapter
+   files that all read, `check` takes citations from their markers and does not
+   check a record no marker names.** So use this alone only in a project with no
+   chapter file; beside one, write markers.
+
+A place such as a line or verse is listed as not checked (`locator.extent`) until
+the source records its extent or its text has that numbering.
+
+**In a taken-over chapter**, the same markers serve for what was left as text.
+For an item that lists a bracketed year, `rounds choose --action bind` writes
+the marker (`--locator section=3.2.4`). It cannot do that in a table, and a
+reference with no item has nothing to bind. Edit those by hand on the author's
+word. For a table, change its `::: unconverted {…}` line to
+`::: table {#tbl-name}`, add a delimiter row such as `|---|---|` under the header
+row, compare the cells with their original, write the markers, `close` the
+table's items on their word, and run `check`.
 
 ## Run it
 
@@ -107,7 +194,7 @@ What binds, all by fixed rules; never add a binding of your own:
 | A library cannot be read (`import_parse_error`) | 5 | Nothing was written. Report each fault with its line |
 | A file with an earlier file's name has changed | 1 | Only one item saying so is saved. **The change is not applied.** The author keeps working in the Stemma copy, or says this is a different text and you pass `--separate` |
 | `repeated_chapter`: much of this text was already taken over | 5 | Nothing was written. It may be a revision, and Stemma does not apply revisions. `--separate` would add it as a second chapter |
-| The Word file cannot be read | 3 | Nothing was written. Ask for a `.docx` that Word or their word processor can open and save |
+| The Word file cannot be read, or the file is neither `.docx` nor PDF | 3 | Nothing was written. Ask for a `.docx` that Word or their word processor can open and save. For Markdown, see Markdown chapters and other extraction |
 | `pdf_unreadable`: encrypted, damaged, or no PDF | 3 | Nothing was written. Ask for a new, unencrypted export |
 | `pdf_no_text`: no page has text that can be converted, as in a scan | 3 | Nothing was written. Ask for the Word file, or a PDF made from the document itself |
 | The file is over a limit of size, pages, text, time, or memory (`doctor` lists them) | 5 | Nothing was written |
@@ -354,7 +441,8 @@ included. Then offer the next item.
 - **When a choice is refused**, nothing was written. Report why. Some cases
   need an edit by hand in the chapter file: a year kept inside another marker, a
   marker whose citations came from different stretches of text, words in a
-  table, or a citation with no record. Make such an edit only on the author's
+  table (Markdown chapters and other extraction), or a citation with no record.
+  Make such an edit only on the author's
   word, keep each marker's `id`, `retire` a citation record that lost its
   marker (`check` does not report one left without), `close` the item, and run
   `check`.
