@@ -1,4 +1,4 @@
-$ stemma check --all --project $PROJECTS/postgres-web-apps-trial
+$ stemma check --all --full --project $PROJECTS/postgres-web-apps-trial
 OPEN FINDINGS: 2 problem(s), 155 could not be checked, 0 kind(s) of check this version does not run. Nothing is blocked.
 Checked the whole project: 843 result(s) passed.
 

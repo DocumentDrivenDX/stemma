@@ -22,10 +22,10 @@
       },
       {
         "reason": "manuscript_unreadable",
-        "message": "Whether a listed source is cited could not be checked: no readable chapter cites it, and at least one chapter file cannot be read.",
+        "message": "Whether a listed source is cited could not be checked: no chapter read here cites it, and at least one manuscript file was not read.",
         "why": "The unreadable file may be where this source is cited.",
         "suggestions": [
-          "Repair the chapter file named in the record.valid finding, then run `check` again."
+          "Deal with the file named in the record.valid finding, then run `check` again."
         ]
       },
       {
@@ -1269,10 +1269,10 @@
       },
       {
         "reason": "manuscript_unsupported",
-        "message": "A chapter file uses something the manuscript format does not have, so no check read anything in that file.",
+        "message": "A file under manuscript/ ending in .md is not a chapter file Stemma can read, or uses something the manuscript format does not have, so no check read anything in that file.",
         "why": "The citations, quotations and figures in that file are unchecked, so a mistake in any of them would go unnoticed.",
         "suggestions": [
-          "Change what the evidence names, at its line and column, to a supported form, then run `check` again. Writing can carry on meanwhile."
+          "Change what the evidence names, at its line and column, to a supported form, then run `check` again. A chapter is named manuscript/<chapter ID>.md; a Markdown file that is not one can live outside manuscript/. Until then, citation records that no readable chapter names are checked as recorded; a citation written only in this file, with no record, is not checked. Writing can carry on meanwhile."
         ]
       },
       {
@@ -1297,6 +1297,14 @@
         "why": "A citation or quotation written only in that file is not checked.",
         "suggestions": [
           "Nothing needs doing if it is not part of the manuscript. A chapter is a file named manuscript/<chapter ID>.md."
+        ]
+      },
+      {
+        "reason": "manuscript_text_unread",
+        "message": "A file under manuscript/ that may hold manuscript text is not a chapter file, so nothing in it was read.",
+        "why": "A citation or quotation written only in that file is not checked, so the project is not called checked clean.",
+        "suggestions": [
+          "If it is part of the manuscript, make it a chapter file named manuscript/<chapter ID>.md, or take it over from Word or PDF. If it is not, keep it outside manuscript/."
         ]
       },
       {
@@ -1868,7 +1876,7 @@
       },
       {
         "reason": "manuscript_unreadable",
-        "message": "Whether a claim you removed a citation from is cited again could not be checked: a chapter file cannot be read.",
+        "message": "Whether a claim you removed a citation from is cited again could not be checked: a manuscript file was not read.",
         "why": "The unreadable file may be where the claim stands, with or without a citation.",
         "suggestions": [
           "Repair the chapter file named in the record.valid finding, then run `check` again."

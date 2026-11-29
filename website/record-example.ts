@@ -51,9 +51,10 @@ export async function recordExample(): Promise<Map<string, string>> {
       return { code: done.exitCode, out: done.stdout.toString() };
     };
     const check = (project: string, name: string) => {
-      const done = run(["check", "--all", "--project", project]);
+      // In full: the pages quote single findings and offer each file as the whole run.
+      const done = run(["check", "--all", "--full", "--project", project]);
       const places: [string, string][] = [[realpathSync(project), `$PROJECTS/${name}`], [project, `$PROJECTS/${name}`]];
-      return normalise(`$ stemma check --all --project $PROJECTS/${name}\n${done.out}[exit ${done.code}]\n`, places);
+      return normalise(`$ stemma check --all --full --project $PROJECTS/${name}\n${done.out}[exit ${done.code}]\n`, places);
     };
     const files = new Map<string, string>();
 

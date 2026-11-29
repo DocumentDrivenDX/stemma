@@ -1,4 +1,4 @@
-$ stemma check --all --project $PROJECTS/postgres-web-apps
+$ stemma check --all --full --project $PROJECTS/postgres-web-apps
 CHECKED CLEAN: the checks found nothing open.
 This does not mean that the book is correct. It covers only what is in these project files.
 14 claims are linked to no citation, so their support was not looked for.

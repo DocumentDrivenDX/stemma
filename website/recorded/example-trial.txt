@@ -1,4 +1,4 @@
-$ stemma check --all --project $PROJECTS/coral-reefs-trial
+$ stemma check --all --full --project $PROJECTS/coral-reefs-trial
 OPEN FINDINGS: 3 problem(s), 0 could not be checked, 0 kind(s) of check this version does not run. Nothing is blocked.
 Checked the whole project: 5711 result(s) passed.
 

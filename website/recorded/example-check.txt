@@ -1,4 +1,4 @@
-$ stemma check --all --project $PROJECTS/coral-reefs
+$ stemma check --all --full --project $PROJECTS/coral-reefs
 CHECKED CLEAN: the checks found nothing open.
 This does not mean that the book is correct. It covers only what is in these project files.
 Checked the whole project: 5717 result(s) passed.
