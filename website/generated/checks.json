@@ -47,6 +47,92 @@
     ]
   },
   {
+    "id": "build.uncommitted",
+    "summary": "Run by a camera-ready build. The project must have a git commit and no modified, staged or untracked file that git does not ignore.",
+    "limits": "It asks git only. It shows nothing about files git ignores, source text among them where a project leaves it out. A draft records the same facts in its build record without a finding. It is not run by `check`.",
+    "findings": [
+      {
+        "reason": "uncommitted_changes",
+        "message": "The project had changes that git does not yet hold when this was built.",
+        "why": "Nobody can later get back the exact files this PDF was built from.",
+        "suggestions": [
+          "Commit the files listed in the evidence and build again, if you need to be able to reproduce this PDF."
+        ]
+      },
+      {
+        "reason": "no_commit",
+        "message": "The project has no git commit, so nothing records the files this was built from.",
+        "why": "Nobody can later get back the exact files this PDF was built from.",
+        "suggestions": [
+          "Commit the project to git and build again, if you need to be able to reproduce this PDF."
+        ]
+      },
+      {
+        "reason": "git_unavailable",
+        "message": "Whether the project had uncommitted changes could not be told, because git could not be asked.",
+        "why": "Nobody can later tell which files this PDF was built from.",
+        "suggestions": [
+          "Install git, or repair the repository so that `git status` works there, and build again."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cite.format",
+    "summary": "Run by a build of the chapter files. Each citation must be formatted as the records give it, with a source for its key and no difference between the version or number a record states and that of the text quoted, and a note whose citation names a passage must be given that passage's quotation.",
+    "limits": "It does not judge the forms the citation style prints, which are unverified. It is not run by `check`.",
+    "findings": [
+      {
+        "reason": "no_source",
+        "message": "A citation could not be formatted: no source record has its key. The PDF shows it marked.",
+        "why": "A note a reader cannot follow, or that gives other details than you mean, is no use as a citation.",
+        "suggestions": [
+          "Correct the key in the citation, or add a source record with that key, then build again."
+        ]
+      },
+      {
+        "reason": "unbound",
+        "message": "A citation is tied to no source, so the PDF shows the words takeover found, marked, in place of a formatted citation.",
+        "why": "A note a reader cannot follow, or that gives other details than you mean, is no use as a citation.",
+        "suggestions": [
+          "Bind it to the source it means, then build again."
+        ]
+      },
+      {
+        "reason": "reserved_text",
+        "message": "A record holds characters the citation formatter keeps for its own use, so italics in this citation may come out wrong.",
+        "why": "A note a reader cannot follow, or that gives other details than you mean, is no use as a citation.",
+        "suggestions": [
+          "Remove the unusual characters from the record the evidence names, then build again."
+        ]
+      },
+      {
+        "reason": "version_differs",
+        "message": "The version a source record states is not the version of the text quoted. The citation shows the version that was read.",
+        "why": "A note a reader cannot follow, or that gives other details than you mean, is no use as a citation.",
+        "suggestions": [
+          "Correct the record, or quote the version you mean to cite, then build again."
+        ]
+      },
+      {
+        "reason": "number_differs",
+        "message": "The number a source record gives is not that of the text quoted. The citation shows both.",
+        "why": "A note a reader cannot follow, or that gives other details than you mean, is no use as a citation.",
+        "suggestions": [
+          "Check which document you mean to cite, and correct the record or the passage."
+        ]
+      },
+      {
+        "reason": "quotation_not_generated",
+        "message": "A citation's record names a passage, and the note could not be given that passage's words, so the PDF cites without the quotation.",
+        "why": "The note would have let a reader compare the words cited with your sentence. Nothing was typed in their place.",
+        "suggestions": [
+          "Do what the evidence says: make the citation and the passage agree, or capture the passage again, then build again."
+        ]
+      }
+    ]
+  },
+  {
     "id": "cite.key",
     "summary": "The key of each citation in the manuscript files, or in a project without them of each citation record, must name exactly one source record.",
     "limits": "It reads manuscript files only in Stemma's marked-up Markdown. It does not show that a source supports a sentence.",
@@ -345,6 +431,21 @@
         "why": "This is a defect in Stemma, not a pass.",
         "suggestions": [
           "Report the defect together with the Stemma version."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "image.placement",
+    "summary": "Run by a build of the chapter files. Each figure's image must be placed in the PDF.",
+    "limits": "This version places no images, so it reports every figure. It does not open or inspect an image file. It is not run by `check`.",
+    "findings": [
+      {
+        "reason": "not_placed",
+        "message": "A figure's image is not in the PDF. This version places no images, so a labelled box stands where the figure goes, with its caption.",
+        "why": "A reader cannot see what the text says the figure shows.",
+        "suggestions": [
+          "Add the image to the pages by other means before you share the PDF as complete. Writing can carry on meanwhile."
         ]
       }
     ]

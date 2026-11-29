@@ -15,6 +15,14 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              change; in effect at once and unreviewed
   voice compare <before file> <after file>
              the quotations, citations and claim sentences that differ after a restyle
+  plan record --input <file|-> --actor <kind>:<name>
+             save an outline or a chapter specification, in effect at once and unreviewed; the
+             earlier version is retired and kept
+  plan bundle [<chapter id>] [--claim <id>]...
+             what drafting a chapter works from, with each item's review state; with no chapter, what
+             an outline is derived from
+  activity record --input <file|-> [--actor <kind>:<name>]
+             record AI work, such as drafting, for a disclosure
   ingest --actor <kind>:<name> [--plan <file>] [--originals <dir>]... [--fetch] [--reconvert] [--refresh-lookups]
   source capture <original> --actor <kind>:<name> --acquired-at <time> [--source <id|key>] [--origin <text>]
              [--source-version <text>] [--repository <address> --commit <40 hex> --path <path in it>]
@@ -23,8 +31,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   source tag <id|key>... --actor <kind>:<name> [--add <tag>]... [--remove <tag>]... [--from <text>]
   source list [--tag <tag|namespace:>]... [--stage record|captured|text] [--has identifiers|lookup|tags]...
   source history <id|key>
-  source admit <id|key> --actor person:<name> [--reason <text>]
-  source reject <id|key> --actor person:<name> [--reason <text>]
+  source admit <id|key> --actor person:<name> [--reason <text>] [--search <id>]
+  source reject <id|key> --actor person:<name> [--reason <text>] [--search <id>]
   source locate <upstream id|source id|key> --actor <kind>:<name> [--note <text>]
              (--url <address> --kind publisher|web_archive|archive [--fetch] | --private <label> [--original <file>])
              adds another place an original can be had from, or compares one; only the upstream record changes
@@ -50,12 +58,17 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   passage capture --address <address> [--to <last address>] --actor <kind>:<name>   an address as passage find prints it, or
              <text id>/lines:<first>-<last> for whole lines of a file from a code repository
   cite format --input <file|->
+  build draft
+  build camera-ready
   build report [<dir>] [--check] [--pdf]
   takeover <file.docx|file.pdf> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]
              take one Word or PDF chapter into the project: records, an unverified graph and a Stemma
              copy; the originals are only read. Run once for each file. --library reads a .bib, .json,
              or .ris library with it; --again reads the same file once more and changes nothing you did.
              A PDF shows less than a Word file does, and its report says what could not be told
+  suggestion record --input <file|-> --actor model:<name>
+             save the constructs and method a model suggests for a taken-over chapter, each with the
+             chapter's passages behind it; in effect at once and unreviewed
   rounds status [--unlinked] [--limit <causes>] [--offset <causes>]
              the failing references and open intake items, each cause once, with the choices that fit;
              and the claims a removal has left with no citation. Nothing waits for any of them
@@ -93,6 +106,11 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   support record --input <file|->
              save the judge's answer; it is a model's judgment, not verification
   research list
+  research record --input <file|-> --actor <kind>:<name>   a search that was run elsewhere and its candidates; Stemma runs none
+  research corpus <query>... [--save --actor <kind>:<name>]   the project's own sources, offline, with what was not searched
+  research admit <id|key> --actor person:<name> [--reason <text>] [--search <id>]   then the corpus checks on it
+  research reject <id|key> --actor person:<name> [--reason <text>] [--search <id>]
+  research coverage
   graph export --audience author [--page] [--out <dir>]
   graph status [--out <dir>]
   graph neighbors <record id> [--depth <n>] [--limit <n>]
@@ -104,6 +122,6 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              the plugin declares it, and the host starts it
 
 Options: --project <dir> (default: nearest ancestor holding stemma.json), --format text|json
-Only ingest --fetch, ingest --refresh-lookups, source locate --fetch and resolve use the network, and build report --pdf once, to fetch the pinned Typst.
+Only ingest --fetch, ingest --refresh-lookups, source locate --fetch and resolve use the network, and build draft, build camera-ready or build report --pdf once, to fetch the pinned Typst.
 Exit codes: 0 done, nothing open; 1 done, findings open; 2 usage or not implemented;
 3 project unreadable; 4 wrong runtime; 5 request not valid; 70 internal error.
