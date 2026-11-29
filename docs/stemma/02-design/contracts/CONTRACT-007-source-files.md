@@ -196,7 +196,8 @@ block. Text before the first block line is an error.
 A block may carry `level`, `label`, `continued`, `column` (`1` or `2`), `by`,
 and `basis`, which names the rule a role rests on (`markup`, `blank-line`,
 `chapter-line`, `repeated-line`, `printed-label`, `font-size`, `boundary-mark`,
-`site-furniture`, `page-image`, or `author_statement`). A heading may also carry
+`site-furniture`, `fixed-pitch`, `structure-tree`, `notes-section`,
+`page-image`, or `author_statement`). A heading may also carry
 `anchor`, the name by which a link opens the original at it (I). A converter MUST assign a role only when a
 stated rule determines it. Otherwise the text stays `undetermined` and the part
 lists what was not determined. Line-end hyphens are kept as found.
@@ -312,9 +313,8 @@ crosses a clear gutter and each side holds at least five lines. In a PDF not
 marked as recognized text, it assigns `footnote` and `fnref` only when a small
 raised marker that occurs once in the body and a smaller line at the foot of the
 same page begin with the same marker, and `heading` only to a short line set at least 1.2 times
-the body size. Everything else stays `undetermined`, a PDF original's endnotes
-included: their text stays in the main stream, where it can be quoted, and is
-not marked as notes (PRD FR-96, an open gap).
+the body size. Rules version 3 adds code, tagged tables, and numbered notes
+sections (below). Everything else stays `undetermined`.
 
 **Download stamps.** A library or publisher may add to the copy it serves a
 line saying who downloaded it, from which network address, and when. That line is
@@ -361,7 +361,7 @@ only by converting its original again, which writes another source file.
 | Recorded | Rules applied |
 |---|---|
 | `1`, `2` | Version 2. No code for version 1 is kept: version 2 differs from it only in the DocBook and kramdown note rules above, so version 1 text restores wherever those do not change it, and the part digests decide |
-| `3` | Version 3. It differs from version 2 only for HTML, XHTML and Markdown, as below; EPUB, whose documents are XHTML, keeps the version 2 rules |
+| `3` | Version 3. It differs from version 2 for HTML, XHTML, Markdown and PDF, as below; EPUB, whose documents are XHTML, keeps the version 2 rules. A build that was never released applied version 3 to HTML and Markdown only: PDF text it made may not restore |
 
 A version this build does not know is converted with its newest rules, and the
 part digests decide.
@@ -394,7 +394,67 @@ In Markdown:
 - A pipe table's heading row is the line before its delimiter row, with or
   without pipes at the edges of the rows.
 
-What version 3 cannot keep is said in the conversion's notes, which the command
+**Code and tables in PDF (version 3).** A PDF page holds characters at places,
+not lines of code or cells. Neither rule applies to text marked as recognized.
+
+- **Fixed width.** A font is fixed width where the pinned library, from the
+  widths the file states or its descriptor, calls it monospace. A line can be
+  code only where every piece of it that shows is set upright, left to right,
+  in such a font, and has no other role and no note marker. Where more than half
+  of the file's characters are in such fonts, the font tells nothing and no code
+  is marked.
+- **A block** is at least two such lines, one after another in reading order, in
+  one column and one size, each lower than the one before. A character's width,
+  the same for the block, is between 0.4 and 0.75 of the size, so that
+  full-width East Asian faces do not count. Every piece's width is within 0.15
+  of a character of its number of characters, and its place within 0.15 of a
+  whole number of characters from the block's leftmost character, after the
+  pieces before it. The line spacing is the smallest gap between baselines and
+  is 0.9 to 1.5 of the size; a wider smallest gap cannot show whether blank
+  lines stand between. A gap within 0.12 of a spacing of 1 to 4 spacings gives
+  that many line ends, so that blank lines are kept; any other gap ends the
+  block. The block holds at least one letter.
+- It becomes one `preformatted` block of basis `fixed-pitch`, each piece at its
+  place, with spaces before it. The common indent cannot be known: indents are
+  counted from the block's leftmost character. A tab cannot be told from spaces,
+  a block that crosses a page is two, and a line the page wraps is two lines.
+  Lines that break a rule keep their text as before, and the notes say on which
+  pages and why. A line in any other font stays ordinary text, also inside a
+  listing. Code in a font that is not fixed width is not recognized.
+- **Tables** are made only where the file's structure tree states a `Table` with
+  rows (`TR`) and cells (`TD`, `TH`). Nothing is worked out from where text
+  stands. Each cell's text is the page text its marked content names. The table
+  replaces a run of whole lines only where the cells' characters are exactly
+  those of the run, none left over, and the lines have no note marker or note;
+  otherwise it stays text. It becomes one `table` block of basis
+  `structure-tree`, header rows as in HTML, rows with no text on the page left
+  out. A table inside a table stays text. A table that crosses a page is one on
+  each page. The conversion trusts the tags: a file that tags a layout as a table
+  gives a table.
+- Where three lines in a row that stay text have gaps wider than 4% of the page
+  between pieces, the notes name the page, since a table or text set side by side
+  may be there. Not every table shows this.
+
+**Endnotes in PDF (version 3).** In a PDF not marked as recognized, a note of a
+**numbered notes section** is a `footnote` block of basis `notes-section`, in
+the notes stream, with its printed number as label. A section and its paired
+markers are exactly those of CONTRACT-003 I, "Endnotes", found over the whole
+file by the same code, with that contract's removed lines and reading order and
+this file's folio lines left out: headed by a `Notes` or `Endnotes` line, or at
+the end of the file with raised numbers, numbered from 1 without a gap, with at
+least one raised number before it that pairs. A paired number is an `fnref`. A
+note that carries over a page is `continued="yes"` there. The heading line is a
+`heading` of basis `notes-section`. A section's marker may stand on another
+page than its note. Where numbering restarts, each section pairs with the text
+before it. A section is not read where that contract does not read it, as where
+a chapter subheading or an unremoved running head leaves later groups without
+their own heading: those notes stay in the main stream. The notes of the
+conversion say how many notes were marked, which headed runs were not read and
+why, and that any other endnotes stay in the main text, where they can be quoted
+and are not marked as notes (PRD FR-96). A change to the notes-section rule that
+changes a source's text is a new rules version.
+
+What version 3 cannot keep of HTML and Markdown is said in the conversion's notes, which the command
 prints and the manifest's `conversion.note` records: control characters, images
 inside preformatted text, preformatted text inside a heading, caption, note or
 table cell, line breaks within a cell, a table inside a cell, cells that span
@@ -567,7 +627,8 @@ note is in the notes stream, and the running head in the furniture stream.
 | Format, round trip, escaping, streams | Tests over synthetic sources on one macOS system | Right-to-left and complex scripts; very large works; other systems |
 | Converters | Tests over synthetic PDF, DOCX, HTML, EPUB, Markdown, and Gutenberg-style text; the worked example converts real PDFs on one system | Real Gutenberg, EPUB, and DOCX files from the range of tools |
 | Headings' anchors and places by section | Tests over an invented specification page and Markdown file | Real documentation sites and specifications, whose markup may state anchors or section numbers in other ways; DOCX, EPUB and plain text are not located by section |
-| Rules versions, code and tables, site furniture | Tests over invented pages: pinned version 2 output, restores under each recorded version, version 3 code and tables, and two renderings of a page whose site changed | Real pages and Markdown files from the range of tools; PDF code and tables, which no rule keeps; a passage taken as lines or rows by name |
+| Rules versions, code and tables, site furniture | Tests over invented pages: pinned version 2 output, restores under each recorded version, version 3 code and tables, and two renderings of a page whose site changed | Real pages and Markdown files from the range of tools; a passage taken as lines or rows by name |
+| PDF code, tagged tables and endnotes | Tests over invented PDFs: pinned version 2 part digests, restores under each recorded version, code on a grid, each refusal, tagged tables, a headed notes section and a broken one | PDF files any real program saved, tagged or not, and their fonts; code in a font that is not fixed width; tables with no tags; books whose notes are grouped by chapter |
 | Download stamps | Tests over invented stamps in each of the four forms; one real `annual_reviews` stamp | The other three forms in real files; any other form, which is left in place |
 | Determinism | Repeat conversions compared byte for byte on one system | Across systems and runtime versions |
 

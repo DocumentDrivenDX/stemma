@@ -142,17 +142,27 @@ export function footnoteResults(corpus: Corpus): Result[] {
       ? text.parts.map((p) => ({ name: `index ${p.index}`, path: p.path, ...noteMarks(p.blocks) }))
       : [{ name: "the text", path: text.manifest.path, ...noteMarks(text.parts.flatMap((p) => p.blocks)) }];
     if (!groups.some((g) => g.markers.length > 0 || g.notes.length > 0)) return [];
-    const found = groups.flatMap((group) => {
-      const notes = group.notes.map((n) => ({ ...n, used: false }));
-      const out: { reason: string; label: string; name: string; path: string }[] = [];
+    const paired = groups.map((group) => ({ ...group, notes: group.notes.map((n) => ({ ...n, used: false })), left: [] as string[] }));
+    for (const group of paired) {
       for (const label of group.markers) {
-        const note = notes.find((n) => !n.used && n.label === label);
+        const note = group.notes.find((n) => !n.used && !n.endnote && n.label === label);
         if (note) note.used = true;
-        else out.push({ reason: "marker_without_note", label, name: group.name, path: group.path });
+        else group.left.push(label);
       }
-      for (const note of notes.filter((n) => !n.used && !n.continued)) out.push({ reason: "note_without_marker", label: note.label, name: group.name, path: group.path });
-      return out;
-    });
+    }
+    // A note of a numbered notes section stands apart from its marker, on any page.
+    const endnotes = paired.flatMap((g) => g.notes.filter((n) => n.endnote && !n.continued));
+    for (const group of paired) {
+      group.left = group.left.filter((label) => {
+        const note = endnotes.find((n) => !n.used && n.label === label);
+        if (note) note.used = true;
+        return !note;
+      });
+    }
+    const found = paired.flatMap((group) => [
+      ...group.left.map((label) => ({ reason: "marker_without_note", label, name: group.name, path: group.path })),
+      ...group.notes.filter((n) => !n.used && !n.continued).map((n) => ({ reason: "note_without_marker", label: n.label, name: group.name, path: group.path })),
+    ]);
     if (found.length === 0) {
       const count = groups.reduce((n, g) => n + g.notes.length, 0);
       return [result({ ...common(check, text), outcome: "pass", locus: id, evidence: [at("source_text", text.manifest.path), meta("notes", `${count} note(s), each paired or marked as continued`)] })];

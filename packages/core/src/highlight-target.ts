@@ -53,10 +53,29 @@ const SPLIT_AT_END = /[-­‐‑¬][^\S\n]*$/u;
 const SPLIT_INSIDE = /[-­‐‑¬][^\S\n]*\n/u;
 
 export type TargetRanges =
-  | { text_sha256: string; ranges: [number, number][] }
+  | { text_sha256: string; ranges: [number, number][]; unspaced?: true }
   /** No highlight can be placed. What is known of the place is kept for an estimate on a scan. */
-  | { refused: "hyphen_split"; text_sha256: string; ranges: [number, number][] }
+  | { refused: "hyphen_split"; text_sha256: string; ranges: [number, number][]; unspaced?: true }
   | { refused: "unsupported_text" | "no_segment" };
+
+/**
+ * Code set on a character grid (CONTRACT-007 I) has the page's characters in the
+ * page's order, with spaces and blank lines the page's own text does not hold.
+ * Such a part is held against the page without any white space: the text, and
+ * for each unit of the stream the unit of that text it is.
+ */
+function unspace(made: { text: string; at: number[] }): { text: string; at: number[] } {
+  let text = "";
+  const moved: number[] = [];
+  for (let i = 0; i < made.text.length; i++) {
+    if (/\s/u.test(made.text[i]!)) moved.push(-1);
+    else {
+      moved.push(text.length);
+      text += made.text[i];
+    }
+  }
+  return { text, at: made.at.map((place) => (place < 0 ? -1 : moved[place]!)) };
+}
 
 /**
  * The text of the part with this index, and where in it the stretch of its
@@ -80,17 +99,19 @@ export function targetRanges(view: TextView, index: number, stream: StreamName, 
     || (SPLIT_AT_END.test(quoted) && /^[^\S\n]*(\n|$)/u.test(rest))
     // It begins with the second half, on this page or from the page before.
     || (startsLine && (/\n/.test(before) ? SPLIT_INSIDE.test(before.slice(before.lastIndexOf("\n", before.lastIndexOf("\n") - 1) + 1)) : earlier !== undefined && SPLIT_AT_END.test(earlier)));
+  const unspaced = part.part.blocks.some((b) => b.role === "preformatted" && b.basis === "fixed-pitch");
+  const held = unspaced ? unspace(made) : made;
   const ranges: [number, number][] = [];
   for (let unit = from; unit < to; unit++) {
-    const place = made.at[unit]!;
+    const place = held.at[unit]!;
     if (place < 0 || /\s/.test(words[unit]!)) continue;
     const last = ranges.at(-1);
     // Only white space may lie between two stretches that are one.
-    if (last && /^\s*$/u.test(made.text.slice(last[1], place))) last[1] = place + 1;
+    if (last && /^\s*$/u.test(held.text.slice(last[1], place))) last[1] = place + 1;
     else ranges.push([place, place + 1]);
   }
   if (ranges.length === 0) return { refused: "no_segment" };
-  return { ...(split ? { refused: "hyphen_split" as const } : {}), text_sha256: sha256(made.text), ranges };
+  return { ...(split ? { refused: "hyphen_split" as const } : {}), text_sha256: sha256(held.text), ranges, ...(unspaced ? { unspaced: true as const } : {}) };
 }
 
 /** By passage and part index. */

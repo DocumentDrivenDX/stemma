@@ -122,7 +122,7 @@ PLC-01 (FR-101, P0, M2). A source with no pages must be located by what the orig
 
 PLC-02 (FR-101, P0, M2). Passage search must find headings and every other kind of block, regardless of case and on part of a word, return each address and locator, and let one step capture a range from a first place to a last. **Built, with limits** (CONTRACT-002 B): it searches the main text and notes, not site furniture or picture descriptions; tested on invented pages.
 
-EXA-01 (FR-102, P0, M2). Conversion must keep preformatted text's line breaks, indentation, and spacing, and a table's rows, cells, and headings, marked as what they are, and report what it cannot keep. **Not built** as stated: HTML preformatted text is converted as an ordinary paragraph with its layout collapsed.
+EXA-01 (FR-102, P0, M2). Conversion must keep preformatted text's line breaks, indentation, and spacing, and a table's rows, cells, and headings, marked as what they are, and report what it cannot keep. **Built, with limits**, for HTML, Markdown, and PDF (CONTRACT-007 I, rules version 3): in a PDF, only code in a fixed-width font on one character grid, and only tables the file's tags state. **Not built** for the other formats.
 
 EXA-02 (FR-102, FR-90, P0, M2). A passage must be able to take such a block whole or as lines or rows of it, copying its text without joining lines. **Not built.**
 

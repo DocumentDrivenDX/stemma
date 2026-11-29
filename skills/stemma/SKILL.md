@@ -711,9 +711,25 @@ or `version` in a plan); never guess one.
   print line breaks and spacing as part of a quotation, so never present a built
   quotation as an exact code listing, command output or configuration file; show
   the passage's own text. A source file whose manifest records `stemma-convert`
-  1 or 2 has preformatted text collapsed into ordinary paragraphs, and a PDF or
-  other format keeps no code layout: tell the author, who can check the
-  original, or convert it again.
+  1 or 2 has preformatted text collapsed into ordinary paragraphs (a PDF's code
+  has lost its indents), and other formats keep no code layout: tell the author,
+  who can check the original, or convert it again.
+- **PDF code and tables.** A PDF holds places, not lines of code or cells.
+  Version 3 keeps code only where it is set in a fixed-width font on one
+  character grid, and a table only where the file's own tags state its rows and
+  cells. Indents are counted from each block's leftmost line, tabs cannot be
+  told from spaces, a block or table that crosses a page is two, and a wrapped
+  line is two lines. The conversion's notes name the pages where text was left
+  as ordinary text: pass them on. They cannot name code in a font that is not
+  fixed width, or every table without tags, so never say a PDF's code or tables
+  were all kept. Where a part holds a table, no highlight is drawn on its page
+  of the original.
+- **PDF endnotes.** Version 3 marks a PDF's endnotes as notes only where it
+  detects a numbered notes section: headed `Notes` or `Endnotes`, or at the end
+  of the file with raised numbers, and referred to by a raised number. Any
+  other endnotes stay in the main text, where a quotation of them reads as a
+  quotation of the body; the conversion's notes say what was found and what was
+  not. A PDF converted by version 1 or 2 has none marked until converted again.
 - **A web page's own content.** An HTML conversion by converter version 3 marks
   menus, sidebars, banners and footers as site furniture, and everything outside
   the page's one `main` element or, with no `main`, outside a lone `article`

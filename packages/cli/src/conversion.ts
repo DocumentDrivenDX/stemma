@@ -80,7 +80,7 @@ export async function convertOriginal(original: { bytes: Uint8Array; media_type:
       }
       const blank = read.pages.map((_, index) => ({ index, label: { status: "undetermined" } as Label }));
       const labels = options.labels ?? new Map(applyPageMap(blank, segments ?? []).map((p) => [p.index, p.label as Label]));
-      const converted = convertPdf(read, { recognized: options.recognized === true, labels });
+      const converted = convertPdf(read, { recognized: options.recognized === true, labels, ...(options.version ? { version: options.version } : {}) });
       return { converted: { ...converted, notes: [...converted.notes, ...notes] }, notes };
     }
     const converted = convertMarkupOrText(original.bytes, original.media_type, options.version);

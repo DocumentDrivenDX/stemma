@@ -231,10 +231,13 @@ export const textDigest = (blocks: Block[]): string => madeOnce(blocks, "text di
 /** A part entry's digest: the file's bytes with CRLF turned into LF. */
 export const fileDigest = (text: string): string => sha256(text.replace(/\r\n/g, "\n"));
 
+/** The basis of a note of a numbered notes section, whose marker may stand on another page (CONTRACT-007 I). */
+export const NOTES_SECTION = "notes-section";
+
 /** Footnote markers in the text, and the notes that carry a label. */
-export function noteMarks(blocks: Block[]): { markers: string[]; notes: { label: string; continued: boolean }[] } {
+export function noteMarks(blocks: Block[]): { markers: string[]; notes: { label: string; continued: boolean; endnote: boolean }[] } {
   const markers = blocks.flatMap((b) => [...b.content.matchAll(INLINE)].filter((m) => m[1] === "fnref").map((m) => parseAttributes(m[2]!).label ?? ""));
-  const notes = blocks.filter((b) => b.role === "footnote").map((b) => ({ label: b.label ?? "", continued: b.continued === "yes" }));
+  const notes = blocks.filter((b) => b.role === "footnote").map((b) => ({ label: b.label ?? "", continued: b.continued === "yes", endnote: b.basis === NOTES_SECTION }));
   return { markers, notes };
 }
 
