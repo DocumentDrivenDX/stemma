@@ -235,9 +235,9 @@ export function imageNotes(plan: ImagePlan): string[] {
   const converted = plan.placed.filter((p) => p.conversion);
   const told = plan.placed.filter((p) => p.metadata.length > 0);
   return [
-    `Images placed: ${plan.placed.length}, none resampled. Each is set from a copy made for this build; your files are not changed.`,
+    `Images placed: ${plan.placed.length}, none resampled. Each is set from a copy made for this build; your files are not changed. A copy keeps colour profiles (ICC, in PNG the iCCP chunk) and a PNG's suggested palettes (sPLT): Stemma does not read them, and they can hold names.`,
     ...(told.length === 0 ? [] : [
-      `Metadata: the files of ${told.map((p) => p.figure.id).join(", ")} hold metadata (image.metadata says of what kinds). The copies leave out the metadata of JPEG and PNG files, of the JPEG and PNG pictures an SVG holds, and of the JPEG pictures a PDF holds as they are; the typesetter takes none from a GIF, a WebP, or an SVG's own text. A colour profile is kept.`]),
+      `Metadata: the files of ${told.map((p) => p.figure.id).join(", ")} hold metadata (image.metadata says of what kinds). The copies leave out the metadata of JPEG and PNG files, of the JPEG and PNG pictures an SVG holds, and of the JPEG pictures a PDF holds as they are; the typesetter takes none from a GIF, a WebP, or an SVG's own text.`]),
     ...(plan.placed.some((p) => p.format === "pdf") ? [`A PDF figure's page is placed. ${PDF_METADATA_COVERAGE} A picture it holds compressed a second time keeps its metadata, which the finished PDF is looked through for.`] : []),
     ...converted.map((p) => `Figure ${p.figure.id} was converted by ${p.conversion!.tool.name} (${p.conversion!.tool.version}), a program named on this command line. Stemma does not contain it: it ran with your rights. ${p.conversion!.losses.length > 0 ? `Not kept: ${p.conversion!.losses.join("; ")}.` : "No loss was seen in what the two files state; colours were not compared."}`),
     ...plan.notes,

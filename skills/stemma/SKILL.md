@@ -1044,8 +1044,9 @@ Build whenever the author asks, whatever is open.
   - **Metadata.** `image.metadata` means a picture's file tells where it was
     taken, who made it or more. Say the kind, never look up or repeat the value,
     and never open the file to read a position unless the author asks. The PDF is
-    built without it as far as "About this PDF" says; the author's file still
-    holds it, so warn before the file itself is shared. `scan release <folder>`
+    built without it as far as "About this PDF" says; colour profiles and a
+    PNG's suggested palettes are kept, are not read and can hold names. The
+    author's file still holds it all, so warn before the file itself is shared. `scan release <folder>`
     looks for the same in picture files.
   - `image.resolution` (below 300 pixels per inch as placed, or
     `book_style.print_threshold_ppi`), `image.alt`, `image.credit`,

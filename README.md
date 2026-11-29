@@ -152,7 +152,9 @@ PDFs and page images stay out of the repository.
   has; it downloads no fonts. It places your figures' pictures without
   resampling them, and reports any under your print resolution, without a
   credit, a permission or alternative text, or whose file tells where it was
-  taken or by whom; the PDF is built without that data, and your files are not
+  taken or by whom; that data is left out of the PDF where it can be and
+  reported where it cannot, as in a PDF figure that holds a JPEG compressed a
+  second time. Colour profiles are kept and can hold names. Your files are not
   changed. TIFF and EPS pictures are converted only by a program you name that
   is already installed. A build without the mark also makes a print PDF with
   the bleed your printer asks for, and asks the typesetter for an archival

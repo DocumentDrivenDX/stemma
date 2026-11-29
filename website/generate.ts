@@ -155,7 +155,7 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
   },
   "image.metadata": {
     summary: "A figure's image file must not hold data that names a place or can name a person or show more than the picture. Kinds are reported, never values. `scan release` runs it on picture files.",
-    limits: "It reads Exif, XMP, IPTC, comments and PNG text of the common formats, and the JPEG pictures stored in a PDF. It does not look at what a picture shows, and changes no file.",
+    limits: "It reads Exif, XMP, IPTC, comments, JFIF previews and PNG text of the common formats, and the JPEG pictures stored in a PDF. It does not read colour profiles (ICC, PNG iCCP) or a PNG's suggested palettes (sPLT), which can hold names and are kept in a built PDF's copies. It does not look at what a picture shows, and changes no file.",
   },
   "image.vector": {
     summary: "Run by a build of the chapter files. A vector figure must stay a drawing in the PDF.",

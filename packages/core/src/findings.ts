@@ -213,11 +213,11 @@ export const TEMPLATES = {
     "A picture too small to print well would not be reported.",
     ["Do what the evidence says, then run `check` again. On a copy that does not hold the image files, such as a build server, nothing needs doing; this stays reported."]),
   "image.metadata:location_metadata": explain(
-    "A picture's file holds data about a place: a GPS position or place names. The values are not repeated. A build places a copy without it, as far as the build says; your file is not changed and still holds it.",
+    "A picture's file holds data about a place: a GPS position or place names. The values are not repeated. A build places a copy without it, as far as the build says; your file is not changed and still holds it. The copy keeps colour profiles (ICC, in PNG the iCCP chunk) and a PNG's suggested palettes (sPLT), which Stemma does not read and which can hold names.",
     "Anyone you give the file itself to, in a repository, a package or an upload, gets the place with it. It can give away a home, or a site that should not be located.",
     ["Before the file leaves your hands, make a copy without its metadata and share that. Keep your original. `scan release` looks for this in the files you name."]),
   "image.metadata:personal_metadata": explain(
-    "A picture's file holds data that can identify someone or show more than the picture does, of the kinds the evidence names. A build places a copy without it, as far as the build says; your file is not changed.",
+    "A picture's file holds data that can identify someone or show more than the picture does, of the kinds the evidence names. A build places a copy without it, as far as the build says; your file is not changed. The copy keeps colour profiles (ICC, in PNG the iCCP chunk) and a PNG's suggested palettes (sPLT), which Stemma does not read and which can hold names.",
     "Anyone you give the file itself to gets this data too.",
     ["Look at the file's information in a picture viewer. Before sharing the file, make a copy without the data you do not want to give. Keep your original."]),
   "image.metadata:carried_into_pdf": explain(
