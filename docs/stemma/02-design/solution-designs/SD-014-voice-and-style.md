@@ -96,7 +96,7 @@ a project record; the built-in is a plugin file.
 
 ### Business Rules
 
-- **BR-1401** — A project may use no profile, one built-in, or one built-in with one extension (assumption: one profile per project). With none, drafting proceeds. The shipped built-ins are a neutral academic profile and a few humanities variants.
+- **BR-1401** — A project may use no profile, one built-in, or one built-in with one extension (assumption: one profile per project). With none, drafting proceeds. The shipped built-ins are a neutral academic profile, history, literary studies, and technical writing. The extension is a chain of records, each holding one choice or change (CONTRACT-002 B7), so that retiring one takes out that change alone.
 - **BR-1402** — Built-ins are read-only. An extension records its base's identity and content digest. Updating the plugin writes no project file.
 - **BR-1403** — When the shipped base's digest differs from the recorded one, the author is told. An entry that overrides a missing base entry is reported and left out until revised (assumption).
 - **BR-1404** — An amendment is a new `voice_profile` version that shows the change entry by entry and takes effect at once, unreviewed; its examples are saved as `voice_example` records. The author may review it or retire it, which restores the earlier version. An AI change to a reviewed version makes it unreviewed; the author's own edits keep it reviewed (CONTRACT-001 G).
@@ -120,7 +120,7 @@ a project record; the built-in is a plugin file.
 - **Purpose**: Compute the effective profile and compare a restyle.
 - **Responsibilities**: BR-1401 to BR-1404 and BR-1406 to BR-1408. The same inputs give the same effective profile.
 - **Requirements Addressed**: PRO-02, PRO-03, AMD-02, AMD-03.
-- **Interfaces**: `RecordRepository`, `ManuscriptRepository`; plugin files are read by an adapter that `cli` composes. Surfaces: `voice record` and `voice compare` (CONTRACT-002 B), used by the `voice` mode (CONTRACT-004 B).
+- **Interfaces**: `RecordRepository`, `ManuscriptRepository`; `cli` builds the plugin's profile files into the command line. Surfaces: `voice show`, `voice record` and `voice compare` (CONTRACT-002 B7), used by the `voice` mode (CONTRACT-004 B).
 - **Owned by TDs**: resolution; comparison.
 
 ### Component: `voice` mode (`skills/stemma`)
@@ -165,7 +165,8 @@ N/A — guidance text and records only; no model training or new library.
 
 - [ ] The comparison cannot prove in advance what a profile will do. The 100% quotation requirement is observed per run.
 - [ ] No script proves that a claim's meaning survived a rewrite.
-- [ ] The voice record shapes (CONTRACT-001) and the shipped-profile file format are minimal and untested.
+- [ ] The voice record shapes (CONTRACT-001) and the shipped-profile file format (CONTRACT-002 B7) are tested on invented projects only.
+- [ ] BR-1409: an `ai_activity` record can name the profile a draft was written under (`activity record`); it is only as complete as the records the agent writes.
 - [ ] Learning from examples was not tested; whether drafts move closer to the author is unknown.
 
 ## Concern Alignment
@@ -192,12 +193,12 @@ N/A — guidance text and records only; no model training or new library.
 
 ## Open Questions
 
-- [ ] Which humanities variants ship beside the neutral academic profile? Product owner.
+None.
 
 ## Schema Basis
 
 Inspected: the CONTRACT-001 Unified Modeling Fabric (UMF) source, core 0.10.0
 with the `umf.ddd` 0.1.0 extension. Its `voice_profile` and `voice_example`
 kinds are reused; this design defines no fields. UMF domain packs were not
-searched. The shipped-profile file format is not yet defined. Limits are in the
+searched. The shipped-profile file format is in CONTRACT-002 B7. Limits are in the
 CONTRACT-001 Proof Status.

@@ -6,8 +6,12 @@ import type { BannerData } from "../../graph/src/export.ts";
 import { GraphBrowser } from "@documentdrivendx/arras-ui/browser";
 import type { ArrasClient, SchemaApi } from "./arras-types.ts";
 import { Banner } from "./Banner.tsx";
+import { COMMENTS_HREF } from "./Comments.tsx";
 import { Frame } from "./Frame.tsx";
-import { type ManuscriptRoute, manuscriptRouteOf, type SearchRoute, searchHref, searchRouteOf, sourceRouteOf, useHash, useLocationOfBrowser } from "./route.ts";
+import {
+  type ManuscriptRoute, manuscriptRouteOf, mapHref, type MapRoute, mapRouteOf, PAGE_SOURCES, pagesHref, type PagesRoute, pagesRouteOf,
+  type SearchRoute, searchHref, searchRouteOf, sourceRouteOf, useHash, useLocationOfBrowser,
+} from "./route.ts";
 import { type GetSourceView, SourcePanel } from "./SourcePanel.tsx";
 
 /**
@@ -22,12 +26,29 @@ export interface BrowserData {
   getView: GetSourceView;
 }
 
+/** The types of record that a sentence on a typeset page can rest on. */
+const TRACED_TYPES = ["Claim", "Attestation", "Note", "Passage", "Source", "Citation"];
+
+/** A reviewer's comments, which only the offline page of a reviewer export has. */
+export interface Commenting {
+  count: number;
+  /** What stands above a claim's record page. */
+  beside(claim: string): ReactNode;
+  view(): ReactNode;
+}
+
 /** The record browser, with the open citation's or passage's source beside it, or below it on a narrow screen. */
-function Records({ client, schemaApi, getView }: BrowserData) {
+function Records({ client, schemaApi, getView, typeset, commenting }: BrowserData & { typeset: boolean; commenting: Commenting | undefined }) {
   const [at, onLocation] = useLocationOfBrowser();
   const route = sourceRouteOf(at, "stemma");
+  const claim = commenting && at && !at.history && at.module === "stemma" && at.type === "Claim" ? at.key : undefined;
+  const traced = typeset && at && !at.history && at.module === "stemma" && at.key && TRACED_TYPES.includes(at.type ?? "") ? at.key : undefined;
   return (
     <div className="stemma-browser">
+      {traced === undefined ? null : (
+        <p className="stemma-to-pages"><a href={pagesHref({ kind: PAGE_SOURCES[0]!, at: "record", id: traced })}>Sentences on the typeset pages that lead from this record</a></p>
+      )}
+      {claim ? commenting!.beside(claim) : null}
       <div className="stemma-records">
         <GraphBrowser brand={BRAND} client={client} schemaApi={schemaApi} onLocation={onLocation} />
       </div>
@@ -42,22 +63,39 @@ export interface Search {
   last(): string;
 }
 
+/** The map views, and which of them there is anything for. */
+export interface Maps {
+  argument: boolean;
+  places: boolean;
+  view(route: MapRoute): ReactNode;
+}
+
 /**
  * The frame and the data notice, then the record browser, or the manuscript when
- * the project has a report, or the served page's Search view.
+ * the project has a report, or its chapter files when it has any, or a map, or
+ * the served page's Search view.
  */
-export function Explorer({ banner, served = false, manuscript, search, ...records }: BrowserData & {
-  banner: BannerData; served?: boolean; manuscript: ((route: ManuscriptRoute) => ReactNode) | undefined; search?: Search;
+export function Explorer({ banner, served = false, manuscript, chapters, maps, pages, search, commenting, ...records }: BrowserData & {
+  banner: BannerData; served?: boolean; commenting?: Commenting; manuscript: ((route: ManuscriptRoute) => ReactNode) | undefined;
+  chapters: ((route: ManuscriptRoute) => ReactNode) | undefined; maps: Maps | undefined; pages?: ((route: PagesRoute) => ReactNode) | undefined; search?: Search;
 }) {
   const hash = useHash();
-  const route = manuscript && manuscriptRouteOf(hash);
+  const report = manuscript && manuscriptRouteOf(hash);
+  const chapter = chapters && manuscriptRouteOf(hash, "chapters");
+  const route = report || chapter;
   const searching = search && searchRouteOf(hash);
+  const mapped = maps && mapRouteOf(hash);
+  const argued = maps?.argument === true;
+  const placed = maps?.places === true;
+  const paged = pages && pagesRouteOf(hash);
+  const comments = commenting !== undefined && hash === COMMENTS_HREF;
   return (
     <>
       <Frame data={banner}>
-        {!manuscript && !search ? null : (
+        {!manuscript && !chapters && !search && !argued && !placed && !commenting ? null : (
           <nav aria-label="Views" className="stemma-views">
-            <a href="#/explore" aria-current={route || searching ? undefined : "page"}>Records</a>
+            <a href="#/explore" aria-current={route || searching || mapped || paged || comments ? undefined : "page"}>Records</a>
+            {commenting ? <a href={COMMENTS_HREF} aria-current={comments ? "page" : undefined}>Your comments ({commenting.count})</a> : null}
             {search ? (
               <a href="#/search" aria-current={searching ? "page" : undefined} onClick={(event) => {
                 if (searching) return;
@@ -65,12 +103,16 @@ export function Explorer({ banner, served = false, manuscript, search, ...record
                 window.location.hash = searchHref({ type: undefined, page: 1, text: search.last() });
               }}>Search</a>
             ) : null}
-            {manuscript ? <a href="#/manuscript" aria-current={route ? "page" : undefined}>Manuscript</a> : null}
+            {manuscript ? <a href="#/manuscript" aria-current={report ? "page" : undefined}>Manuscript</a> : null}
+            {chapters ? <a href="#/chapters" aria-current={chapter ? "page" : undefined}>Chapters</a> : null}
+            {argued ? <a href={mapHref({ map: "argument" })} aria-current={mapped?.map === "argument" ? "page" : undefined}>Argument map</a> : null}
+            {placed ? <a href={mapHref({ map: "places" })} aria-current={mapped?.map === "places" ? "page" : undefined}>Places</a> : null}
+            {pages ? <a href={pagesHref({ kind: PAGE_SOURCES[0]!, at: "page", page: 1 })} aria-current={paged ? "page" : undefined}>Pages</a> : null}
           </nav>
         )}
       </Frame>
       <Banner data={banner} served={served} />
-      {searching ? search!.view(searching) : route ? manuscript!(route) : <Records {...records} />}
+      {comments ? commenting!.view() : searching ? search!.view(searching) : mapped ? maps!.view(mapped) : paged ? pages!(paged) : report ? manuscript!(report) : chapter ? chapters!(chapter) : <Records {...records} typeset={pages !== undefined} commenting={commenting} />}
     </>
   );
 }

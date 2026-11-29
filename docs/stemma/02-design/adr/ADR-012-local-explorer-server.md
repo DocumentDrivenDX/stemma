@@ -96,6 +96,32 @@ the rules. The decision is that a wrong highlight is worse than none.
   the quoted words would prove visibility better, but needs a canvas in the
   server, which means a native module the plugin does not ship.
 
+## Previews through the local command
+
+A preview was designed to be compiled in the browser by a Typst compiler built
+as WebAssembly. No such compiler, or any other new dependency or bundled
+material, is added: it would have to match the pinned Typst exactly, it is
+large, and the page's policy allows no WebAssembly. So the served explorer asks
+its command for a preview, which typesets it with the installed pinned Typst,
+and the page draws the PDF with the pdf.js it already holds. The page's content
+security policy is unchanged. FR-65 and PRV-01 ask for compiling in the browser
+and are not met; the offline file has no preview.
+
+This lets a request start a typesetting run, so CONTRACT-005 M, "Preview",
+bounds it: only a signed call of the page the command opened; a request that
+chooses nothing but the kind; one process at a time, ended with the Typst it
+started when it runs too long, when another snapshot's preview is asked for, and
+when the server closes; the same files typeset once; no image converter, so that
+no program the author names is ever run for a browser request; nothing fetched;
+and nothing written in the project. Typst's input is Stemma's own Typst source,
+in which every word of a chapter or record is a string literal, and its root is
+the temporary folder.
+
+Pages of a finished build come from two files a build writes in its own folder
+(CONTRACT-006 H). Their paths are fixed by the command and never come from a
+request, and they are read as a project's files, which anything may have
+written.
+
 ## Search in the server
 
 The product owner requires that a project with thousands of sources is not

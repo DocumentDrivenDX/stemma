@@ -160,9 +160,11 @@ describe("restricted places (CONTRACT-001 H)", () => {
   const source = { ...base("src-restrictsource", "source"), citation_key: "r", type: "book", intake: "raw", admission: "candidate" };
   const point = { type: "Point", positions: [at("11.111111")] };
   const leak = location("loc-restrictpoint01", { release: "area" }, point);
-  const withheld = location("loc-restrictpoint02", { release: "withhold" }, { type: "Polygon", positions: [at("22.222222")] });
-  const exact = location("loc-restrictpoint03", { release: "exact" }, { type: "Polygon", positions: [at("33.333333")] });
-  const area = location("loc-restrictpoint04", { release: "area" }, { type: "Polygon", positions: [at("44")] });
+  const ring = (value: string) => ({ type: "Polygon", positions: [at(value), { lon: value, lat: "1" }, { lon: "1", lat: value }, at(value)] });
+  const withheld = location("loc-restrictpoint02", { release: "withhold" }, ring("22.222222"));
+  // A point offered as an area: only a polygon is one.
+  const exact = location("loc-restrictpoint03", { release: "area" }, { type: "Point", positions: [at("33.333333")] });
+  const area = location("loc-restrictpoint04", { release: "area" }, ring("44"));
   const open = { ...location("loc-restrictpoint05", {}, { type: "Point", positions: [at("55.5")] }), sensitivity: { class: "public", release: "exact", decided: { at: AT, by } } };
   const digestOf = "c".repeat(64);
   const note = { ...base("ann-restrictnote001", "annotation"), effect: "explain", check: "record.valid", finding_key: "k", reason: "r", written: { at: AT, by }, item: { record: leak.id, content_sha256: digestOf } };
@@ -218,13 +220,14 @@ describe("record text that looks like markup", () => {
   });
 
   test("goes into the page as it is, once, whatever it says", () => {
-    const template = "<a>__STEMMA_BANNER_JSON__</a><b>__STEMMA_MODULE_JSON__</b><c>__STEMMA_GRAPH_JSON__</c><d>__STEMMA_SOURCEVIEWS_JSON__</d><e>__STEMMA_MANUSCRIPT_JSON__</e>";
+    const template = "<a>__STEMMA_BANNER_JSON__</a><b>__STEMMA_MODULE_JSON__</b><c>__STEMMA_GRAPH_JSON__</c><d>__STEMMA_SOURCEVIEWS_JSON__</d><e>__STEMMA_MANUSCRIPT_JSON__</e><f>__STEMMA_MAPS_JSON__</f>";
     const graph = file(out, "stemma.graph.json");
     const sourceviews = file(out, "stemma.sourceviews.json");
     const manuscript = file(out, "stemma.manuscript.json");
-    const page = fillPage(template, { banner: "{}", stemma: "{}", graph, sourceviews, manuscript });
-    expect(page).toBe(`<a>{}</a><b>{}</b><c>${graph}</c><d>${sourceviews}</d><e>${manuscript}</e>`);
-    expect(() => fillPage(template, { banner: "<", stemma: "{}", graph, sourceviews, manuscript })).toThrow("unescaped");
+    const maps = file(out, "stemma.maps.json");
+    const page = fillPage(template, { banner: "{}", stemma: "{}", graph, sourceviews, manuscript, maps });
+    expect(page).toBe(`<a>{}</a><b>{}</b><c>${graph}</c><d>${sourceviews}</d><e>${manuscript}</e><f>${maps}</f>`);
+    expect(() => fillPage(template, { banner: "<", stemma: "{}", graph, sourceviews, manuscript, maps })).toThrow("unescaped");
     expect(() => fillPage("__STEMMA_GRAPH_JSON__", { banner: "{}", stemma: "{}", graph })).toThrow("lacks");
   });
 });
@@ -233,7 +236,7 @@ describe("the page holds what it was given and the explorer, and nothing else", 
   const claim = (id: string, words: string) => ({ ...base(id, "claim"), text: words, role: "claim", review: { state: "unreviewed" } });
   const kept = claim("clm-filteredkept001", "KEPT-WORDS");
   const filtered = claim("clm-filteredgone001", "FILTERED-WORDS");
-  const template = "<t>__STEMMA_BANNER_JSON__|__STEMMA_MODULE_JSON__|__STEMMA_GRAPH_JSON__|__STEMMA_SOURCEVIEWS_JSON__|__STEMMA_MANUSCRIPT_JSON__</t>";
+  const template = "<t>__STEMMA_BANNER_JSON__|__STEMMA_MODULE_JSON__|__STEMMA_GRAPH_JSON__|__STEMMA_SOURCEVIEWS_JSON__|__STEMMA_MANUSCRIPT_JSON__|__STEMMA_MAPS_JSON__</t>";
   const page = (records: object[]) => {
     const out = exportGraph(loadCorpus(project(records)), { version: VERSION, template });
     return { out, text: file(out, "explorer.html") };
@@ -244,9 +247,10 @@ describe("the page holds what it was given and the explorer, and nothing else", 
     const { out, text: made } = page([kept]);
     expect(made).toContain("KEPT-WORDS");
     for (const value of ["FILTERED-WORDS", filtered.id]) expect(made).not.toContain(value);
-    // Take the four exported files out of the page: the banner and the template are all that is left.
+    // Take the five exported files out of the page: the banner and the template are all that is left.
     const rest = made.replace(file(out, "stemma.umf.json"), () => "__STEMMA_MODULE_JSON__").replace(file(out, "stemma.graph.json"), () => "__STEMMA_GRAPH_JSON__")
-      .replace(file(out, "stemma.sourceviews.json"), () => "__STEMMA_SOURCEVIEWS_JSON__").replace(file(out, "stemma.manuscript.json"), () => "__STEMMA_MANUSCRIPT_JSON__");
+      .replace(file(out, "stemma.sourceviews.json"), () => "__STEMMA_SOURCEVIEWS_JSON__").replace(file(out, "stemma.manuscript.json"), () => "__STEMMA_MANUSCRIPT_JSON__")
+      .replace(file(out, "stemma.maps.json"), () => "__STEMMA_MAPS_JSON__");
     const banner = /^<t>([^|]*)\|/.exec(rest)![1]!;
     expect(rest).toBe(template.replace("__STEMMA_BANNER_JSON__", () => banner));
     expect(Object.keys(JSON.parse(banner)).sort()).toEqual([
@@ -325,6 +329,7 @@ describe("records that cannot be read or break a rule (no finding blocks a build
     ["a class in the wrong letter case", { sensitivity: { class: "Restricted", release: "withhold", decided: stamp } }, false],
     ["sensitivity that is not an object", { sensitivity: "restricted" }, false],
     ["a release nothing allows", { sensitivity: { class: "restricted", release: "some", decided: stamp } }, true],
+    ["a restricted location released exactly", { sensitivity: { class: "restricted", release: "exact", decided: stamp } }, true],
     ["geometry in a list", { geometry: [hidden] }, true],
     ["a missing field", { certainty: undefined }, true],
   ])("a restricted location with %s gives no coordinate and no digest", (_why, more, warned) => {

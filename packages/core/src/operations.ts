@@ -1,13 +1,16 @@
 // The project operations behind the commands. A user interface calls these same
 // functions; neither it nor the command line adds rules of its own.
 import {
-  canonical, type Corpus, isObject, isRecordId, JsonUnreadable, KINDS, normalizeSentence, parseJson, RECORD_SCHEMA,
+  canonical, type Corpus, hasCredentials, isObject, isRecordId, JsonUnreadable, KINDS, maybeRestricted, normalizeSentence, parseJson, RECORD_SCHEMA,
   recordPath, sha256, serializeManifest, serializePart, splitFrontMatter, parseBlocks, type JsonObject, type LoadedFile,
+  type UnsafeText, unsafeText,
 } from "@stemma/records";
 import { itemOf } from "./checks/records.ts";
+import type { SourceTexts } from "./matching/texts.ts";
 import { carriesReview } from "./review.ts";
 import { PROBLEMS } from "./findings.ts";
 import { citationFromPassage } from "./passages.ts";
+import { refuseRestrictedWrite } from "./restricted.ts";
 import type { Result } from "./report.ts";
 import { recordResults } from "./run.ts";
 
@@ -18,22 +21,52 @@ export class ActorNeeded extends Error {}
 
 export interface Actor { kind: "person" | "model" | "software"; name: string }
 
+const UNSAFE: Record<UnsafeText, string> = {
+  local_path: "holds a path on a computer (a home directory, a `file:` address or the like), which is not saved into a project, since the project may be public. Name the file without its folders, or give a web address or the name of a catalogue.",
+  credentials: "holds an address with a user name or password in it, which is not saved into a project. Record the address without them.",
+  secret_parameter: "holds an address with a parameter that commonly carries a key, token, signature or password (such as `key`, `api_key`, `token`, `access_token`, `sig` or `password`), which is not saved into a project. Take that parameter and its value out of the address and record the rest, or name the catalogue; where it matters that access needed a key, say so in words.",
+};
+
+/**
+ * Refuses, in what a command is about to save, any text that holds a local path
+ * or a secret in an address (`unsafeText`). Every string in the value is read.
+ * The value itself is never repeated in the refusal. `location` is for a value
+ * that says where something is.
+ */
+export function refuseUnsafe(value: unknown, what: string, location = false): void {
+  if (typeof value === "string") {
+    const why = unsafeText(value, location) ?? (location && hasCredentials(value) ? "credentials" : undefined);
+    if (why) throw new InvalidInput(`${what} ${UNSAFE[why]} Nothing was written.`);
+  } else if (Array.isArray(value)) value.forEach((one, i) => refuseUnsafe(one, `${what}/${i}`, location));
+  else if (typeof value === "object" && value !== null) {
+    for (const [name, one] of Object.entries(value)) refuseUnsafe(one, `${what}/${name}`, location);
+  }
+}
+
 /** A time as a record stamp writes it. */
 export const stampTime = (now: Date): string => now.toISOString().replace(/\.\d+Z$/, "Z");
 
-export interface NewRecord { kind: string; input: string; actor?: Actor; now: Date; token: () => string; corpus?: Corpus }
+export interface NewRecord {
+  kind: string; input: string; actor?: Actor; now: Date; token: () => string; corpus?: Corpus;
+  /** The corpus's source texts, where one run makes many records and each file is to be read once. */
+  texts?: SourceTexts;
+}
 
 /** Kinds a command makes itself, so that their contents are copied or computed rather than typed. */
 export const MADE_BY_COMMAND: Record<string, string> = {
   source_text: "source convert", passage: "passage capture", comparison_run: "source verify or source compare",
   text_review: "review add", resolution: "resolve", annotation: "annotate", decision: "source admit or source reject",
-  support_record: "support record",
+  support_record: "support record", round_choice: "rounds choose", search: "research record or research corpus --save",
+  audit_finding: "audit record",
 };
 
 /** Turns a record's fields into the file `record add` writes (CONTRACT-002 B). */
 export function prepareRecord(request: NewRecord): { id: string; path: string; text: string } {
   const { kind } = request;
-  if (MADE_BY_COMMAND[kind]) throw new InvalidInput(`A ${kind} record is made by \`${MADE_BY_COMMAND[kind]}\`, which copies or computes what it holds.`);
+  if (kind === "plan") throw new InvalidInput("A plan is written by `plan record`, which checks what it names and keeps earlier versions.");
+  if (MADE_BY_COMMAND[kind])throw new InvalidInput(`A ${kind} record is made by \`${MADE_BY_COMMAND[kind]}\`, which copies or computes what it holds.`);
+  // Not in MADE_BY_COMMAND: its `handled` field is edited, which `edit.ts` allows.
+  if (kind === "review_comment") throw new InvalidInput("A review_comment record is made by `review import`, which takes a reviewer's comment file as untrusted input.");
   let parsed;
   try {
     parsed = parseJson(request.input);
@@ -58,9 +91,16 @@ export function prepareRecord(request: NewRecord): { id: string; path: string; t
     if (!request.actor) throw new ActorNeeded();
     record.created = { at: stampTime(request.now), by: { ...request.actor } };
   }
+  if (kind === "place_location") {
+    if (isObject(record.sensitivity)) record.sensitivity.decided ??= structuredClone(record.created);
+    refuseRestrictedWrite(record);
+    if (maybeRestricted(record) && record.legacy !== undefined) {
+      throw new InvalidInput("A restricted location is added without `legacy`, which keeps native values as they were and could hold the position.");
+    }
+  }
   if (kind === "citation" && record.passage !== undefined) {
     if (!request.corpus) throw new InvalidInput("A citation made from a passage needs the project to copy from.");
-    citationFromPassage(request.corpus, record);
+    citationFromPassage(request.corpus, record, request.texts);
   }
   if (kind === "source") {
     record.admission ??= "candidate";

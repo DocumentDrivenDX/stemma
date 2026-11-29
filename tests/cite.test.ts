@@ -92,6 +92,15 @@ describe("evidence in a note: quotation, then source", () => {
     expect(quotedInNote("Is there any connection?")).toBe("“Is there any connection?”");
   });
 
+  test("a quotation's own curly double marks print single, straight ones stay, and the citation keeps them so", () => {
+    expect(quotedInNote("it starts (“forks”) a new process.")).toBe("“it starts (‘forks’) a new process.”");
+    expect(quotedInNote("he answered “no.”")).toBe("“he answered ‘no.’”");
+    expect(quotedInNote("the book’s “last word”")).toBe("“the book’s ‘last word’.”");
+    expect(quotedInNote('SELECT "user" FROM t;')).toBe('“SELECT "user" FROM t;.”');
+    const clusters = noteClusters(1, [{ cites: "murray1880-structure", members: [{ locator: "510", text: "the “reef” grew" }] }]);
+    expect(formatCitations(corpus, clusters).citations.join(" ")).toStartWith("“the ‘reef’ grew.” John Murray");
+  });
+
   test("quotations from one page share a citation; another page or work gets its own, so no page is repeated", () => {
     const clusters = noteClusters(7, [
       { cites: "murray1880-structure", members: [{ locator: "510", text: "a" }, { locator: "510", text: "b" }, { locator: "511", text: "c" }] },

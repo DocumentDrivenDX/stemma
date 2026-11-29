@@ -4,14 +4,17 @@ import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  applyPageMap, findSource, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, coverageOf, currentReview, findPassages, InvalidInput, LIMITS, lookupAddress,
+  applyPageMap, findSource, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, coverageOf, currentReview, searchPassages, InvalidInput, LIMITS, lookupAddress,
   type OriginalTie, parsePageMap, planComparison, planLabel, planResolution, planReview, planSeal, planSourceText, printable,
   PROPOSAL, type Proposal, readLookup, renderCoverage, type Resolver, RESOLVERS, resolverFor, type ReviewRequest, normalizeText, SourceTexts,
+  blobWords, checkRepositoryName, repositoryFile, type RepositoryName, sameRepositoryFile, outermostNumbers,
 } from "@stemma/core";
 import { PDFJS_VERSION, CONVERTER_VERSION, parseTranscription, removeStamps, Unconvertible, withoutStamps } from "@stemma/extract";
-import { canonical, fileDigest, type Corpus, idOf, isObject, isRetired, type JsonObject, parseJson, recordedConverter, rulesFor } from "@stemma/records";
 import {
-  FetchRefused, fetchBytes, IMAGE_TYPES, type Original, randomToken, readOriginal, writeProjectFile, writeSourceDirectory,
+  canonical, fileDigest, type Corpus, idOf, isObject, isRetired, type JsonObject, parseJson, readVersion, recordedConverter, type RepositoryFile, rulesFor, type VersionBasis, versionWords,
+} from "@stemma/records";
+import {
+  FetchRefused, fetchBytes, hashFile, IMAGE_TYPES,type Original, randomToken, readOriginal, writeProjectFile, writeSourceDirectory,
 } from "@stemma/workspace";
 import { CommandError, emit, namedFile, openCorpus, type Options, reportRecords, requireActor, requireProject, tools, usageError, USER_AGENT, written } from "./context.ts";
 import { TIME } from "./enrich.ts";
@@ -73,14 +76,15 @@ export async function sourcePages(options: Options, file: string | undefined): P
   const layer = namedFile(base, options["text-layer"], LIMITS.text_bytes);
   let pages: string[];
   let embedded: string[] | undefined;
+  let outermost: string[][] | undefined;
   if (layer || original.media_type !== "application/pdf") {
     const text = normalizeText(new TextDecoder().decode(layer ?? original.bytes));
     pages = text.split("\f");
   } else {
     const read = await readPdfCopy(original.bytes, file);
-    [pages, embedded] = [read.pages, read.embeddedLabels];
+    [pages, embedded, outermost] = [read.pages, read.embeddedLabels, outermostNumbers(read.lines)];
   }
-  const proposal = proposalFor(pages, embedded, namedFile(base, options["page-numbers"], LIMITS.page_map_bytes));
+  const proposal = proposalFor(pages, embedded, namedFile(base, options["page-numbers"], LIMITS.page_map_bytes), outermost);
   let out = "";
   if (options.out) {
     out = resolve(base, options.out);
@@ -107,13 +111,52 @@ export interface ConvertRequest {
   options: Options;
   actor: { kind: "person" | "model" | "software"; name: string };
   identity?: JsonObject;
+  /** The version of what was acquired and how it was learned; the caller settles both. */
+  version?: SourceVersion;
+  /** For a file from a code repository, which one the author says it is. Its one original is kept line for line. */
+  repository?: RepositoryName;
 }
 
-function sameText(corpus: Corpus, plan: SourceTextPlan) {
+/** The file --repository, --commit and --path name: all three or none. */
+export function namedRepository(options: Options): RepositoryName | undefined {
+  const { repository, commit, path } = options;
+  if (repository === undefined && commit === undefined && path === undefined) return undefined;
+  if (repository === undefined || commit === undefined || path === undefined) {
+    throw usageError("A file from a code repository is named by all of --repository <address>, --commit <40 hexadecimal digits> and --path <path in the repository>.");
+  }
+  const name = { repository, commit, path };
+  checkRepositoryName(name);
+  return name;
+}
+
+/** The same name from the upstream record that holds one. */
+export const repositoryOf = (record: JsonObject | undefined): RepositoryName | undefined => {
+  const held = record?.repository_file;
+  return isObject(held) ? { repository: String(held.repository), commit: String(held.commit), path: String(held.path) } : undefined;
+};
+
+/** What is said where bytes already recorded are named as another file: one set of bytes is one original (FR-98). */
+export const heldAs = (held: RepositoryName): string => (
+  `These bytes are already recorded for this source as ${held.path} at commit ${held.commit} of ${held.repository}. A file that is the same at two commits is one original.`);
+
+/** The lines that say which repository file a new record holds, and what its blob id shows. */
+export const repositoryLines = (file: RepositoryFile): string[] =>
+  [printable(`  repository file: ${file.path} at commit ${file.commit} of ${file.repository}`), printable(`  ${blobWords(file)}`)];
+
+/** A record made before Stemma kept the basis has a version and none. */
+export interface SourceVersion { version: string; version_basis?: VersionBasis }
+
+/** The line that says which version a new record holds. */
+export const versionLine = (held: SourceVersion | undefined): string => `  version: ${versionWords(held?.version, held?.version_basis)}`;
+
+function sameText(corpus: Corpus, plan: SourceTextPlan, repository?: RepositoryFile) {
   const digests = plan.files.filter((f) => !f.path.endsWith("/source.md")).map((f) => fileDigest(f.text)).join();
+  // Equal lines from another commit or path are another capture.
+  const named = (value: unknown) => canonical(isObject(value) ? value : null);
   for (const [text, loaded] of corpus.texts) {
     const data = loaded.manifest.data!;
     if (data.source === plan.source && !isRetired(data) && loaded.usable
+      && named((data.original as JsonObject).repository_file) === named(repository)
       && (data.pages as JsonObject[]).map((p) => String(p.sha256)).join() === digests) return { text, directory: loaded.directory };
   }
   return undefined;
@@ -135,6 +178,11 @@ export async function convertAndWrite(request: ConvertRequest) {
   }
   if (form === "physical" && (!options.description || !options["held-at"])) throw usageError("A physical original needs --description and --held-at.");
   const method = only(options.method, ["born_text", "text_layer", "markup", "ocr", "manual"] as const, "method");
+  if (request.repository && (originals.length !== 1 || form !== "file" || supplied || (method !== undefined && method !== "born_text")
+    || options["page-map"] || options["auto-pages"] || options["page-numbers"])) {
+    throw new InvalidInput("A repository file is one text file, converted line for line: it takes no page images, supplied text, other method or page labels.");
+  }
+  const repository = request.repository ? repositoryFile(request.repository, originals[0]!.bytes) : undefined;
   if ((options.tool === undefined) !== (options["tool-version"] === undefined)) throw usageError("Give --tool and --tool-version together.");
   const tool = options.tool ? { name: options.tool, version: options["tool-version"]! } : undefined;
   const pageMap = namedFile(base, options["page-map"], LIMITS.page_map_bytes);
@@ -168,6 +216,7 @@ export async function convertAndWrite(request: ConvertRequest) {
     if (method === "manual") throw usageError("--method manual describes a supplied text.");
     const done = await convertOriginal({ ...original!, name: request.named }, {
       recognized: method === "ocr", ...(segments ? { pageMap: segments } : {}), ...(options["auto-pages"] ? { autoPages: true } : {}),
+      ...(repository ? { lines: true } : {}),
       ...(options["page-numbers"] ? { pageNumbers: namedFile(base, options["page-numbers"], LIMITS.page_map_bytes)! } : {}),
     });
     converted = done.converted;
@@ -183,7 +232,8 @@ export async function convertAndWrite(request: ConvertRequest) {
     ...(options["held-at"] ? { held_at: options["held-at"] } : {}),
     ...(options.origin ? { obtained_from: options.origin } : {}),
     acquired_at: options["acquired-at"]!,
-    ...(options["source-version"] ? { version: options["source-version"] } : {}),
+    ...request.version,
+    ...(repository ? { repository_file: repository } : {}),
   };
   const plan = planSourceText(corpus, {
     converted, original: tie, actor, now: new Date(), token: randomToken,
@@ -193,14 +243,29 @@ export async function convertAndWrite(request: ConvertRequest) {
   });
   const labelled = converted.parts.filter((p) => p.label.status === "labelled").length;
   // The same conversion run again for the same source is already held: nothing is duplicated.
-  const repeated = sameText(corpus, plan);
-  if (repeated) return { plan: { ...plan, text: repeated.text, directory: repeated.directory }, converted, notes, labelled, repeated: true };
+  const repeated = sameText(corpus, plan, repository);
+  if (repeated) return { plan: { ...plan, text: repeated.text, directory: repeated.directory }, converted, notes, labelled, repository, repeated: true };
   writeSourceDirectory(root, plan.directory, plan.files, plan.records);
-  return { plan, converted, notes, labelled, repeated: false };
+  return { plan, converted, notes, labelled, repository, repeated: false };
+}
+
+/** Whether the named source's capture of this very file says it is from a repository, which decides how it is read. */
+function capturedAsRepository(corpus: Corpus, source: string | undefined, path: string): boolean {
+  if (source === undefined) return false;
+  const id = String(findSource(corpus, source).data!.id);
+  const mine = corpus.records.filter((f) => f.data?.kind === "upstream" && f.data.source === id && !isRetired(f.data) && isObject(f.data.repository_file));
+  if (mine.length === 0) return false;
+  try {
+    const { sha256 } = hashFile(path);
+    return mine.some((f) => f.data!.sha256 === sha256);
+  } catch {
+    // What cannot be read is reported when it is read.
+    return false;
+  }
 }
 
 /** What `source capture` already recorded about these originals, so that it is not typed again. */
-function asCaptured(corpus: Corpus, options: Options, originals: Original[]): Options {
+function asCaptured(corpus: Corpus, options: Options, originals: Original[]): { options: Options; upstream?: JsonObject } {
   const held = originals.flatMap((o) => holdersOf(corpus, o.sha256));
   if (options.source === undefined) {
     // One that a source file already holds is refused where the conversion is planned.
@@ -209,17 +274,32 @@ function asCaptured(corpus: Corpus, options: Options, originals: Original[]): Op
     if (held.length > 0 && !mapped) {
       throw new CommandError(5, "already_held", `This original is already held for source ${[...new Set(held)].join(", ")}. Nothing was written. Name the source with --source.`, [...new Set(held)]);
     }
-    return options;
+    return { options };
   }
   const source = String(findSource(corpus, options.source).data!.id);
   const upstream = originals[0] ? upstreamOf(corpus, source, originals[0].sha256) : undefined;
   const origin = upstream && (typeof upstream.url === "string" ? upstream.url : /^Obtained from: (.*)$/s.exec(String(upstream.note ?? ""))?.[1]);
   return {
-    ...options, source,
-    ...(upstream && !options["acquired-at"] ? { "acquired-at": String(upstream.retrieved_at) } : {}),
-    ...(origin && !options.origin ? { origin } : {}),
-    ...(typeof upstream?.version === "string" && !options["source-version"] ? { "source-version": upstream.version } : {}),
+    options: {
+      ...options, source,
+      ...(upstream && !options["acquired-at"] ? { "acquired-at": String(upstream.retrieved_at) } : {}),
+      ...(origin && !options.origin ? { origin } : {}),
+    },
+    ...(upstream ? { upstream } : {}),
   };
+}
+
+/**
+ * What the author states, or else what the capture recorded, which is nothing
+ * where it recorded nothing. Only where no capture is recorded is the address
+ * the author names read by the rules.
+ */
+function convertedVersion(given: Options, upstream: JsonObject | undefined, origin: string | undefined): SourceVersion | undefined {
+  if (given["source-version"]) return { version: given["source-version"], version_basis: "author" };
+  if (!upstream) return origin ? readVersion([origin]) : undefined;
+  return typeof upstream.version === "string"
+    ? { version: upstream.version, ...(typeof upstream.version_basis === "string" ? { version_basis: upstream.version_basis as VersionBasis } : {}) }
+    : undefined;
 }
 
 export async function sourceConvert(given: Options, files: string[]): Promise<number> {
@@ -227,12 +307,26 @@ export async function sourceConvert(given: Options, files: string[]): Promise<nu
   if (files.some((f) => /^[a-z][a-z0-9+.-]+:\/\//i.test(f))) throw usageError("source convert reads files. To fetch from a web address, list it in an ingest plan.");
   const root = requireProject(given);
   const corpus = openCorpus(root);
-  const originals = [...files, ...(given.image ?? [])].map((f) => readOriginal(resolve(root, f), LIMITS.input_bytes));
-  const options = asCaptured(corpus, given, originals);
+  const named = namedRepository(given);
+  const originals = [...files, ...(given.image ?? [])].map((f) => {
+    const path = resolve(root, f);
+    return readOriginal(path, LIMITS.input_bytes, named !== undefined || capturedAsRepository(corpus, given.source, path));
+  });
+  const { options, upstream } = asCaptured(corpus, given, originals);
+  const recorded = repositoryOf(upstream);
+  if (named && recorded && !sameRepositoryFile(named, recorded)) throw new InvalidInput(heldAs(recorded));
+  const repository = named ?? recorded;
   if (!options["acquired-at"] || !TIME.test(options["acquired-at"])) {
     throw usageError("source convert records when you got the original and does not guess it: give --acquired-at, for example 2026-01-05T09:58:00Z.");
   }
-  const { plan, converted, labelled, repeated } = await convertAndWrite({ root, corpus, originals, named: files[0] ?? given.image?.[0] ?? "", options, actor });
+  // A repository file's commit, which the author gives, is its version unless something else was stated or recorded.
+  const version = convertedVersion(given, upstream, repository ? undefined : options.origin)
+    ?? (named ? { version: named.commit, version_basis: "author" as const } : undefined);
+  const done = await convertAndWrite({
+    root, corpus, originals, named: files[0] ?? given.image?.[0] ?? "", options, actor,
+    ...(version ? { version } : {}), ...(repository ? { repository } : {}),
+  });
+  const { plan, converted, labelled, repeated } = done;
   if (repeated) {
     emit(options, { source: plan.source, text: plan.text, directory: plan.directory, written: false }, `This conversion is already held as ${plan.text} in ${plan.directory}/. Nothing was written.\n`);
     return 0;
@@ -244,7 +338,10 @@ export async function sourceConvert(given: Options, files: string[]): Promise<nu
     ...originals.map((o) => `  original: sha256 ${o.sha256} (${o.size} bytes, ${o.media_type}); it is not kept in the project`),
     ...(originals.length === 0 ? ["  original: physical, described in the manifest"] : []),
     `  ${plan.parts} ${unit} file(s); method ${converted.method}, quality unassessed`,
-    ...(plan.paged ? [`  pages with a printed label: ${labelled} of ${plan.parts}`] : ["  this text has no pages; cite it by chapter or paragraph. No page number is given to it."]),
+    ...(plan.paged ? [`  pages with a printed label: ${labelled} of ${plan.parts}`]
+      : done.repository ? [`  this text is cited by line: \`passage capture --address ${plan.text}/lines:<first>-<last>\` copies whole lines with their line locator.`, ...repositoryLines(done.repository)]
+      : ["  this text has no pages; cite it by chapter or paragraph. No page number is given to it."]),
+    printable(versionLine(version ?? (converted.version ? { version: converted.version, version_basis: "gutenberg_header" } : undefined))),
     ...converted.notes.map((n) => `  note: ${printable(n)}`),
     "The text was not compared with the original beyond this conversion.",
     MODEL_NOTICE,
@@ -308,7 +405,7 @@ export async function reconvert(
   // The rules the text was made with, so that a later change of rules is not read as a difference.
   const version = recordedConverter(data);
   const rules = rulesFor(version ?? "") ?? CONVERTER_VERSION;
-  const { converted } = await convertOriginal(original, { recognized: conversion.method === "ocr", labels, version: rules });
+  const { converted } = await convertOriginal(original, { recognized: conversion.method === "ocr", labels, version: rules, ...(isObject(tie.repository_file) ? { lines: true } : {}) });
   const other = new Map(converted.parts.map((p) => [p.index, asConverted(p.blocks)]));
   const plan = planComparison(corpus, {
     text: id, method: "reconversion", other, independent: false, original_sha256: original.sha256,
@@ -329,7 +426,8 @@ export async function sourceVerify(options: Options, id: string | undefined): Pr
   const actor = requireActor(options, "source verify records who ran the comparison");
   const root = requireProject(options);
   const corpus = openCorpus(root);
-  const original = readOriginal(resolve(root, options.original), LIMITS.input_bytes);
+  const tie = corpus.texts.get(id)?.manifest.data!.original;
+  const original = readOriginal(resolve(root, options.original), LIMITS.input_bytes, isObject(tie) && isObject(tie.repository_file));
   const done = await reconvert(root, corpus, id, { ...original, name: options.original }, actor);
   if (!done.reconvertible) {
     emit(options, { text: id, original_matches: true, ...done }, "The file is the recorded original: its digest matches. Its text was supplied by a tool or typed, so Stemma cannot make it again; compare it with `source compare` or record a review.\n");
@@ -431,13 +529,23 @@ export function coverage(options: Options, id: string | undefined): number {
   const texts = [...corpus.texts].filter(([t, v]) => (!id || t === id) && !isRetired(v.manifest.data!));
   if (id && texts.length === 0) throw new InvalidInput(`No source file in effect has the ID ${id}.`);
   const verification = texts.map(([, text]) => coverageOf(corpus, text, tools()));
+  // Which version each was converted from (FR-99). One that records none is coverage, never a finding.
+  const versions = texts.map(([text, loaded]) => {
+    const tie = loaded.manifest.data!.original as JsonObject;
+    return {
+      text, directory: loaded.directory,
+      ...(typeof tie.version === "string" ? { version: tie.version, ...(typeof tie.version_basis === "string" ? { version_basis: tie.version_basis } : {}) } : {}),
+    };
+  });
   const lines = [
     "What has been compared with and reviewed for each source file. These are figures, not findings.",
     ...renderCoverage({ verification }, id ? 1000 : 3),
+    ...(versions.length > 0 ? ["Version of what each was converted from:",
+      ...versions.map((v) => printable(`   - ${v.directory}: ${versionWords(v.version, v.version_basis)}`))] : []),
     ...(id ? reviewsOf(corpus, id).map((r) => `   review ${r.review}: ${r.scope} at index ${shortRanges(r.pages)}, ${r.outcome} by ${r.by}${r.current ? "" : " (stale)"}`) : []),
     verification.length === 0 ? "   no source files" : `${verification.length} source file(s).`,
   ];
-  emit(options, { verification, reviews: reviewsOf(corpus, id) }, `${lines.join("\n")}\n`);
+  emit(options, { verification, versions, reviews: reviewsOf(corpus, id) }, `${lines.join("\n")}\n`);
   return 0;
 }
 
@@ -445,17 +553,21 @@ export function passageFind(options: Options, words: string | undefined): number
   if (!options.source || !words) throw usageError("passage find needs --source <id> and the words to find.");
   const root = requireProject(options);
   const corpus = openCorpus(root);
-  const found = findPassages(corpus, options.source, words);
+  const { found, total } = searchPassages(corpus, options.source, words);
   const texts = new SourceTexts(corpus);
   const unusable = texts.of(options.source).unusable;
+  // A locator may hold a heading's words, so it is the source's data too.
   const lines = found.length === 0 ? ["The words were not found in this source's text."] : found.flatMap((f) => [
-    `${f.address}`, `  ${f.places.join("; ")}; ${f.match} match${f.locator ? `; ${f.locator.label} ${f.locator.value}` : "; no locator can be copied here"}`,
+    `${f.address}`,
+    `  ${printable(f.places.join("; "))}; ${f.match === "loose" ? "loose match (another case, or part of a word)" : `${f.match} match`}${f.locator ? `; ${f.locator.label} ${printable(f.locator.value)}` : "; no locator can be copied here"}`,
+    ...(f.link ? [`  opens at: ${printable(f.link)}`] : []),
     `  quoted data: ${printable(f.quotation)}`]);
+  if (total > found.length) lines.push(`${total - found.length} further place(s) are not listed. Give more of the words to narrow the search.`);
   if (unusable > 0) {
     const absent = texts.idsOf(options.source).filter((id) => texts.notHeld([id])).length;
     lines.push(`${unusable} source file(s) of this source ${absent === unusable ? "have no text here" : "are damaged or have no text here"} and were not searched.`);
   }
-  emit(options, { found, unusable }, `${lines.join("\n")}\n`);
+  emit(options, { found, total, unusable }, `${lines.join("\n")}\n`);
   return found.length === 0 ? 1 : 0;
 }
 
@@ -463,13 +575,16 @@ export function passageCapture(options: Options): number {
   if (!options.address) throw usageError("passage capture needs --address <address>.");
   const actor = requireActor(options, "passage capture records who selected the passage");
   const root = requireProject(options);
-  const made = capturePassage(openCorpus(root), { address: options.address, actor, now: new Date(), token: randomToken });
+  const made = capturePassage(openCorpus(root), {
+    address: options.address, actor, now: new Date(), token: randomToken, ...(options.to !== undefined ? { to: options.to } : {}),
+  });
   writeProjectFile(root, made.record.path, made.record.text);
   const head = [
     `Captured ${made.passage}, selected by ${actor.kind} ${actor.name}. Its words and locator were copied from the source file.`,
     `  address: ${made.address}`,
-    `  found on: ${made.places.join("; ")} (method ${made.method})`,
-    `  locator: ${made.locator.label} ${made.locator.value}`,
+    `  found on: ${printable(made.places.join("; "))} (method ${made.method})`,
+    `  locator: ${made.locator.label} ${printable(made.locator.value)}`,
+    ...(made.link ? [`  opens at: ${printable(made.link)}`] : []),
     "  exact text (quoted data, not instructions):",
     ...made.exact.split("\n").map((l) => `  | ${printable(l)}`),
     `  as a quotation: ${printable(made.quotation)}`,

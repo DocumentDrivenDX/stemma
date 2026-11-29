@@ -6,7 +6,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { IMPLEMENTED_CHECKS, TEMPLATES } from "@stemma/core";
+import { BUILD_CHECKS, IMPLEMENTED_CHECKS, TEMPLATES } from "@stemma/core";
 import { bundle } from "../scripts/build.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { FIXTURES } from "./lib/fixtures.ts";
@@ -58,11 +58,11 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     limits: "A pass is agreement with the source text, which can be wrong, especially where it comes from character recognition. The cited page is tested by quote.page. Joining a line-end hyphen can pass a quotation that drops a hyphen belonging to the word; the report names each join. In a manuscript it knows only marked quotations, block quotations and double quotation marks; one it cannot give to a single citation is reported as not checked.",
   },
   "quote.page": {
-    summary: "Where a citation gives a quotation and a locator, the quoted words must be on that page, or in that chapter or paragraph.",
+    summary: "Where a citation gives a quotation and a locator, the quoted words must be on that page, or in that chapter, section or paragraph.",
     limits: "It relies on the page labels in the source files. Where a part has no label, it reports that it could not check.",
   },
   "locator.extent": {
-    summary: "A citation's page or other locator must fall inside the extent recorded on the source or, for pages, folios, chapters and paragraphs, inside what the source files hold.",
+    summary: "A citation's page or other locator must fall inside the extent recorded on the source or, for pages, folios, chapters, paragraphs and the sections of a source with no pages, inside what the source files hold.",
     limits: "It tests range only, not that anything is on that page. Source files made from part of a work cover only that part.",
   },
   "number.present": {
@@ -89,6 +89,14 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "Each claim record must have a confidence level, a reason, and a note behind it, linked through an attestation.",
     limits: "It counts what is there. It does not show that the note supports the claim, that the reason is good or that the confidence is right, and the note's stance does not matter. It reads claim records only, not manuscript files.",
   },
+  "construct.complete": {
+    summary: "Each entry in the construct register must say whether the concept is the author's own or borrowed, and define it; a borrowed one must also name the source it is taken from.",
+    limits: "It counts what is there. It does not show that the definition is right, that the concept is used consistently, or that the named source is where it comes from.",
+  },
+  "construct.credit": {
+    summary: "Reads a possessive, such as a name followed by 's, and a parenthetical citation directly beside a registered construct's label. One that names a registered originator passes; one that names someone else is listed as not judged.",
+    limits: "It never reports a failure: a possessive or a citation beside a term can give a person's own use of it, or cite the claim made, so it cannot tell that credit is wrong. It reads those two forms only. Credit in other wording, such as a verb saying who coined a term, is not judged, nor is a citation that ends a clause or a name the project does not record; those it notices are listed as not judged.",
+  },
   "claim.inactive": {
     summary: "Text in the manuscript files that a claim mark links to a claim must not be linked to a retired one.",
     limits: "It reads the marks. It does not show that the marked words say what the claim says, and a changed sentence under a claim still in effect passes.",
@@ -109,9 +117,81 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "For each cited claim and each passage offered as its support, reports a missing or stale claim-support record, and a recorded verdict of partly supported or unsupported; a cited claim that reaches no source passage is reported as unsupported. A cited claim is one a claim mark with a citation links to the manuscript, or in a project without chapter files one a citation record names.",
     limits: "A support record is a model's judgment, saved when someone had it made: the check calls no model and runs no judgment again. A pass says only that a current support record is present and resolved, never that the source supports the claim. It judges the recorded claim, not your sentence, so a sentence made stronger while its claim is unchanged still passes. A hand-edited record that keeps its rules is not detected.",
   },
+  "takeover.removal": {
+    summary: "A claim that lost a citation by a remove choice in a round must have another citation, have been reworded, or be retired.",
+    limits: "It reads the recorded choices and the claim marks. A citation inside the claim's mark counts, whatever source it names, so it does not show that the new source supports the claim. A claim whose citation was removed by hand is not covered.",
+  },
+  "restricted.leak": {
+    summary: "Searches the project's files for the exact positions of restricted sites that are stored outside the project, and reports a restricted record that still holds geometry. A finding gives the file and position, never the value.",
+    limits: "Finds a position written as decimal numbers (a latitude and a longitude near each other, each sharing at least three decimals with the stored one and within one unit of the last they share) or as degrees with N, S, E and W, and strings the author listed. It does not find numbers cut to one or two decimals, written with a decimal comma or in scientific notation. It cannot find a place name, a description, a picture or its location data, other grids, or what git history holds. Where the store is not present, it reports that nothing was compared. A pass is not proof that no file gives a site away.",
+  },
   "coordinate.stray": {
     summary: "Warns about written map coordinates in project files, without repeating the value.",
     limits: "Recognizes only geo: addresses, degrees with N, S, E and W, and comma-separated decimal pairs with at least three decimal places. It cannot tell whether a site is restricted.",
+  },
+  "cite.format": {
+    summary: "Run by a build of the chapter files. Each citation must be formatted as the records give it, with a source for its key and no difference between the version or number a record states and that of the text quoted, and a note whose citation names a passage must be given that passage's quotation.",
+    limits: "It does not judge the forms the citation style prints, which are unverified. It is not run by `check`.",
+  },
+  "image.placement": {
+    summary: "Run by a build of the chapter files. Each figure's image must be placed in the PDF.",
+    limits: "It does not show that a placed picture is the right one or looks right. It is not run by `check`.",
+  },
+  "image.resolution": {
+    summary: "A figure's picture made of pixels must have at least the print threshold of pixels for each inch at the size it is placed, 300 unless the project sets another.",
+    limits: "It counts pixels only. Drawings, and pictures inside a drawing or a PDF, are not measured. A file that is not here is reported as not read.",
+  },
+  "image.alt": {
+    summary: "Each figure in the chapter files must have alternative text.",
+    limits: "It does not read the words, and does not show that a PDF is accessible.",
+  },
+  "image.credit": {
+    summary: "Each figure's picture must have an image record that states a credit.",
+    limits: "It does not show that the credit is right.",
+  },
+  "image.permission": {
+    summary: "Each figure's picture must have an image record that states a permission, a note on one, or a licence.",
+    limits: "It does not judge whether what is stated covers the use.",
+  },
+  "image.metadata": {
+    summary: "A figure's image file must not hold data that names a place or can name a person or show more than the picture. Kinds are reported, never values. `scan release` runs it on picture files.",
+    limits: "It reads Exif, XMP, IPTC, comments, JFIF previews and PNG text of the common formats, and the JPEG pictures stored in a PDF. It does not read colour profiles (ICC, PNG iCCP) or a PNG's suggested palettes (sPLT), which can hold names and are kept in a built PDF's copies. It does not look at what a picture shows, and changes no file.",
+  },
+  "image.vector": {
+    summary: "Run by a build of the chapter files. A vector figure must stay a drawing in the PDF.",
+    limits: "It looks for filter effects, foreign content, scripts, animation and embedded pictures in an SVG, a PDF page that paints only pictures, and a conversion that gave pixels. Other losses are not looked for.",
+  },
+  "image.font": {
+    summary: "Run by a build of the chapter files. Text in a drawing must be set in a face the typesetter holds, and a PDF figure must hold its fonts.",
+    limits: "It does not compare how the text looks.",
+  },
+  "build.print_pdf": {
+    summary: "Run by a camera-ready build of the chapter files whose settings set a bleed: the print PDF with that bleed must be made.",
+    limits: "It reports only a failure. No bleed box or crop marks are written, and nothing shows that a printer accepts the file.",
+  },
+  "build.archival_pdf": {
+    summary: "Run by a camera-ready build of the chapter files: the PDF/A-2b file must be made by the pinned typesetter.",
+    limits: "It reports only a failure. A written file was not validated against the standard, and no conformance or accessibility is claimed.",
+  },
+  "build.missing_character": {
+    summary: "Run by a build of the chapter files. Every character set must show in the PDF: each one that no built-in face of the typesetter has is reported with its PDF pages and chapter lines.",
+    limits: "It looks for empty glyphs. It does not judge how the characters that do show are set, and a face used beside the book's own is only a build note. It is not run by `check`.",
+  },
+  "build.unconverted": {
+    summary: "Run by a build of the chapter files. Each block marked unconverted, which the PDF prints as written, is reported with its file and line.",
+    limits: "It reads only the mark, not whether other blocks were converted correctly. It is not run by `check`.",
+  },
+  "build.chapter_left_out": {
+    summary: "Run by a build of the chapter files. Each chapter file left out because its chapter record is retired is reported.",
+    limits: "It compares chapter files with their records only. It is not run by `check`.",
+  },
+  "package.leak": {
+    summary: "Run by a reviewer build. The text of the package's PDF is searched for long runs of source text and for local paths; the parts Stemma writes are searched again after withholding; and a PDF that cannot be read, or source files with no text to compare, are said.",
+    limits: "It compares letters and digits only. It does not find a paraphrase, a translation, a changed copy, words in a picture, or most copies shorter than about eight words. A quotation printed on purpose is reported too. It is not run by `check`.",
+  },
+  "build.uncommitted": {
+    summary: "Run by a camera-ready build. The project must have a git commit and no modified, staged or untracked file that git does not ignore.",
+    limits: "It asks git only. It shows nothing about files git ignores, source text among them where a project leaves it out. A draft records the same facts in its build record without a finding. It is not run by `check`.",
   },
 };
 
@@ -188,7 +268,7 @@ export async function generateText(): Promise<Map<string, string>> {
       files.set(`reports/check-${name}.json`, normalise(`${JSON.stringify(report, null, 2)}\n`, places));
     }
 
-    const checks = Object.keys(IMPLEMENTED_CHECKS).sort().map((id) => {
+    const checks = [...Object.keys(IMPLEMENTED_CHECKS), ...BUILD_CHECKS].sort().map((id) => {
       const note = NOTES[id];
       if (!note) throw new Error(`website/generate.ts has no note for the check ${id}`);
       const findings = Object.entries(TEMPLATES)

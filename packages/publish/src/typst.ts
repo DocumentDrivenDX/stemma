@@ -18,7 +18,10 @@ const ASSETS: Record<string, { name: string; sha256: string }> = {
   "win32-x64": { name: "typst-x86_64-pc-windows-msvc", sha256: "19ce3551153c2fe7ee9fa2f95208310c8f4d3209fedb699e0333faf8913f6736" },
 };
 
+/** The pinned Typst cannot be had or run on this computer. */
 export class TypstUnavailable extends Error {}
+/** Typst ran and could not typeset what it was given. */
+export class TypesettingFailed extends Error {}
 
 const asset = () => {
   const found = ASSETS[`${process.platform}-${process.arch}`];
@@ -39,6 +42,17 @@ const versionOf = (path: string): string | undefined => {
   return done.exitCode === 0 ? done.stdout.toString().trim() : undefined;
 };
 const ready = (path: string) => versionOf(path)?.startsWith(`typst ${TYPST_VERSION} `) === true || versionOf(path) === `typst ${TYPST_VERSION}`;
+
+/** The pinned Typst where the data directory already holds it and it runs. Nothing is fetched or unpacked, and nothing written. */
+export function installedTypst(data: string): string | undefined {
+  try {
+    const path = typstPath(data);
+    return ready(path) ? path : undefined;
+  } catch (error) {
+    if (error instanceof TypstUnavailable) return undefined;
+    throw error;
+  }
+}
 
 /** The pinned Typst, fetched and checked first if the data directory lacks it. Says on stderr when it fetches. */
 export async function obtainTypst(data: string, say: (line: string) => void): Promise<string> {
@@ -75,9 +89,45 @@ export async function obtainTypst(data: string, say: (line: string) => void): Pr
   return path;
 }
 
-/** Compiles one file with no network, no system fonts and a fixed creation time, so the same source gives the same PDF. */
-export function compileTypst(typst: string, root: string, input: string, output: string): void {
-  const done = Bun.spawnSync([typst, "compile", "--root", root, "--ignore-system-fonts", "--creation-timestamp", "0", input, output],
-    { stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH ?? "" } });
-  if (done.exitCode !== 0) throw new TypstUnavailable(`Typst could not typeset ${input}: ${done.stderr.toString().trim()}`);
+/**
+ * What Typst is run with: PATH, and for the fonts installed on this computer the
+ * variables that say where a person's own fonts and the system's are. Nothing
+ * else, so that no variable can add a font folder or change the output.
+ */
+const FONT_VARIABLES = ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SystemRoot", "WINDIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME"];
+const environment = (systemFonts: boolean): Record<string, string> => Object.fromEntries(["PATH", ...(systemFonts ? FONT_VARIABLES : [])]
+  .flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]!]])));
+const fontFlags = (systemFonts: boolean): string[] => (systemFonts ? [] : ["--ignore-system-fonts"]);
+
+/** The font families Typst finds: its own, and those installed on this computer. */
+export function installedFamilies(typst: string): string[] {
+  const done = Bun.spawnSync([typst, "fonts"], { stdout: "pipe", stderr: "pipe", env: environment(true) });
+  if (done.exitCode !== 0) throw new TypesettingFailed(`Typst could not list the fonts on this computer: ${done.stderr.toString().trim()}`);
+  return done.stdout.toString().split(/\r?\n/).filter((line) => line !== "");
+}
+
+/** What a compile asks beyond the ordinary: a PDF standard Typst enforces, and the creation time a document that states its date carries. */
+export interface CompileExtra {
+  standard?: "a-2b";
+  timestamp?: number;
+}
+
+/**
+ * Compiles one file with no network and a fixed creation time, so the same
+ * source with the same fonts gives the same PDF. Typst sees the fonts installed
+ * on this computer only where `systemFonts` says so.
+ */
+export function compileTypst(typst: string, root: string, input: string, output: string, systemFonts = false, extra: CompileExtra = {}): void {
+  const done = Bun.spawnSync([typst, "compile", "--root", root, ...fontFlags(systemFonts), "--creation-timestamp", String(extra.timestamp ?? 0),
+    ...(extra.standard ? ["--pdf-standard", extra.standard] : []), input, output],
+    { stdout: "pipe", stderr: "pipe", env: environment(systemFonts) });
+  if (done.exitCode !== 0) throw new TypesettingFailed(`Typst could not typeset ${input}: ${done.stderr.toString().trim()}`);
+}
+
+/** The values one file puts under a label, which Typst gives after laying the file out; compiled as `compileTypst` does. */
+export function queryTypst(typst: string, root: string, input: string, label: string, systemFonts = false): unknown[] {
+  const done = Bun.spawnSync([typst, "query", "--root", root, ...fontFlags(systemFonts), "--creation-timestamp", "0", input, label, "--field", "value"],
+    { stdout: "pipe", stderr: "pipe", env: environment(systemFonts) });
+  if (done.exitCode !== 0) throw new TypesettingFailed(`Typst could not read ${input}: ${done.stderr.toString().trim()}`);
+  return JSON.parse(done.stdout.toString()) as unknown[];
 }

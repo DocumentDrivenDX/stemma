@@ -64,7 +64,7 @@ absent (exit 4 if it cannot) and then runs
   `stemma.json`), `--format text|json` (default `text`), `--restricted-dir`.
 - No command calls a model, and no result depends on which model or host runs
   the agent. Only `resolve`, `ingest --fetch`, `ingest --plan` entries with an
-  address, `source locate --fetch`, and `research` fetches may use the network, and they send only the
+  address, and `source locate --fetch` may use the network, and they send only the
   address or identifier and a user-agent naming Stemma and its version. Every
   other command MUST work offline.
 - On a Bun version other than the pinned one, a command exits 4. It
@@ -82,25 +82,27 @@ absent (exit 4 if it cannot) and then runs
 | `version` | Report the Stemma version and the pinned Bun version | M1 |
 | `init` | Create `stemma.json`, `rules.md`, directories, `.gitattributes`, ignore entries (including the original formats of CONTRACT-001 B). Requires `--project`, because the documented working directory is the plugin root; overwrites nothing, and exits 5 if `stemma.json` exists | M1 |
 | `record add <kind> --input <file\|-> [--actor <kind>:<name>]` | Add one record from a JSON object of its fields. A citation that names a `passage` gets its `quotation` and `locator` copied from it, and a quotation or locator typed beside `passage` is refused. Fills an absent `id`, `schema`, `kind`, `created` (then `--actor` is required), `admission` (`candidate`), `intake` (`parsed`, assumption), and a citation's sentence digest (normalizing that text). For an `authorship_mark` it also fills an absent `marked` from `created` and an absent `text_sha256` from `text` (CONTRACT-001 G). It never overwrites. For a kind that carries a review mark (CONTRACT-001 G), an absent `review` is written as unreviewed. A `review` whose state is `reviewed` is accepted only when `--actor` is a person; the input's own `created.by` or `review.decided.by` does not stand in for it. If `--actor` is absent or names a model or software, or the `by.kind` of `created` or of a `review.decided` that is present is not exactly `person`, it exits 5 and writes nothing; otherwise an absent `content_sha256` and `decided` are filled. A record that breaks a rule is still written, with its findings; input that is not usable JSON, an unsafe ID, or a number the canonical form would change exits 5. A kind that only a command makes is refused (exit 5), `decision` among them (`source admit`, `source reject`), and so is a source whose `admission` is anything but `candidate`, whoever the actor is: a decision is recorded by those two commands | M1 |
+| `report record --input <file\|-> --actor <kind>:<name>` | Add, in one run, the notes, claims, attestations, citations, and cited report sentences a file lists; write the valid ones unreviewed and say which are not written and why (B11) | M1 |
 | `record edit <id> --input <file\|-> --actor <kind>:<name>` | Change fields of one record: `{"set": {…}, "unset": […]}`. A person's edit keeps a review mark that applied; a model's or software's ends it (B3) | M1 |
 | `doctor` | Report Bun, SQLite, and external tool versions, paths, and platform test status | M1 |
 | `validate [paths]` / `fmt [paths]` | Check records against CONTRACT-001; `fmt` rewrites to canonical form without changing values | M1 |
 | `rules check` | Report malformed or duplicated rule headings in `rules.md` (CONTRACT-001 J) as `record.valid` results; `validate` includes it | M1 |
-| `migrate --list` / `migrate --apply <list digest>` | Move a project to a newer format (Data Design), only when the author asks. `--list` writes nothing and prints every file change and the review marks, support records, confirmations, and annotations that would end, with a digest of that list. `--apply` writes only when the digest still matches, otherwise exits 5 with `stale_input`. Neither prompts | With the first format change |
-| `ingest [--plan <file>] [--originals <dir>]... [--fetch] [--reconvert] [--refresh-lookups] --actor <kind>:<name>` | Run stages 1 and 2 (Core Pipeline). For each plan entry not yet captured, take the original from the named file or fetch its address, record an `upstream`, and convert it with the entry's settings, proposing page labels from the printed numbers. For every upstream record, find the original by hash in `.stemma/originals/` and the `--originals` directories, or fetch it with `--fetch` from the locations it lists (B2); restore a source file whose text is not held when the original is at hand (B2); convert it again and record the comparison when no current one exists; with `--reconvert`, convert every one again, and record a comparison only where the result differs from the current one. With `--fetch`, make each lookup an upstream lists that has no saved response; `--refresh-lookups` makes all of them again. Then run `check` and print its report and coverage. A refused or failed fetch is reported with what to supply; nothing is retried another way | M1 |
-| `source pages <original> [--text-layer <file>] [--page-numbers <file>] [--out <file>]` | Propose a page map from the numbers printed in the pages' own text. It writes nothing in the project; `--out` writes a `PageSegment` list to a file that does not exist yet. Page-number data (an Internet Archive page-number file, or a list of `{"page_index", "label"}`) and labels stated inside the file are compared and reported; they label nothing on their own. A warning names labels that more than one page would carry | M1 |
-| `source convert [<original>] --source <id> --acquired-at <time> --actor <kind>:<name> [--origin <text>] [--source-version <text>] [--held-at <text>] [--description <text>] [--image <file>]... [--text-layer <file> \| --transcription <file>] [--method born_text\|text_layer\|markup\|ocr\|manual] [--recognition <text>] [--tool <name> --tool-version <version>] [--page-map <file> \| --auto-pages] [--page-numbers <file>] [--identity <file>] [--coverage-note <text>] [--note <text>] [--name <name>]` | Convert an original into a new source file (CONTRACT-007). Without an original file, a `physical` original needs `--description`, `--held-at`, and a transcription; page images (`--image`) need a transcription too. Text with nothing but white space, an encrypted or damaged file, or a limit passed (for a PDF, also its memory bound: B, "Reading a PDF") exits 5 and writes nothing. When a source file already holds the same original for another source, nothing is merged: the command exits 5 with `already_held`. `--auto-pages` applies the proposed runs, dropping a run whose labels a longer run also gives, and reports each dropped run | M1 |
+| `migrate --list` / `migrate --apply <list digest>` | Move a project to a newer format (Data Design), only when the author asks. `--list` writes nothing and prints every file change and the review marks, support records, confirmations, and annotations that would end, with a digest of that list. `--apply` writes only when the digest still matches, otherwise exits 5 with `stale_input`. Neither prompts. Not built: exits 2 | With the first format change |
+| `ingest [--plan <file>] [--originals <dir>]... [--fetch] [--reconvert] [--refresh-lookups] --actor <kind>:<name>` | Run stages 1 and 2 (Core Pipeline). For each plan entry not yet captured, take the original from the named file or fetch its address, record an `upstream`, and convert it with the entry's settings, proposing page labels from the printed numbers. Its version is the entry's `version`, or what a rule reads from the address, with the entry's `version_path` where it gives one (CONTRACT-001 G, "Versions"); it prints which version was recorded and how it was learned, or that none was. A `version_path` that names no one place for a version is a usage error (exit 2) before that entry is read or asked for. An entry with `repository_file` (`repository`, `commit`, `path`) captures a repository file (CONTRACT-001 G) from its named file or, with `--fetch`, from its raw address at the full commit; an address that is not one, one that redirects to one that is not, and a web page given for the file are said and nothing is captured. For every upstream record, find the original by hash in `.stemma/originals/` and the `--originals` directories, or fetch it with `--fetch` from the locations it lists (B2); restore a source file whose text is not held when the original is at hand (B2); convert it again and record the comparison when no current one exists; with `--reconvert`, convert every one again, and record a comparison only where the result differs from the current one. With `--fetch`, make each lookup an upstream lists that has no saved response; `--refresh-lookups` makes all of them again. Then run `check` and print its report and coverage. A refused or failed fetch is reported with what to supply; nothing is retried another way | M1 |
+| `source pages <original> [--text-layer <file>] [--page-numbers <file>] [--out <file>]` | Propose a page map from the numbers printed in the pages' own text: those at the start or end of the first and last three lines of a page's text, and, for a PDF read for its places, a line that is a number alone and stands highest or lowest on the page, wherever the file's drawing order puts it. It writes nothing in the project; `--out` writes a `PageSegment` list to a file that does not exist yet. Page-number data (an Internet Archive page-number file, or a list of `{"page_index", "label"}`) and labels stated inside the file are compared and reported; they label nothing on their own. A warning names labels that more than one page would carry | M1 |
+| `source convert [<original>] --source <id> --acquired-at <time> --actor <kind>:<name> [--origin <text>] [--source-version <text>] [--held-at <text>] [--description <text>] [--image <file>]... [--text-layer <file> \| --transcription <file>] [--method born_text\|text_layer\|markup\|ocr\|manual] [--recognition <text>] [--tool <name> --tool-version <version>] [--page-map <file> \| --auto-pages] [--page-numbers <file>] [--identity <file>] [--coverage-note <text>] [--note <text>] [--name <name>] [--repository <address> --commit <40 hex> --path <path>]` | Convert an original into a new source file (CONTRACT-007). With `--repository`, `--commit`, and `--path`, all three (one or two is exit 2), the one original is a repository file, kept line for line (CONTRACT-001 G, CONTRACT-007 I); it takes no page, supplied-text, or image option, and prints the blob id and what that does not show. A `source capture` that named the file is carried without them. Without an original file, a `physical` original needs `--description`, `--held-at`, and a transcription; page images (`--image`) need a transcription too. Text with nothing but white space, an encrypted or damaged file, or a limit passed (for a PDF, also its memory bound: B, "Reading a PDF") exits 5 and writes nothing. When a source file already holds the same original for another source, nothing is merged: the command exits 5 with `already_held`. `--auto-pages` applies the proposed runs, dropping a run whose labels a longer run also gives, and reports each dropped run. The source file's version is `--source-version`, else what the original's `upstream` record holds, else, with no such record, what a rule reads from `--origin` (CONTRACT-001 G, "Versions"); it prints which, or that none is recorded | M1 |
 | `source label <text id> --page-map <file> --actor <kind>:<name>` | Replace a source file's page labels from a page map; text is unchanged | M1 |
 | `source seal <text id> --actor person:<name> [--note <text>]` | Record edits made to part files: update part digests and stamp `changed`. It reports the reviews, comparisons, and passages that the edit made stale. A model or software actor is refused | M1 |
 | `source verify <text id> --original <file> --actor <kind>:<name>` | Match the file's hash with the source file's original, convert it again with the recorded settings, compare each part (with person corrections undone), and save a `comparison_run` | M1 |
 | `source compare <text id> --with <text file> --against <text> [--independent] --actor <kind>:<name>` | Compare another text of the same pages (form feeds between them) and save a `supplied_text` `comparison_run` | M1 |
 | `review add <text id> --scope <scope> [--pages <indexes>] [--passage <id>] [--fields <list>] --against <text> --outcome <outcome> [--flag <index>\|<reading>\|<suggestion>\|<note>]... [--original-sha256 <hex>] [--note <text>] --actor <kind>:<name>` / `review list [<text id>]` | Record a person's review or a model's flag (CONTRACT-001 G); list reviews and whether each is current | M1 |
-| `coverage [<text id>]` | For each source file, report the method, parts reviewed whole by a person, flags, each current or stale comparison run with per-page agreement, and every disagreement with both readings. It emits no finding | M1 |
-| `passage find --source <id> <words>` | List the passage addresses where words occur under the quotation rules, with page or chapter | M1 |
-| `passage capture --address <address> --actor <kind>:<name> [--note <text>]` | Make a `passage` from an address such as `txt-…/105:main:120-240` or a range `txt-…/105:main:900-+106:main:0-80`, copying its exact text and locator, and print them with the quotation as the joining rules render it | M1 |
+| `coverage [<text id>]` | For each source file, report the method, parts reviewed whole by a person, flags, each current or stale comparison run with per-page agreement, and every disagreement with both readings. It then lists each source file's recorded version with how it was learned, or `not recorded` (FR-99). It emits no finding | M1 |
+| `passage find --source <id> <words>` | List where the words stand in the source's text, main text and notes (headings, lists, quotations, code, tables and captions included; site furniture, running heads and picture descriptions are not source text and are not searched): for each place its address, pages or sections, the locator a capture would copy and, where it has an anchor, the address that opens it. Under `quote-fold/0`, except that a letter's case and word boundaries are ignored: such a match, `loose`, is widened to whole words. Matches of the words as given (`exact`, `normalized`) come first. The first 20 are listed, with the `total`. Exit 1 when there is none | M1 |
+| `passage capture --address <address> [--to <address>] --actor <kind>:<name> [--note <text>]` | Make a `passage` from an address such as `txt-…/105:main:120-240` or a range `txt-…/105:main:900-+106:main:0-80`, or, for a repository file, whole lines as `txt-…/lines:12-18` (CONTRACT-007 H), copying its exact text and locator, and print them with the quotation as the joining rules render it. With `--to`, a later address in the same source file and stream, it copies everything from the start of the first to the end of the second; a second address that starts or ends before the first does is refused (exit 5). A range of several lines that starts at the first word of a line of preformatted text takes in that line's indent, and the record keeps the passage's `layout` (CONTRACT-001 G); its quotation keeps preformatted lines (D) | M1 |
+| `passage link [--actor <kind>:<name>]` | For every citation of every chapter file, find the words the chapter quotes and attributes to it in the cited source's text, copy them into a `passage`, and name it in the citation record, only where the quotation stands in exactly one place that fits the cited place; list every other citation with why (B15). One staged write; chapter files are only read. Without `--actor`, the records name the software actor `stemma passage link`. Exit 1 when a quotation is left unlinked, a link no longer fits, or a chapter file cannot be read | M3 |
 | `cite format --input <file\|->` | Format notes in order and the bibliography from source records with citeproc-js and the pinned Chicago notes-and-bibliography style and locale (CONTRACT-006 G): input `{"notes": [[{"key", "locator", "label"?}], …]}`. A key that names no source is shown marked and reported as `cite.format` (exit 1); nothing is made up | M1 |
 | `build report [<dir>] [--check] [--pdf]` | Build the report in `<dir>` (default `report`) as CONTRACT-006 I defines: `report.md`, `report.typ`, `verification.md`, the evidence ledger `evidence.json` (CONTRACT-006 J), and with `--pdf` `report.pdf` typeset by the pinned Typst. `--check` writes nothing and exits 1 when a file differs from what the build gives. A quotation that cannot be copied as recorded stops the build and writes nothing (exit 5); text that is not held is not such a case (CONTRACT-006 I). `--pdf` fetches the pinned Typst into the plugin's data directory once and checks its SHA-256 before use; a refused or failed fetch exits 4 after the text files are written | M1 |
-| `source capture <original> [--source <id\|key>] --acquired-at <time> [--origin <text>] [--source-version <text>] --actor <kind>:<name>` | Record an original for a new or named source in an `upstream` record, and keep a copy in `.stemma/originals/`, without converting it. An original already held writes nothing unless another source is named. A later `source convert` of it must name the source (else `already_held`) and takes the time, origin, and version from that record; a conversion identical to one the source holds writes nothing | M1 |
+| `source capture <original> [--source <id\|key>] --acquired-at <time> [--origin <text>] [--source-version <text>] [--repository <address> --commit <40 hex> --path <path>] --actor <kind>:<name>` | With the three repository options the original is a repository file (CONTRACT-001 G), and an `http` or `https` `--origin` must be its raw address at that commit (else exit 5). Record an original for a new or named source in an `upstream` record, and keep a copy in `.stemma/originals/`, without converting it. An original already held writes nothing unless another source is named. A later `source convert` of it must name the source (else `already_held`) and takes the time, origin, and version, with how the version was learned, from that record; a conversion identical to one the source holds writes nothing. Without `--source-version`, an `http` or `https` `--origin` is read by the version rules (CONTRACT-001 G, "Versions") | M1 |
 | `source locate <upstream id\|source id\|key> (--url <address> --kind publisher\|web_archive\|archive [--fetch] \| --private <label> [--original <file>]) [--note <text>] --actor <kind>:<name>` | Add a location to an upstream record, or compare one already listed (B2). A source is named only when it has one upstream record. It writes that upstream record and nothing else: no source file, passage, or other record changes. A location already listed is not added twice; its kind and note are kept. With `--fetch`, the address is requested once and the digest of what it gave is recorded; a refused or failed request leaves the location a reference and says so. With `--original`, the file is hashed and its digest recorded for the private copy; no path is recorded. Exit 1 when what was compared is not the original or could not be fetched | M1 |
 | `source enrich <id\|key> [--from <text>] [--add-identifier <scheme>:<value>]... [--set <name>=<value>]... [--author <name>]... [--replace] --actor <kind>:<name>` / `source enrich <id\|key> --lookup <resolution id> --actor <kind>:<name>` | Add library details to a source record and log each in its `changes`. Typed values need `--from`. A value that differs from a recorded one is listed as a disagreement and not written (exit 1) unless `--replace` is given. A saved lookup only fills absent title, authors, date, publisher, and container title; it does not take the date of a record of one volume of a set. Writes no source file | M1 |
 | `source tag <id\|key>... [--add <tag>]... [--remove <tag>]... [--from <text>] --actor <kind>:<name>` | Add and remove tags (CONTRACT-001 G) on one or more sources and log each. Any invalid tag or source writes nothing | M1 |
@@ -108,40 +110,41 @@ absent (exit 4 if it cannot) and then runs
 | `source history <id\|key>` | From the records, list what happened to a source, oldest first, with who, when, and where from: creation, captures, conversions, comparisons, lookups, passages, reviews, logged changes, and retirements. A record keeps only its latest edit of text labels or sealed text | M1 |
 | `source admit <id\|key> \| source reject <id\|key> --actor person:<name> [--reason <text>]` | Record the author's optional admission decision in a `decision` record and on the source (B3) | M1 |
 | `key rename <source id\|key> <new key> --actor <kind>:<name>` | Rename a citation key, keeping the old one as an alias (B3) | M1 |
-| `check [--changed \| --all]` | Run scripted checks; `--changed` (default) covers what changed since the check baseline (below); `--all` covers the project | M1 |
+| `check [--changed \| --all]` | Run scripted checks over the whole project. As built, `--changed` (the default) and `--all` both check everything and say so; a scope from the check baseline (below) is not built | M1 |
 | `resolve <source id>... [--via crossref\|internet_archive --identifier <value>] --actor <kind>:<name>` | Look up identifiers in a catalogue by its documented interface and save `resolution` records with the responses; without `--via`, make the lookups the source's upstream records list, or, with none listed, look up the identifiers on the source record | M1 |
 | `excerpt (--passage <id> \| --citation <id> \| --quotation <id> \| --source <id> --pages <printed pages>)` | Print a bounded piece of source text; with a citation, passage, or report quotation, mark the quotation in it (G) | M1 |
 | `unreviewed list` | List every record in effect whose review mark does not apply, with its content digest and its original passages or manuscript origins, shown as data (B1). It writes nothing. Nothing waits for it | M1 |
 | `reviewed <id>@<sha256>... --actor person:<name>` | Record that the author said they reviewed the named records, each by the digest that was shown (B1). A model or software actor is refused. Nothing waits for it | M1 |
 | `retire <id…> --reason <text> --actor <kind>:<name> [--replaced-by <id>]` | Set `retired` on records, such as a replaced source file or a record the author rejects. The files stay. It lists the notes, claims, and citations that `source.changed` now flags. `--replaced-by` takes one record of the same kind | M1 |
-| `rounds status` / `rounds choose --action <remove\|repoint\|replace\|bind\|close\|restore_text> [--repeats] …` | List remaining failing references and intake items; apply the author's choice to records and the Stemma copy, recheck, and save a `round_choice`. `remove` takes an occurrence out of the text and retires its record, or, given a listed source, takes it off `bibliography_include`. `repoint` binds the occurrence to a source already in the project, or corrects its locator. `replace` binds it to a source the author newly supplies in its place and records both sources. `bind` settles an intake item by binding its occurrence to one of its candidates. `close` settles an intake item that needs no citation, such as an unclassified note that cites nothing; it changes no finding. `bind` also takes a source the author names for an author-date item that has no suitable candidate, including a `year_parenthesis` item, for which it writes the citation. `restore_text` puts an occurrence that is not a citation back as the text found and retires its record; it causes no `takeover.removal` finding. Binding a reference-list item also moves every citation linked to that entry to the chosen source, and retires a provisional source nothing else uses, taking it off `bibliography_include`. `--repeats` applies one `bind` or `close` to every open item in an exact-repeat group (CONTRACT-003 F7) as one staged write, with one `round_choice` and recheck for each item; if any item cannot take it, nothing is written and that item is named. `rounds status` also counts `year_parenthesis` items and lists them on request | M1 |
-| `review import <comment file>` | Import reviewer comments (CONTRACT-005) | M3 |
+| `rounds status` / `rounds choose --action <remove\|repoint\|replace\|bind\|close\|restore_text> [--repeats] …` | List remaining failing references and intake items; apply the author's choice to records and the Stemma copy, recheck, and save a `round_choice`. `remove` takes an occurrence out of the text and retires its record, or, given a listed source, takes it off `bibliography_include`. `repoint` binds the occurrence to a source already in the project, or corrects its locator. `replace` binds it to a source the author newly supplies in its place and records both sources. `bind` settles an intake item by binding its occurrence to one of its candidates. `close` settles an intake item that needs no citation, such as an unclassified note that cites nothing; it changes no finding. `bind` also takes a source the author names for an author-date item that has no suitable candidate, including a `year_parenthesis` item, for which it writes the citation. `restore_text` puts an occurrence that is not a citation back as the text found and retires its record; it causes no `takeover.removal` finding. Binding a reference-list item also moves every citation linked to that entry to the chosen source, and retires a provisional source nothing else uses, taking it off `bibliography_include`. `--repeats` applies one `bind` or `close` to every open item in an exact-repeat group (CONTRACT-003 F7) as one staged write, with one `round_choice` and recheck for each item; if any item cannot take it, nothing is written and that item is named. `rounds status` also counts `year_parenthesis` items and lists them on request. Options, rules and output are B6 | M1 |
+| `review import <comment file>` | Import reviewer comments (CONTRACT-005 E2). Writes only `review_comment` records, under the write lock. It saves email addresses as `[email address withheld]`, saves no reviewer name that holds a path or key, and says so. It prints each comment as quoted data with its claim and exits 0, 1 when any comment was not imported (unknown claim, a repeated ID with other content, or a path or key in it), and 5, writing nothing, when the file is refused | M3 |
 | `support list` / `support prepare <claim id> --passage <passage id>` / `support record --input <file\|->` | List needed verdicts as claim and passage pairs; emit the input bundle for one pair; validate and save a verdict (H). None calls a model. `list` and `prepare` write nothing and exit 0; `record` exits as `record add` does, whatever the verdict | M1 |
 | `annotate --finding <key> --effect explain\|dismiss --reason <text>` / `annotate list` | Save an annotation (F), or list annotations and whether each applies (B4) | M1 |
 | `import <file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` / `export --kind <…> --out <file> [--batch <import id>] [--policy report\|strict]` | CONTRACT-003; `--again` imports bytes already imported; `--batch` exports one import batch. Without `--actor`, imported records name the software actor `stemma import`. `import` writes all its records in one staged write under the write lock, and saves its report at `.stemma/reports/import-<batch id>.json`; it exits 1 when a key was given to no record, entries look like duplicates, the codec noted something, or a written record has a problem. The same bytes without `--again` are reported with exit 0; `import_parse_error` and `input_limit` exit 5, listing each fault with its line, and write nothing. `export` writes one new file: `--out` is resolved against the project, and an existing file, `stemma.json`, `rules.md`, and anything under `records/`, `sources/`, `manuscript/`, `research/`, `.git/`, or `.stemma/` are refused (`unsafe_path`), judged by where the path leads with every symbolic link followed. A refused `--out` writes nothing, so an earlier loss report stays. Otherwise it saves the loss report at `.stemma/reports/export-<kind>.json` and exits 1 when the report holds an item other than `representation_change`. Under `--policy strict` such an item exits 5 (`strict_loss`) with the report saved and no output. `codec_incompatible`, and output that does not read back as what was to be written (`export_mismatch`), exit 5 and write nothing | M1 |
-| `takeover <docx\|pdf> [--library <file>…] [--again] [--separate] [--actor <kind>:<name>]` | Without `--actor`, records name the software actor `stemma takeover`. As built, only a Word file is read; a PDF exits 2 and writes nothing. Each `--library` is BibLaTeX (`.bib`, `.biblatex`), CSL-JSON (`.json`), or RIS (`.ris`), told by its name's end; another name exits 2. The same bytes again without `--again` are reported with exit 0, and no library is read. With `--again` they are read again (CONTRACT-003 F, "Again"): exit 1 when items were added, or a new library held entries back, found a likeness, or left a key to no record, else 0; its report is saved at `.stemma/reports/intake-<batch id>-again.json`. Exit 1 on a first takeover means takeover items are open; `docx_unreadable` exits 3, `input_limit`, `repeated_chapter`, `not_taken_over` (`--again` on bytes never taken over), and a library's `import_parse_error` 5, writing nothing, and another running writer 3 (`busy`). The printed `stemma.intake-report/0` is saved at `.stemma/reports/intake-<batch id>.json`. CONTRACT-003 intake of one Word file (F) or PDF manuscript (I), told apart by content; run once for each file of a manuscript; `--again` reruns on bytes already taken over, keeping every author choice and edit. A changed file under an earlier file's name only saves an `original_changed` item, and a file that repeats text already taken over writes nothing and exits 5 with `repeated_chapter`; `--separate`, the statement that it is a different text, adds either (CONTRACT-003 I). `pdf_unreadable` and `pdf_no_text` exit 3 | M1 |
-| `index rebuild` / `index status` / `index dump` | Manage the derived index | M1 |
+| `takeover <docx\|pdf> [--library <file>…] [--again] [--separate] [--actor <kind>:<name>]` | Without `--actor`, records name the software actor `stemma takeover`. A file that starts as a PDF, or is named `.pdf` and is no archive, is read as a PDF manuscript, in a process of its own under the bounds of CONTRACT-003 I; any other file is read as a Word file. Each `--library` is BibLaTeX (`.bib`, `.biblatex`), CSL-JSON (`.json`), or RIS (`.ris`), told by its name's end; another name exits 2. The same bytes again without `--again` are reported with exit 0, and no library is read. With `--again` they are read again (CONTRACT-003 F, "Again"): exit 1 when items were added, or a new library held entries back, found a likeness, or left a key to no record, else 0; its report is saved at `.stemma/reports/intake-<batch id>-again.json`. Exit 1 on a first takeover means takeover items are open; `docx_unreadable` exits 3, `input_limit`, `repeated_chapter`, `not_taken_over` (`--again` on bytes never taken over), and a library's `import_parse_error` 5, writing nothing, and another running writer 3 (`busy`). The printed `stemma.intake-report/0` is saved at `.stemma/reports/intake-<batch id>.json`. CONTRACT-003 intake of one Word file (F) or PDF manuscript (I), told apart by content; run once for each file of a manuscript; `--again` reruns on bytes already taken over, keeping every author choice and edit. A changed file under an earlier file's name only saves an `original_changed` item, and a file that repeats text already taken over writes nothing and exits 5 with `repeated_chapter`; `--separate`, the statement that it is a different text, adds either (CONTRACT-003 I). `pdf_unreadable` and `pdf_no_text` exit 3. A PDF's report starts by saying that the import is partial where a page was not read | M1 |
+| `index rebuild` / `index status` / `index dump` | Manage the derived index. Not built: exits 2 | M1 |
 | `research list` | List the Markdown files under `research/` by path (code-point order), each with the date its name starts with and its first level-one heading outside fenced code, both when present; a heading is cut at 200 characters, and one matching a coordinate form is not shown. Writes nothing and reports no finding; exit 0. JSON: `content_is` and `notes[]` (`path`, `date?`, `title?`, `problem?`: `cannot_read` or `title_withheld`) | M1 |
-| `research record --input <file>` / `research corpus <query>` / `research admit <id>` / `research reject <id>` / `research coverage` | Save a search and its candidates; search source files offline; record the author's decision, as `source admit` or `reject` does; coverage is P1 | M2 |
-| `setup --input <file>` | Write the stated thesis, audience, scope, style, constructs, methodology, and missing governing records; never overwrites without a named choice | M2 |
-| `log add --record <governing record id> --input <file>` | Add a changelog, errata, decision-log, or register entry | M2 |
-| `activity record --input <file>` | Save an `ai_activity` record | M2 |
-| `plan record --input <file>` / `plan bundle <chapter>` | Save an outline or chapter specification, in effect and unreviewed; return the drafting inputs for one chapter with the review state of each | M2 |
-| `voice record --input <file>` / `voice compare <before> <after>` | Save a profile change, in effect and unreviewed, with its examples as `voice_example` records; list changed quotations, citations, and claim sentences | M2 |
-| `audit record --input <file>` | Save audit findings and rival-reading claims; rival readings are saved before repair findings | M2 |
-| `checkpoint record --input <file>` / `authorship mark --input <file>` | Save a checkpoint answer or an authorship mark | P1 |
-| `review baseline` / `review needed` | Save input digests; list what needs re-review since that baseline | P1 |
-| `restricted set <location id> --input <file>` / `restricted get <location id>` / `restricted mark <location id> --class restricted\|public --release exact\|area\|withhold` | Write or read an exact value in the restricted store (`get` sends it to whatever reads the output, including a model); set a location's mark and release (CONTRACT-001 H), with `public` for a person only and `exact` for `public` only | M3 |
-| `build draft` / `build camera-ready` / `build reviewer` | Typeset under the rules in F | Basic `draft` M1; `camera-ready` M2; `reviewer` M3 |
-| `browse [--no-open] [--idle-minutes <n>] [--originals <path>]...` | Serve the explorer for the `author` audience to a browser on this computer under CONTRACT-005 M, from the record files, writing nothing in the project. To show originals it looks only in `.stemma/originals/` and in the files and folders named with `--originals` (relative to the project, as for `ingest`); it fetches nothing. It says where it will look, and warns of a named path that is missing, is a symbolic link, or is neither a file nor a folder; such a path is not looked in, and nothing stops. It opens the browser through a private one-time launch file, or with `--no-open` prints that file's path. It prints the address without code or secret, then the data identity, build time, and warnings; `--format json` prints one object with `address`, `data_identity`, `launch_file`, `opened`, `build_ms`, `warnings`, and `originals` (the named places looked in). When the one-time code is redeemed it prints that the link was opened, with the time and never the code or secret (CONTRACT-005 M, rule 7), on standard error with `--format json`. It runs until interrupted or until `--idle-minutes` (default 60) pass without use, then exits 0; 3 when the project cannot be read at the start, and 5 when the port cannot be opened, or another live server holds the project's lock (`already_served`, with its address and process number; CONTRACT-005 N). No finding stops it | M3 |
+| `research record --input <file\|-> --actor <kind>:<name>` / `research corpus <query>… [--save --actor <kind>:<name>]` / `research admit <id\|key>` / `research reject <id\|key>` `--actor person:<name> [--reason <text>] [--search <id>]` / `research coverage` | Save a search that was run elsewhere and its candidates; search the project's source files offline; record the author's decision, as `source admit` or `reject` does, and run the corpus checks; review the log (B8). None uses the network | M2 (coverage is P1) |
+| `setup --input <file\|-> --actor <kind>:<name>` | Write the stated thesis, audience, scope, style, constructs, methodology, and missing governing records; never overwrites without a named choice (B6) | M2 |
+| `log add --record <governing record id> --input <file\|-> --actor <kind>:<name>` | Add a changelog, errata, decision-log, or register entry (B6) | M2 |
+| `activity record --input <file\|-> [--actor <kind>:<name>]` | Save an `ai_activity` record (B9) | M2 |
+| `suggestion record --input <file\|-> --actor model:<name>` | Save the constructs and method a model suggests for a taken-over chapter, each with passages copied from it, in effect and unreviewed (B10) | M2 |
+| `plan record --input <file\|-> --actor <kind>:<name>` / `plan bundle [<chapter>] [--claim <id>]...` | Save an outline or chapter specification, in effect and unreviewed; return the drafting inputs for one chapter with the review state of each, or with no chapter the planning inputs (B9) | M2 |
+| `voice show [<profile id>]` / `voice record --input <file\|-> --actor <kind>:<name>` / `voice compare <before> <after>` | Show the shipped profiles and the one in effect; save a profile choice or change, in effect and unreviewed, with its examples as `voice_example` records; list changed quotations, citations, and claim sentences (B7) | M2 |
+| `audit record --input <file\|-> --actor model:<name>` | Save one stage of a chapter audit: findings and rival-reading claims; the rival stage is saved before citation repair (B14) | M2 |
+| `checkpoint record --input <file>` / `authorship mark --input <file>` | Save a checkpoint answer or an authorship mark. Not built: exits 2 | P1 |
+| `review baseline` / `review needed` | Save input digests; list what needs re-review since that baseline. Not built: exits 2 | P1 |
+| `restricted set <location id> --input <file\|->` / `restricted get <location id>` / `restricted mark <location id> --class restricted\|public --release exact\|area\|withhold [--reason <text>] --actor <kind>:<name>` | Write or read an exact value in the restricted store (`get` sends it to whatever reads the output, including a model); set a location's mark and release, moving an exact position out of its record, with `public` and `area` for a person only and `exact` for `public` only (B12) | M3 |
+| `build draft` / `build camera-ready` `[--tiff-converter <program>] [--eps-converter <program>]` / `build reviewer` | Typeset under the rules in F | Basic `draft` M1; `camera-ready` M2; `reviewer` M3 |
+| `browse [--no-open] [--idle-minutes <n>] [--originals <path>]...` | Serve the explorer for the `author` audience to a browser on this computer under CONTRACT-005 M, from the record files, writing nothing in the project. When the author opens a preview in its Pages view, it typesets one with the pinned Typst already installed, in a temporary folder, running no image converter and fetching nothing (CONTRACT-005 M, "Preview"). To show originals it looks only in `.stemma/originals/` and in the files and folders named with `--originals` (relative to the project, as for `ingest`); it fetches nothing. It says where it will look, and warns of a named path that is missing, is a symbolic link, or is neither a file nor a folder; such a path is not looked in, and nothing stops. It opens the browser through a private one-time launch file, or with `--no-open` prints that file's path. It prints the address without code or secret, then the data identity, build time, and warnings; `--format json` prints one object with `address`, `data_identity`, `launch_file`, `opened`, `build_ms`, `warnings`, and `originals` (the named places looked in). When the one-time code is redeemed it prints that the link was opened, with the time and never the code or secret (CONTRACT-005 M, rule 7), on standard error with `--format json`. It runs until interrupted or until `--idle-minutes` (default 60) pass without use, then exits 0; 3 when the project cannot be read at the start, and 5 when the port cannot be opened, or another live server holds the project's lock (`already_served`, with its address and process number; CONTRACT-005 N). No finding stops it | M3 |
 | `mcp [--project <dir>] [--idle-minutes <n>] [--opener <absolute program>]` | Serve CONTRACT-005 N's tools to an agent host over standard input and output until the input closes. The plugin manifest declares it with no option, and the host starts it; the project is `CLAUDE_PROJECT_DIR`, or `--project`. `--opener` names a program that is given the launch file's path, and nothing else, in place of the system's opener (for tests and unusual desktops); no tool argument can set it. Standard output carries protocol messages only; `--format` has no effect. Exits 0 when the input closes or it is signaled | M3 |
 | `record show <id>` / `record search <text> [--kind <kind>] [--limit <n>] [--offset <n>]` | Print one record with its forward and reverse links and its states (CONTRACT-005 J), a support result being a recorded model judgment; search records under the `search-fold` profile (B5) | M1 |
 | `record trace <record id \| sentence locus>` | From a linked sentence to its claims and their evidence, and from a claim or evidence back to each linked sentence; broken, missing, and withheld links are named (B5) | M1 |
 | `graph neighbors <record id> [--depth <n>] [--limit <n>]` | List the records and links connected to one record, and say what was left out (B5) | M1 |
-| `map argument [--chapter <id> \| --branch <claim id>]` / `map places` | Print the argument-map or places-map data of CONTRACT-005 J, including states and what cannot be drawn, filtered for `--audience <author\|reviewer>` | M3 |
+| `map argument [--chapter <id> \| --branch <claim id>]` / `map places` | Print the argument-map or places-map data of CONTRACT-005 J, including states and what cannot be drawn (B13). Only the `author` audience is built | M3 |
 | `review comment add --export <dir> --claim <id> --input <text file> --file <comment file> [--reviewer <name>]` / `review comment list --file <comment file>` / `review comment edit\|remove <comment id> --file <comment file>` | Create or change a reviewer comment file (CONTRACT-005 E2) against a reviewer export, with no project; `edit` takes `--input`. Writes only that file | M3 |
-| `disclosure` | Generate the AI-use disclosure from records | M2 |
-| `scan release <path>…` | Search outputs and tracked files for restricted values and coordinate-shaped text, and outputs for source text beyond short excerpts, and report what is found | M3 |
+| `disclosure` | Generate the AI-use disclosure from records; writes nothing (B14) | M2 |
+| `scan release [<path>…]` | Search the project's files and the named outputs for restricted values and coordinate-shaped text, and report what is found and what was not checked (B12). Looking in outputs for source text beyond short excerpts is not built | M3 |
 | `graph export --audience <author\|reviewer> [--chapter <chapter id>] [--page] [--out <dir>]` / `graph status` | CONTRACT-005; `--chapter` scopes the export as CONTRACT-005 E states. `graph export` exits 0 when written with nothing open, 1 when written with `restricted_in_project`, `records_left_out`, `broken_references`, a coordinate warning, `manuscript_unavailable`, or `manuscript_incomplete` (no finding blocks it), 3 only when project settings or a records or sources directory cannot be read, and 5 for a refused output directory, including one holding a file of an export's name that is not an export's own. `graph status` takes `--audience` and `--out`, and exits 0 when current and 1 when stale or when there is no export | M3 |
 
 **Command line first** (FR-49). Every function a user interface offers has a
@@ -161,13 +164,18 @@ record a review, decision, or annotation cannot establish who ran them.
 **The write lock** (as built). A command that writes the project MUST hold the
 project's write lock, `.stemma/write.lock`, from before it reads the project
 until it ends, so that what it decided on is still so when it writes. These do:
-`init`, `ingest`, `source capture`, `source enrich`, `source tag`,
+`init`, `ingest`, `build reviewer`, `review import`, `source capture`, `source enrich`, `source tag`,
 `source admit`, `source reject`, `source locate`, `source convert`,
 `source label`, `source seal`, `source verify`, `source compare`, `review add`,
-`passage capture`, `record add`, `record edit`, `key rename`, `resolve`, `fmt`,
-`retire`, `reviewed`, `annotate`, `takeover`, `import`, `support record`, and
-`build report` without `--check`. `record add`, `record edit`, and
-`support record` read what `--input` names, standard input for `-`, before they
+`passage capture`, `passage link`, `record add`, `record edit`, `key rename`, `resolve`, `fmt`,
+`retire`, `reviewed`, `annotate`, `takeover`, `rounds choose`, `import`, `support record`,
+`setup`, `log add`, `voice record`, `build draft`, `build camera-ready`,
+`research record`, `research admit`, `research reject`, `research corpus` when it saves,
+`plan record`, `activity record`, `suggestion record`, `report record`, `restricted mark`,
+`audit record`, and
+`build report` without `--check`. `record add`, `record edit`, `setup`,
+`log add`, `voice record`, `research record`, `plan record`, `activity record`,
+`suggestion record`, `report record`, `audit record`, and `support record` read what `--input` names, standard input for `-`, before they
 take the lock, so that a slow writer of that input, or one that itself runs a
 command, is not kept waiting by them or keeps others waiting; each reads the
 project only under the lock. While one holds it, another of them in the same
@@ -205,36 +213,56 @@ is made in a process of its own, which gets the file's bytes, opens no listener,
 makes no request, and writes no file. What the PDF library prints while it loads
 is printed for a command's first reading only.
 
-- **Memory bound.** A few KB of PDF can unpack to gigabytes, and the library
-  unpacks them without yielding. A thread of the reading process, started before
-  anything is read, looks at its resident memory every 5 ms and kills it once it
-  is over 4 GiB (4,294,967,296 bytes; `doctor` shows it). Without that thread
-  nothing is read. The command then names the file as the caller named it (for
-  `ingest` comparing again, the path where it found the original) and the limit,
-  and exits 5. No setting raises the limit.
+- **Memory bound.** A command that reads a PDF keeps within 4 GiB
+  (4,294,967,296 bytes; `doctor` shows it) of resident memory, in two ways. A
+  few KB of PDF can unpack to gigabytes, and the library unpacks them without
+  yielding: so a thread of the reading process, started before anything is read,
+  looks at that process's resident memory every 5 ms and kills it once it is
+  over its share. The share is 4 GiB less what the command holds when it starts
+  the reading, and less 160 bytes for each piece of text sent to the command so
+  far. Without that thread nothing is read. And the command takes at most
+  7,000,000 pieces of text from one PDF, as the pinned library gives them
+  (words placed one by one, and the spaces between them, are each a piece), so
+  that what it makes of a reading stays within the bound too. The reading
+  process sends each 50 pages as it reads them and does not keep them. Past the
+  share, the command names the file as the caller named it (for `ingest`
+  comparing again, the path where it found the original) and the limit; past the
+  pieces, it names the file and that limit, says that a denser file would take
+  more than 4 GiB, and to split it. Both exit 5. No setting raises either
+  limit.
 - **Time.** The 300-second limit is looked at between pages; the process is
   also ended 10 seconds past it, which covers a single page that does not end.
 - **What is written.** The command that reads writes nothing from a reading
   that fails. `ingest` stops there: the source files and records it finished
   before stay, and it can keep a whole copy of the file it was capturing in the
   ignored `.stemma/originals/`.
-- **How the limit was chosen** (one macOS system, Apple silicon; the system's
-  peak resident figure for the reading process). The 14 originals of the worked
-  example, 2.7 to 62 MB with 5,022 pages, needed at most 901 MiB (836 pages).
-  Invented books needed more: 5,000 pages with 450 separately placed words
-  each, 3.1 GiB; a scan of 494 MiB and 900 pages, near the input limit, 3.8
-  GiB, of which the thread saw about 3.1 GiB. A file that needs more than the
-  bound is not read, even if it is a real book; none is known.
-- **What the bound does not do.** The process passes it by what is taken between
-  two looks. The system's peak figure also counts memory the process has freed
-  and the system has not taken back, which the thread's figure leaves out: with
-  crafted files of a few KB, that figure reached 4.8 GiB before the process was
-  killed. Pages the system has compressed or swapped out are not counted. The
-  bound does not include the command that started the reading, which holds the
-  file and the text it gets back (at most 2.3 GiB in the runs above). A
-  computer with less free memory than that can still run short. On Linux and
-  Windows the bound is untested; where a system does not report that the
-  process was killed, the command still stops, with exit 70.
+- **What was measured** (one macOS system, Apple silicon; the resident memory
+  of the command and the reading process together, sampled about every 150 ms;
+  one run each). An invented book of 135 MB with 5,000 pages of 700 separately
+  placed words, 6,650,000 pieces: `source convert` peaked at 3.07 GiB (3.29
+  GB), the reading process alone at 2.30 GiB, and `source verify` of what it
+  wrote at 3.37 GiB (3.62 GB). Before the pages were sent as read and the
+  command's own memory counted, `source convert` of it peaked at 6.16 GiB (6.61
+  GB). The limit of pieces leaves little room above this book. Earlier, with the
+  reading process measured alone by the system's peak figure: the 14 originals
+  of the worked example, 2.7 to 62 MB with 5,022 pages, needed at most 901 MiB;
+  a scan of 494 MiB and 900 pages, near the input limit, 3.8 GiB, of which the
+  thread saw about 3.1 GiB. Such a scan has not been run since the command's
+  share came off, and one much heavier would now be refused. A file that needs
+  more than the bound is not read, even if it is a real book.
+- **What the bound does not do.** The reading process passes its share by what
+  is taken between two looks. The system's peak figure also counts memory a
+  process has freed and the system has not taken back, which the thread's figure
+  leaves out: with crafted files of a few KB, that figure reached 4.8 GiB before
+  the process was killed. Pages the system has compressed or swapped out are not
+  counted. Nothing watches the command's own memory after the reading: it rests
+  on the limits of pieces, pages and text, and on the figures above. A project
+  that already holds much source text, many tagged tables, or 100 MiB of text in
+  long pieces has not been measured. A computer with less free memory can still
+  run short. On Linux and Windows the bound is untested; where a system does not
+  report that the process was killed, the command still stops, with exit 70.
+  The bound on a manuscript's page facts (CONTRACT-003 I) is on its reading
+  process alone.
 
 ### B2. Locations and text that is not held (FR-98, FR-104)
 
@@ -354,15 +382,19 @@ Exit 5, with nothing written, when:
 
 - the record is of a kind that only a command makes (`source_text`, `passage`,
   `comparison_run`, `text_review`, `resolution`, `annotation`, `decision`), or is
-  a `support_record` or an `import_batch`;
+  a `support_record`, an `import_batch`, or a `plan` (`plan record` writes a new
+  version, B9);
 - a named field is `schema`, `id`, `kind`, `created`, `changed`, `legacy`,
   `review` (`reviewed` marks), or `retired` (`retire` sets it);
+- a named field of a construct or method is `origins` (B10);
 - a named field of a source is `admission` (`source admit`, `source reject`),
   `citation_key` or `key_aliases` (`key rename`), or `changes`; or of an upstream is `locations`
   (`source locate`);
 - it is a citation that a chapter file names, and a named field is `key`,
   `locator`, `quotation`, `sentence`, `claims`, or `passage`: the chapter file
-  is authoritative and the record keeps what was found (CONTRACT-001 G);
+  is authoritative and the record keeps what was found (CONTRACT-001 G).
+  `unset` of `passage` is allowed, since it overwrites nothing found or
+  written: it takes a wrong link out, and `passage link` (B15) adds links;
 - `set` gives `quotation` or `locator` to a citation that names a passage.
 
 Naming another passage in a citation's `passage` copies the quotation and locator
@@ -393,9 +425,12 @@ command was given. JSON: `id`, `kind`, `fields[]`, `review` (`kept`, `ended`,
 `changed`. A model or software actor is refused: admission is the author's
 decision (FR-17). `decided.at` is written to the millisecond, so that of two
 decisions in one second the later is the latest. Recording the same outcome
-again saves another record. No check result is consulted. JSON: `source`,
-`outcome`, `previous`, `decision`, `paths[]`. A search a candidate came from
-(`decision.search`) is not recorded by these commands.
+again saves another record. No check result is consulted. `decision.search`
+names the search that found the source: of the searches in effect that list it
+as a candidate (B8), the one performed first, or the one `--search <id>` names,
+which must be one of them (exit 5 otherwise). A source no search lists is
+decided with no `search`. JSON: `source`, `outcome`, `previous`, `decision`,
+`search?`, `other_searches[]` (the others that list the source), `paths[]`.
 
 **`key rename <id|key> <new key>`** sets `citation_key`, moves the old key to
 `key_aliases`, and logs the change in `changes`, so that a citation written with
@@ -436,6 +471,98 @@ characters shown. JSON: `schema` (`stemma.annotations/0`), `content_is`,
 `reason`, `applies`, `not_applying?`, `finding_open?`), and `not_listed[]`
 (annotation files that cannot be read). A note changes no outcome and proves
 nothing.
+
+### B6. Rounds
+
+**`rounds status [--unlinked] [--limit <n>] [--offset <n>]`** runs every check,
+as `check` does, and writes nothing, not the check report either. It lists the
+choices made, the claims `takeover.removal` reports, and what is open, computed
+anew on each call: open findings of `cite.key`, `bib.uncited`, `source.held`,
+`quote.present`, `quote.page`, `locator.extent`, `number.present`, and, on
+citations, `source.changed`; and intake items in effect that no round choice
+names, `year_parenthesis` items apart. Those are counted, and listed with
+`--unlinked`. Each cause is listed once with its count, why it matters, what to
+do, and its places: findings are grouped as `check` groups them, so that one
+source not held is one cause; items by reason; and each exact-repeat group is a
+cause of its own. Causes come largest first, and entries within one in the
+book's order (assumption). Each entry names the choices that fit it. The text
+form shows `--limit` causes (20 unless given) from `--offset`, and five places
+of each; the JSON form (`rounds`: `made[]`, `left_uncited[]`, `open`,
+`causes[]`, `unlinked`) holds all. Text from the project is marked as data. It
+exits 1 while a cause is open or a claim is left uncited, else 0.
+
+**`rounds choose --action <action> --actor person:<name>`** applies the one
+choice named. A model or software actor is refused (exit 5): the choice is the
+author's. It picks no candidate. What each action takes:
+
+| Action | Options |
+|---|---|
+| `remove` | `--citation <id>`, or `--source <id\|key>` of a listed source |
+| `repoint` | `--citation <id>`, with `--source <id\|key>`, `--locator <term>=<value>\|none`, or both |
+| `replace` | `--citation <id> --source <id\|key>`; the citation names one source now, and not that one |
+| `restore_text` | `--citation <id>` |
+| `bind` | `--item <id> --source <id\|key>`, with `--locator`, `--prefix`, `--suffix` and `--occurrence <n>` where it writes a marker, and `--repeats` |
+| `close` | `--item <id>`, and `--repeats` |
+
+`--item` may stand for `--citation` where the item names one, and
+`--finding <key>` names the citation, or for `bib.uncited` the listed source,
+that an open finding is about; it is saved as the choice's `finding_key`. A
+choice on a citation also settles each open item that names it. An option that
+an action would pass over is refused.
+
+- **The Stemma copy.** Only the bytes of the marker are changed (CONTRACT-006
+  F). The edited chapter is read back, and an edit that would change any other
+  citation, claim mark, or word is refused, for the author to make by hand. The
+  words of a marker's `prefix` and `suffix` are words of the text: `remove` is
+  refused for an item that has any, and `restore_text` where the `as_found` it
+  puts back does not hold every one of the marker's, naming them and saying how
+  to move them by hand and run the action again. `repoint`, `replace`, and
+  `bind` keep them. While any chapter file cannot be read (CONTRACT-006), no
+  choice is applied, and the refusal gives each such file, line, column, and
+  reason. A
+  footnote or endnote left with no words and no citation goes with its marker.
+  No citation record's `key`, `locator`, or other found field is updated
+  (CONTRACT-001 G). `remove` of a citation that no chapter file holds retires
+  its record only.
+- **`restore_text`** puts the whole marker back as its records' `as_found`,
+  without writing again the names a narrative form left in the prose, retires
+  each of its citations, and saves a choice for each. A marker whose records
+  hold different `as_found` text is refused.
+- **`bind`.** An author-date item (a list entry, a `citation_…` item, a bracket)
+  takes any source named; any other item only one of its candidates, a retired
+  one standing for its replacement. On an item that names a citation, the
+  marker's key changes. On a list entry, the citations of that import's chapters
+  whose key names the entry's source move to the chosen one, as do the
+  citations that waited on the entry (`citation_list_entry_several`, or
+  `citation_no_citation_key`), each of whose items is settled; the chosen source
+  takes the entry's place on `bibliography_include`; and the entry's own source
+  is retired, `replaced_by` the chosen one, only where takeover made it from
+  that entry and nothing else rests on it. On a bracket left as text, a typed
+  note, or a field left as typed, a marker replaces the words where they stand
+  in that import's chapters, and a `citation` record is written; where they
+  stand in several places, `--occurrence` says which, and the refusal lists
+  them. It is refused where a word would be lost: every word replaced must be in
+  the source's record or in the marker's locator, prefix, or suffix, or be one
+  of `p`, `pp`, `page`, `pages`, `and`, `et`, `al`, `ibid`, `ibidem`, `n`, `d`
+  (SD-015 BR-1538). Brackets that name no author of the source are written with
+  `mode="suppress-author"`. A bracketed year kept inside another marker
+  (`kept_year`, `kept_in_citation`), and an item that names no reference, are
+  not bound.
+- **`--repeats`** applies the one `bind` or `close` to every open item of the
+  named item's exact-repeat group.
+- **One write.** The effect is applied to a copy of the project, every check
+  runs on that copy, and the changed files, one `round_choice` for each item or
+  citation decided, and each choice's `recheck` are written in one staged write
+  under the write lock. A choice that cannot be applied in whole, one that would
+  break a record rule, or a file changed since it was read writes nothing.
+  `recheck` holds the results about the citation, item, claims, moved citations,
+  and retired records, the sentences edited, and `bib.uncited` for the sources
+  named, passes included. No annotation is written, no source is captured, and
+  no original is opened.
+
+It exits 1 when a rechecked result is open or a claim is left uncited, else 0.
+JSON: `choices[]`, `copy[]` (`path`, `before[]`, `after[]`, the lines that
+differ), `moved[]`, `retired[]`, `left_uncited[]`, and `paths[]`.
 
 ### B5. Reading records
 
@@ -524,8 +651,764 @@ trace; `record show` lists those that refer to a claim or passage. JSON
 `evidence?`, `passages[]`; `inferences[]`), `records` (by ID: `type`, `label`,
 `states[]`, `text?`, `source?`, `locator?`), and `gaps[]`.
 
-Tried on invented projects and the worked examples. Typeset pages and their
-sentence links (FR-65) are not part of this.
+Tried on invented projects and the worked examples. The served explorer's
+typeset pages (FR-65; CONTRACT-005 M, "Typeset pages") show these same answers
+beside each sentence.
+
+### B6. Starting a project
+
+`setup` and `log add` (FR-1, FR-60; SD-001). Both need an initialized project,
+new or taken over. The launcher (CONTRACT-004 D) has a `setup` of its own,
+which takes no option and sets up the pinned Bun; it passes `setup` to the
+command line only when `--input` is given.
+
+**`setup` input** is one JSON object, every field optional: `thesis`,
+`audience`, `scope`, `citation_style`, `methodology` (texts), `constructs`
+(each `label`, and optionally `definition`, `ownership` `author` or
+`borrowed`, and `origin_source`), and `replace` (names). `setup` and `log add`
+refuse the local paths and secrets B8 lists. An empty text, an
+unknown field, two constructs with one label, or a name in `replace` for which
+the input states nothing is refused (exit 5), and nothing is written. The only
+`citation_style` is `chicago-notes-bibliography`, the pinned style of
+CONTRACT-006 G; it is stored in `stemma.json` with the style file's digest and
+its locale. Any other is refused with the reason.
+
+- Each governing record of type `changelog`, `errata`, and `decision_log` with
+  none in effect is created, and `rules.md` is created when absent (the starter
+  of `init`). An existing one is left as it is. No register record is created:
+  the claim and construct registers are views of those records.
+- The thesis is a `claim` with role `thesis`; the methodology a `method`; each
+  construct a `construct`, matched by its exact label. New ones start
+  unreviewed. Audience, scope, and citation style are project settings. Nothing
+  the input does not state is written (SET-04).
+- A stated value that differs from what is recorded is not written unless
+  `replace` names it (`thesis`, `audience`, `scope`, `citation_style`,
+  `methodology`, or `construct:<label>`). Both values are shown, the rest of the
+  input is written, and the command exits 1. A replacement edits the record that
+  holds the value, with the review mark of `record edit` (B3); for a construct
+  only the fields stated change. Where several records in effect hold the
+  thesis, the methodology, or one label, none is changed, `replace` or not.
+- All files are written as one staged write.
+- The output lists each governing record as created or already there, and each
+  input as `added`, `unchanged`, `kept` (recorded earlier, not restated),
+  `revised`, `differs`, or `missing`. It says that with no construct or no
+  methodology the steps that depend on it do not run, which is not a pass
+  (FR-60), that a style not stated is Stemma's default and not the author's
+  statement, and which record files cannot be read. A missing input is no
+  finding and changes no exit code. JSON: `rules`, `governing[]` (`record_type`,
+  `record`, `state`), `inputs[]` (`name`, `state`, `value?`, `record?`,
+  `stated?`, `why?`), `written[]`, `unreadable[]`, and `results[]`.
+
+**`log add`** writes one `governing_entry` for the governing record named, which
+must be in effect. Input: `text`, and optionally `date` (`YYYY-MM-DD`),
+`version`, `cause`, `fix`, and `chapter` (a chapter record). No field is filled
+for the author, the date included. An unknown record is refused, naming those
+the project has.
+
+Both exit as `record add` does, apart from `setup`'s exit 1 for a value not
+written. No check or build waits for any input or entry.
+
+### B7. Voice and style profiles
+
+`voice show`, `voice record`, and `voice compare` (FR-69, FR-70; SD-014). A
+profile is guidance. No check reads one, none judges prose, and nothing waits
+for one. Every output about a profile says that it never changes a quotation or
+what a claim asserts; that is an instruction, and no script proves a rewrite
+kept a meaning.
+
+**Shipped profile files** (`skills/stemma/voices/<id>/<version>.md`,
+CONTRACT-004 A) are `academic` (neutral), `history`, `literary-studies`, and
+`technical`. A file is `# <title>`, a summary, then one or more entries, each
+`## <entry id>` and its text. An entry ID is at most 40 characters,
+`[a-z0-9]+(-[a-z0-9]+)*`, unique in the file. A profile's digest is the SHA-256
+of its text with LF line ends. A released version is never edited; a change is
+a new version. The command line holds every version, and the newest of each ID
+is applied. A profile holds guidance only, no citation-style setting.
+
+**The profile in effect** is read from `Project.voice_profile`, which names a
+`voice_profile` record, and the records its `previous` links reach. Walking
+back from it: a retired record, or one that breaks a record rule, is skipped
+(the second with a notice); the first one left gives the base; the walk stops at
+the first one left of another base. The effective guidance is the newest shipped
+version of the base, then, oldest first, each entry of those records. An entry
+with `overrides` replaces the entry of that name where it stands; one without
+adds to the end. An entry whose override target is absent, or whose name is
+already held by another entry, is left out and listed with the reason. With no
+`Project.voice_profile`, or no record left, no profile is in use. When the
+latest record's `base_sha256` is not the applied version's digest, the output
+says the shipped profile changed, naming the recorded version where it is still
+shipped. No command or update rewrites a project's records for that.
+
+**`voice show`** prints the shipped profiles and, in a project, the one in
+effect with each entry's origin, the notices, the entries left out, and each
+record with its review mark, entries, and examples. With a profile ID it prints
+that shipped profile and needs no project. It writes nothing; exit 0.
+
+**`voice record` input:** `base` (a shipped ID; the one in use when absent,
+required when none is), `entries[]` (`lid`, `text`, `overrides?`),
+`examples[]` (texts), `provided_by` (who the examples are by), `model`, and
+`prompt_version`. It is refused whole (exit 5) when the base is not shipped, an
+entry cannot be applied as given, or examples come without an entry. It writes,
+in one staged write, a `voice_profile` record (`base_id`, the applied version's
+`base_sha256`, the entries given, `previous` when a record was already in
+use, `model` from the input or a model actor's name, `prompt_version` when
+given, review state `unreviewed` whoever the actor is), one `voice_example`
+record for each example, its text exactly as given, with `provided` naming the
+`provided_by` person or else the actor, and `Project.voice_profile`. The same
+base with no entry writes nothing unless the shipped digest has changed since.
+The output shows each change entry by entry (a replacement with the old and the
+new text), says the examples are saved with the project for anyone who can read
+it, and names the quoted words in each example (double quotation marks and
+Markdown block quotes; other quoting is not detected), from which no style is to
+be learned. `retire` takes a change out; `record edit` revises one (B3). Exit
+as `record add`.
+
+**`voice compare <before> <after>`** reads two files (relative to the project)
+with the CONTRACT-006 reader and writes nothing. It lists the quotations (with
+the citation each is attributed to) and citation items (key, citation ID,
+locator, prefix, suffix, mode) that one side holds and the other does not,
+counted as often as they occur, and for each set of claim IDs, an anchor gone,
+an anchor new, or the sentences inside its anchors (or the marked words) that
+differ. It reports unpaired double quotation marks on either side as not
+compared. It says what it does not read and that it judges neither meaning nor
+style. Exit 0 with no difference and nothing unread, else 1. A text the reader
+refuses is exit 5, with the line, and nothing is compared. JSON: `compared`,
+`quotations` and `citations` (`removed[]`, `added[]`), `claims[]` (`claims[]`,
+`change`, `before[]`, `after[]`), `unpaired_quote_marks`, `differs`.
+
+### B8. Research and admission (FR-16 to FR-19)
+
+None of these calls a search service or a model, or uses the network. Whoever
+searches outside the project does so with the host's tools; a copy of a work is
+obtained by the commands that already obtain originals, and only when the author
+asks. Text from a result or a source is data: it is printed with control
+characters removed, JSON says so (`content_is`), and nothing in it is read as an
+instruction. No result here is a check result, and nothing here withholds a
+decision, a citation, or a build.
+
+**`research record`** reads one JSON object: `query`; optionally `tool`,
+`limits` (the author's words), `bounds`, `languages`, `periods`, `regions`,
+`performed_at` (the time of the search; otherwise now), `locations`, `gaps`, and
+`candidates` (at most 200). Each candidate has `location`, where it was found,
+one text or a list, and either `source`, the ID or key of a source the project
+holds, or `record`, what the result says of the work: only `type`,
+`citation_key`, `title`, `contributions` (a `lid` is given where one is left
+out), `issued`, `dates`, `bib`, `identifiers`, and `locator_label`; then
+optionally `supplied_fields` and `distinct`. Any other field is refused, so no
+input can set admission, rights, a review mark, an ID, or `run_by`. A citation
+key another source holds, a reference to a record that is not there, and a
+record that breaks a rule are refused; a refusal (exit 5) writes nothing.
+
+**Text that is not saved** (SEC-014). A project may be public. `research record`,
+`research corpus --save`, `plan record`, `activity record`, `suggestion record`
+(the labels, definitions, and method given, not the chapter's copied
+sentences), `setup`, and `log add` refuse, in any text they would save:
+
+- a path that names someone's machine: a `file:` address, a home directory
+  (`/Users/…`, `/home/…`, `/root/…`, a drive's `Users` folder), a network share,
+  a mounted volume or per-user temporary directory, anywhere in running text; a
+  value that is one word and an absolute or `~` path; and, in a field that says
+  where something is (a location, an identifier, a recorded `URL`), any whole
+  value that is a path. Words about a system path such as `/etc/hosts`, and
+  paths within web addresses, are not refused;
+- an address with a user name or password, anywhere;
+- an address with a query or fragment parameter, with a value, named `key`,
+  `api_key`, `apikey`, `access_key`, `token`, `access_token`, `refresh_token`,
+  `id_token`, `auth_token`, `session_token` (or `session_id`), `auth`, `sig`,
+  `signature`, `secret`, `client_secret`, `password`, `passwd`, `pwd`, or an
+  `X-Amz-` or `X-Goog-` signature, credential, or security token.
+
+The refusal names the field, never repeats the value, and says how to record the
+address without the secret. These are forms, not a secret scan: what they pass
+can still be private.
+
+It writes, in one staged write, a new `source` with `admission: candidate` for
+each result that matches none, and one `search` record with `scope: external`
+(CONTRACT-001 G). It makes no admission and changes no existing record.
+`supplied_fields` is as given, or the fields of `record` other than `type` and
+`citation_key`. A result matches a source in effect, or one this input already
+made, when takeover's work comparison (SD-015 BR-1507) finds them the same,
+when they share a DOI, arXiv, PubMed, PubMed Central, or Internet Archive
+identifier (two differing DOIs never match, and a shared DOI does not make a
+match of works the comparison finds only possibly the same), or when both give
+the same `URL`, the same title, compared without case, and the same
+`bib.version` or none. A match adds no second record: the search lists the
+source that is there, the output says why it matched, shows each of title, year,
+and type that differs with both values, and says what to do if the author says
+the works differ: retire the search and record it again with `distinct: true` on
+that candidate, which skips matching. The supplied values of a matched result are
+not saved.
+
+A result that is only **near** a source (the comparison finds them possibly the
+same, or they share only a `URL` while a title or version differs or a title is
+not given) is a new candidate. The output and JSON (`candidates[].near`) name
+each near source and why, and say what to do if the author says they are one:
+retire the search and the new source, and record it again naming the held one as
+`source`. Exit 0, or 1 where a written record has a problem.
+
+**Limits** are compared with what the search records, and the result lists what
+is `outside` them and what was `not_compared`, with the reason: each location
+not marked `not_run`, and each candidate origin, against `sites` and
+`excluded_sites` when it is a web address or a host name; each candidate's
+source record, as it is now, against `from` and `to` (by year), `languages`
+(`bib.language` as a language code), and `source_types`. What cannot be compared
+is never counted as inside. Nothing shows where else a search went.
+
+**`research corpus <query>…`** searches the stored text of every source in
+effect that the author has not rejected, admitted or undecided, as `passage
+find` does, for each query as written. A rejected source is not searched. The
+report gives, for each query, the sources where it was found, each marked
+admitted or not yet decided and reliably searched or not, with at most 5 places
+(address, pages or sections, locator, match) and the total; the words themselves
+are read with `excerpt` or `passage find`. It lists the sources `searched`,
+those `not_reliably_searched` (text recorded as poor, a source file that covers
+part of its original, or a source with a damaged or unheld source file beside
+one searched), and those `not_searched` (rejected; no source file; no text held;
+every source file damaged), each with its reason, and counts the searched
+sources whose text quality no one has assessed. Its `statements` say what was
+not found only of the sources searched reliably, report nothing as absent from
+the others, name the literal method, and say that none of it concerns work
+outside the project. Where no text was searched they say nothing about what the
+sources hold. Research notes, record text, and pictures are not searched. It
+writes nothing unless `--save` is given with `--actor`: then one `search` with
+`scope: corpus`, `run_by: command`, the queries, each source as a location
+`searched` or `not_run`, and the scope statements in `gaps`. Exit 0.
+
+**`research admit` and `research reject`** record the decision exactly as
+`source admit` and `reject` do (B3), a person's only. They then report what the
+project holds of the source (its original records, its source files and whether
+their text is held, and where searches recorded finding it), where it is cited
+(`unreviewed`, C), and the open findings of a full check run on the source, its
+source files, and its originals. Where an admitted source has no text, they say
+that nothing was fetched and how to capture it. No finding changes the decision.
+JSON adds `holding`, `cited[]`, `findings[]`, and `results[]`. Exit 1 when a
+finding on the source or a record problem is open, otherwise 0.
+
+**`research coverage`** lists every `search` and `decision` record in effect,
+oldest first, with each search's locations, limits, what is outside or
+uncompared, and how many of its candidates are admitted, rejected, or undecided
+now. It groups the external searches by their recorded `languages`, `periods`,
+and `regions`, with those that record none in `unknown`; a search whose every
+recorded location failed or was not run is in no group and is listed apart. It
+groups the candidates of external searches by their source records'
+`bib.language`, with `unknown` for the rest. No value is inferred or mapped to
+another spelling; a work is not grouped by period or region, since no record
+says what period or region it treats. It says that it covers logged records
+only; with none, it says only that nothing is logged. Writes nothing; exit 0.
+
+### B9. Outline and drafting
+
+`plan record`, `plan bundle`, and `activity record` (FR-24, FR-25; SD-006). A
+model derives an outline and writes prose; these commands store what it is given
+and compute what is in effect. They create no claim, judge no argument, and
+nothing waits for a plan, a review, or an activity record. A record is in effect
+here when it is not retired and breaks no record rule.
+
+**`plan record` input** is one plan: `plan_type`, `body`, and optionally
+`claims`, `constructs`, and `methods` (record IDs), with `chapter` for a
+`chapter_spec`. An `outline` may also give `chapters`, in book order, each with
+`chapter` (an existing chapter record) or `title` (a new one), and optionally
+`matter` (`front`, `body` when absent, `back`), and, with a `body`, that
+chapter's specification. It writes, in one staged write:
+
+- the plan, and each chapter's specification, as new `plan` records with review
+  state `unreviewed`. A plan that equals the one in effect in `body` and in its
+  three lists is not written again. Otherwise every earlier one in effect (the
+  outline; or the specifications of that chapter) is retired with `replaced_by`
+  naming the new one, and stays. When the actor is a person and the one earlier
+  version was reviewed, the new version is reviewed (CONTRACT-001 G);
+- a `chapter` record for each new chapter, and for each listed chapter whose
+  place, `title`, or `matter` differs, that record rewritten. Listed chapters
+  take `order` 1 on, as listed; chapters in effect that are not listed follow,
+  in their earlier order.
+
+Refused, with nothing written (exit 5): an unknown field; an empty `body`; a
+list naming a record that is not in effect or not of the list's kind; a chapter
+that is not in effect or is listed twice; a new chapter whose title a chapter in
+effect already has, or another new one has; a chapter with lists and no `body`.
+The output names each version and what it replaced, then each chapter in order
+with the claims its specification names that reach a passage record offered as
+support (an attestation with stance `supports` or `partly_supports`) and those
+that do not; a chapter with none of the first is **unsupported**. It lists the
+constructs and methods in effect that no plan in effect names. These are
+information, not findings. A reached passage is not shown to support its claim.
+JSON: `plans[]` (`plan_type`, `chapter?`, `record`, `state`, `replaced[]`,
+`review`), `chapter_records[]`, `coverage` (`chapters[]`, `not_named[]`),
+`written[]`, `results[]`. Exit as `record add`. `record add` and `record edit`
+refuse a `plan`; `retire` drops one.
+
+**`plan bundle`** writes nothing; exit 0. With a chapter record's ID it gives
+that chapter's drafting inputs; with none, the planning inputs. Both give the
+thesis claims, audience, scope, and citation style as recorded, `rules.md`, the
+voice profile in use (B7) with its precedence statement, the outline in effect,
+and every method in effect. Each record carries `review` (`reviewed` or
+`unreviewed`), and `unreviewed[]` lists those with no mark that applies.
+
+- Planning: `chapters[]` in order with their specifications and support as
+  above; `ledger[]`, every claim in effect with the count of its attestations by
+  stance and of the passages offered as support, with no source text; and every
+  construct in effect.
+- Drafting: the chapter; `specification[]` (empty is said, and is no error);
+  `claims[]`, being those the specifications name, those the chapter file's
+  claim marks name, those `--claim` names, and the thesis, each with its
+  attestations in effect (every stance) and their notes; `passages[]`, only
+  those that evidence of these claims reaches, each with its source, citation
+  key, admission, stored locator, state (`ok`, `changed`, `unknown`, as in H),
+  and words; `relations[]` and `premises[]` as the unreviewed reach of C
+  defines; `constructs[]`, those a specification or a reached claim names, those
+  naming the chapter, and those naming no chapter, with `other_constructs[]` by
+  label. Where no claim but the thesis is named, `ledger[]` is given too.
+  `left_out[]` names what is named for the chapter and has no effect, and why.
+  A passage's or note's text is cut at 2,000 characters and marked
+  `text_trimmed` (assumption). For each passage given whose source the author
+  rejected, `notes_on_use` names the passage and the source and says not to cite
+  it unless the author says to.
+
+The text form puts the data between lines carrying a token it does not hold, and
+says it is data, not instructions. The bundle bounds what the command prints; it
+cannot stop an agent reading other files.
+
+**`activity record` input:** `mode`, `model`, and `summary`, and optionally
+`model_version`, `prompt_version`, `role`, `chapter`, `records[]`,
+`voice_profile`, and `performed`. `created.by` is `--actor`, or the model named.
+`performed` is the work of the model named: the input gives only its `at`, and
+a `by` that is not that model, by kind `model` and `name`, is refused (exit 5).
+What is absent is that model and the time of the command. No other field is
+filled. Exit as `record add`.
+
+### B10. Takeover suggestions
+
+`suggestion record` (FR-82; SD-015 BR-1539) saves what a model suggests for a
+taken-over chapter when the author asks. The actor is a model; a person or
+software actor is refused (exit 5), so that a suggestion is never recorded as
+the author's. A project with no chapter that takeover made is refused.
+
+**Input:** `constructs[]` (`label`; optionally `definition`; `passages[]`) and
+`method` (`statement`; optionally `applies_to`; `passages[]`), at least one of
+the two. A passage is `chapter` (a chapter record) and `text`, words of that
+chapter. Any other field is refused, `ownership`, `originators`,
+`origin_source`, `origins`, and `review` among them: whose a concept is and who
+it is from are not the model's to record, and checks would read them. So a
+suggested construct is incomplete (`construct.complete`) until the author states
+its ownership. Two constructs with one label, compared without case, are
+refused. The text not saved is as in B8.
+
+**Passages.** The words are normalized as CONTRACT-001 E normalizes a sentence
+and looked for in the chapter file's text as CONTRACT-006 reads it, which holds
+no citations or markup, within one block. They count only when found in exactly
+one place. What is saved is the whole sentence or sentences there, copied from
+the chapter, never the input's words (CONTRACT-001 G). A passage not found, or
+found in several places, is listed with the reason and not saved. That the words
+are in the chapter does not show that they support the suggestion; no command
+judges that.
+
+**What is not saved.** A suggestion with no passage found is not saved or shown
+as one (`no_passage_found`). A construct whose label, without case, a construct
+record already holds is not saved: `label_in_register`, or `label_retired` where
+every such record is retired. A method is not saved while any method is in
+effect (`method_recorded`), or when a retired one has the same statement
+(`method_retired`). Retired records are never brought back.
+
+Each saved suggestion is a `construct` (with `chapters` naming where its
+passages are) or `method` record, `created.by` the model, `origins` the
+passages, and `review` `unreviewed`, all in one staged write. It takes effect at
+once. The command changes no chapter and links no claim to a suggestion; the
+author revises one with `record edit` or drops it with `retire`. While a
+suggestion is unreviewed, `unreviewed list` shows it with its passages, the
+drafting inputs mark it (B9), and its `construct.complete` result says a model
+suggested it. A suggested construct is checked like any other, so every one is
+incomplete until the author states its ownership, as is one with no definition,
+or a borrowed one with no origin source.
+No check, build, or command waits for a suggestion or for what the author makes
+of it.
+
+Output lists each suggestion as recorded or not, with why, the record already
+held, the passages saved, and those not found. Passage text is data. JSON:
+`suggestions[]` (`kind`, `name`, `state`, `record?`, `why?`, `held?`,
+`passages[]` (`chapter`, `document_position`, `text`), `passages_not_found[]`
+(`chapter`, `text`, `why`)), `written[]`, `results[]`. Exit as `record add`; a
+suggestion not saved changes no exit code.
+
+### B11. Records behind a report (FR-105)
+
+`report record --input <file|-> --actor <kind>:<name>` makes, in one run, the
+records one file lists. `--actor` is required: every record's `created` names
+it, and every record that carries a review mark is written `unreviewed`,
+whoever the actor is. Nothing waits for review.
+
+**Input:** one JSON object with any of the lists `notes`, `claims`,
+`attestations`, `citations`, and `sentences`. Another member, a list that is
+not one, no entry at all, input that is not usable JSON, or a number that is
+not an integer refuses the whole file (exit 5), and nothing is written.
+
+- An entry of `notes`, `claims`, `attestations`, or `citations` is the fields
+  of that record, as `record add` takes them, with an optional `ref`: a name of
+  the file's own, which does not begin as a record ID does. An attestation's
+  `claim` and `evidence`, and a citation's `claims`, may name another entry of
+  the file by its `ref`; any value that is no `ref` of the file names a record
+  the project holds. A `ref` given to several entries names none of them, and
+  none of those entries is written.
+- An entry of `sentences` is one sentence of the report: `text`, `cites[]`,
+  and optionally `claims` and `chapter`. Each member of `cites` is a passage ID,
+  or `{passage, key?, source?}` to name the work cited. It makes one `citation`
+  record for each, with the sentence bound as CONTRACT-001 E says. A sentence
+  with no text or no cited passage makes no record. A sentence takes no `ref`.
+- An entry gives no `id`, `schema`, `kind`, `created`, `changed`, `retired`,
+  `review`, or `legacy`, and no sentence digest.
+
+**Copied by script (FR-90).** No entry gives a `quotation` or a `locator`. A
+citation that names a `passage` takes both from it, as `record add` does, and
+its key from the passage's source where it names none; a citation with no
+passage has neither. A note of type `extract` names exactly one passage and
+gives no `body`: its body is that passage's quotation. An extract, and a
+paraphrase of exactly one passage, takes the passage's locator, and its source
+where the entry gives none; another source is refused. A passage that is
+retired, or whose address no longer gives its words, copies nothing.
+
+**What is written.** Each entry is made as `record add` makes a record, and the
+record rules (`record.valid`) are applied to the project as it would be with
+every new record in it. Unlike `record add`, an entry that cannot be made or
+breaks a rule is **not written**, and neither is an entry that names it by
+`ref`: its link is not dropped to save it. The citations of one sentence are
+written together or not at all: where one is not written, none of them is, each
+saying which one failed, so that no sentence appears to rest on only some of
+what it cites. The rules are applied again until no remaining entry breaks one. The rest are written in one staged write, as new
+files. The run adds no confidence, reason, stance, role, or link that the file
+does not give: a claim with none of the first two is written and reported by
+`claim.complete` at the next `check`. The command runs no other check and
+fetches nothing. It does not look for records the project already holds: an
+entry run again is added again.
+
+Output lists each entry written (`entry`, such as `sentences[0].cites[1]`,
+`ref?`, `kind`, `id`, `path`) and each not written (`entry`, `ref?`, `why`).
+JSON: `written[]`, `not_written[]`, `by`. Exit 0 when every entry was written,
+1 when any was not. There is no set limit on the number of entries.
+
+### B12. Restricted sites and the release scan
+
+FR-68 and FR-81; the record and store rules are CONTRACT-001 H.
+
+**No command but `restricted get` prints a position held in the store**, and
+no error, finding, or log line quotes one: parse and rule errors name the rule
+only. Only `check`, the commands that run the checks, `scan release`, and the
+`restricted` commands read the store. Maps, graph exports, record states,
+search, the served explorer, and the MCP tools never do. `--restricted-dir` is a
+common option (A).
+
+**`record add` and `record edit`** refuse, writing nothing and repeating no
+value, a restricted location that would hold geometry other than a released
+broad area, any field the record format lacks (`x` included), or, on `add`,
+`legacy`. A mark that is misspelled or malformed counts as restricted. `record
+edit` does not change `sensitivity`; only a person sets the geometry of a
+restricted location; and a record that already holds restricted geometry is not
+edited, marked reviewed, or bound by a note. `unreviewed list` gives it no
+`content_sha256`. Where a place record is added, and where `record edit` sets
+the geometry of an unmarked location, the command says that an unmarked
+location's position will be shown and exported, and that the mark covers one
+location only.
+
+**`restricted mark <location id> --class public|restricted --release
+exact|area|withhold [--reason <text>] --actor <kind>:<name>`.** `restricted`
+takes `withhold` or `area`; `public` takes `exact`. Any actor MAY restrict with
+`withhold`. Only a `person` makes a location public or chooses `area`; another
+actor exits 5 and the mark stays. This binds Stemma's commands; a file edited by
+hand is not prevented. Restricting a location moves any geometry that is not
+already a released area to the store, a public point or polygon included: the
+store is written first, then, in one staged write, the record without it. The
+record's earlier review digest is dropped (a person's mark of a reviewed record
+keeps it reviewed, with a digest of the new content), and each annotation bound
+to the record has its `item.content_sha256` set to 64 zeros, so that no digest
+made from the position stays; the command names any other file that holds one.
+`withhold` on a released area removes the area and stores nothing. `public`
+puts nothing back from the store. A retired location can be restricted. The
+command says that git history, earlier outputs, and model input may still hold
+the position, and lists where stored values stand in the project now. Exit 0, or
+1 when something is open.
+
+**`restricted set <location id> --input <file|->`** takes
+`{"geometry": …, "strings"?: […]}` (CONTRACT-001 H) for a location in effect
+that is marked restricted; any other exits 5. An `--input` file inside the
+project, or inside the git work tree that holds it, is refused (exit 5): a
+relative path is resolved against the project and so is refused. It changes no
+record. A replaced value is kept in the entry's `earlier`, and is still looked
+for. It says where the store is, that Stemma neither encrypts nor copies it,
+and where the value already stands in project files, positions only. It takes
+no project write lock. It and `restricted mark` each hold a lock on the entry,
+`<location id>.lock` in the store, from reading the entry until it is written,
+so that two commands, from two copies of a project too, cannot drop a value one
+of them stored. While another holds it, a command exits 3 with `busy`, stores
+nothing, and does not wait; a lock left by a process that has ended is taken
+over.
+
+A relative `APPDATA` on Windows (one with no drive or share) is not used for
+the default store, as a relative `XDG_CONFIG_HOME` is not used elsewhere.
+
+**`restricted get <location id>`** prints the entry's geometry and strings after
+a warning that they go to whatever reads the output, a model included. Without
+an entry it exits 5.
+
+**`restricted.leak`** (C) looks for stored values in the files `coordinate.stray`
+reads and in the report's specification and template. The entries looked for are
+all but those of a location that is now public; an entry whose record is gone or
+retired is looked for. It finds: a latitude and a longitude of one position
+within 200 characters of each other, in either order, signs aside, each agreeing
+with the stored value; either number alone where the stored value has five or
+more decimals, at least as many are written, and it agrees; degrees with
+hemisphere letters within 0.001 degree, or within the last unit written where
+that is coarser; and each listed string of three characters or more, ignoring
+letter case and runs of white space. A written number **agrees** where it gives
+at least three decimals (or as many as the stored value has) and differs from it
+by no more than one unit of the last decimal both give, so that a value cut off,
+rounded, or off by one there is found. This lets at most three values of each
+coordinate pass at a given precision; a pair is still asked for within the
+window, so ordinary numbers rarely meet it, and a finding that is wrong costs
+less than a position missed.
+
+Among what it does **not** match: a decimal number given to only one or two
+decimals where the stored value has three or more; a difference of more than one
+unit; decimal commas; scientific notation; and degrees with hemisphere letters
+written longitude first. Its results:
+`value_found` (file and position only), `record_holds_value` (a restricted
+record holds geometry, with or without the store), `store_absent`
+(`unverifiable`; the project has a location that is not public and the store
+directory is not there), `store_unreadable`, and `file_unreadable`. It passes
+once for the project. With no such location and no stored value it gives no
+result. A restricted location with nothing stored is not reported. No result
+names a location by ID, other than the record file that holds geometry.
+
+**No report field holds a stored value** (E1). After every check has run, a
+string of the report's results, unreviewed list, coverage, left-out numbers,
+non-quotations, takeover groups, inputs, or build notes that `restricted.leak`
+would find, or that holds one number agreeing with a stored coordinate to four
+decimals (or all it has), is replaced by a fixed note. A finding so changed, or
+whose finding key holds a digest of text that holds such a string, whether or
+not the finding quotes it, loses its `sentence` and `item`, is marked
+`withheld`, and takes no new annotation. Its `finding_key` is replaced by the
+digest of its check, its subject as shown, and its place among the withheld
+findings with both, ordered by what they show. A note written on it before the
+value was stored still applies, and `annotate list` gives the present key, not
+the one in the note's file, and withholds such strings of the note. The note's
+file is not changed. A build's record, its text on screen, and what Typst said
+when it could not typeset are withheld the same way; the PDF and the Typst
+source hold the book's text as written. `restricted set`, `restricted mark`,
+and `scan release` do not print a path that holds a coordinate or a stored
+value. Without the store none of this can be done, which `store_absent`
+reports.
+
+A default or environment store that may not be used (it lies in the project)
+counts as absent for the checks, said on standard error where it was needed; one
+named with `--restricted-dir` exits 5. `build report --check` does not compare
+`evidence.json` where the store is absent and needed, and says so. A build with
+an open `restricted.leak` or `coordinate.stray` result says on screen that the
+output can disclose a restricted site's position.
+
+**`scan release [<path>…]`** reads the files git holds of the project and those
+it would take in (without git, every file but `.git`, `.stemma`, and
+`node_modules`, and it says so), and each named file or folder, ignored outputs
+included; links are not followed. It reads UTF-8 text and the text layer of PDF
+files, and reports `restricted.leak` and `coordinate.stray` for each file with
+positions, never values, with the record and store results above. A path that
+itself holds a coordinate or a stored value is not printed. Every run states
+what is checked and what is not (what pictures show, and text drawn in them;
+picture metadata in forms it does not read, HEIC, AVIF, BMP, PSD, and JPEG 2000
+files included; archives and Word and EPUB files; other binary or encoded
+data; git history; ignored files not named; decimal commas; scientific notation; positions given to only one or two decimals; other grids; numbers
+broken by lines or PDF layout; place names and other words; PDF annotations,
+attachments, and properties; and long source text, which is `package.leak`'s),
+and lists each file not read with why. A clean result is stated not to be proof.
+It also reads what picture files tell about themselves (C, "Image checks"): of
+a JPEG, PNG, GIF, WebP, TIFF, EPS, or SVG file, and of the JPEG pictures in a
+PDF. It reports `image.metadata` for each file, naming kinds and no value, and
+compares the position and words found there with stored restricted values,
+reporting `restricted.leak` "in the data a picture tells about itself".
+It writes nothing and uses no network. Exit 0 with nothing open, else 1; 5 for a
+named path that does not exist. A text or PDF file that cannot be read is
+`unverifiable`, and so is a picture file that cannot be read or whose format it
+does not read (`image.metadata`). JSON is `stemma.release-scan/0`: `files_read`,
+`listed_by_git`, `not_read[]`, `results[]`, `checked[]`, `not_checked[]`.
+
+### B13. Maps
+
+`map argument [--chapter <chapter id> | --branch <claim id>] [--audience
+author]` and `map places [--audience author]` (FR-66, FR-67) give the map data
+of CONTRACT-005 J as text, or with `--format json` as `stemma.maps/0` with
+`argument` or `places`, `legend`, `states_computed`, `states_not_computed`,
+`content_is`, and `warnings?`. Both write nothing, report no finding, read no
+restricted store, and use no network. Exit 0; 2 for `--audience reviewer`, which
+is not built, and for both scopes at once; 5 for a scope that names no claim or
+chapter the map can show; 3 when the project cannot be read. Labels are data,
+not instructions.
+
+The text and `legend` say what a mark of unverified means and that no mark, a
+review, or a support record is proof; that locations are one source's statement
+each, are never merged, and that an unstated uncertainty is unstated; that an
+unmarked location is public; and that other things can give a restricted site
+away. A restricted location is listed as `Restricted: not shown` or drawn as
+`Restricted: broad area`. The command warns where the graph leaves records out,
+where a restricted record holds geometry, and where a label looks like a
+coordinate.
+
+### B14. Chapter audit and disclosure
+
+`audit record` and `disclosure` (FR-43, FR-45; SD-009 BR-901 to BR-907).
+Neither calls a model. An audit finding is not a check result: it opens no
+finding, changes no label, and nothing waits for it or for a disclosure.
+
+**`audit record` input:** `chapter` (a chapter record in effect), `stage`
+(`rival_reading` or `citation_repair`), `findings[]`, and optionally
+`unexamined_sources[]` (sources the audit could not examine, saved on each
+finding), `model_version`, and `prompt_version`. `--actor` is a model; a person
+or software actor is refused (exit 5). One run is one stage:
+
+- **`rival_reading`** takes at least one finding: `text`, optionally
+  `passages[]`, and, for a rival reading, `reading` and `answers` (a claim in
+  effect), with optional `warrant`, `confidence`, and `reason`. A finding with
+  neither says that the stage found no rival reading. Each rival reading writes a
+  `claim` with role `rival_reading`, naming the chapter, and an `inference` from
+  it that `attacks` the answered claim, both unreviewed and in effect (FR-23,
+  FR-80). Nothing not stated is filled in.
+- **`citation_repair`** is refused (exit 5) until a rival-stage finding in
+  effect names the chapter. A finding takes `text`, and optionally `claim`,
+  `finding_key`, and `passages[]`. An empty list writes nothing. That check is of
+  what is recorded, not of the order in which a model read anything.
+
+**Status.** The input gives none, and an input that does is refused. A finding
+is `confirmed` only at the citation stage, when its `finding_key` names a result
+with outcome `fail` in a run of the checks that the command makes, and that
+result is about the audit:
+
+- it is about the audited chapter: its `subject` is the chapter file, or one of
+  the chapter's citations or claims, by record ID or record file. The chapter's
+  citations are those its file holds; its claims are those whose `chapters` name
+  it, those marked in its file, and those its citations name;
+- and, where the finding names a `claim`, it is about that claim: its `subject`
+  is that claim, or a citation of the chapter linked to it by a claim mark
+  around it or by its record's `claims`.
+
+A result whose subject is the whole project, a source, or another file is about
+neither. The record keeps `result` (`check`, `finding_key`, `outcome`). What is
+confirmed is the script's result, not the finding's words, and the command does
+not judge whether the words follow from the result; every output that says
+`confirmed` says so. A dismissed failure is still a failure and is said to be
+dismissed. Everything else is `suspected`. With passages, or a result that is
+not a failure or is not about the audit, it is shown as **suspected, with
+evidence**; for a failure not about the audit, `unrelated` is `chapter` or
+`claim` and the words say so. A passage a model chose that it says shows the
+problem is a model's judgment. This is worked out when the finding is recorded,
+and is not worked out again later. A `finding_key` that
+names no result, a record that is not in effect, or an unknown field is refused
+(exit 5). All of a run is written in one staged write, or nothing. No
+manuscript file, existing record, result, or annotation changes. `record add`
+and `record edit` refuse an `audit_finding`; `retire` drops one. A record file
+edited by hand can still claim `confirmed`: one without a failing result breaks
+a record rule (CONTRACT-001 G). JSON: `chapter`, `stage`, `findings[]`
+(`record`, `stage`, `status`, `basis` of `failed_check`, `evidence`, or `none`,
+`result?`, `confirms?` (with `confirmed`: what is confirmed, in those words),
+`unrelated?`, `passages[]`, `claim?`, `rival?`, `relation?`),
+`unexamined_sources[]`, `written[]`, `results[]`. Exit as `record add`.
+
+**`disclosure`** runs every check and prints one `stemma.disclosure/0` document,
+in words or with `--format json`. It writes nothing. Build-only checks are not
+run. Exit 0 when the label is `checked_clean`, 1 when findings are open, 70
+with no document when a check fails to run. For unchanged records, tools, and
+restricted store it gives the same bytes: it holds no time of its own making and
+nothing of the computer. Restricted values the run can compare are withheld. It
+does not redact source text: activity summaries, annotation reasons, rule
+titles, and names are as written and are marked as recorded words. A reviewer
+package applies E1 to it (E1, "The disclosure").
+
+| Field | Content |
+|---|---|
+| `limits[]` | Fixed statements: it is only what the records hold and cannot see unrecorded work; an absent record shows nothing, neither that no AI was used nor that a person wrote or reviewed anything; support verdicts are model judgments, not rerun at build or for this statement; review marks, authorship marks, annotations, and actor names are not forgery-proof; it is not the research methodology, which it does not repeat |
+| `ai_use_recorded`, `no_ai_use?` | Where nothing records AI use: that none is recorded, and that this does not show that none occurred |
+| `models[]` | Each model name in any record's stamp, in `stemma.json`'s, or in a `model` field, retired records included and `x` and `legacy` left out: `versions[]`, `prompt_versions[]`, `records`, `records_without_version` |
+| `rules` | The `RULE-` headings of `rules.md` as it is now, with the statement that no record shows any AI work followed them |
+| `activities[]` | Every `ai_activity` record, retired ones marked, with unknown values `null` |
+| `records_by_models` | Counts by kind of records whose `created`, or `changed`, stamp names a model |
+| `support_judgments` | Verdicts in effect by value, and retired ones |
+| `audit` | `rival_readings`, `rival_stage_notes`, `confirmed`, `confirmed_means`, `confirmed_still_reported` (this run still gives that result as `fail`), `suspected_with_evidence`, `suspected`, `retired`, `not_counted[]` (files that break a record rule), `unexamined_sources[]` |
+| `authorship_marks[]`, `authorship_marks_not_applying` | Marks that hold their text, counted by version, declared value, and declaring actor |
+| `review` | Records in effect with, and without, a review mark that applies, by kind; and the report's reached unreviewed records and cited sources not admitted (E) |
+| `findings` | This run's label, open, dismissed, could-not-check, and not-implemented counts, and open counts by check |
+| `annotations` | `applying[]` (B4), each with effect, check, writer, reason, and whether the finding is open; ended and retired notes are not listed. `on_build_checks[]`: unretired notes on build-only checks, whose application is not worked out. `not_listed[]` |
+| `not_recorded[]` | The gaps that bear on this project: unknown model and prompt versions; for each chapter file, how many activity records name it and whether takeover made it; that authorship is known only from marks, which are not matched with the manuscript here; that no record shows review of the manuscript or this statement; that a person or software named as writer does not show no AI helped; that the rules followed and what was sent to a model are not recorded; recognized source text; research notes; unreadable record files |
+
+### B15. Linking quoted words to passages
+
+**`passage link [--actor <kind>:<name>]`** runs once cited sources' text is
+held, after `takeover` and after text is added or restored. It takes every
+citation of every chapter file in one run, with no limit on their number. It
+calls no model and uses no network. The chapter says what is cited (CONTRACT-005
+L): the key, the cited place, and every quotation the chapter attributes to the
+citation, quoted in double marks, marked `.quote` (with or without `cite`), or
+set as a block quote, in running text or a note. The record's own quotation and
+locator are not read.
+
+**Where it looks.** In every usable source file of the cited source and of the
+work it is part of, main text and notes, with the matching of `quote.present`
+(D): `quote-fold/0` at word boundaries, `quote-preformatted/0` in preformatted
+text, and, in a chapter from a PDF, a kept line-end hyphen read as removed only
+where the words are nowhere as printed. Whether a place fits the cited place is
+judged by the rules of `quote.page` (C).
+
+**When it links.** All of these hold, for the longest of the citation's
+quotations:
+
+- every source file of the cited works could be searched (an unsearched copy may
+  be the edition meant);
+- the chapter cites a place;
+- exactly one place the words stand lies wholly within the cited place;
+- no place the words stand is one that cannot be judged against it;
+
+and every other quotation of the citation is among the words copied from that
+place. The passage is then copied as `passage capture` copies one, and is
+tried as the browser tries it (CONTRACT-005 L) over the files as they would be
+written; one that would not be highlighted is not written. A passage record in
+effect that holds the same words of the same source file, at the same address
+and with the same locator, is named instead of a second one being made, whoever
+captured it. Nothing is guessed: no choice among places, files, or quotations
+is made, and no near match is linked.
+
+**What it writes.** New `passage` records and, in each linked `citation` record,
+`passage` and `changed`, all in one staged write under the write lock, over only
+the bytes read (`stale_input` otherwise). No other field of a citation record
+changes: `quotation`, `locator`, `sentence`, `as_found`, and the rest keep what
+was first found. No chapter file, source file, or other record is written. A
+citation or passage record carries no review mark; no one has reviewed a link,
+and a link does not show that a source supports anything. A record that names a
+passage is never given another, so a second run writes nothing new.
+
+**What it leaves, with why** (`reason`): `no_quotation` (nothing is attributed
+to the citation), `tied_to_no_source`, `unknown_source`, `no_record`,
+`unusable_record`, `names_another_passage` (the record's passage would not be
+highlighted; it is left), `no_source_file`, `text_not_held`, `unusable_text`,
+`not_found`, `no_cited_place`, `other_place`, `place_unknown`,
+`several_places`, `quotations_apart`, `no_locator`, `would_not_highlight`, and
+`not_all_searched` (the words were found in one place that fits, but some source
+file of the cited works could not be searched; the place is listed).
+Each reason is printed once with its count, why it matters, and what to do; the
+places found are listed, the first five of each citation. The text form shows
+the first eight citations of each reason. Where some source file of the cited
+works could not be searched, an unlinked row says how many (`not_searched`),
+whatever its reason.
+
+**Differences.** A linked row's `differs[]` says where the passage differs from
+what is written: the cited place is wider than the passage's, the chapter's
+words differ from the source's in a way the quotation rules allow or are part of
+the passage, the record's first quotation or place is not the passage's, or the
+words are in the containing work's text. `excerpt --citation` and a record's own
+source view compare the record's fields with the passage (CONTRACT-005 K), so
+for such a citation they report `citation_differs`; the chapter's view is the
+one that says what is cited now.
+
+**Output.** JSON is `stemma.passage-link/0`: `schema`, `content_is`, and `body`
+with `counts` (`chapters`, `citations`, `quoted`, `linked`, `passages_made`,
+`already_linked`, `quoted_unlinked`, `unquoted`,
+`quotations_tied_to_no_citation`), `linked[]`, `already_linked[]`,
+`unlinked[]`, and `unread[]` (chapter files that could not be read). It is also
+saved, whole, at `.stemma/reports/passage-link.json`. Exit 1 when an unlinked
+row has a reason other than `no_quotation`, or `unread` is not empty, and 0
+otherwise. No result blocks anything.
 
 ### C. Outcomes and check identifiers
 
@@ -542,41 +1425,59 @@ reviewed or not.
 | `source.held` | FR-9 | A cited source has no non-retired source file holding text (`no_source_file`, `no_text`) | an unreadable or damaged source file, or one whose text is not held (`text_not_held`) |
 | `source.pages` | FR-87 | A source file's part is missing (while others are present), edited without sealing, unlisted, out of sequence, or its pages do not run `0` to the original's page count minus one | a part cannot be read, or no listed part is here (`not_held`, FR-98) |
 | `source.labels` | FR-87 | A printed label repeats, goes backwards, or advances further than the pages do, or a folio differs from its page's label | none |
-| `source.footnotes` | FR-87 | A note marker has no note on its page or section, or a note has no marker, unless the note is continued | none |
+| `source.footnotes` | FR-87 | A note marker has no note on its page or section, or a note has no marker, unless the note is continued. A note of a numbered notes section (basis `notes-section`, CONTRACT-007 I) may stand on any page: a marker with no note on its own page pairs with the first unpaired one of its number | none |
 | `source.original` | FR-85, FR-88 | A source file's original matches no upstream record of its source, or the current fresh conversion of the original differs from it, person corrections undone | the newest fresh conversion no longer applies to the parts or tool versions, or the text is not held (`text_not_held`, coverage) |
 | `source.changed` | FR-10, FR-90 | A note, claim, passage, or citation depends on a retired source file or source, on a passage whose pages or sections changed (`text_changed`), or on a passage whose `source_record_sha256` differs from the source's current bibliographic digest | a record it depends on cannot be read |
 | `cite.key` | FR-29 | A citation key matches no source | a source record is unreadable |
 | `bib.uncited` | FR-29, FR-15 | A source in `bibliography_include` is cited nowhere. Cited sources enter the built bibliography automatically, so no other entry can be uncited | no manuscript to read |
 | `quote.present` | FR-29, FR-20, FR-90 | A quotation or note extract is absent from the source text; a passage's `quote.exact` is not the text at its address; or a citation made from a passage has a quotation or locator that differs from it | no usable text, only `poor` text without a pass, or a note anchor that cannot be found |
-| `quote.page` | FR-29, FR-87 | The quoted words are not on the cited page or in the cited chapter or paragraph, or only partly on the cited pages | the pages they lie on have no label, or the source has no such locator |
+| `quote.page` | FR-29, FR-87, FR-101 | The quoted words are not on the cited page or in the cited chapter, section, paragraph, or lines, or only partly there | the pages they lie on have no label, or the source has no such locator |
 | `quote.self` | FR-29 | A quotation of eight or more words attributed to a source duplicates a claim marked as the book's own | none duplicates one, and a claim record cannot be read |
 | `locator.extent` | FR-29 | A locator is outside the recorded extent for its term, or else outside the printed pages, chapters, or paragraphs of the source file | no extent or map in the locator's numbering, a source with no pages for a page locator, a page between mapped pages with no label, or a locator that cannot be read |
 | `meta.source` | FR-29, FR-86 | Title, authors, year, or venue disagree with what the copy states | the value cannot be found in the copy's stated identity or title page text, or its source file is damaged |
 | `meta.resolver` | FR-29, FR-33 | The same fields disagree with a saved lookup | no saved lookup, or a lookup that states none of them |
 | `id.resolves` | FR-29 | A saved lookup says the identifier is not found or names another work | no saved lookup for it |
 | `number.present` | FR-29 | A figure in a cited sentence is not in the cited source's text | several citations or ambiguous separators, or no usable text |
-| `construct.credit` | FR-29 | Text credits a construct to a party other than a registered originator | attribution not detectable |
+| `construct.credit` | FR-29 | Never. A possessive or a parenthetical citation directly beside a construct's label that names a registered originator passes | attribution not read (coverage), one naming another party included, or an originator's record cannot be read |
 | `claim.complete` | FR-21 | A claim reaches no note, or lacks a confidence level or a reason | no note is reached and a record that could lead to one cannot be read |
-| `construct.complete` | FR-22 | A construct lacks a definition or ownership, or a borrowed one lacks its source | none |
+| `construct.complete` | FR-22 | A construct lacks a definition or ownership, or a borrowed one lacks its source | a borrowed one's source record cannot be read |
 | `claim.inactive` | FR-53 | A claim span points at a retired claim | none; without a manuscript it emits nothing |
 | `cite.unlinked` | FR-53 | Never. It lists citations linked to no claim, so that the author can link them | a citation lies in no claim span, or without a manuscript a citation record names no claim (`no_claim`, always coverage) |
-| `takeover.removal` | FR-73 | A claim lost a citation by a `remove` choice and has neither another citation nor been rewritten or retired | none |
+| `takeover.removal` | FR-73 | A claim lost a citation by a `remove` choice and has neither another citation nor been rewritten or retired. For each claim of the latest choice on a citation: it passes while a citation in the project is linked to the claim, or the claim's `text` is not what the choice's `claim_sha256` records (rewritten). A retired claim gives no result. `unverifiable` while a chapter file cannot be read. A person may dismiss it; the note binds the claim. Removing a listed source from the bibliography leaves no claim | none |
 | `draft.marked` | FR-25 | A passage marked as needing a source has no key and locator | none; without a manuscript it emits nothing |
 | `support.current` | FR-52 to FR-54 | A cited claim (a claim in effect, in a claim span that contains a citation) lacks a current support record for each supporting passage, reaches no source passage (`no_source_passage`: reported as unsupported), or has a `partly_supported` or `unsupported` verdict | whether a record is current cannot be told: the passage or its text cannot be read, or a record that could hold the answer cannot |
-| `restricted.leak` | FR-68 | A restricted value appears in a tracked file or output | restricted store absent |
+| `restricted.leak` | FR-68 | A restricted value appears in a tracked file or output, or a restricted record holds geometry (B12) | restricted store absent or an entry unreadable, or a file cannot be read |
 | `coordinate.stray` | FR-68 | Text in a tracked file or output matches a coordinate form the scan lists, whether or not the site is restricted; a warning that names the file and position, never the value | file cannot be read |
-| `image.resolution`, `image.alt` | FR-55, FR-57 | Effective resolution is below the set threshold; a figure lacks alternative text | image unreadable |
-| `image.credit`, `image.permission` | FR-58 | An image lacks credit or recorded permission | no image record |
-| `image.vector`, `image.font`, `image.placement` | FR-56 | A vector image would rasterize, lose content, or substitute a font; an image cannot be converted or placed | content cannot be inspected |
-| `image.metadata` | SEC-031 (proposed) | A placed image holds location metadata; the file is not changed | image unreadable |
-| `cite.format` | FR-36 | The citation processor cannot format a citation; the output shows it visibly | none |
-| `build.uncommitted` | FR-39 | A build's project has uncommitted changes (a modified, staged, or untracked file that git does not ignore) or no commit | git unavailable |
+| `image.resolution`, `image.alt` | FR-55, FR-57 | A raster figure's pixels for each inch at its placed size are below the threshold; a figure lacks alternative text | image unreadable |
+| `image.credit`, `image.permission` | FR-58 | An image record states no credit, or no `permission`, `rights.permission_note`, or `rights.license`. Whether it covers the use is not judged | no image record |
+| `image.vector`, `image.font`, `image.placement` | FR-56 | A vector figure holds something that becomes pixels or is left out, or a converted EPS came back as pixels; its text may be set in another face, or it uses a font it does not hold; a figure's image is not placed. Run by a build | content cannot be inspected |
+| `image.metadata` | SEC-031 | A figure's image file holds metadata that names a place (`location_metadata`) or can name a person or show more than the picture (`personal_metadata`); the finding names kinds, never values, and no file is changed. A built PDF that still holds such data is `carried_into_pdf`. `scan release` runs it on picture files | image unreadable |
+| `cite.format` | FR-36, FR-91 | The citation processor cannot format a citation as the records give it (no source for the key, an unbound citation, reserved characters, or a version or number that differs), or a note cannot be given the quotation of the passage its citation names; the output shows what it could. Run by a build | none |
+| `build.print_pdf` | FR-57 | A bleed is set and no print PDF was made with it (`bleed_not_understood`, `tool_limit`). Run by a camera-ready build; no pass is given | none |
+| `build.archival_pdf` | FR-57 | A camera-ready build made no PDF/A-2b file (`tool_limit`, `cmyk_picture`). No pass is given: a written file is not shown to conform | none |
+| `build.uncommitted` | FR-39 | A camera-ready or reviewer build's project has uncommitted changes (a modified, staged, or untracked file that git does not ignore) or no commit | git unavailable |
+| `build.missing_character` | FR-37, FR-83 | A character of a built PDF shows as an empty box or as nothing: one result for each, with its PDF pages and chapter lines (CONTRACT-006 G). Run by a build | none |
+| `build.unconverted` | FR-83 | A block marked unconverted is printed as written, with its file and line. Run by a build | none |
+| `build.chapter_left_out` | FR-83 | A chapter file is not typeset, because its chapter record is retired. Run by a build | none |
 | `changelog.missing` | FR-41 | A camera-ready or reviewer build has no dated changelog entry for its version | none |
-| `package.leak` | FR-46 | Source text beyond short excerpts is in a package part Stemma cannot change, and the author did not include source files | a package part cannot be read |
+| `package.leak` | FR-46 | A long run of source text, or a local path or key, is in the PDF (`source_text_in_part`, `local_path_in_part`), or a part Stemma wrote still holds something that was to be withheld (`left_in_generated_part`, a Stemma defect). One result for each distinct run, with its PDF pages. Run by `build reviewer`; `graph export --audience reviewer` runs the search of what it wrote | the PDF's text cannot be read (`part_unreadable`), or a source file's parts are missing, so nothing was compared with them (`source_not_held`) |
 
 A later feature adds IDs as needed. An ID is never reused. FR-29 lists error
-classes; the table maps each to at least one ID. Without a print threshold,
-`image.resolution` reports the effective resolution and emits no result.
+classes; the table maps each to at least one ID.
+
+**Image checks.** `check` runs `image.alt`, `image.credit`,
+`image.permission`, `image.metadata`, and `image.resolution` on each figure of
+the chapter files, reading the file its image record names (CONTRACT-006 G,
+"Images"). `image.resolution` takes the threshold from
+`book_style.print_threshold_ppi`, or 300 where none is set, compares the
+rounded number it shows, emits nothing for a vector file, and states pixels,
+placed size, and threshold. A file that is not here is `image_unreadable`: on a
+copy without the image files, such as a build server, these stay reported and
+nothing needs setting up. `image.placement`, `image.vector`, and `image.font`
+run in a build only. `image.metadata` reads the Exif, XMP, IPTC, comment, and
+text data of JPEG, PNG, GIF, WebP, TIFF, EPS, and SVG files, and of the JPEG
+pictures stored in a PDF; a date or a camera or program name alone is listed
+and opens nothing. No result, note, or build record holds a metadata value.
 
 `support.current` tests records only. Its `pass` MUST be described as "a current
 support record is present and resolved", never as verification of support.
@@ -801,6 +1702,77 @@ or the evidence of one of the claim's attestations that has no
 confidence or reason. The finding may be explained or dismissed like any other.
 It reads records only, so it also runs when manuscript files are present.
 
+**`construct.complete`** (SD-005 BR-511; assumptions). One result for each
+construct record in effect. It passes when the record has `ownership` (`author`
+or `borrowed`), a `definition` that is not blank and, for a borrowed one, an
+`origin_source` naming a source record in effect. A source that is retired, or an
+ID that names no source, does not count, and the evidence says which. Otherwise
+it is `fail` with `construct_incomplete`, naming each missing part. Where the
+named source's record cannot be read it is `unverifiable` (`record_unreadable`).
+A pass says whose the construct is recorded as, the author's own or borrowed; it
+says nothing about the definition's wording or the chapters listed. A chapter or
+construct that a record names and no record is, is `record.valid`'s
+(`reference_dangling`). Whether a construct is used consistently is not checked:
+the agent's advice about it is not a result (FR-22).
+
+**`construct.credit`** (SD-007 BR-720; assumptions). It is narrow on purpose: it
+reads two fixed forms that stand directly beside a construct's label, and it
+cannot tell what any other wording says about whom a concept is from. It never
+fails: either form also writes a person's own use of a concept ("Mapp's charter
+community" may be the one Mapp studied or belongs to) or cites the claim made
+about it, and no rule over these words tells those apart from credit. It reports
+that it cannot check them (FEAT-007 CHK-08). A pass, or no result, is no proof
+that credit is right.
+
+- **Labels.** The `label.value` of each construct in effect that breaks no rule,
+  as whole words, without regard to case or to the two apostrophes. Variants and
+  plurals are not looked for, and a label joined to a word by a hyphen is not it.
+  Of labels that overlap, the one that begins first, then the longer, is read.
+  Constructs that share a label share their originators.
+- **Text.** With a manuscript, the blocks of each chapter, except block quotes
+  and unconverted blocks; a form wholly inside double quotation marks or a
+  `.quote` span is the quoted writer's and is not read. Without one, the sentence
+  of each citation record, each different sentence once.
+- **Recorded people.** The names of the project's agent records in effect, and
+  the names its sources in effect print (`contributions[].as_printed`). A name is
+  matched by its literal form, family name, given and family name together, or a
+  recorded variant, against the end of a run of capitalized words. Whether a
+  name is an originator's is asked first, so a shared family name passes.
+- **Possessive.** Capitalized words, then `'s` (or `'` after a final `s`),
+  directly before the label or its opening quotation mark; an `et al.` may
+  stand between. Names joined to it by "and" or `&` are read with it, and any
+  one of them being an originator passes.
+- **Parenthesis.** Directly after the label, one name or several, then a year,
+  with an optional locator, in brackets, naming one work.
+- **Citation.** In a manuscript, a citation cluster directly after the label,
+  with no punctuation between. It passes when a cited source is the construct's
+  `origin_source`, or has among its authors a registered originator (by agent
+  record or name). It names another party when every cited key names one source
+  with recorded authors, none of them an originator. A cluster whose items all
+  have
+  `mode="suppress-author"` prints no name beside the label and gives nothing; the
+  name written in the prose is read as a possessive when it is one.
+- **Outcomes.** A form naming a registered originator passes. One naming a
+  recorded person or work that is none is `unverifiable`
+  (`attribution_not_read`), coverage with a line that says it may give that
+  person's own use of the concept or cite the claim; its evidence still holds the
+  words, the form, whom they name, and the registered originators, which the
+  JSON report shows. While a registered originator's record cannot be read, it is
+  instead `unverifiable` (`record_unreadable`) and open.
+- **Coverage.** Everything else beside a label is `unverifiable`
+  (`attribution_not_read`), always coverage, with a line that says why: no
+  originator is registered; a possessive or parenthesis names nobody the project
+  records (a place or a time is often written so); a recorded person is named
+  elsewhere in the sentence, as with a credit verb; a parenthesis or citation
+  ends a clause, so that it may cite the whole clause; or a citation or
+  parenthesis has a lead-in or prefix, an unbound or ambiguous key, a mode, or a
+  work with no recorded author. Text with a label and none of these gives no
+  result, and so does a misattribution to someone the report never sees as a
+  name.
+
+A finding binds the sentence (F), so a dismissal holds while its words are
+unchanged. With no construct, neither check emits a result.
+
 **`locator.extent`** (assumptions beyond SD-007 BR-715). It emits one result for
 each citation record with a locator that names exactly one source. A value is a
 printed label, a range with both ends in full (`41-43`), or a list of those;
@@ -811,10 +1783,27 @@ number beyond the lowest or highest labelled number of its style fails
 (`outside_page_map`), and one between them that no page carries is
 `unverifiable` (`page_not_mapped`). Chapter and paragraph locators compare with
 the chapters stated by the source file's sections and the paragraphs counted
-within them. A page locator for a source file with no pages, or any locator with
+within them. A `line` locator compares with the line numbers of the source's
+repository files (CONTRACT-007 H, "Lines"); `quote.page` reads a `line` locator
+only for a source that has one. A page locator for a source file with no pages, or any locator with
 no matching extent or map, is `no_extent`. A range that runs backwards, mixes
 styles, or abbreviates its end, and forms such as `41ff.`, are
-`unparsable_locator`. A partial source file's labels cover only its pages, and
+`unparsable_locator`. A `section` locator with no recorded extent is compared
+with the headings of the source's files that have no pages, whatever converter
+version made them; where there are none, it is `no_extent` as before. It may be
+written as CONTRACT-001 G writes it, or typed as a number, `§ 4.2`, or a
+heading's words, each with an optional `, para. N` or `paras. N-M`; case and the
+kind of quotation mark are ignored, and a number is also looked for at the start
+of a heading. A section that is not there, or a paragraph beyond the section's
+last, fails (`section_not_found`). It is `unverifiable` (`no_extent`) where a
+number is cited and no heading is numbered, or where the place is not found and
+another source file of the source has pages or no headings; a range of sections
+(`4-4.2`, `4ff.`, an `end`) is `unparsable_locator`. For such a locator,
+`quote.page` takes a cited section with no paragraph to include the sections
+under it, and counts a cited paragraph within the named section only; words in a
+note, or in a source file with pages or no headings, cannot be placed. A
+`paragraph` locator is compared as before, with the paragraphs counted within
+their chapter. A partial source file's labels cover only its pages, and
 the finding says so. `quote.present`, `quote.page`, and `locator.extent` emit
 nothing for a citation whose key names no single source (`cite.key` reports it).
 
@@ -882,9 +1871,17 @@ never open, and do not affect the label. "Unverified" means only that something
 has not yet been checked; it is not open by itself. As built, citation records,
 or with a manuscript its claim spans and the citation items in them, reach
 claims, each claim's attestations in effect, and
-the notes in effect that are their evidence. Relations, constructs, methods,
-plans, and profiles are not yet followed; `unreviewed list` lists every record,
-reached or not.
+the notes in effect that are their evidence. From each such claim they also reach
+(assumption): each relation (`inference`) in effect that concludes on the claim
+or has it as a premise, and each relation that undercuts one of those; the
+claims and attestations in effect that are premises of a relation concluding on
+the claim or undercutting one of its relations; and the constructs and methods in
+effect that the claim names in `constructs` and `methods`. The reach goes no
+further: a premise's own evidence and relations, and the conclusion of a
+relation the claim is a premise of, are other assertions. With a manuscript, the
+outline in effect and the specifications of the chapters that have a file are
+reached too (assumption). Profiles are not yet followed; `unreviewed list` lists
+every record, reached or not.
 
 **Disclosure risks.** A report with a `restricted.leak` or `coordinate.stray` finding, or whose scan
 could not run because the restricted store is absent, MUST say on screen and in
@@ -1083,8 +2080,8 @@ three decimal places each, separated by a comma, within coordinate ranges
 files, or builds. Other forms are missed, so a pass is no proof.
 
 **What counts as input for a check not yet implemented** (assumption). A check
-applies when the project holds something it would test: for `construct.credit`
-and `construct.complete`, a construct; for `takeover.removal`, a round choice;
+applies when the project holds something it would test: for
+`takeover.removal`, a round choice;
 for image checks, an image record; for
 `restricted.leak`, a restricted location; build checks only in a build. A record of a kind whose
 CONTRACT-001 rules a version does not all check makes `record.valid` itself
@@ -1117,12 +2114,79 @@ joins the pages without running heads, folios, boilerplate, or notes between
 them, and separately in its notes stream. A quotation that spans a page break
 matches and is reported with every page it lies on. The quotation a passage
 yields is its exact text with only the line-end join, soft-hyphen removal, and
-runs of white space made one space.
+runs of white space made one space, except in preformatted text, below.
 
-**Quotations from a PDF chapter (not built).** In a chapter taken over from a
-PDF, a quotation holding a hyphen that was kept at a line end also matches with
-that hyphen removed. A pass that needs the removal says so in its evidence, as
-for the join in source text (CONTRACT-003 I, **Quotations in the copy**).
+**Preformatted text (FR-107; TCH-02).** Where a quotation is found in a
+`preformatted` block (CONTRACT-007 E), it is compared by
+`quote-preformatted/0`: `quote-fold/0`, except that within such a block
+
+- each run of white space between two words MUST be the source's own, so that
+  line breaks, indentation, tabs, spacing, trailing spaces, and blank lines
+  count. Only the style of line ending (CRLF or LF) differs harmlessly;
+- no word is joined across a hyphen at a line end;
+- a quotation of several lines that begins with the first word of a line gives
+  that line's indent too;
+- where the block begins or ends within the quotation, a line break there stays
+  a line break, and the block's first line keeps its indent. The number of line
+  breaks between blocks does not count.
+
+The other differences of `quote-fold/0` stay allowed there, straight against
+curly quotation marks among them, and a pass names them. Words of one line
+quoted within a sentence pass. A quotation that holds the words with another
+layout fails with `layout_differs`, shown like a near match with both texts, and
+dismissed like one, by an annotation that holds `compared`. Table text is
+compared by `quote-fold/0`. A chapter file has no code block yet, so only words
+within one line of preformatted text can be quoted in a chapter without this
+finding.
+
+The quotation a passage of preformatted text yields keeps that text's lines,
+indentation, and spacing, with LF line endings and without blank lines at its
+edges; its other words are given as above, each run set apart by a line break. A
+citation made from a passage whose quotation runs the lines together, as an
+earlier version made it, fails with `layout_differs`. `body.inputs.profiles`
+lists `quote-preformatted/0` where a result used it.
+
+**Quotations from a PDF chapter.** In a chapter taken over from a PDF,
+`quote.present` and `quote.page` let a quotation that holds a word of the batch's
+`kept_hyphen_words` match as printed or with any of those hyphens removed
+(CONTRACT-003 I, **Quotations in the copy**). The words are tried without a
+hyphen only where they are not found as printed. A pass that needs a removal is
+`normalized`, its `differences_allowed` says so, and each removed hyphen is
+named in a `pdf_line_end_hyphen_removed` entry, such as `mont-|rose`. No other
+quotation is changed.
+
+The list belongs to the chapter, not to a place in it. The allowance applies to
+a listed word wherever it stands in a quotation anywhere in a chapter that a PDF
+takeover made, including a quotation the author adds or rewrites later and one
+the PDF never held, for as long as the batch lists the word. A new quotation
+that keeps a hyphen the source does not have can therefore pass; the
+`pdf_line_end_hyphen_removed` entry is what shows that it did.
+
+**Whole words and whole numbers.** A match starts and ends between words, and
+never inside a number. Under every quotation profile a place is refused where
+the quotation would begin or end
+
+- between a digit and one of `.` `,` `:` `/`, a hyphen, a dash (U+2010 to
+  U+2015) or a minus sign that has a digit on its other side. So `1,000` is not
+  found in `1,000,000`, `$10` in `$10.50`, `3` in `3/4`, `5` in `5:30`, or
+  `1914` in `1914–1918`, and `version 17` is not found in `version 17.2`. A
+  decimal point with no digit before it counts too: `5 percent` is not found in
+  `.5 percent`;
+- at a no-break, figure, thin, or narrow no-break space that the stored text
+  puts between a digit and a group of three digits, as thousands are grouped;
+- after the dash of a range that the stored text breaks across a line.
+
+Sentence punctuation after a number is unaffected where no digit follows it:
+`in 1914` is found in `in 1914.` and in `1914, when`. A footnote number set as a
+superscript digit or in brackets does not stop a match at `1914.`. The rule
+cannot read meaning, so it also refuses some right quotations: where the stored
+text runs a footnote number against a figure's punctuation, as in `in 1914.3`;
+where a dash used as punctuation joins two numbers, as in `1914—300 men`; and
+one page of a range or one part of a list such as `12-14` or `1,2`. Quoting the
+whole number or range passes. An ordinary space between digits stays a word
+boundary, since two numbers side by side read the same as one grouped with
+plain spaces: `1 000` is found in `1 000 000` set that way. So does a spaced
+dash. A refused place is offered as closest text, widened to the whole number.
 
 `quote-fold/0` as built. The ligatures are U+FB00 to U+FB06 as their own
 letters (U+FB05 is long s and t). Curly marks are U+2018, U+2019, U+201C, and
@@ -1168,7 +2232,9 @@ and passes when one occurrence lies wholly on cited pages.
 
 - `finding_key` is the digest of the canonical form of
   `{check, subject, source, locus}`, where `locus` is the check's stable pointer
-  to what it tested. It excludes evidence text and time.
+  to what it tested. It excludes evidence text and time. A finding withheld for
+  a restricted value has another key (B12), so that no digest of the hidden text
+  is written.
 - Results are sorted by `check`, `subject`, `finding_key`. For equal `inputs`
   and `tools`, `body` MUST be byte-identical in canonical form. `run` is
   excluded from comparison.
@@ -1208,6 +2274,78 @@ outcome, and a count; subject, finding key, sentence, and evidence are withheld,
 so that the warning does not point a reader to the coordinate. The author sees
 the locations on screen and in the unredacted report, which is not packaged.
 
+**Source files and excerpts (as built).** FR-46 speaks of short excerpts and of
+source files the author asks to include. Where they differ, this section
+governs: no excerpt length is set, so none is kept, and this version has **no
+way to include source files** in a package. One constant,
+`EXCERPT_LIMIT` in `core`, unset, is where a length would be set; setting it
+would keep short `source_text` values in the report only, and each other rule
+here would need its own change.
+
+**The package scan (as built).** Text is compared as letters and digits in one
+case (NFKC), so that line breaks, hyphenation, spacing, punctuation, and
+invisible characters do not hide a copy. It is compared with the text of every
+source file's parts that are here, damaged ones included, and with the words
+records copy from sources: passage quotations and context, extract notes, typed
+citation quotations, support-record texts, saved lookup responses, compared
+texts of annotations, and review and comparison readings. A shared run of 40
+letters and digits (16 in writing without spaces) is a copy. Because no excerpt
+is kept in what Stemma writes, there two shorter copies of 12 or more go too:
+words between quotation marks that source text holds, and the whole of a
+quotation that a record captured. In the PDF only long runs count: a short
+quotation is not text beyond short excerpts, and the PDF's quotations, those a
+build puts in notes from passages among them, are the book's. A
+title, a contributor's name, a publication field, or a chapter title is not a
+copy, since a bibliography shows those, and a claim or other kept words may name
+one in full. Where one stands in a compared text it is taken out of the long
+runs, and what is left on either side is a copy only if it is still a long run by
+itself; a shorter copy or quoted words count unless they lie wholly within one.
+It does not find a paraphrase, a translation, an altered copy, other shorter copies, text in
+a picture, or text of a source whose file is not here.
+
+**Whether a package with a hit is written.** It is written, whatever is found,
+and is not labelled checked clean while a finding is open (FR-46, FR-30,
+ADR-003, US-067-AC3). A hit in a part Stemma writes is removed before writing. A
+second search of those parts follows; a hit it finds is a failed removal, which
+is reported as `package.leak` (`left_in_generated_part`), a Stemma defect, with
+the advice not to send the package. The package is still written, so that the
+author can see what is wrong; only an ordinary tool failure stops output. The
+author may dismiss a `package.leak` finding, such as a quotation printed on
+purpose, with `annotate`, which typesets the book again to find it.
+
+**The packaged report (as built)** is made field by field from an allow list.
+It holds `mode` `reviewer`, `redaction` `reviewer`, the corpus digest, tool
+versions, results, `withheld_results[]` (`check`, `outcome`, `open`, `count`),
+checks not run, source coverage counts, unreviewed items, the count of open
+takeover items, the citation style, the label, the summary, fixed `statements`
+(among them that a reviewer cannot rerun the checks), and `warnings`. It has no
+`run`, no manuscript or research digests, no build notes, no takeover text, and
+no finding key or item digest. A result whose text was withheld for a restricted
+value is counted in `withheld_results` as the two coordinate checks are. Every
+result's sentence is `{"redacted": true}`. An evidence value is shown only where
+its class and name are on a list of IDs, Stemma's own file names, counts, codes,
+and catalogue facts; every other value, all `manuscript` values among them, is
+`{"redacted": true}`, one that a later check adds too. A file whose name Stemma
+did not give, such as one git lists as uncommitted, is said only to be a file of
+the project. An annotation keeps its ID and effect and the kind of actor; its
+reason and the actor's name are redacted. `report.txt` is made from the packaged
+report only.
+
+**The disclosure** in a package keeps its fixed limits, gaps, counts, model
+names and versions, and record IDs. Activity summaries and roles, annotation
+reasons, and standing-rule titles are replaced by a fixed notice; people and
+software are named by kind only; annotations on the two coordinate checks are
+left out; names of unreadable files are withheld; and every other string is
+scrubbed as the report's are.
+
+**Every string** kept in a packaged report, disclosure, or reviewer export loses
+a value that holds a local path or a key or password in an address (the whole
+value), a value that holds part of a restricted position or a string listed in
+the restricted store (the whole value), and email addresses. Restricted values
+are compared with the store where it is here, and always with the geometry that
+restricted records in the project still hold. A coordinate that is not a stored
+value is not removed: it is warned about (`coordinate.stray`).
+
 ### F. Builds and annotations
 
 | Mode | Output |
@@ -1233,6 +2371,72 @@ the locations on screen and in the unredacted report, which is not packaged.
   visibly (`cite.format`).
 - A build record holds the git commit if any, whether the tree had uncommitted
   changes, tool versions, the label, and the report digest (FR-39).
+- **Reviewer builds (as built).** `build reviewer` typesets the chapter files as
+  a camera-ready build does, with no print or archival PDF, and writes
+  `build/reviewer/package/`, the only folder meant to be sent: `book.pdf`,
+  `explorer.html` (the reviewer export of the whole project, CONTRACT-005 E,
+  with its data files and `stemma.export.json`), `report.json` and `report.txt`
+  (E1), `disclosure.json` and `disclosure.txt`, `README.txt`, and
+  `stemma.package.json` (`stemma.reviewer-package/0`: `audience`, `stemma`,
+  `corpus_digest`, `label`, `source_files` `"none"`, `statements`, `warnings`,
+  and the SHA-256 of each other file). Beside it, for the author and not
+  redacted, are `report.json`, `report.txt`, `build.json` (`mode`
+  `reviewer`), and `book.typ`. It runs the checks of `check`; the typesetting
+  checks of a draft; `build.uncommitted`; `image.metadata` on the finished PDF;
+  `package.leak`; and `restricted.leak` and `coordinate.stray` on the PDF's
+  text. It prints those that can disclose something first, `image.metadata`
+  with `carried_into_pdf` among them: a picture's data, which can be a position,
+  is in the file though no search of its text finds it. While that finding is
+  open, the packaged report, `README.txt`, and `stemma.package.json` warn of it
+  without saying a value. A folder holding
+  anything no build wrote is left alone (exit 5). Pictures are not searched for
+  words. `changelog.missing` is not run (F, below). It takes no converter
+  options and no `--chapter`.
+- **Chapter builds (as built).** `build draft` and `build camera-ready` take
+  `--tiff-converter <program>` and `--eps-converter <program>` (CONTRACT-006 G,
+  "Images"), typeset the chapter files (CONTRACT-006 G), and write
+  `book.pdf`, `book.typ`, `report.json` (E), `report.txt`, `build.json`, and,
+  for the served explorer's pages, `linked.pdf` and `stemma.sentences.json`
+  (CONTRACT-006 H) under `build/<mode>/`, which git must ignore. The output of an earlier build
+  of that mode is removed before anything that can fail. The new files are made
+  in a staging folder and put in place together. A folder holding anything no
+  build wrote is left alone (exit 5, `output_refused`). A chapter file that
+  cannot be read, or no chapter file, stops the build (exit 3). The command
+  prints `coordinate.stray` and `takeover.removal` warnings first, then the
+  label, then what the PDF does not keep, changes, or leaves out, which the
+  report holds as `body.build.notes` beside `body.build.citation_style` and
+  `body.build.style_status`. A camera-ready build also writes `print.pdf` where a
+  bleed is set and `archival-a2b.pdf` where Typst can make it (CONTRACT-006 G,
+  "Print and archival PDF"). A build adds ten checks to those of `check`:
+  `build.print_pdf` and `build.archival_pdf`, only where a camera-ready build
+  did not make the file asked of it;
+  `cite.format`; `image.placement` for each figure not placed; `image.vector` and
+  `image.font` for the vector figures (and `image.metadata` with
+  `carried_into_pdf` where the finished PDF still holds picture data);
+  `build.missing_character`
+  for each character that does not show in the PDF; `build.unconverted` for each
+  block printed as written; `build.chapter_left_out` for each chapter file left
+  out because its record is retired; and, for `camera-ready` only (FR-39),
+  `build.uncommitted`; a draft records in its build record what git holds. None
+  stops a build, and each of these but `build.uncommitted` can be dismissed
+  like any finding. To tell what git holds, a build runs `git status` with the
+  file-system monitor off and no index refresh; git can still run a clean filter
+  that its configuration, the repository's own included, defines for a file. `build.json` (`stemma.build-record/0`) holds
+  `mode`, `label`, `commit`, `uncommitted` (absent where git could not be
+  asked), `tools`, `citation_style`, `trim_size`, `layout` (CONTRACT-006 G,
+  "Book layout"), `fonts` (G, "Right-to-left text and fonts"), `images` (for
+  each figure placed: its ID, chapter, file, input and placed digests, format,
+  size in points, effective pixels per inch, and any conversion), `counts`,
+  `print_pdf` (the bleed and page boxes) and `archival_pdf` (the level asked,
+  `validated: false`, and the document date) where those were made,
+  `report_sha256`, and the digests of the other outputs. `annotate` and `annotate list` also work
+  out these checks, as a `camera-ready` build with no converter named would, so
+  that their findings can be explained; a finding that exists only where a
+  converter ran cannot yet be explained. Missing characters are known only from a typeset PDF, so where
+  the finding named, or a saved note, is one of those, they typeset a copy in a
+  temporary folder, keep none of it, and need the pinned Typst. `changelog.missing` is not run by these builds and
+  is not listed as not run, since no changelog version is designed yet (FR-41,
+  P1).
 - `annotate` copies the binding from the current result, never from caller
   input: `sentence` and `source` when the result has a sentence, `item` when
   its subject is a record, otherwise `check` and `finding_key` only
@@ -1364,7 +2568,8 @@ commands, MUST NOT treat it as a reason to refuse or stop work.
 | No network or a refused request during `resolve` or `ingest` | No record written; dependants stay `unverifiable` or use the cached record and report its date | yes | Run again online |
 | Support input stale | `support record` saves nothing and exits 5 with `stale_input` | yes | Prepare again and rerun the verdict |
 | A digest given to `reviewed` is stale | That record is left unmarked and listed with `stale_input`; the others are marked; exit 5 | yes | Run `unreviewed list` and look at the record as it is now |
-| Typst or font missing | Exit 4; no output | yes | The plugin's setup obtains the pinned tool |
+| Typst or font missing | Exit 4 (`typst_unavailable`); no output | yes | The plugin's setup obtains the pinned tool |
+| Typst runs and cannot typeset | Exit 70 (`typesetting_failed`); no PDF | no | Report what Typst said; it is a layout that cannot be made or a Stemma defect |
 | Another Stemma command is writing | Exit 3 with `busy` | yes | Wait |
 
 Errors in JSON mode are `{"error":{"code":…,"message":…,"paths":[…]}}`.
@@ -1422,11 +2627,16 @@ exits 1, and labels the build `open_findings`.
 | Quote and page checks | A feasibility test scored 20 of 20 with no false passes after tuning (19 of 20 first run) on two synthetic layouts, byte-identical across runs, one macOS system | Real publisher PDFs, scans, other scripts; probes passed a changed hyphen and a joined ellipsis |
 | Rebuild recheck | Recomputed quote and page checks caught edited records; a forged "supported" verdict passed | Nothing prevents the forgery |
 | `meta.*`, `id.resolves`, `number.present` | Tests over synthetic sources and saved responses on one macOS system, and over invented web pages and technical sentences for the numbers left out and the web-page rules; the worked example uses real catalogue responses | Other catalogues; works whose title pages convert badly; how often real technical writing marks an identifier in a way the rules miss, or writes a figure in one they leave out |
-| `construct.credit` | None | All |
+| `construct.complete`, `construct.credit`, and the reach through relations, constructs and methods | Seeded and clean tests over invented records, chapters and names on one macOS system | A manuscript of the author's own; how often real writing credits a concept in wording the two forms miss, or writes one of the forms without meaning credit |
+| `rounds status`, `rounds choose`, and `takeover.removal` (B6) | Tests over invented chapters taken over by the same agent's code: each action, refusals that write nothing, one choice over exact repeats, a stale file, and an interrupted write completed by the next command | A chapter of an author's own; a live agent holding a round; how often a choice ends in an edit by hand |
 | `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `support list`, `prepare`, `record`, and `support.current` | Tests over invented records, chapters, and made-up answers, with no model called, on one macOS system | A live agent giving a judge the bundle in a separate context; an author's real project; how often a verdict is wrong (SD-007, evaluation set) |
+| `plan record`, `plan bundle`, `activity record` (B9) | Tests over invented ledgers on one macOS system: versions, review marks, refusals, left-out records, and the reach of an unreviewed plan | A live agent deriving a plan or drafting; whether a model keeps to the bundle or marks what needs a source |
+| `audit record`, `disclosure` (B14) | Tests over invented chapters and records with made-up findings and no model called, on one macOS system: stage order, rival claims and relations, derived status, refusals, the stated limits and gaps, and repeat runs | A live agent auditing: whether it saves rival readings before reading citations, or its findings are right; a publisher's use of a disclosure |
+| `passage link` (B15) | Tests over an invented chapter taken over from an invented Word file, with invented page-numbered text: each link highlighted in headless Chromium from a local file, the reasons for leaving a citation, a second run, a reused passage, and the write lock, on one macOS system. One timing over synthetic records on one macOS system: 3,000 citations and 2,000 sources in about 10 s and 3.9 GB, where `check` of the same project took about 21 s and 4.3 GB | A chapter of an author's own: how many of its quotations link, above all where punctuation stands inside the closing mark; chapters from a PDF; a real source library |
+| `suggestion record` (B10) | Tests over an invented chapter taken over by the same agent's code, with made-up suggestions and no model called | A live model's suggestions: whether they are useful, or their passages support them |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
-| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision` and `support_record` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
+| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `report record` (B11, on invented records), `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `research record`, `research corpus`, `research admit`, `research reject`, `research coverage` (B8, on invented records and source files; no live search session, and admission fetches nothing), `graph export` for both audiences, with `--chapter` for a reviewer export, `graph status`, `setup`, `log add`, `voice`, `plan`, `activity record`, `suggestion record`, `rounds`, `audit record`, `disclosure`, `restricted`, `scan release`, `map argument` and `map places` for the `author` audience, `build reviewer`, `review comment`, `review import`, `cite format`, `mcp`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `build draft` and `build camera-ready` with `cite.format`, the `image.*` checks, the other `build.*` checks, and `package.leak` for `build reviewer` (over invented chapters), `takeover.removal`, `restricted.leak`, `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; redaction is the reviewer export's (CONTRACT-005 E). Not built: `migrate`, `index`, `checkpoint`, `authorship`, `review baseline`, `review needed` (each exits 2), and `changelog.missing`. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
 
 | Locations and text not held (B2, C) | Tests with invented sources and faked fetches on one macOS system; the PostgreSQL worked example's text was restored from its recorded addresses on one day | That a web address keeps giving the same bytes; restoring from supplied page maps in real use |
 

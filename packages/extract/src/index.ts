@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import type { Removal } from "./stamps.ts";
 import { type RawItem, readPageItems } from "./pdf-lines.ts";
 import { openPdf } from "./pdf-open.ts";
+import { readTaggedTables, type TaggedTable } from "./pdf-tables.ts";
 import type { PdfItem, PdfLine } from "../../core/src/pdf-layout.ts";
 
 export type { PdfItem, PdfLine };
@@ -18,8 +19,10 @@ export type { PdfItem, PdfLine };
 export interface PdfText {
   /** One string per file page, in file order. A page with no text layer is empty. */
   pages: string[];
-  /** The same text divided into lines, with the place of each piece. */
+  /** The same text divided into lines, with the place of each piece. A piece set in a fixed-width font is marked `fixed`. */
   lines: PdfLine[][];
+  /** For each page, the tables the file's own tags state, if it is tagged. */
+  tables: TaggedTable[][];
   widths: number[];
   /** For each page, what was removed from its text as it was read: download stamps. */
   removed: Removal[][];
@@ -30,7 +33,7 @@ export interface PdfText {
   tool: { name: "pdfjs-dist"; version: string };
 }
 
-export type PdfProblem = "encrypted" | "damaged" | "too_many_pages" | "too_much_text" | "too_slow";
+export type PdfProblem = "encrypted" | "damaged" | "too_many_pages" | "too_much_text" | "too_many_pieces" | "too_slow";
 
 export class PdfUnreadable extends Error {
   constructor(readonly problem: PdfProblem, detail = "") {
@@ -38,7 +41,24 @@ export class PdfUnreadable extends Error {
   }
 }
 
-export interface PdfLimits { pages: number; text_bytes: number; milliseconds: number }
+/** `pieces` bounds the pieces of text the library gives, which the memory of everything that holds the reading grows with. */
+export interface PdfLimits { pages: number; text_bytes: number; milliseconds: number; pieces?: number }
+
+/** What a reading gives for one page. */
+export interface PdfPageRead { page: string; lines: PdfLine[]; width: number; removed: Removal[]; tables: TaggedTable[] }
+
+/** All of a reading that is not told page by page. */
+export type PdfRest = Omit<PdfText, "pages" | "lines" | "widths" | "removed" | "tables">;
+
+export const emptyPages = (): Pick<PdfText, "pages" | "lines" | "widths" | "removed" | "tables"> => ({ pages: [], lines: [], widths: [], removed: [], tables: [] });
+
+export function addPage(to: ReturnType<typeof emptyPages>, read: PdfPageRead): void {
+  to.pages.push(read.page);
+  to.lines.push(read.lines);
+  to.widths.push(read.width);
+  to.removed.push(read.removed);
+  to.tables.push(read.tables);
+}
 
 /**
  * The font and character-map data pdf.js needs, as shipped beside the built
@@ -55,28 +75,40 @@ export function assetDirectory(): string {
 export const PDFJS_VERSION = "6.5.438";
 
 export async function readPdf(bytes: Uint8Array, limits: PdfLimits, assets = assetDirectory()): Promise<PdfText> {
+  const held = emptyPages();
+  const rest = await readPdfPages(bytes, limits, (page) => addPage(held, page), assets);
+  return { ...held, ...rest };
+}
+
+/**
+ * The same reading, told page by page and not kept here. `pieces` is how many
+ * pieces of text the pages told so far held.
+ */
+export async function readPdfPages(
+  bytes: Uint8Array, limits: PdfLimits, told: (page: PdfPageRead, pieces: number) => void, assets = assetDirectory(),
+): Promise<PdfRest> {
   const started = Date.now();
   const { pdfjs, task } = await openPdf(bytes, assets);
   try {
     const document = await task.promise;
     if (document.numPages > limits.pages) throw new PdfUnreadable("too_many_pages");
-    const pages: string[] = [];
-    const lines: PdfLine[][] = [];
-    const widths: number[] = [];
-    const removed: Removal[][] = [];
     let size = 0;
+    let pieces = 0;
     for (let number = 1; number <= document.numPages; number++) {
       if (Date.now() - started > limits.milliseconds) throw new PdfUnreadable("too_slow");
       const page = await document.getPage(number);
       // Characters are kept as the file maps them: no compatibility folding.
       const content = await page.getTextContent({ disableNormalization: true });
-      const read = readPageItems(content.items as RawItem[]);
-      removed.push(read.removed);
+      // The library calls a font monospace where the widths the file states are all one.
+      const fixed = new Set(Object.entries(content.styles).filter(([, style]) => style.fontFamily === "monospace").map(([name]) => name));
+      pieces += content.items.length;
+      if (limits.pieces !== undefined && pieces > limits.pieces) throw new PdfUnreadable("too_many_pieces");
+      const read = readPageItems(content.items as RawItem[], fixed);
+      const tables = await readTaggedTables(await page.getStructTree(), async () => (
+        await page.getTextContent({ disableNormalization: true, includeMarkedContent: true })).items as RawItem[]);
       size += Buffer.byteLength(read.text) + 1;
       if (size > limits.text_bytes) throw new PdfUnreadable("too_much_text");
-      pages.push(read.text);
-      lines.push(read.lines);
-      widths.push(page.view[2]! - page.view[0]!);
+      told({ page: read.text, lines: read.lines, width: page.view[2]! - page.view[0]!, removed: read.removed, tables }, pieces);
       page.cleanup();
     }
     const labels = await document.getPageLabels();
@@ -84,7 +116,7 @@ export async function readPdf(bytes: Uint8Array, limits: PdfLimits, assets = ass
     const info = Object.fromEntries((["Title", "Author", "Producer", "Creator"] as const)
       .flatMap((k) => (typeof stated[k] === "string" && (stated[k] as string).trim() ? [[k.toLowerCase(), (stated[k] as string).trim()]] : [])));
     return {
-      pages, lines, widths, removed, info,
+      info,
       ...(labels ? { embeddedLabels: labels } : {}),
       tool: { name: "pdfjs-dist", version: pdfjs.version },
     };
@@ -98,6 +130,7 @@ export async function readPdf(bytes: Uint8Array, limits: PdfLimits, assets = ass
   }
 }
 
+export { openPdf } from "./pdf-open.ts";
 export * from "./convert.ts";
 export * from "./stamps.ts";
 export * from "./model.ts";

@@ -3,7 +3,7 @@
 // text. A pass shows presence only, not what the figure counts. A number that is
 // marked as a version, a section or standard number, or another identifier is
 // left out, and the report lists it.
-import { type Corpus, idOf, isObject, type LoadedFile } from "@stemma/records";
+import { type Corpus, groupedByKey, idOf, isObject, type LoadedFile } from "@stemma/records";
 import { result } from "../findings.ts";
 import { SourceTexts } from "../matching/texts.ts";
 import type { Evidence, LeftOutNumber, Result } from "../report.ts";
@@ -114,7 +114,7 @@ export function numbersLeftOut(corpus: Corpus, texts = new SourceTexts(corpus)):
 }
 
 export function numberResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
-  return figureCitations(corpus, texts).map(({ use, figures, leftOut, several }) => {
+  return groupedByKey(figureCitations(corpus, texts), ({ use }) => idOf(use.matches[0]!)!, ({ use, figures, leftOut, several }) => {
     const source = idOf(use.matches[0]!)!;
     const { views, unusable } = texts.of(source);
     const missing = figures.filter((f) => !views.some((v) => present(v.streams.main.text, f) || present(v.streams.notes.text, f)));

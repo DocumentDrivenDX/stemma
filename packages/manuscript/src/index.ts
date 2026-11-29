@@ -22,6 +22,7 @@ import { doubleQuotes, type Range, splitSentences } from "./sentences.ts";
 export * from "./model.ts";
 export { LOCATOR_TERMS } from "@stemma/records";
 export * from "./write.ts";
+export * from "./edit.ts";
 export { doubleQuotes, type Range, SENTENCE_PROFILE, splitSentences } from "./sentences.ts";
 
 const CHAPTER_PATH = /^manuscript\/([^/]+)\.md$/;
@@ -89,7 +90,7 @@ function readChapter(path: string, id: string, source: string): Chapter {
     parsed.sentences = parsed.ranges.map((range) => {
       const text = normalizeSentence(parsed.inline.text.slice(range.start, range.end));
       return {
-        text, sha256: sha256(text), block: parsed.index, citations: [], ...parsed.inline.positionAt(range.start),
+        text, sha256: sha256(text), block: parsed.index, start: range.start, end: range.end, citations: [], ...parsed.inline.positionAt(range.start),
         ...(parsed.raw.note ? { note: parsed.raw.note, noteKind: noteKindOf(parsed.raw.note) } : {}),
       };
     });

@@ -7,6 +7,7 @@ import { constants, deflateRawSync, deflateSync } from "node:zlib";
 import { LIMITS } from "@stemma/core";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { readInOwnProcess } from "../packages/cli/src/pdf-reading.ts";
+import { readPdf } from "../packages/extract/src/index.ts";
 import { builtCli, temporary } from "./helpers.ts";
 import { rawPdf, stream } from "./highlight-pdf.ts";
 import { makePdf } from "./pdf.ts";
@@ -37,6 +38,8 @@ let tight = "";
  * past the shipped 4 GiB, in an eighth of the memory and time.
  */
 let bounded = "";
+/** The same build that takes no more than five pieces of text from a PDF. */
+let sparse = "";
 /** The shipped build's one statement of the bound. */
 let shippedBound: string[] = [];
 beforeAll(async () => {
@@ -52,6 +55,10 @@ beforeAll(async () => {
   };
   tight = rebound(32 * 1048576);
   bounded = rebound(512 * 1048576);
+  sparse = join(temporary(), "dist");
+  cpSync(dirname(cli), sparse, { recursive: true });
+  sparse = join(sparse, "stemma.js");
+  writeFileSync(sparse, readFileSync(sparse, "utf8").replace(/pdf_pieces: [^,\n]+/g, "pdf_pieces: 5"));
 });
 
 function run(bin: string, args: string[]) {
@@ -90,6 +97,26 @@ describe("the reading process", () => {
     expect(await readInOwnProcess(worker, { bytes, limits, memory: 0 })).toEqual({ failed: "no bound" });
   });
 
+  test("sends the pages as it reads them, in order, and gives what a reading in one piece gives", async () => {
+    // More pages than are sent at once.
+    const bytes = makePdf({ pages: Array.from({ length: 120 }, (_, i) => [`An invented tide table, leaf ${i + 1}.`, "kept by the clerk"]) });
+    const read = await readInOwnProcess(worker, { bytes, limits, memory: LIMITS.pdf_memory_bytes });
+    if (!("text" in read)) throw new Error(JSON.stringify(read));
+    const whole = await readPdf(new Uint8Array(bytes), limits);
+    expect(read.text).toEqual(whole);
+    expect(read.text.pages[119]).toContain("leaf 120.");
+  }, 60_000);
+
+  test("refuses a file with more pieces of text than the limit, and is ended once what its caller holds of the reading leaves it no memory", async () => {
+    // Three pages of two lines each: six pieces of text and what ends their lines.
+    const bytes = makePdf({ pages: Array.from({ length: 3 }, () => ["An invented tide table.", "kept by the clerk"]) });
+    const memory = LIMITS.pdf_memory_bytes;
+    expect(await readInOwnProcess(worker, { bytes, limits: { ...limits, pieces: 5 }, memory })).toEqual({ problem: "too_many_pieces" });
+    expect("text" in await readInOwnProcess(worker, { bytes, limits: { ...limits, pieces: 100 }, memory })).toBe(true);
+    // A caller that takes most of 4 GiB to hold each piece: the first page's pieces leave nothing.
+    expect(await readInOwnProcess(worker, { bytes: makePdf({ pages: Array.from({ length: 400 }, () => ["kept by the clerk"]) }), limits, memory, held_per_piece: memory })).toEqual({ problem: "too_much_memory" });
+  }, 60_000);
+
   test("one that outlasts the time limit within a page is ended", async () => {
     const bytes = unpacksLarge(256);
     expect(await readInOwnProcess(worker, { bytes, limits: { ...limits, milliseconds: -9_900 }, memory: LIMITS.pdf_memory_bytes })).toEqual({ problem: "too_slow" });
@@ -101,7 +128,8 @@ describe("every command that reads a PDF is bounded, writes nothing, and exits 5
     // The bound shipped is the contract's 4 GiB, stated once, and said so.
     expect(LIMITS.pdf_memory_bytes).toBe(4 * 1073741824);
     expect(shippedBound).toEqual(["pdf_memory_bytes: 4 * 1024 * 1024 * 1024"]);
-    expect(run(cli, ["doctor"]).out).toContain("Reading a PDF is stopped past 4 GiB of memory.");
+    expect(LIMITS.pdf_pieces).toBe(7_000_000);
+    expect(run(cli, ["doctor"]).out).toContain("A command that reads a PDF keeps within 4 GiB of memory, and takes no PDF of more than 7,000,000 pieces of text.");
     // Met with the build bound at 0.5 GiB, which the same few KB unpack past.
     const made = book();
     const bomb = join(made.base, "unpacks.pdf");
@@ -132,6 +160,17 @@ describe("every command that reads a PDF is bounded, writes nothing, and exits 5
     expect(everything(made.project)).toEqual(before);
     // A supplied text alone does not read the PDF for its page numbers.
     expect(run(tight, ["source", "pages", made.file, "--text-layer", layer, "--project", made.project]).code).toBe(0);
+  });
+
+  test("a denser file than a command takes is refused with the reason and what to do, and nothing is written", () => {
+    const made = book();
+    writeFileSync(made.file, makePdf({ pages: Array.from({ length: 4 }, () => ["An invented tide table.", "kept by the clerk"]) }));
+    const before = everything(made.project);
+    const done = run(sparse, ["source", "convert", made.file, "--source", made.source, ...AUTHOR, ...CAPTURED, "--project", made.project]);
+    expect([done.code, done.out]).toEqual([5, ""]);
+    expect(done.err).toContain(`${made.file}: This PDF holds more than the limit of`);
+    expect(done.err).toContain("would take more than the 4 GiB of memory a command keeps within. Split it into smaller files");
+    expect(everything(made.project)).toEqual(before);
   });
 
   test("source verify and ingest, both when it captures and when it compares again", () => {

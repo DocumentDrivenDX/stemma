@@ -44,6 +44,10 @@ export function isRecordId(kind: string, id: string): boolean {
 export const FULLY_CHECKED_KINDS = new Set([
   "source", "citation", "agent", "source_text", "upstream", "text_review", "comparison_run", "passage", "resolution", "annotation",
   "note", "claim", "attestation", "authorship_mark", "chapter", "import_batch", "intake_item", "decision", "support_record",
+  "inference", "construct", "method",
+  "governing_record", "governing_entry", "voice_profile", "voice_example",
+  "round_choice", "search", "plan", "ai_activity", "audit_finding",
+  "place", "place_name", "place_location", "place_assertion", "image", "review_comment",
 ]);
 
 /** The source fields that `SourceBinding.record_sha256` covers (CONTRACT-001 E). */

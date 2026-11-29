@@ -4,7 +4,10 @@
 // without a `hashchange`.
 import { type ExploreLocation, parseExplore } from "@documentdrivendx/arras-ui/browser";
 import { useCallback, useEffect, useState } from "react";
+import { PAGE_SOURCES, type PageSource } from "../../core/src/typeset-pages.ts";
 import type { SourceRoute } from "./SourcePanel.tsx";
+
+export { PAGE_SOURCES, type PageSource };
 
 const here = (): ExploreLocation | undefined => {
   const parsed = parseExplore(window.location.hash);
@@ -34,32 +37,65 @@ export function useLocationOfBrowser(): [ExploreLocation | undefined, (to: Explo
 
 // The manuscript's own routes. The record browser is not mounted on them, so
 // arras's routing never reads one.
-export type ManuscriptRoute =
+// The report's and the chapter files' views have the same routes, each under its own name.
+export type ManuscriptRoute = (
   | { kind: "text" }
   | { kind: "quotation"; id: string }
   | { kind: "citation"; note: number; index: number }
-  | { kind: "source"; id: string };
+  | { kind: "source"; id: string }
+) & { chapters?: true };
 
 export function manuscriptHref(route: ManuscriptRoute): string {
-  if (route.kind === "text") return "#/manuscript";
+  const base = route.chapters ? "#/chapters" : "#/manuscript";
+  if (route.kind === "text") return base;
   const rest = route.kind === "citation" ? `${route.note}/${route.index}` : encodeURIComponent(route.id);
-  return `#/manuscript/${route.kind}/${rest}`;
+  return `${base}/${route.kind}/${rest}`;
 }
 
 /** The manuscript route a fragment names, or nothing when it is the record browser's. */
-export function manuscriptRouteOf(hash: string): ManuscriptRoute | undefined {
+export function manuscriptRouteOf(hash: string, view: "manuscript" | "chapters" = "manuscript"): ManuscriptRoute | undefined {
   const [first, second, third, fourth, ...more] = hash.replace(/^#\/?/, "").split("/");
-  if (first !== "manuscript") return undefined;
-  const text: ManuscriptRoute = { kind: "text" };
+  if (first !== view) return undefined;
+  const of = view === "chapters" ? { chapters: true as const } : {};
+  const text: ManuscriptRoute = { kind: "text", ...of };
   if (more.length > 0 || !third) return text;
   if (second === "citation") {
-    return /^\d+$/.test(third) && /^\d+$/.test(fourth ?? "") ? { kind: "citation", note: Number(third), index: Number(fourth) } : text;
+    return /^\d+$/.test(third) && /^\d+$/.test(fourth ?? "") ? { kind: "citation", note: Number(third), index: Number(fourth), ...of } : text;
   }
   if ((second !== "quotation" && second !== "source") || fourth !== undefined) return text;
   try {
-    return { kind: second, id: decodeURIComponent(third) };
+    return { kind: second, id: decodeURIComponent(third), ...of };
   } catch {
     return text;
+  }
+}
+
+// The served page's typeset pages: of one kind, at a page, at a sentence, or at
+// the sentences that rest on a record.
+export type PagesRoute = { kind: PageSource } & (
+  | { at: "page"; page: number }
+  | { at: "sentence"; locus: string }
+  | { at: "record"; id: string }
+);
+
+export function pagesHref(route: PagesRoute): string {
+  const last = route.at === "page" ? String(route.page) : encodeURIComponent(route.at === "sentence" ? route.locus : route.id);
+  return `#/pages/${route.kind}/${route.at}/${last}`;
+}
+
+/** The pages route a fragment names, or nothing when it is another view's. */
+export function pagesRouteOf(hash: string): PagesRoute | undefined {
+  const [first, kind, at, last, ...more] = hash.replace(/^#\/?/, "").split("/");
+  if (first !== "pages") return undefined;
+  const none: PagesRoute = { kind: PAGE_SOURCES.find((one) => one === kind) ?? PAGE_SOURCES[0]!, at: "page", page: 1 };
+  if (more.length > 0 || !last || kind !== none.kind) return none;
+  if (at === "page") return /^[1-9]\d{0,5}$/.test(last) ? { ...none, page: Number(last) } : none;
+  if (at !== "sentence" && at !== "record") return none;
+  try {
+    const name = decodeURIComponent(last);
+    return at === "sentence" ? { kind: none.kind, at, locus: name } : { kind: none.kind, at, id: name };
+  } catch {
+    return none;
   }
 }
 
@@ -86,6 +122,31 @@ export function searchRouteOf(hash: string): SearchRoute | undefined {
     return { type: type === "all" ? undefined : decodeURIComponent(type), page: Number(page), text: decodeURIComponent(text) };
   } catch {
     return none;
+  }
+}
+
+// The two map views' routes. The chosen scope and the chosen place are in the
+// fragment, so that Back from a record comes back to them.
+export type MapRoute =
+  | { map: "argument"; scope?: { kind: "chapter" | "branch"; id: string } }
+  | { map: "places"; place?: string };
+
+export function mapHref(route: MapRoute): string {
+  if (route.map === "places") return route.place === undefined ? "#/maps/places" : `#/maps/places/place/${encodeURIComponent(route.place)}`;
+  return route.scope === undefined ? "#/maps/argument" : `#/maps/argument/${route.scope.kind}/${encodeURIComponent(route.scope.id)}`;
+}
+
+/** The map view a fragment names, or nothing when it is another view's. */
+export function mapRouteOf(hash: string): MapRoute | undefined {
+  const [first, map, kind, id, ...more] = hash.replace(/^#\/?/, "").split("/");
+  if (first !== "maps" || (map !== "argument" && map !== "places")) return undefined;
+  if (more.length > 0 || !id) return { map };
+  try {
+    const named = decodeURIComponent(id);
+    if (map === "places") return kind === "place" ? { map, place: named } : { map };
+    return kind === "chapter" || kind === "branch" ? { map, scope: { kind, id: named } } : { map };
+  } catch {
+    return { map };
   }
 }
 

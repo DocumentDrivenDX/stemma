@@ -4,7 +4,7 @@
 // made of its answer. Stemma calls no model. A verdict is what a model
 // answered, kept as a record of that: nothing here verifies it.
 import {
-  canonical, type Corpus, idOf, isObject, isRetired, type JsonObject, JsonUnreadable, KINDS, type LoadedFile, parseJson,
+  canonical, type Corpus, groupedByKey, idOf, isObject, isRetired, type JsonObject, JsonUnreadable, KINDS, type LoadedFile, parseJson,
   recordPath, RECORD_SCHEMA, sha256, supportVerdictProblems,
 } from "@stemma/records";
 import { cited } from "./checks/cited.ts";
@@ -131,6 +131,22 @@ export interface PassageState {
 }
 
 export function passageState(corpus: Corpus, texts: SourceTexts, id: string): PassageState {
+  let made = states.get(texts);
+  if (!made) states.set(texts, made = new Map());
+  let state = made.get(id);
+  if (!state) made.set(id, state = readState(corpus, texts, id));
+  return state;
+}
+
+/** Each passage's state as first read, which holds no source text. */
+const states = new WeakMap<SourceTexts, Map<string, PassageState>>();
+
+/** Reads the states of many passages, those of one source together, before they are asked for in some other order. */
+export function readPassageStates(corpus: Corpus, texts: SourceTexts, ids: Iterable<string>): void {
+  groupedByKey([...new Set(ids)], (id) => String(corpus.byId.get(id)?.data?.source), (id) => passageState(corpus, texts, id));
+}
+
+function readState(corpus: Corpus, texts: SourceTexts, id: string): PassageState {
   const record = corpus.byId.get(id);
   if (record?.data?.kind !== "passage") return { id, state: "unavailable", why: ["no passage record with this ID can be read"] };
   const data = record.data;
@@ -242,10 +258,9 @@ export interface ClaimSupport extends CitedClaim {
 
 /** Each cited claim with a pair for each passage offered as its support. None is left out (BR-721). */
 export function claimSupport(corpus: Corpus, texts: SourceTexts): ClaimSupport[] {
-  return citedClaims(corpus).map((entry) => {
-    const { passages, other } = supportingPassages(corpus, entry.id);
-    return { ...entry, other, pairs: [...passages].map(([id, links]) => pairOf(corpus, texts, entry.claim, id, links)) };
-  });
+  const claims = citedClaims(corpus).map((entry) => ({ entry, ...supportingPassages(corpus, entry.id) }));
+  readPassageStates(corpus, texts, claims.flatMap(({ passages }) => [...passages.keys()]));
+  return claims.map(({ entry, passages, other }) => ({ ...entry, other, pairs: [...passages].map(([id, links]) => pairOf(corpus, texts, entry.claim, id, links)) }));
 }
 
 /** Who linked a passage to a claim, so that a passage a model chose is never shown as anything else. */

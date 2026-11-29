@@ -92,6 +92,57 @@ describe("everything else does not pass", () => {
     expect(find(stored, quotation)).toBeUndefined();
   });
 
+  test.each([
+    ["the toll rose to 1,000,000 pounds", "rose to 1,000"],
+    ["the toll rose to 1,000,000 pounds", "rose to 1,000,"],
+    ["it was 1,000 pounds", "000 pounds"],
+    ["costs $10.50 now", "costs $10"],
+    ["costs $10.50 now", "50 now"],
+    ["the 3/4 share", "the 3"],
+    ["the 3/4 share", "4 share"],
+    ["at 5:30 pm", "at 5"],
+    ["the war of 1914–1918 ended", "war of 1914"],
+    ["the war of 1914—1918 ended", "1918 ended"],
+    ["the war of 1914-1918 ended", "war of 1914"],
+    ["pages 12−14 hold it", "pages 12"],
+    ["pages 12–\n14 hold it", "pages 12"],
+    ["pages 12–\n14 hold it", "14 hold it"],
+    ["version 17.2 added it", "version 17"],
+    ["a .5 percent share", "5 percent share"],
+    ["some 1 000 000 people", "some 1 000"],
+    ["some 1 000 people", "000 people"],
+    ["in 1914.3 The next year", "in 1914."],
+  ])("part of a number does not pass: %s / %s", (stored, quotation) => {
+    expect(find(stored, quotation)).toBeUndefined();
+  });
+
+  test.each([
+    ["It began in 1914. Then more came.", "began in 1914."],
+    ["It began in 1914. 300 men left.", "began in 1914"],
+    ["In 1914, when the toll rose", "In 1914"],
+    ["In 1914,\n300 men left", "In 1914"],
+    ["It began in 1914.¹ Then", "began in 1914."],
+    ["It began in 1914.[^1] Then", "began in 1914."],
+    ["the toll rose to 1,000,000 pounds", "rose to 1,000,000"],
+    ["the war of 1914–1918 ended", "war of 1914–1918"],
+    ["the ratio was 3: more than before", "ratio was 3"],
+    ["the war of 1914 – 1918", "war of 1914"],
+    ["some 1 000 000 people", "some 1 000"],
+    ["rose to 12 men", "rose to 12"],
+  ])("a whole number beside punctuation passes: %s / %s", (stored, quotation) => {
+    expect(find(stored, quotation)).toBeDefined();
+  });
+
+  test("the closest text to part of a number is shown with the whole number", () => {
+    for (const [source, quotation, shown] of [
+      ["there it costs $10.50 for each one", "there it costs $10 for each one", "there it costs $10.50 for each one"],
+      ["some 1 000 000 people", "some 1 000", "some 1 000 000"],
+    ] as const) {
+      const closest = findClosest(fold(source, "stored"), quotation)!;
+      expect(source.slice(closest.start, closest.end)).toBe(shown);
+    }
+  });
+
   test("text in a script written without spaces can still be quoted in part", () => {
     expect(find("港の通行税", "通行")).toMatchObject({ match: "exact" });
   });

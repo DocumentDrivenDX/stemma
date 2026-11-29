@@ -49,7 +49,7 @@ and the obligations the agent has toward the command line and the records.
 | `scripts/stemma.ps1` | The same launcher for Windows PowerShell, used where there is no `sh` (D) |
 | `dist/stemma.js` | The bundled command line; needs only the pinned Bun. Not committed to the Stemma repository; present in a release tree |
 | `skills/stemma/voices/<profile id>/<version>.md` | A shipped voice profile; read-only, and a released version is never edited |
-| `templates/` | Files `init` copies into a project |
+| `templates/` | Files `init` copies into a project. Not built: `init` writes its files from the command line's own code, and the plugin has no `templates/` |
 
 - The plugin MUST NOT add other public skills.
 - The manifest MUST declare exactly one MCP server, `stemma`, which starts the
@@ -76,16 +76,16 @@ the request's wording. When two modes fit, the agent asks.
 
 | Mode | Covers | Step | Main commands |
 |---|---|---|---|
-| `start` | New project inputs; constructs and methodology asked, optional | M2 (standing rules M1) | `init`, `setup` |
-| `takeover` | Intake, optional review, and remove, repoint, or replace rounds | M1 | `takeover`, `import`, `source …`, `unreviewed list`, `reviewed`, `retire`, `rounds …`, `check` |
+| `start` | New project inputs, for a new or taken-over project; constructs and methodology asked, optional | M2 (standing rules M1) | `init`, `setup`, `log add` |
+| `takeover` | Intake, optional review, and remove, repoint, or replace rounds; suggested constructs and methodology (M2) | M1 | `takeover`, `import`, `source …`, `unreviewed list`, `reviewed`, `retire`, `rounds …`, `suggestion record`, `check` |
 | `research` | Capture and reverify sources; research questions, theses, and passage selection; corpus-first search; admission | Capture M1; the rest M2 | `ingest`, `source …`, `resolve`, `research …`, `passage …` |
 | `note` | Notes, claims, and places, including restriction marks | M1; places M3 | `passage …`, `excerpt`, `check`, `restricted …` |
-| `outline` | Outline and chapter specifications | M2 | `plan record`, `check` |
+| `outline` | Outline and chapter specifications | M2 | `plan bundle`, `plan record`, `check` |
 | `draft` | Drafting from the ledger with profiles | M2 | `plan bundle`, `excerpt`, `activity record`, `check` |
-| `voice` | Extend or amend profiles | M2 | `voice record`, `voice compare` |
+| `voice` | Choose, extend or amend profiles; compare a restyle | M2 | `voice show`, `voice record`, `voice compare` |
 | `verify` | Scripted checks, comparisons, reviews, claim support, and explaining findings | M1 | `check`, `coverage`, `review …`, `source verify`, `resolve`, `support …`, `annotate`, `unreviewed list`, `reviewed` |
 | `build` | Draft and camera-ready builds, and the explorer and maps | Basic draft and basic camera-ready M1; full camera-ready M2; explorer M3 | `build …`, `disclosure`, `browse`, `graph export`, `graph status` |
-| `audit` | Rival readings, then citation repair | M2 | `audit record`, `check` |
+| `audit` | Rival readings, then citation repair; the AI-use disclosure | M2 | `plan bundle`, `audit record`, `check`, `activity record`, `disclosure` |
 | `review` | Reviewer package and imported reviewer comments | M3 | `build reviewer`, `scan release`, `review import` |
 
 `outline` refines the drafting group of FR-48. A mode that is not implemented
@@ -139,6 +139,16 @@ The skill MUST instruct the agent to:
    review proof.
 10. Never edit a record, report, or cache to change a check outcome, and never
     present an output with open findings as checked clean.
+11a. Before searching outside the project, take the author's limits and, when
+    they ask for their own sources first, run `research corpus` and report it
+    before any outside request (FR-19). Search with the host's tools only inside
+    the limits, say where a limit could not be applied and ask before searching
+    there, and record every search, failed locations included, with `research
+    record`. Take each detail of a result from where it was found, never from
+    memory. Say that a candidate is undecided and unchecked and that a recorded
+    limit is not enforced. Run `research admit` or `reject` only as item 5 says
+    for `source admit`. Say that a search query can show an unpublished title or
+    quotation to the service searched.
 11. Never invent a source, quotation, or locator, and never produce, type,
     complete, or correct source text. Select evidence by passage address and
     let `passage capture` copy the quotation and locator; a citation made from a
@@ -192,7 +202,9 @@ The MCP server is declared as a `sh` command (A), so it does not start there.
 This launcher has not been run.
 
 The launcher uses the plugin root as the working directory and passes all three
-isolation flags (CONTRACT-002 A). It MUST obtain the pinned Bun only from its
+isolation flags (CONTRACT-002 A). `setup` is the launcher's own unless
+`--input` is among the arguments, which makes it the command line's
+(CONTRACT-002 B6). It MUST obtain the pinned Bun only from its
 fixed address, MUST verify the pinned digest before unpacking, MUST write only
 inside the data directory, and MUST NOT change a system or shell setting. Before
 the first command in a session the skill runs `setup`, telling the author what

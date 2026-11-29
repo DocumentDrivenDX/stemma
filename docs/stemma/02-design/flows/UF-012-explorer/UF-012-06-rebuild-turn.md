@@ -103,4 +103,4 @@ stateDiagram-v2
 ## Open Questions
 
 - CONTRACT-005 forbids a time in export files but requires the page to show when its data was built. Until the contract resolves this, only the data ID is certain to appear in both turn and page.
-- Which command produces page and preview data is not yet defined: SD-012 and contract owners.
+- Settled as built for the served page: `build draft` or `build camera-ready` writes a build's linked pages, and `browse` typesets a preview when the author opens one (CONTRACT-005 M). No command writes them for the offline file.

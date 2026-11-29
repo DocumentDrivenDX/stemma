@@ -1,6 +1,6 @@
 // cite.key and bib.uncited over what the project cites: its manuscript files
 // when it has them, and otherwise its citation records (CONTRACT-002 C).
-import { citationKeys, type Corpus, idOf, type JsonObject, type LoadedFile } from "@stemma/records";
+import { citationKeys, type Corpus, idOf, isObject, isRetired, type JsonObject, type LoadedFile } from "@stemma/records";
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
 import { sourceBinding } from "./changed.ts";
@@ -32,6 +32,23 @@ export const resolveCitations = (corpus: Corpus): Resolution[] => once(corpus, "
     return { citation, matches: byId.get(source) ?? [] };
   });
 });
+
+/** A source as it stands now: a retired one that names a replacement is that replacement. */
+export function currentSource(corpus: Corpus, id: string): LoadedFile | undefined {
+  const seen = new Set<string>();
+  let file = corpus.byId.get(id);
+  while (file?.data?.kind === "source" && isRetired(file.data) && !seen.has(idOf(file)!)) {
+    seen.add(idOf(file)!);
+    const retired = file.data.retired;
+    file = isObject(retired) && typeof retired.replaced_by === "string" ? corpus.byId.get(retired.replaced_by) : undefined;
+  }
+  return file?.data?.kind === "source" && !isRetired(file.data) ? file : undefined;
+}
+
+const currentId = (corpus: Corpus, id: string): string => {
+  const now = currentSource(corpus, id);
+  return now ? idOf(now)! : id;
+};
 
 export function listedSources(corpus: Corpus): LoadedFile[] {
   const list = corpus.settings.data?.bibliography_include;
@@ -97,8 +114,10 @@ export function uncitedResults(corpus: Corpus): Result[] {
   const written = hasManuscript(corpus);
   const named = new Set(cited(corpus).uses.flatMap((u) => (u.matches.length === 1 ? [idOf(u.matches[0]!)] : [])));
   const leftAsText = new Map<string, string[]>();
-  for (const file of active(corpus, "intake_item").filter((f) => f.data!.category === "year_parenthesis" && Array.isArray(f.data!.candidates))) {
-    for (const source of file.data!.candidates as string[]) {
+  // A round that settles a bracket ends the hint, and one that binds its entry to another source takes the hint along.
+  const settled = new Set(active(corpus, "round_choice").map((c) => c.data!.item));
+  for (const file of active(corpus, "intake_item").filter((f) => f.data!.category === "year_parenthesis" && Array.isArray(f.data!.candidates) && !settled.has(idOf(f)))) {
+    for (const source of new Set((file.data!.candidates as string[]).map((id) => currentId(corpus, id)))) {
       leftAsText.set(source, [...leftAsText.get(source) ?? [], String(file.data!.document_position)]);
     }
   }

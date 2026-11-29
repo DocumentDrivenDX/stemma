@@ -1,11 +1,18 @@
 // The `record` commands.
-import { InvalidInput, prepareRecord, validateFiles } from "@stemma/core";
-import { KINDS } from "@stemma/records";
+import { InvalidInput, MARK_LIMITS, prepareRecord, PUBLIC_NOTICE, validateFiles } from "@stemma/core";
+import { type JsonObject, KINDS, maybeRestricted, parseJson, PLACE_KINDS } from "@stemma/records";
 import { randomToken, readProject, writeProjectFile } from "@stemma/workspace";
 import { actorOf, openCorpus, type Options, readInput, reportRecords, requireProject, underWriteLock, usageError } from "../context.ts";
 import { recordEdit } from "../edit.ts";
 import { recordSearch, recordShow, recordTrace } from "../inspect.ts";
 import { type CommandGroup, STRING } from "./command.ts";
+
+function placeNotice(id: string, record: JsonObject): string[] {
+  if (record.kind !== "place_location") return [`A place, a name and a relation carry no restriction mark: it is each location that is marked. ${PUBLIC_NOTICE}`, MARK_LIMITS];
+  return maybeRestricted(record)
+    ? [`${id} is restricted. Its exact position belongs outside the project: \`restricted set ${id} --input -\`.`, MARK_LIMITS]
+    : [PUBLIC_NOTICE, MARK_LIMITS];
+}
 
 function recordAdd(options: Options, kind: string | undefined): Promise<number> {
   if (!kind || !Object.hasOwn(KINDS, kind)) throw usageError(`record add needs a record kind: ${Object.keys(KINDS).join(", ")}.`);
@@ -18,7 +25,10 @@ function recordAdd(options: Options, kind: string | undefined): Promise<number> 
     const { id, path, text } = prepareRecord({ kind, input, corpus, ...(actor ? { actor } : {}), now: new Date(), token: randomToken });
     if (readProject(root).records.some((f) => f.path === path)) throw new InvalidInput(`${path} already exists; record add does not overwrite.`);
     writeProjectFile(root, path, text);
-    return reportRecords(options, validateFiles(openCorpus(root), new Set([path])), `Added ${id}\n  ${path}\n`, { added: { id, path } });
+    // Where places are recorded, it is said what will be shown (FR-81, LOC-08).
+    const notice = PLACE_KINDS.has(kind) ? placeNotice(id, parseJson(text).value as JsonObject) : [];
+    return reportRecords(options, validateFiles(openCorpus(root), new Set([path])), [`Added ${id}`, `  ${path}`, ...notice, ""].join("\n"),
+      { added: { id, path }, ...(notice.length > 0 ? { notice } : {}) });
   });
 }
 

@@ -25,7 +25,10 @@ function settings(media: string, entry: JsonObject | undefined, base: string): {
   const pdf = media === "application/pdf";
   return [
     ...(typeof convert.page_map === "string" ? [{ how: "with the page map the plan names", options: () => ({ pageMap: parsePageMap(named(convert.page_map)!) }) }] : []),
-    ...(pdf ? [{ how: "with page labels proposed from the printed numbers", options: () => ({ autoPages: true, ...(numbers ? { pageNumbers: named(numbers)! } : {}) }) }] : []),
+    ...(pdf ? [false, true].map((textOrderPages) => ({
+      how: `with page labels proposed from the printed numbers${textOrderPages ? " found in the order of the file's text" : ""}`,
+      options: () => ({ autoPages: true, textOrderPages, ...(numbers ? { pageNumbers: named(numbers)! } : {}) }),
+    })) : []),
     { how: pdf ? "with no page labels" : "", options: () => ({}) },
   ];
 }
@@ -53,7 +56,8 @@ export async function restoreText(
   for (const { how, options } of settings(original.media_type, entry, base)) {
     let made;
     try {
-      made = partTexts((await convertOriginal(original, { recognized: conversion.method === "ocr", ...(version ? { version } : {}), ...options() })).converted);
+      const lines = isObject(tie.repository_file);
+      made = partTexts((await convertOriginal(original, { recognized: conversion.method === "ocr", ...(version ? { version } : {}), ...(lines ? { lines } : {}), ...options() })).converted);
     } catch (error) {
       if (!(error instanceof InvalidInput)) throw error;
       failures.push(error.message);

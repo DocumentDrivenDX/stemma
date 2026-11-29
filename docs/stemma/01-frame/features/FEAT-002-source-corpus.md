@@ -92,13 +92,13 @@ STO-03 (FR-6, FR-86, P0, M1). A library source must be fetched only by a route t
 
 #### Locations and text not held
 
-LOC-01 (FR-98, P0, M1). One upstream record for one original, known by its hash, must be able to list several locations: the publisher's or live address, web-archive snapshots, other archival copies, and a private copy the author keeps. Each location is a reference; no copy at it may be stored in the repository. **Built** (`source locate`). The explorer and excerpt views show only the address the original was retrieved from.
+LOC-01 (FR-98, P0, M1). One upstream record for one original, known by its hash, must be able to list several locations: the publisher's or live address, web-archive snapshots, other archival copies, and a private copy the author keeps. Each location is a reference; no copy at it may be stored in the repository. **Built** (`source locate`). The explorer and excerpt views show the retrieval address and every listed location.
 
 LOC-02 (FR-98, P0, M1). A copy from a location must count as the original only when its bytes have the recorded hash. Other bytes, such as a re-rendered page or an archive's wrapper, must be reported as differing and never treated as the same. **Built.**
 
 LOC-03 (FR-98, P0, M1). Naming a private location must write no local absolute path and no secret into the repository. **Built**: a private copy is recorded by a label that can hold no path, and an address with a user name or password is refused in a location. An access token in an address's query is not recognized, and these rules do not apply to the retrieval address of an upstream record.
 
-LOC-04 (FR-98, FR-6, P0, M1). Fetching again, only when the author asks, must try the locations in their listed order, fall through to the next when one cannot be reached, is refused, or differs, and report what each gave. A refusal must not be worked around. **Built with limits**: the retrieval address is asked first, then each listed address. A private copy is not tried in that order: it is looked for locally by its hash before any address is asked. Going on after a real refusal has been exercised only with faked fetches.
+LOC-04 (FR-98, FR-6, P0, M1). Fetching again, only when the author asks, must try the locations in their listed order, fall through to the next when one cannot be reached, is refused, or differs, and report what each gave. A refusal must not be worked around. **Built with limits**: the retrieval address is asked first, then each listed address. A private copy is not tried in that order: it is looked for locally by its hash before any address is asked. Going on after a real refusal has been exercised against local servers through a substituted fetch, not against a public host. The explorer and excerpt views show every listed location.
 
 HLD-01 (FR-104, P0, M1). A source whose records and manifest are held and whose text is not must be reported as *source text not held here*, once for the source, with what rests on it. What needs the text must be reported as could not be checked: never as passing, and the absence never as damage. A report must still build: such a quotation comes from its passage record, and the build must say which quotations it did not compare with source text. **Built.**
 
@@ -110,25 +110,25 @@ HLD-04 (FR-104, P0, M1). Where fetched bytes differ from the recorded original a
 
 #### Technical sources
 
-VSN-01 (FR-99, P0, M2). A source that changes must keep which version was read (a documented release, a revision or version, or a commit), stated by the author or a capture plan or read by a stated rule, with which of these. It must never be guessed, and a moving address must pin no version by itself. **Not built**, apart from recording a version stated at capture.
+VSN-01 (FR-99, P0, M2). A source that changes must keep which version was read (a documented release, a revision or version, or a commit), stated by the author or a capture plan or read by a stated rule, with which of these. It must never be guessed, and a moving address must pin no version by itself. **Built, with limits** (CONTRACT-001 G, "Versions"): the rules read only the stated address forms and a Project Gutenberg header; no other content is read, and a rule shows what an address says, not that the bytes are that release.
 
-VSN-02 (FR-99, FR-10, P0, M2). A newer version must be another original: it must replace nothing and move no passage unless the author makes the change. A version not recorded must be coverage, not a finding. **Not built** as a rule about versions.
+VSN-02 (FR-99, FR-10, P0, M2). A newer version must be another original: it must replace nothing and move no passage unless the author makes the change. A version not recorded must be coverage, not a finding. **Built**: `coverage` lists each source file's version or says none is recorded. A plan entry whose address is already recorded for the source is skipped, so a newer copy of a moving address is captured with `source capture` and `source convert --source`.
 
-REP-01 (FR-100, P0, M2). A file captured from a repository must record the repository, commit, path, and hash. Nothing from the repository may be run. **Not built.**
+REP-01 (FR-100, P0, M2). A file captured from a repository must record the repository, commit, path, and hash. Nothing from the repository may be run. **Built, with limits** (CONTRACT-001 G, "Repository files"): the author supplies the file, or names its raw address at the full commit for fetching; Stemma computes its git blob id, reads no repository and calls no git, so it does not check that the repository holds those bytes at that commit and path. Repositories with SHA-256 object names, and files that are not UTF-8 text, are not supported.
 
-REP-02 (FR-100, P0, M2). Its conversion must keep every line, its spacing, and its number; a passage must be addressed by a line range, and its text and line locator copied by script. **Not built.**
+REP-02 (FR-100, P0, M2). Its conversion must keep every line, its spacing, and its number; a passage must be addressed by a line range, and its text and line locator copied by script. **Built, with limits** (CONTRACT-007 H and I): blank lines before the first and after the last line with text are not kept (the lines kept have the file's numbers), CRLF is written as LF, and other control characters as spaces. A quotation made from a passage keeps its lines (FR-107), and a report build prints it as a block (FR-108).
 
-PLC-01 (FR-101, P0, M2). A source with no pages must be located by what the original shows: a stated section number or a heading, with the original's anchor where it has one, and a paragraph counted within the section. No section may be invented; without one, TXT-01 applies. **Not built.**
+PLC-01 (FR-101, P0, M2). A source with no pages must be located by what the original shows: a stated section number or a heading, with the original's anchor where it has one, and a paragraph counted within the section. No section may be invented; without one, TXT-01 applies. **Built, with limits** (PRD FR-101; CONTRACT-001 G, CONTRACT-007 I), for web pages and Markdown converted by converter version 3, tested on invented pages.
 
-PLC-02 (FR-101, P0, M2). Passage search must find headings and every other kind of block, regardless of case and on part of a word, return each address and locator, and let one step capture a range from a first place to a last. **Not built.**
+PLC-02 (FR-101, P0, M2). Passage search must find headings and every other kind of block, regardless of case and on part of a word, return each address and locator, and let one step capture a range from a first place to a last. **Built, with limits** (CONTRACT-002 B): it searches the main text and notes, not site furniture or picture descriptions; tested on invented pages.
 
-EXA-01 (FR-102, P0, M2). Conversion must keep preformatted text's line breaks, indentation, and spacing, and a table's rows, cells, and headings, marked as what they are, and report what it cannot keep. **Not built** as stated: HTML preformatted text is converted as an ordinary paragraph with its layout collapsed.
+EXA-01 (FR-102, P0, M2). Conversion must keep preformatted text's line breaks, indentation, and spacing, and a table's rows, cells, and headings, marked as what they are, and report what it cannot keep. **Built, with limits**, for HTML, Markdown, and PDF (CONTRACT-007 I, rules version 3): in a PDF, only code in a fixed-width font on one character grid, and only tables the file's tags state. **Not built** for the other formats.
 
-EXA-02 (FR-102, FR-90, P0, M2). A passage must be able to take such a block whole or as lines or rows of it, copying its text without joining lines. **Not built.**
+EXA-02 (FR-102, FR-90, P0, M2). A passage must be able to take such a block whole or as lines or rows of it, copying its text without joining lines. **Built in part**: a passage given by a character address holds the block's exact lines. Naming the lines or rows of a block is not built; only a file kept line for line, such as a repository file (REP-02), takes a line range.
 
-WEB-01 (FR-103, FR-84, P0, M2). Conversion of a web page must tell its own content from the rest of the site by stated rules from its markup; keep the rest, marked and never matched as source text; and mark what the rules cannot settle as undetermined, dropping nothing. **Not built.**
+WEB-01 (FR-103, FR-84, P0, M2). Conversion of a web page must tell its own content from the rest of the site by stated rules from its markup; keep the rest, marked and never matched as source text; and mark what the rules cannot settle as undetermined, dropping nothing. **Built, with limits** (CONTRACT-007 I, rules version 3), for HTML pages converted from then on, tested on invented pages; sources converted earlier keep all of the page as source text until converted again. A part the markup marks neither way is not seen as the site's.
 
-WEB-02 (FR-103, P0, M2). A change only to the rest of the site must renumber no place in the content and change no passage. **Not built.**
+WEB-02 (FR-103, P0, M2). A change only to the rest of the site must renumber no place in the content and change no passage. **Built, with limits**, under rules version 3, tested on invented pages: the content's places and passage digests stay the same. The page still gives other bytes and part files, so restoring text not held (HLD-03) needs the rest of the site unchanged too.
 
 #### Iterative capture
 
@@ -244,7 +244,7 @@ RGT-06 (FR-61, P0, M1). Stemma must not hold back a source individually, and mus
 - Open: what quality values does TXT-02 record beyond the stated levels, and does low quality change a check result?
 
 - Evidence for FR-99 to FR-104 is one worked example made by a model, [PostgreSQL for web applications](../../../../examples/postgres-web-apps/README.md), and one conversion of an invented HTML page for FR-102. No user has asked for them. FR-98 is the product owner's requirement.
-- Open: which repository hosts and local repositories can REP-01 capture from? Design owner.
+- REP-01 takes a file the author supplies, from any host, or fetches a raw `https` address at a full commit when asked. It reads no local clone: that would need git or a reader of its object files, which ADR-004 does not record.
 
 ## Dependencies
 

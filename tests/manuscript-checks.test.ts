@@ -1,7 +1,7 @@
 // The checks over a project's manuscript files (CONTRACT-002 C, "Reading the
 // manuscript"). All text here is invented.
 import { describe, expect, test } from "bun:test";
-import { dependants, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
+import { dependants, KEYED_FROM, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
 import { dataIdentity } from "@stemma/graph";
 import { AT, citation, content, OTHER, project, type Rec, standard, VOLUME } from "./source-view-fixture.ts";
@@ -151,7 +151,7 @@ describe("footnotes and endnotes", () => {
   const listed = { listed: [VOLUME, OTHER] };
 
   /** A finding on an unpaired mark is tied to its line as written, label included. */
-  const comparable = (results: Result[]) => results.map((r) => (r.reason_code === "unpaired_quote_mark" ? { ...r, locus: "", finding_key: "", fingerprint: "" } : r));
+  const comparable = (results: Result[]) => results.map((r) => (r.reason_code === "unpaired_quote_mark" ? { ...r, locus: "", finding_key: "", fingerprint: "", [KEYED_FROM]: [] } : r));
 
   test("every check gives an endnote the result it gives a footnote", () => {
     const foot = run(corpus(footnotes, listed));

@@ -147,5 +147,5 @@ and claims say what they said before.
 
 ## Open Questions
 
-- [ ] Which humanities variants ship beside the neutral academic profile?
-  Product owner.
+None. The shipped profiles are a neutral academic one, history, literary
+studies, and technical writing.

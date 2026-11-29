@@ -2,7 +2,7 @@
 // PDF"). The process ends itself past a bound on its memory, so this one can
 // still say which file and which limit, and write nothing for it.
 import { PDF_MANUSCRIPT_LIMITS, type PdfFacts, type PdfFactsPort, PdfRefused } from "@stemma/core";
-import type { PdfLimits, PdfProblem, PdfText } from "@stemma/extract";
+import { addPage, emptyPages, type PdfLimits, type PdfPageRead, type PdfProblem, type PdfRest, type PdfText } from "@stemma/extract";
 import type { PdfFactsLimits, PdfFactsProblem } from "../../extract/src/pdf-facts.ts";
 
 /**
@@ -10,9 +10,17 @@ import type { PdfFactsLimits, PdfFactsProblem } from "../../extract/src/pdf-fact
  * itself. With `loadedBefore`, what the PDF library prints while it loads has
  * been printed by an earlier reading of this command, and is not printed again.
  */
-export interface ReadWork { bytes: Uint8Array; limits: PdfLimits; memory: number; loadedBefore?: boolean }
+export interface ReadWork {
+  bytes: Uint8Array; limits: PdfLimits; memory: number; loadedBefore?: boolean;
+  /** What the caller takes to hold each piece of text it is sent: it comes off `memory` as the reading goes on. */
+  held_per_piece?: number;
+}
 
 export type ReadReply = { text: PdfText } | { problem: PdfProblem | "too_much_memory" } | { failed: string };
+
+/** What the process sends while it reads, and last. */
+export interface ReadPages { pages: PdfPageRead[] }
+export type ReadEnd = { rest: PdfRest } | { problem: PdfProblem | "too_much_memory" } | { failed: string };
 
 /** The same process reading the page facts of a manuscript (CONTRACT-003 I). */
 export interface FactsWork { job: "facts"; bytes: Uint8Array; limits: PdfFactsLimits; memory: number; loadedBefore?: boolean }
@@ -31,6 +39,7 @@ export function readInOwnProcess(command: string[], given: ReadWork | FactsWork)
   readBefore = true;
   return new Promise((resolve) => {
     let reply: ReadReply | FactsReply | undefined;
+    const held = emptyPages();
     let late = false;
     // Whether this side ended it. One killed otherwise was ended by its memory guard, or by the system.
     let ended = false;
@@ -41,8 +50,12 @@ export function readInOwnProcess(command: string[], given: ReadWork | FactsWork)
     const child = Bun.spawn(command, {
       // What the PDF library prints goes where this command's own output goes.
       stdin: "ignore", stdout: "inherit", stderr: "inherit", serialization: "advanced",
-      ipc(message: ReadReply | FactsReply) {
-        reply = message;
+      ipc(message: ReadPages | ReadEnd | FactsReply) {
+        if ("pages" in message) {
+          for (const page of message.pages) addPage(held, page);
+          return;
+        }
+        reply = "rest" in message ? { text: { ...held, ...message.rest } } : message;
         end();
       },
       onExit(done) {

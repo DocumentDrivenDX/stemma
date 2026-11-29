@@ -23,7 +23,7 @@ ddx:
 - **Modality**: screen
 - **Fidelity**: mid
 - **Size classes**: compact, expanded
-- **Pattern**: View-only map over bundled background data, with an equal list
+- **Pattern**: View-only map on a plain grid with no background, with an equal list
 
 ## Layouts
 
@@ -32,13 +32,12 @@ ddx:
 ```text
 [Top bar]
 [Notice: unmarked places are public. Hiding restricted values does not
- prove that no location is disclosed. Background is coarse.]
+ prove that no location is disclosed. There is no background map.]
 [Zoom - + Fit] [Arrows] [Counts] [Key]
 [Tabs: Map | List]
 [Map: lettered marks, uncertainty    | [Details: place, every assertion,
  circles, hatched broad areas]       |  source, certainty] [Open record]
 [Not drawn: place, reason]
-[Background data: source and licence]
 ```
 
 ### Compact
@@ -47,7 +46,7 @@ ddx:
 [Notice]
 [Tabs: List | Map]
 [List grouped by place, then "Not drawn"]
-[Details]  [Background data: source and licence]
+[Details]
 ```
 
 ### Annotations
@@ -62,7 +61,7 @@ ddx:
 | Uncertainty | content | Circle only for a stated distance; coordinate digits never imply precision | all | US-096-AC4 |
 | Restricted | content | "Restricted: broad area" (only an area the author recorded) or "Restricted: not shown" with no mark, centre or zoom target. Fit and counts use only exported shapes | all | US-097-AC3 |
 | Not drawn | content | Reason: no source (untraced), no geometry, withheld; unreviewed items are drawn and marked | all | US-096-AC3, US-096-AC6 |
-| Background data | content | Bundled source and licence; its coarseness and borders are not claims of the book | all | US-096-AC8 |
+| No background | content | In the notice: no coastlines, borders, or place names; the grid is longitude and latitude only | all | US-096-AC8 |
 | Open record | control | Opens the record | all | UF-013 Open place record |
 | Argument map link | control | Other map | all | UF-013 Go to argument map |
 | Close | control | Browser tab | all | UF-013 Close from places map |
@@ -77,8 +76,8 @@ ddx:
 | empty | yes | No places connected to evidence | "No places to show" | Navigate away | "No places to show" (polite) | REOPEN |
 | loading | yes | Opening | "Drawing map" | Navigate away | "Drawing map" (polite) | DRAWN, DRAWN_PART, NONE, FAILED |
 | partial | yes | Some are untraced, without geometry or restricted | Map plus "Not drawn" with count | All controls | "<n> locations are not drawn" (polite) | REOPEN |
-| error | yes | Drawing or background fails | Cause; list stays | Retry, use list | "Map could not be drawn" (assertive) | RETRY |
-| offline | no: background is bundled and no request is made |  |  |  |  |  |
+| error | yes | Drawing fails | Cause; list stays | Retry, use list | "Map could not be drawn" (assertive) | RETRY |
+| offline | no: nothing is fetched and no request is made |  |  |  |  |  |
 | slow | no: no threshold is set |  |  |  |  |  |
 | permission-denied | no: restricted content is absent from the data and shown as partial |  |  |  |  |  |
 | success | no: view only |  |  |  |  |  |
@@ -113,7 +112,7 @@ stateDiagram-v2
 
 ## Accessibility
 
-- **Focus order**: notice, controls, tabs, map or list, details, not drawn, background data.
+- **Focus order**: notice, details, tabs, controls, map or list, not drawn.
 - **Accessible names**: marks "Location A for <place>, according to <source>, <certainty>"; "Move north", "Zoom in".
 - **Headings and landmarks**: `h1` "Places"; "Not drawn" has its own heading.
 - **Target size and input**: list rows are the equivalent for small or overlapping marks.
@@ -122,5 +121,5 @@ stateDiagram-v2
 
 - When a broad area replaces no mark, and how broad it may be: open in FEAT-013, product owner.
 - Release scan coverage is open in FEAT-013: product owner. The page claims no scan result.
-- Background data and drawing library: SD-013 owner.
+- Whether a later version adds a background, and with what terms: product owner.
 - Risk: a misclassified or unmarked restricted site is shown.

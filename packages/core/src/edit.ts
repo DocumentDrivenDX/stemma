@@ -3,7 +3,7 @@
 // mark records what a person said, so a person's edit keeps it and a model's or
 // script's edit ends it (CONTRACT-001 G).
 import {
-  canonical, type Corpus, idOf, isObject, isRetired, type Json, type JsonObject, JsonUnreadable,
+  canonical, type Corpus, hidesGeometry, idOf, isObject, isRetired, type Json, type JsonObject, JsonUnreadable, maybeRestricted,
   KINDS, type LoadedFile, normalizeSentence, parseJson, RECORD_SCHEMA, recordPath, sha256,
 } from "@stemma/records";
 import type { FileWrite, RecordWrite } from "./capture.ts";
@@ -14,6 +14,8 @@ import { aliasesAfterRename, findSource, withKey } from "./enrich.ts";
 import { PROBLEMS } from "./findings.ts";
 import { type Actor, InvalidInput, MADE_BY_COMMAND, stampTime } from "./operations.ts";
 import { citationFromPassage } from "./passages.ts";
+import { refuseRestrictedWrite } from "./restricted.ts";
+import { searchesListing } from "./research-record.ts";
 import { carriesReview, isReviewed } from "./review.ts";
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
@@ -36,7 +38,9 @@ const NOT_EDITED: Record<string, string> = {
   passage: "A passage's words and locator are copied from its source file. Capture another with `passage capture` and retire this one.",
   decision: "A decision record is history. Record the author's decision as it is now with `source admit` or `source reject`.",
   support_record: "A support record is never edited (CONTRACT-001 G).",
+  search: "A search record is history: what was searched, within what limits, and what came back. Retire it and record the search again with `research record`.",
   import_batch: "An import record keeps what was imported as it was.",
+  plan: "A plan is changed with `plan record`, which writes a new version and keeps the earlier one. A new version the author wrote keeps a reviewed plan reviewed.",
 };
 
 /** Fields no edit sets, whatever the kind. */
@@ -55,6 +59,12 @@ const OWNED: Record<string, Record<string, string>> = {
     changes: "commands add to this log",
   },
   upstream: { locations: "`source locate` adds and compares locations" },
+  place_location: { sensitivity: "`restricted mark` changes the mark and release, moves an exact position out of the record, and lets only a person make a location public" },
+  // Only `handled` is the author's to set: the rest is what the reviewer sent.
+  review_comment: Object.fromEntries(["claim", "claim_sha256", "comment_id", "text", "reviewer", "commented_at", "file_sha256", "package_corpus_digest"]
+    .map((name) => [name, "it is what the reviewer's comment file held, which is kept as it came; retire the record to drop it"])),
+  construct: { origins: "they are passages a command copied from a chapter" },
+  method: { origins: "they are passages a command copied from a chapter" },
 };
 
 /** What a chapter file is authoritative for, so that a citation record it names keeps what was found (CONTRACT-001 G). */
@@ -107,6 +117,10 @@ export function planEdit(request: EditRequest): EditPlan {
   if (Object.hasOwn(NOT_EDITED, kind) || Object.hasOwn(MADE_BY_COMMAND, kind)) {
     throw new InvalidInput(NOT_EDITED[kind] ?? `A ${kind} record is made by \`${MADE_BY_COMMAND[kind]}\`, which copies or computes what it holds, so it is not edited. Retire it and make another.`);
   }
+  // Any edit of it would compute or keep a digest made from the position it wrongly holds.
+  if (hidesGeometry(data)) {
+    throw new InvalidInput(`${id} holds a restricted position in its file, so nothing in it is edited. Move the value to the restricted store first: \`restricted mark ${id} --class restricted --release withhold --actor <kind>:<name>\`.`);
+  }
   const { set, unset } = parseEdit(request.input);
   const named = [...Object.keys(set), ...unset];
   const both = unset.find((name) => Object.hasOwn(set, name));
@@ -120,10 +134,21 @@ export function planEdit(request: EditRequest): EditPlan {
   const next: JsonObject = { ...data, ...structuredClone(set) };
   for (const name of unset) delete next[name];
 
+  if (kind === "place_location" && maybeRestricted(data)) {
+    if (set.geometry !== undefined && actor.kind !== "person") {
+      throw new InvalidInput("The broad area of a restricted location is the author's choice, so its geometry is set with --actor person:<name>. An exact position goes to the store outside the project, with `restricted set`.");
+    }
+    refuseRestrictedWrite(next);
+  }
+
   if (kind === "citation") {
     if (manuscriptOf(corpus).chapters.some((chapter) => chapter.citations.some((c) => c.id === id))) {
-      const held = named.find((name) => IN_THE_MANUSCRIPT.includes(name));
-      if (held !== undefined) throw new InvalidInput(`A chapter file names ${id}, so what is written there is what is cited, and the record keeps what was first found. Change ${held} in the chapter file.`);
+      // Taking out which passage the record names overwrites nothing that was found or written.
+      const held = named.find((name) => IN_THE_MANUSCRIPT.includes(name) && !(name === "passage" && unset.includes(name)));
+      if (held !== undefined) {
+        throw new InvalidInput(`A chapter file names ${id}, so what is written there is what is cited, and the record keeps what was first found. ${held === "passage"
+          ? "`passage link` names the passage where the quoted words stand; `unset` takes a wrong one out." : `Change ${held} in the chapter file.`}`);
+      }
     }
     const typed = ["quotation", "locator"].filter((name) => Object.hasOwn(set, name));
     if (typeof next.passage === "string") {
@@ -177,13 +202,21 @@ export function planEdit(request: EditRequest): EditPlan {
 
 // ---------- source admit and reject ----------
 
-export interface AdmissionRequest { source: string; outcome: "admitted" | "rejected"; reason?: string; actor: Actor; now: Date; token: () => string }
+export interface AdmissionRequest {
+  source: string; outcome: "admitted" | "rejected"; reason?: string; actor: Actor; now: Date; token: () => string;
+  /** The search the decision is recorded with, which must list the source. Left out, it is the first search that does. */
+  search?: string;
+}
 
 export interface AdmissionPlan {
   source: string;
   outcome: "admitted" | "rejected";
   previous: string;
   decision: string;
+  /** The search the decision is recorded with: the query that found the source. */
+  search?: string;
+  /** Other searches that also list the source. */
+  other_searches: string[];
   /** A new decision record, and the source with its admission. They are written together. */
   files: FileWrite[];
 }
@@ -197,6 +230,11 @@ export function planAdmission(corpus: Corpus, request: AdmissionRequest): Admiss
   if (request.reason !== undefined && request.reason.trim() === "") throw new InvalidInput("The reason is empty.");
   const source = idOf(findSource(corpus, request.source))!;
   const file = editable(corpus, source);
+  const listing = searchesListing(corpus, source);
+  if (request.search !== undefined && !listing.includes(request.search)) {
+    throw new InvalidInput(`${request.search} is not a recorded search in effect that lists ${source} among its candidates.`);
+  }
+  const search = request.search ?? listing[0];
   // Written to the millisecond, so that of two decisions made one after the other the later one is the latest.
   const decided = { at: request.now.toISOString(), by: { ...actor } };
   const created = { at: stampTime(request.now), by: { ...actor } };
@@ -204,10 +242,12 @@ export function planAdmission(corpus: Corpus, request: AdmissionRequest): Admiss
   const decision = canonical({
     schema: RECORD_SCHEMA, id, kind: "decision", created, source, outcome, decided,
     ...(request.reason === undefined ? {} : { reason: request.reason }),
+    ...(search === undefined ? {} : { search }),
   });
   assertValid("Decision", "decision", decision);
   return {
     source, outcome, previous: String(file.data!.admission), decision: id,
+    ...(search === undefined ? {} : { search }), other_searches: listing.filter((other) => other !== search),
     files: [
       { path: recordPath("decision", id), text: decision },
       { path: file.path, text: canonical({ ...file.data!, admission: outcome, changed: created }) },

@@ -39,8 +39,8 @@ export function retitle(dir: string, title: string): string {
 }
 
 /** A run that has printed its launch file and whose code nobody has used. */
-export async function unused(dir: string) {
-  const run = await Run.command(["browse", "--no-open", "--format", "json", "--project", dir]);
+export async function unused(dir: string, env: Record<string, string> = {}) {
+  const run = await Run.command(["browse", "--no-open", "--format", "json", "--project", dir], env);
   await run.until(() => run.stdout.includes("\n"));
   const info = JSON.parse(run.stdout.split("\n")[0]!) as { address: string; launch_file: string; data_identity: string };
   return { run, info, code: codeIn(info.launch_file) };

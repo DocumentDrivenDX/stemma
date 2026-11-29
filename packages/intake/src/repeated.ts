@@ -22,7 +22,8 @@ function unbracketed(text: string): string {
 }
 
 export function runs(texts: string[]): Set<string> {
-  const words = texts.flatMap((t) => fold(unbracketed(t)).match(/[\p{L}\p{N}]+/gu) ?? []);
+  // A hyphen inside a word is left out, so that one a PDF kept at a line end compares with the word as Word holds it.
+  const words = texts.flatMap((t) => fold(unbracketed(t)).replace(/(?<=\p{L})[-­](?=\p{L})/gu, "").match(/[\p{L}\p{N}]+/gu) ?? []);
   const out = new Set<string>();
   for (let i = 0; i + RUN_WORDS <= words.length; i++) out.add(words.slice(i, i + RUN_WORDS).join(" "));
   return out;

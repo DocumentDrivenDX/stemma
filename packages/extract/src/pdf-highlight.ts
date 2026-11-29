@@ -428,6 +428,40 @@ const marks = (text: string): string[] => [...cleanText(text.replace(/[\f\0]/g, 
 
 /** One glyph that stands for several letters: the presentation ligatures. */
 const LIGATURE = /[ﬀ-ﭏ]/u;
+/**
+ * The only texts of one glyph for several letters that are marked: the Latin
+ * ligatures, as one character or spelled out. None holds a digit or spells a
+ * word that could turn the sense of a sentence.
+ */
+const LATIN_LIGATURE = /^(?:[ﬀ-ﬆ]|ff|fi|fl|ffi|ffl)$/u;
+/** A hyphen that may split a word at a line end. */
+const SPLITTING = /^[-­‐‑¬]$/u;
+
+/**
+ * Whether the line that begins with `next` is plainly the one that goes on from
+ * the line the hyphen ends: of the same size, a line or so below it, beginning
+ * left of the hyphen, in the same stretch across the page, with no line between.
+ * Text in two columns set row by row, or in another order, fails one of these.
+ */
+function goesOn(hyphen: Glyph, next: Glyph, glyphs: Glyph[]): boolean {
+  const { size } = hyphen;
+  const drop = hyphen.y - next.y;
+  if (Math.abs(next.size - size) > size * 0.02 || drop < size * 0.6 || drop > size * 2.2 || next.x >= hyphen.x) return false;
+  /** Where the unbroken line of glyphs through `from` ends, going left (-1) or right (1). */
+  const reach = (from: Glyph, way: 1 | -1): number => {
+    const level = glyphs.filter((g) => !g.blank && Math.abs(g.y - from.y) <= size * 0.02).sort((a, b) => way * (a.x - b.x));
+    let edge = way > 0 ? from.x + from.advance : from.x;
+    for (const g of level) {
+      const [near, far] = way > 0 ? [g.x, g.x + g.advance] : [g.x + g.advance, g.x];
+      if (way * (far - edge) > 0 && way * (near - edge) <= size) edge = far;
+    }
+    return edge;
+  };
+  const left = reach(hyphen, -1);
+  if (reach(next, 1) <= left) return false;
+  return !glyphs.some((g) => !g.blank && g.size >= size * 0.9 && g.y > next.y + size * 0.4 && g.y < hyphen.y - size * 0.4
+    && g.x + g.advance > left && g.x < hyphen.x + hyphen.advance);
+}
 
 interface Placed { glyph: Glyph; item: RawItem; offset: number }
 
@@ -449,6 +483,10 @@ function pageRead(pdfjs: any, page: any): PageRead {
     drawing: () => (drawn ??= drawing(pdfjs, page)),
   };
 }
+
+/** The page's text as the target's digest and ranges take it. */
+const asTargeted = <T extends { text: string }>(content: T, target: HighlightTarget): T =>
+  (target.unspaced ? { ...content, text: content.text.replace(/\s/gu, "") } : content);
 
 const viewOfPage = (page: any): Rect => {
   const [x0, y0, x1, y1] = page.view as number[];
@@ -506,7 +544,7 @@ function quotedGlyphs(
 }
 
 async function place(page: any, target: HighlightTarget, once: PageRead): Promise<Rect[]> {
-  const content = await once.content();
+  const content = asTargeted(await once.content(), target);
   const { text } = content;
   if (sha256(text) !== target.text_sha256) throw new Refused("text_differs");
   if (page.rotate % 360 !== 0) throw new Refused("rotated_page");
@@ -521,6 +559,10 @@ async function place(page: any, target: HighlightTarget, once: PageRead): Promis
   const chosen = quotedGlyphs(content, glyphs, view, target);
   const wanted = new Set(chosen.map((c) => c.glyph));
 
+  // How many of the quoted characters each glyph stands for.
+  const quotedOf = new Map<Glyph, number>();
+  for (const { glyph } of chosen) quotedOf.set(glyph, (quotedOf.get(glyph) ?? 0) + 1);
+
   // How the words are drawn, the most telling reason first.
   for (const { glyph } of chosen) {
     if (glyph.mode === 3) {
@@ -533,7 +575,8 @@ async function place(page: any, target: HighlightTarget, once: PageRead): Promis
     if (!glyph.upright) throw new Refused("rotated_text");
     if (glyph.symbols) throw new Refused("symbol_font");
     const characters = marks(glyph.unicode);
-    if (characters.length > 1 || LIGATURE.test(glyph.unicode)) throw new Refused("ligature");
+    // A ligature is marked only where every letter it stands for is quoted: its box covers them all.
+    if ((characters.length > 1 || LIGATURE.test(glyph.unicode)) && !(LATIN_LIGATURE.test(glyph.unicode) && quotedOf.get(glyph) === characters.length)) throw new Refused("ligature");
     const light = brightness(glyph.fill);
     if (glyph.mode !== 0 || light === undefined || light > DARKEST_SEEN || glyph.fillAlpha < 1 || !glyph.normalBlend
       || glyph.size < LEAST_SIZE || !glyph.fits || glyph.shapedClip || !inside(glyph.box, glyph.clip, 0.5)) throw new Refused("hidden_text");
@@ -545,11 +588,24 @@ async function place(page: any, target: HighlightTarget, once: PageRead): Promis
     }
   }
 
+  // A word split by a hyphen at a line end, which the quotation holds whole (highlight-target.ts), must go on where the page shows it.
+  for (let i = 1; i < chosen.length; i++) {
+    const [end, begin] = [chosen[i - 1]!, chosen[i]!];
+    const between = content.text.slice(end.offset + 1, begin.offset);
+    if (!between.includes("\n") || !SPLITTING.test(content.text[end.offset]!)) continue;
+    // Anything but white space between the halves is text the quotation does not hold.
+    if (!/^[^\S\n]*\n[^\S\n]*$/u.test(between) || !goesOn(end.glyph, begin.glyph, glyphs.filter((g) => beginsOnPage(g, view)))) throw new Refused("hyphen_split");
+  }
+
   // One box for each unbroken run of quoted glyphs on one baseline.
   const runs: { box: Rect; core: Rect; glyphs: Glyph[]; last: Glyph; at: number }[] = [];
   for (const { glyph, at } of chosen) {
     const run = runs.at(-1);
-    if (run && run.last === glyph) continue;
+    if (run && run.last === glyph) {
+      // Another letter of a ligature.
+      run.at = at;
+      continue;
+    }
     if (run && at === run.at + 1 && Math.abs(glyph.y - run.last.y) <= glyph.size * 0.02 && Math.abs(glyph.size - run.last.size) <= glyph.size * 0.02) {
       const gap = glyph.x - (run.last.x + run.last.advance);
       // Drawn back over the one before.
@@ -667,7 +723,7 @@ async function pictures(page: any, paints: Paint[]): Promise<(Paint & { solid: b
 async function estimate(page: any, target: HighlightTarget, once: PageRead, why: NoHighlightReason): Promise<Highlight> {
   // The library reorders such text, so its order here says little.
   if (why === "right_to_left" || why === "page_count") return noHighlight(why);
-  const [content, { glyphs, paints }] = [await once.content(), await once.drawing()];
+  const [content, { glyphs, paints }] = [asTargeted(await once.content(), target), await once.drawing()];
   const view = viewOfPage(page);
   const images = await pictures(page, paints);
   // Strips and layers of a scan count together, each part of the page once; a picture beside the text of an ordinary page does not make it a scan.

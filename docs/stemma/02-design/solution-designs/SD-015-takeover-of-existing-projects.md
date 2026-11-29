@@ -52,9 +52,9 @@ reader steps P1 to P5 are below.
 | 1 | Word reader | FR-71 | Reading built (CONTRACT-003 F) and used by `takeover`; embedded reference data detected, not decoded; no real saved file tested |
 | 2 | Reference-list reader | FR-92 (ADC-01, ADC-02) | Built over a neutral document; some real entries go unread (CONTRACT-003, Proof Status) |
 | 3 | Author-date recognition and linking | FR-92 (ADC-03 to ADC-08) | Built over a neutral document; some real citations are missed (CONTRACT-003, Proof Status) |
-| 4 | Stemma copy and its reader | FR-35, FR-73 (CPY-01) | Reader built; takeover writes one chapter for each Word file and reads it back before saving. Span edits are not built |
+| 4 | Stemma copy and its reader | FR-35, FR-73 (CPY-01) | Reader built; takeover writes one chapter for each Word file and reads it back before saving. `rounds choose` makes the span edits |
 | 5 | Checks that read the copy | FR-73, FR-92 (CPY-02) | `check` reads the copy that takeover writes (CONTRACT-002 C, "Reading the manuscript"); tested on invented text |
-| 6 | Usable first report | FR-93 | Takeover report and `check` list open causes and group takeover items; usability on a real chapter unmeasured. No one-choice settlement of repeats (needs rounds) |
+| 6 | Usable first report | FR-93 | Takeover report and `check` list open causes and group takeover items; `rounds status` lists each cause once, the largest first, and one choice settles exact repeats. Usability on a real chapter unmeasured |
 
 ### Takeover of a Word chapter as built
 
@@ -129,24 +129,18 @@ Steps 1 to 6 are joined by `takeover <file.docx>`, with `--library` and
   for bindings the project neither holds nor has listed, retired citations and
   settled items included. It writes no chapter, citation, claim, or setting, and
   changes no file. Applying a binding is the author's edit.
-- **Not built.** Chapter division inside a file, PDF, and rounds are later
-  steps, as are provisional sources from typed references. An author can settle
-  an unresolved citation now only by editing its key in the chapter file; its
-  intake item stays open.
+- **Not built.** Chapter division inside a file. A reference-list entry that
+  binds to no source becomes a provisional source of its own, and rounds
+  (`rounds status`, `rounds choose`) settle unresolved citations one choice at a
+  time. A PDF takes this same path ("PDF reader build plan").
 
 ### PDF reader build plan (FR-95)
 
-P1 to P4 are built and tested on invented files and hand-made documents; P5 is
-not built, so `takeover` does not yet accept a PDF. P1 to P4 need none of steps
-4 to 6. Each step ends with its tests passing on invented files and
-`./scripts/dev.sh all` passing. As built, `extract` reads the page facts and the
-command line starts that reading in the process that reads originals, under its
-memory bound (`pdfFactsPort`); the reader is `readPdfLayout` in `intake`. P5
-must pass the reading's `document` to the matcher and the chapter writer with its
-marks, put its line places on origins, and say its list messages, reported
-items, comments, removed lines, and coverage statements in the intake report. It
-also publishes the PDF limits in `doctor`, and gives `uncertain_layout` and
-`citation_list_incomplete` items their labels and next steps.
+P1 to P5 are built and tested on invented files and hand-made documents. Each
+step ends with its tests passing on invented files and `./scripts/dev.sh all`
+passing. As built, `extract` reads the page facts and the command line starts
+that reading in the process that reads originals, under its memory bound
+(`pdfFactsPort`); the reader is `readPdfLayout` in `intake`.
 
 | Step | Build | Done when |
 |---|---|---|
@@ -158,8 +152,46 @@ also publishes the PDF limits in `doctor`, and gives `uncertain_layout` and
 
 Steps 4 and 5 include endnotes (FR-96). The manuscript reader reads `[^en-…]`
 as it reads footnotes, keeping each note's kind, and the checks that read the
-copy read both. The writer, which is not built, writes them, and the basic PDF,
-which is not built, prints them (SD-008).
+copy read both. The writer writes them, and the chapter build prints them
+(SD-008).
+
+**P5 as built.** These choices fill what this design had left open
+(assumptions; CONTRACT-003 I states the output).
+
+- **Port and planner.** `intake` reads through the `core` page-facts port
+  (`readPdfManuscript`); the command line passes it `pdfFactsPort` and gives the
+  reading to the same pure planner as a Word file. A file is read as a PDF when
+  it starts as one, or is named `.pdf` and is no archive.
+- **Places.** A position is the page and line first, then the note and the
+  paragraph's number and the character offsets: `page 2, lines 3-4, paragraph 8`,
+  or `page 1, line 7, footnote 1, paragraph 3, characters 4-20`. A line's number
+  is its place among its page's lines in the order the file gives them, counted
+  from 1, download stamps left out and running heads counted. A claim's origin
+  names the lines of its own sentence, found as the run of words in its
+  paragraph that is the sentence once the stretches that became markers are left
+  out; where no run is found, the origin names the paragraph's lines. Rectangles
+  are not saved: they are read again from the original.
+- **Reported content.** Everything the reader reports is also an
+  `unread_content` item under the reader's own name for it, and so are each list
+  that cannot be separated, comment, filled form value, and attachment. Removed
+  lines are in the report and in the batch's `losses`. Links, layers, and images
+  are counted and listed in the report.
+- **Notes under doubt** (BR-1529 and BR-1530 applied to `note-binding/1`). A note
+  with a seam is left as typed. A note with a kept hyphen is written only where
+  the text with and without it binds alike. "Ibid." takes the PDF footnote before
+  it only where that note is numbered one lower, no unread page and no unpaired
+  foot text lies between the two, and nothing divides it; for endnotes, the
+  number before it in its section. Where anything may have been read as other
+  than a note, or not read, a short form that more than one source fits is left.
+  A reference-list entry that is unread for a doubtful boundary or hyphen is
+  bound to nothing, by its DOI too, and so is one whose two hyphen readings
+  would bind differently; the sources withheld are its item's candidates.
+- **Copy.** An endnote that nothing refers to cannot be a definition, which needs
+  a marker, so it is kept as an unconverted block with its item. A list that
+  cannot be separated carries no entry, so its title stays in the copy.
+- **Same file.** The comparison of CONTRACT-003 I reads batches of both formats.
+  Its runs of words leave out hyphens inside words, so that a word broken in a
+  PDF compares with the word in Word.
 
 After P4, run the developer report script on PDF manuscripts the author supplies,
 privately; commit only counts and invented reproductions. Every producer stays
@@ -297,6 +329,7 @@ Shapes are CONTRACT-001. There is no round or session entity.
 - **BR-1537** — One record for a work: takeover makes no source for a library entry, a list entry, or embedded data that a rule shows to be a work the project already holds. Where it cannot tell, it makes the record, merges nothing, and lists the likeness.
 - **BR-1538** — No words lost in a note or field: a typed reference or a field's result is replaced by a marker only when every word of it is accounted for. A binding that fails this is offered to the author and not written.
 - **BR-1511** — Everything else, including `a.a.O.`, `ebd.`, `op. cit.`, cross-note references, and any note the reader cannot classify, becomes an ambiguous or unclassified intake item with candidates where found. Model judgment never binds.
+- **BR-1539** — Suggestions (FR-82): a suggested construct or method is saved only through `suggestion record`, under a model actor, with passages the command copies from a taken-over chapter. One with no passage found is not saved. It names no originator or origin source, links no claim, and changes no chapter. A label or method the author holds or has retired is not suggested over.
 
 **Reference lists and author-date citations** (the profile is CONTRACT-003 H)
 
@@ -417,14 +450,16 @@ data is checked before the library expands it.
 - **Purpose**: List remaining work and apply choices.
 - **Responsibilities**: BR-1514 to BR-1518, BR-1525, BR-1526; uses SD-007 engine for rechecks.
 - **Requirements Addressed**: RND-01 to RND-04, RND-06, RND-07, RND-09, RPT-02.
-- **Interfaces**: `rounds status`, `rounds choose`.
+- **Interfaces**: `rounds status`, `rounds choose` (CONTRACT-002 B6).
+- **As built** (assumptions): a claim is "rewritten" (BR-1518) when its record's text is not what the removing choice digested in `claim_sha256`; a claim whose sentence alone was changed in the chapter is still reported. Causes are ordered by count and, within one, by place in the book. `bind` writes a marker over typed text only where no word is lost (BR-1538), and otherwise leaves it to the author.
 - **Owned by TDs**: US-102, US-103.
 
 ### Component: Takeover mode (`skills/stemma`) — M1; suggestions M2
 - **Purpose**: Walk the author through intake findings, batches, and rounds.
 - **Responsibilities**: Explain and suggest without choosing; ask about rights without waiting for an answer; send only needed excerpts. In M2, suggest constructs and methodology with manuscript passages.
 - **Requirements Addressed**: RND-03, GRF-09, SUG-01, SUG-02.
-- **Interfaces**: CONTRACT-004 B, C.
+- **Interfaces**: CONTRACT-004 B, C; `suggestion record` (CONTRACT-002 B10).
+- **As built**: suggestions are made when the author asks for them (BR-1539). A live model's suggestions have not been judged for quality.
 
 ### Component Interactions
 
@@ -511,21 +546,24 @@ Agent turns are in [UF-015](../flows/UF-015-takeover-rounds/UF-015.md) and follo
 
 ### Gaps
 
-- [ ] **PDF reading is untested and partly blind.** The layout reader is built and tested on invented files only; `takeover` does not use it yet, and no real producer's manuscript has been examined. Its body size is the size of most characters, so a file whose notes hold more text than its body would be read with body lines as headings. Footnotes numbered from 1 that all stand on a file's last page are read as endnotes, and are reported as in doubt only where every marker is on that page too. A reference list whose entries all fit on one line each has no hanging line, so it links nothing. Tracked changes, hidden or struck text, tables, block quotations, and text off the page cannot be detected or recovered, so a report with nothing listed does not show that the reading is right. A running head that fewer than three pages repeat can stay in the text.
+- [ ] **PDF reading is untested and partly blind.** The layout reader and takeover of a PDF are built and tested on invented files only, and no real producer's manuscript has been examined. Its body size is the size of most characters, so a file whose notes hold more text than its body would be read with body lines as headings. Footnotes numbered from 1 that all stand on a file's last page are read as endnotes, and are reported as in doubt only where every marker is on that page too. A reference list whose entries all fit on one line each has no hanging line, so it links nothing. Tracked changes, hidden or struck text, tables, block quotations, and text off the page cannot be detected or recovered, so a report with nothing listed does not show that the reading is right. A running head that fewer than three pages repeat can stay in the text.
 - [ ] **PDF may link little.** Page breaks, hyphens, other list layouts, and any unread page withhold links. How much a real chapter loses is unknown; measure it before loosening a rule.
-- [ ] **Sentence places.** A taken-over sentence keeps its line places only if the import coordinator carries them into its origin; the origin's `document_position` form for PDF is page and line, to be fixed at P5.
+- [ ] **Sentence places.** A claim's origin names its sentence's pages and lines, not rectangles. The manuscript browser shows the place in the original for citing sentences only (a chapter citation's `original`, CONTRACT-005 L). A sentence whose words are not found as one run in its paragraph gets the paragraph's lines. A line's number follows the file's order, which in a file that does not write its lines top to bottom is not the order on the page.
+- [ ] **PDF doubt withholds much from notes.** An endnote divided by a page has a seam and is never rewritten. Footnotes numbered anew on each page give "ibid." no earlier note across pages.
 - [ ] **Some references are never checked.** Author-date citations in brackets that hold a year are now accounted for (BR-1523): unresolved ones are open findings, but left-unlinked ones are only listed. Citations with no bracketed year, unrecognized short forms the reader misreads as prose, and unclassified notes stay as text with no listing or check beyond the notes. An unclassified note left unsettled is listed by `rounds status` and the intake report only. Intake items with no citation are not findings, so a book can be labelled checked clean while they remain; text the reader never recognized stays invisible. The intake report must state each count and limit.
+- [ ] **Layout is carried by rule, and only partly.** Block quotations come from style names, lists from numbering definitions, and italic and bold from runs and character styles (CONTRACT-003 F), tested on invented files only. A quotation set off only by indentation is body text. Captions are ordinary paragraphs until takeover writes figure or table blocks. Every place of formatting not kept is listed, which in a chapter heavy with superscripts or links makes long lines in the import record.
 - [ ] **Takeover starts with a long report.** Every extracted claim is unreviewed, incomplete, and unsupported at first. Grouping and clear next steps must keep the report usable; the pilot must measure it.
 - [ ] List detection and the author-date profile have had only limited trials on private files (CONTRACT-003, Proof Status). `takeover` has run on a few files that Word saved and more that name no producer; none had endnotes or citations in footnotes, and the rules of `author-date/4` have not been run on any of them.
 - [ ] **Some citation shapes are still not read.** A bracket that holds only an unlisted lead-in, a note such as `personal communication`, a table or figure locator, or years whose authors stand earlier in the sentence stays as text. So do narrative citations with given names or leading words that the list does not support, and some inverted name particles. Those that name a listed first author and year are pointed out. An unread list entry can still block good links, and the item does not say which entry did.
 - [ ] **One project for many chapters repeats sources.** Each chapter makes its own sources from its own list, and nothing merges them. The report's order of causes is by count, not by what an author should do first.
-- [ ] **A typed full reference can look like a citation.** In a footnote such as `Author, Title (Place, 1850)`, the brackets read as a citation form, so takeover replaces them with an unresolved marker and the sentence gets a claim. It links nothing wrongly, but the author must undo it by hand until footnote binding or `restore_text` exists.
+- [ ] **A typed full reference can look like a citation.** In a footnote such as `Author, Title (Place, 1850)`, the brackets read as a citation form, so takeover replaces them with an unresolved marker and the sentence gets a claim. It links nothing wrongly, and `rounds choose --action restore_text` puts the words back on the author's say.
 - [ ] **Candidates from other chapters.** Takeover reads only the new file's reference lists, so entries of earlier chapters and of libraries are not offered as candidates (CONTRACT-003 H).
 - [ ] **The first `check` report is long.** On a synthetic chapter with 200 footnotes, 1,400 citations, and a 1,000-entry list, the text report ran to about 32,000 lines. Its summary of causes at the top is short; the lines below list every result. Takeover took 4 s and `check` 2 s on one macOS machine.
 - [ ] **Unattributed quotations.** Each is an open finding. How many a real chapter holds is unmeasured; takeover prints the count.
 - [ ] **Field decoding is untested.** The Zotero, Mendeley, and EndNote forms decoded come from research reading and invented files. No file any of those tools saved has been read, so INT-04 is not shown to be met. Citavi, Word's own citation fields, and bookmark citations are not decoded.
 - [ ] **Typed binding may bind little.** A note binds only to a source with a title and only with every word accounted for, so month dates, series, translators, subtitles the record lacks, and any comment keep a note as typed. How much a real chapter loses is unmeasured. A typed reference to a work no source describes makes no provisional source (GRF-01 is met for typed references only where a source exists).
-- [ ] **Reading again applies nothing.** `--again` lists new bindings for the author to apply by editing the chapter; no command applies one, and its earlier citation record is not updated.
+- [ ] **Reading again applies nothing.** `--again` lists new bindings for the author to apply, with `rounds choose --action bind` or in the chapter; the earlier citation record is not updated.
+- [ ] **Rounds are untested on a real chapter.** Some choices end in an edit by hand: a bracketed year kept inside another marker, a marker whose citations were read from different stretches of text, words that stand in a table or that a marker would lose, and a citation with no record. `rounds` names no cause outside reference findings and intake items; the rest are in `check`.
 - [ ] Citations in tables are listed, not read, until the markup can carry them (PRD open question).
 - [ ] Whether check reports should count left-unlinked parentheses is open (PRD).
 - [ ] The pilot PDF formats Chicago notes; a manuscript that cites in author-date form may need another style (PRD open question; SD-008).

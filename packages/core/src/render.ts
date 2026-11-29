@@ -139,6 +139,10 @@ export function renderReport(body: ReportBody): string {
     lines.push(`OPEN FINDINGS: ${parts.join(", ")}. Nothing is blocked.`);
   }
   lines.push(`Checked the whole project: ${summary.pass} result(s) passed.`);
+  if (body.build) {
+    lines.push("", "About this PDF, for information. The checked-clean label covers the checks only, not how the pages look.");
+    for (const note of body.build.notes) lines.push(`   - ${printable(note)}`);
+  }
   // A taken-over project starts with many findings, so its causes are listed first.
   if (body.takeover) lines.push(...whereToStart(body));
   lines.push(...renderFindings(body.results));

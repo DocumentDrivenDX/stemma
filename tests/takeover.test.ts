@@ -6,6 +6,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { planTakeover } from "../packages/intake/src/index.ts";
+import { manuscriptView } from "../packages/publish/src/index.ts";
+import { loadCorpus } from "../packages/records/src/index.ts";
 import { type Chapter, readManuscript, tidy, verifyChapter, writeChapter } from "../packages/manuscript/src/index.ts";
 import { randomToken, readProject, withWriteLock, writeStaged } from "../packages/workspace/src/index.ts";
 import { ROOT, temporary, zip } from "./helpers.ts";
@@ -167,6 +169,23 @@ describe("takeover of a Word chapter (US-099, US-113)", () => {
     expect(items.filter((i) => i.category === "year_parenthesis").length).toBe(report.author_date.unlinked);
   });
 
+  test("the manuscript browser reads the copy, with each citation's place in the original and nothing highlighted (FR-64)", () => {
+    const corpus = loadCorpus(readProject(made.root));
+    const view = manuscriptView(corpus, [], () => true).chapters!;
+    const citations = view.notes.flatMap((n) => n.citations);
+    expect(citations.length).toBe(chapter.citations.length);
+    // Takeover captures no passage, so nothing is highlighted until one is.
+    expect(new Set(citations.map((c) => c.view.state))).toEqual(new Set(["no_passage"]));
+    for (const citation of citations) {
+      expect(citation.original).toMatchObject({ file: "weirs.docx" });
+      expect(citation.original!.citation).toContain("paragraph ");
+      expect(citation.original!.sentence_changed).toBeUndefined();
+    }
+    expect(citations.filter((c) => c.original!.sentence !== undefined).length).toBeGreaterThan(0);
+    expect(view.bibliography.some((e) => e.places.length > 0)).toBe(true);
+    expect(JSON.stringify(view)).not.toContain(made.dir);
+  });
+
   test("check reads the copy, and the first report shows each cause once (FR-93)", () => {
     const checked = command(made.root, "check", "--format", "json");
     expect(checked.code).toBe(1);
@@ -258,7 +277,7 @@ describe("takeover refusals (INT-08)", () => {
     expect(command(made.root, "takeover", broken).code).toBe(3);
     const pdf = join(made.dir, "chapter.pdf");
     writeFileSync(pdf, "%PDF-1.7\n");
-    expect(command(made.root, "takeover", pdf)).toMatchObject({ code: 2, err: expect.stringContaining("PDF") });
+    expect(command(made.root, "takeover", pdf)).toMatchObject({ code: 3, err: expect.stringContaining("PDF") });
     // A library that is not there, or whose name says no format, and --again on a file never taken over.
     expect(command(made.root, "takeover", made.file("a.docx", LOCKS), "--library", "refs.bib").code).toBe(5);
     expect(command(made.root, "takeover", made.file("a.docx", LOCKS), "--library", "refs.xml").code).toBe(2);
@@ -352,9 +371,14 @@ describe("the writer's text reads back as it was (CONTRACT-006 B)", () => {
     const written = writeChapter({ blocks: [{ kind: "text", text: "one two", events: [] }], notes: [] }, () => "clm-00000000000000000001");
     const chapter = (text: string): Chapter => readManuscript([{ path: "manuscript/chp-00000000000000000001.md", bytes: new TextEncoder().encode(text) }]).chapters[0]!;
     expect(verifyChapter(chapter("one two\n"), written)).toEqual([]);
-    for (const text of ["- one two\n", "one *two*\n", "one two[]{.index term=\"x\"}\n", "::: alternatives {#alt-x}\none two\n:::\n"]) {
-      expect(verifyChapter(chapter(text), written)).toEqual(["text reads as markup that was not written"]);
+    const structure = "the block quotes and lists read differ from those written";
+    for (const [text, problem] of [
+      ["- one two\n", structure], ["> one two\n", structure], ["one *two*\n", "a block does not read back as its own text and formatting"],
+      ["one two[]{.index term=\"x\"}\n", "text reads as markup that was not written"],
+    ]) {
+      expect(verifyChapter(chapter(text!), written)).toEqual([problem!]);
     }
+    expect(verifyChapter(chapter("::: alternatives {#alt-x}\none two\n:::\n"), written)).toEqual([structure, "text reads as markup that was not written"]);
   });
 
   test("after a typed backslash, a `!` before a marker is not an image, and a heading may end in a non-breaking space", () => {

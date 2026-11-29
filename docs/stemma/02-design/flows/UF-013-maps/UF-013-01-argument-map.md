@@ -115,4 +115,4 @@ stateDiagram-v2
 ## Open Questions
 
 - Which record states make a link "unverified" is open in FEAT-013: product owner. The design shows whatever word the data gives.
-- Layout library and readable scope size: SD-013 owner. Whether this view composes with arras without an extension is unverified.
+- Readable scope size: SD-013 owner. The view stands beside the arras browser, with no arras extension, and uses no layout library (CONTRACT-005 J, "Map views").

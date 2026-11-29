@@ -3,7 +3,7 @@
 // passage whose pages have changed, or on one selected before the source's
 // details changed. It is computed from the records each time and stores nothing.
 // Damaged source files are source.pages' finding.
-import { citationKeys, type Corpus, digest, idOf, isObject, isRetired, type JsonObject, type LoadedFile, SOURCE_BINDING_FIELDS } from "@stemma/records";
+import { citationKeys, type Corpus, digest, groupedByKey, idOf, isObject, isRetired, type JsonObject, type LoadedFile, SOURCE_BINDING_FIELDS } from "@stemma/records";
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
 import { SourceTexts } from "../matching/texts.ts";
@@ -59,6 +59,18 @@ function walker(corpus: Corpus, texts: SourceTexts) {
   const bindings = new Map<LoadedFile, string>();
   const bindingNow = (file: LoadedFile) => bindings.get(file) ?? bindings.set(file, sourceBinding(file.data!)).get(file)!;
   const unreadable = new Set(corpus.records.filter((f) => f.state !== "ok").map((f) => f.path.replace(/^.*\//, "").replace(/\.json$/, "")));
+  /** Whether each passage's words are still at its address, without the text, which is not kept. */
+  const addresses = new Map<LoadedFile, { state: "ok" | "unavailable" } | { state: "changed"; index: number }>();
+  const addressNow = (file: LoadedFile) => {
+    let known = addresses.get(file);
+    if (!known) {
+      const now = textAt(texts, file.data!);
+      addresses.set(file, known = now.state === "changed" ? now : { state: now.state });
+    }
+    return known;
+  };
+  // Every passage in effect is followed, so their text is read first, that of one source together.
+  groupedByKey(active(corpus, "passage"), (file) => String(file.data!.source), addressNow);
 
   /** Follows one record's dependencies. A dependency that cannot be read keeps the result open. */
   return function follow(id: string, walk: Walk, through: string[], seen: Set<string>): void {
@@ -79,7 +91,7 @@ function walker(corpus: Corpus, texts: SourceTexts) {
     const next = (ids: string[]) => ids.forEach((to) => follow(to, walk, through.length === 0 || through.at(-1) !== id ? [...through, id] : through, seen));
     if (kind === "source_text") next(list(data.source));
     if (kind === "passage") {
-      const now = textAt(texts, data);
+      const now = addressNow(file);
       if (now.state === "changed") {
         walk.changes.push({ reason: "text_changed", record: file, what: `the text at index ${now.index} changed after passage ${id} was captured`, through: [...through, id] });
       } else if (now.state === "unavailable") walk.unread = true;

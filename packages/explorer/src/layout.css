@@ -1,8 +1,8 @@
 /* The layout of both explorer pages, after arras's styles and Tailwind. Colors
    are the role tokens of DESIGN.md, so that Stemma's parts and arras's change
-   appearance together. The literal colors left are those of the original page,
-   which is a picture of paper in either appearance, of what is drawn on it, and
-   of the shadow over the narrow source pane. */
+   appearance together. The literal colors left are those of the original page
+   and of a typeset page, which are pictures of paper in either appearance, of
+   what is drawn on them, and of the shadow over the narrow source pane. */
 body{margin:0;background:var(--arras-color-ground);color:var(--arras-color-text);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .stemma-page{display:flex;flex-direction:column;min-height:100vh}.stemma-browser{flex:1 0 auto;display:flex;align-items:flex-start}
 .stemma-records{flex:1 1 0;min-width:0;align-self:stretch}
@@ -29,7 +29,7 @@ body{margin:0;background:var(--arras-color-ground);color:var(--arras-color-text)
 .stemma-broken,.stemma-reading a.stemma-quotation.stemma-broken{color:var(--stm-color-bad);text-decoration-style:dashed;text-decoration-color:var(--stm-color-bad)}
 .stemma-note-ref,.stemma-back{font:inherit;color:var(--arras-color-accent);background:none;border:0;padding:0 .2em;cursor:pointer;text-decoration:underline}
 .stemma-back{font-size:.8rem;padding:0}
-.stemma-notes{font-size:.9rem;padding-left:2.5rem}.stemma-bibliography{list-style:none;padding:0}.stemma-bibliography li{padding-left:2rem;text-indent:-2rem;margin:.5rem 0}
+.stemma-notes{font-size:.9rem;padding-left:2.5rem}.stemma-chapter-notes{list-style:none}.stemma-chapter-notes li{position:relative}.stemma-note-label{position:absolute;right:calc(100% + .5rem);top:0;white-space:nowrap}.stemma-table{border-collapse:collapse}.stemma-table th,.stemma-table td{border:1px solid var(--arras-color-border);padding:.2rem .4rem;text-align:start;vertical-align:top}.stemma-reading figure{margin:1rem 0;overflow-x:auto}.stemma-unconverted{border-left:3px solid var(--stm-color-line-strong);padding-left:.75rem}.stemma-bibliography{list-style:none;padding:0}.stemma-bibliography li{padding-left:2rem;text-indent:-2rem;margin:.5rem 0}
 .stemma-pane{flex:0 0 clamp(20rem,40vw,40rem);box-sizing:border-box;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--arras-color-surface);color:var(--arras-color-text);border-left:1px solid var(--stm-color-line-strong)}
 .stemma-pane-bar{padding:.4rem .75rem;border-bottom:1px solid var(--arras-color-border);font-size:.875rem;text-align:right}
 .stemma-pane .stemma-source{flex:1 1 auto;min-height:0;position:static;max-height:none;border:0}
@@ -56,7 +56,46 @@ dd{min-width:0;overflow-wrap:anywhere}
 .stemma-types{display:flex;flex-wrap:wrap;gap:.25rem;max-height:7.5rem;overflow:auto;font-size:.875rem}.stemma-types a{border:1px solid var(--stm-color-line-strong);border-radius:4px;padding:.15rem .5rem;text-decoration:none}.stemma-types a[aria-current]{background:var(--arras-color-text);color:var(--arras-color-surface)}
 .stemma-hits{padding-left:4rem}.stemma-hits li{margin:.6rem 0}.stemma-hit-type{font-size:.8rem;color:var(--arras-color-text-muted)}.stemma-hit-excerpt{display:block;font-size:.875rem}.stemma-hits mark{background:color-mix(in srgb,var(--stm-color-warn) 28%,var(--arras-color-surface));color:var(--arras-color-text)}
 .stemma-pager{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;margin:1rem 0}.stemma-pager span[aria-disabled]{color:var(--arras-color-text-muted)}.stemma-pager input{width:6rem;margin:0 .35rem}
+/* The two map views. A drawing's color is a role token, and no kind or mark is told by color. */
+.stemma-maps{flex:1 0 auto;background:var(--arras-color-surface);color:var(--arras-color-text);padding:1rem;box-sizing:border-box;width:100%;max-width:90rem;margin:0 auto;overflow-wrap:anywhere}
+.stemma-maps ul{list-style:disc;padding-left:1.25rem}.stemma-maps li{margin:.3rem 0}.stemma-maps summary{cursor:pointer;text-decoration:underline;padding:.2rem 0}
+.stemma-maps button,.stemma-maps select{font:inherit;color:inherit;background:var(--arras-color-surface);border:1px solid var(--stm-color-line-strong);border-radius:4px;padding:.2rem .6rem;max-width:100%}
+.stemma-maps button[aria-pressed=true]{background:var(--arras-color-text);color:var(--arras-color-surface)}
+.stemma-map-forms,.stemma-map-controls{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
+.stemma-map-what{font-weight:600}.stemma-map-unverified{border:1px dashed var(--stm-color-line-strong);padding:0 .25rem;margin-left:.25rem}
+.stemma-map-partial,.stemma-map-chosen{border:1px solid var(--stm-color-warn);background:var(--arras-color-surface-sunken);padding:.25rem .5rem}
+.stemma-map-sheet{overflow:auto;max-height:80vh;border:1px solid var(--stm-color-line-strong)}
+.stemma-map{display:block;font-size:13px;fill:var(--arras-color-text)}.stemma-map-places{width:100%;min-width:34rem;height:auto}
+.stemma-map-box{fill:var(--arras-color-surface);stroke:var(--arras-color-text);stroke-width:1.5}
+.stemma-map-kind{font-weight:700;font-size:11.5px}
+.stemma-map-line{stroke:var(--arras-color-text);stroke-width:1.5}.stemma-map-end{fill:var(--arras-color-text)}
+.stemma-map-label,.stemma-map-letter,.stemma-map-degrees{paint-order:stroke;stroke:var(--arras-color-surface);stroke-width:3px;stroke-linejoin:round}
+.stemma-map-label,.stemma-map-degrees{font-size:11.5px}.stemma-map-letter{font-weight:700}
+.stemma-map-grid{stroke:var(--arras-color-border);stroke-width:1}.stemma-map-degrees{fill:var(--arras-color-text-muted)}
+.stemma-map-point{fill:var(--arras-color-text);stroke:var(--arras-color-surface)}.stemma-map-reach{fill:none;stroke:var(--arras-color-text);stroke-width:1.2}
+.stemma-map-area{stroke:var(--arras-color-text);stroke-width:1.5;pointer-events:visiblePainted}.stemma-map-hatch{stroke:var(--arras-color-text-muted);stroke-width:1.5}
+.stemma-map a:focus-visible .stemma-map-box,.stemma-map a:focus-visible .stemma-map-point,.stemma-map a:focus-visible .stemma-map-area,.stemma-map a:hover .stemma-map-box{stroke:var(--arras-color-accent);stroke-width:3}
+.stemma-map a[aria-current] .stemma-map-point,.stemma-map a[aria-current] .stemma-map-area{stroke:var(--arras-color-accent);stroke-width:4}
+/* The served page's typeset pages: the page and its reading text, with the sentence trail beside them. A link over a page
+   is an underline, so that the words under it stay as drawn; the page is a picture of paper in either appearance. */
+.stemma-pages{flex-wrap:wrap}.stemma-kinds{flex:0 0 100%;padding:0 .75rem;border-bottom:1px solid var(--arras-color-border)}.stemma-pages .stemma-reading{max-width:52rem}
+.stemma-pages .stemma-pager input{width:6rem;margin-left:.35rem}.stemma-pages .stemma-pager input{font:inherit;color:inherit;background:var(--arras-color-surface);border:1px solid var(--stm-color-line-strong);border-radius:4px}
+.stemma-on-page{position:absolute;box-sizing:border-box;border-bottom:2px solid #1d4ed8}a.stemma-on-page:hover{background:rgba(29,78,216,.12)}.stemma-on-page[data-selected]{background:rgba(253,224,71,.35);mix-blend-mode:multiply;outline:1px solid #b45309}.stemma-on-page[data-unlinked]{pointer-events:none}
+.stemma-reading-text{border-top:1px solid var(--arras-color-border);margin-top:1rem}.stemma-reading-text a[aria-current]{outline:2px solid var(--arras-color-accent)}
+.stemma-trail{flex:0 0 clamp(20rem,36vw,36rem);box-sizing:border-box;position:sticky;top:0;max-height:100vh;overflow:auto;padding:.75rem;border-left:1px solid var(--stm-color-line-strong);overflow-wrap:anywhere;font-size:.9375rem}
+/* A reviewer's comments. */
+.stemma-comments{max-width:46rem;margin:0 auto;padding:1rem;line-height:1.5;overflow-wrap:anywhere;color:var(--arras-color-text);width:100%;box-sizing:border-box}
+.stemma-comments h1{font-size:1.4rem}.stemma-comments ul{list-style:none;padding:0}.stemma-comments li{border-top:1px solid var(--arras-color-border);padding:.5rem 0}
+.stemma-comments a{color:var(--arras-color-accent)}.stemma-comments blockquote{margin:.25rem 0;padding-left:.75rem;border-left:3px solid var(--stm-color-line-strong);white-space:pre-wrap}
+.stemma-comment-here{flex:0 0 100%;padding:.4rem .75rem;border-bottom:1px solid var(--arras-color-border);color:var(--arras-color-text)}.stemma-browser:has(.stemma-comment-here){flex-wrap:wrap}
+.stemma-comment-here summary{cursor:pointer;font-weight:600;padding:.2rem 0}.stemma-comment-here a{color:var(--arras-color-accent);text-decoration:underline}
+:where(.stemma-comments,.stemma-comment-here) :where(textarea,input){display:block;box-sizing:border-box;width:100%;font:inherit;color:var(--arras-color-text);background:var(--arras-color-surface);border:1px solid var(--stm-color-line-strong);padding:.35rem;margin:.2rem 0 .4rem}
+:where(.stemma-comments,.stemma-comment-here) button{font:inherit;min-height:24px;padding:.25rem .7rem;color:var(--arras-color-text);background:var(--arras-color-surface-sunken);border:1px solid var(--stm-color-line-strong);cursor:pointer}
+:where(.stemma-comments,.stemma-comment-here) button:disabled{opacity:.6;cursor:default}
+.stemma-to-pages{flex:0 0 100%;margin:0;padding:.4rem .75rem;border-bottom:1px solid var(--arras-color-border)}.stemma-browser:has(.stemma-to-pages){flex-wrap:wrap}
+@media (max-width:60rem){.stemma-trail{position:static;max-height:none;border-left:0;border-top:2px solid var(--stm-color-line-strong)}.stemma-pages.stemma-open .stemma-reading{padding-bottom:1rem}}
+:where(.stemma-trail,.stemma-to-pages) a{color:var(--arras-color-accent)}
 /* After the rules above, which it overrides. */
 @media (max-width:60rem){.stemma-manuscript{display:block}.stemma-open .stemma-reading{padding-bottom:75vh}.stemma-pane{position:fixed;left:0;right:0;bottom:0;top:auto;height:70vh;z-index:20;border-left:0;border-top:3px solid var(--arras-color-text);box-shadow:0 -4px 16px rgba(15,23,42,.25)}.stemma-pane .stemma-source{max-height:none;border:0}}
 /* The least specific rule there can be, so that a current item or a broken quotation keeps its own color. */
-:where(.stemma-source,.stemma-pane,.stemma-reading,.stemma-banner,.stemma-search) a{color:var(--arras-color-accent)}
+:where(.stemma-source,.stemma-pane,.stemma-reading,.stemma-banner,.stemma-search,.stemma-maps) a{color:var(--arras-color-accent)}

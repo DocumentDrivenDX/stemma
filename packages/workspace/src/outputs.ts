@@ -2,7 +2,7 @@
 // take them in, and never among the files the project is made of.
 import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export class RefusedOutput extends Error {}
@@ -114,14 +114,23 @@ export function writeNewFile(root: string, path: string, text: string): void {
   }
 }
 
-/** Writes generated files, each through a temporary file, which replaces a link rather than following it. */
-export function writeOutputFiles(directory: string, files: { name: string; text: string }[]): void {
+/**
+ * Writes generated files, each through a temporary file, which replaces a link
+ * rather than following it. A file's content is its bytes in pieces, written one
+ * after another.
+ */
+export function writeOutputFiles(directory: string, files: { name: string; content: Uint8Array[] }[]): void {
   mkdirSync(directory, { recursive: true });
-  for (const { name, text } of files) {
+  for (const { name, content } of files) {
     const full = join(directory, name);
     const temporary = `${full}.${randomBytes(6).toString("hex")}.tmp`;
     try {
-      writeFileSync(temporary, text, { flag: "wx" });
+      const handle = openSync(temporary, "wx");
+      try {
+        for (const piece of content) writeFileSync(handle, piece);
+      } finally {
+        closeSync(handle);
+      }
       renameSync(temporary, full);
     } finally {
       rmSync(temporary, { force: true });

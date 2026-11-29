@@ -1,5 +1,6 @@
 // The stemma.check-report/0 shapes (CONTRACT-002 C and E).
-import type { LeftOutRule } from "./checks/identifier-numbers.ts";
+import type { BuildFacts } from "./checks/build.ts";
+import type { LeftOutRule }from "./checks/identifier-numbers.ts";
 import type { OpenTakeover } from "./intake-groups.ts";
 import type { Coverage } from "./verification.ts";
 
@@ -7,7 +8,18 @@ export type Outcome = "pass" | "fail" | "unverifiable";
 
 export interface Evidence { name: string; class: "source_text" | "manuscript" | "metadata" | "location"; value: string }
 
+/**
+ * Two things a result carries in memory only: a symbol key is in no report
+ * written from it. They are what withholding needs and no output may hold.
+ */
+export const KEYED_FROM: unique symbol = Symbol("stemma.keyed-from");
+export const HIDDEN_KEY: unique symbol = Symbol("stemma.hidden-key");
+
 export interface Result {
+  /** Project text whose digest is in the finding key, whether or not the finding quotes it. */
+  [KEYED_FROM]?: string[];
+  /** The key a withheld finding had before, by which a note written then is still matched. It is never printed. */
+  [HIDDEN_KEY]?: string;
   finding_key: string;
   check: string;
   outcome: Outcome;
@@ -26,6 +38,8 @@ export interface Result {
   annotations: { id: string; effect: string; by: string; reason: string }[];
   /** Set when nothing shows anything wrong and the result only says what was not covered. It is not open. */
   coverage_only?: boolean;
+  /** Set when text of this finding was withheld because it held part of a restricted value. No note can bind it. */
+  withheld?: boolean;
   /** A person's source-details review that covers what could not be compared. */
   confirmed_by?: string;
   open: boolean;
@@ -45,7 +59,9 @@ export interface Summary {
 }
 
 export interface ReportBody {
-  mode: "work";
+  mode: "work" | "draft" | "camera-ready" | "reviewer";
+  /** What a build says of itself. Present only in a build's report. */
+  build?: BuildFacts;
   scope: "all";
   changed: string[];
   inputs: { corpus_sha256: string; manuscript: { path: string; sha256: string }[]; research: { path: string; sha256: string }[]; profiles: string[] };

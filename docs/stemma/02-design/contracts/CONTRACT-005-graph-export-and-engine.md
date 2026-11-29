@@ -58,9 +58,11 @@ fact.
 | `arras-static.json` | arras static configuration naming the two files by relative path, for hosted delivery |
 | `stemma.states.json` | Record states (J), for exported records |
 | `stemma.sourceviews.json` | Source views (K) of exported passages and citations, `author` audience only |
-| `stemma.manuscript.json` | The manuscript view (L), `author` audience only. Written by every export; it says so when the project has no report |
+| `stemma.manuscript.json` | The manuscript view (L), `author` audience only: the report, and the chapter files when there are any. Written by every export; it says so when the project has no report |
+| `stemma.maps.json` | The argument and places map data (J), `author` audience only |
+| `stemma.sentences.json` | Each chapter sentence's locus, claims, and citations (J), `author` audience only |
 | `stemma.export.json` | Manifest, schema `stemma.graph-export/0`: `audience`, `scope`, `corpus_digest`, `data_identity` (J), `exporter`, `arras`, `arras_view`, `search_fold`, SHA-256 of each other file (`files`), `counts`, `omissions[]` (type, reason, count), `dropped_links[]` (relationship, reason, count), `states` (computed, not computed, the checks used and those left out with why), `warnings[]` (code, message, records) |
-| `explorer.html` | With `--page`: one self-contained page with the module and graph texts inlined |
+| `explorer.html` | With `--page`: one self-contained page with the module, graph, source view, manuscript view, and map data texts inlined |
 
 The same data identity, exporter version, audience, and scope MUST produce
 byte-identical files. They hold no time, user, machine path, or git revision.
@@ -146,7 +148,9 @@ offline preview (export or build again) and tell the author to reload it. The re
 (CONTRACT-006 H). An open page does not update by itself, so it MUST show its
 data identity (J), which the rebuild also prints, so that the author can see
 whether the page holds the latest rebuild. No export file holds a time (B).
-Browser compilation is untried.
+**None of the offline preview is built:** no export holds preview data or
+pages, and nothing compiles Typst in a browser. The served explorer's preview is
+typeset by its command (M, "Preview").
 
 Stock arras static pages do not open from a local file. The single file is a
 Stemma-built page until arras offers one. A page that opens from a repository
@@ -234,6 +238,63 @@ Filtering happens before any file is written; the page does no filtering.
 An export MAY be scoped to a chapter with `--chapter`: the chapter, its claims, their
 attestations, inferences, evidence chains, constructs, and places.
 
+**The reviewer export (as built).** It writes `stemma.umf.json`,
+`stemma.graph.json`, `arras-static.json`, `stemma.states.json`,
+`stemma.export.json` (`audience` `reviewer`, `scope` `all` or the chapter ID),
+and with `--page` `explorer.html`. It makes no source view, manuscript view,
+map, or sentence file at all, the page's data for them is empty, and writing it
+into a folder removes an earlier export's files of those names. It does not run
+the author projection and filter the result: each record is cut to the allow
+list before the graph, its headings, or its search text are made. This table is
+the list; a kind or field not in it is not exported. Every kept string is
+scrubbed (CONTRACT-002 E1, "Every string"); the fields marked *words* are also
+searched for copies of source text.
+
+| Kind | Fields kept (besides `kind` and the record ID) |
+|---|---|
+| `source` | citation key, type, subtype, title, contributions (role, agent, name as printed), dates, publication fields from a fixed list of bibliography names, identifiers, relations, extents, locator label, intake, admission |
+| `agent` | name, variants, identifiers |
+| `chapter` | title, order, matter |
+| `claim` | text (*words*), role, confidence, reason (*words*), chapters, constructs, methods, `own`, review state |
+| `attestation`, `inference` | what they link, stance or relation, basis or warrant (*words*), review state |
+| `construct`, `method` | label, definition, statement, applies-to (all *words*), what they link, ownership, review state |
+| `note` | type, source, passages, locator, review state. **No body** |
+| `passage` | source, locator, quoted-from source and locator. **No quotation, context, anchor, or region** |
+| `citation` | chapter, key, source, locator, claims, passage, intake. **No quotation or sentence** |
+| `support_record` | claim, passage, model, versions, prompt ID, whether in a separate context, verdict, problems. **No texts or explanation** |
+| `annotation` | effect and check; none for the two coordinate checks. **No reason, author, sentence, or digest** |
+| `place`, `place_name`, `place_location`, `place_assertion` | label, feature type, name, period, relation, polarity, certainty, evidence links, review state; for a location its class and release, and geometry only where it is public or a broad area a person released. No gazetteer match, uncertainty radius, method, or reason |
+
+No other kind is exported, among them `source_text`, `upstream`, `resolution`,
+`search`, `decision`, `plan`, `ai_activity`, `audit_finding`,
+`authorship_mark`, `voice_profile`, `voice_example`, `governing_record`,
+`governing_entry`, `image`, `import_batch`, `intake_item`, `round_choice`, and
+`review_comment`, so one reviewer is never sent another's comments. No record
+stamp is kept, so no actor's name. Omissions are counted by type and reason
+(`not_in_a_reviewer_export`, `field_not_in_a_reviewer_export`,
+`outside_chapter`, and the reasons of E). Warnings name no record or file:
+`reviewer_withheld` says what was withheld, and `can_disclose` is given when a
+check finds `restricted.leak` or `coordinate.stray` in the project's files or
+cannot compare; it says no place. The command prints those findings with their
+places. In place of a separate `scan release` run it uses those two checks over
+the project, and the `package.leak` search over what it wrote. `--chapter`
+takes the chapter, the claims that name it or that its citations name, and from
+each claim its attestations, concluding inferences and their premises,
+constructs, methods, notes, passages, sources and their contributors, places
+asserted of any of these, support records of an included pair, and notes on an
+included record. `--chapter` is built for the reviewer audience only.
+`stemma.export.json` and the graph still carry the corpus digest and data
+identity, which cover every record file.
+
+For SEC-018, then: in the PDF all words are the author's and are **searched,
+not changed**; pictures in it are **unchecked** for words and places, and
+`image.metadata` reads their data. In the report, disclosure, and export, a
+field is **allowed** as in the table and E1 (names, titles, identifiers,
+locators, codes, counts), **searched and redacted** (the fields marked *words*,
+and model names), or **withheld** (everything else). Names, titles, place names,
+and descriptions are **unchecked** for anything beyond paths, keys, email
+addresses, and stored restricted values.
+
 ### E2. Reviewer comment file
 
 A reviewer attaches comments to claims and saves one file, which the author
@@ -254,7 +315,38 @@ markup or instructions, and writes only `review_comment` records. A repeated
 refused. A comment on an unknown claim is reported and not imported. One whose
 `claim_sha256` no longer matches is imported and shown as made on earlier text.
 Saved but unexported comments live only in the page and can be lost; the page
-MUST say so. Saving a file from a page opened locally is untested.
+MUST say so.
+
+**As built.** The limits are 1,000,000 bytes, 500 comments, 5,000 characters of
+text, and 200 of the reviewer's name, which is one line. Text holds no control
+character but a line break and a tab. A file with any other key, a duplicate
+key, or a value that breaks a rule is refused whole, and no refusal repeats what
+it holds; `package.audience` must be `reviewer`. The one exception is the
+reviewer name: one that breaks its rule is left out, with why, and the comments
+are read. Since a project may be public, a comment holding a local path or a key
+in an address is not imported; a reviewer name holding one is not saved, and its
+comments are imported without it; and each email address in an imported
+comment's text or reviewer name is saved as `[email address withheld]`, as a
+reviewer export writes it. The command says how many it replaced and that the
+comment file is unchanged. In a record's limits that replacement counts as one
+character. The offline page and `review comment add` and `edit` refuse, with why,
+a comment or name holding a local path or such a key, so that nothing the
+reviewer saves is lost at import; a name the page refuses stops the save until it
+is changed or cleared, and every comment stays. `claim_sha256` matches when it is the digest of the claim's text now,
+or of that text as a reviewer export would show it now, so that a redaction is
+not taken for a change. An imported record is `created` by software `stemma
+review import`, since the file proves no one's identity, with `handled` `open`.
+Only `review import` makes one; `record edit` changes only `handled`. Each is
+printed between marked lines as words from outside, not instructions, and
+nothing reads a comment's words to decide anything. In the offline page of a
+reviewer export, and only there, a claim's record page takes a comment, and
+**Your comments** lists, edits, deletes with undo, and saves them as one
+downloaded file, with the file's text shown to copy where a browser saves
+nothing. The page uses no browser storage and sends no request.
+
+`review comment add` reads the claim's text from the export's graph file,
+checked against the digest in its manifest, and writes the comment file whole.
+It replaces only a file that reads as a comment file of the same export.
 
 ### F. Mapping
 
@@ -393,7 +485,8 @@ These files are generated with an export for the Stemma explorer. They are
 derived, never read back, hold no time or machine value, and are listed with
 digests in the manifest. Shapes are provisional and minimal; the explorer and
 maps designs extend them in a later revision. The page computes no state or
-filtering of its own.
+filtering of its own; the one scope it takes from data it already holds is a
+claim's branch ("Map views").
 
 The **data identity** is the SHA-256 of these lines, each followed by LF:
 
@@ -424,8 +517,8 @@ removing a note changes the identity and editing or renaming one does not. The
 corpus digest (CONTRACT-001 E) leaves notes out altogether.
 
 **States as built.** `unreviewed` (a record that the check report counts as
-unreviewed or not admitted: a cited claim, its attestations and evidence notes,
-or a cited source; and any record carrying a review mark that does not apply,
+unreviewed or not admitted: a cited claim, what it reaches (CONTRACT-002 C,
+"Unreviewed items"), or a cited source; and any record carrying a review mark that does not apply,
 CONTRACT-001 G and CONTRACT-002 B1), `retired_link` (a reference to a retired record),
 `annotated`, and `open_finding`. The last two come only from checks whose inputs
 the data identity covers and that read no tool version or saved lookup:
@@ -433,7 +526,8 @@ the data identity covers and that read no tool version or saved lookup:
 `source.footnotes`, `source.changed`, `cite.key`, `bib.uncited`,
 `quote.present`, `quote.page`, `locator.extent`, `number.present`,
 `claim.complete`, `claim.inactive`, `cite.unlinked`, `draft.marked`,
-`quote.self`, and `support.current`. A finding gives its state to the record it is about, or to the
+`quote.self`, `support.current`, `construct.complete`, and
+`construct.credit`. A finding gives its state to the record it is about, or to the
 source file whose part it is about. One about a place in a chapter file that no
 record in effect stands for, as for a citation written there with no record,
 gives it to that chapter's record; with no chapter record, no record has it. The
@@ -448,10 +542,118 @@ with no state is not shown to be clear.
 
 | File (schema) | Content |
 |---|---|
-| `stemma.preview.json` (`stemma.preview/0`), with `--page` for `author` | `data_identity`, `chapters[]` (id, order, manuscript text), `citations[]` (CSL-JSON items), style and locale digests, `assets[]` (SHA-256, kind; bytes inlined in the page), pinned compiler version, an optional print reference, and optional `built_pages[]` (linked page images from a native build of the same manuscript inputs, with that build's identity and watermark state). Whether the reviewer audience gets preview data is open |
-| `stemma.sentences.json` (`stemma.sentences/0`) | `loci[]`: locus, chapter, sentence digest, `claims[]`, `citations[]` (CONTRACT-006 D, H) |
+| `stemma.preview.json` (`stemma.preview/0`), with `--page` for `author` | `data_identity`, `chapters[]` (id, order, manuscript text), `citations[]` (CSL-JSON items), style and locale digests, `assets[]` (SHA-256, kind; bytes inlined in the page), pinned compiler version, an optional print reference, and optional `built_pages[]` (linked page images from a native build of the same manuscript inputs, with that build's identity and watermark state). Whether the reviewer audience gets preview data is open. Not built: no export writes this file, and the served page's preview and built pages come from M instead |
+| `stemma.sentences.json` (`stemma.export-sentences/0`) | `loci[]`: locus, chapter, sentence digest, `claims[]`, `citations[]` (CONTRACT-006 D, H). An export lists every sentence of the chapter files, none when there are none, with no words of it; `claims[]` and a citation's `record` name only exported records. A build writes a file of this name with another shape, and so another schema, `stemma.sentences/0` (CONTRACT-006 H). The offline page shows neither |
 | `stemma.states.json` (`stemma.states/0`) | `records{id: states[]}` computed by `core`: `unreviewed`, `retired_link`, `support_missing`, `support_stale`, `support_unsupported`, `annotated`, `open_finding` |
-| `stemma.maps.json` (`stemma.maps/0`) | `argument`: `nodes[]` (record ID, kind, label, states), `links[]` (from, to, stance or relation, states). `places`: `assertions[]` (place, location record, geometry or `withheld`, certainty, `uncertainty_m?`, sources), `not_drawn[]` (record ID, reason). Audience filtering (E) applies before writing |
+| `stemma.maps.json` (`stemma.maps/0`) | The data of the two maps, below. Audience filtering (E) applies before writing |
+
+**Map data.** `graph export --audience author` writes `stemma.maps.json` for
+the whole project, and `map argument` and `map places` (CONTRACT-002 B13) give
+the same data for a scope. Both are made only from records the graph projection
+holds: a retired record or one left out whole gives nothing but, where a map
+lists it, its ID or file path and why. Neither reads the restricted store. The
+explorer draws both maps from the same data ("Map views"). The reviewer audience
+is not built.
+
+The file holds `schema`, `argument` (of the whole project), `chapter_maps[]`,
+and `places`. `chapter_maps` has one entry for each chapter record shown, in
+chapter order: `chapter`, `label`, `empty?`, `nodes[]` (IDs of `argument`'s
+nodes), `links[]` (positions in `argument`'s links), `unconnected_thesis[]`, and
+`not_drawn[]`. Together they are that chapter's map, as `map argument
+--chapter` gives it, so that a page shows it without working out its scope.
+
+`argument` holds `scope` (`chapter?`, `branch?`), `empty?` (why there is no
+claim), `nodes[]`, `links[]`, `unconnected_thesis[]` (`id`, `label`), and
+`not_drawn[]` (`record`, `reason`: `no_record`, `retired`, or
+`record_left_out`).
+
+- **Scope.** A chapter's claims are those that name it in `chapters` or are
+  marked in its manuscript file. With them come their attestations and
+  evidence; each relation that concludes on one, with its premises; relations
+  that undercut those, with theirs; a `rival_reading` claim that one of them is
+  a premise against or for, with what concludes on it; the evidence of every
+  claim shown; and the constructs they name. A premise's own concluding
+  relations are not followed. A branch is one claim and the premises that reach
+  it through relations, however many steps away. With no scope, every claim and
+  relation is shown. A thesis no link reaches is listed in
+  `unconnected_thesis`.
+- **Nodes** (`id`, `kind` `claim`, `note`, `passage`, `inference`, or
+  `construct`, `role?` of a claim, `relation?` of an inference, `label`,
+  `states[]`). Each relation between claims is a node of its own, so that
+  several premises support jointly and an undercut points at a relation.
+- **Links** (`from`, `to`, `record`: the record that states it, `stance?`,
+  `relation?`, `states[]`, `unverified[]`): evidence to claim with the
+  attestation's stance; premise to relation (`premise`; an attestation premise
+  links its evidence); relation to its conclusion; claim to construct (`uses`);
+  and a stated relation between two constructs already shown. No other link is
+  made.
+- **Unverified** (`unverified` not empty): `unreviewed`, where the link's record
+  has no review mark that applies; and for an evidence link, no current support
+  record answering `supported` for each passage the attestation offers
+  (`no_passage`, `support_missing`, `support_stale`, `support_only_partial`,
+  `support_unsupported`, `support_cannot_be_told`). Support is judged only for
+  evidence offered as support, so a link with any other stance carries
+  `no_support_judgment_for_this_stance`.
+
+`places` holds `assertions[]` (`place`, `place_label`, `location`, `geometry`,
+`restricted?: "broad_area"`, `certainty`, `method`, `uncertainty_m?` (absent
+where unstated, never zero), `period?`, `sources[]` (`id`, `label`,
+`passage?`), `states[]`, `unverified[]` (`unreviewed`)), `not_drawn[]`
+(`record`, `place?`, `place_label?`, `reason`, `sources[]`), and
+`public_beside_restricted[]`. Each location is its own assertion; none is
+merged. `geometry` is that of a public location or a released area
+(CONTRACT-001 H) and nothing else. `not_drawn` reasons, in the order they are
+tried: `record_left_out` (the file path alone); `restricted_not_shown` and
+`restricted_no_area`; `untraced` (no evidence that is a source or passage
+shown); `no_geometry`; and `no_location` for a place with no location shown.
+Assertions that relate places (`place_assertion`) are in the graph and draw
+nothing here. `public_beside_restricted` names places that show a public
+location and have a restricted one.
+
+**Map views.** Both explorer pages show an "Argument map" and a "Places" view,
+each only where its data holds something: a node; an assertion or a `not_drawn`
+entry. The offline page holds the map data inlined; the served page asks for it
+(`/api/maps`), and its `boot` answer says which views there are. The page is
+given only the filtered data above, so a restricted position is not in it to be
+hidden. The views draw with SVG made by Stemma's own code: no map or layout
+library, no background data, no tile, and no request. Record text is text nodes,
+with hidden characters shown. Nothing in a view changes a record.
+
+- **Addresses.** `#/maps/argument`, `#/maps/argument/chapter/<id>`,
+  `#/maps/argument/branch/<claim id>`, `#/maps/places`, and
+  `#/maps/places/place/<id>`. The record browser is not mounted on them.
+- **Branch.** The page takes a claim's branch from the whole map by the rule
+  under "Scope". A test compares it with `map argument --branch`. Its
+  `not_drawn` list is the whole project's, and says so.
+- **Argument drawing.** Columns, with what is concluded at the left, constructs
+  last, and room kept for a line where it passes a column (for at most 600 such
+  places; beyond that lines may run behind boxes). Kinds and links are told
+  apart as DESIGN.md sets out, never by color alone. Each box is a link to its
+  record. At most 120 items and 360 links are drawn: the thesis first, then
+  claims, each with what is joined to it. A larger scope says that its drawing
+  is partial and gives both counts.
+- **Argument list.** Every item of the scope, each with the links that end at
+  it, in words, with each reason a link is unverified and a link to the record
+  that states it. 100 items, then 100 more on request.
+- **Places drawing.** A flat grid of longitude and latitude, one degree of
+  longitude drawn as wide beside a degree of latitude as at the middle of the
+  fitted view. The page says there is no background map. Longitudes are cut
+  where the widest stretch holds no location, so places beside the 180th
+  meridian stay beside each other. Each assertion is lettered and drawn apart. A
+  dashed ring shows a stated distance of a point only, drawn roughly; a distance
+  stated for an area is in words only. A restricted broad area is hatched and
+  named "Restricted: broad area", its letter at a corner: no centre, average, or
+  preferred point is worked out. A fitted view is at least 2 degrees of latitude
+  tall. Buttons zoom, move, and fit, from the drawn shapes alone; marks outside
+  the view are left out of it and counted. At most 300 locations are drawn, the
+  chosen place's first, and a larger map says it is partial. A mark chooses its
+  place, which lists every assertion and undrawn row of that place, saying that
+  they differ where the recorded geometries do.
+- **Places list and not drawn.** Every assertion by place, in words with its
+  positions as written, sources, certainty, method, and stated distance or that
+  none is stated; 100 places, then more on request. `not_drawn` is listed below
+  both forms, 100 rows, then more on request.
+- A screen at least 60rem wide opens on the drawing, a narrower one on the list.
 
 ### K. Source views
 
@@ -519,8 +721,13 @@ that page, and then only as flags, with no outcome. None of these is proof.
 **Original.** `form`, `page_count?`, `description?`, `held_at?`,
 `obtained_from?`, `acquired_at?`, `version?`, and `files[]`: `sha256`, `size`,
 `media_type`, `index?` (a page image), and `upstreams[]` (`record`, `url?`,
-`retrieved_at`, `version?`) of the upstream records whose `sha256` equals the
-file's. An upstream's auxiliary addresses are not originals. A file with an
+`retrieved_at`, `version?`, `locations?`) of the upstream records whose
+`sha256` equals the file's. `locations` lists, in the record's order, every
+other place the upstream lists (CONTRACT-001 G): `kind`, `url?` or, for a
+private copy, `label?`, and, where the record holds a comparison, `compared`
+(`at`, and `same`: whether that place gave the original's bytes then). The
+explorer and `excerpt` show each one. Showing a place asks it nothing, and does
+not say it still gives the original. An upstream's auxiliary addresses are not originals. A file with an
 `index` is given only for the pages the passage lies on;
 `other_page_files` counts the rest. Every address and holding statement passes
 the local-path rules of E.
@@ -564,7 +771,8 @@ listed with its digest in the manifest.
 **What is read.** `report/report.json` and the template its `manuscript` names:
 the directory `build report` uses when none is named. Other report directories,
 the generated `report.md`, `report.typ`, `report.pdf`, and `verification.md`,
-and the files under `manuscript/` are not read. The template name is a relative
+and the files under `manuscript/` are not read for it; those are read as "The
+chapter files" below says. The template name is a relative
 path that stays inside `report/`. It, `report.json`, and each directory on the
 way are read only when they are plain files and directories, never links.
 
@@ -641,6 +849,94 @@ highlights nothing. On a narrow screen the pane lies over
 the lower part of the window and can be closed. The content security policy (D)
 is unchanged and the page sends no request.
 
+**The chapter files.** A project with files under `manuscript/` (the Stemma
+copy of CONTRACT-006 A to H, taken over or written) also has `chapters` in
+`stemma.manuscript.json`. A project with none has no such field, and its file
+is as it was. `state` of the view then speaks of the report alone: it is `none`
+for a project with chapters and no report.
+
+It is made from the one parsed model that checks and builds read (CONTRACT-006
+D), in the order `build draft` sets the chapters. No link, citation, highlight,
+or place comes from matching text. `chapters` holds `state` (`read`, or
+`unavailable` with `why`), `chapters[]` (`path`, `title?`, `body[]`,
+`endnotes[]`), `notes[]`, `bibliography[]`, `works{}`, and `problems[]`.
+
+- A `body` is a tree of headings (levels 1 to 4), paragraphs, block quotes,
+  lists, tables, figures (alternative text and caption; no image),
+  alternatives sections, and unconverted blocks, as written. Its parts are text
+  with its emphasis, language, and direction, note markers, citation clusters,
+  hard line breaks, and `withheld`. Text is literal: no asterisk, angle bracket,
+  or address in it is read as markup. A cross-reference shows a figure's or
+  table's number, and otherwise the ID it names, marked. An index entry shows
+  nothing.
+- Notes are numbered as `build draft` numbers them (CONTRACT-006 G): a citation
+  in running text becomes a footnote, adjacent ones share it, and footnotes and
+  endnotes are two series. The citations are formatted by the same processor in
+  the same order, and the bibliography lists the cited works and
+  `bibliography_include`. Punctuation is not moved around a note number as the
+  build moves it in every case, and footnotes are listed after the text,
+  endnotes after their chapter.
+- A note's `citations[]` has one entry for each citation item: `key` and
+  `locator?` as the chapter writes them, `source?`, `entry?`, `text?` (the
+  formatted words of its cluster) or `withheld?`, `as_found?` for an item tied
+  to no source, `sentence?`, `quoted[]` (the words the chapter quotes and
+  attributes to the item), `note_quotation?` (the passage's words the build puts
+  in the note, only when the view is `highlighted`), `original?`, and `view`.
+- A bibliography entry holds `source?`, `text?` or `withheld?`, and `places[]`
+  (`note`, `citation`).
+
+**A chapter citation's view** is a source view of `kind` `citation` (K), made
+from what the chapter says now: "one writable copy" (CONTRACT-006 D) makes the
+record's own key, locator, quotation, and sentence history, and none of them is
+read. The record that the item's `id` names says only which passage it is. The
+view is `highlighted` only when that record is in effect and names a passage
+that is `highlighted`; the chapter's key names exactly one source that is the
+passage's source or a part of it; the cited place fits the passage, being the
+passage's own (the same locator label and value, a hyphen and an en dash read as
+one mark, as the build reads them) or one, such as a range of pages, that the
+passage's address lies wholly within by the rules of `quote.page`
+(CONTRACT-002 C), in which case `why` gives both places; and every quotation the
+chapter attributes to the item stands in the passage's words under
+`quote-fold/0` (CONTRACT-002 D). Otherwise it is
+`no_passage` or `citation_differs`, or the passage's own state, says why, and
+highlights nothing. `takeover` captures no passage, so each of its citations is
+`no_passage` until `passage link` (CONTRACT-002 B15) names one, which it can
+once the cited source's text is held. A highlight shows which words the citation
+rests on; it does not show that they support the sentence.
+
+**The place in the original.** `original` holds what records say of the file
+that was taken over: `file` (the batch's `original_name`), `citation` (the
+citation record's `document_position`), `sentence` (the `document_position` of
+an origin, of the same batch, of a claim whose span holds the item), and
+`sentence_changed` when the record's sentence digest is not the sentence as the
+chapter reads now. `takeover` records a place only for what it recorded: a
+sentence with no citation has none, and text written since has none. The
+original file itself is not shown.
+
+**Disclosure** is as above. Chapter text, quoted words, sentences, places, and
+records' words that begin as a local path are withheld. Nothing rests on a
+retired or invalid citation record: its passage, found text, and place are not
+given. A view that would rest on a passage or source left out is
+`not_exported`, with no text, pointer, or detail. The coordinate scan covers
+the chapters. Something withheld or left out, a chapter file that cannot be
+read, and a citation the processor could not format warn
+`manuscript_incomplete`; a citation that is not highlighted does not. The
+chapters have the 8,000,000 byte limit to themselves; over it they are
+`unavailable` with that reason, and the report is kept.
+
+**Showing the chapters.** When there are chapters, the host page shows a
+control to them at the fragment route `#/chapters`, with the report's routes
+under that name. The page says that these are the chapter files as read, not
+the typeset PDF. Everything is text nodes under K; no address in chapter text
+or a citation becomes a link, and nothing is loaded. A citation's words, or for
+a cluster of several works a link for each, open its pane: the formatted
+citation, the cited source, the place in the original, the quoted words, and its
+view with the passage views, shown as K and M say, originals and estimates on
+scans included. A bibliography entry opens the first of its places whose view is
+`highlighted`, else the first, saying which, and lists every place with its
+state. There is no limit on the number of sources; the served page (M) has no
+size limit.
+
 ### M. The local server
 
 `browse` (CONTRACT-002 B; ADR-012) serves the explorer to a browser on the same
@@ -681,7 +977,8 @@ for by a digest the snapshot records, in places the command was given
 | `GET /pdf-worker.js`, `GET /pdfjs/pdf.worker.min.js`, `GET /pdfjs/openjpeg_nowasm_fallback.js`, `GET /pdfjs/jbig2_nowasm_fallback.js` | none | The pinned pdf.js worker and its two image decoders. They hold no project data |
 | `POST /api/session` | `{}`, signed with the one-time code | `{"secret"}`, once; after that the refusal `code_used` or `code_expired` |
 | `POST /api/status` | `{}` | `{"state": "current" \| "rebuilding" \| "failed", "data_identity"?, "message"?}` |
-| `POST /api/boot` | `{}` | Banner data and the manuscript view's state |
+| `POST /api/boot` | `{}` | Banner data, the manuscript view's state, whether it holds chapters, and which map views there are (J) |
+| `POST /api/maps` | `{}` | The map data (J), as `stemma.maps.json` holds it |
 | `POST /api/arras` | `{"call"}` with `call` one of `version`, `viewer`, `meta`, `status`, `schemaCatalog`; or `{"call": "export", "request"}` | What arras's static client answers |
 | `POST /api/query` | `{"module", "query", "variables"?}` | What arras's `moduleQuery` answers, or its refusal; for arras's search query, Stemma's answer in its shape |
 | `POST /api/search` | `{"text", "type"?, "offset", "limit"}` and nothing else | One page of Stemma's search ("Search") |
@@ -690,6 +987,10 @@ for by a digest the snapshot records, in places the command was given
 | `POST /api/original-page` | `{"text", "index"}`, a source file ID and a part's index | Which page of which original the part is, or why none is established ("Originals") |
 | `POST /original` | `{"sha256"}` | The bytes of the original with that digest, or why they cannot be given ("Originals") |
 | `POST /api/original-highlight` | `{"passage", "index"}`, a passage ID and a part's index, and nothing else | Boxes to draw on that page of the original, as a highlight or as an estimate on a scan, or why none is drawn ("Highlighting on originals") |
+| `POST /api/sentences` | `{}` | Every sentence of the chapter files with its claims ("Typeset pages") |
+| `POST /api/trace` | `{"from"}`, a sentence locus or a record ID of at most 200 characters, and nothing else | What `record trace` gives for it, or none |
+| `POST /api/pages` | `{"kind"}`, one of `preview`, `draft`, and `camera-ready`, and nothing else | Where each sentence lies on those pages, that a preview is being typeset, or why there are none ("Typeset pages", "Preview") |
+| `POST /api/pages-pdf` | `{"kind", "sha256"}` and nothing else | The bytes of those pages' PDF with that digest ("Typeset pages") |
 | `POST /pdfjs-data` | `{"name"}` | A character map or standard font of the pinned pdf.js, looked up by name among those held in memory |
 
 Each answer made from the snapshot is `{"data_identity", "result"}`. The
@@ -736,11 +1037,17 @@ are refused in the page as the static profile refuses them.
    keeps no request log. The file is removed when the code is used or expires,
    and when the command ends. The secret is written to no file by Stemma.
 9. The page removes the code from its address at once and keeps the secret in
-   `sessionStorage` only. It signs with both and sends neither. When it cannot
-   reach the server, other than because the page itself is being left, or an
-   answer's proof is missing or wrong, it drops the secret, shows nothing it
-   loaded, says that the server has stopped, tells the author to close the tab
-   without reloading it, and asks no more. On `code_used`, when it has no secret
+   `sessionStorage` only. It signs with both and sends neither. A call that
+   cannot reach the server is tried five more times, after waits of 1, 2, 4, 8,
+   and 15 seconds, each try signed anew; meanwhile the page keeps its secret,
+   and what it shows is covered once it has gone unconfirmed ("Freshness"). A
+   proved answer to any try carries on as before. When the last try fails too,
+   other than because the page itself is being left, or as soon as any answer's
+   proof is missing or wrong, which is never tried again, it drops the secret,
+   shows nothing it loaded, says that the server has stopped, tells the author
+   to close the tab without reloading it, and asks no more. Where the exchange
+   reached the server and its answer was lost, the next try is answered
+   `code_used`. On `code_used`, when it has no secret
    already, it says that another page or program opened the link first, that
    unless that was the author another program may be reading the records, and to
    stop the command before running it again. On `code_expired` it says that the
@@ -764,16 +1071,137 @@ are refused in the page as the static profile refuses them.
     separate files, with none inline. No part of this policy is loosened for
     originals: nothing is evaluated, WebAssembly included, and no `blob:` or
     other address is added.
-12. The server and its child make no outbound request.
+12. The server, its child, and the processes it starts to read an original's
+    page or to typeset a preview make no outbound request.
 13. A request's cost and answer are bounded. A search reads each entry's search
     text once, for at most 16 words of a text of at most 200 code points, and
     lists at most 200 entries (500 in arras's shape). An answer to `query`,
-    `arras`, or `search` is at most 8 MiB; a larger one is not sent, and the call
+    `arras`, `search`, or `trace` is at most 8 MiB; a larger one is not sent, and the call
     is refused with `answer_too_large` (422). arras's own limits bound its other
     queries. A source view and the manuscript view have no size cap: they are as
     large as the records make them, and a request gets at most one. An original
     is at most 256 MiB, at most two are held in memory at once, and others wait;
     an answer with an original that is not taken within 120 seconds is ended.
+    The one call that starts typesetting is bounded under "Preview".
+
+**Typeset pages.** The served page has a **Pages** view when the project has
+chapter files; the offline file has none and holds no page. It shows a preview
+of the current data ("Preview") and the pages of a build of it, and moves from a
+sentence on a page to its claims and their evidence and back.
+
+- **Sentences and traces.** `/api/sentences` lists every sentence of the chapter
+  files (`locus`, `chapter`, `path`, `line`, `text`, `claims[]`);
+  `/api/trace` answers with `record trace`'s own result (CONTRACT-002 B,
+  "Reading records") for a locus or record ID, which is only looked up. A trace
+  answer is bounded as a search's is (rule 13). The child reads the project
+  again for the first of these calls, and answers only when that read gives the
+  snapshot's data identity; otherwise the call is refused with `index_stale`.
+- **A build's pages.** `/api/pages` reads `build/<kind>/stemma.sentences.json`
+  and `linked.pdf` (CONTRACT-006 H). Those folders and names are fixed in the
+  command; a request chooses only between the two kinds. The command follows no
+  symbolic link, and reads only plain files, of at most 64 MiB for the map and
+  256 MiB for the PDF. They are a project's files, which anything may have
+  written. So the map is taken only when it has the whole shape, with every
+  rectangle on one of its pages; its pages are given only when its data
+  identity and Stemma version are the server's and `linked.pdf` has the digest
+  it names; and otherwise the answer says which of these failed (`no_build`,
+  `stale`, `other_version`, `damaged`) and what to run. The answer holds page
+  sizes, the comparison with `book.pdf`, and each sentence's rectangles, and
+  nothing of the map's claims or citations: what a sentence is linked to comes
+  only from the files as the snapshot reads them. This does not show that a
+  build wrote the folder: whoever can write the project's files can write one
+  that passes, and the page says so. `/api/pages-pdf` gives the bytes of that
+  PDF only when its digest is the one asked for and the one the map names, as
+  originals are given (the same headers and proof, counted among the two held
+  at once), and nothing else (`pages_not_held`). For a build's kind, neither
+  call runs a program, starts a build, or writes anything. Both give a PDF only
+  for the data identity the server is serving.
+- **The view.** The page checks the PDF's digest, draws one page with the same
+  pdf.js and limits as an original, with no annotation, and lays a link over
+  each rectangle of each sentence that has a claim. A sentence with no claim is
+  no control there, and is marked "no linked claim" in the reading text. The
+  reading text lists the shown page's sentences in the order their first
+  rectangles stand, as real text with the same links; it is the keyboard and
+  screen-reader route, and the overlays are hidden from both. Sentences with no
+  rectangle are listed apart. The statement over the page says that the pages
+  are a build's linked rendering. The Typst version and how its lines compare
+  with `book.pdf` come from the map, so it gives both as what the build
+  recorded, not as Stemma's finding, with what such a comparison does not look
+  at. Where there are no pages, the reason
+  is shown with the sentences, labelled not typeset.
+- **The trail.** For a sentence it shows each linked claim, chosen by none, with
+  its attestations and recorded stance, notes, passages with their locators,
+  sources, and recorded inferences, then the sentence's citations apart, then
+  every link that cannot be followed. A sentence with no claim is said to have
+  nothing showing what supports it. From a claim, and from the record page of a
+  claim, attestation, note, passage, source, or citation, the view lists every
+  sentence the trace gives, each with its pages. Nothing is shown as verified:
+  a link is what was recorded.
+- **Routes.** `#/pages/<kind>/page/<n>`, `#/pages/<kind>/sentence/<locus>`, and
+  `#/pages/<kind>/record/<id>`, in the fragment, which no request carries. The
+  view opens on the preview.
+
+**Preview.** A preview is typeset by the command on this computer, with the
+installed pinned Typst, and drawn by the page. **It is not compiled in the
+browser**, so FR-65 and PRV-01, which ask for that, are not met: no browser
+Typst compiler or other new dependency is added. `/api/pages` with kind
+`preview` is the only call that starts a program that typesets.
+
+- **What starts one.** Only a call that passed every rule above, so only the
+  page the command opened. The request holds the kind and nothing else: it names
+  no file, program, option, mode, or converter. No tool of N asks for pages.
+- **What runs.** The command starts one process of its own, which reads the
+  project, answers only for the snapshot's data identity (else `stale`), and
+  typesets the chapter files as `build draft` does, watermark and fonts
+  included, then the linked rendering of CONTRACT-006 H. **No image converter is
+  ever run**: none is named, and neither a request nor a project file can name
+  one. A TIFF or EPS figure is a labelled box. The only other program run is
+  the pinned Typst, with the arguments, environment, and root of a build.
+- **Nothing is fetched.** The pinned Typst is used only where the plugin's data
+  directory already holds it and it runs; otherwise the answer is
+  `typst_not_installed` and says to run a build once. No archive is unpacked,
+  no network is used, and nothing is written in the data directory.
+- **Nothing is written in the project**, `build/` included. The worker writes
+  into a new folder of the system's temporary directory, which the command
+  removes when the worker has ended. The command holds the PDF's bytes in
+  memory, at most 256 MiB, for one data identity. A preview has no report or
+  build record, and no check, build, or release reads it (PRV-04).
+- **Bounds.** One preview runs at a time. The files of one data identity are
+  typeset at most once while the server runs, a failure included, so that
+  asking again runs nothing; but `typst_not_installed` and `stale` are kept for
+  10 seconds only. When another data identity is asked for, the running one is
+  ended. One that takes more than 180 seconds is ended (`too_slow`). The worker
+  ends itself above 2 GiB of resident memory (`too_much_memory`); **Typst's own
+  memory is not bounded**, only its time. The worker leads its own process
+  group (on Windows the process tree is ended), so that ending it ends the Typst
+  it started, as does closing the server. A command that is killed without the
+  chance to clean up can leave a running Typst, which ends when it finishes, and
+  the temporary folder.
+- **States.** `compiling` (with the seconds so far; the page asks again), ready,
+  or `unavailable` with the reason (also `manuscript_unreadable`,
+  `project_unreadable`, `no_chapters`, `typesetting_failed`, which gives what
+  Typst said, `too_large`, `failed`). While compiling, and on any failure, no
+  earlier page is shown (PRV-05). A change to the files takes the page's data
+  down ("Freshness"); the page then asks anew, so the new text is typeset
+  (PRV-06, for the served page only).
+- **What is withheld.** Typst quotes lines it could not take, so what it said,
+  what typesetting found, and the other reasons that quote the project or an
+  error pass the build's withholding (CONTRACT-002 E1) before the page gets
+  them. A text that holds what looks like a local path is replaced whole by a
+  statement that it was withheld, as in L. A preview does not read the
+  restricted store: it compares with the geometry that restricted records still
+  hold beyond what was released, so a value that only the store holds is not
+  looked for here.
+- **Labels.** The page says it is a preview and not a build output, that
+  Stemma's command typeset it and the browser only draws it, that it is a
+  watermarked draft, and how it stands to print: **differs**, with each known
+  reason (a figure that needs a converter, which a build that names one would
+  place; or links that moved lines), and otherwise **cannot tell**. It never
+  says that it matches: no tested comparison with a print build exists
+  (PRV-03). Beside it are what typesetting found: missing characters, fonts of
+  this computer, unplaced figures, citations that could not be formatted, and
+  the build's other notes. Citations are formatted by citeproc-js before layout,
+  by the build's own converter (PRV-02).
 
 **Search.** The server searches every entry of every type in the served graph.
 An entry of a searched type (F) is searched by its `searchText`; every other
@@ -939,8 +1367,14 @@ highlighted.
   The two must be equal, character for character. For a highlight, nothing is
   folded, trimmed, reordered, or matched approximately, so an edited or corrected
   part, a transcription that differs, and a page whose columns the converter
-  reordered get none. A highlight's quoted words are found by their recorded
-  offsets in the part, never by search.
+  reordered get none. One exception: where the part holds code set from the
+  page's character grid (a `preformatted` block of basis `fixed-pitch`,
+  CONTRACT-007 I), whose spaces and blank lines the page's text does not hold,
+  both texts are compared with all white space left out, and the recorded
+  offsets are moved to match; every other character must still be equal, in
+  order. A part whose quoted stream holds a table gets no highlight. A
+  highlight's quoted words are found by their recorded offsets in the part,
+  never by search.
 - **Positions.** Boxes come from the page's drawing operators, not from the text
   layer's word list. Every non-space character of the page's text must come, in
   order, from a glyph the operators draw: the two sequences must be equal for the
@@ -981,10 +1415,41 @@ highlighted.
   where pdf.js cuts it down. An annotation that pdf.js itself cannot read is not
   detected.
 - **Unclear geometry.** No highlight is given for a rotated page; rotated, skewed, or
-  mirrored text; vertical text; right-to-left text on a quoted line; a quoted
-  ligature (one glyph for several characters); a quotation that joins, begins, or
-  ends at a word split by a hyphen at a line end, a page break included; or a
-  quoted glyph with no width.
+  mirrored text; vertical text; right-to-left text on a quoted line; or a quoted
+  glyph with no width. Ligatures and words split at a line end are held to the
+  two rules below.
+- **Ligatures.** One glyph for several characters is marked only where its text
+  is exactly one of U+FB00 to U+FB06, or exactly `ff`, `fi`, `fl`, `ffi`, or
+  `ffl`, and the quotation takes in every character the glyph stands for; its box
+  then covers the whole glyph. Any other glyph for several characters, whatever
+  the file's character map calls it (a word, digits, other letters), and a
+  quotation that begins or ends inside one, give `ligature`. As for single
+  letters, the map is trusted for what the glyph's shape is.
+- **A word split at a line end** (a line ending in a hyphen-minus, soft hyphen,
+  U+2010, U+2011, or `¬`) is marked only where the quotation holds the whole of
+  it, both halves and the hyphen, so that no mark lies on a part of a word, as on
+  "can" of a split "cannot". The word is the unbroken run of characters before
+  the hyphen and the one that begins the next line; punctuation around it, signs
+  of numbers apart, may be left out. All of these must hold, or the answer is
+  `hyphen_split`:
+  - from the recorded offsets: a letter (combining marks aside) stands directly
+    before the hyphen and another begins the next line of the quoted stream;
+    neither half holds a number; the break does not cross from one part to
+    another, a page break included, and a quotation that takes in the first word
+    of a part after one that ends in a hyphen is refused; the part is not code
+    set on a character grid. A hyphen after a space, a dash, is refused with the
+    rest wherever the quotation meets it;
+  - on the page read again: only white space lies between the two halves in the
+    page's text; the next line's first glyph is of the hyphen's size (within 2
+    in 100), from 0.6 to 2.2 text sizes below it and left of it; the unbroken
+    line of glyphs that begins there ends right of where the line the hyphen ends
+    begins; and no text of that size lies on a line between the two. So the top
+    of a next column, columns set row by row, and lines out of order are
+    refused. A line is followed across gaps of at most one text size, so columns
+    closer than that are not told apart; the boxes still lie only on the glyphs
+    at the recorded offsets.
+  The boxes are those of the quoted glyphs, the hyphen included, one for each
+  line.
 - **A scan gets no highlight.** Such a page shows an image, and its text is drawn
   invisibly over it (rendering mode 3), or under it. The positions are the
   recognition engine's estimate of where words are in that image. Nothing the
@@ -994,8 +1459,9 @@ highlighted.
   file says. So at most an estimate is shown.
 - **Estimates on scans.** The product owner requires that scanned pages show
   approximate highlights where possible, by a method that can be refined. Where
-  no highlight is placed, whatever the reason (a quotation split by a hyphen
-  included, so its page is read too), the same process looks for an estimate:
+  no highlight is placed, whatever the reason (a split word that cannot be
+  marked included, so its page is read too), the same process looks for an
+  estimate:
   - *Which pages.* Images must cover at least half the page. The part covered is
     that of their union, counted over the centers of a grid of 200 by 200 cells.
     At least half of the page's glyphs (white space and glyphs off the page
@@ -1219,12 +1685,14 @@ running. It then removes the launch file and ends its child.
   author should close a tab that says the server has stopped, and open only what
   a running `browse` opens.
 - Another program on the port gets the body of each call the page makes before
-  it sees that the answer is unproved, at most the calls already under way: a
+  it sees that the answer is unproved, at most the calls already under way, and
+  any begun while the server could not be reached, which are tried again: a
   search's words, a query, or a record ID, never record contents, the secret, or
   the code. Their signatures open nothing: the server that took that key has
   stopped.
 - Another program can still stop the page, by holding the port or by answering
-  nothing.
+  nothing, and another user who keeps the connections full for longer than the
+  page's tries (rule 9) ends its session.
 - An original is a file from outside, parsed by pdf.js or the browser's image
   decoders. A flaw in either could do what the page can. The worker holds no
   secret, and the policy lets it connect nowhere but the server's own address,
@@ -1450,7 +1918,7 @@ Whether a host asks the author before a tool call is the host's setting.
 | The output directory holds something with an export file's name that no export manifest there lists as its own (C) | Exit 5; nothing written or removed | no | Use another directory, or move it |
 | A restricted location holds more than was released | Geometry left out; `restricted_in_project` warning; export written; exit 1 | no | Move the value to the restricted store |
 | The installed copy lacks its page template | Exit 70; nothing written | no | Install Stemma again |
-| `--audience reviewer` or `--chapter` in this version | Exit 2, not implemented: a partial filter could disclose withheld text | no | None yet |
+| `--chapter` with `--audience author` in this version | Exit 2, not implemented: a chapter cut is made for a reviewer export only | no | Export the whole project, or a reviewer export of the chapter |
 | Graph beyond the measured size | Export succeeds with a warning and the counts | yes | Scope by chapter |
 | Browser refuses to load | The page names the failing file or record | no | Re-export; report |
 | A served request breaks a rule of M | Refused with a status and code; nothing is read from the snapshot | no | Open the page from `browse` |
@@ -1494,7 +1962,7 @@ output, and checks that a coordinate seeded in prose is warned about.
 | Element | Evidence | Not shown |
 |---|---|---|
 | Projection loads | The pinned 0.8.1 loader accepts the export of the worked example and of a synthetic project with every kind, field, and pair of linked types (44 types, 275 relationships) | A real author's project |
-| Author export, `graph export`, `graph status` | Local tests: byte determinism, omissions, restricted geometry, invalid and unreadable records, local paths, refusals, files that are not an export's own, a fresh clone, and a run from the installed plugin | `reviewer` filtering; `--chapter` |
+| Author export, `graph export`, `graph status` | Local tests: byte determinism, omissions, restricted geometry, invalid and unreadable records, local paths, refusals, files that are not an export's own, a fresh clone, and a run from the installed plugin | `reviewer` filtering and `--chapter`: see Reviewer export and comments below |
 | Offline page | In headless Chromium on one macOS system (Apple silicon), from a local file with the network off: search, diacritic search, links in both directions, Back, reload, 150 links on one record, hostile record text shown as text, no request, no console error. axe-core reported no violation on the arras home, list, and record views it was run on, or on the Stemma banner | Other browsers, systems, and desktop hosts; keyboard and screen-reader use by hand |
 | Scale | The stock static browser loaded 10,000 synthetic nodes in about 0.28 s and 100,000 in 2.5 to 2.9 s in an earlier feasibility test | This projection at that size, real note text; arras claims support for 1,024 nodes and 7.9 MB, past which an export warns |
 | arras limits | Search types, 100 keys, 50 fields, 128 KiB of views, and no folding are tested against the pinned package (`tests/arras.test.ts` and the build spike) | Later arras releases |
@@ -1503,12 +1971,13 @@ output, and checks that a coordinate seeded in prose is warned about.
 | Local server (M) | Local tests of each rule against raw requests, the built command, and headless Chromium on one macOS system (Apple silicon), with a hostile page on another loopback port and a name mapped to this computer; another program taking a stopped server's port before and after the page has data, answering 200 with no proof, a made-up one, and a real answer repeated; real answers with a changed body; changed paths, statuses, and nonces and repeated requests against the signing code; the installed plugin served the worked example. Worked example: ready in 2.6 s, rebuilt in 2.5 s after an edit, 7 ms a call for the scan; the holding process used up to 0.9 GB while building and 0.1 GB after. Synthetic project of 5,000 sources (172,873 inputs, 79,020 entries, no report): ready in 31 s, rebuilt in 32 s after an edit, 11 s after a touch that changed nothing; the scan adds about 0.2 s to each call (a search took 0.25 s; the page opened in 0.9 s); the holding process used up to 9.4 GB while building and 1.5 GB half a minute after (its resident size still showed 11.6 GB) | Linux and Windows, where the launch file, the opener, and the file modes are untried; desktop apps and the system's real opener; other browsers; a real author's project; a computer with 16 GB or less; a network file system; keyboard and screen-reader use by hand; any outside security review |
 | Originals (M, "Originals") | Local tests over invented PDFs and images: the page rule on every case and on the worked example's records (every part of its 14 source files is a page of its one PDF); links, swapped, changed, and unrecorded files; each refusal; headless Chromium from every place a source view appears, with each reason, a PDF with scripts, links, a form, XFA, and an attachment (no policy violation, other request, dialog, window, or download), JPEG 2000 and CCITT images drawn with every later script blocked, a character map, and changed answers. The installed plugin served an invented original and pdf.js's parts. One local run, not in the tests, with the worked example's own PDFs on one macOS system (Apple silicon): for one passage of each of the 14 source files, the passage's words were on the page the rule gives when that PDF was read again, and each page was drawn in 0.2 to 3.8 s from opening the passage, with no console message. The release grew by about 2.3 MB: the worker 1.33 MB, the two decoders 0.47 MB, and the served page's script from 0.42 to 0.94 MB | Other browsers, systems, and slower machines; PDFs of other kinds, very large ones, and those with embedded color profiles (not applied); a JBIG2 image in the tests (CCITT, which the same decoder reads, is tested); a JPEG page image drawn in the browser; Windows, which has no flag to refuse a link at opening; keyboard and screen-reader use by hand; any outside security review |
 | Served search (M, "Search") | Local tests against a brute-force scan on a synthetic project of 150 sources, every substring of 1 to 6 code points of Latin, Greek, Arabic, Japanese, Thai, and hostile test titles, bounds, and headless Chromium (every page of a search, and all 260 links of a record in each direction). Synthetic project of 5,000 sources (79,020 entries of 14 types, 20 million characters of search text, one macOS machine): 400 queries gave the matches, counts, and order of a brute-force scan over all 38,690 pages (7.7 million listed matches, up to 78,441 for one query); 542 records of every type were found by ID, and 294 by words read from their record files. One page took a median of 13 ms in the process (95th percentile 22 ms, at most 62 ms; 60 ms for 16 words), and about 0.2 s through the server, nearly all of it the freshness scan. Preparing search took 0.12 s and 22 MB of heap at the start of each snapshot; against the previous version the holding process's footprint grew from 1.42 GB to 1.46 GB, half a minute after a build that took 30.3 s before and 30.8 s after. The largest page of 200 matches measured 431 KB. In the page: the Search view showed a first page in 0.3 to 0.8 s and another page in 0.2 to 0.3 s; arras's box showed 200 matches in about 0.8 s, its 0.25 s typing delay included, at up to 3,400 elements (500 matches: up to 8,200, and narrowing to one type took 0.44 s against 0.30 s); a chapter's 375 citations and 125 claims were all listed after 12 presses of "Show more", each 0.3 to 0.5 s | A real author's project; much larger projects; other browsers, systems, and slower machines; a record with thousands of links; keyboard and screen-reader use by hand |
-| Maps | Argument and geographic views over synthetic data rendered quickly; a 300-claim map was unreadable without scope | Real data |
+| Maps | An earlier feasibility test over synthetic data: a 300-claim map was unreadable without scope. Map views ("Map views", J), over invented records: tests of the data, of a branch against the command's, of the layouts (bounds, no box over another, the 180th meridian), and of restricted positions in the export, page, and served answers; in headless Chromium on one macOS system, offline with the network off and served: kinds and links told apart by outline and line, every drawn item and link also in the list, a record opened by keyboard and returned from, hostile text inert, no request beyond the page's own server, axe-core with no violation on each form of both views in light and dark, a partial large map, and a 375 pixel screen | Real data, and any large real project; other browsers and systems; keyboard and screen-reader use by hand; whether a reader finds a large drawing readable |
 | MCP: how hosts start it (spike, one macOS system, throwaway profiles, a stand-in model API on 127.0.0.1 and no sign-in) | Claude Code 2.1.236 started a probe plugin's server from `plugin.json`, both through `claude mcp list` and at the start of a headless session (`claude -p`), before any tool call: it filled `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}` in the arguments, set `CLAUDE_PROJECT_DIR` to the directory the session was started in (also a subdirectory of a git repository, not its root), used that as the working directory, had made the data directory, offered the tool to the model as `mcp__plugin_probe_probe__status`, and ended the server with SIGINT. A declared plugin dependency was still installed. **Codex CLI 0.150.1** read the same `mcpServers` from `.claude-plugin/plugin.json`, listed the variables unfilled, and in a session started the plain form from the session's directory, with its read-only sandbox: a script planted there under the literal name ran. With the guard, in the same setup, nothing ran, and Claude Code still connected. Anthropic's documentation says that claude.ai chat ignores local MCP servers and that Cowork loads them only for sessions on the author's computer (fetched 2026-11-27) | A tool call made by a real session's model; the desktop app; the interactive terminal; Cowork, claude.ai, ChatGPT desktop; Windows and Linux; how Codex shows the guard's refusal; later releases of any host |
 | MCP server (N) | Local tests on one macOS system (Apple silicon) of the built command: quiet starts with and without a project (no file written, listener, or child process), each tool on the worked example with a stand-in opener, the project unchanged, the code and secret searched for in both outputs, process arguments, the lock, and the kept files, hostile arguments and lines, an invented source whose text gives orders and one that holds a coordinate, one server across two MCP processes and `browse`, endings by closed input, signals, idle time, and a call under way; the shell answers without Bun, and hands over when it appears; the declared command run with unfilled variables from a directory holding planted scripts. In headless Chromium, `open` led to the cited record's page. The install check ran the declared command from the installed copy: Claude Code 2.1.236 connected to it before setup, when it wrote nothing, and after; a test client got status, search, a highlighted source view, and with a stand-in opener an explorer at the record. Once, by hand, a headless Claude Code 2.1.236 session with the installed plugin in a throwaway profile and a stand-in model API connected to the server in 98 ms, offered its five tools to the model as `mcp__plugin_stemma_stemma__<tool>`, and ended it with SIGINT, leaving no process and no change in the data directory | A tool call chosen by a real model; the desktop app; the interactive terminal; the system's real opener from the server; Windows and Linux; a large project through the tools; any outside security review |
 | Marks on originals (M) | Local tests on one macOS system: each refusal over invented one-page PDFs; the memory bound, with the reader's peak measured, on invented files that unpack to gigabytes (images and content streams); boxes compared with the pixels headless Chromium draws, over one invented layout with scaling, character and word spacing, narrowed letters, kerning, leading, and a raised run; the worked example's 125 passage segments, 6 marked and looked at by eye, measured before the refusals for symbol fonts and annotations and the memory bound | The worked example with those refusals and that bound; the bound on Linux (the tests measure it where they run) and Windows, and under memory pressure; legitimate pages that need more than 1.5 GiB; Fonts embedded in the many forms publishers use, beyond the two born-digital originals of the worked example; other browsers and systems; a font whose shapes differ from the letters it names is not detected |
 | MCP: protocol module (spike) | The official SDKs bundle with no unresolved import: `@modelcontextprotocol/sdk` 1.32.2 installs 92 packages and a minimal tools server bundles to 530 KB; `@modelcontextprotocol/server` 2.4.0 installs 3 and bundles to 805 KB; each bundle holds a `new Function`. Stemma's own module is used (ADR-012) | Another host's protocol behaviour |
-| `GraphStore`, preview data, sentence and map files, engine conformance | Design only; a one-file indexer rebuilt 25,000 synthetic records in about 1 s with a stable dump | All |
+| Reviewer export and comments (E, E2) | Tests over invented records on one macOS system (Apple silicon): a marker planted in every free string of every record kind, planted copies, paths, addresses and coordinates, chapter scope, hostile comment files, import with record comparison, and, in headless Chromium from a local file with the network off, a comment added, saved and imported | Other browsers and systems; a real book; whether the allow list's names and titles carry anything an author would withhold |
+| `GraphStore`, offline preview data, engine conformance | Design only; a one-file indexer rebuilt 25,000 synthetic records in about 1 s with a stable dump | All |
 
 ## Schema Basis
 

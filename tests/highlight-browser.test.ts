@@ -203,6 +203,47 @@ describe.skipIf(!browser)("US-123 the quoted words marked on the original", () =
     }
   }, 180_000);
 
+  test("US-123-AC10 and AC11: with a ligature and a word split at a line end, every pixel of the quoted words is in a box and no pixel of any other word is", async () => {
+    const log = (quoted: string, rest: string) => rawPdf({
+      content: [
+        `BT /L ${SIZE} Tf 26 TL 60 720 Td ${rest} (Harbour log, an invented page.) Tj`,
+        // Code 1 draws the font's own ligature.
+        `T* (We say the keel can ) Tj ${quoted} (\\001nally not be-) Tj`,
+        `T* (come sound) Tj ${rest} ( by the evening.) Tj ET`,
+      ].join("\n"),
+      fonts: "/L 6 0 R",
+      objects: ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [1 /fi] >> >>"],
+    });
+    const words = "ﬁnally not be-\ncome sound";
+    const seen = async (bytes: Uint8Array) => {
+      // The page's text is the same whatever colour each word is drawn in.
+      const it = await opened(await project(bytes, words), [folderOf({ "a.pdf": bytes })]);
+      try {
+        await it.go(`#/explore/stemma/Passage/${PASSAGES.one.id}`);
+        // Where a color hides the quoted words, nothing is marked, and the pixels are all that is wanted.
+        const state = await settled(it.page);
+        expect(it.wrong).toEqual([]);
+        return { state, ink: await darkPixels(it.page), boxes: await shownBoxes(it.page) };
+      } finally {
+        await it.context.close();
+        await it.run.stop();
+      }
+    };
+    const quoted = await seen(log("0 g", "1 g"));
+    const others = await seen(log("1 g", "0 g"));
+    const { state, ink: full, boxes } = await seen(log("0 g", "0 g"));
+    expect([state, boxes.length]).toEqual(["boxes", 2]);
+    expect(quoted.ink.dark.length).toBeGreaterThan(2000);
+    expect(others.ink.dark.length).toBeGreaterThan(2000);
+    const within = (pixel: number, allow: number) => {
+      const x = (pixel % full.width) + 0.5;
+      const y = Math.floor(pixel / full.width) + 0.5;
+      return boxes.some((b) => x >= b.left * full.width - allow && x <= b.right * full.width + allow && y >= b.top * full.height - allow && y <= b.bottom * full.height + allow);
+    };
+    expect(quoted.ink.dark.filter((p) => !within(p, 1.5))).toEqual([]);
+    expect(others.ink.dark.filter((p) => within(p, -1))).toEqual([]);
+  }, 180_000);
+
   test("US-123-AC8: an estimate on a scan looks unlike a highlight and says in words that it is one; one over blank paper is not shown", async () => {
     // A picture of dim, tinted paper over the whole page, with strokes where its words would be printed, and invisible text over them.
     const paper = stream("/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode", "c3b48c>");

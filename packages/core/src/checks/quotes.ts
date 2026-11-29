@@ -2,13 +2,16 @@
 // quote.present: a quotation is in the cited source's text, apart from the
 // owner-approved differences; a passage's words are the words at its address;
 // and a citation made from a passage still says what the passage says.
-// quote.page: the words are on the cited pages, or in the cited chapter or
-// paragraph. A match against recognized text shows agreement with that text only.
-import { canonical, type Corpus, idOf, isObject, type JsonObject, type LoadedFile, sha256 } from "@stemma/records";
+// quote.page: the words are on the cited pages, or in the cited chapter,
+// section or paragraph. A match against recognized text shows agreement with that text only.
+import { canonical, copied, type Corpus, groupedByKey, idOf, isObject, type Json, type JsonObject,type LoadedFile, type Place, sha256 } from "@stemma/records";
+import { citedPlaces, sectionedViews, spanAmongSections } from "../sections.ts";
 import { result } from "../findings.ts";
-import { type Closest, findClosest, findQuotation, FOLD_WORDS, type Found, QUOTE_PROFILE, renderQuotation, type Span, type Within } from "../matching/quote-fold.ts";
-import { paragraphNumbers, placeOf, SourceTexts, type StreamName, type TextView } from "../matching/texts.ts";
-import { addressText, textAt } from "../passages.ts";
+import { linesOf } from "../lines.ts";
+import { keptHyphensIn, readingsWithout } from "../matching/kept-hyphens.ts";
+import { type Closest, findClosest, findQuotation, FOLD_WORDS, type Found, PREFORMATTED_PROFILE, QUOTE_PROFILE, renderQuotation, type Span, type Within } from "../matching/quote-fold.ts";
+import { paragraphNumbers, placeOf, preformatted, SourceTexts, type StreamName, type TextView } from "../matching/texts.ts";
+import { addressText, layoutAt, passageQuotation, textAt } from "../passages.ts";
 import type { Evidence, Result } from "../report.ts";
 import { active, hasManuscript } from "./bibliography.ts";
 import { cited, manuscriptOf, positionOf, type QuotedUse, type Unattributed } from "./cited.ts";
@@ -17,16 +20,19 @@ import { itemOf, subjectOf } from "./records.ts";
 
 const CHECK = "quote.present";
 
+const HYPHEN_REMOVED = "a hyphen that the chapter's PDF kept at a line end, removed from the quotation";
+
 const at = (name: string, value: string): Evidence => ({ name, class: "location", value });
 const meta = (name: string, value: string): Evidence => ({ name, class: "metadata", value });
-const sourceText = (name: string, value: string): Evidence => ({ name, class: "source_text", value });
+// A copy: a finding outlasts the reading of the text its words were cut from.
+const sourceText = (name: string, value: string): Evidence => ({ name, class: "source_text", value: copied(value) });
 
 /** Where to look for a quotation in one stream of one source file. */
 interface Search { view: TextView; stream: StreamName; within?: Within; /** The stretch `within` holds a span to. */ region?: Span }
 
 type Verdict =
   | { outcome: "pass"; evidence: Evidence[] }
-  | { outcome: "fail"; reason: "near_match" | "absent" | "passage_differs" | "citation_differs"; evidence: Evidence[] }
+  | { outcome: "fail"; reason: "near_match" | "absent" | "layout_differs" | "passage_differs" | "citation_differs"; evidence: Evidence[] }
   | { outcome: "unverifiable"; reason: "text_unavailable" | "poor_quality" | "anchor_not_found"; evidence: Evidence[] };
 
 function place(search: Search, start: number, end: number): Evidence[] {
@@ -44,27 +50,53 @@ function place(search: Search, start: number, end: number): Evidence[] {
  * One quotation against the streams that may hold it. A pass names how it was
  * compared; anything else shows the closest source text where one is close.
  */
-export function compareQuotation(quotation: string, searches: Search[], skipped: number): Verdict {
+export function compareQuotation(quotation: string, searches: Search[], skipped: number, keptHyphens: string[] = []): Verdict {
   const profile = meta("profile", QUOTE_PROFILE);
-  let found: { search: Search; match: Found } | undefined;
+  const kept = (search: Search) => (search.stream === "main" ? preformatted(search.view) : []);
+  /** The profile a comparison with this stretch went by. */
+  const profileAt = (search: Search, span: Span) => (
+    kept(search).some((r) => r.start < span.end && r.end > span.start) ? meta("profile", PREFORMATTED_PROFILE) : profile);
+  let found: { search: Search; match: Found; removed: string[] } | undefined;
   for (const search of searches) {
-    const match = findQuotation(search.view.folded(search.stream), quotation, search.within);
-    if (match && (!found || (found.match.match === "normalized" && match.match === "exact"))) found = { search, match };
+    const match = findQuotation(search.view.folded(search.stream), quotation, search.within, kept(search));
+    if (match && (!found || (found.match.match === "normalized" && match.match === "exact"))) found = { search, match, removed: [] };
+  }
+  // Only where the words are nowhere as printed is a PDF's line-end hyphen read as no part of its word (BR-1535).
+  const hyphens = found || keptHyphens.length === 0 ? [] : keptHyphensIn(quotation, keptHyphens);
+  for (const search of hyphens.length > 0 ? searches : []) {
+    const stored = search.view.folded(search.stream);
+    for (const reading of readingsWithout(stored, quotation, hyphens)) {
+      const match = findQuotation(stored, reading.quotation, search.within, kept(search));
+      if (match) found ??= { search, match: { ...match, match: "normalized" }, removed: reading.removed };
+    }
   }
   if (found) {
-    const { search, match } = found;
+    const { search, match, removed } = found;
+    const allowed = [...match.folds.map((f) => FOLD_WORDS[f]), ...(removed.length > 0 ? [HYPHEN_REMOVED] : [])];
     return {
       outcome: "pass",
       evidence: [
-        meta("match", match.match), profile,
-        ...(match.folds.length > 0 ? [meta("differences_allowed", match.folds.map((f) => FOLD_WORDS[f]).join("; "))] : []),
+        meta("match", match.match), profileAt(search, match),
+        ...(allowed.length > 0 ? [meta("differences_allowed", allowed.join("; "))] : []),
         ...match.joined.map((word) => sourceText("joined_at_line_end", word)),
+        ...removed.map((word): Evidence => ({ name: "pdf_line_end_hyphen_removed", class: "manuscript", value: word })),
         ...(match.match === "normalized" ? [sourceText("source_passage", search.view.streams[search.stream].text.slice(match.start, match.end))] : []),
         ...place(search, match.start, match.end),
       ],
     };
   }
   if (searches.length === 0) return { outcome: "unverifiable", reason: "text_unavailable", evidence: [profile] };
+  // The same words in preformatted text, laid out otherwise, are a difference of their own.
+  for (const search of searches) {
+    if (kept(search).length === 0) continue;
+    const words = findQuotation(search.view.folded(search.stream), quotation, search.within);
+    if (!words) continue;
+    return {
+      outcome: "fail", reason: "layout_differs",
+      evidence: [meta("match", "near"), meta("profile", PREFORMATTED_PROFILE),
+        sourceText("source_passage", search.view.streams[search.stream].text.slice(words.start, words.end)), ...place(search, words.start, words.end)],
+    };
+  }
   let closest: { search: Search; span: Closest } | undefined;
   for (const search of searches) {
     const span = findClosest(search.view.folded(search.stream), quotation, search.within, search.region);
@@ -100,6 +132,13 @@ function passageVerdict(texts: SourceTexts, passage: JsonObject): Verdict {
       evidence: [meta("problem", "the words recorded are not the words at the passage's address"), sourceText("source_passage", now.text)],
     };
   }
+  // A record made before layout was kept has none. One that has it must say what the text says.
+  if (passage.layout !== undefined && canonical(passage.layout as Json) !== canonical(layoutAt(now.view, passage) as unknown as Json)) {
+    return {
+      outcome: "fail", reason: "passage_differs",
+      evidence: [meta("problem", "the preformatted text and tables the record says the passage holds are not those at its address"), sourceText("source_passage", now.text)],
+    };
+  }
   return {
     outcome: "pass",
     evidence: [meta("match", "exact"), meta("profile", QUOTE_PROFILE), at("source_text", now.view.loaded.manifest.path),
@@ -108,17 +147,23 @@ function passageVerdict(texts: SourceTexts, passage: JsonObject): Verdict {
 }
 
 /** How a citation made from a passage departs from it, if it does. */
-function departures(corpus: Corpus, citation: JsonObject): Evidence[] | undefined {
+function departures(corpus: Corpus, texts: SourceTexts, citation: JsonObject): Extract<Verdict, { outcome: "fail" }> | undefined {
   if (citation.passage === undefined) return undefined;
   const passage = corpus.byId.get(String(citation.passage))?.data;
   if (passage?.kind !== "passage" || !isObject(passage.quote)) return undefined;
-  const expected = renderQuotation(String(passage.quote.exact));
+  const expected = passageQuotation(texts, passage);
   const out: Evidence[] = [];
   if (citation.quotation !== expected) out.push(sourceText("passage_quotation", expected));
-  if (citation.locator === undefined || canonical(citation.locator) !== canonical(passage.locator)) {
+  const moved = citation.locator === undefined || canonical(citation.locator) !== canonical(passage.locator);
+  if (moved) {
     out.push(meta("passage_locator", isObject(passage.locator) ? `${String(passage.locator.label)} ${String(passage.locator.value)}` : "none"));
   }
-  return out.length > 0 ? out : undefined;
+  if (out.length === 0) return undefined;
+  // The passage's words with its lines run together: the layout of preformatted text is what differs.
+  const joined = !moved && citation.quotation === renderQuotation(String(passage.quote.exact));
+  return joined
+    ? { outcome: "fail", reason: "layout_differs", evidence: [meta("profile", PREFORMATTED_PROFILE), ...out] }
+    : { outcome: "fail", reason: "citation_differs", evidence: out };
 }
 
 function usedPassages(corpus: Corpus): LoadedFile[] {
@@ -133,6 +178,7 @@ function usedPassages(corpus: Corpus): LoadedFile[] {
 /** A quoted-looking span whose citation cannot be told (CONTRACT-006 D). */
 const unattributed = (found: Unattributed): Result => result({
   check: CHECK, outcome: "unverifiable", reason: "unattributed_quotation", subject: found.subject, locus: `${found.locus}#quotation`,
+  keyedFrom: [found.text],
   evidence: [...found.where, { name: "cited_text", class: "manuscript", value: found.text }],
   ...(found.sentence ? { sentence: found.sentence } : {}),
 });
@@ -154,51 +200,45 @@ function unpairedResults(corpus: Corpus): Result[] {
       seen.set(digest, n + 1);
       return result({
         check: CHECK, outcome: "unverifiable", reason: "unpaired_quote_mark", subject: chapter.path,
-        locus: `${chapter.id}#unpaired#${digest}#${n}`, evidence: [positionOf(chapter.path, { line, column })],
+        locus: `${chapter.id}#unpaired#${digest}#${n}`, keyedFrom: [lines[line - 1] ?? ""], evidence: [positionOf(chapter.path, { line, column })],
       });
     });
   });
 }
 
 export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
-  const results: Result[] = [];
-
-  for (const { use, text: quotation, locus } of cited(corpus).quoted) {
+  // A key that names no single source is cite.key's finding.
+  const quoted = cited(corpus).quoted.filter(({ use }) => use.matches.length === 1);
+  const results: Result[] = groupedByKey(quoted, ({ use }) => idOf(use.matches[0]!)!, ({ use, text: quotation, locus, keptHyphens }) => {
     const { key, matches } = use;
-    // A key that names no single source is cite.key's finding.
-    if (matches.length !== 1) continue;
     const source = idOf(matches[0]!)!;
     const { views, unusable } = texts.of(source);
     // A record's quotation and locator are history once the manuscript says what is quoted.
-    const departed = use.written ? undefined : departures(corpus, use.record!.data!);
-    const verdict: Verdict = departed
-      ? { outcome: "fail", reason: "citation_differs", evidence: departed }
-      : compareQuotation(quotation, searchesOf(views), unusable);
-    results.push(result({
+    const departed = use.written ? undefined : departures(corpus, texts, use.record!.data!);
+    const verdict: Verdict = departed ?? compareQuotation(quotation, searchesOf(views), unusable, keptHyphens);
+    return result({
       check: CHECK, outcome: verdict.outcome, ...("reason" in verdict ? { reason: verdict.reason } : {}),
-      subject: use.subject, locus: `${locus}#quotation`, source,
+      subject: use.subject, locus: `${locus}#quotation`, keyedFrom: [quotation], source,
       evidence: [...use.where, meta("key", key ?? String(matches[0]!.data!.citation_key ?? source)),
         { name: "cited_text", class: "manuscript", value: quotation }, ...verdict.evidence],
       ...(use.item ? { item: use.item } : {}), ...(use.sentence ? { sentence: use.sentence } : {}),
-    }));
-  }
+    });
+  });
   results.push(...cited(corpus).unattributed.map(unattributed), ...unpairedResults(corpus));
 
-  const record = (file: LoadedFile, verdict: Verdict, cited: string, locus: string) => {
-    results.push(result({
-      check: CHECK, outcome: verdict.outcome, ...("reason" in verdict ? { reason: verdict.reason } : {}),
-      subject: subjectOf(file), locus: `${idOf(file) ?? file.path}#${locus}`, source: String(file.data!.source),
-      evidence: [at("record_file", file.path), sourceText("cited_text", cited), ...verdict.evidence],
-      item: itemOf(file),
-    }));
-  };
+  const record = (file: LoadedFile, verdict: Verdict, cited: string, locus: string): Result => result({
+    check: CHECK, outcome: verdict.outcome, ...("reason" in verdict ? { reason: verdict.reason } : {}),
+    subject: subjectOf(file), locus: `${idOf(file) ?? file.path}#${locus}`, source: String(file.data!.source),
+    evidence: [at("record_file", file.path), sourceText("cited_text", cited), ...verdict.evidence],
+    item: itemOf(file),
+  });
+  const ofSource = (file: LoadedFile) => String(file.data!.source);
 
-  for (const passage of usedPassages(corpus)) {
-    record(passage, passageVerdict(texts, passage.data!), isObject(passage.data!.quote) ? String(passage.data!.quote.exact) : "", "passage");
-  }
+  results.push(...groupedByKey(usedPassages(corpus), ofSource, (passage) =>
+    record(passage, passageVerdict(texts, passage.data!), isObject(passage.data!.quote) ? String(passage.data!.quote.exact) : "", "passage")));
 
   // A note extract is searched only in the passages it is anchored to.
-  for (const note of active(corpus, "note").filter((n) => n.data!.type === "extract")) {
+  results.push(...groupedByKey(active(corpus, "note").filter((n) => n.data!.type === "extract"), ofSource, (note) => {
     const body = String(note.data!.body);
     const searches = [note.data!.passages ?? []].flat().flatMap((id): Search[] => {
       const passage = corpus.byId.get(String(id))?.data;
@@ -207,31 +247,35 @@ export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): R
       const found = findQuotation(now.view.folded(now.stream), now.text);
       return found ? [{ view: now.view, stream: now.stream, within: (s) => s.start >= found.start && s.end <= found.end, region: found }] : [];
     });
-    record(note, searches.length === 0
+    return record(note, searches.length === 0
       ? { outcome: "unverifiable", reason: "anchor_not_found", evidence: [meta("profile", QUOTE_PROFILE)] }
       : compareQuotation(body, searches, 0), body, "extract");
-  }
+  }));
   return results;
 }
 
-interface Occurrence { view: TextView; stream: StreamName; start: number; end: number }
+export interface Occurrence { view: TextView; stream: StreamName; start: number; end: number }
 
-function occurrences(views: TextView[], quotation: string, most = 50): Occurrence[] {
+function occurrences(views: TextView[], quotation: string, keptHyphens: string[] = [], most = 50): Occurrence[] {
   const out: Occurrence[] = [];
+  const hyphens = keptHyphens.length === 0 ? [] : keptHyphensIn(quotation, keptHyphens);
   for (const { view, stream } of searchesOf(views)) {
-    let after = -1;
-    while (out.length < most) {
-      let found = findQuotation(view.folded(stream), quotation, (s) => s.start > after);
-      if (!found) break;
-      for (let earlier; (earlier = findQuotation(view.folded(stream), quotation, (s) => s.start > after && s.start < found!.start)); ) found = earlier;
-      after = found.start;
-      out.push({ view, stream, start: found.start, end: found.end });
+    // As printed, and as read without a hyphen that a PDF kept at a line end.
+    for (const words of [quotation, ...readingsWithout(view.folded(stream), quotation, hyphens).map((r) => r.quotation)]) {
+      let after = -1;
+      while (out.length < most) {
+        let found = findQuotation(view.folded(stream), words, (s) => s.start > after);
+        if (!found) break;
+        for (let earlier; (earlier = findQuotation(view.folded(stream), words, (s) => s.start > after && s.start < found!.start)); ) found = earlier;
+        after = found.start;
+        out.push({ view, stream, start: found.start, end: found.end });
+      }
     }
   }
   return out;
 }
 
-type Where = "covered" | "partly" | "elsewhere" | "unknown";
+export type Where = "covered" | "partly" | "elsewhere" | "unknown";
 
 const sameNumber = (a: string, b: string) => {
   const [x, y] = [numberOf(a.toUpperCase()) ?? numberOf(a.toLowerCase()), numberOf(b.toUpperCase()) ?? numberOf(b.toLowerCase())];
@@ -239,7 +283,8 @@ const sameNumber = (a: string, b: string) => {
 };
 
 /** Where one occurrence lies against what a locator cites. */
-function whereIs(o: Occurrence, term: string, cited: string[]): Where {
+function whereIs(o: Occurrence, term: string, cited: string[], places: Place[]): Where {
+  if (term === "section") return o.stream === "main" ? spanAmongSections(o.view, o.start, o.end, places) : "unknown";
   const parts = o.view.partsOf(o.stream, o.start, o.end).map((i) => o.view.part(i)!);
   const among = (found: string[], same: (a: string, b: string) => boolean): Where => {
     const inside = found.filter((f) => cited.some((c) => same(c, f))).length;
@@ -259,6 +304,10 @@ function whereIs(o: Occurrence, term: string, cited: string[]): Where {
     });
     return numbers.length === 0 ? "unknown" : among(numbers, (a, b) => a === b);
   }
+  if (term === "line" && o.stream === "main" && o.view.firstLine !== undefined) {
+    const { first, last } = linesOf(o.view, o.start, o.end);
+    return among(Array.from({ length: last - first + 1 }, (_, i) => String(first + i)), (a, b) => a === b);
+  }
   return "unknown";
 }
 
@@ -266,36 +315,55 @@ function whereIs(o: Occurrence, term: string, cited: string[]): Where {
 function citedLabels(locator: JsonObject): string[] | undefined {
   const term = String(locator.label);
   if (term === "page" || term === "folio") return citedPages(locator);
-  if (term !== "chapter" && term !== "paragraph") return undefined;
+  if (term !== "chapter" && term !== "paragraph" && term !== "line") return undefined;
+  // A cited range of lines can run far longer than one of chapters or paragraphs.
+  const longest = term === "line" ? 10_000 : 100;
   return locatorParts(String(locator.value), locator.end).flatMap((p) => {
     const [a, b] = [Number(p.first), Number(p.last)];
-    return p.first !== p.last && Number.isInteger(a) && Number.isInteger(b) && b >= a && b - a < 100
+    return p.first !== p.last && Number.isInteger(a) && Number.isInteger(b) && b >= a && b - a < longest
       ? Array.from({ length: b - a + 1 }, (_, i) => String(a + i)) : [p.first, ...(p.last === p.first ? [] : [p.last])];
   });
 }
 
-const PAGE_TERMS = ["page", "folio", "chapter", "paragraph"];
+const PAGE_TERMS = ["page", "folio", "chapter", "paragraph", "section", "line"];
+
+/**
+ * How a place in the text of these source files stands against a cited place, by
+ * the rules of `quote.page`. Undefined for a locator whose form cannot be
+ * compared with source text.
+ */
+export function placeJudge(views: TextView[], locator: JsonObject): ((o: Occurrence) => Where) | undefined {
+  const term = String(locator.label);
+  if (!PAGE_TERMS.includes(term)) return undefined;
+  // A section of a work with pages, or with no headings here, cannot be placed in its text.
+  const places = term === "section" && sectionedViews(views).length > 0 ? citedPlaces(locator) : undefined;
+  const named = term === "section" ? places && [] : citedLabels(locator);
+  return named ? (o) => whereIs(o, term, named, places ?? []) : undefined;
+}
 
 const pageQuotations = (corpus: Corpus): QuotedUse[] =>
   cited(corpus).quoted.filter(({ use }) => PAGE_TERMS.includes(String(use.locator?.label)));
 
 export function quotePageResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
-  return pageQuotations(corpus).flatMap(({ use, text, locus }) => {
+  const quoted = pageQuotations(corpus).filter(({ use }) => use.matches.length === 1);
+  return groupedByKey(quoted, ({ use }) => idOf(use.matches[0]!)!, ({ use, text, locus, keptHyphens }): Result[] => {
     const { key, matches } = use;
-    if (matches.length !== 1) return [];
     const source = idOf(matches[0]!)!;
     const locator = use.locator!;
-    const named = citedLabels(locator);
-    const found = occurrences(texts.of(source).views, text);
+    const { views } = texts.of(source);
+    const judge = placeJudge(views, locator);
+    const found = occurrences(views, text, keptHyphens);
+    // Lines are judged only for a source with text kept line for line; a line of a poem or a play is not numbered by Stemma.
+    if (locator.label === "line" && !texts.of(source).views.some((v) => v.firstLine !== undefined)) return [];
     // Words that are not found are quote.present's finding; an unreadable locator is locator.extent's.
-    if (!named || found.length === 0) return [];
-    const judged = found.map((o) => ({ o, where: whereIs(o, String(locator.label), named) }));
+    if (!judge || found.length === 0) return [];
+    const judged = found.map((o) => ({ o, where: judge(o) }));
     const best = (["covered", "partly", "elsewhere", "unknown"] as const).find((w) => judged.some((j) => j.where === w))!;
     const shown = judged.filter((j) => j.where === best).slice(0, 5);
     const outcome = best === "covered" ? "pass" : best === "unknown" ? "unverifiable" : "fail";
     const reason = best === "partly" ? "partly_on_page" : best === "elsewhere" ? "wrong_page" : best === "unknown" ? "place_unknown" : undefined;
     return [result({
-      check: "quote.page", outcome, ...(reason ? { reason } : {}), subject: use.subject, locus: `${locus}#page`, source,
+      check: "quote.page", outcome, ...(reason ? { reason } : {}), subject: use.subject, locus: `${locus}#page`, keyedFrom: [text], source,
       evidence: [
         ...use.where, meta("key", key ?? String(matches[0]!.data!.citation_key ?? source)),
         // A chapter can hold several quotations under one citation, so each is shown.
@@ -305,5 +373,5 @@ export function quotePageResults(corpus: Corpus, texts = new SourceTexts(corpus)
       ],
       ...(use.item ? { item: use.item } : {}), ...(use.sentence ? { sentence: use.sentence } : {}),
     })];
-  });
+  }).flat();
 }

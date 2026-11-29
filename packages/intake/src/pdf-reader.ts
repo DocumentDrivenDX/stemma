@@ -195,7 +195,7 @@ function append(draft: Draft, part: LinePart, seam: boolean): void {
   for (const s of part.seams) draft.seams.add(offset + s);
   draft.refs.push(...part.refs.map((r) => ({ ...r, at: offset + r.at })));
   const { page, box } = part.row;
-  draft.lines.push({ page, box: { ...box }, start: offset, end: offset + part.text.length });
+  draft.lines.push({ page, line: part.row.at + 1, box: { ...box }, start: offset, end: offset + part.text.length });
   draft.parts.push(part);
 }
 

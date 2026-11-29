@@ -3,10 +3,11 @@
 // the part it lies in (CONTRACT-007 G and H). Running heads, folios and
 // boilerplate are never part of either stream.
 import {
-  type Corpus, idOf, isObject, isRetired, type LoadedPart, type LoadedText, PARAGRAPH_ROLES, blockText, streamsOf, type Streams, textDigest,
+  type Corpus, idOf, isObject, isRetired, type LoadedPart, type LoadedText, MAIN_ROLES, PARAGRAPH_ROLES, blockText, Recent, SOURCE_TEXT_KEPT, streamsOf, type Streams,
 } from "@stemma/records";
 import { type Folded, fold } from "./quote-fold.ts";
-import { grouped } from "../corpus-index.ts";
+import { grouped, once } from "../corpus-index.ts";
+import { partDigest } from "../verification.ts";
 
 export type StreamName = "main" | "notes";
 
@@ -39,6 +40,8 @@ export interface TextView {
   source: string;
   loaded: LoadedText;
   paged: boolean;
+  /** For text kept line for line, as a repository file is: the file's number for the text's first line. */
+  firstLine?: number;
   method: string;
   level: string;
   parts: PartView[];
@@ -69,19 +72,46 @@ export const slicePoints = (text: string, start: number, end?: number): string =
 /** The string offset of a code-point offset. */
 export const unitAt = (text: string, points: number): number => slicePoints(text, 0, points).length;
 
-function paragraphsOf(part: LoadedPart, main: string): { start: number; end: number }[] {
-  const spans: { start: number; end: number }[] = [];
+/** Each block of a part's main stream, with where its text lies in that stream. */
+export function blockSpans(part: LoadedPart, main: string): { block: LoadedPart["blocks"][number]; start: number; end: number }[] {
+  const spans: { block: LoadedPart["blocks"][number]; start: number; end: number }[] = [];
   let at = 0;
   for (const block of part.blocks) {
     const text = blockText(block);
-    if (text === "" || ["footnote", "running-head", "folio", "boilerplate", "figure", "note"].includes(block.role)) continue;
+    if (text === "" || !MAIN_ROLES.includes(block.role)) continue;
     const found = main.indexOf(text, at);
     if (found < 0) continue;
     at = found + text.length;
-    if (PARAGRAPH_ROLES.includes(block.role)) spans.push({ start: found, end: at });
+    spans.push({ block, start: found, end: at });
   }
   return spans;
 }
+
+/** A preformatted block or a table of the main stream, with where its text lies in the joined stream. */
+export interface Region { start: number; end: number; block: LoadedPart["blocks"][number] }
+
+const regions = new WeakMap<TextView, Region[]>();
+
+/** The blocks of a source file whose layout counts, in reading order. */
+export function layoutRegions(view: TextView): Region[] {
+  let known = regions.get(view);
+  if (!known) {
+    regions.set(view, known = view.streams.main.spans.flatMap((span) => {
+      const part = view.part(span.index)!;
+      // Most parts hold no such block, and finding where every block lies takes time.
+      if (!part.part.blocks.some((b) => b.role === "preformatted" || b.role === "table")) return [];
+      return blockSpans(part.part, part.streams.main).flatMap(({ block, start, end }) => (
+        block.role === "preformatted" || block.role === "table" ? [{ block, start: span.start + start, end: span.start + end }] : []));
+    }));
+  }
+  return known;
+}
+
+/** Where the preformatted text of the main stream lies. */
+export const preformatted = (view: TextView): { start: number; end: number }[] => layoutRegions(view).filter((r) => r.block.role === "preformatted");
+
+const paragraphsOf = (part: LoadedPart, main: string): { start: number; end: number }[] =>
+  blockSpans(part, main).flatMap(({ block, start, end }) => (PARAGRAPH_ROLES.includes(block.role) ? [{ start, end }] : []));
 
 export function viewOf(loaded: LoadedText): TextView {
   const data = loaded.manifest.data!;
@@ -99,7 +129,7 @@ export function viewOf(loaded: LoadedText): TextView {
       ...(typeof front.label === "string" ? { label: front.label } : {}),
       ...(typeof front.section === "string" ? { section: front.section } : {}),
       ...(chapter ? { chapter } : {}),
-      streams, digest: textDigest(part.blocks), paragraphs, firstParagraph: before + 1,
+      streams, digest: partDigest("text", part), paragraphs, firstParagraph: before + 1,
     };
   });
   const join = (name: StreamName): Joined => {
@@ -117,10 +147,13 @@ export function viewOf(loaded: LoadedText): TextView {
   const streams = { main: join("main"), notes: join("notes") };
   const folded: Partial<Record<StreamName, Folded>> = {};
   const byIndex = new Map(parts.map((p) => [p.index, p]));
-  return {
+  const view: TextView = {
     id: idOf(loaded.manifest)!, source: String(data.source), loaded, paged: data.paged === true,
+    ...(isObject(data.original) && isObject(data.original.repository_file) && data.paged !== true
+      ? { firstLine: Number(loaded.parts[0]?.front.first_line ?? 1) } : {}),
     method: String(conversion.method), level: String(conversion.level), parts, streams,
-    folded: (name) => (folded[name] ??= fold(streams[name].text, "stored")),
+    // No word is joined across a line break of preformatted text, where the break counts.
+    folded: (name) => (folded[name] ??= fold(streams[name].text, "stored", name === "main" ? preformatted(view) : [])),
     part: (index) => byIndex.get(index),
     partsOf: (name, start, end) => streams[name].spans.filter((s) => s.start < end && s.end > start).map((s) => s.index),
     address: (name, start, end) => streams[name].spans.filter((s) => s.start < end && s.end > start).map((s) => {
@@ -133,20 +166,35 @@ export function viewOf(loaded: LoadedText): TextView {
       };
     }),
   };
+  return view;
 }
 
-/** Reads each source file once in a run. A damaged one yields no view. */
+/**
+ * The views of one corpus's source files, shared by everything that reads it and
+ * kept only while room allows (`SOURCE_TEXT_KEPT`), counted in characters.
+ */
+const viewsOf = (corpus: Corpus) => once(corpus, "source views", () => new Recent<LoadedText, TextView>(() => SOURCE_TEXT_KEPT.viewCharacters));
+
+const charactersOf = (view: TextView): number => view.streams.main.text.length + view.streams.notes.text.length + 1;
+
+/**
+ * Reads each source file as it is asked for. A damaged one yields no view. A
+ * view may be made again later, so no result may depend on getting the same
+ * object twice. Going through many items, take those of one source together
+ * (`groupedByKey`), or a large project's text is read over and over.
+ */
 export class SourceTexts {
-  private readonly known = new Map<string, TextView | undefined>();
   private bySource?: Map<unknown, string[]>;
   constructor(readonly corpus: Corpus) {}
 
   view(id: string): TextView | undefined {
-    if (!this.known.has(id)) {
-      const loaded = this.corpus.texts.get(id);
-      this.known.set(id, loaded?.usable ? viewOf(loaded) : undefined);
-    }
-    return this.known.get(id);
+    const loaded = this.corpus.texts.get(id);
+    return loaded?.usable ? viewsOf(this.corpus).get(loaded, () => viewOf(loaded), charactersOf) : undefined;
+  }
+
+  /** Whether `view` would give one, found without reading the text. */
+  usable(id: string): boolean {
+    return this.corpus.texts.get(id)?.usable === true;
   }
 
   /** The IDs of a source's non-retired source files, damaged ones included, in path order. */

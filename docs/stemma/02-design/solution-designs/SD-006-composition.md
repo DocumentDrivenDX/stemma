@@ -112,7 +112,7 @@ reviewed per chapter, and the outline for order and scope (assumption).
 - **BR-605** — The bundle holds the claims, notes, attestations, inferences, constructs, and methods in effect for the chapter, the current specification, standing rules, any voice profile in use, and each item's review state. A missing specification is stated; drafting still proceeds on the author's request.
 - **BR-606** — Each drafted sourced assertion is wrapped in a claim anchor naming its ledger claims, with citation keys and typed locators taken from the evidence passages. Without the anchor, no support record is required for that citation.
 - **BR-607** — A drafted assertion that needs a source and has no support is marked `.needs-source`. The agent says no entry supports it and invents no source, locator, or quotation.
-- **BR-608** — After drafting, the agent runs `check --changed` and reports results as returned. Composition clears no change flag and certifies no support.
+- **BR-608** — After drafting, the agent runs `check`, which covers what changed and what depends on it (CONTRACT-004 C2), and reports results as returned. Composition clears no change flag and certifies no support.
 - **BR-609** — Each drafting action records model, model version, prompt version, voice profile, and target chapter for the disclosure (SD-009).
 - **BR-610** — A checkpoint asks for the author's input and never halts drafting or a build; only recorded author input counts as an answer, and unanswered ones are reported. The setting may turn every checkpoint off.
 - **BR-611** — An authorship mark applies to the exact text it was made on. Changed or unmarked text shows as unmarked, never as human-written by default. Earlier versions keep their marks, and a mark applies to no other version. For assembled reports CONTRACT-006 J gives the unit (the sentence) and the version (the one `report.json` names).
@@ -125,7 +125,8 @@ reviewed per chapter, and the outline for order and scope (assumption).
 - **Purpose**: Decide what is in effect and what drafting may see.
 - **Responsibilities**: BR-601 to BR-605; record plan versions and review states; create `chapter` records from an outline.
 - **Requirements Addressed**: PLAN-01 to PLAN-04, DRFT-01.
-- **Interfaces**: `RecordRepository`, `GraphStore`, `BlobStore`, `Clock`; `plan record` and `plan bundle` (CONTRACT-002 B).
+- **Interfaces**: `RecordRepository`, `GraphStore`, `BlobStore`, `Clock`; `plan record` and `plan bundle` (CONTRACT-002 B9).
+- **As built**: `core` computes both from the record files, with no graph store. `plan bundle` with no chapter gives the planning inputs. An outline recorded with its chapters makes their records and specifications in one write.
 - **Owned by TDs**: plan versions; bundle assembly.
 
 ### Component: `outline` and `draft` modes (`skills/stemma`)
@@ -163,7 +164,7 @@ sequenceDiagram
     G->>C: bundle for one chapter
     C-->>G: entries with review states and bounded excerpts
     G->>G: draft marked-up Markdown
-    G->>C: check --changed
+    G->>C: check
     C-->>A: results as returned
 ```
 
@@ -189,7 +190,7 @@ N/A — uses the Architecture's choices.
 
 ### Gaps
 
-- [ ] The plan, checkpoint, authorship-mark, and AI-activity shapes in CONTRACT-001 are minimal and untested.
+- [ ] The checkpoint, authorship-mark, and AI-activity shapes in CONTRACT-001 are minimal. Plans and AI activity have record rules and tests over invented data; no live session has planned or drafted with them.
 - [ ] FR-27 and FR-28 design waits for the open questions below.
 
 ## Concern Alignment

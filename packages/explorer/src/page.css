@@ -16,8 +16,13 @@
   --color-warn: var(--stm-color-warn);
 }
 @source "./Banner.tsx";
+@source "./Comments.tsx";
 @source "./Frame.tsx";
 @source "./host.tsx";
 @source "./SourcePanel.tsx";
 @source "./Manuscript.tsx";
+@source "./Chapters.tsx";
 @source "./Search.tsx";
+@source "./Maps.tsx";
+@source "./PlacesMap.tsx";
+@source "./Pages.tsx";

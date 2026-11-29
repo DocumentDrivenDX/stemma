@@ -93,7 +93,7 @@ Considered and not selected:
 |----------|------------|
 | deterministic-checks vs. claim support | The support result is a saved record. The build reports its presence, currency, and findings, and does not call the model. |
 | honest-assurance vs. citation-integrity | Recompute everything a script can; name what rests on a record alone in the disclosure. |
-| rights-and-permissions vs. reviewer reproduction | The reviewer package leaves out source files unless the author includes them, and keeps quoted source text to short excerpts whose length is not yet set, so without the files a reviewer cannot rerun checks. |
+| rights-and-permissions vs. reviewer reproduction | The reviewer package leaves out source files unless the author includes them, and keeps quoted source text to short excerpts whose length is not yet set, so without the files a reviewer cannot rerun checks. As built, `build reviewer` holds no source text and has no way to include source files. |
 | report-not-gate vs. rights-and-permissions | Shape outputs by exclusion and redaction; report and warn about what cannot be removed; the output is still produced. |
 | rights-and-permissions vs. typescript-bun and e2e-playwright test data | Tests use synthetic or openly licensed sources only. |
 | family-reuse vs. scope-discipline | Reuse or contribute only what a current requirement needs. |

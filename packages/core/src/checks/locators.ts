@@ -2,12 +2,14 @@
 // falls inside the work. A recorded extent for the locator's term governs;
 // otherwise the printed pages, chapters or paragraphs of the source's files.
 // It tests range only: quote.page tests where quoted words are.
-import { type Corpus, fromRoman, idOf, isObject, type Json, type JsonObject, type LoadedFile, toRoman } from "@stemma/records";
+import { type Corpus, fromRoman, groupedByKey, idOf, isObject, type Json, type JsonObject, type LoadedFile, toRoman } from "@stemma/records";
 import { SourceTexts } from "../matching/texts.ts";
+import { lastLine } from "../lines.ts";
 import { manifestsUnread } from "./held.ts";
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
 import { cited } from "./cited.ts";
+import { judgeSections, sectionedViews, sectionsOf } from "../sections.ts";
 
 type Style = "arabic" | "roman_lower" | "roman_upper";
 export interface Numbered { style: Style; value: number }
@@ -76,6 +78,7 @@ function readPlaces(texts: SourceTexts, source: string, term: string): Mapped {
   for (const view of texts.of(source).views) {
     const found = term === "chapter" ? view.parts.flatMap((p) => p.chapter ?? [])
       : term === "paragraph" ? (view.paged ? [] : view.parts.flatMap((p) => p.paragraphs.map((_, i) => String(p.firstParagraph + i))))
+      : term === "line" ? (view.firstLine === undefined ? [] : Array.from({ length: lastLine(view) - view.firstLine + 1 }, (_, i) => String(view.firstLine! + i)))
       : view.paged ? view.parts.flatMap((p) => p.label ?? []) : [];
     if (found.length === 0) continue;
     for (const label of found) out.labels.add(label);
@@ -132,7 +135,7 @@ function runs(labels: Set<string>): { style: Style; first: number; last: number 
   return out;
 }
 
-type Reason = "outside_extent" | "outside_page_map" | "unparsable_locator" | "no_extent" | "page_not_mapped" | "record_unreadable" | "text_not_held";
+type Reason = "outside_extent" | "outside_page_map" | "section_not_found" |"unparsable_locator" | "no_extent" | "page_not_mapped" | "record_unreadable" | "text_not_held";
 interface Verdict { outcome: "pass" | "fail" | "unverifiable"; reason?: Reason; evidence: Evidence[] }
 
 const meta = (name: string, value: string): Evidence => ({ name, class: "metadata", value });
@@ -147,7 +150,7 @@ function overall(wheres: Where[], outside: Reason): { outcome: Verdict["outcome"
   return { outcome: "pass" };
 }
 
-const TERMS = new Set(["page", "folio", "chapter", "paragraph"]);
+const TERMS = new Set(["page", "folio", "chapter", "paragraph", "line"]);
 
 export function judgeLocator(texts: SourceTexts, source: JsonObject, locator: JsonObject): Verdict {
   const term = String(locator.label);
@@ -168,15 +171,28 @@ export function judgeLocator(texts: SourceTexts, source: JsonObject, locator: Js
     return { ...overall(wheres, "outside_extent"), evidence: [shown] };
   }
   const ids = texts.idsOf(String(source.id));
-  const unused = ids.filter((id) => !texts.view(id));
+  const unused = ids.filter((id) => !texts.usable(id));
   if (manifestsUnread(texts.corpus)) return unverifiable("record_unreadable");
   if (unused.length > 0) return unverifiable(texts.notHeld(unused) ? "text_not_held" : "record_unreadable");
+  const { views } = texts.of(String(source.id));
+  const sectioned = term === "section" ? sectionedViews(views) : [];
+  if (sectioned.length > 0) {
+    const { outcome, reason, problems } = judgeSections(sectioned, sectioned.length < views.length, locator);
+    return {
+      outcome, ...(reason ? { reason } : {}),
+      evidence: [
+        meta("extent", `${sectioned.reduce((n, v) => n + sectionsOf(v).length, 0)} section heading(s) (in your source files)`),
+        ...sectioned.map((v): Evidence => ({ name: "source_text", class: "location", value: v.loaded.manifest.path })),
+        ...problems.map((p) => meta("problem", p)),
+      ],
+    };
+  }
   const mapped = TERMS.has(term) ? mappedPlaces(texts, String(source.id), term) : undefined;
   if (!mapped || mapped.labels.size === 0) {
     const unpaged = (term === "page" || term === "folio") && ids.length > 0 && ids.every((id) => !texts.view(id)!.paged);
     return unverifiable("no_extent", ...(unpaged ? [meta("problem", "the source's text here has no pages, so a page number cannot be checked against it")] : []));
   }
-  const name = term === "chapter" ? "chapters" : term === "paragraph" ? "paragraphs" : "printed pages";
+  const name = term === "chapter" ? "chapters" : term === "paragraph" ? "paragraphs" : term === "line" ? "lines" : "printed pages";
   const evidence = [
     meta("extent", `${name} ${describeLabels(mapped.labels)} (in your source files)`),
     ...mapped.from.map((e): Evidence => ({ name: "source_text", class: "location", value: e.path })),
@@ -191,13 +207,14 @@ export function judgeLocator(texts: SourceTexts, source: JsonObject, locator: Js
 }
 
 export function locatorResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
-  return cited(corpus).uses.flatMap((use) => {
-    const { key, matches, locator } = use;
-    if (!locator || matches.length !== 1) return [];
+  const located = cited(corpus).uses.filter((use) => use.locator && use.matches.length === 1);
+  return groupedByKey(located, (use) => idOf(use.matches[0]!)!, (use) => {
+    const { key, matches } = use;
+    const locator = use.locator!;
     const source = matches[0]!;
     const verdict = judgeLocator(texts, source.data!, locator);
     const shown = typeof locator.end === "string" ? `${String(locator.value)} to ${locator.end}` : String(locator.value);
-    return [result({
+    return result({
       check: "locator.extent", outcome: verdict.outcome, ...(verdict.reason ? { reason: verdict.reason } : {}),
       subject: use.subject, locus: `${use.locus}#locator`, source: idOf(source)!,
       evidence: [
@@ -208,6 +225,6 @@ export function locatorResults(corpus: Corpus, texts = new SourceTexts(corpus)):
         ...verdict.evidence,
       ],
       ...(use.item ? { item: use.item } : {}), ...(use.sentence ? { sentence: use.sentence } : {}),
-    })];
+    });
   });
 }

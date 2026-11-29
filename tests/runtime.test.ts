@@ -106,7 +106,8 @@ test("module boundaries: records, core and graph touch no filesystem, process, n
   const forbidden: Record<string, RegExp> = {
     records: /from "(node:(?!crypto)|bun:|@stemma\/)|\bBun\./,
     manuscript: /from "(node:|bun:|@stemma\/(?!records))|\bBun\./,
-    core: /from "(node:|bun:|@stemma\/(?!records|manuscript))|\bBun\./,
+    // zlib only transforms bytes in memory (compressed image metadata), as crypto does for records.
+    core: /from "(node:(?!zlib")|bun:|@stemma\/(?!records|manuscript))|\bBun\./,
     workspace: /from "(bun:|@stemma\/cli)/,
     graph: /from "(node:|bun:|@stemma\/(?!records|core))|\bBun\./,
   };

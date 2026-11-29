@@ -253,8 +253,9 @@ no source files unless the author includes them, and states what it cannot show.
 
 ## Open Questions
 
-- [ ] What makes an audit finding confirmed rather than suspected? Until
-  decided, assume confirmed means reproduced by a scripted check or confirmed by
-  the author. Product owner.
+- [x] What makes an audit finding confirmed rather than suspected? Decided in
+  design (the author may change it): only a failing result of a scripted check
+  confirms, and it confirms that result alone. A passage a model chose is a
+  model's judgment, so such a finding is suspected, with evidence.
 - [ ] How long may a short matching excerpt of a source be? Until
   set, the explorer and report keep none. Product owner.

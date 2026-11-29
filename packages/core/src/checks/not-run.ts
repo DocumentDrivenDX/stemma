@@ -1,9 +1,8 @@
 // The checks that apply to what the project holds but that this version cannot
 // run (CONTRACT-002 C, "Applicability"). They count as open. A check that does
 // not apply to the project is not listed at all. When in doubt it applies.
-import { type Corpus, FULLY_CHECKED_KINDS, isObject } from "@stemma/records";
+import { type Corpus, FULLY_CHECKED_KINDS } from "@stemma/records";
 import type { NotRun } from "../report.ts";
-import { active } from "./bibliography.ts";
 
 /** What each check would tell the author, in plain words. */
 export const CHECK_DESCRIPTIONS: Record<string, string> = {
@@ -18,7 +17,7 @@ export const CHECK_DESCRIPTIONS: Record<string, string> = {
   "source.original": "whether each source file still matches its original",
   "source.changed": "work that rests on source text that has since changed",
   "quote.present": "whether quotations appear in the source text",
-  "quote.page": "whether quotations are on the cited pages or in the cited chapter",
+  "quote.page": "whether quotations are on the cited pages or in the cited chapter or section",
   "quote.self": "your own claims presented as quotations from a source",
   "locator.extent": "whether cited pages and other locators fall inside the source",
   "meta.source": "authors, titles and dates against what your sources state",
@@ -37,24 +36,20 @@ export const CHECK_DESCRIPTIONS: Record<string, string> = {
   "coordinate.stray": "coordinates written in project files",
   "image.resolution": "image resolution", "image.alt": "image alternative text", "image.credit": "image credits",
   "image.permission": "image permissions", "image.vector": "vector images", "image.font": "image fonts",
-  "image.placement": "image placement", "image.metadata": "location data inside images",
+  "image.placement": "image placement (checked during a build)", "image.metadata": "location and personal data inside images",
   "cite.format": "citation formatting (checked during a build)",
   "build.uncommitted": "uncommitted changes (checked during a build)",
+  "build.missing_character": "characters that do not show in the PDF (checked during a build)",
+  "build.unconverted": "unconverted blocks printed as written (checked during a build)",
+  "build.chapter_left_out": "chapter files left out of the PDF (checked during a build)",
+  "build.archival_pdf": "whether an archival PDF could be made (checked during a camera-ready build)",
+  "build.print_pdf": "whether a print PDF with bleed could be made (checked during a camera-ready build)",
   "changelog.missing": "the changelog entry (checked during a build)",
   "package.leak": "protected text in a reviewer package (checked during a build)",
 };
 
 export function notRun(corpus: Corpus): NotRun[] {
-  const has = (...kinds: string[]) => kinds.some((k) => active(corpus, k).length > 0);
-  const applies: Record<string, boolean> = {
-    "construct.credit": has("construct"),
-    "construct.complete": has("construct"),
-    "takeover.removal": has("round_choice"),
-    "restricted.leak": active(corpus, "place_location").some((f) => isObject(f.data!.sensitivity) && f.data!.sensitivity.class !== "public"),
-    ...Object.fromEntries(
-      ["resolution", "alt", "credit", "permission", "vector", "font", "placement", "metadata"].map((n) => [`image.${n}`, has("image")])),
-  };
-  const missing = new Set(Object.entries(applies).filter(([, yes]) => yes).map(([check]) => check));
-  if (corpus.records.some((f) => f.state === "ok" && !FULLY_CHECKED_KINDS.has(String(f.data?.kind)))) missing.add("record.valid");
-  return [...missing].sort().map((check) => ({ check, reason: "not_implemented" }));
+  const missing: NotRun[] = [];
+  if (corpus.records.some((f) => f.state === "ok" && !FULLY_CHECKED_KINDS.has(String(f.data?.kind)))) missing.push({ check: "record.valid", reason: "not_implemented" });
+  return missing;
 }

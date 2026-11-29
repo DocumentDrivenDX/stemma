@@ -9,6 +9,7 @@ import { convertMarkdown, convertText } from "./text.ts";
 
 export { convertPdf, PDF_RULES } from "./pdf-structure.ts";
 export { convertDocx, convertEpub, convertHtml, convertMarkdown, convertText };
+export { convertLines } from "./lines.ts";
 
 const decode = (bytes: Uint8Array): string => {
   try {
@@ -37,7 +38,7 @@ export function withoutStamps(converted: Converted): Converted {
 /**
  * Every format but PDF, which needs the page labels chosen first (`convertPdf`).
  * `version` is the converter version a source file records, when its text is made
- * again: it chooses the HTML and Markdown rules.
+ * again: it chooses the HTML, Markdown and DOCX rules.
  */
 export function convertMarkupOrText(bytes: Uint8Array, mediaType: string, version?: string): Converted {
   return withoutStamps(converted(bytes, mediaType, version));
@@ -50,7 +51,7 @@ function converted(bytes: Uint8Array, mediaType: string, version?: string): Conv
     case "text/html":
     case "application/xhtml+xml": return convertHtml(decode(bytes), version);
     case "application/epub+zip": return convertEpub(bytes);
-    case "application/vnd.openxmlformats-officedocument.wordprocessingml.document": return convertDocx(bytes);
+    case "application/vnd.openxmlformats-officedocument.wordprocessingml.document": return convertDocx(bytes, version);
     default: throw new Unconvertible(`No converter reads ${mediaType}. A page image's text must come as a transcription.`);
   }
 }

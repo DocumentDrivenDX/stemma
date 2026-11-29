@@ -49,7 +49,7 @@ ddx:
 | ARG-01 to ARG-05 (FR-66) | Scoped argument projection from stated relations | `graph` projection | P0 |
 | ARG-03, ARG-06, ARG-07 (FR-66) | View-only drawing with a text equivalent | `explorer` | P0 |
 | GEO-01 to GEO-05 (FR-67) | Place projection with per-assertion source and uncertainty | `graph`, `explorer` | P0 |
-| GEO-06, GEO-07 (FR-67) | Bundled background with recorded licence | `explorer` | P0 |
+| GEO-06, GEO-07 (FR-67) | A plain grid that says there is no background; nothing fetched | `explorer` | P0 |
 | LOC-01 to LOC-04, LOC-08 (FR-68, FR-81) | Outside store; removal before writing; public default stated | `core`, `workspace`, `graph` | P0 |
 | LOC-05, LOC-06, LOC-09 (FR-68) | Warning scan that states its coverage | `core` scanner | P0 |
 
@@ -113,7 +113,7 @@ Evidence may also be a passage.
 - **BR-1303** — Records in effect are drawn; unreviewed ones are marked. For each link the map shows the facts known: attestation or inference, review state, support record present, stale, or absent. Which of these mean "unverified" is open; until decided the map marks a link that has no current supporting record and names the reason (assumption).
 - **BR-1304** — Kinds differ by shape, line style, and text label, never by color alone. An empty scope says why. Selecting an item opens its record. There is no edit action.
 - **BR-1305** — Each location assertion is drawn separately with its source, certainty, method, and stated uncertainty. A missing uncertainty distance is shown as unstated, never as exact. Disagreeing assertions are never merged or averaged.
-- **BR-1306** — Assertions with no source, no geometry, or withheld geometry are listed with the reason and not positioned. A name is never geocoded. The background never implies site-level accuracy.
+- **BR-1306** — Assertions with no source, no geometry, or withheld geometry are listed with the reason and not positioned. A name is never geocoded. No view implies site-level accuracy.
 - **BR-1307** — A restricted location contributes nothing or its author-set broad area. Export and maps never read the restricted store, so they work when it is absent. Exact geometry wrongly held on a restricted record is omitted and reported.
 - **BR-1308** — A location with no restriction mark is public, drawn, and exported, whether or not anyone has reviewed it. Stemma says so where places are recorded. Anyone may mark a location restricted, effective at once; only a `person` actor may make it public (CONTRACT-001 H). This is a record rule, not access control.
 - **BR-1309** — Saving a restricted exact value writes it only to the restricted store. No tracked or derived file receives it or a hash of it. Git history and earlier outputs may already hold a value marked late, and Stemma says so at marking. The agent may read the store when a task needs exact coordinates, which sends them to its model. The mark applies to a location: place names, gazetteer identifiers, relations such as near, another public location, and prose can still disclose the site.
@@ -141,9 +141,9 @@ Evidence may also be a passage.
 ### Component: Map views (`packages/explorer`)
 
 - **Purpose**: Draw and list.
-- **Responsibilities**: BR-1304; lay out arguments; project geography; provide equal text lists; bundle background data with a record of source, version, and licence.
+- **Responsibilities**: BR-1304; lay out arguments; project geography; provide equal text lists; say there is no background map; bound each drawing and say when it is partial.
 - **Requirements Addressed**: ARG-03, ARG-06, ARG-07, GEO-06, GEO-07.
-- **Interfaces**: arras `client` and `location` properties (untried), SD-012 host page.
+- **Interfaces**: Stemma's own views beside the arras browser, which is not mounted on their addresses; SD-012 host pages; `/api/maps` (CONTRACT-005 J, "Map views", and M).
 
 ### Component: Coordinate scanner (`packages/core`)
 
@@ -168,14 +168,13 @@ flowchart LR
 
 ## Technology Rationale
 
-Proposed; versions are pinned at implementation, and licences are from research
-reading and need checking.
+The views add no dependency and no data.
 
 | Layer | Choice | Why | Alternatives Rejected |
 |---|---|---|---|
-| Argument layout | dagre with Stemma-drawn SVG | Small, layered layout, MIT | ELK (EPL or GPL terms to review); Cytoscape (extra work for vector output) |
-| Geography | d3-geo drawing SVG | Needs no tiles or WebGL; ISC | MapLibre (WebGL and workers under a strict page policy); Leaflet or OpenLayers (more than overlays require) |
-| Background | Bundled coarse Natural Earth outlines | Research reading: public domain and small | Online tiles (disclose viewing, break offline); OpenStreetMap extracts (share-alike duties to review) |
+| Argument layout | Stemma's own columns, with Stemma-drawn SVG | Short, bounded, and tested without a browser | dagre or ELK (another dependency; ELK's terms to review); Cytoscape (extra work for vector output) |
+| Geography | A flat grid of longitude and latitude, drawn as SVG | Needs no library, tile, or WebGL | d3-geo, MapLibre, Leaflet, or OpenLayers (more than overlays on a grid require) |
+| Background | None; the page says so | No map data is bundled or downloaded, so none needs a licence review, and no view claims coastlines or borders | Bundled coarse outlines (may be added later, with source and licence recorded); online tiles (disclose viewing, break offline) |
 
 ## Traceability
 
@@ -190,8 +189,8 @@ reading and need checking.
 | ARG-05 | Projection | BR-1302 | Unrelated claims get no link |
 | GEO-01 to GEO-04 | Projection, views | BR-1305 | Disputed place with two sources and uncertainty |
 | GEO-05 | Projection | BR-1306 | Name-only and untraced cases listed |
-| GEO-06 | Views | Inlined assets | Request monitor while panning and zooming |
-| GEO-07 | Views | Background record | Inspect source and licence |
+| GEO-06 | Views | No asset beyond the page | Request monitor, offline and served, while moving |
+| GEO-07 | Views | The no-background statement | Read the page |
 | LOC-01, LOC-02 | Place operations | BR-1309 | Search files, history of the test repository, and hashes for a synthetic value |
 | LOC-03, LOC-04 | Projection | BR-1307 | Search data files, with and without the store |
 | LOC-05, LOC-06 | Scanner | BR-1311 | Seeded set per stated form; repeat run equal; coverage and limit text |
@@ -223,8 +222,8 @@ FEAT-013 has no Task Model; task names come from the UF-013 journeys.
 ## Constraints & Assumptions
 
 - **Constraints**: View-only; no online geocoding or tiles.
-- **Assumptions**: Initial scan forms are decimal-degree pairs and degree-minute-second text in readable text files and extractable PDF text; images are not checked. Coarse outlines suffice for a first version.
-- **Dependencies**: SD-005, SD-011, SD-012; the three libraries and data above.
+- **Assumptions**: Initial scan forms are decimal-degree pairs and degree-minute-second text in readable text files and extractable PDF text; images are not checked. A grid with no background suffices for a first version.
+- **Dependencies**: SD-005, SD-011, SD-012.
 
 ## Risks
 
@@ -235,15 +234,24 @@ FEAT-013 has no Task Model; task names come from the UF-013 journeys.
 | Prose, place names, relations, images, gazetteer identifiers, git history, or earlier model input disclose a site | H | H | State the limits; author review |
 | The scan misses a form (other grids, split text, images, compressed data) or flags many ordinary numbers | H | M | State forms checked; test on pilot text; scan page data before encoding |
 | A large argument map is unreadable; a synthetic 300-claim map was | H | M | Scope by chapter or branch |
-| Coarse borders or detail mislead readers or concern a press | M | M | Label the background's source and resolution |
-| Views cannot be composed with arras; prototypes ran only in headless Chromium on one macOS system | M | H | Try composition early with SD-012 |
+| With no background, a reader misjudges where positions lie | M | M | Say there is no background; name the grid's lines; give each position in words |
+| A drawing of many crossing links is hard to read, even within its bound | H | M | Scope by chapter or branch; the list holds the same |
 
 ## Open Questions
 
-- [ ] Which states make a link unverified? Product owner. Blocks ARG-04.
-- [ ] When is a broad area shown instead of nothing, and how broad may it be? Product owner. Blocks LOC-03.
-- [ ] What does the release scan cover? Product owner. Blocks LOC-05.
-- [ ] Is the default location of the outside coordinate store (CONTRACT-001 H) acceptable? Design owner.
+Defaults adopted when this was built, each open to the owner's change:
+
+- A link is unverified when it is unreviewed or, for evidence, has no current
+  support record that answers supported; the map says which. Evidence recorded
+  with another stance than support has no such judgment and is always marked
+  (CONTRACT-005 J). Marks are not proof, and the legend says so.
+
+- A restricted site shows nothing unless a person set release `area` and
+  recorded a broad polygon. Stemma sets no limit on how broad it is.
+- The release scan covers what git holds of the project, named outputs, and PDF
+  text, for the written coordinate forms and stored values of CONTRACT-002 B12.
+  It reads no picture's content or metadata and says so.
+- The store's default location is CONTRACT-001 H's per-user directory.
 
 ## Schema Basis
 

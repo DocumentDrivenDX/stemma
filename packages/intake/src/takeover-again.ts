@@ -66,7 +66,7 @@ export function planAgain(request: {
   const losses = held("import_batch").filter((b) => b.id === batch).flatMap((b) => (Array.isArray(b.losses) ? b.losses as JsonObject[] : []));
   for (const decision of request.listDecisions) {
     const paragraph = /paragraph (\d+)/.exec(decision.position)?.[1];
-    const boundBefore = losses.flatMap((l) => new RegExp(`^docx/reference-list/paragraph-${paragraph}/(.+)$`).exec(String(l.path))?.[1] ?? []);
+    const boundBefore = losses.flatMap((l) => new RegExp(`^(?:docx|pdf)/reference-list/paragraph-${paragraph}/(.+)$`).exec(String(l.path))?.[1] ?? []);
     const items = earlier.filter((i) => String(i.reason).startsWith("list_entry") && i.document_position === decision.position && i.as_found === decision.as_found);
     const before = [...boundBefore, ...items.flatMap((i) => candidatesOf(i.candidates).slice(0, i.reason === "list_entry_several" ? undefined : 1))];
     const now = decision.sources.filter((id) => real.has(id));

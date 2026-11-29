@@ -28,8 +28,9 @@ const unlinkedLine = ({ left_unlinked: left, may_cite: may }: OpenTakeover): str
   `${left.count} bracketed year(s) were left as text and linked to nothing: ${Object.entries(left.by_reason).sort(([a], [b]) => compareCodePoints(a, b)).map(([r, c]) => `${r.replaceAll("_", " ")} ${c}`).join(", ")}.`,
   "They are not findings and do not change the label. Each is listed in the project's intake items.",
   "A work reported as never cited may be cited in this text, so look before removing it.",
+  ...(left.by_reason.uncertain_layout ? [`uncertain layout: ${takeoverSaid("uncertain_layout").label}.`, `   What to do: ${takeoverSaid("uncertain_layout").next_step}`] : []),
   ...(may.length === 0 ? [] : [
-    `${may.length} of them may be citations: each names a listed first author and year, or is a year kept apart from its author. Check these by hand:`,
+    `${may.length} of them may be citations: each names a listed first author and year, is a year kept apart from its author, or was left unlinked only because of a PDF's layout. Check these by hand:`,
     ...may.slice(0, PLACES).map((i) => `   - ${printable(i.position ?? i.id)}${i.as_found === undefined ? "" : `: ${short(i.as_found)}`}`),
     ...(may.length > PLACES ? [`   - and ${may.length - PLACES} more`] : []),
   ])]);
@@ -78,16 +79,19 @@ interface TakeoverSummary {
     footnotes: number; endnotes: number; citations: number; bound: number; ambiguous: number; unclassified: number; sources: number; claims: number;
     quotations: { attributed: number; unattributed: number };
   };
-  author_date: { examined: number; linked: number; unresolved: number; unlinked: number };
+  author_date: { examined: number; linked: number; unresolved: number; unlinked: number } & DateAccount;
   reference_lists: { title: string; paragraph: number; entries: number; read: number; unread: number; ended_before?: { paragraph: number; as_found: string } }[];
   list_titles?: { taken: string[]; near: { paragraph: number; as_found: string }[] };
   look_at: { with_working_marker: number; to_entries_with_a_bracketed_note: number; to_entries_with_a_long_surname_form: number };
   takeover: OpenTakeover;
   comments: number;
   tracked_changes: number;
+  carried: { italic: number; bold: number; right_to_left: number; block_quotes: number; list_items: number };
   not_converted: string[];
   revision_view: string;
   coverage: string[];
+  /** Present for a PDF: what its layout reading reports. */
+  pdf?: PdfSummary;
   libraries: LibrarySummary[];
   fields: FieldSummary[];
   bindings: {
@@ -174,12 +178,63 @@ const noList = (titles: TakeoverSummary["list_titles"]): string => [
   ] : []),
 ].join("\n");
 
-export function renderTakeover(body: TakeoverSummary): string {
-  const { counts, author_date: dates, look_at: look } = body;
+interface PdfSummary {
+  layout_profile: string;
+  producer?: string;
+  creator?: string;
+  pages: number;
+  unread_pages: { page: number; state: string }[];
+  lists: { title: string; page: number; separable: boolean; message?: string }[];
+  removed: { page: number; rule: string; text?: string; stamp?: string }[];
+  comments: number;
+  form_values: unknown[];
+  links: { count: number; addresses: { page: number; address: string }[] };
+  attachments: { name: string }[];
+  layers: string[];
+  images: { page: number; images: number }[];
+  account: { returned: number; paragraphs: number; noteMarkers: number; endnoteNumbers: number; removed: number; stamps: number };
+}
+
+interface DateAccount { profile?: string; unlinkedByReason?: Record<string, number>; items?: { unresolvedByReason: Record<string, number> } }
+
+/** A partial import is said before anything else, with the pages it left out. */
+const partialLines = (pdf: PdfSummary): string[] => (pdf.unread_pages.length === 0 ? [] : [
+  `PARTIAL IMPORT: ${pdf.unread_pages.length} page(s) of ${pdf.pages} were not read: page ${pdf.unread_pages.map((p) => p.page).join(", ")}. Their text is not in the chapter.`,
+]);
+
+/** What a PDF reading could not vouch for, removed, or left out. Each thing to look at is also an open item below. */
+function pdfLines(pdf: PdfSummary, dates: DateAccount): string[] {
+  const unlinked = dates.unlinkedByReason?.uncertain_layout ?? 0;
+  const incomplete = dates.items?.unresolvedByReason.list_incomplete ?? 0;
+  const { account, links } = pdf;
+  const images = pdf.images.reduce((n, p) => n + p.images, 0);
   const lines = [
+    `PDF reading: layout profile ${pdf.layout_profile}, author-date profile ${dates.profile ?? "unknown"}. ${pdf.pages} page(s).${
+      pdf.producer ?? pdf.creator ? ` The file states it was made by: ${short([pdf.creator, pdf.producer].filter(Boolean).join("; "))}.` : ""} Support for it is untested.`,
+    `Left unlinked because the layout cannot be vouched for: ${unlinked} bracketed year(s). Citations not linked because their reference list is not whole: ${incomplete}.`,
+    ...pdf.lists.filter((l) => !l.separable).map((l) => printable(l.message!)),
+    `Comments: ${pdf.comments}. Filled form fields: ${pdf.form_values.length}. Links: ${links.count}, none fetched. Attachments, none opened: ${
+      pdf.attachments.length === 0 ? "0" : short(pdf.attachments.map((a) => a.name).join(", "))}. Layers: ${pdf.layers.length}. Images, not read: ${images}.`,
+    ...links.addresses.slice(0, PLACES).map((l) => `   - link on page ${l.page}: ${short(l.address)}`),
+    ...(links.addresses.length > PLACES ? [`   - and ${links.addresses.length - PLACES} more link address(es), in the full report`] : []),
+    `Every character read from the converted pages is accounted for: ${account.returned} returned, ${account.paragraphs} in paragraphs, ${
+      account.noteMarkers + account.endnoteNumbers} as note markers and numbers, ${account.removed} in removed lines, ${account.stamps} in download stamps.`,
+  ];
+  if (pdf.removed.length > 0) {
+    lines.push(`Removed lines: ${pdf.removed.length}.`,
+      ...pdf.removed.slice(0, PLACES).map((r) => `   - page ${r.page}, ${r.rule.replaceAll(/[-_]/g, " ")}${r.text === undefined ? "" : `: ${short(r.text)}`}`),
+      ...(pdf.removed.length > PLACES ? [`   - and ${pdf.removed.length - PLACES} more, in the full report`] : []));
+  }
+  return lines;
+}
+
+export function renderTakeover(body: TakeoverSummary): string {
+  const { counts, author_date: dates, look_at: look, pdf } = body;
+  const lines = [
+    ...(pdf ? partialLines(pdf) : []),
     `Took over ${printable(body.original.name)} into ${body.chapter.path} ("${short(body.chapter.title)}"; ${body.chapter.division}).`,
     "Everything is unverified: nothing here has been checked against a source. The original was only read.",
-    "Reading Word files is still untested as a supported format, so compare the chapter with your original.",
+    `Reading ${pdf ? "PDF" : "Word"} files is still untested as a supported format, so compare the chapter with your original.`,
     "",
     body.reference_lists.length === 0 ? noList(body.list_titles)
       : body.reference_lists.map((l) => `Reference list "${printable(l.title)}" at paragraph ${l.paragraph}: ${l.entries} entries, ${l.read} read and ${l.unread} unread.${
@@ -188,15 +243,17 @@ export function renderTakeover(body: TakeoverSummary): string {
     `Citations written: ${counts.citations}: ${counts.bound} linked to one list entry, ${counts.ambiguous} unresolved (key ?). A link names an entry; it verifies nothing.`,
     `Footnotes: ${counts.footnotes}. Endnotes: ${counts.endnotes}. Notes no rule read as a citation: ${counts.unclassified}.`,
     `Sources made from list entries: ${counts.sources}. Claims, unreviewed: ${counts.claims}.`,
-    `Quotations in double quotation marks: ${counts.quotations.attributed} tied to one citation, ${counts.quotations.unattributed} not. Each one not tied to a citation is an open finding in \`check\`.`,
-    `Word comments: ${body.comments}. Tracked changes: ${body.tracked_changes}.${body.tracked_changes > 0 ? ` ${body.revision_view}` : ""}`,
+    `Quotations, in double quotation marks or set as block quotations: ${counts.quotations.attributed} tied to one citation, ${counts.quotations.unattributed} not. Each one not tied to a citation is an open finding in \`check\`.`,
+    ...(pdf ? pdfLines(pdf, dates)
+      : [`Layout kept in the chapter: ${body.carried.block_quotes} block quotation(s), ${body.carried.list_items} list item(s), ${body.carried.italic} italic, ${body.carried.bold} bold and ${body.carried.right_to_left} right-to-left stretch(es).`,
+        `Word comments: ${body.comments}. Tracked changes: ${body.tracked_changes}.${body.tracked_changes > 0 ? ` ${body.revision_view}` : ""}`]),
     ...libraryLines(body.libraries), ...fieldLines(body.fields), ...bindingLines(body),
   ];
   if (look.with_working_marker + look.to_entries_with_a_bracketed_note + look.to_entries_with_a_long_surname_form > 0) {
     lines.push(`Linked citations to look at by hand: ${look.with_working_marker} with a working marker, ${look.to_entries_with_a_bracketed_note} to an entry with a bracketed note, ${look.to_entries_with_a_long_surname_form} to an entry whose author names may run together.`);
   }
   lines.push(...renderOpenTakeover(body.takeover));
-  lines.push("", "Not carried into the chapter:", ...body.not_converted.map((n) => `   - ${short(n)}`));
+  lines.push("", "Not carried into the chapter (every place is in the full report and the import record):", ...body.not_converted.map((n) => `   - ${short(n)}`));
   lines.push("", "Limits of this version:", ...body.coverage.map((n) => `   - ${n}`));
   lines.push("", "Next: run `check` for the findings, grouped by cause.");
   return lines.join("\n");

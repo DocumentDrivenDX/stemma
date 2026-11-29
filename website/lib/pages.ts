@@ -134,7 +134,7 @@ ${band("When a quotation differs", `<p>In our made-up demo book, one typed citat
 ${transcript(demoFinding("3. PROBLEM: A quotation"), "<strong>Transcript</strong> of a real run of the demo: one finding of three, exactly as the tool printed it. All names and sources are invented. When you use Stemma, Claude explains findings like this to you.")}
 <p><a href="examples.html#demo">The whole demo, step by step</a></p>`)}
 ${band("What stays yours", `<p>Judgment stays with you. A pass only means that your record agrees with the text made from your source, and that text can be wrong, especially when a computer read it from a scan. No check tells you that a source supports your argument.</p>
-<p>Stemma does not compare text with pictures of pages, and it cannot read a scan itself. It checks the citations in manuscript files written in Stemma's marked-up Markdown, or else the citations that have been recorded; it does not check a Word file. Nothing ever stops you from writing.</p>`)}
+<p>Stemma does not compare text with pictures of pages, and it cannot read a scan itself. It checks the citations in manuscript files written in Stemma's marked-up Markdown, such as the copy it writes when it takes over a Word or PDF chapter, or else the citations that have been recorded; it never checks the Word or PDF file itself. Nothing ever stops you from writing.</p>`)}
 ${band("Part of a family", `<p>Stemma belongs to <a href="https://documentdrivendx.github.io/">DocumentDrivenDX</a>. The project plans its own work with <a href="https://github.com/DocumentDrivenDX/helix">HELIX</a>; you do not need it. The drawings of boxes and lines on this site are made from data with <a href="https://github.com/DocumentDrivenDX/umf-visual">umf-visual</a>.</p>`)}`;
 }
 
@@ -246,6 +246,7 @@ const ASKS: [string, string][] = [
   ["Record the citations in this chapter.", "Writes one record for each citation, with its sentence, page and quotation."],
   ["Check the project and explain what is open.", "Runs the checks and explains each finding. When a quotation differs, you see it beside the closest wording in your source."],
   ["Build the report.", "Writes the report with its footnotes, a verification table, and a record of what lies behind each sentence."],
+  ["Build a draft PDF of my chapters.", "Typesets your chapter files, marked as an unverified draft, with notes and a bibliography, and says what the PDF leaves out or changes and what is still open. It is not ready to print."],
   ["Let me browse my evidence.", "Opens a page in your browser, served only from your own computer, where you can browse and search your records."],
   ["What does that book say on page 89?", "Shows only the pages you ask for, up to five, marked as quoted from the source."],
   ["I have a better scan of this book. Replace the old one.", "Captures the new one, sets the old one aside, and lists what relied on it."],
@@ -297,6 +298,10 @@ const PLAIN_CHECKS: { id: string; question: string; looks: string; limit: string
     limit: "If a chapter file cannot be read, it may not be able to tell, and says so." },
   { id: "claim.complete", question: "Does each recorded claim say what it rests on?", looks: "A claim you have recorded needs a note behind it, a level of confidence, and your reason why the sources support it.",
     limit: "It only sees that the three are there. It does not show that the note supports the claim, or that the reason is a good one. It reads recorded claims, not your manuscript." },
+  { id: "construct.complete", question: "Does each key concept say what it means and whose it is?", looks: "A concept you have entered in your register needs a definition and a note of whether it is your own or borrowed; a borrowed one also needs its source.",
+    limit: "It only sees that these are there. It does not show that the definition is right or that you use the concept consistently." },
+  { id: "construct.credit", question: "Is a concept credited to the right person?", looks: "A name written as a concept's owner, as in a name followed by 's and the concept, or given in brackets beside it, is compared with who your register says originated it.",
+    limit: "It reads only those two forms, right beside the concept's name, and only names your project records. Credit given in other words is not checked." },
   { id: "claim.inactive", question: "Does your text still rest on a claim you have given up?", looks: "A passage of your manuscript linked to a claim you have since retired is listed, so that you can reread it.",
     limit: "It reads only passages you or the assistant linked to a claim. It does not read what they say." },
   { id: "cite.unlinked", question: "What is each citation there for?", looks: "Citations not linked to a recorded claim, in your manuscript or without one in your citation records, are listed for information. They are not problems, and nothing needs doing.",
@@ -311,10 +316,46 @@ const PLAIN_CHECKS: { id: string; question: string; looks: string; limit: string
     limit: "Some kinds of record are only partly checked. The report says when your project has one." },
   { id: "support.current", question: "Has anything judged whether the passage supports your claim?", looks: "For each claim your text cites and each passage offered as its support, it looks for a recorded judgment that is still current, and reports one that is missing or out of date, or that found the passage short of the claim. When you ask, Claude has the two compared in a context that did not draft the claim.",
     limit: "A judgment is an AI model's answer, and can be wrong either way. A pass says only that a current judgment is recorded. It judges the claim you recorded, not your sentence, and the check itself asks no model anything." },
+  { id: "takeover.removal", question: "Did removing a citation leave a claim without one?", looks: "If you chose to remove a citation while working through takeover problems, a claim that lost it should have another citation, be reworded, or be retired.",
+    limit: "Any citation linked to the claim counts, so it does not show that another source supports it. It does not cover a citation you removed by hand." },
+  { id: "restricted.leak", question: "Has a site you are keeping secret slipped into your files?", looks: "Where you have marked a site as restricted and stored its exact position outside your project, the project's files are searched for that position, and its place is reported without repeating it.",
+    limit: "It finds the position only as numbers, or in the other wordings you list. A place name, a description, what a picture shows or the history git keeps can still give a site away. A release scan also compares the position a picture's file records. Without the stored positions it says it could not look." },
   { id: "coordinate.stray", question: "Is a location written where it should not be?", looks: "Warns about map coordinates written in project files, without repeating them.",
     limit: "It only recognizes some ways of writing coordinates, and cannot tell whether a place is sensitive." },
   { id: "project.binary", question: "Does your project hold only text?", looks: "Reports binary files, such as Word, PDF or image files, that git tracks or would add. Originals stay outside the project, and their text is converted into it.",
     limit: "It does not read files git ignores, or earlier history, where a file once added remains." },
+  { id: "cite.format", question: "Could every note be written as your records give it?", looks: "While building a PDF, it lists each citation that could not be formatted as it should be, such as one with no source, and each note that could not be given its passage's quotation. The PDF shows what it could, and marks a citation with no source.",
+    limit: "It runs only when a PDF of your chapters is built. It does not show that the citation style's forms are right." },
+  { id: "image.placement", question: "Is each figure in the PDF?", looks: "While building a PDF, it lists each figure whose picture is not placed and says why, such as a missing or changed file, or a TIFF or EPS file with no converter named. A labelled box stands where each goes.",
+    limit: "It runs only when a PDF of your chapters is built. It does not show that a placed picture is the right one or looks right." },
+  { id: "image.resolution", question: "Will each picture print sharply?", looks: "For each picture made of pixels, it works out how many fall in each inch at the size it is placed, and lists those under your print threshold, 300 unless you set another. Pictures are never enlarged by adding pixels.",
+    limit: "It counts pixels only. It does not judge focus or contrast, and does not look at drawings or at pictures inside a drawing or a PDF." },
+  { id: "image.alt", question: "Does each figure say what it shows?", looks: "Lists each figure with no alternative text, the words read to someone who cannot see it.",
+    limit: "It does not judge the words, and it does not show that a PDF is accessible." },
+  { id: "image.credit", question: "Is each picture credited?", looks: "Lists each figure whose picture has no record, or a record that states no credit.",
+    limit: "It only sees that a credit is written. It does not show that it is right." },
+  { id: "image.permission", question: "Is there a recorded permission for each picture?", looks: "Lists each figure whose picture has no record, or a record that states no permission or licence.",
+    limit: "It only sees that something is written. It does not judge whether it covers your use." },
+  { id: "image.metadata", question: "Does a picture's file give away a place or a person?", looks: "Reads what each figure's file says about itself, such as where a photograph was taken, who owns it or which camera took it, and reports the kind without repeating the value. PDFs are built from copies that leave this out where Stemma can, and your files are not changed. A release scan looks the same way at the pictures in your project and those you name.",
+    limit: "It reads the common forms only, not what a picture shows. Your original file still holds the data when you pass the file itself on." },
+  { id: "image.vector", question: "Does each drawing stay a drawing?", looks: "While building a PDF, it lists a drawing in which something becomes pixels or is left out, such as a blur effect, or a converted drawing that came out as pixels.",
+    limit: "It looks for known cases only. Compare the figure in the PDF with your drawing." },
+  { id: "image.font", question: "Will the lettering in your drawings come out as drawn?", looks: "While building a PDF, it lists a drawing whose text may be set in another font, and a PDF figure that uses a font it does not hold.",
+    limit: "It does not compare how the lettering looks. Only your eyes can do that." },
+  { id: "build.missing_character", question: "Does every character show in the PDF?", looks: "While building a PDF, it lists each character that none of the fonts used has, whether built into the typesetter or taken from your computer, with the pages of the PDF where an empty box or a blank stands and the lines of your chapters that hold it.",
+    limit: "It runs only when a PDF of your chapters is built. It does not show that the characters which do appear are set well, in the right direction or in a suitable font." },
+  { id: "build.unconverted", question: "Is any block printed as its raw working form?", looks: "While building a PDF, it lists each block still marked as unconverted, such as a layout that takeover could not turn into your manuscript. The PDF prints it as written.",
+    limit: "It reads only that mark. It does not show that other blocks were converted correctly." },
+  { id: "build.chapter_left_out", question: "Is every chapter file in the PDF?", looks: "While building a PDF, it lists each chapter file left out because its chapter record is retired.",
+    limit: "It reads only chapter files and their records. It cannot know of a chapter that is not among your files." },
+  { id: "build.print_pdf", question: "Did you get the print PDF you asked for?", looks: "A camera-ready build of a project that sets a bleed writes a second PDF with that bleed area around each page. This reports when it could not.",
+    limit: "It says nothing when the file is written. Stemma writes no crop marks and no separate bleed box, and makes no claim that a printer will accept the file." },
+  { id: "build.archival_pdf", question: "Could an archival copy be made?", looks: "A camera-ready build also asks the typesetter for a PDF/A-2b file for keeping, and reports when it could not be made, such as when a figure is itself a PDF or a picture is in CMYK.",
+    limit: "It says nothing when the file is written, and a written file is not shown to conform. Check it with a PDF/A validator if conformance matters. No claim is made that any PDF is accessible." },
+  { id: "package.leak", question: "Would your reviewer package send out a source's words?", looks: "While building a package for a reviewer, it searches the PDF for long passages that one of your sources also holds, and for file paths from your computer. It also searches the files Stemma writes for the package a second time, and says when something could not be searched. The package is still built.",
+    limit: "It finds copied letters only. It does not find a paraphrase, a translation, a reworded copy, words inside a picture, or most short copies. It also reports a quotation you print on purpose, which you can record as intended. A clean result does not show that the package is safe to send." },
+  { id: "build.uncommitted", question: "Can the files behind the PDF be got back?", looks: "A camera-ready build reports changes to your project that git does not yet hold, or that there is no commit.",
+    limit: "It says nothing about whether the committed files are right, or whether source text that git leaves out can still be had." },
 ];
 
 function checksPage(): string {
@@ -345,7 +386,7 @@ ${band("The checks", built.join("\n"), { id: "checks", aside: contents("Checks o
 ${band("What is not checked", `<p>A report runs the checks that apply to what is in your project. These are left to you:</p>
 <ul class="plain-list"><li>Whether the text made from a source matches the pictures of its pages, unless a person compares them.</li>
 <li>Figures written as words, and whether a figure in a source means what your sentence says.</li>
-<li>Manuscripts in Word or another form. Only files in Stemma's marked-up Markdown are read.</li>
+<li>A manuscript's Word or PDF file itself. Stemma reads it only to take it over into its marked-up Markdown, and checks that copy.</li>
 <li>In those files, what your own words say, apart from figures, and quotations marked in other ways than double quotation marks, block quotations or Stemma's own mark.</li></ul>
 <p>No check tells you whether a source supports your argument, or whether you chose the right source.</p>`, { id: "not-checked" })}`;
 }

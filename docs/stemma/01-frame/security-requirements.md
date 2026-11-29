@@ -63,7 +63,12 @@ Each item states its acceptance criterion.
 - **SEC-036**: The local server listens on 127.0.0.1 only, serves a fixed set of
   routes, lets no request name a file, bounds request size, time, connections,
   the work of a search, and the size of an answer to a query or search, sends the headers and policy of CONTRACT-005 M, rules 10 and 11,
-  writes nothing in the project, and makes no outbound request.
+  writes nothing in the project, and makes no outbound request. The one call
+  that starts typesetting, a preview's, chooses nothing but its kind, runs no
+  image converter or program a project or request names, fetches nothing, and
+  runs one at a time within a time limit, ending the typesetter with it
+  (CONTRACT-005 M, "Preview"). Typeset pages of a build are read from fixed
+  paths with no link followed.
 - **SEC-037**: No request carries the code or the secret. The server accepts each
   signed call once, and the page uses no byte of an answer whose proof, bound to
   its request, is missing or wrong; it then drops the secret and what it showed
@@ -162,7 +167,9 @@ controls cover only its instructions and its own commands.
   its own loopback server only.
 - **SEC-031**: A seeded image with embedded location metadata (EXIF position data), placed in a
   build, produces a finding that names the file, and
-  changes no original.
+  changes no original. **Built** on invented pictures: `image.metadata`, which
+  also runs in `check` and `scan release`, names kinds and no value, and the
+  build leaves the data out of the copies it places (CONTRACT-006 G, "Images").
 
 ### Input Validation
 
@@ -170,9 +177,11 @@ controls cover only its instructions and its own commands.
   and `doctor` shows the limits.
 - **SEC-007**: Converters of PDF, EPUB, DOCX, HTML, Markdown, and text cap
   input size, expanded size, part count, and time. A PDF is also read in a
-  process of its own that is killed once its resident memory passes 4 GiB, and
-  the command then names the file and the limit and writes nothing from it
-  (CONTRACT-002 B, "Reading a PDF"). They execute no embedded
+  process of its own that is killed once its resident memory passes 4 GiB, less,
+  for an original, what the command itself holds; an original of more than
+  7,000,000 pieces of text is refused, so that the whole command keeps within
+  that; and the command then names the file and the limit and writes nothing
+  from it (CONTRACT-002 B, "Reading a PDF"). They execute no embedded
   script, disable library code evaluation, expand no external entity, and fetch
   nothing named inside a file.
 - **SEC-032**: Source text can form no Stemma annotation: a `<` in converted
@@ -196,7 +205,11 @@ controls cover only its instructions and its own commands.
   The policy is the P part.
 - **SEC-012**: TIFF and EPS (Encapsulated PostScript, which is executable code)
   conversion uses a pinned converter with no network and no file access beyond
-  its input and output. A hostile EPS fixture shows it.
+  its input and output. A hostile EPS fixture shows it. **Not met.** Stemma
+  bundles no converter (CONTRACT-006 G, "Images"). As built, one runs only
+  where the author's own build command names an installed program, nothing in a
+  project can name it, and a program inside the project is refused; it runs with
+  the author's rights, uncontained, and the build says so.
 - **SEC-013**: A fetch by `ingest`, `resolve`, or `source locate --fetch`
   accepts only HTTPS. It caps size
   and time, refuses loopback, link-local, and private addresses after each

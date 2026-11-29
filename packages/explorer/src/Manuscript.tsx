@@ -5,7 +5,7 @@
 // the source is shown with the record panel's own parts and rules.
 import { Fragment, type ReactNode, useContext, useEffect, useRef } from "react";
 import {
-  inlineRuns, type ManuscriptCitation, type ManuscriptEntry, type ManuscriptPart, type ManuscriptView, quotationRuns, type Run,
+  inlineRuns, type ManuscriptCitation, type ManuscriptEntry, type ManuscriptPart, type ManuscriptView, quotationRuns, type Run, runInQuotation,
 } from "../../core/src/manuscript-view.ts";
 import { Address, type GetSourceView, load, type Loaded, Served, STATES, Text, useLoaded, ViewBody, ViewsFailed } from "./SourcePanel.tsx";
 import { manuscriptHref, type ManuscriptRoute } from "./route.ts";
@@ -29,12 +29,15 @@ function QuotationLink({ view, id, open, inNote }: { view: ManuscriptView; id: s
   const href = manuscriptHref({ kind: "quotation", id });
   const highlighted = quotation?.view.state === "highlighted";
   // The printed note ends each quotation with a period unless it already ends a sentence (`quotedInNote`).
-  const period = inNote && !/[.?!]$/.test(quotation?.text ?? "") ? "." : "";
+  const period = inNote && !/[.?!][”’]?$/.test(quotation?.text ?? "") ? "." : "";
   return (
     <a href={href} className={highlighted ? "stemma-quotation" : "stemma-quotation stemma-broken"} data-quotation={id} aria-current={open === href ? "true" : undefined}>
       {quotation?.text === undefined
         ? <>[Broken quotation <Text value={id} />: {quotation ? STATES[quotation.view.state] : "not in the view"}]</>
-        : <>“<Runs runs={quotationRuns(quotation.text, quotation.italic)} links={false} />{period}”{highlighted ? null : <> [not highlighted: {STATES[quotation.view.state]}]</>}</>}
+        // Preformatted text and tables keep their lines and take no quotation marks, as the report prints them.
+        : quotation.block
+          ? <><span className="st:block st:whitespace-pre-wrap st:font-mono"><Runs runs={quotationRuns(quotation.text, quotation.italic)} links={false} /></span>{highlighted ? null : <> [not highlighted: {STATES[quotation.view.state]}]</>}</>
+        : <>“<Runs runs={quotationRuns(runInQuotation(quotation.text), quotation.italic?.map(runInQuotation))} links={false} />{period}”{highlighted ? null : <> [not highlighted: {STATES[quotation.view.state]}]</>}</>}
     </a>
   );
 }
@@ -57,7 +60,7 @@ function Parts({ view, parts, open, noteRef }: { view: ManuscriptView; parts: Ma
 }
 
 /** Moves to a place in the page without touching the address, which names the open source. */
-function goTo(id: string): void {
+export function goTo(id: string): void {
   const element = document.getElementById(id);
   element?.scrollIntoView({ block: "center" });
   element?.focus({ preventScroll: true });
@@ -140,18 +143,12 @@ function QuotationSource({ view, id, getView }: { view: ManuscriptView; id: stri
     () => load({ id, kind: "quotation" }, async () => quotation?.view, getView),
     (failed) => ({ view: undefined, passages: [], failed }),
   );
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // The first highlight of the pane is the one brought into view, once its text is there.
-    const panel = box.current?.closest<HTMLElement>(".stemma-source");
-    const mark = panel?.querySelector("mark");
-    if (panel && mark && box.current?.contains(mark)) panel.scrollTop += mark.getBoundingClientRect().top - panel.getBoundingClientRect().top - panel.clientHeight / 4;
-  }, [found]);
+  const box = useFirstMark(found);
   return (
     <div ref={box} className="stemma-quoted" data-quotation={id} data-state={found?.view?.state}>
       <h3 className="st:mt-3 st:font-semibold">Quotation <Text value={id} /></h3>
       {quotation?.text === undefined ? null : (
-        <blockquote className="st:my-1 st:border-l-4 st:border-line st:pl-2">“<Runs runs={quotationRuns(quotation.text, quotation.italic)} links={false} />”</blockquote>
+        <blockquote className={`st:my-1 st:border-l-4 st:border-line st:pl-2${quotation.block ? " st:whitespace-pre-wrap st:font-mono" : ""}`}>{quotation.block ? null : "“"}<Runs runs={quotationRuns(quotation.text, quotation.italic)} links={false} />{quotation.block ? null : "”"}</blockquote>
       )}
       {!quotation || quotation.changes.length === 0 ? null : (
         <>
@@ -166,7 +163,7 @@ function QuotationSource({ view, id, getView }: { view: ManuscriptView; id: stri
   );
 }
 
-function CitedWork({ view, id }: { view: ManuscriptView; id: string }) {
+export function CitedWork({ view, id }: { view: Pick<ManuscriptView, "works">; id: string }) {
   const work = Object.hasOwn(view.works, id) ? view.works[id] : undefined;
   return (
     <>
@@ -257,8 +254,20 @@ function PaneBody({ view, route, getView }: { view: ManuscriptView; route: Exclu
   );
 }
 
+/** The first highlight a box of the pane holds is brought into view, once its text is there. */
+export function useFirstMark(found: unknown): { current: HTMLDivElement | null } {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const panel = box.current?.closest<HTMLElement>(".stemma-source");
+    const mark = panel?.querySelector("mark");
+    if (panel && mark && box.current?.contains(mark)) panel.scrollTop += mark.getBoundingClientRect().top - panel.getBoundingClientRect().top - panel.clientHeight / 4;
+  }, [found]);
+  return box;
+}
+
 /** The open source, beside the text, or over its lower part on a narrow screen. Give it a key of its route. */
-function Pane({ view, route, getView, from }: { view: ManuscriptView; route: Exclude<ManuscriptRoute, { kind: "text" }>; getView: GetSourceView; from: { current: Element | null } }) {
+export function Pane({ route, from, children }: { route: ManuscriptRoute; from: { current: Element | null }; children: ReactNode }) {
+  const closed = manuscriptHref({ kind: "text", ...(route.chapters ? { chapters: true } : {}) });
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     box.current?.focus({ preventScroll: true });
@@ -271,17 +280,17 @@ function Pane({ view, route, getView, from }: { view: ManuscriptView; route: Exc
       window.scrollBy(0, clicked.getBoundingClientRect().top - 16);
     }
     const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape") window.location.hash = manuscriptHref({ kind: "text" });
+      if (event.key === "Escape") window.location.hash = closed;
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, []);
   return (
     <div className="stemma-pane">
-      <div className="stemma-pane-bar"><a className="st:underline" href={manuscriptHref({ kind: "text" })}>Close the source</a></div>
+      <div className="stemma-pane-bar"><a className="st:underline" href={closed}>Close the source</a></div>
       <section ref={box} className="stemma-source st:p-3 st:text-sm st:leading-5" aria-label="In the source" tabIndex={0} data-route={manuscriptHref(route)}>
         <h2 className="st:text-base st:font-semibold">In the source</h2>
-        <PaneBody view={view} route={route} getView={getView} />
+        {children}
       </section>
     </div>
   );
@@ -298,7 +307,7 @@ export function Manuscript({ view, route, getView }: { view: ManuscriptView; rou
         {view.problems.length === 0 ? null : <ul role="note" className="stemma-broken">{view.problems.map((p, i) => <li key={i}><Text value={p} /></li>)}</ul>}
         <Reading view={view} open={open} />
       </main>
-      {route.kind === "text" ? null : <Pane key={open} view={view} route={route} getView={getView} from={from} />}
+      {route.kind === "text" ? null : <Pane key={open} route={route} from={from}><PaneBody view={view} route={route} getView={getView} /></Pane>}
     </div>
   );
 }

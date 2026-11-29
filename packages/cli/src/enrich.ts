@@ -4,9 +4,10 @@
 import { resolve } from "node:path";
 import {
   type Detail, findSource, HAS, type Has, InvalidInput, LIMITS, listSources, planCapture, planEnrich, planTags, printable, sourceHistory,
-  STAGES, type Stage,
+  STAGES, type Stage, repositoryFile, sameRepositoryFile, upstreamOf,
 } from "@stemma/core";
-import { loadCorpus } from "@stemma/records";
+import { loadCorpus, rawAddressProblem, readVersion } from "@stemma/records";
+import { heldAs, namedRepository, repositoryLines, repositoryOf, type SourceVersion, versionLine } from "./sources.ts";
 import { cacheOriginal, randomToken, readOriginal, readProject, withWriteLock, writeProjectFile } from "@stemma/workspace";
 import { stage } from "./edit.ts";
 import { emit, openCorpus, type Options, reportRecords, requireActor, requireProject, usageError, written } from "./context.ts";
@@ -20,22 +21,36 @@ export function sourceCapture(options: Options, file: string | undefined): numbe
     throw usageError("source capture records when you got the original and does not guess it: give --acquired-at, for example 2026-01-05T09:58:00Z.");
   }
   const root = requireProject(options);
-  const original = readOriginal(resolve(root, file), LIMITS.input_bytes);
+  const named = namedRepository(options);
+  // The address a repository file came from is the one fetched again, so it has to be that file's raw address at that commit.
+  if (named && options.origin && /^https?:\/\//i.test(options.origin)) {
+    const problem = rawAddressProblem(options.origin, named);
+    if (problem) throw new InvalidInput(`${problem} Leave --origin out, or give it that address.`);
+  }
+  const original = readOriginal(resolve(root, file), LIMITS.input_bytes, named !== undefined);
+  const repository = named ? repositoryFile(named, original.bytes) : undefined;
+  const version: SourceVersion | undefined = options["source-version"] ? { version: options["source-version"], version_basis: "author" }
+    : named ? { version: named.commit, version_basis: "author" }
+    : options.origin ? readVersion([options.origin]) : undefined;
   const plan = planCapture(openCorpus(root), {
     original, retrieved_at: options["acquired-at"], actor, now: new Date(), token: randomToken,
     ...(options.source !== undefined ? { source: options.source } : {}), ...(options.origin ? { origin: options.origin } : {}),
-    ...(options["source-version"] ? { version: options["source-version"] } : {}),
+    ...version, ...(repository ? { repository_file: repository } : {}),
   });
   cacheOriginal(root, original.bytes, original.sha256);
   const { records, ...result } = plan;
   if (records.length === 0) {
-    emit(options, { ...result, sha256: original.sha256 }, `This original is already held for source ${plan.source} (sha256 ${original.sha256}). Nothing was written. To record it for another source too, name that source with --source.\n`);
+    const held = repositoryOf(upstreamOf(openCorpus(root), plan.source, original.sha256));
+    const other = named && held && !sameRepositoryFile(named, held) ? ` ${printable(heldAs(held))}` : "";
+    emit(options, { ...result, sha256: original.sha256 }, `This original is already held for source ${plan.source} (sha256 ${original.sha256}). Nothing was written.${other} To record it for another source too, name that source with --source.\n`);
     return 0;
   }
   for (const record of records) writeProjectFile(root, record.path, record.text);
   const head = [
     `Captured the original for source ${plan.source}${plan.new_source ? " (new, a candidate)" : ""}.`,
     `  sha256 ${original.sha256} (${original.size} bytes, ${original.media_type}); a copy is in .stemma/originals/, which git ignores`,
+    ...(repository ? repositoryLines(repository) : []),
+    printable(versionLine(version)),
     "It has no text yet. When you want it: source convert <original> --source " + plan.source + " --actor <kind>:<name>",
   ].join("\n");
   return reportRecords(options, written(root, records.map((r) => r.path)), `${head}\n`, { ...result, sha256: original.sha256 });

@@ -5,12 +5,12 @@
 // originals"). A command or the local server
 // starts one for each job, sends it the file's bytes, and ends it. It opens no
 // listener, gets no secret, makes no request, and writes no file.
-import { PdfUnreadable, readPdf } from "../../extract/src/index.ts";
+import { type PdfPageRead, PdfUnreadable, readPdfPages } from "../../extract/src/index.ts";
 import { locateOnPage } from "../../extract/src/pdf-highlight.ts";
 import { noHighlight } from "../../core/src/highlight.ts";
 import type { HighlightWork } from "../../server/src/highlighter.ts";
 import { guard } from "./memory-guard.ts";
-import type { FactsReply, FactsWork, ReadReply, ReadWork } from "./pdf-reading.ts";
+import type { FactsReply, FactsWork, ReadEnd, ReadPages, ReadWork } from "./pdf-reading.ts";
 import { PdfFactsRefused, readPdfFacts } from "../../extract/src/pdf-facts.ts";
 
 async function loadQuietly(): Promise<void> {
@@ -23,11 +23,26 @@ async function loadQuietly(): Promise<void> {
   }
 }
 
-async function whole(work: ReadWork): Promise<ReadReply> {
+/** How many pages are sent at once. */
+const BATCH = 50;
+
+/** Pages are sent as they are read and not kept here, so that the whole reading is held once, by the command. */
+async function whole(work: ReadWork): Promise<ReadEnd> {
   try {
-    await guard(work.memory);
+    const bound = await guard(work.memory);
     if (work.loadedBefore) await loadQuietly();
-    return { text: await readPdf(work.bytes, work.limits) };
+    let pages: PdfPageRead[] = [];
+    const rest = await readPdfPages(work.bytes, work.limits, (page, pieces) => {
+      pages.push(page);
+      // What the command now holds of the reading comes off what this process may take. No bound left ends it.
+      if (work.held_per_piece) bound(Math.max(1, work.memory - pieces * work.held_per_piece));
+      if (pages.length >= BATCH) {
+        process.send!({ pages } satisfies ReadPages);
+        pages = [];
+      }
+    });
+    if (pages.length > 0) process.send!({ pages } satisfies ReadPages);
+    return { rest };
   } catch (error) {
     if (error instanceof PdfUnreadable) return { problem: error.problem };
     return { failed: error instanceof Error ? error.message : String(error) };

@@ -47,7 +47,7 @@ ddx:
 | Originals cache | Originals fetched or supplied for conversion and comparison | SHA-256 | As large as the originals | `.stemma/originals/`, ignored; nothing depends on it |
 | Restricted store | Exact restricted coordinates | location ID | Small | Outside the project |
 | Saved lookups | Catalogue and identifier responses that checks read | source, identifier, query, date | Per lookup | `resolution` records, in git, with the response |
-| SQLite index | Disposable queries | record ID | Proportional to records | `.stemma/`, ignored |
+| SQLite index (not built) | Disposable queries | record ID | Proportional to records | `.stemma/`, ignored |
 | Reports | Latest check reports | corpus digest | Per run | `.stemma/`, ignored |
 | Build outputs | PDFs, packages, build records | commit, report digest | Per build | `build/`, ignored; an author keeps releases deliberately |
 | Graph export | arras module, graph, manifest, optional offline page | corpus digest, audience | Grows with records | `build/graph/`; never committed |
@@ -218,7 +218,8 @@ account and disk protection.
 ## Migration Strategy
 
 - Tooling: a versioned `migrate` step in the command line, one per format
-  increment; no database migration tool, because the index is rebuilt.
+  increment; no database migration tool, because the index is rebuilt. Not
+  built: no format change has needed one yet, and `migrate` exits 2.
 - Approach: a migration runs only on the author's request. `migrate --list`
   lists every file change and the review marks, support records,
   confirmations, and annotations that will end, and writes nothing;

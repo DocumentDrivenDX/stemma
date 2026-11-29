@@ -146,9 +146,9 @@ describe("the evidence ledger", () => {
     for (const finding of open) {
       done(["annotate", "--finding", finding.finding_key, "--effect", "dismiss", "--reason", "an invented reason to dismiss it", "--actor", "person:author"]);
     }
-    // A construct brings checks this version cannot run, so the label stays open. A claim that nothing cites brings none.
+    // A kind of record whose rules are not checked brings a check this version cannot run, so the label stays open. A claim brings none.
     expect(build().checks.not_implemented).toEqual([]);
-    done(["record", "add", "construct", "--input", "-", "--actor", "person:author"], JSON.stringify({ label: { value: "an invented construct" }, definition: "An invented definition.", ownership: "author" }));
+    done(["record", "add", "ai_role", "--input", "-", "--actor", "person:author"], JSON.stringify({ name: "an invented role" }));
     const { checks } = build();
     expect(checks).toMatchObject({ label: "open_findings", open: 0, dismissed: open.length });
     expect(checks.not_implemented.length).toBeGreaterThan(0);

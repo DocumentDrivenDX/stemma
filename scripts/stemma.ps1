@@ -125,7 +125,9 @@ if (-not (Test-Ready)) {
   if (-not (Test-Ready)) { Stop-Stemma 'the fetched Bun does not run on this computer.' }
 }
 
-if ($rest[0] -ceq 'setup') {
+# The command line has a `setup` of its own, which records a project's inputs and
+# always takes --input. Without it, `setup` is this script's.
+if ($rest[0] -ceq 'setup' -and -not ($rest | Where-Object { $_ -ceq '--input' -or $_ -clike '--input=*' })) {
   [Console]::Out.WriteLine("Bun $version is ready in $dir.")
   exit 0
 }

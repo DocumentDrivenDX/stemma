@@ -6,7 +6,7 @@ import {
   sha256, type SourceFile, TYPES,
 } from "@stemma/records";
 
-type Value = Record<string, unknown>;
+export type Value = Record<string, unknown>;
 const AT = "2026-01-05T09:00:00Z";
 const file = (path: string, text: string): SourceFile => ({ path, bytes: new TextEncoder().encode(text) });
 export const recordFile = (record: Value): SourceFile => file(recordPath(String(record.kind), String(record.id)), canonical(record));
@@ -76,11 +76,30 @@ function fix(record: Value, n: number): Value {
     record.sentence = { text, sha256: sha256(text) };
   }
   if (kind === "chapter") record.manuscript_path = `manuscript/${String(record.id)}.md`;
+  if (kind === "governing_entry") record.date = "2026-01-05";
+  if (kind === "image") record.figure_id = "fig-fixture";
+  // A reviewer comment's ID and the export it names follow rules.
+  if (kind === "review_comment") Object.assign(record, { comment_id: `commentfixture${String(n).padStart(4, "0")}`, package_corpus_digest: sha256("package") });
+  // A search's limits are sites, dates and CSL types, which follow rules.
+  if (kind === "search") record.bounds = { sites: ["fixture.invalid"], excluded_sites: ["old.fixture.invalid"], from: "2000", to: "2020", languages: ["en"], source_types: ["book"] };
+  // A record of AI work says the model it names did it.
+  if (kind === "ai_activity") Object.assign((record.performed as Value).by as Value, { kind: "model", name: record.model });
+  // An audit finding is a model's, and one is confirmed only by a failing result at the citation stage.
+  if (kind === "audit_finding") {
+    Object.assign((record.found as Value).by as Value, { kind: "model" });
+    Object.assign(record.result as Value, { outcome: "fail" });
+    record.stage = "citation_repair";
+  }
+  // Only a chapter specification names a chapter.
+  if (kind === "plan") record.plan_type = "chapter_spec";
+  if (kind === "voice_profile") for (const [i, entry] of (record.entries as Value[]).entries()) Object.assign(entry, { lid: `entry-${i}`, overrides: "earlier-entry" });
   // A location has an address or, for a private copy, a label: one of each, so that both fields are made.
   if (kind === "upstream") {
     const { url: _url, label: _label, ...shared } = (record.locations as Value[])[0]!;
     record.locations = [{ ...shared, kind: "web_archive", url: "https://fixture.invalid/capture" }, { ...shared, kind: "private", label: "fixture copy" }];
   }
+  // A position is a pair of decimals inside their ranges.
+  if (kind === "place_location") record.geometry = { type: "Point", positions: [{ lon: "1.5", lat: "2.5" }] };
   if (kind === "authorship_mark") record.text_sha256 = sha256(normalizeSentence(String(record.text)));
   if (kind === "resolution") record.response_sha256 = sha256(String(record.response));
   // A support record's digests are those of the texts it holds, its quoted words are in the passage,
@@ -93,9 +112,20 @@ function fix(record: Value, n: number): Value {
     (record.checked as Value).by = { kind: "model", name: "A Model" };
     delete record.problems;
   }
+  // The first relation concludes on a claim, which is then none of its premises; the second undercuts the first.
+  if (kind === "inference") {
+    record.relation = n % 2 === 0 ? "supports" : "undercuts";
+    if (n % 2 === 0) record.premises = (record.premises as string[]).filter((id) => id !== record.conclusion);
+  }
+  // Two constructs, each related to the other.
+  if (kind === "construct") (record.relations as Value[])[0]!.target = fixtureId("construct", 1 - n);
   if (kind === "passage") record.anchor = [{ index: 0, page_sha256: sha256("page"), stream: (TYPES.PageAnchor!.stream!.values ?? ["main"])[0], start: 0, end: 4 }];
   if (kind === "text_review") (record.reviewed as Value).by = { kind: "person", name: "A Person" };
   if (kind === "source_text") record.original = { ...(record.original as Value), form: "file" };
+  // A repository file's repository, commit, path and blob id each follow a rule.
+  const repository = { repository: "https://fixture.invalid/repository", commit: "0".repeat(40), path: "src/fixture.txt", blob: "1".repeat(40) };
+  if (kind === "upstream") record.repository_file = repository;
+  if (kind === "source_text") (record.original as Value).repository_file = repository;
   if (kind === "annotation") {
     // A note binds one record or one sentence, never both.
     if (n % 2 === 0) { delete record.sentence; delete record.source; } else delete record.item;
@@ -115,7 +145,7 @@ export function everyShape(options: FixtureOptions = {}): ProjectContent {
   const sources: SourceFile[] = [];
   for (const kind of Object.keys(KIND_TYPES)) {
     // Annotations come in pairs: only one of the two bindings is held by each.
-    const count = kind === "annotation" ? copies(kind) * 2 : copies(kind);
+    const count = kind === "annotation" ? copies(kind) * 2 : kind === "construct" ? 2 : copies(kind);
     for (let n = 0; n < count; n++) {
       const pick = kind === "annotation" ? Math.floor(n / 2) : n;
       const record = build(KIND_TYPES[kind]!, kind, pick, new Set(["retired", "x"]));

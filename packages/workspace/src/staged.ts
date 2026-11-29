@@ -33,7 +33,8 @@ const held = new Map<string, number>();
 
 const keyOf = (root: string): string => join(realpathSync(root), LOCK);
 
-function createLock(path: string): void {
+/** Makes a lock file, or throws ProjectBusy where a running process holds it. One left by a process that has ended is taken over. */
+export function createLock(path: string): void {
   const take = () => writeFileSync(path, `${process.pid}\n`, { flag: "wx" });
   try {
     take();
@@ -106,7 +107,7 @@ export function assertWriteLock(root: string, path: string): void {
 }
 
 /** Only what a staged write may put in place. */
-const writable = (path: string): boolean => path === "stemma.json"
+const writable = (path: string): boolean => path === "stemma.json" || path === "rules.md"
   || /^(?:records\/[a-z-]+\/[0-9a-z-]+\.json|manuscript\/[0-9a-z-]+\.md|sources\/[a-z0-9][a-z0-9-]{0,79}\/(?:source\.md|(?:pages\/p|sections\/s)\d{4,}\.md))$/.test(path);
 
 interface Journal { token: string; files: string[] }

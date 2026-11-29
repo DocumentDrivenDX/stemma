@@ -37,6 +37,7 @@ export const STATE_CHECKS = [
   "record.valid", "source.held", "source.pages", "source.labels", "source.footnotes", "source.changed",
   "cite.key", "bib.uncited", "quote.present", "quote.page", "locator.extent", "number.present", "claim.complete",
   "claim.inactive", "cite.unlinked", "draft.marked", "quote.self", "support.current",
+  "construct.complete", "construct.credit",
 ];
 
 /** The other checks this version runs, with why their findings give no state. */
@@ -47,6 +48,7 @@ export const CHECKS_WITHOUT_STATE: Record<string, string> = {
   "meta.resolver": "reads saved catalogue lookups",
   "id.resolves": "reads saved catalogue lookups",
   "coordinate.stray": "reads research notes",
+  "restricted.leak": "reads the restricted store outside the project, which nothing made from records reads",
 };
 
 export interface RecordStates {

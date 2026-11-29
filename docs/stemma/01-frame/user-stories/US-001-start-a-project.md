@@ -63,7 +63,7 @@ Inputs are synthetic.
 - **Feature Spec**: FEAT-001 — Workspace and governance
 - **Feature Requirements**: SET-01, SET-02, SET-03, SET-04
 - **PRD Requirements**: FR-1
-- **External**: Record shapes belong to Contract artifacts. Which registers setup creates is open; they vary by persona only once FR-51 (P1) arrives. Delivery step M2: an M1 takeover has only the standing rules.
+- **External**: Record shapes belong to Contract artifacts. The registers are views of claim and construct records, so setup creates no register file; they vary by persona only once FR-51 (P1) arrives. Delivery step M2: an M1 takeover has only the standing rules.
 
 ## Out of Scope
 

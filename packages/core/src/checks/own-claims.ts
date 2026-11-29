@@ -53,13 +53,23 @@ const otherFirstCase = (quotation: string): string => quotation.replace(/\p{L}/u
   return letter === lower ? letter.toUpperCase() : lower;
 });
 
-/** Where one claim's own words hold the quotation, as written first. */
-function held(stretches: Folded[], quotation: string): { match: Found; firstLetter: boolean } | undefined {
+/** A reading of a quotation to look for, with its folded words, folded once for all the claims it is looked for in. */
+interface Sought { candidate: string; words: string; firstLetter: boolean }
+
+/** The quotation as written, and with its first letter in the other case where that differs. */
+function readingsOf(quotation: string): Sought[] {
   const other = otherFirstCase(quotation);
-  for (const candidate of other === quotation ? [quotation] : [quotation, other]) {
+  return (other === quotation ? [quotation] : [quotation, other])
+    .map((candidate) => ({ candidate, words: foldQuotation(candidate).text, firstLetter: candidate !== quotation }));
+}
+
+/** Where one claim's own words hold the quotation, as written first. */
+function held(stretches: Folded[], readings: Sought[]): { match: Found; firstLetter: boolean } | undefined {
+  for (const { candidate, words, firstLetter } of readings) {
     for (const stretch of stretches) {
-      const match = findQuotation(stretch, candidate);
-      if (match) return { match, firstLetter: candidate !== quotation };
+      // It can stand only where its folded words do, which is quick to rule out for each of many claims.
+      const match = stretch.text.includes(words) ? findQuotation(stretch, candidate) : undefined;
+      if (match) return { match, firstLetter };
     }
   }
   return undefined;
@@ -76,8 +86,9 @@ export function ownClaimResults(corpus: Corpus): Result[] {
   if (own.length === 0 && unread.length === 0) return [];
   let uncompared = 0;
   const results = compared(corpus).flatMap(({ use, text, locus }) => {
+    const readings = readingsOf(text);
     const found = own.flatMap(({ claim, stretches }) => {
-      const at = held(stretches, text);
+      const at = held(stretches, readings);
       return at ? [{ claim, ...at }] : [];
     });
     // While a claim cannot be read, finding nothing shows nothing: such quotations are counted in one result.
@@ -104,7 +115,7 @@ export function ownClaimResults(corpus: Corpus): Result[] {
     ];
     return [result({
       check: CHECK, outcome, ...(outcome === "pass" ? {} : { reason: "own_claim" }),
-      subject: use.subject, locus: `${locus}#own`, ...(source ? { source } : {}), evidence,
+      subject: use.subject, locus: `${locus}#own`, keyedFrom: [text], ...(source ? { source } : {}), evidence,
       ...(use.item ? { item: use.item } : {}), ...(use.sentence ? { sentence: use.sentence } : {}),
     })];
   });

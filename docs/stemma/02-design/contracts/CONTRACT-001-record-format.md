@@ -83,8 +83,10 @@ and what is read or cited is converted to source files. `init` adds ignore
 entries, in any letter case, for the document, ebook, slide, spreadsheet, and
 archive formats `pdf`, `doc`, `docx`, `odt`, `rtf`, `pages`, `epub`, `mobi`,
 `ppt`, `pptx`, `key`, `xls`, `xlsx`, `numbers`, and `zip`. `project.binary`
-(CONTRACT-002 C) reports a binary file that git tracks or would add. How figures
-for a typeset book are held is not decided yet (FEAT-008).
+(CONTRACT-002 C) reports a binary file that git tracks or would add. A book's
+image files are the author's, kept in the project folder and named by their
+image records (G, "Image records"); `project.binary` reports one git holds, as
+any binary.
 
 Takeover and later fixes write only to `manuscript/` and records. Original
 files are never changed.
@@ -247,7 +249,10 @@ source that is not `admitted` is counted with the unreviewed items in reports.
 `intake` says how far intake got: `raw` (found text only), `parsed`, `resolved`
 (matched by a saved lookup), or `confirmed` (details confirmed by a person).
 `rights` is optional metadata the author states; no field gates model use,
-checks, or outputs. `bib[].name` and `dates[].variable` use CSL (Citation Style
+checks, or outputs. `rights.license_source` says where the statement in
+`rights.license` was read, such as an address or a page of the original, in the
+words of whoever recorded it; Stemma does not read that place or compare the
+statement with it. `bib[].name` and `dates[].variable` use CSL (Citation Style
 Language) 1.0.2 variable names and MUST be unique in their list. Names are in
 `contributions`, in order. `type` is a CSL item type. A `bib[].name` is a CSL
 standard or number variable, an identifier variable (`DOI`, `ISBN`, `ISSN`,
@@ -307,6 +312,87 @@ recorded originals; for others it gave a different capture of the page. Stemma
 rewrites no address; the author records the one to use, and the comparison says
 what it gave.
 
+**Versions (FR-99).** An `upstream` and a `source_text`'s `original` MAY hold
+`version`, which version of a changing source was read, and `version_basis`,
+how that was learned. A writer that records a version MUST record its basis. A
+record made before the field has a version and no basis, which readers report
+as "how it was learned is not recorded"; no basis is added to it later. A
+version is stated, or read by one of these rules, and is never guessed:
+
+| `version_basis` | Version recorded, and the rule |
+|---|---|
+| `author` | What the author gives with `--source-version` |
+| `plan` | The `version` of a capture plan's entry |
+| `postgresql_docs_address` | `<n>` of `postgresql.org/docs/<n>/…` (with or without `www.`), where `<n>` is a release number: 10 to 99, or one of the form 9.6. `current` and `devel` give nothing |
+| `arxiv_address` | `v<n>` of an arXiv identifier that ends in it, in an `abs`, `pdf`, `html`, `src`, `e-print` or `format` address on `arxiv.org` or `export.arxiv.org`. An identifier with no `vN` gives nothing |
+| `rfc_address` | `RFC <n>` of a request for comments at `rfc-editor.org/rfc/rfc<n>`, `ietf.org/rfc/rfc<n>`, `datatracker.ietf.org/doc/rfc<n>` (also under `html/` or `pdf/`), or `tools.ietf.org/html/rfc<n>` (also `pdf/`), with or without a file ending. Information and errata pages give nothing |
+| `commit_address` | A full commit of 40 lowercase hexadecimal digits where a repository address names one: `github.com/<owner>/<name>/blob\|raw\|tree/<commit>`, `raw.githubusercontent.com/<owner>/<name>/<commit>`, `bitbucket.org/<owner>/<name>/src\|raw/<commit>`, and on any host `…/-/blob\|raw\|tree/<commit>` or `/<owner>/<name>/src\|raw/commit/<commit>`. A branch, a tag and a shortened commit give nothing |
+| `plan_path_address` | A semantic version (MAJOR.MINOR.PATCH, with an optional `v`, pre-release and build) standing in the address where the plan entry's `version_path` has `{version}`: an `http` or `https` address in which `{version}` is one whole step of the path, such as `https://docs.example.org/engine/{version}/`. The address must begin with what is before it and go on with what is after it |
+| `gutenberg_header` | The release and update dates a Project Gutenberg header in the original states (CONTRACT-007 I) |
+
+An address no rule reads gives nothing: `current`, `latest`, `stable` and
+branch addresses so pin no version. The address a rule reads is the one the
+original was retrieved from, never a listed location. Where `ingest --fetch` was
+redirected, the address asked and the address that answered MUST give the same
+version, or none is recorded. A stated version is recorded as stated even where
+the address reads differently, and the command says so. A source text takes the
+version and basis of its original's `upstream` record; only where there is none
+is the address named at conversion read. A newer version is another original,
+with its own upstream record and source file: it replaces nothing, and no
+passage moves. A version not recorded is coverage, shown by `coverage`, and
+never a finding.
+
+`record.valid` reports, as `record_invalid` (`untraceable_version`), a basis
+with no version, and, on an upstream record, an address rule that does not give
+the recorded version from `url`. For `plan_path_address`, whose plan is not in
+the record, it asks only that the version is a semantic version and one step of
+the `url` path. An older version of Stemma reports `version_basis` as an unknown
+field. A rule shows what an address or a header says, not that the bytes are
+that release.
+
+**Repository files (FR-100).** An `upstream` and a `source_text`'s `original`
+MAY hold `repository_file` (`RepositoryFile`), which says the original is a
+file of a code repository:
+
+| Field | Holds |
+|---|---|
+| `repository` | The repository's `http` or `https` address, with no user name, password, query, or fragment, as the author gives it. Any host. Never a path on a machine |
+| `commit` | The full commit, 40 lowercase hexadecimal digits. A branch, a tag, and a shortened commit are refused. Repositories that use SHA-256 object names are not supported |
+| `path` | The file's path in the repository: relative, with `/` between its steps, no step empty, `.`, or `..`, and no backslash or control character |
+| `blob` | The git blob id of the original's bytes: the SHA-1 of `blob <size>`, a null byte, and the bytes. A script computes it |
+
+A value that breaks one of these rules is `record_invalid`
+(`bad_repository_file`). The author supplies the file and names the repository,
+commit, and path. Stemma reads no repository, calls no git, and runs nothing
+from one, so it MUST NOT say that the repository holds these bytes at that
+commit and path: the blob id lets someone with the repository compare it
+(`git rev-parse <commit>:<path>`), and each capture says so. The original's
+`sha256` and `size` are recorded as for any original; its `media_type` is
+`text/plain` whatever the file holds. The commit is the version unless another
+is stated, with `version_basis` `author` or `plan` according to who named the
+commit. Bytes that are the same at two commits are one original (FR-98): a
+second capture of them for a source adds nothing and says what is recorded.
+Other bytes at a newer commit are another original.
+
+The `url` of such an upstream, when it has one, is the file's raw address at the
+commit: `https`; on the host of `repository`, or on a raw host listed for that
+host; with the full commit as a whole step of its path; its path ending with the
+file's path; and not GitHub's `blob` page. The listed raw hosts are
+`raw.githubusercontent.com` for `github.com` and `gist.githubusercontent.com`
+for `gist.github.com`. A leading `www.` is ignored; no other host counts, a
+subdomain included. One form names the commit in a query: cgit's, whose path
+ends `/plain/` and the file's path and whose one `id` is the commit. It does not
+count on `github.com`, `gist.github.com`, their raw hosts, `gitlab.com`,
+`bitbucket.org`, or `codeberg.org`. Only the host ties the address to the
+repository: which repository on that host the path names is not checked. A
+capture with any other `http` or `https` address is refused. That address is
+asked only on `--fetch`, under the rules for every fetch; the address that
+answers, after any redirects, MUST satisfy the same rule, and a web page given
+for a file whose name is not a web page's is not taken for the file. A
+repository whose raw files come from a host that is not listed is captured from
+a file the author supplies. An older version of Stemma reports
+`repository_file` as an unknown field.
+
 **Saved lookups.** A `resolution` holds the resolver, the identifier looked up,
 the address queried and when, the outcome, the response as received or reduced
 as it states, its digest, and `found`, the title, contributors, issue date,
@@ -316,7 +402,8 @@ publisher, and venue read from the response, each only when present.
 source file), `anchor` (the passage address of CONTRACT-007 H), `quote.exact`
 (the stream text at that address, joined across parts by a line feed, copied by
 script), and `locator`, derived from the printed labels of the pages it lies on,
-or, for a source with no pages, from its chapter and paragraph. A passage wholly
+or, for a source with no pages, from its chapter and paragraph, or, for a
+repository file, from its line numbers (`line`, such as `12` or `12-18`). A passage wholly
 on an unnumbered page that the source file's identity names as a title page has
 the locator `title page`. A writer copies
 `quote.exact` and `locator` from the source file; they are never typed.
@@ -325,9 +412,71 @@ the locator `title page`. A writer copies
 selected. A `locator.label` is a CSL locator term; `value` is the printed
 string (`xii`, `12r`, `88-89`). A passage is never re-anchored silently.
 
+**Layout of a passage (FR-108).** `layout` says which of the passage's words are
+preformatted text or rows of a table, so that a copy without the text can print
+them as the text lays them out. It is copied by script from the blocks at the
+address, in order. Each piece (`LayoutPiece`) holds `role` (`preformatted` or
+`table`), `start` and `end` (offsets in `quote.exact`, in code points), and for
+a table whose touched rows are all quoted whole, `table`: those rows as pipe
+rows (CONTRACT-007 E), with a delimiter row after the header rows among them.
+A table piece without `table` is part of a row, whose cells are not kept. Words
+within one cell, and notes, have no piece. A writer records the field where there
+is a piece, and also, empty, for a main-text passage of a source file converted
+by rules version 3 from HTML, Markdown, or PDF, where there is none. A record made
+before the field has none, and is read from the text. `quote.present` fails a
+record whose `layout` differs from what the text at its address gives
+(`passage_differs`). An older version of Stemma reports `layout` as an unknown
+field.
+
+**Places by section (FR-101).** A passage copied from the main text of a source
+file of a web page or Markdown original (`text/html`, `application/xhtml+xml`,
+`text/markdown`) with no pages, whose recorded converter version has rules
+version 3 or later (CONTRACT-007 I), has a locator with the label `section`.
+Every other source file keeps the chapter or paragraph rule above, and so do a
+passage that starts before the first heading, one that lies in a section nothing
+tells apart, and a note. A stored locator is never rewritten: only a passage
+copied now takes this form, and a `paragraph` locator stays valid.
+
+A **section** runs from a heading to the next heading of any level. Its
+paragraphs are the blocks in it that count as paragraphs (paragraphs, quotations,
+list items, preformatted blocks and tables), numbered from 1; headings and
+captions are not counted. The `value` is:
+
+```text
+value = place *( "; " place )
+place = name [ ", " ( "para. " | "paras. " ) numbers ]   numbers: 2-3, 5
+name  = number | quoted *( " > " quoted )                quoted: “heading words”
+```
+
+- `number` is the section number the heading states: after `§`, `Section` or
+  `Sec.`; or digits, or a capital letter and digits, set off by a full stop
+  (`4.`, `4.2.`, `E.1.`); or such a number with no full stop (`4.2`) only in a
+  chain where one heading is set off or marked in one of those ways. A chain is
+  the numbers the source file's headings state that stand directly above or
+  below one another (`4`, `4.2`, `4.2.1`, and `4.3`). Numbers with no full stop
+  never vouch for each other, so that headings such as "16 Released" and "16.1
+  Changes" name no section. A year, a quantity or a version is therefore not
+  read as a section number. A number that two headings state names neither. A
+  locator already stored is not rewritten.
+- Otherwise `name` is the heading's words, on one line, without a `#`, `§` or `¶`
+  that a page puts beside it as a link, with any double quotation marks of its
+  own made single. A heading that repeats takes as many of the headings directly
+  above it, outermost first, as make it the only one. Where that never happens,
+  the passage keeps the paragraph number.
+- A passage that runs through more than one section lists each; one that holds no
+  paragraph of a section (a heading or a caption) names the section alone.
+- `anchor`, an optional field of the locator, is the original's own anchor of the
+  first section named, as its source file's heading holds it (CONTRACT-007 I).
+  It is absent where the original gives none. No anchor is made from a heading's
+  words. A link to the place is the address the original was retrieved from with
+  that anchor, and says nothing about what the page there holds now.
+
 **Citations from passages.** A citation made from a passage names it in
 `passage`; its `quotation` is the passage's quotation under the approved joining
 rules (CONTRACT-002 D) and its `locator` is the passage's, both copied by script.
+A citation that a chapter file names is different: it already keeps what was
+found. `passage link` (CONTRACT-002 B15) adds only `passage` to it, so its
+`quotation` and `locator` can differ from the passage's.
 
 **Text reviews and comparison runs.** A `text_review` names the source file, a
 `scope` (`whole_page`, `passage`, `quotations`, `page_number`, or
@@ -368,10 +517,36 @@ writes MAY start `reviewed`. The author reviews when they choose, one record or
 a batch with a shared `batch` token, and retires or edits what is wrong.
 `review` records what the author said and is not proof of who wrote it.
 `origins` holds the manuscript passages behind a claim, or behind a construct or
-method that takeover suggested. A construct needs `ownership` (`author` or
+method that takeover suggested. A suggestion's passages are copied by
+`suggestion record` (CONTRACT-002 B10) from the chapter as it then reads: `import`
+is the batch that made the chapter, and `document_position` is the place in the
+chapter file, as `manuscript/<chapter id>.md, line <n>`, not in the original.
+`record edit` does not change a construct's or method's `origins`. A construct needs `ownership` (`author` or
 `borrowed`) and a definition to be complete; `borrowed` also needs
-`origin_source`. `originators` is the registered originator used by the
-construct-credit check.
+`origin_source`. `originators` names the agent records of the registered
+originators used by the construct-credit check. One register holds the author's
+own constructs, those stated at setup among them, and borrowed ones (FR-22). A
+construct that is not yet complete breaks no rule: `construct.complete` reports
+it (CONTRACT-002 C).
+
+**Relations between claims, constructs and methods: record rules.** Each breaks
+a rule (`record_invalid`):
+
+| Record | Rule | Code |
+|---|---|---|
+| `inference` | At least one premise; a `warrant`, if given, is not blank | `empty_value` |
+| `inference`, `construct`, `method` | No ID twice in `premises`, `originators`, `chapters`, or `draws_on` | `repeated_entry` |
+| `inference` | The conclusion is neither one of its premises nor the record itself, and it is not its own premise | `concludes_on_premise` |
+| `inference` | `undercuts` concludes on an inference; `supports` and `attacks` on a claim, read from the ID's prefix | `wrong_conclusion_kind` |
+| `construct` | `label.value` is not blank; each relation has a `type` that is not blank and a `lid` of its own | `empty_value`, `bad_link_id`, `duplicate_name` |
+| `construct` | No relation targets the construct itself | `relates_to_itself` |
+| `method` | `statement` is not blank | `empty_value` |
+
+That a named record exists and is of an allowed kind is the reference rule's
+(F). A rival reading is a claim with role `rival_reading`, related to the claim
+it answers by an inference that `attacks` it; an objection is related the same
+way. No tool derives a relation, and none rejects a second claim with role
+`thesis` (assumption).
 
 **Own claims.** `claim.own` set to `true` marks a claim as the book's own
 argument, which `quote.self` reads (assumption: an unset value counts as own for
@@ -382,6 +557,31 @@ role `thesis`, and as not own otherwise).
 No check requires one. It adds to coverage and applies only while the pages'
 digests and the source's bibliographic digest are unchanged. It states what the
 person said and is not verification or proof.
+
+**Plans and AI activity: record rules.** An `outline` is a `plan` with no
+`chapter`; a `chapter_spec` names its chapter. A change is a new record, and the
+earlier one is retired with `replaced_by` (CONTRACT-002 B9). Each breaks a rule
+(`record_invalid`):
+
+| Record | Rule | Code |
+|---|---|---|
+| `plan` | `body` is not blank; `claims`, `constructs`, and `methods` hold no ID twice | `empty_value`, `repeated_entry` |
+| `plan` | A `chapter_spec` has a `chapter`; an `outline` has none | `missing_field`, `value_not_allowed` |
+| `ai_activity` | `mode`, `model`, and `summary` are not blank; `records` holds no ID twice | `empty_value`, `repeated_entry` |
+| `ai_activity` | A `performed.by`, when present, is of kind `model` and its `name` is `model`: the record is of that model's work | `activity_not_by_model` |
+
+**Audit findings: record rules.** Only `audit record` makes an
+`audit_finding`, and none is edited (CONTRACT-002 B14). `claim` is the claim it
+is raised about; for a rival reading, `claim` is the claim answered and `rival`
+the new rival-reading claim. `result` names a check result the finding gave as
+evidence, and `passages` the passages its model chose. Each breaks a rule
+(`record_invalid`):
+
+| Rule | Code |
+|---|---|
+| `text` is not blank; `passages` and `unexamined_sources` hold no ID twice | `empty_value`, `repeated_entry` |
+| `found.by`, when it has a kind, is a model | `finding_not_by_model` |
+| `confirmed` only with stage `citation_repair` and a `result` whose `outcome` is `fail`; passages never confirm | `confirmed_without_result` |
 
 **Other feature records.** `plan` and `voice_profile` carry `review` as above.
 `checkpoint_input` records an author's answer at a checkpoint; an unanswered
@@ -403,22 +603,68 @@ control. `Project.persona.checkpoints` set to `0` turns every checkpoint off.
 `Project.book_style` holds the book design settings, `Project.tools` the pinned
 tools, and `Project.voice_profile` the profile in use.
 
-**Project settings.** `Project.citation_style` is optional: it is absent until a
-style file is chosen (`init` ships none yet).
+**Governing records.** `setup` (CONTRACT-002 B6) creates one `governing_record`
+each of type `changelog`, `errata`, and `decision_log`. It creates none of type
+`register`: the claim and construct registers are views of the claim and
+construct records, so that no second copy can drift. The type stays for a
+register an author adds. A record's `name` and an entry's `text` are not empty;
+a `path` is inside the project, written with `/`, and is no path on a computer;
+an entry's `date`, when present, is a calendar day written `YYYY-MM-DD`. The
+`decision_log` is about the work; a `decision` record is the author's admission
+decision on a source.
+
+**Image records (FR-58).** An `image` record describes one image file of the
+book, named by `file_sha256`. `file_path`, when present, is where the file is:
+a path inside the project written with `/`, with no step that is empty, `.`,
+`..`, or begins with a dot, no drive, share, home folder, or `file:` address,
+and not under the project's `sources/` or `records/` folder, whatever the case
+of the folder's name (`bad_path`). `figure_id`, when present, begins `fig-` (`bad_figure_id`).
+`credit`, `permission`, `rights`, `source`, `caption`, and `alt` are optional;
+`image.credit` and `image.permission` (CONTRACT-002 C) report their absence,
+and a build uses the figure block's own caption and `alt`. Image files stay
+where the author keeps them in the project folder; Stemma copies none into
+`records/` or `sources/` and never changes one. Whether git holds them is the
+author's choice: `project.binary` reports one that git tracks or would add, so
+the usual place is a folder git ignores. A copy of the project without them
+reports their checks as unverifiable.
+
+**Voice profile records.** One `voice_profile` is one choice of a shipped
+profile or one change to it: `base_id` and `base_sha256` name the shipped text
+it was made against, `entries` holds only what it adds or replaces, and
+`previous` names the record that was in use before it. `voice record` writes it
+(CONTRACT-002 B7), which also says how the records make the profile in effect.
+Retiring one takes its change out. A guidance entry's `lid` and `overrides` are
+at most 40 characters, `[a-z0-9]+(-[a-z0-9]+)*`; a record holds no `lid` twice;
+an entry's text and a `voice_example`'s `text` are not empty. A `voice_example`
+names the record made from it. That its text is the author's own writing is the
+author's statement.
+
+**Project settings.** `Project.citation_style` is optional: it is absent until
+the author states a style. `setup` writes the one Stemma formats: `id`
+`chicago-notes-bibliography`, the pinned style file's `sha256` (CONTRACT-006 G),
+and `locale` `en-US`. A `citation_style` that holds only a name, as plain text,
+breaks the record rules. Where that name is the one the author states, `setup`
+writes the pinned form in its place and reports it `revised`, with no `replace`:
+the style is the same. Any other recorded name `differs`, as a different value
+does.
 
 **Citations.** A `citation` record is written only for an occurrence in the
-author's existing manuscript: by takeover for an imported one, or with
-`record add` (CONTRACT-002 B) for one Stemma has not imported (assumption). Occurrences in a Stemma-authored manuscript are read from
+author's existing manuscript: by takeover for an imported one, by `rounds
+choose` where the author binds a reference that takeover left as typed text, or
+with `record add` (CONTRACT-002 B) for one Stemma has not imported (assumption). Occurrences in a Stemma-authored manuscript are read from
 its text and MUST NOT be duplicated as records. The record keeps what intake
 found. The manuscript, which links to it by the record ID, is authoritative for
 the current key, locator, quotation, sentence, and claim links (CONTRACT-006
 D); those record fields are never updated.
 
-**PDF manuscripts.** Takeover of a PDF (CONTRACT-003 I) uses these records
-unchanged, with one addition to the record schema that is made with the code that
-writes it (SD-015, step P5): `ImportBatch.format` gains `pdf`, and the batch
-gains a field listing the words in which a line-end hyphen was kept (CONTRACT-003
-I). Until then the schema accepts neither.
+**PDF manuscripts.** Takeover of a PDF (CONTRACT-003 I) uses these records, with
+two additions. Its batch's `ImportBatch.format` is `pdf`, and
+`ImportBatch.kept_hyphen_words` lists each word of the chapter in which a hyphen
+was kept at a line end: the text between the white space on either side, without
+surrounding punctuation, folded as `quote-fold/0` folds, with `|` after each
+kept hyphen, as in `reef-|building`. Only a PDF batch has the field, and
+quotation checks read it (CONTRACT-002 D). The `document_position` of a record
+from a PDF begins with its page and line (CONTRACT-003 I, "Places").
 
 **Takeover batches and chapters.** `ImportBatch.separate` is `true` when the
 author said at takeover that the file is a different text from those already
@@ -438,7 +684,16 @@ made. A stored recheck is history; current outcomes are always recomputed.
 intake left unlinked, or a part with a year kept beside a citation, and may
 name as `candidates` the listed sources that the text may cite; it asks for nothing, so it is counted and listed but is
 not remaining work. A `round_choice` with action `restore_text` records that an
-occurrence read as a citation is not one.
+occurrence read as a citation is not one. Only `rounds choose` writes a
+`round_choice`; `record add` and `record edit` refuse it. `claim_sha256`, when
+present, gives for each of `claims` in order the SHA-256 of the claim's `text`
+when the choice was made, by which `takeover.removal` tells a rewritten claim.
+A choice is invalid unless a person made it (`chosen.by`), `claim_sha256` has
+one digest for each claim, and it names what its action decided on: `remove`, a
+`citation` or a `previous_source` (a source taken off the bibliography list);
+`repoint`, a citation and a source; `replace`, a citation and both sources;
+`bind`, an `item` and a `new_source`; `close`, an item; `restore_text`, a
+citation. `chosen.at` is written to the millisecond.
 
 **Review comments.** A `review_comment` is untrusted text from outside the
 project. It changes no claim. `claim_sha256` shows which claim text the
@@ -489,6 +744,42 @@ source's `changes` is an append-only log of what commands changed on it: `at`,
 known `previous` and `from`. Neither is part of `SourceBinding` (E), so tagging
 makes nothing stale. Commands enforce the tag form; `record.valid` does not yet.
 
+**Searches.** A `search` record says what was searched for and what came back.
+Stemma calls no search service and no model: a search outside the project
+(`scope: external`) is run by whoever searched, with the host's tools, and is a
+report of it (FR-16). Only `research record` and `research corpus --save` make
+one (CONTRACT-002 B8), and `record edit` refuses it: it is history, and a wrong
+one is retired and recorded again.
+
+- `limits` holds the author's limits in their words. `bounds`, when present,
+  holds those that can be compared: `sites` and `excluded_sites` (host names,
+  each covering the hosts under it), `from` and `to` (a year or a day),
+  `languages` (language codes), and `source_types` (CSL types). A limit is
+  recorded, not enforced against any search tool, and nothing in a record shows
+  that a search stayed inside it. What a record shows to be outside is reported
+  by the `research` commands; it is not a check and breaks no rule.
+- `locations` lists where was searched, each `searched`, `failed`, or `not_run`.
+  A failed or unrun location was not searched.
+- `candidates` lists source records. `candidate_origins` gives, for each, one
+  entry for every place it was found, with the details that place supplied
+  (`supplied_fields`), so one candidate may have several. A candidate is a
+  `source` like any other, with `admission` as the author left it.
+- `run_by` is `command` for a search Stemma ran itself (the corpus search),
+  `agent` for one a model or software reports, and absent for a person's.
+- A `decision` names in `search` the search that found its source, when one did
+  (CONTRACT-002 B3).
+
+`record.valid` reports as `record_invalid`: a blank `query`; a candidate listed
+twice; an origin of a source that `candidates` does not list; a blank location,
+or one that is a path on a computer; in a location, `query`, `tool`, `limits`,
+`gaps`, `languages`, `periods`, or `regions`, a path that names someone's
+machine (`bad_path`), an address with a user name or password (`bad_location`),
+or one with a parameter that commonly holds a key, token, signature, or password
+(`secret_in_address`), as CONTRACT-002 B8 lists them; a site
+that is no host name; a date limit that is no year or day, or one that ends
+before it starts. A source type that is no CSL type is a `csl_term`. A search
+that found nothing, names no limit, or records no location is sound.
+
 ### H. Places and restricted coordinates
 
 - Restriction applies to a location, not to a place. A place name, a gazetteer
@@ -517,10 +808,32 @@ makes nothing stale. Commands enforce the tag form; `record.valid` does not yet.
   every other input could test a guessed value against one. These two digests are
   excepted from the rule above, so that stale output can still be detected. No
   other digest is excepted. A graph export warns `restricted_in_project`.
+- Rules `record.valid` checks on the four place kinds: a place's `label` and a
+  name's value are not blank; `uncertainty_m` is not below zero; a position is a
+  longitude from -180 to 180 and a latitude from -90 to 90 as decimal strings
+  (`bad_position`); a `Point` has one position, and a `Polygon` at least four,
+  the last equal to the first, with at least three different corners
+  (`bad_geometry`); a `public` mark is not made by a model or software
+  (`public_not_by_person`; they leave `sensitivity` out) and releases `exact`
+  (`public_release_not_exact`); a `restricted` mark never releases `exact`
+  (`restricted_release_exact`); and only a person chooses `area`
+  (`release_not_by_person`). A location with no evidence breaks no rule: the
+  places map lists it as untraced and does not draw it.
+- A restricted location's geometry is a **released area** only when it is a
+  `Polygon`, `release` is `area`, and `sensitivity.decided` names a person. Any
+  other geometry in it is the exact position held wrongly. Where `sensitivity` is
+  present and is not exactly a public mark released `exact`, a writer treats the
+  location as restricted, so that a mistake in a mark hides rather than shows.
+  Stemma does not judge how broad an area is.
 - The restricted store is a directory outside the project tree, chosen by the
   `--restricted-dir` option, then `STEMMA_RESTRICTED_DIR`, then a per-user
-  configuration directory keyed by `project_id`. A path inside the project MUST
-  be refused.
+  configuration directory keyed by `project_id`:
+  `stemma/restricted/<project_id>/` under `%APPDATA%` on Windows,
+  `~/Library/Application Support` on macOS, and `$XDG_CONFIG_HOME` or
+  `~/.config` elsewhere. A directory named by the option or the variable holds
+  the entries itself. A path inside the project, or inside the git work tree
+  that holds it, MUST be refused, whatever link or letter case names it. Entries
+  are written for the user only where the system keeps such modes.
 - The agent MAY read the restricted store when a task needs exact coordinates.
   What it reads goes to its model. It MUST NOT write an exact restricted value
   into a tracked or derived file or a reviewer output; Stemma cannot enforce
@@ -528,7 +841,9 @@ makes nothing stale. Commands enforce the tag form; `record.valid` does not yet.
 - It holds `<location id>.json`:
   `{"schema":"stemma.restricted/0","location_id":…,"geometry":{…}}` in canonical
   form, with optional `strings`, a list of other text forms the author wants the
-  release scan to report.
+  release scan to report, and `earlier`, geometries the entry held before, which
+  are still looked for. The commands that read and write it are CONTRACT-002
+  B12.
 
 ### I. Provenance and preserved legacy data
 
@@ -675,10 +990,10 @@ expects it to stay reviewed.
 | Element | Evidence | Not shown |
 |---|---|---|
 | Upstream locations | Tests with invented records and faked fetches on one macOS system; the PostgreSQL worked example records real web-archive locations and what each gave on one day | That any location keeps giving what it gave |
-| UMF schema file | UMF SDK 0.10.13 reported it valid, with and without the `umf.ddd` package, on one macOS system, run again after the latest record additions; every diagnostic was a warning (unknown extension, uninterpreted relationship qualifier, unchecked extension semantics). A generation-time check confirmed members, value targets, reference target kinds, and unique relationship names | UMF checks no `umf.ddd` semantics, and in a feasibility test accepted a bad scalar, a field mismatch, and a multi-source relationship that arras rejects. No record has been validated against this schema, and no validator has been generated from it |
+| UMF schema file | UMF SDK 0.10.13 reported it valid, with and without the `umf.ddd` package, on one macOS system, run again after the latest record additions; every diagnostic was a warning (unknown extension, uninterpreted relationship qualifier, unchecked extension semantics). A generation-time check confirmed members, value targets, reference target kinds, and unique relationship names. The optional `voice_profile.previous` and `search.bounds` fields were added after that run, and the SDK has not been run on them | UMF checks no `umf.ddd` semantics, and in a feasibility test accepted a bad scalar, a field mismatch, and a multi-source relationship that arras rejects. No record has been validated against this schema, and no validator has been generated from it |
 | Canonical form | A feasibility test wrote 70 synthetic records canonically on one system. It applied Unicode normalization, which this contract forbids | This exact form, on any system |
-| Digest and applicability rules, links, `LegacyField` mapping | Design only | All |
-| Restricted store | In a feasibility test, structured restricted coordinates did not leak, but typed prose, misclassified records, and place names did | Completeness of any scan |
+| Digest and applicability rules, links, `LegacyField` mapping | Tests over invented records and libraries on one macOS system: review marks that apply and lapse (`reviewed`, `record edit`, `unreviewed list`), and imported fields kept and exported again (CONTRACT-003) | A real author's project; files saved by real reference managers |
+| Restricted store | In a feasibility test, structured restricted coordinates did not leak, but typed prose, misclassified records, and place names did. Tests with invented positions cover the record rules, the refusals, `restricted set`, `get` and `mark`, the default store under a temporary home, and what the check, the release scan, and an export print and write | Completeness of any scan; the store's Windows path and modes |
 
 ## Schema Basis
 

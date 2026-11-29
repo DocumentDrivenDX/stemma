@@ -1,6 +1,7 @@
 // HTML and XHTML: roles come from elements, which state them (basis "markup").
 // Page markers the source carries make pages; otherwise there are no pages.
-import { type Block, encodeText, inline, SITE_FURNITURE } from "@stemma/records";
+import { type Block, encodeText, inline, pairedCells, SITE_FURNITURE } from "@stemma/records";
+import { headingAnchors } from "./anchors.ts";
 import { type Furniture, furnitureText, type PageRules, siteFurniture } from "./furniture.ts";
 import { type Element, elements, find, localName, textOf, tree } from "./markup.ts";
 import { type Converted, type Identity, PartBuilder, block, chosenRules, cleanText, textBlock } from "./model.ts";
@@ -105,6 +106,7 @@ export function walkHtml(document: Element, builder: PartBuilder, exact?: Exact)
   let loose: string[] = [];
   let figures: Block[] = [];
   const marked = markedPlaces(document);
+  const anchorOf = exact ? headingAnchors(document) : undefined;
   const pending: string[] = [];
   const onPage = (label: string) => {
     if (label) pending.push(label);
@@ -190,7 +192,8 @@ export function walkHtml(document: Element, builder: PartBuilder, exact?: Exact)
         flush(role);
         const content = tidy(phrase(child, onPage, figures, exact));
         breakNow();
-        if (content) emit(block("heading", content, { level: child.name.slice(1), basis: "markup" }), squeeze(ownText(child, exact)).trim());
+        const anchor = anchorOf?.(child);
+        if (content) emit(block("heading", content, { level: child.name.slice(1), basis: "markup", ...(anchor ? { anchor } : {}) }), squeeze(ownText(child, exact)).trim());
         else drain();
       } else if (exact && child.name === "pre") {
         flush(role);
@@ -211,7 +214,7 @@ export function walkHtml(document: Element, builder: PartBuilder, exact?: Exact)
         const rows = exact ? pipeRows(child, (c) => phrase(c, onPage, figures, exact, true), exact.lost)
           : find(child, "tr").map((tr) => `| ${tr.children.filter((c): c is Element => typeof c !== "string" && (c.name === "td" || c.name === "th"))
             .map((c) => tidy(phrase(c, onPage, figures)).replace(/\n/g, " ").replace(/\|/g, "\\|")).join(" | ")} |`).join("\n");
-        emit(block("table", rows, { basis: "markup" }));
+        emit(block("table", rows, { basis: "markup", ...(exact ? pairedCells(rows) : {}) }));
         breakNow();
       } else if (Object.hasOwn(BLOCKS, child.name)) {
         flush(role);

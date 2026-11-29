@@ -8,13 +8,17 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { canonical, PROJECT_FORMAT, PROJECT_SCHEMA, type ProjectContent, type SourceFile } from "@stemma/records";
+import { readAsset } from "./assets.ts";
 import { assertWriteLock, withWriteLock, writeStaged } from "./staged.ts";
 
+export * from "./assets.ts";
 export * from "./fetch.ts";
 export * from "./inputs.ts";
 export * from "./originals.ts";
 export * from "./outputs.ts";
+export * from "./restricted.ts";
 export * from "./staged.ts";
+export * from "./tree-state.ts";
 
 export function findProject(start: string): string | undefined {
   for (let dir = resolve(start); ; dir = dirname(dir)) {
@@ -146,6 +150,7 @@ export function readProject(root: string): ProjectContent {
     research: listFiles(root, "research"),
     // Those under records/ and sources/ are already reported as misplaced.
     binaries: () => repositoryFiles(root).filter((path) => !/^(records|sources)\//.test(path) && isBinary(join(root, path))).sort(),
+    asset: (path) => readAsset(root, path),
   };
   if (existsSync(join(root, "rules.md"))) content.rules = sourceFile(root, "rules.md");
   const report = readReport(root);
@@ -206,7 +211,8 @@ const BASE32 = "0123456789abcdefghjkmnpqrstvwxyz";
 /** 20 random lowercase Crockford base32 characters (CONTRACT-001 C). */
 export const randomToken = (): string => Array.from(randomBytes(20), (byte) => BASE32[byte % 32]).join("");
 
-const RULES = `# Standing rules
+/** The `rules.md` a project starts with: where rules go, and no rule of its own. */
+export const RULES = `# Standing rules
 
 Write each rule under a level-two heading with a number that is never reused,
 for example "RULE-001 Spell the town as the charter does".

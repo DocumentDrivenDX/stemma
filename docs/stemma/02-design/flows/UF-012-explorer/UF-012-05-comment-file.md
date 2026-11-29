@@ -108,4 +108,4 @@ stateDiagram-v2
 ## Open Questions
 
 - Saving from a page opened locally is untested. The copy fallback must reproduce the canonical file form, which is unverified: SD-012 owner.
-- Import limits on size, count and length are not yet set; the page should enforce the same ones: SD-012 owner.
+- Settled as built: the page and `review import` share one set of limits (1,000,000 bytes, 500 comments, 5,000 characters of text, a 200-character name; CONTRACT-005 E2).

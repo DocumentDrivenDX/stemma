@@ -1,10 +1,10 @@
 // Turns an original into what a source file holds, the same way for a new
 // capture and for a later comparison with the original.
 import {
-  applyPageMap, autoSegments, type ConvertedInput, InvalidInput, LIMITS, parsePageNumbers, type Proposal, proposePageMap, normalizeText, printable,
+  applyPageMap, autoSegments, type ConvertedInput, InvalidInput, LIMITS, outermostNumbers, parsePageNumbers, type Proposal, proposePageMap, normalizeText, printable,
 } from "@stemma/core";
 import {
-  type Converted, convertMarkupOrText, convertPdf, converterTool, type Label, type PdfText, type PdfUnreadable, textBlock, Unconvertible, withoutStamps,
+  type Converted, convertLines, convertMarkupOrText, convertPdf, converterTool, type Label, type PdfText, type PdfUnreadable, textBlock, Unconvertible, withoutStamps,
 } from "@stemma/extract";
 import type { PageSegment } from "@stemma/records";
 import { workerCommand } from "./browse.ts";
@@ -15,41 +15,49 @@ const PDF_PROBLEMS: Record<PdfUnreadable["problem"], string> = {
   damaged: "This PDF is damaged or is not a PDF the reader can take, so it was not read.",
   too_many_pages: `This PDF has more than the limit of ${LIMITS.parts} pages, so it was not read.`,
   too_much_text: `This PDF's text is larger than the limit of ${LIMITS.text_bytes / 1048576} MiB, so it was not converted.`,
+  too_many_pieces: `This PDF holds more than the limit of ${LIMITS.pdf_pieces.toLocaleString("en-US")} separate pieces of text, so it was not read: converting a denser file would take more than the ${LIMITS.pdf_memory_bytes / 1073741824} GiB of memory a command keeps within. Split it into smaller files, for example by chapters, and use those.`,
   too_slow: `Reading this PDF passed the time limit of ${LIMITS.conversion_seconds} seconds, so it was stopped.`,
 };
 
 const tooMuchMemory = (name: string, bytes: number): string => (
-  `Reading the PDF ${printable(name)} needed more than the limit of ${bytes / 1073741824} GiB of memory, so it was stopped. `
-  + "A PDF can unpack to far more than its own size: this one may be damaged, made to do that, or unusually heavy. "
+  `Reading the PDF ${printable(name)} needed more than the limit of ${bytes / 1073741824} GiB of memory for the whole command, so it was stopped. `
+  + "A PDF can unpack to far more than its own size: this one may be damaged, made to do that, or unusually large or dense. "
   + "If you trust it, save a new copy of it with another program, or split it into smaller files, and use that.");
 
 /** `name` is the file as the caller named it, for what is said when it cannot be read. */
 export async function readPdfCopy(bytes: Uint8Array, name: string): Promise<PdfText> {
-  const memory = LIMITS.pdf_memory_bytes;
+  const limit = LIMITS.pdf_memory_bytes;
   const reply = await readInOwnProcess(workerCommand("highlight-worker"), {
-    bytes, memory, limits: { pages: LIMITS.parts, text_bytes: LIMITS.text_bytes, milliseconds: LIMITS.conversion_seconds * 1000 },
+    // The reading process gets what this one does not already hold, and less as what it sends is held here.
+    bytes, memory: Math.max(1, limit - process.memoryUsage.rss()), held_per_piece: LIMITS.pdf_piece_held_bytes,
+    limits: { pages: LIMITS.parts, text_bytes: LIMITS.text_bytes, pieces: LIMITS.pdf_pieces, milliseconds: LIMITS.conversion_seconds * 1000 },
   });
   if ("text" in reply) return reply.text;
   if ("failed" in reply) throw new Error(reply.failed);
-  throw new InvalidInput(reply.problem === "too_much_memory" ? tooMuchMemory(name, memory) : PDF_PROBLEMS[reply.problem]);
+  throw new InvalidInput(reply.problem === "too_much_memory" ? tooMuchMemory(name, limit)
+    : reply.problem === "too_many_pieces" ? `${printable(name)}: ${PDF_PROBLEMS.too_many_pieces}` : PDF_PROBLEMS[reply.problem]);
 }
 
-export function proposalFor(pages: string[], embedded?: string[], pageNumbers?: Uint8Array): Proposal {
+export function proposalFor(pages: string[], embedded?: string[], pageNumbers?: Uint8Array, outermost?: string[][]): Proposal {
   const claimed: { from: string; labels: Map<number, string> }[] = [];
   if (pageNumbers) claimed.push({ from: "the supplied page-number data", labels: parsePageNumbers(pageNumbers) });
   if (embedded) claimed.push({ from: "the labels stated inside the PDF", labels: new Map(embedded.flatMap((l, i) => (l ? [[i, l] as const] : []))) });
-  return proposePageMap(pages, claimed);
+  return proposePageMap(pages, claimed, outermost);
 }
 
 export interface ConversionOptions {
   recognized?: boolean;
   pageMap?: PageSegment[];
   autoPages?: boolean;
+  /** Proposes labels from the text's own order only, as Stemma once did, so that text labelled then can be made again. */
+  textOrderPages?: boolean;
   pageNumbers?: Uint8Array;
   /** Labels already established, as when an original is converted again for comparison. */
   labels?: Map<number, Label>;
   /** The converter version a source file records, when its text is made again. */
   version?: string;
+  /** The original is a file from a code repository, kept line for line whatever kind of file it is. */
+  lines?: boolean;
 }
 
 export interface Conversion { converted: Converted & ConvertedInput; notes: string[] }
@@ -68,19 +76,23 @@ function autoNotes(proposal: Proposal, dropped: PageSegment[]): string[] {
 
 export async function convertOriginal(original: { bytes: Uint8Array; media_type: string; name: string }, options: ConversionOptions): Promise<Conversion> {
   try {
+    if (options.lines) {
+      if (options.pageMap || options.autoPages) throw new InvalidInput("A repository file has lines, not pages, so there are no pages to label.");
+      return { converted: convertLines(original.bytes), notes: [] };
+    }
     if (original.media_type === "application/pdf") {
       const read = await readPdfCopy(original.bytes, original.name);
       let segments = options.pageMap;
       let notes: string[] = [];
       if (!segments && options.autoPages) {
-        const proposal = proposalFor(read.pages, read.embeddedLabels, options.pageNumbers);
+        const proposal = proposalFor(read.pages, read.embeddedLabels, options.pageNumbers, options.textOrderPages ? undefined : outermostNumbers(read.lines));
         const chosen = autoSegments(proposal);
         segments = chosen.segments;
         notes = autoNotes(proposal, chosen.dropped);
       }
       const blank = read.pages.map((_, index) => ({ index, label: { status: "undetermined" } as Label }));
       const labels = options.labels ?? new Map(applyPageMap(blank, segments ?? []).map((p) => [p.index, p.label as Label]));
-      const converted = convertPdf(read, { recognized: options.recognized === true, labels });
+      const converted = convertPdf(read, { recognized: options.recognized === true, labels, ...(options.version ? { version: options.version } : {}) });
       return { converted: { ...converted, notes: [...converted.notes, ...notes] }, notes };
     }
     const converted = convertMarkupOrText(original.bytes, original.media_type, options.version);

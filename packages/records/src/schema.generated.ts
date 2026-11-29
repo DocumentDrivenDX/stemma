@@ -308,6 +308,9 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "permission_note": {
    "type": "string"
+  },
+  "license_source": {
+   "type": "string"
   }
  },
  "Locator": {
@@ -324,6 +327,9 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "page_index": {
    "type": "integer"
+  },
+  "anchor": {
+   "type": "string"
   }
  },
  "IndirectQuote": {
@@ -889,7 +895,34 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
    "type": "string"
   }
  },
+ "LayoutPiece": {
+  "role": {
+   "type": "string",
+   "required": true,
+   "values": [
+    "preformatted",
+    "table"
+   ]
+  },
+  "start": {
+   "type": "integer",
+   "required": true
+  },
+  "end": {
+   "type": "integer",
+   "required": true
+  },
+  "table": {
+   "type": "string"
+  }
+ },
  "Passage": {
+  "layout": {
+   "type": {
+    "value": "LayoutPiece"
+   },
+   "many": true
+  },
   "schema": {
    "type": "string",
    "required": true,
@@ -1995,6 +2028,11 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "value": "CandidateOrigin"
    },
    "many": true
+  },
+  "bounds": {
+   "type": {
+    "value": "SearchBounds"
+   }
   }
  },
  "Decision": {
@@ -2418,6 +2456,10 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
    "type": "string",
    "many": true
   },
+  "claim_sha256": {
+   "type": "string",
+   "many": true
+  },
   "chosen": {
    "type": {
     "value": "Stamp"
@@ -2656,7 +2698,8 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "csl_json",
     "biblatex",
     "ris",
-    "docx"
+    "docx",
+    "pdf"
    ]
   },
   "codec": {
@@ -2695,6 +2738,10 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "separate": {
    "type": "boolean"
+  },
+  "kept_hyphen_words": {
+   "type": "string",
+   "many": true
   }
  },
  "Project": {
@@ -2783,6 +2830,30 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "failed",
     "not_run"
    ]
+  }
+ },
+ "SearchBounds": {
+  "sites": {
+   "type": "string",
+   "many": true
+  },
+  "excluded_sites": {
+   "type": "string",
+   "many": true
+  },
+  "from": {
+   "type": "string"
+  },
+  "to": {
+   "type": "string"
+  },
+  "languages": {
+   "type": "string",
+   "many": true
+  },
+  "source_types": {
+   "type": "string",
+   "many": true
   }
  },
  "BookStyle": {
@@ -3176,6 +3247,9 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "value": "Review"
    },
    "required": true
+  },
+  "previous": {
+   "type": "string"
   }
  },
  "VoiceExample": {
@@ -3500,6 +3574,37 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "value": "Stamp"
    },
    "required": true
+  },
+  "rival": {
+   "type": "string"
+  },
+  "result": {
+   "type": {
+    "value": "AuditResult"
+   }
+  },
+  "passages": {
+   "type": "string",
+   "many": true
+  }
+ },
+ "AuditResult": {
+  "check": {
+   "type": "string",
+   "required": true
+  },
+  "finding_key": {
+   "type": "string",
+   "required": true
+  },
+  "outcome": {
+   "type": "string",
+   "required": true,
+   "values": [
+    "pass",
+    "fail",
+    "unverifiable"
+   ]
   }
  },
  "InputDigest": {
@@ -3797,6 +3902,24 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "version": {
    "type": "string"
+  },
+  "version_basis": {
+   "type": "string",
+   "values": [
+    "author",
+    "plan",
+    "postgresql_docs_address",
+    "arxiv_address",
+    "rfc_address",
+    "commit_address",
+    "plan_path_address",
+    "gutenberg_header"
+   ]
+  },
+  "repository_file": {
+   "type": {
+    "value": "RepositoryFile"
+   }
   }
  },
  "TextConversion": {
@@ -4026,6 +4149,27 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "value": "Removal"
    },
    "many": true
+  },
+  "first_line": {
+   "type": "integer"
+  }
+ },
+ "RepositoryFile": {
+  "repository": {
+   "type": "string",
+   "required": true
+  },
+  "commit": {
+   "type": "string",
+   "required": true
+  },
+  "path": {
+   "type": "string",
+   "required": true
+  },
+  "blob": {
+   "type": "string",
+   "required": true
   }
  },
  "Removal": {
@@ -4204,6 +4348,24 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "version": {
    "type": "string"
+  },
+  "version_basis": {
+   "type": "string",
+   "values": [
+    "author",
+    "plan",
+    "postgresql_docs_address",
+    "arxiv_address",
+    "rfc_address",
+    "commit_address",
+    "plan_path_address",
+    "gutenberg_header"
+   ]
+  },
+  "repository_file": {
+   "type": {
+    "value": "RepositoryFile"
+   }
   },
   "identifiers": {
    "type": {
@@ -5131,6 +5293,9 @@ export const REFERENCES: Record<string, string[]> = {
  "project.voice_profile": [
   "voice_profile"
  ],
+ "voice_profile.previous": [
+  "voice_profile"
+ ],
  "voice_example.profile": [
   "voice_profile"
  ],
@@ -5142,6 +5307,12 @@ export const REFERENCES: Record<string, string[]> = {
  ],
  "governing_entry.chapter": [
   "chapter"
+ ],
+ "audit_finding.rival": [
+  "claim"
+ ],
+ "audit_finding.passages": [
+  "passage"
  ],
  "audit_finding.chapter": [
   "chapter"

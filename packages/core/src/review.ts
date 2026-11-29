@@ -2,10 +2,10 @@
 // mark applies, what a claim rests on, the listing of what is unreviewed, and
 // the marks the author asks for. A mark records what was said; it proves nothing.
 import {
-  canonical, compareCodePoints, type Corpus, idOf, isObject, isRetired, type Json, type JsonObject, KIND_TYPES, type LoadedFile, TYPES,
+  canonical, compareCodePoints, type Corpus, hidesGeometry, idOf, isObject, isRetired, type Json, type JsonObject, KIND_TYPES, type LoadedFile, TYPES,
 } from "@stemma/records";
 import { itemOf } from "./checks/records.ts";
-import { activeRecords, activeWhere, once } from "./corpus-index.ts";
+import { activeRecords, activeWhere, grouped, once } from "./corpus-index.ts";
 import { boundaryFor } from "./excerpt.ts";
 import { type Actor, InvalidInput, stampTime } from "./operations.ts";
 import type { RecordWrite } from "./capture.ts";
@@ -48,13 +48,44 @@ export function claimLinks(corpus: Corpus, claim: string): { attestation: Loaded
     .map((l) => (l.note && !takesPart(l.note) ? { attestation: l.attestation } : l));
 }
 
+const strings = (value: unknown): string[] => (value === undefined ? [] : [value].flat().filter((v): v is string => typeof v === "string"));
+
+/** The relations between claims in effect, by what they conclude on and by each premise. */
+const relationsConcluding = (corpus: Corpus, id: string): LoadedFile[] => activeWhere(corpus, "inference", "conclusion", id);
+const relationsFrom = (corpus: Corpus, id: string): LoadedFile[] => once(corpus, "inferences in effect by premise", () =>
+  grouped<string, LoadedFile>(activeRecords(corpus, "inference"), (i) => strings(i.data!.premises))).get(id) ?? [];
+
+/** The first record in effect of one of these kinds with this ID. */
+const inEffect = (corpus: Corpus, id: string, ...kinds: string[]): LoadedFile[] => {
+  const file = corpus.byId.get(id);
+  return file?.data && !isRetired(file.data) && kinds.includes(String(file.data.kind)) ? [file] : [];
+};
+
 /**
- * Every record with a review mark that a cited claim brings with it. What a
- * manuscript reaches beyond a claim's evidence is added here. A record that
- * breaks a rule is still reached, so that it is not left off the unreviewed list.
+ * Every record with a review mark that a cited claim brings with it: the claim,
+ * its attestations and their notes; each relation between claims that concludes
+ * on it or has it as a premise, and each relation that undercuts one of those;
+ * for a relation that bears on the claim (one concluding on it, or undercutting
+ * a relation of it), the claims and attestations that are its premises; and the
+ * constructs and methods the claim names. It goes no further: a premise's own
+ * evidence and relations, and the conclusion of a relation the claim is a
+ * premise of, are other assertions. A record that breaks a rule is still
+ * reached, so that it is not left off the unreviewed list.
  */
 export function claimReach(corpus: Corpus, claim: LoadedFile): LoadedFile[] {
-  return [claim, ...linksInEffect(corpus, idOf(claim)!).flatMap((l) => [l.attestation, ...(l.note ? [l.note] : [])])];
+  const id = idOf(claim)!;
+  const concluding = relationsConcluding(corpus, id);
+  const using = relationsFrom(corpus, id);
+  const undercutting = [...concluding, ...using].flatMap((i) => relationsConcluding(corpus, idOf(i) ?? ""));
+  const premises = [...concluding, ...undercutting]
+    .flatMap((i) => strings(i.data!.premises).flatMap((p) => inEffect(corpus, p, "claim", "attestation")));
+  return [...new Set([
+    claim,
+    ...linksInEffect(corpus, id).flatMap((l) => [l.attestation, ...(l.note ? [l.note] : [])]),
+    ...concluding, ...using, ...undercutting, ...premises,
+    ...strings(claim.data!.constructs).flatMap((c) => inEffect(corpus, c, "construct")),
+    ...strings(claim.data!.methods).flatMap((m) => inEffect(corpus, m, "method")),
+  ])];
 }
 
 /** How much of one stored passage or manuscript origin the listing shows (an assumption). */
@@ -82,7 +113,8 @@ export interface UnreviewedEntry {
   record: string;
   kind: string;
   file: string;
-  content_sha256: string;
+  /** Left out where the record holds restricted geometry: the digest is derived from it (CONTRACT-001 H). */
+  content_sha256?: string;
   mark: "unreviewed" | "changed_since_review" | "no_mark";
   content: JsonObject;
   content_withheld?: true;
@@ -102,8 +134,6 @@ const cutText = (text: string): { text: string; text_trimmed?: true } => {
   const points = Array.from(text);
   return points.length <= UNREVIEWED_TEXT_LIMIT ? { text } : { text: points.slice(0, UNREVIEWED_TEXT_LIMIT).join(""), text_trimmed: true };
 };
-
-const strings = (value: unknown): string[] => (value === undefined ? [] : [value].flat().filter((v): v is string => typeof v === "string"));
 
 /** The passages a piece of evidence stands on: itself, or those a note names. */
 function passagesOf(corpus: Corpus, evidence: unknown): string[] {
@@ -166,7 +196,7 @@ export function unreviewedListing(corpus: Corpus): UnreviewedListing {
     const withheld = WITHHELD.has(kind);
     const origins = originsOf(corpus, data, withheld);
     items.push({
-      record: id, kind, file: file.path, content_sha256: itemOf(file)!.content_sha256,
+      record: id, kind, file: file.path, ...(hidesGeometry(data) ? {} : { content_sha256: itemOf(file)!.content_sha256 }),
       mark: !isObject(data.review) ? "no_mark"
         : data.review.state === "reviewed" && data.review.content_sha256 !== itemOf(file)!.content_sha256 ? "changed_since_review" : "unreviewed",
       content: withheld ? {} : contentOf(corpus, data), ...(withheld ? { content_withheld: true as const } : {}),
@@ -217,6 +247,9 @@ export function planReviewed(corpus: Corpus, request: ReviewedRequest): ReviewPl
     if (!file?.data) throw new InvalidInput(`No readable record has the ID ${id}.`);
     if (!carriesReview(String(file.data.kind))) throw new InvalidInput(`${id} is a ${String(file.data.kind)} record, which carries no review mark.`);
     if (isRetired(file.data)) throw new InvalidInput(`${id} is retired.`);
+    if (hidesGeometry(file.data)) {
+      throw new InvalidInput(`${id} holds a restricted position in its file, and a review mark would store a digest made from it. Move the value out first with \`restricted mark ${id} --class restricted --release withhold\`.`);
+    }
     if (holders.get(id)! > 1) throw new InvalidInput(`More than one record has the ID ${id}. See the record.valid finding.`);
     if (!file.formattable) throw new InvalidInput(`${file.path} holds values that rewriting would change. Correct it first.`);
     return { id, shown, file };

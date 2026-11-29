@@ -1628,6 +1628,10 @@
       {
        "module": "stemma_record",
        "element": "Rights.permission_note"
+      },
+      {
+       "module": "stemma_record",
+       "element": "Rights.license_source"
       }
      ],
      "extensions": {
@@ -1661,6 +1665,13 @@
           "name": "string"
          },
          "cardinality": "optional"
+        },
+        "license_source": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "optional"
         }
        },
        "equality": {
@@ -1668,7 +1679,8 @@
          "unpublished",
          "community_restricted",
          "license",
-         "permission_note"
+         "permission_note",
+         "license_source"
         ]
        }
       }
@@ -1711,6 +1723,15 @@
      "scalarType": "string"
     },
     {
+     "id": "Rights.license_source",
+     "kind": "field",
+     "name": "license_source",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "cardinality": "one",
+     "scalarType": "string"
+    },
+    {
      "id": "Locator",
      "kind": "record",
      "name": "Locator",
@@ -1730,6 +1751,10 @@
       {
        "module": "stemma_record",
        "element": "Locator.page_index"
+      },
+      {
+       "module": "stemma_record",
+       "element": "Locator.anchor"
       }
      ],
      "extensions": {
@@ -1761,6 +1786,13 @@
          "type": {
           "kind": "scalar",
           "name": "integer"
+         },
+         "cardinality": "optional"
+        },
+        "anchor": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
          },
          "cardinality": "optional"
         }
@@ -1811,6 +1843,15 @@
      "extensions": {},
      "cardinality": "one",
      "scalarType": "integer"
+    },
+    {
+     "id": "Locator.anchor",
+     "kind": "field",
+     "name": "anchor",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "cardinality": "one",
+     "scalarType": "string"
     },
     {
      "id": "IndirectQuote",
@@ -4317,7 +4358,13 @@
      "cardinality": "one",
      "scalarType": "string"
     },
-    {"id": "Passage", "kind": "record", "name": "Passage", "members": [{"module": "stemma_record", "element": "Passage.schema"}, {"module": "stemma_record", "element": "Passage.id"}, {"module": "stemma_record", "element": "Passage.created"}, {"module": "stemma_record", "element": "Passage.changed"}, {"module": "stemma_record", "element": "Passage.retired"}, {"module": "stemma_record", "element": "Passage.legacy"}, {"module": "stemma_record", "element": "Passage.kind"}, {"module": "stemma_record", "element": "Passage.source"}, {"module": "stemma_record", "element": "Passage.quote"}, {"module": "stemma_record", "element": "Passage.region"}, {"module": "stemma_record", "element": "Passage.locator"}, {"module": "stemma_record", "element": "Passage.quoted_from"}, {"module": "stemma_record", "element": "Passage.source_record_sha256"}, {"module": "stemma_record", "element": "Passage.text"}, {"module": "stemma_record", "element": "Passage.anchor"}], "extensions": {"umf.ddd": {"kind": "entity", "fields": {"schema": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "id": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "created": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Stamp"}}, "cardinality": "one"}, "changed": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Stamp"}}, "cardinality": "optional"}, "retired": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Retirement"}}, "cardinality": "optional"}, "legacy": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "LegacyEntry"}}, "cardinality": "many"}, "kind": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "source": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "quote": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "QuoteSelector"}}, "cardinality": "one"}, "region": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Region"}}, "cardinality": "optional"}, "locator": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Locator"}}, "cardinality": "one"}, "quoted_from": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "IndirectQuote"}}, "cardinality": "optional"}, "source_record_sha256": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "text": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "anchor": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "PageAnchor"}}, "cardinality": "many"}}, "identity": {"fields": ["id"], "scope": "context"}}}, "keys": [{"id": "identity", "name": "Identity", "fields": [{"module": "stemma_record", "element": "Passage.id"}], "primary": true}]},
+    {"id": "LayoutPiece", "kind": "record", "name": "LayoutPiece", "members": [{"module": "stemma_record", "element": "LayoutPiece.role"}, {"module": "stemma_record", "element": "LayoutPiece.start"}, {"module": "stemma_record", "element": "LayoutPiece.end"}, {"module": "stemma_record", "element": "LayoutPiece.table"}], "extensions": {"umf.ddd": {"kind": "value", "fields": {"role": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "start": {"type": {"kind": "scalar", "name": "integer"}, "cardinality": "one"}, "end": {"type": {"kind": "scalar", "name": "integer"}, "cardinality": "one"}, "table": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}}, "equality": {"fields": ["role", "start", "end", "table"]}}}},
+    {"id": "LayoutPiece.role", "kind": "field", "name": "role", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string", "allowedValues": [{"string": "preformatted"}, {"string": "table"}]},
+    {"id": "LayoutPiece.start", "kind": "field", "name": "start", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "integer"},
+    {"id": "LayoutPiece.end", "kind": "field", "name": "end", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "integer"},
+    {"id": "LayoutPiece.table", "kind": "field", "name": "table", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+    {"id": "Passage.layout", "kind": "field", "name": "layout", "nullability": "absent-allowed", "extensions": {}},
+    {"id": "Passage", "kind": "record", "name": "Passage", "members": [{"module": "stemma_record", "element": "Passage.layout"}, {"module": "stemma_record", "element": "Passage.schema"}, {"module": "stemma_record", "element": "Passage.id"}, {"module": "stemma_record", "element": "Passage.created"}, {"module": "stemma_record", "element": "Passage.changed"}, {"module": "stemma_record", "element": "Passage.retired"}, {"module": "stemma_record", "element": "Passage.legacy"}, {"module": "stemma_record", "element": "Passage.kind"}, {"module": "stemma_record", "element": "Passage.source"}, {"module": "stemma_record", "element": "Passage.quote"}, {"module": "stemma_record", "element": "Passage.region"}, {"module": "stemma_record", "element": "Passage.locator"}, {"module": "stemma_record", "element": "Passage.quoted_from"}, {"module": "stemma_record", "element": "Passage.source_record_sha256"}, {"module": "stemma_record", "element": "Passage.text"}, {"module": "stemma_record", "element": "Passage.anchor"}], "extensions": {"umf.ddd": {"kind": "entity", "fields": {"schema": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "id": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "created": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Stamp"}}, "cardinality": "one"}, "changed": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Stamp"}}, "cardinality": "optional"}, "retired": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Retirement"}}, "cardinality": "optional"}, "legacy": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "LegacyEntry"}}, "cardinality": "many"}, "kind": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "source": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "quote": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "QuoteSelector"}}, "cardinality": "one"}, "region": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Region"}}, "cardinality": "optional"}, "locator": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Locator"}}, "cardinality": "one"}, "quoted_from": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "IndirectQuote"}}, "cardinality": "optional"}, "source_record_sha256": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "text": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "anchor": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "PageAnchor"}}, "cardinality": "many"}, "layout": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "LayoutPiece"}}, "cardinality": "many"}}, "identity": {"fields": ["id"], "scope": "context"}}}, "keys": [{"id": "identity", "name": "Identity", "fields": [{"module": "stemma_record", "element": "Passage.id"}], "primary": true}]},
     {
      "id": "Passage.schema",
      "kind": "field",
@@ -8358,6 +8405,10 @@
       {
        "module": "stemma_record",
        "element": "Search.candidate_origins"
+      },
+      {
+       "module": "stemma_record",
+       "element": "Search.bounds"
       }
      ],
      "extensions": {
@@ -8524,6 +8575,16 @@
           }
          },
          "cardinality": "many"
+        },
+        "bounds": {
+         "type": {
+          "kind": "concept",
+          "target": {
+           "module": "stemma_record",
+           "element": "SearchBounds"
+          }
+         },
+         "cardinality": "optional"
         }
        },
        "identity": {
@@ -8739,6 +8800,14 @@
      "name": "candidate_origins",
      "nullability": "absent-allowed",
      "extensions": {}
+    },
+    {
+     "id": "Search.bounds",
+     "kind": "field",
+     "name": "bounds",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "cardinality": "one"
     },
     {
      "id": "Decision",
@@ -10073,6 +10142,10 @@
       },
       {
        "module": "stemma_record",
+       "element": "RoundChoice.claim_sha256"
+      },
+      {
+       "module": "stemma_record",
        "element": "RoundChoice.chosen"
       },
       {
@@ -10192,6 +10265,13 @@
          "cardinality": "optional"
         },
         "claims": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
+        },
+        "claim_sha256": {
          "type": {
           "kind": "scalar",
           "name": "string"
@@ -10394,6 +10474,14 @@
      "id": "RoundChoice.claims",
      "kind": "field",
      "name": "claims",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "scalarType": "string"
+    },
+    {
+     "id": "RoundChoice.claim_sha256",
+     "kind": "field",
+     "name": "claim_sha256",
      "nullability": "absent-allowed",
      "extensions": {},
      "scalarType": "string"
@@ -11012,6 +11100,10 @@
       {
        "module": "stemma_record",
        "element": "ImportBatch.separate"
+      },
+      {
+       "module": "stemma_record",
+       "element": "ImportBatch.kept_hyphen_words"
       }
      ],
      "extensions": {
@@ -11141,6 +11233,13 @@
          },
          "cardinality": "optional"
         },
+        "kept_hyphen_words": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
+        },
         "losses": {
          "type": {
           "kind": "concept",
@@ -11262,6 +11361,9 @@
       },
       {
        "string": "docx"
+      },
+      {
+       "string": "pdf"
       }
      ]
     },
@@ -11331,6 +11433,14 @@
      "name": "losses",
      "nullability": "absent-allowed",
      "extensions": {}
+    },
+    {
+     "id": "ImportBatch.kept_hyphen_words",
+     "kind": "field",
+     "name": "kept_hyphen_words",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "scalarType": "string"
     },
     {
      "id": "Project",
@@ -11777,6 +11887,146 @@
        "string": "not_run"
       }
      ]
+    },
+    {
+     "id": "SearchBounds",
+     "kind": "record",
+     "name": "SearchBounds",
+     "members": [
+      {
+       "module": "stemma_record",
+       "element": "SearchBounds.sites"
+      },
+      {
+       "module": "stemma_record",
+       "element": "SearchBounds.excluded_sites"
+      },
+      {
+       "module": "stemma_record",
+       "element": "SearchBounds.from"
+      },
+      {
+       "module": "stemma_record",
+       "element": "SearchBounds.to"
+      },
+      {
+       "module": "stemma_record",
+       "element": "SearchBounds.languages"
+      },
+      {
+       "module": "stemma_record",
+       "element": "SearchBounds.source_types"
+      }
+     ],
+     "extensions": {
+      "umf.ddd": {
+       "kind": "value",
+       "fields": {
+        "sites": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
+        },
+        "excluded_sites": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
+        },
+        "from": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "optional"
+        },
+        "to": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "optional"
+        },
+        "languages": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
+        },
+        "source_types": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
+        }
+       },
+       "equality": {
+        "fields": [
+         "sites",
+         "excluded_sites",
+         "from",
+         "to",
+         "languages",
+         "source_types"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "id": "SearchBounds.sites",
+     "kind": "field",
+     "name": "sites",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "scalarType": "string"
+    },
+    {
+     "id": "SearchBounds.excluded_sites",
+     "kind": "field",
+     "name": "excluded_sites",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "scalarType": "string"
+    },
+    {
+     "id": "SearchBounds.from",
+     "kind": "field",
+     "name": "from",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "cardinality": "one",
+     "scalarType": "string"
+    },
+    {
+     "id": "SearchBounds.to",
+     "kind": "field",
+     "name": "to",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "cardinality": "one",
+     "scalarType": "string"
+    },
+    {
+     "id": "SearchBounds.languages",
+     "kind": "field",
+     "name": "languages",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "scalarType": "string"
+    },
+    {
+     "id": "SearchBounds.source_types",
+     "kind": "field",
+     "name": "source_types",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "scalarType": "string"
     },
     {
      "id": "BookStyle",
@@ -13420,6 +13670,10 @@
       {
        "module": "stemma_record",
        "element": "VoiceProfile.review"
+      },
+      {
+       "module": "stemma_record",
+       "element": "VoiceProfile.previous"
       }
      ],
      "extensions": {
@@ -13534,6 +13788,13 @@
           }
          },
          "cardinality": "one"
+        },
+        "previous": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "optional"
         }
        },
        "identity": {
@@ -13676,6 +13937,15 @@
      "nullability": "required",
      "extensions": {},
      "cardinality": "one"
+    },
+    {
+     "id": "VoiceProfile.previous",
+     "kind": "field",
+     "name": "previous",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "cardinality": "one",
+     "scalarType": "string"
     },
     {
      "id": "VoiceExample",
@@ -14889,6 +15159,18 @@
       {
        "module": "stemma_record",
        "element": "AuditFinding.found"
+      },
+      {
+       "module": "stemma_record",
+       "element": "AuditFinding.rival"
+      },
+      {
+       "module": "stemma_record",
+       "element": "AuditFinding.result"
+      },
+      {
+       "module": "stemma_record",
+       "element": "AuditFinding.passages"
       }
      ],
      "extensions": {
@@ -15007,6 +15289,30 @@
           }
          },
          "cardinality": "one"
+        },
+        "rival": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "optional"
+        },
+        "result": {
+         "type": {
+          "kind": "concept",
+          "target": {
+           "module": "stemma_record",
+           "element": "AuditResult"
+          }
+         },
+         "cardinality": "optional"
+        },
+        "passages": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
         }
        },
        "identity": {
@@ -15176,6 +15482,13 @@
      "extensions": {},
      "cardinality": "one"
     },
+    {"id": "AuditFinding.rival", "kind": "field", "name": "rival", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+    {"id": "AuditFinding.result", "kind": "field", "name": "result", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one"},
+    {"id": "AuditFinding.passages", "kind": "field", "name": "passages", "nullability": "absent-allowed", "extensions": {}, "scalarType": "string"},
+    {"id": "AuditResult", "kind": "record", "name": "AuditResult", "members": [{"module": "stemma_record", "element": "AuditResult.check"}, {"module": "stemma_record", "element": "AuditResult.finding_key"}, {"module": "stemma_record", "element": "AuditResult.outcome"}], "extensions": {"umf.ddd": {"kind": "value", "fields": {"check": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "finding_key": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "outcome": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}}, "equality": {"fields": ["check", "finding_key", "outcome"]}}}},
+    {"id": "AuditResult.check", "kind": "field", "name": "check", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+    {"id": "AuditResult.finding_key", "kind": "field", "name": "finding_key", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+    {"id": "AuditResult.outcome", "kind": "field", "name": "outcome", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string", "allowedValues": [{"string": "pass"}, {"string": "fail"}, {"string": "unverifiable"}]},
     {
      "id": "InputDigest",
      "kind": "record",
@@ -15922,7 +16235,7 @@
    {"id": "OriginalFile.size", "kind": "field", "name": "size", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "integer"},
    {"id": "OriginalFile.media_type", "kind": "field", "name": "media_type", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
    {"id": "OriginalFile.index", "kind": "field", "name": "index", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "integer"},
-   {"id": "Original", "kind": "record", "name": "Original", "members": [{"module": "stemma_record", "element": "Original.form"}, {"module": "stemma_record", "element": "Original.files"}, {"module": "stemma_record", "element": "Original.page_count"}, {"module": "stemma_record", "element": "Original.description"}, {"module": "stemma_record", "element": "Original.held_at"}, {"module": "stemma_record", "element": "Original.obtained_from"}, {"module": "stemma_record", "element": "Original.acquired_at"}, {"module": "stemma_record", "element": "Original.version"}], "extensions": {"umf.ddd": {"kind": "value", "fields": {"form": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "files": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "OriginalFile"}}, "cardinality": "many"}, "page_count": {"type": {"kind": "scalar", "name": "integer"}, "cardinality": "optional"}, "description": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "held_at": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "obtained_from": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "acquired_at": {"type": {"kind": "scalar", "name": "date-time"}, "cardinality": "one"}, "version": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}}}}},
+   {"id": "Original", "kind": "record", "name": "Original", "members": [{"module": "stemma_record", "element": "Original.form"}, {"module": "stemma_record", "element": "Original.files"}, {"module": "stemma_record", "element": "Original.page_count"}, {"module": "stemma_record", "element": "Original.description"}, {"module": "stemma_record", "element": "Original.held_at"}, {"module": "stemma_record", "element": "Original.obtained_from"}, {"module": "stemma_record", "element": "Original.acquired_at"}, {"module": "stemma_record", "element": "Original.version"}, {"module": "stemma_record", "element": "Original.version_basis"}, {"module": "stemma_record", "element": "Original.repository_file"}], "extensions": {"umf.ddd": {"kind": "value", "fields": {"repository_file": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "RepositoryFile"}}, "cardinality": "optional"},"form": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "files": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "OriginalFile"}}, "cardinality": "many"}, "page_count": {"type": {"kind": "scalar", "name": "integer"}, "cardinality": "optional"}, "description": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "held_at": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "obtained_from": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "acquired_at": {"type": {"kind": "scalar", "name": "date-time"}, "cardinality": "one"}, "version": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "version_basis": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}}}}},
    {"id": "Original.form", "kind": "field", "name": "form", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string", "allowedValues": [{"string": "file"}, {"string": "page_images"}, {"string": "physical"}]},
    {"id": "Original.files", "kind": "field", "name": "files", "nullability": "absent-allowed", "extensions": {}},
    {"id": "Original.page_count", "kind": "field", "name": "page_count", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "integer"},
@@ -15930,7 +16243,9 @@
    {"id": "Original.held_at", "kind": "field", "name": "held_at", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},
    {"id": "Original.obtained_from", "kind": "field", "name": "obtained_from", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
    {"id": "Original.acquired_at", "kind": "field", "name": "acquired_at", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
-   {"id": "Original.version", "kind": "field", "name": "version", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+   {"id": "Original.repository_file", "kind": "field", "name": "repository_file", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one"},
+   {"id": "Original.version", "kind": "field","name": "version", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+   {"id": "Original.version_basis", "kind": "field", "name": "version_basis", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string", "allowedValues": [{"string": "author"}, {"string": "plan"}, {"string": "postgresql_docs_address"}, {"string": "arxiv_address"}, {"string": "rfc_address"}, {"string": "commit_address"}, {"string": "plan_path_address"}, {"string": "gutenberg_header"}]},
    {"id": "TextConversion", "kind": "record", "name": "TextConversion", "members": [{"module": "stemma_record", "element": "TextConversion.method"}, {"module": "stemma_record", "element": "TextConversion.tools"}, {"module": "stemma_record", "element": "TextConversion.recognition"}, {"module": "stemma_record", "element": "TextConversion.level"}, {"module": "stemma_record", "element": "TextConversion.scripts"}, {"module": "stemma_record", "element": "TextConversion.note"}], "extensions": {"umf.ddd": {"kind": "value", "fields": {"method": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "tools": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "ToolRef"}}, "cardinality": "many"}, "recognition": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "level": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "scripts": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "many"}, "note": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}}}}},
    {"id": "TextConversion.method", "kind": "field", "name": "method", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string", "allowedValues": [{"string": "born_text"}, {"string": "text_layer"}, {"string": "markup"}, {"string": "ocr"}, {"string": "manual"}]},
    {"id": "TextConversion.tools", "kind": "field", "name": "tools", "nullability": "absent-allowed", "extensions": {}},
@@ -15958,7 +16273,7 @@
    {"id": "SourceText.coverage", "kind": "field", "name": "coverage", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string", "allowedValues": [{"string": "all"}, {"string": "partial"}]},
    {"id": "SourceText.coverage_note", "kind": "field", "name": "coverage_note", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},
    {"id": "SourceText.pages", "kind": "field", "name": "pages", "nullability": "absent-allowed", "extensions": {}},
-   {"id": "SourcePage", "kind": "record", "name": "SourcePage", "members": [{"module": "stemma_record", "element": "SourcePage.index"}, {"module": "stemma_record", "element": "SourcePage.label_status"}, {"module": "stemma_record", "element": "SourcePage.section"}, {"module": "stemma_record", "element": "SourcePage.chapter"}, {"module": "stemma_record", "element": "SourcePage.label"}, {"module": "stemma_record", "element": "SourcePage.label_basis"}, {"module": "stemma_record", "element": "SourcePage.method"}, {"module": "stemma_record", "element": "SourcePage.level"}, {"module": "stemma_record", "element": "SourcePage.columns"}, {"module": "stemma_record", "element": "SourcePage.undetermined"}, {"module": "stemma_record", "element": "SourcePage.note"}, {"module": "stemma_record", "element": "SourcePage.removed"}], "extensions": {"umf.ddd": {"kind": "value", "fields": {"index": {"type": {"kind": "scalar", "name": "integer"}, "cardinality": "one"}, "label_status": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "section": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "chapter": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "label": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "label_basis": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "method": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "level": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "columns": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "undetermined": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "many"}, "note": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "removed": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Removal"}}, "cardinality": "many"}}}}},
+   {"id": "SourcePage", "kind": "record", "name": "SourcePage", "members": [{"module": "stemma_record", "element": "SourcePage.index"}, {"module": "stemma_record", "element": "SourcePage.label_status"}, {"module": "stemma_record", "element": "SourcePage.section"}, {"module": "stemma_record", "element": "SourcePage.chapter"}, {"module": "stemma_record", "element": "SourcePage.label"}, {"module": "stemma_record", "element": "SourcePage.label_basis"}, {"module": "stemma_record", "element": "SourcePage.method"}, {"module": "stemma_record", "element": "SourcePage.level"}, {"module": "stemma_record", "element": "SourcePage.columns"}, {"module": "stemma_record", "element": "SourcePage.undetermined"}, {"module": "stemma_record", "element": "SourcePage.note"}, {"module": "stemma_record", "element": "SourcePage.removed"}, {"module": "stemma_record", "element": "SourcePage.first_line"}], "extensions": {"umf.ddd": {"kind": "value", "fields": {"first_line": {"type": {"kind": "scalar", "name": "integer"}, "cardinality": "optional"},"index": {"type": {"kind": "scalar", "name": "integer"}, "cardinality": "one"}, "label_status": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "section": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "chapter": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "label": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "label_basis": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "method": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "level": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "columns": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "undetermined": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "many"}, "note": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "removed": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Removal"}}, "cardinality": "many"}}}}},
    {"id": "SourcePage.index", "kind": "field", "name": "index", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "integer"},
    {"id": "SourcePage.label_status", "kind": "field", "name": "label_status", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string", "allowedValues": [{"string": "labelled"}, {"string": "none"}, {"string": "unreadable"}, {"string": "undetermined"}, {"string": "unpaged"}]},
    {"id": "SourcePage.section", "kind": "field", "name": "section", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},
@@ -15971,6 +16286,12 @@
    {"id": "SourcePage.undetermined", "kind": "field", "name": "undetermined", "nullability": "absent-allowed", "extensions": {}, "scalarType": "string", "allowedValues": [{"string": "paragraphs"}, {"string": "headings"}, {"string": "footnotes"}, {"string": "block-quotes"}, {"string": "tables"}, {"string": "captions"}, {"string": "figures"}, {"string": "running-heads"}, {"string": "folio"}, {"string": "reading-order"}, {"string": "site-furniture"}]},
    {"id": "SourcePage.note", "kind": "field", "name": "note", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},
    {"id": "SourcePage.removed", "kind": "field", "name": "removed", "nullability": "absent-allowed", "extensions": {}},
+   {"id": "SourcePage.first_line", "kind": "field", "name": "first_line", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "integer"},
+   {"id": "RepositoryFile", "kind": "record", "name": "RepositoryFile", "members": [{"module": "stemma_record", "element": "RepositoryFile.repository"}, {"module": "stemma_record", "element": "RepositoryFile.commit"}, {"module": "stemma_record", "element": "RepositoryFile.path"}, {"module": "stemma_record", "element": "RepositoryFile.blob"}], "extensions": {"umf.ddd": {"kind": "value", "fields": {"repository": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "commit": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "path": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "blob": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}}}}},
+   {"id": "RepositoryFile.repository", "kind": "field", "name": "repository", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+   {"id": "RepositoryFile.commit", "kind": "field", "name": "commit", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+   {"id": "RepositoryFile.path", "kind": "field", "name": "path", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+   {"id": "RepositoryFile.blob", "kind": "field", "name": "blob", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
    {"id": "Removal", "kind": "record", "name": "Removal", "members": [{"module": "stemma_record", "element": "Removal.kind"}, {"module": "stemma_record", "element": "Removal.rule"}, {"module": "stemma_record", "element": "Removal.rules_version"}], "extensions": {"umf.ddd": {"kind": "value", "fields": {"kind": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "rule": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "rules_version": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}}}}},
    {"id": "Removal.kind", "kind": "field", "name": "kind", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string", "allowedValues": [{"string": "download_stamp"}]},
    {"id": "Removal.rule", "kind": "field", "name": "rule", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string", "allowedValues": [{"string": "annual_reviews"}, {"string": "jstor"}, {"string": "taylor_francis"}, {"string": "wiley"}]},
@@ -15993,7 +16314,7 @@
    {"id": "UpstreamLocation.added", "kind": "field", "name": "added", "nullability": "required", "extensions": {}, "cardinality": "one"},
    {"id": "UpstreamLocation.compared", "kind": "field", "name": "compared", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one"},
    {"id": "UpstreamLocation.note", "kind": "field", "name": "note", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},
-   {"id": "Upstream", "kind": "record", "name": "Upstream", "members": [{"module": "stemma_record", "element": "Upstream.schema"}, {"module": "stemma_record", "element": "Upstream.id"}, {"module": "stemma_record", "element": "Upstream.created"}, {"module": "stemma_record", "element": "Upstream.changed"}, {"module": "stemma_record", "element": "Upstream.retired"}, {"module": "stemma_record", "element": "Upstream.legacy"}, {"module": "stemma_record", "element": "Upstream.kind"}, {"module": "stemma_record", "element": "Upstream.source"}, {"module": "stemma_record", "element": "Upstream.url"}, {"module": "stemma_record", "element": "Upstream.retrieved_at"}, {"module": "stemma_record", "element": "Upstream.retrieved_by"}, {"module": "stemma_record", "element": "Upstream.sha256"}, {"module": "stemma_record", "element": "Upstream.size"}, {"module": "stemma_record", "element": "Upstream.media_type"}, {"module": "stemma_record", "element": "Upstream.version"}, {"module": "stemma_record", "element": "Upstream.identifiers"}, {"module": "stemma_record", "element": "Upstream.locations"}, {"module": "stemma_record", "element": "Upstream.auxiliary"}, {"module": "stemma_record", "element": "Upstream.lookups"}, {"module": "stemma_record", "element": "Upstream.note"}], "extensions": {"umf.ddd": {"kind": "entity", "fields": {"schema": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "id": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "created": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Stamp"}}, "cardinality": "one"}, "changed": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Stamp"}}, "cardinality": "optional"}, "retired": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Retirement"}}, "cardinality": "optional"}, "legacy": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "LegacyEntry"}}, "cardinality": "many"}, "kind": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "source": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "url": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "retrieved_at": {"type": {"kind": "scalar", "name": "date-time"}, "cardinality": "one"}, "retrieved_by": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Actor"}}, "cardinality": "one"}, "sha256": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "size": {"type": {"kind": "scalar", "name": "integer"}, "cardinality": "one"}, "media_type": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "version": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "identifiers": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Identifier"}}, "cardinality": "many"}, "locations": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "UpstreamLocation"}}, "cardinality": "many"}, "auxiliary": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "AuxiliaryFile"}}, "cardinality": "many"}, "lookups": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "LookupRequest"}}, "cardinality": "many"}, "note": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}}, "identity": {"fields": ["id"], "scope": "context"}}}, "keys": [{"id": "identity", "name": "Identity", "fields": [{"module": "stemma_record", "element": "Upstream.id"}], "primary": true}]},
+   {"id": "Upstream", "kind": "record", "name": "Upstream", "members": [{"module": "stemma_record", "element": "Upstream.schema"}, {"module": "stemma_record", "element": "Upstream.id"}, {"module": "stemma_record", "element": "Upstream.created"}, {"module": "stemma_record", "element": "Upstream.changed"}, {"module": "stemma_record", "element": "Upstream.retired"}, {"module": "stemma_record", "element": "Upstream.legacy"}, {"module": "stemma_record", "element": "Upstream.kind"}, {"module": "stemma_record", "element": "Upstream.source"}, {"module": "stemma_record", "element": "Upstream.url"}, {"module": "stemma_record", "element": "Upstream.retrieved_at"}, {"module": "stemma_record", "element": "Upstream.retrieved_by"}, {"module": "stemma_record", "element": "Upstream.sha256"}, {"module": "stemma_record", "element": "Upstream.size"}, {"module": "stemma_record", "element": "Upstream.media_type"}, {"module": "stemma_record", "element": "Upstream.version"}, {"module": "stemma_record", "element": "Upstream.version_basis"}, {"module": "stemma_record", "element": "Upstream.repository_file"},{"module": "stemma_record", "element": "Upstream.identifiers"}, {"module": "stemma_record", "element": "Upstream.locations"}, {"module": "stemma_record", "element": "Upstream.auxiliary"}, {"module": "stemma_record", "element": "Upstream.lookups"}, {"module": "stemma_record", "element": "Upstream.note"}], "extensions": {"umf.ddd": {"kind": "entity", "fields": {"schema": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "id": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "created": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Stamp"}}, "cardinality": "one"}, "changed": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Stamp"}}, "cardinality": "optional"}, "retired": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Retirement"}}, "cardinality": "optional"}, "legacy": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "LegacyEntry"}}, "cardinality": "many"}, "kind": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "source": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "url": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "retrieved_at": {"type": {"kind": "scalar", "name": "date-time"}, "cardinality": "one"}, "retrieved_by": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Actor"}}, "cardinality": "one"}, "sha256": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "size": {"type": {"kind": "scalar", "name": "integer"}, "cardinality": "one"}, "media_type": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "version": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "version_basis": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "repository_file": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "RepositoryFile"}}, "cardinality": "optional"}, "identifiers": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Identifier"}}, "cardinality": "many"}, "locations": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "UpstreamLocation"}}, "cardinality": "many"}, "auxiliary": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "AuxiliaryFile"}}, "cardinality": "many"}, "lookups": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "LookupRequest"}}, "cardinality": "many"}, "note": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}}, "identity": {"fields": ["id"], "scope": "context"}}}, "keys": [{"id": "identity", "name": "Identity", "fields": [{"module": "stemma_record", "element": "Upstream.id"}], "primary": true}]},
    {"id": "Upstream.schema", "kind": "field", "name": "schema", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string", "allowedValues": [{"string": "stemma.record/0"}]},
    {"id": "Upstream.id", "kind": "field", "name": "id", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
    {"id": "Upstream.created", "kind": "field", "name": "created", "nullability": "required", "extensions": {}, "cardinality": "one"},
@@ -16008,7 +16329,9 @@
    {"id": "Upstream.sha256", "kind": "field", "name": "sha256", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
    {"id": "Upstream.size", "kind": "field", "name": "size", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "integer"},
    {"id": "Upstream.media_type", "kind": "field", "name": "media_type", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
-   {"id": "Upstream.version", "kind": "field", "name": "version", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+   {"id": "Upstream.repository_file", "kind": "field", "name": "repository_file", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one"},
+   {"id": "Upstream.version", "kind": "field","name": "version", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+   {"id": "Upstream.version_basis", "kind": "field", "name": "version_basis", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string", "allowedValues": [{"string": "author"}, {"string": "plan"}, {"string": "postgresql_docs_address"}, {"string": "arxiv_address"}, {"string": "rfc_address"}, {"string": "commit_address"}, {"string": "plan_path_address"}, {"string": "gutenberg_header"}]},
    {"id": "Upstream.identifiers", "kind": "field", "name": "identifiers", "nullability": "absent-allowed", "extensions": {}},
    {"id": "Upstream.locations", "kind": "field", "name": "locations", "nullability": "absent-allowed", "extensions": {}},
    {"id": "Upstream.auxiliary", "kind": "field", "name": "auxiliary", "nullability": "absent-allowed", "extensions": {}},
@@ -20883,6 +21206,34 @@
      "extensions": {}
     },
     {
+     "id": "r-voice_profile-previous",
+     "name": "voice_profile.previous",
+     "source": [
+      {
+       "module": "stemma_record",
+       "element": "VoiceProfile"
+      }
+     ],
+     "target": [
+      {
+       "module": "stemma_record",
+       "element": "VoiceProfile",
+       "key": "identity"
+      }
+     ],
+     "sourceMultiplicity": {
+      "min": 0,
+      "max": "*"
+     },
+     "targetMultiplicity": {
+      "min": 0,
+      "max": 1
+     },
+     "targetLifecycle": "independent",
+     "directed": true,
+     "extensions": {}
+    },
+    {
      "id": "r-voice_example-profile",
      "name": "voice_example.profile",
      "source": [
@@ -20994,6 +21345,8 @@
      "directed": true,
      "extensions": {}
     },
+    {"id": "r-audit_finding-rival", "name": "audit_finding.rival", "source": [{"module": "stemma_record", "element": "AuditFinding"}], "target": [{"module": "stemma_record", "element": "Claim", "key": "identity"}], "sourceMultiplicity": {"min": 0, "max": "*"}, "targetMultiplicity": {"min": 0, "max": 1}, "targetLifecycle": "independent", "directed": true, "extensions": {}},
+    {"id": "r-audit_finding-passages", "name": "audit_finding.passages", "source": [{"module": "stemma_record", "element": "AuditFinding"}], "target": [{"module": "stemma_record", "element": "Passage", "key": "identity"}], "sourceMultiplicity": {"min": 0, "max": "*"}, "targetMultiplicity": {"min": 0, "max": "*"}, "targetLifecycle": "independent", "directed": true, "extensions": {}},
     {
      "id": "r-audit_finding-chapter",
      "name": "audit_finding.chapter",

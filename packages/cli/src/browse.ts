@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { inputsChanged, mayShowTheSame, scanInputs } from "@stemma/workspace";
 import {
   type Assets, BuildFailure, type Built, createHighlighter, createOriginals, createSession, type LaunchFile, listen, openInBrowser, originalPlaces, PDF_SCRIPTS, type PdfAssets,
-  pdfData, type SnapshotEvent, Snapshots, spawnSnapshotProcess, writeLaunchFile, type Lock, lockDirectory, takeLock,
+  pdfData, type SnapshotEvent, Snapshots, spawnSnapshotProcess, writeLaunchFile, type Lock, lockDirectory, takeLock, type TypesetPages, createPreviewer,
 } from "@stemma/server";
+import { builtPages, builtPdf } from "./built-pages.ts";
 import { CommandError, type Options, requireProject, usageError, VERSION } from "./context.ts";
 import { ISOLATION_FLAGS } from "./runtime.ts";
 
@@ -38,9 +39,23 @@ export async function pageAssets(): Promise<Assets> {
   throw new CommandError(70, "page_template_missing", "This copy of Stemma lacks its served explorer page, so nothing was served. Install Stemma again.", [shipped]);
 }
 
+/**
+ * The typeset pages the served explorer shows: a preview, typeset when the page
+ * asks for it, and the pages of the project's builds. The pinned Typst is looked
+ * for in the plugin's data directory and never fetched here.
+ */
+export function typesetPagesOf(root: string): TypesetPages {
+  const previewer = createPreviewer(workerCommand("preview-worker"), { root, data: process.env.STEMMA_DATA || undefined });
+  return {
+    pages: (kind, identity) => (kind === "preview" ? previewer.pages(identity) : builtPages(root, kind, identity, VERSION)),
+    pdf: (kind, sha256, identity) => (kind === "preview" ? previewer.pdf(identity, sha256) : builtPdf(root, kind, sha256, identity)),
+    close: () => previewer.close(),
+  };
+}
+
 export const highlightCommand = (): string[] => workerCommand("highlight-worker");
 
-export function workerCommand(name: "browse-worker" | "highlight-worker" = "browse-worker"): string[] {
+export function workerCommand(name: "browse-worker" | "highlight-worker" | "preview-worker" = "browse-worker"): string[] {
   const worker = join(import.meta.dir, `${name}.${fromSource() ? "ts" : "js"}`);
   if (!existsSync(worker)) throw new CommandError(70, "worker_missing", "This copy of Stemma lacks one of its parts, so this was not done. Install Stemma again.", [worker]);
   return [process.execPath, ...ISOLATION_FLAGS, worker];
@@ -129,7 +144,10 @@ export async function browse(options: Options, dependencies: BrowseDependencies 
       const by = lock.by;
       throw new CommandError(5, "already_served", `Another Stemma process${by ? ` (process ${by.pid}${by.address ? `, at ${by.address}` : ""})` : ""} already serves this project on this computer, so nothing is served. Use the page it opened, or stop it first.`);
     }
-    const listening = await listen({ assets, session, check: () => snapshots.check(), used: () => (used = Date.now()), originals: createOriginals(root, originals.places), highlighter: createHighlighter(reader) }).catch((error: unknown) => {
+    const listening = await listen({
+      assets, session, check: () => snapshots.check(), used: () => (used = Date.now()), originals: createOriginals(root, originals.places), highlighter: createHighlighter(reader),
+      typeset: typesetPagesOf(root),
+    }).catch((error: unknown) => {
       throw new CommandError(5, "cannot_listen", `No port on 127.0.0.1 could be opened, so nothing is served. ${error instanceof Error ? error.message : ""}`);
     });
     server = listening;

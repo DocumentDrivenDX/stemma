@@ -1,7 +1,7 @@
 // Fixed explanation templates (CONTRACT-002 C and E). They are filled only with
 // structured values such as field names, never with source or manuscript text.
 import { compareCodePoints, digest, type Problem, type ProblemCode } from "@stemma/records";
-import type { Evidence, Outcome, Result } from "./report.ts";
+import { type Evidence, KEYED_FROM, type Outcome, type Result } from "./report.ts";
 
 export interface Explanation { message: string; why: string; suggestions: string[]; fixes: string[] }
 
@@ -17,9 +17,11 @@ const NOTE_WHY = "A marker without its note, or a note without its marker, sugge
 const ORIGINAL_WHY = "The chain from the original to your citation rests on the source file being what the original gives.";
 const META_WHY = "A reference with the wrong author, title or year points readers to the wrong work, and is a common sign of an invented or confused citation.";
 const ID_WHY = "An identifier that resolves nowhere, or to another work, sends a reader to the wrong thing.";
-const NUMBER_WHY = "A figure attributed to a source that does not hold it misreports the source.";
+const PLACED_WHY = "A reader cannot see what the text says the figure shows.";
+const NUMBER_WHY ="A figure attributed to a source that does not hold it misreports the source.";
 const CHAPTER_WHY = "The citations, quotations and figures in that file are unchecked, so a mistake in any of them would go unnoticed.";
-const KEY_WHY = "A reader or a build cannot tell which source this citation means, so it cannot be checked or put in the bibliography.";
+const FORMAT_WHY = "A note a reader cannot follow, or that gives other details than you mean, is no use as a citation.";
+const KEY_WHY ="A reader or a build cannot tell which source this citation means, so it cannot be checked or put in the bibliography.";
 const CLAIM_WHY = "Without all three, nobody can see later what the claim rests on, how sure its writer was, or why the sources support it.";
 const CHANGED_WHY = "What you read, quoted or relied on may differ in what replaced it, so it needs looking at again.";
 const QUOTE_WHY = "Readers take quoted words to be the source's own. Words the source does not hold misreport it.";
@@ -31,6 +33,7 @@ const CHECK_FAILED = explain("The check itself failed while running, so this was
   ["Report the defect together with the Stemma version."]);
 const SUPPORT_WHY = "A quotation can be exact and the claim made from it still go further than the source. Without a current judgment of the claim against its passage, nothing in the project has looked for that.";
 const COORDINATE_WHY ="This output can disclose a restricted site's position. The scan cannot tell whether a site is restricted, so it warns about every coordinate it recognizes.";
+const RESTRICTED_WHY = "This output can disclose a restricted site's position: whoever is given the file, or a copy, build, or export of it, can read where the site is.";
 
 
 export const TEMPLATES = {
@@ -107,6 +110,171 @@ export const TEMPLATES = {
     "git cannot show what changed in a binary, keeps every version for good, and nothing in it can be searched, checked or cited.",
     ["Keep the file where the author holds it, outside the repository. To read or cite it, convert it with `source convert`: the Markdown in sources/ is tied to the original by its hash. For a format Stemma does not convert, note what it is, its hash and where it is held.",
       "Moving the file out is the author's decision. A file already committed stays in git history until the history is rewritten."]),
+  "cite.format:no_source": explain(
+    "A citation could not be formatted: no source record has its key. The PDF shows it marked.", FORMAT_WHY,
+    ["Correct the key in the citation, or add a source record with that key, then build again."]),
+  "cite.format:unbound": explain(
+    "A citation is tied to no source, so the PDF shows the words takeover found, marked, in place of a formatted citation.", FORMAT_WHY,
+    ["Bind it to the source it means, then build again."]),
+  "cite.format:reserved_text": explain(
+    "A record holds characters the citation formatter keeps for its own use, so italics in this citation may come out wrong.", FORMAT_WHY,
+    ["Remove the unusual characters from the record the evidence names, then build again."]),
+  "cite.format:version_differs": explain(
+    "The version a source record states is not the version of the text quoted. The citation shows the version that was read.", FORMAT_WHY,
+    ["Correct the record, or quote the version you mean to cite, then build again."]),
+  "cite.format:number_differs": explain(
+    "The number a source record gives is not that of the text quoted. The citation shows both.", FORMAT_WHY,
+    ["Check which document you mean to cite, and correct the record or the passage."]),
+  "cite.format:quotation_not_generated": explain(
+    "A citation's record names a passage, and the note could not be given that passage's words, so the PDF cites without the quotation.",
+    "The note would have let a reader compare the words cited with your sentence. Nothing was typed in their place.",
+    ["Do what the evidence says: make the citation and the passage agree, or capture the passage again, then build again."]),
+  "build.missing_character:no_glyph": explain(
+    "A character does not show in the PDF: no font the build used has it, neither the typesetter's own nor one of this computer's, so an empty box or nothing stands in its place. The chapter files are unchanged.",
+    "A reader sees a gap or a box where a word, name or sign should be, and may not notice that anything is gone.",
+    ["Look at the PDF pages in the evidence. Install a font that has the character, name its family in book_style.fonts in stemma.json, and build again; Stemma bundles and fetches no fonts. Or use another character or spelling if one says what you mean. Writing can carry on meanwhile."]),
+  "build.missing_character:not_identified": explain(
+    "The PDF has an empty box or a blank where a character should be, and which character it is could not be told.",
+    "A reader sees a gap or a box where a word, name or sign should be, and may not notice that anything is gone.",
+    ["Look at the PDF pages in the evidence and compare them with the chapter files. Report this to Stemma, since the build should have named the character."]),
+  "build.unconverted:printed_as_written": explain(
+    "A block marked as unconverted is in the PDF as it is written in the chapter file, markup and all, in a fixed-width face.",
+    "A reader sees the working form of a table, list or other layout instead of the layout, which may be misread or look like part of your text.",
+    ["Rewrite the block in the manuscript format and remove its unconverted mark, or leave it as it is on purpose and record why. Writing can carry on meanwhile."]),
+  "build.chapter_left_out:record_retired": explain(
+    "A chapter file is not in the PDF, because its chapter record is retired. None of its text was typeset.",
+    "The PDF may be missing a chapter you expect it to hold.",
+    ["If the chapter is gone for good, move its file out of manuscript/. If it belongs in the book, restore the chapter record from git or record the chapter again, then build again."]),
+  "image.placement:no_image_record": explain(
+    "A figure's image is not in the PDF: no image record says where its file is. A labelled box stands where the figure goes, with its caption.",
+    PLACED_WHY,
+    ["Add an image record whose file_sha256 is the figure's sha256 and whose file_path is the file's path inside the project, then build again. Writing can carry on meanwhile."]),
+  "image.placement:file_not_read": explain(
+    "A figure's image is not in the PDF: its file was not read. A labelled box stands where the figure goes.", PLACED_WHY,
+    ["Do what the evidence says: put the file at the record's file_path as a plain file inside the project, or correct the path. Stemma reads nothing outside the project and follows no link."]),
+  "image.placement:file_differs": explain(
+    "A figure's image is not in the PDF: the file at the record's path is not the one the figure names. A labelled box stands where the figure goes.",
+    "The picture there may be another version, or another picture altogether, so it was not placed without you.",
+    ["Look at the file. If it is the picture you mean, write its SHA-256 in the figure block and in the image record; if not, put the right file back."]),
+  "image.placement:format_not_placed": explain(
+    "A figure's image is not in the PDF: the file cannot be placed as it is. A labelled box stands where the figure goes.", PLACED_WHY,
+    ["Supply the picture as a PNG, JPEG, GIF, WebP, SVG or PDF file that does what the evidence asks. Your file was not changed."]),
+  "image.placement:no_converter": explain(
+    "A figure's image is not in the PDF: it is a TIFF or EPS file, which the typesetter does not read, and no converter was named. A labelled box stands where the figure goes.",
+    "Stemma bundles and fetches no converter, so it runs only one you name.",
+    ["Build with --tiff-converter or --eps-converter and the name of a program already installed here, such as sips or ImageMagick (magick) for TIFF and Ghostscript (gs) for EPS. Or supply the picture as PNG, JPEG, SVG or PDF."]),
+  "image.placement:conversion_failed": explain(
+    "A figure's image is not in the PDF: the converter you named did not give a file that could be placed without changing the picture's size in pixels. A labelled box stands where the figure goes.",
+    PLACED_WHY,
+    ["Look at what the evidence says. Name another converter, or convert the file yourself and give the result to the figure. Your file was not changed."]),
+  "image.placement:typesetter_refused": explain(
+    "A figure's image is not in the PDF: the typesetter could not read it. A labelled box stands where the figure goes.", PLACED_WHY,
+    ["Look at what the evidence says. Save the picture again in a program that made it, or in another format, and give the new file to the figure."]),
+  "image.vector:content_changes": explain(
+    "Part of a vector figure does not stay a drawing in the PDF: it becomes pixels or is left out.",
+    "Lines and text that become pixels can print soft or jagged, and what is left out is not in your book.",
+    ["Look at the figure in the PDF. Change the drawing so that it does not use what the evidence names, and build again."]),
+  "image.vector:not_inspected": explain(
+    "What a vector figure keeps in the PDF could not be told.", "A part of the drawing may be pixels, or gone, without anyone having looked.",
+    ["Look at the figure in the PDF at high magnification and compare it with the file."]),
+  "image.font:font_may_differ": explain(
+    "A drawing holds text, which the typesetter sets with a font it chooses. Where it lacks the font the drawing names, another face is used or the text does not show, with no warning from the typesetter.",
+    "Labels in a figure can move, overlap, lose characters or disappear.",
+    ["Compare the figure in the PDF with the drawing. To keep the letters exactly, turn the text into outlines (paths) in your drawing program and build again."]),
+  "image.font:font_not_embedded": explain(
+    "A PDF figure uses a font it does not hold, so whatever shows or prints the book picks a stand-in.",
+    "The figure's text can look different, or lose characters, on another computer or in print.",
+    ["Export the figure again with its fonts embedded, or its text turned into outlines, and build again."]),
+  "image.font:not_inspected": explain(
+    "Whether a PDF figure holds its fonts could not be told.", "A missing font would only show on another computer or in print.",
+    ["Check the figure's fonts in a PDF viewer's document properties."]),
+  "image.alt:no_alt": explain(
+    "A figure has no alternative text.", "A reader who cannot see the figure learns nothing of what it shows.",
+    ["Add alt=\"…\" to the figure block, saying what the figure shows."]),
+  "image.credit:no_credit": explain(
+    "A figure's image record states no credit.", "Readers and rights holders cannot tell whose picture it is, and a publisher usually asks.",
+    ["Write the credit in the image record, if one is owed. If none is, record why in an explanation."]),
+  "image.credit:no_image_record": explain(
+    "A figure has no image record, so no credit is recorded for it.", "Nothing says whose picture it is.",
+    ["Add an image record for the figure's file with its file_sha256, file_path, credit and permission."]),
+  "image.permission:no_permission": explain(
+    "A figure's image record states no permission, permission note or licence.",
+    "A picture printed without permission can have to be removed. Stemma does not judge whether a stated permission covers your use.",
+    ["Record the permission, a note on it, or the licence in the image record. If none is needed, record why in an explanation."]),
+  "image.permission:no_image_record": explain(
+    "A figure has no image record, so no permission is recorded for it.", "Nothing says that the picture may be used.",
+    ["Add an image record for the figure's file with its file_sha256, file_path, credit and permission."]),
+  "image.resolution:below_threshold": explain(
+    "A picture has fewer pixels for each inch, at the size it is placed, than the print threshold. It is placed as it is, never enlarged by adding pixels.",
+    "It may print soft or blocky.",
+    ["Use a file with more pixels, or place it smaller with width=\"…%\". If it looks right in proof, or the book is not printed, you need do nothing. book_style.print_threshold_ppi in stemma.json sets the threshold."]),
+  "image.resolution:image_unreadable": explain(
+    "A picture's resolution could not be worked out, because its file was not read as a picture with a size.",
+    "A picture too small to print well would not be reported.",
+    ["Do what the evidence says, then run `check` again. On a copy that does not hold the image files, such as a build server, nothing needs doing; this stays reported."]),
+  "image.metadata:location_metadata": explain(
+    "A picture's file holds data about a place: a GPS position or place names. The values are not repeated. A build places a copy without it, as far as the build says; your file is not changed and still holds it. The copy keeps colour profiles (ICC, in PNG the iCCP chunk) and a PNG's suggested palettes (sPLT), which Stemma does not read and which can hold names.",
+    "Anyone you give the file itself to, in a repository, a package or an upload, gets the place with it. It can give away a home, or a site that should not be located.",
+    ["Before the file leaves your hands, make a copy without its metadata and share that. Keep your original. `scan release` looks for this in the files you name."]),
+  "image.metadata:personal_metadata": explain(
+    "A picture's file holds data that can identify someone or show more than the picture does, of the kinds the evidence names. A build places a copy without it, as far as the build says; your file is not changed. The copy keeps colour profiles (ICC, in PNG the iCCP chunk) and a PNG's suggested palettes (sPLT), which Stemma does not read and which can hold names.",
+    "Anyone you give the file itself to gets this data too.",
+    ["Look at the file's information in a picture viewer. Before sharing the file, make a copy without the data you do not want to give. Keep your original."]),
+  "image.metadata:carried_into_pdf": explain(
+    "A picture inside the built PDF still holds metadata, of the kinds the evidence names. Stemma leaves it out where it can, and could not here.",
+    "Everyone who gets the PDF gets this data.",
+    ["Do not pass this PDF on until you have looked. Replace the figure's file with a copy that has no metadata and build again, and report this to Stemma."]),
+  "image.metadata:image_unreadable": explain(
+    "A picture's metadata was not looked at, because its file was not read.", "A position or a name inside it would go unnoticed.",
+    ["Do what the evidence says, then run `check` again. On a copy that does not hold the image files, nothing needs doing; this stays reported."]),
+  "build.archival_pdf:tool_limit": explain(
+    "No archival PDF was made: the typesetter could not write this book as PDF/A-2b. This is a limit of the tool, which the evidence quotes. The other PDFs were written. No figure was turned into pixels to get round it.",
+    "A library, printer or publisher that asks for PDF/A has no file to take.",
+    ["Do what the evidence says: for example, give a figure that is a PDF as an SVG instead, or fix a character no font holds, and build again. Where nobody asks for PDF/A, you need do nothing. Stemma never claims that a file conforms."]),
+  "build.archival_pdf:cmyk_picture": explain(
+    "No archival PDF was made: a picture may be in CMYK, and an archival PDF is made for black-and-white and RGB books only. The other PDFs were written.",
+    "A library, printer or publisher that asks for PDF/A has no file to take.",
+    ["Where you need the archival file, give the figures the evidence names in RGB or grey, and build again. Keep your originals."]),
+  "build.print_pdf:bleed_not_understood": explain(
+    "No print PDF was made: the bleed set in stemma.json is not one Stemma can use. book.pdf, without a bleed area, was written.",
+    "A printer that asks for a bleed area has no file with one.",
+    ["Write book_style.bleed as a length such as \"0.125in\" or \"3mm\", at most one inch, as your printer states it, and build again."]),
+  "build.print_pdf:tool_limit": explain(
+    "No print PDF was made: the typesetter could not make the pages with the bleed asked for as it made them without it. book.pdf was written.",
+    "A printer that asks for a bleed area has no file with one.",
+    ["Report this to Stemma with what the evidence says. Meanwhile ask your printer whether book.pdf will do."]),
+  "package.leak:source_text_in_part": explain(
+    "The PDF in the reviewer package holds a long run of words that a source also holds. Stemma does not change the PDF.",
+    "Whoever is given the package can read those words. You may not mean to send them, or may not be allowed to.",
+    ["Look at the pages named. If this is a quotation you print on purpose, record that with `annotate`. If not, cut or reword it in the chapter file, then build the package again. The package was written either way."]),
+  "package.leak:local_path_in_part": explain(
+    "The PDF in the reviewer package shows text that reads as a path on a computer, or holds a key or password.",
+    "A path can name you or your folders, and a key can let someone else in.",
+    ["Look at the pages named, take the path or key out of the chapter file, and build the package again."]),
+  "package.leak:left_in_generated_part": explain(
+    "A part of the reviewer package that Stemma wrote still holds something that should have been withheld. This is a Stemma defect.",
+    "Whoever is given the package can read it.",
+    ["Do not send the package. Look at the named file, and report the defect without copying what it holds."]),
+  "package.leak:part_unreadable": explain(
+    "The text of the PDF could not be read, so it was not searched for source text, paths or coordinates.",
+    "The package can hold something you do not mean to send, and nothing here would show it.",
+    ["Look through book.pdf yourself before you send the package."]),
+  "package.leak:source_not_held": explain(
+    "Some source files have no usable text in this project, so nothing in the package was compared with them.",
+    "The package can copy text from those sources without any finding saying so.",
+    ["Put the text of those source files back (`source restore`, or `source verify` for what is wrong), then build again; or look through the package yourself."]),
+  "build.uncommitted:uncommitted_changes": explain(
+    "The project had changes that git does not yet hold when this was built.",
+    "Nobody can later get back the exact files this PDF was built from.",
+    ["Commit the files listed in the evidence and build again, if you need to be able to reproduce this PDF."]),
+  "build.uncommitted:no_commit": explain(
+    "The project has no git commit, so nothing records the files this was built from.",
+    "Nobody can later get back the exact files this PDF was built from.",
+    ["Commit the project to git and build again, if you need to be able to reproduce this PDF."]),
+  "build.uncommitted:git_unavailable": explain(
+    "Whether the project had uncommitted changes could not be told, because git could not be asked.",
+    "Nobody can later tell which files this PDF was built from.",
+    ["Install git, or repair the repository so that `git status` works there, and build again."]),
   "cite.key:key_unknown": explain(
     "A citation uses a key that no source record holds.", KEY_WHY,
     ["Correct the key in the citation, or add a source record with that key. If a source you have should answer to it, `key rename` that source to it and then back, which keeps it as an alias."],
@@ -233,6 +401,24 @@ export const TEMPLATES = {
     "Whether a note lies behind this claim could not be checked: a record that could link it to one cannot be read. Any other missing part is named in the evidence.", CLAIM_WHY,
     ["Repair the files named in the evidence (see the record.valid findings), then run `check` again. Add whatever else the evidence names as missing."]),
   "claim.complete:check_error": CHECK_FAILED,
+  "construct.complete:construct_incomplete": explain(
+    "An entry in the construct register is incomplete: the evidence names what is missing of ownership (the author's own, or borrowed), a definition and, for a borrowed one, the source it is taken from.",
+    "Without them nobody can tell later what the concept means in this work, whose it is, or where it came from, and its meaning can drift or its credit move without notice.",
+    ["Add what is missing with `record edit`: `ownership` is author or borrowed, which only the author can say (a construct a model suggested never states it, so it stays incomplete until they do), `definition` says what the term means in this work, and a borrowed construct names its source in `origin_source`. Never write a definition, an owner or a source nobody has given you: ask the author, or leave the finding open. If you no longer use the concept, retire the entry. Writing can carry on meanwhile."]),
+  "construct.complete:record_unreadable": explain(
+    "Whether a borrowed construct names its source could not be checked: that source's record cannot be read.",
+    "The link from the concept to where it came from cannot be followed.",
+    ["Repair the file named in the evidence (see the record.valid findings), then run `check` again."]),
+  "construct.complete:check_error": CHECK_FAILED,
+  "construct.credit:record_unreadable": explain(
+    "Whom the text credits a construct to could not be checked: a registered originator's record cannot be read.",
+    "The person named may be that originator.",
+    ["Repair or point at the originator's agent record named in the evidence (see the record.valid findings), then run `check` again."]),
+  "construct.credit:attribution_not_read": explain(
+    "A registered construct stands beside a name or a citation in a way this check does not judge. It is listed for information.",
+    "Credit given in these words was not compared with the register, so a wrong one would not be reported.",
+    ["Nothing needs doing. The check reads only a possessive or a parenthetical citation directly beside a construct's label, against the people the project records, and never reports a failure: one that names someone other than a registered originator may give that person's own use of the concept, or cite the claim made. To look at those, read the words and whom they name in the evidence."]),
+  "construct.credit:check_error": CHECK_FAILED,
   "claim.inactive:claim_retired": explain(
     "A passage in the manuscript is marked as asserting a claim that has been retired. The mark now links the text to nothing.",
     "A retired claim is one that is no longer held. Text still marked with it may argue something you gave up, and nothing now records what that text rests on.",
@@ -244,6 +430,16 @@ export const TEMPLATES = {
     ["Nothing needs doing. To link it to a claim you hold: in a manuscript, enclose the words and the citation in a claim mark naming that claim, as in [the words [@key page=\"3\"]]{.claim ids=\"clm-…\"}; without a manuscript, the citation record names it in `claims`. Many citations, such as pointers to further reading, are rightly linked to none."],
     ["link_claim"]),
   "cite.unlinked:check_error": CHECK_FAILED,
+  "takeover.removal:claim_uncited": explain(
+    "You removed a citation from this claim in a round, and the claim has no other citation.",
+    "The claim now stands in your text with no source. Nothing shows that it is supported, and removing the citation did not make it so.",
+    ["Cite a source for it inside its claim mark in the chapter file, reword the claim (`record edit`), or retire it. If it needs no citation, dismiss this finding and say why (`annotate`). Never add a source you have not read to clear this. Writing and builds can carry on meanwhile."],
+    ["add_citation"]),
+  "takeover.removal:manuscript_unreadable": explain(
+    "Whether a claim you removed a citation from is cited again could not be checked: a chapter file cannot be read.",
+    "The unreadable file may be where the claim stands, with or without a citation.",
+    ["Repair the chapter file named in the record.valid finding, then run `check` again."]),
+  "takeover.removal:check_error": CHECK_FAILED,
   "draft.marked:no_key_and_locator": explain(
     "A passage is marked as needing a source, and neither it nor its sentence has a citation with both a source key and a locator, such as a page.",
     "A reader cannot tell where this assertion comes from or where to look, and it may rest on nothing that anyone has read.",
@@ -282,6 +478,9 @@ export const TEMPLATES = {
   "quote.present:absent": explain(
     "A quotation was not found in the source's text.", QUOTE_WHY,
     ["Find the words (`passage find`) and capture them, or remove the quotation marks if these are your words or a paraphrase. If the page does hold these words, the source text is wrong there, or it is a different edition: record that, or capture the copy you quoted."], ["capture_passage", "capture_source"]),
+  "quote.present:layout_differs": explain(
+    "A quotation of preformatted text, such as code or command output, has the source's words but not its line breaks, indentation, or spacing; both are shown.", QUOTE_WHY,
+    ["Capture the lines by their address so that they are copied with their layout, and for a citation record add it again from the passage and retire this one. A chapter file has no code block yet: quote one line within a sentence, exactly as it is spaced."], ["capture_passage"]),
   "quote.present:passage_differs": explain(
     "A passage record no longer matches the words at its address.", QUOTE_WHY,
     ["Do not edit the record's words. Capture the passage again from the source text and retire this one."], ["capture_passage"]),
@@ -312,7 +511,7 @@ export const TEMPLATES = {
     "The quotation runs beyond what the citation names, for example over a page break.", PAGE_WHY,
     ["Cite every page the words lie on, as a captured passage does."], ["repoint", "capture_passage"]),
   "quote.page:place_unknown": explain(
-    "Where the quoted words lie could not be compared with the locator: that part of the text has no such page label, chapter or paragraph.", PAGE_WHY,
+    "Where the quoted words lie could not be compared with the locator: that part of the text has no such page label, chapter, section or paragraph.", PAGE_WHY,
     ["Establish the page labels (`source pages`, `source label`) from what shows them, or cite a locator the source's text has."], ["relabel"]),
   "quote.page:check_error": CHECK_FAILED,
   "locator.extent:outside_extent": explain(
@@ -321,6 +520,9 @@ export const TEMPLATES = {
   "locator.extent:outside_page_map": explain(
     "A cited page, chapter or paragraph is outside those in your source files.", LOCATOR_WHY,
     ["Check the number against the source and correct it. If it is right, your source file holds only part of the work or leaves that page without a label."], ["repoint", "capture_source"]),
+  "locator.extent:section_not_found": explain(
+    "A citation names a section, or a paragraph within one, that is not among the headings and paragraphs in your source files.", LOCATOR_WHY,
+    ["Find the words with `passage find`, capture them, and cite the passage, so that the section and paragraph are copied. If the locator is right, your source file may hold only part of the work."], ["repoint", "capture_passage"]),
   "locator.extent:page_not_mapped": explain(
     "A cited page falls between labelled pages, on a page with no established label, so it could not be checked.", UNLOCATED_WHY,
     ["Look at the page. If its number can be established, add it to the page map and run `source label`."], ["relabel"]),
@@ -424,6 +626,23 @@ export const TEMPLATES = {
     "Whether this cited claim has support could not be checked: a record that could hold the answer cannot be read.", SUPPORT_WHY,
     ["See the record.valid finding on the file named in the evidence and repair it, then run `check` again."]),
   "support.current:check_error": CHECK_FAILED,
+  "restricted.leak:value_found": explain(
+    "A stored value of a restricted location is written in a file. The value is not repeated here.", RESTRICTED_WHY,
+    ["Open the file at the position in the evidence and take the value out. Git history, earlier exports and builds, and anything already sent to a model may still hold it. Writing can carry on meanwhile."]),
+  "restricted.leak:record_holds_value": explain(
+    "A location record marked restricted holds geometry that only the store outside the project may hold. No output includes it.", RESTRICTED_WHY,
+    ["Run `restricted mark <location id> --class restricted --release withhold`, with the record's ID from the file name: it moves the geometry to the restricted store. Git history may still hold it."]),
+  "restricted.leak:store_absent": explain(
+    "The project has restricted locations and the restricted store is not here, so no file was compared with their values.",
+    "A restricted value written in a file or an output would go unnoticed here, and this output can disclose a restricted site's position.",
+    ["On the computer that holds the store, run `check` or `scan release` again, or name it with --restricted-dir. Where the store is not meant to be, as on a build server, nothing needs doing; this stays reported. A site restricted with no exact value recorded anywhere has nothing to store."]),
+  "restricted.leak:store_unreadable": explain(
+    "An entry of the restricted store cannot be read, so its value was not looked for.", RESTRICTED_WHY,
+    ["Repair the entry, or write it again with `restricted set <location id> --input -`."]),
+  "restricted.leak:file_unreadable": explain(
+    "A project file could not be read, so it was not compared with restricted values.", RESTRICTED_WHY,
+    ["Make the file a readable UTF-8 file inside the project, then run `check` again."]),
+  "restricted.leak:check_error": CHECK_FAILED,
   "coordinate.stray:coordinate_text": explain(
     "Text in a project file looks like a map coordinate. The value is not repeated here.", COORDINATE_WHY,
     ["Look at the position in the evidence. If it is a sensitive site, remove the value from the file (git history may still hold it). If it is public or not a coordinate, you need do nothing."]),
@@ -452,6 +671,7 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   duplicate_citation_key: "another source holds the same citation key (keys differ by more than letter case)",
   duplicate_id: "another record has the same ID",
   bad_link_id: "expected 1 to 32 lowercase letters or digits",
+  bad_figure_id: "a figure's ID begins `fig-`, as its figure block in the manuscript writes it",
   duplicate_name: "the same name appears twice in this list",
   sentence_digest_mismatch: "the sentence digest does not match the sentence text",
   text_digest_mismatch: "the text digest does not match the text",
@@ -472,6 +692,8 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   bad_part: "the part is not in the source file format",
   model_verification: "a model's review can only flag; it is never a person's verification",
   response_digest_mismatch: "the saved response does not match its digest",
+  bad_repository_file: "a repository file names the repository by an http or https address with no user name, password or query, the full 40-digit commit, the file's path inside the repository, and its git blob id",
+  untraceable_version:"how a version was learned is recorded with no version, or it says a rule read the version from the address and the rule does not read that version from the address recorded; give `version_basis` as author for a version you state yourself",
   bad_location: "a location is an http or https address with no user name or password, or, for a private copy, a name that is no path or address; none is listed twice",
   bad_address: "a passage address needs, for each part, a start before its end",
   bad_binding: "an annotation binds a sentence and its source, or one record, never both",
@@ -479,12 +701,36 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   unknown_csl_variable: "not a CSL variable name; names of people go in `contributions` and dates in `issued` or `dates`",
   unknown_csl_date: "not a CSL date variable",
   unknown_locator_term: "not a CSL locator term",
+  origin_not_candidate: "where a candidate was found is recorded for a source the search does not list in `candidates`",
+  bad_site: "a site limit is a host name alone, such as docs.example.org, with no scheme, path or port",
+  bad_limit_date: "a date limit is a year, written YYYY, or a day that exists, written YYYY-MM-DD",
+  limit_dates_reversed: "the date limit ends before it starts",
   decision_not_by_person: "a decision to admit or reject a source names a person who made it, not a model or software",
+  bad_comment: "a reviewer comment keeps the limits of a comment file: a `comment_id` of 16 to 40 letters and digits, plain text of at most 5000 characters, and a one-line name of at most 200",
+  choice_not_by_person: "a round choice is the author's, so it names a person who made it, not a model or software",
+  choice_digests_differ: "a round choice that gives claim digests gives one for each claim it names",
   support_not_separate: "a claim-support judgment is saved only when it was made in a context separate from the one that drafted the claim",
   support_quote_not_in_passage: "the words a claim-support judgment quotes are not in the passage it judged, character for character",
   support_problem_on_supported: "a verdict of supported names no problem; a claim that goes beyond, overstates or reverses its passage is partly supported or unsupported",
   support_not_by_model: "a claim-support verdict is a model's judgment, so the stamp of who checked names a model",
   empty_value: "the value is empty",
+  repeated_entry: "the same record is listed twice",
+  concludes_on_premise: "a relation between claims cannot conclude on one of its own premises, or on or from itself",
+  wrong_conclusion_kind: "a relation that undercuts concludes on another relation (an inference record), and one that supports or attacks concludes on a claim",
+  relates_to_itself: "a construct cannot be related to itself",
+  bad_date: "a date is a day that exists, written YYYY-MM-DD; leave it out where the day is not known",
+  bad_path: "a path is inside the project, written with `/`, and is no path on someone's computer; an image's file is not under `sources/` or `records/`",
+  secret_in_address: "an address carries a parameter that commonly holds a key, token, signature or password; record the address without it, and replace the secret if the project was shared",
+  activity_not_by_model: "a record of AI work says the model it names did the work; `performed.by` is that model, and a person's own work is recorded elsewhere",
+  finding_not_by_model: "an audit finding is a model's, so `found.by` names a model",
+  confirmed_without_result: "an audit finding is confirmed only by a failing result of a scripted check, named in `result`, at the citation stage; otherwise it is suspected, whatever passages it names",
+  bad_guidance_id: "a voice guidance entry is named by at most 40 lowercase letters, digits and single hyphens",
+  bad_position: "a position is a longitude from -180 to 180 and a latitude from -90 to 90, each a decimal written as text",
+  bad_geometry: "a Point has one position; a Polygon is one closed ring, its last position the same as its first, with at least three different corners",
+  public_not_by_person: "only a person marks a location public; a model or script that records an unmarked location leaves `sensitivity` out",
+  public_release_not_exact: "a public location is shown as recorded, so its release is exact; to hide or generalize it, mark it restricted",
+  restricted_release_exact: "a restricted location is never released exactly; its release is withhold, or area with a broad polygon",
+  release_not_by_person: "showing a broad area for a restricted location is a person's choice, so `sensitivity.decided` names a person",
   admission_differs: "differs from the outcome of the latest decision record on this source",
   note_without_passage: "an extract or paraphrase note names no passage, so nothing shows where in its source it comes from; capture the passage (`passage capture`) and name it in `passages`, or make the note a comment if it is a remark of your own",
   front_matter_missing: "the file does not begin with a front matter block",
@@ -510,13 +756,16 @@ interface FindingParts {
   evidence?: Evidence[];
   /** Nothing shows anything wrong: the result says only what was not covered. */
   coverage?: boolean;
+  /** The project text whose digest `locus` holds. Where it holds a restricted value, the key is replaced. */
+  keyedFrom?: string[];
 }
 
 export function result(parts: FindingParts): Result {
-  const { check, outcome, reason, subject, locus, source, sentence, item } = parts;
+  const { check, outcome, reason, subject, locus, source, sentence, item, keyedFrom } = parts;
   const explanation = outcome === "pass" ? undefined : TEMPLATES[`${check}:${reason}` as TemplateId];
   if (outcome !== "pass" && !explanation) throw new Error(`no explanation for ${check}:${reason}`);
   return {
+    ...(keyedFrom ? { [KEYED_FROM]: keyedFrom } : {}),
     finding_key: digest({ check, subject, source, locus }),
     check,
     outcome,

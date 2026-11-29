@@ -110,6 +110,8 @@ object with no digital file).
 | `obtained_from` | Where the author got it; `unknown` when not stated |
 | `acquired_at` | When it was acquired or consulted, as stated; never guessed |
 | `version` | Edition, release, or item version of what was acquired |
+| `repository_file` | For a file from a code repository: `repository`, `commit`, `path`, and `blob` (CONTRACT-001 G, "Repository files"). Its text is kept line for line (I) |
+| `version_basis` | How that version was learned (CONTRACT-001 G, "Versions"). A converter that reads a version from the content, as from a Project Gutenberg header, records `gutenberg_header`; a version the caller gives takes its place |
 
 For a paged source with `coverage` `all` and a `page_count`, the part list MUST
 hold exactly the indexes `0` to `page_count - 1`. A part list always runs from
@@ -155,6 +157,7 @@ A part's front matter is a `SourcePage` value of the UMF schema:
 | `columns` | `1`, `2`, or `undetermined` |
 | `undetermined` | Structural elements not determined in this part: any of `paragraphs`, `headings`, `footnotes`, `block-quotes`, `tables`, `captions`, `figures`, `running-heads`, `folio`, `reading-order`, `site-furniture` (which of a web page's text belongs to its site and not to the page, I) |
 | `note` | Free text about this part's extraction |
+| `first_line` | Only for a repository file: the file's number, from 1, for the first line of this part's text |
 | `removed` | What a rule of this contract removed from this part: for each, its `kind` (`download_stamp`), the `rule`, and the `rules_version`. The removed words are recorded nowhere |
 
 No label is ever worked out from a page's position, and no page number is ever
@@ -184,7 +187,7 @@ block. Text before the first block line is an error.
 | `blockquote` | A quotation set off by the layout | main |
 | `list-item` | One list item | main |
 | `preformatted` | Text whose layout counts: code, command output, configuration, or any text the source marks as preformatted. Every line, indent, tab and space of the content is the source's own; only blank lines at the block's edges are not content | main |
-| `table` | A table as pipe rows; a delimiter row of `-`, `:`, and pipes is layout, and the rows above the first one are the table's header rows; a literal pipe in a cell is written `\|` | main |
+| `table` | A table as pipe rows; a delimiter row of `-`, `:`, and pipes is layout, and the rows above the first one are the table's header rows; a literal pipe in a cell is written `\|`. Under version 3, where backslashes stand before a literal pipe, each is written twice, so that the pipe stays escaped, and the block carries `cells="paired"`; without it, one backslash before a pipe is the escape and any others are text | main |
 | `caption` | A caption | main |
 | `footnote` | A note body, of a footnote or an endnote; `label` is its marker; `continued="yes"` when it carries over from an earlier page | notes |
 | `running-head` | A running head or foot | furniture |
@@ -196,7 +199,10 @@ block. Text before the first block line is an error.
 A block may carry `level`, `label`, `continued`, `column` (`1` or `2`), `by`,
 and `basis`, which names the rule a role rests on (`markup`, `blank-line`,
 `chapter-line`, `repeated-line`, `printed-label`, `font-size`, `boundary-mark`,
-`site-furniture`, `page-image`, or `author_statement`). A converter MUST assign a role only when a
+`site-furniture`, `fixed-pitch`, `structure-tree`, `notes-section`,
+`page-image`, or `author_statement`). A heading may also carry
+`anchor`, the name by which a link opens the original at it (I), and a table
+`cells="paired"` (above). A converter MUST assign a role only when a
 stated rule determines it. Otherwise the text stays `undetermined` and the part
 lists what was not determined. Line-end hyphens are kept as found.
 
@@ -212,7 +218,7 @@ Inline annotations do not nest and close within the block that opens them.
 Attribute values are in double quotes, with `&`, `"`, `<`, and `>` written
 `&amp;`, `&quot;`, `&lt;`, and `&gt;`; they hold no line break. A writer puts
 attributes in the order `role`, `level`, `label`, `continued`, `column`, `by`,
-`basis` on blocks, and `label`, `was`, `by`, `alt`, `basis` inline.
+`basis`, `anchor`, `cells` on blocks, and `label`, `was`, `by`, `alt`, `basis` inline.
 
 **Escaping.** Source text is untrusted data. A `<` in source text MUST be
 written `&lt;`, and an `&` that begins `&lt;` or `&amp;` MUST be written
@@ -264,6 +270,18 @@ joined the same way. Each offset range maps back to the parts it lies in.
   never edits.
 - A source file is retired, never deleted by a command (CONTRACT-001 C).
 
+**Lines (FR-100).** The text of a repository file has one part whose main stream
+is the file's lines, so a line's number is `first_line` plus the line feeds
+before it. The address `<text id>/lines:<first>-<last>`, or
+`<text id>/lines:<line>`, names whole lines by the file's numbers; a range that
+goes outside the lines the text holds is refused, and blank lines at the range's
+own edges are left out. A passage taken that way records the same anchor as any
+other, in characters. The locator of any passage of such a text is `line`, with
+the numbers of the first and last lines it has characters of. `locator.extent`
+and `quote.page` judge a `line` locator against these numbers (CONTRACT-002 C).
+For a source with no repository file a `line` locator is judged as before: it
+has no extent here.
+
 **Text that is not here (FR-104).** A copy of a project may hold a source file's
 manifest and none of its parts, for example because the author does not commit
 that text. This is the case **text not held** when the manifest is sound, it
@@ -278,7 +296,9 @@ whether the text was recognized, the original's type, and the converter version,
 which chooses the rules (I). Page labels are in the
 parts, not the manifest, so it tries each way it knows to set them: the page map
 and page-number data a supplied ingest plan names for that original, the labels
-proposed from the pages' own text, and no labels. It writes parts only when one
+proposed from the pages' own text, with and then without the numbers found by
+their place on the page (CONTRACT-002 B), which an earlier Stemma did not use,
+and no labels. It writes parts only when one
 conversion gives exactly the listed part files, each with the digest the
 manifest records; then it writes only those files. Otherwise it writes nothing
 and reports what differed. Supplied or typed text, text a person corrected or
@@ -311,9 +331,8 @@ crosses a clear gutter and each side holds at least five lines. In a PDF not
 marked as recognized text, it assigns `footnote` and `fnref` only when a small
 raised marker that occurs once in the body and a smaller line at the foot of the
 same page begin with the same marker, and `heading` only to a short line set at least 1.2 times
-the body size. Everything else stays `undetermined`, a PDF original's endnotes
-included: their text stays in the main stream, where it can be quoted, and is
-not marked as notes (PRD FR-96, an open gap).
+the body size. Rules version 3 adds code, tagged tables, and numbered notes
+sections (below). Everything else stays `undetermined`.
 
 **Download stamps.** A library or publisher may add to the copy it serves a
 line saying who downloaded it, from which network address, and when. That line is
@@ -348,6 +367,24 @@ gives, is a note marker, and an element with the role `doc-endnote` is a note
 body. A note body that prints no number of its own takes the label of the first
 marker that links to its `id` in the same document.
 
+**Repository files (FR-100).** An original whose tie names a repository file is
+converted line for line whatever kind of file it is: no Markdown, HTML, or other
+markup is read, nothing in it is run, and no download stamp is looked for. It is
+UTF-8 text with no null character. The one section holds one `preformatted`
+block, basis `boundary-mark`, with every line from the first to the last that
+holds more than spaces and tabs; `first_line` records the number of the first,
+and the conversion's note says how many lines the file has and which the text
+holds. Blank lines before and after are not block content (E), so they are not
+kept; every line kept has the file's number. A line ends at a line feed. A
+byte-order mark at the start is left out; CRLF is written as LF, and other
+control characters than tabs and form feeds, a lone carriage return included,
+are written as spaces, which the note says. Where there is a lone carriage
+return, the conversion's note also says how many there are and that they end no
+line, and, where the file has no line feed, as a classic Mac file does not, that
+the whole file is one line. The method is `born_text`. These
+rules are the same under every rules version below, and converting such an
+original again, to restore or compare it, applies them.
+
 **Rules versions.** The manifest's `conversion.tools` records the version of
 Stemma's converter, `stemma-convert`. Whatever changes the part files an
 original gives is a new version. Converting an original again, to restore text
@@ -360,10 +397,22 @@ only by converting its original again, which writes another source file.
 | Recorded | Rules applied |
 |---|---|
 | `1`, `2` | Version 2. No code for version 1 is kept: version 2 differs from it only in the DocBook and kramdown note rules above, so version 1 text restores wherever those do not change it, and the part digests decide |
-| `3` | Version 3. It differs from version 2 only for HTML, XHTML and Markdown, as below; EPUB, whose documents are XHTML, keeps the version 2 rules |
+| `3` | Version 3. It differs from version 2 for HTML, XHTML, Markdown and PDF, as below; EPUB, whose documents are XHTML, keeps the version 2 rules. For PDF made by an unreleased build, see below |
 
 A version this build does not know is converted with its newest rules, and the
 part digests decide.
+
+No release contains version 3 before the PDF rules below. Unreleased builds of
+the main branch already recorded `3` for a PDF while applying the version 2 PDF
+rules. A build with these rules converts such a PDF again under version 3, so
+its text does not restore where the version 3 rules give other parts, as where
+the file has code in a fixed-width font, a tagged table, or a numbered notes
+section. The part digests decide, and a part that differs is not written. To get
+text for such a source, convert its original again, which writes another source
+file.
+
+Tests pin the part digests that version 3 gives for invented PDF books. A change
+that alters them is a new rules version.
 
 **Code and tables (version 3).** In HTML and XHTML:
 
@@ -393,7 +442,69 @@ In Markdown:
 - A pipe table's heading row is the line before its delimiter row, with or
   without pipes at the edges of the rows.
 
-What version 3 cannot keep is said in the conversion's notes, which the command
+**Code and tables in PDF (version 3).** A PDF page holds characters at places,
+not lines of code or cells. Neither rule applies to text marked as recognized.
+
+- **Fixed width.** A font is fixed width where the pinned library, from the
+  widths the file states or its descriptor, calls it monospace. A line can be
+  code only where every piece of it that shows is set upright, left to right,
+  in such a font, and has no other role and no note marker. Where more than half
+  of the file's characters are in such fonts, the font tells nothing and no code
+  is marked.
+- **A block** is at least two such lines, one after another in reading order, in
+  one column and one size, each lower than the one before. A character's width,
+  the same for the block, is between 0.4 and 0.75 of the size, so that
+  full-width East Asian faces do not count. Every piece's width is within 0.15
+  of a character of its number of characters, and its place within 0.15 of a
+  whole number of characters from the block's leftmost character, after the
+  pieces before it. The line spacing is the smallest gap between baselines and
+  is 0.9 to 1.5 of the size; a wider smallest gap cannot show whether blank
+  lines stand between. A gap within 0.12 of a spacing of 1 to 4 spacings gives
+  that many line ends, so that blank lines are kept; any other gap ends the
+  block. The block holds at least one letter.
+- It becomes one `preformatted` block of basis `fixed-pitch`, each piece at its
+  place, with spaces before it. The common indent cannot be known: indents are
+  counted from the block's leftmost character. A tab cannot be told from spaces,
+  a block that crosses a page is two, and a line the page wraps is two lines.
+  Lines that break a rule keep their text as before, and the notes say on which
+  pages and why. A line in any other font stays ordinary text, also inside a
+  listing. Code in a font that is not fixed width is not recognized.
+- **Tables** are made only where the file's structure tree states a `Table` with
+  rows (`TR`) and cells (`TD`, `TH`). Nothing is worked out from where text
+  stands. Each cell's text is the page text its marked content names. The table
+  replaces a run of whole lines only where the cells' characters are exactly
+  those of the run, none left over, and the lines have no note marker or note;
+  otherwise it stays text. It becomes one `table` block of basis
+  `structure-tree`, header rows as in HTML, rows with no text on the page left
+  out. A table inside a table stays text. A table that crosses a page is one on
+  each page. The conversion trusts the tags: a file that tags a layout as a table
+  gives a table.
+- Where three lines in a row that stay text have gaps wider than 4% of the page
+  between pieces, the notes name the page, since a table or text set side by side
+  may be there. Not every table shows this.
+
+**Endnotes in PDF (version 3).** In a PDF not marked as recognized, a note of a
+**numbered notes section** is a `footnote` block of basis `notes-section`, in
+the notes stream, with its printed number as label. A section and its paired
+markers are those of CONTRACT-003 I, "Endnotes", as that rule stood when version
+3 was made, found over the whole file with its removed lines and reading order
+and this file's folio lines left out. The converter has its own copy of that
+code, so a later change to the manuscript reader does not change source text.
+A section is headed by a `Notes` or `Endnotes` line, or at
+the end of the file with raised numbers, numbered from 1 without a gap, with at
+least one raised number before it that pairs. A paired number is an `fnref`. A
+note that carries over a page is `continued="yes"` there. The heading line is a
+`heading` of basis `notes-section`. A section's marker may stand on another
+page than its note. Where numbering restarts, each section pairs with the text
+before it. A section is not read where that contract does not read it, as where
+a chapter subheading or an unremoved running head leaves later groups without
+their own heading: those notes stay in the main stream. The notes of the
+conversion say how many notes were marked, which headed runs were not read and
+why, and that any other endnotes stay in the main text, where they can be quoted
+and are not marked as notes (PRD FR-96). A change to the notes-section rule that
+changes a source's text is a new rules version.
+
+What version 3 cannot keep of HTML and Markdown is said in the conversion's notes, which the command
 prints and the manifest's `conversion.note` records: control characters, images
 inside preformatted text, preformatted text inside a heading, caption, note or
 table cell, line breaks within a cell, a table inside a cell, cells that span
@@ -401,6 +512,24 @@ rows or columns, header cells below the header rows, a row holding only dashes
 or colons (which reads as layout), a one-row table read as its cells, a fence
 never closed, indented text read as a list item's or note's text, and
 preformatted text or tables written as HTML in Markdown.
+
+**Headings' anchors (version 3).** In HTML and XHTML a heading block carries
+`anchor` where the page's markup gives the heading one. The first of these
+applies: the heading's own `id`; the `id`, or the `name` of an `a`, of an element
+inside it; the target of a link inside it to a place in the same page, where the
+link's text is empty or only `#`, `¶`, `§` or a link sign and the target is such
+a wrapper around the heading as the last case allows, or the element directly
+before the heading or before such a wrapper; then, going outwards
+from the heading, an empty `a` with a name or `id` directly before it or before
+an element around it, or the `id` of a `div`, `section`, `article`, `hgroup` or
+`header` around it, as long as no text stands in that element before the heading.
+A name counts only on the first element of the page that has it, since that is
+the one a link opens; a name with white space or more than 200 characters does
+not count. No anchor is made from a heading's words. Markdown headings carry
+none: the file states no address for them, and what a site that shows the file
+makes is not the original's. An anchor is outside the text streams (G), so it
+changes no passage's text digest. Passages are located by section from these
+parts as CONTRACT-001 G says.
 
 **A web page's own content (version 3).** HTML and XHTML pages, EPUB excluded,
 tell their own content from the rest of the site by what the markup states.
@@ -549,7 +678,9 @@ note is in the notes stream, and the running head in the furniture stream.
 |---|---|---|
 | Format, round trip, escaping, streams | Tests over synthetic sources on one macOS system | Right-to-left and complex scripts; very large works; other systems |
 | Converters | Tests over synthetic PDF, DOCX, HTML, EPUB, Markdown, and Gutenberg-style text; the worked example converts real PDFs on one system | Real Gutenberg, EPUB, and DOCX files from the range of tools |
-| Rules versions, code and tables, site furniture | Tests over invented pages: pinned version 2 output, restores under each recorded version, version 3 code and tables, and two renderings of a page whose site changed | Real pages and Markdown files from the range of tools; PDF code and tables, which no rule keeps; a passage taken as lines or rows by name |
+| Headings' anchors and places by section | Tests over an invented specification page and Markdown file | Real documentation sites and specifications, whose markup may state anchors or section numbers in other ways; DOCX, EPUB and plain text are not located by section |
+| Rules versions, code and tables, site furniture | Tests over invented pages: pinned version 2 output, restores under each recorded version, version 3 code and tables, and two renderings of a page whose site changed | Real pages and Markdown files from the range of tools; a passage taken as lines or rows by name |
+| PDF code, tagged tables and endnotes | Tests over invented PDFs: pinned version 2 part digests, restores under each recorded version, code on a grid, each refusal, tagged tables, a headed notes section and a broken one | PDF files any real program saved, tagged or not, and their fonts; code in a font that is not fixed width; tables with no tags; books whose notes are grouped by chapter |
 | Download stamps | Tests over invented stamps in each of the four forms; one real `annual_reviews` stamp | The other three forms in real files; any other form, which is left in place |
 | Determinism | Repeat conversions compared byte for byte on one system | Across systems and runtime versions |
 

@@ -97,9 +97,9 @@ ACC-04 (FR-23, P0, M1). A change the assistant makes to a reviewed entry must ma
 
 #### Records in one run
 
-RUN-01 (FR-105, P1). One run must create the notes, claims, attestations, and citations listed in a file, including a report's sentences with the passages each cites. Each record must be validated, attributed to its actor, and marked unreviewed under ACC-01, with quotations and locators copied by script. **Not built**: records are added one at a time.
+RUN-01 (FR-105, P1). One run must create the notes, claims, attestations, and citations listed in a file, including a report's sentences with the passages each cites. Each record must be validated, attributed to its actor, and marked unreviewed under ACC-01, with quotations and locators copied by script. Built as `report record` (CONTRACT-002 B11).
 
-RUN-02 (FR-105, P1). The run must report each entry it did not write and why, and must invent no confidence, reason, or link. **Not built.**
+RUN-02 (FR-105, P1). The run must report each entry it did not write and why, and must invent no confidence, reason, or link. Built (CONTRACT-002 B11).
 
 ### Non-Functional Requirements
 

@@ -54,7 +54,7 @@ export function inactiveClaimResults(corpus: Corpus): Result[] {
       ];
       return [result({
         check: "claim.inactive", outcome: retired ? "fail" : "pass", ...(retired ? { reason: "claim_retired" } : {}),
-        subject: chapter.path, locus: `${locus}#${id}`, evidence,
+        subject: chapter.path, locus: `${locus}#${id}`, evidence, keyedFrom: [mark.text],
         ...(sentence ? { sentence } : retired ? { item: itemOf(claim!) } : {}),
       })];
     });
@@ -96,7 +96,7 @@ export function markedPassageResults(corpus: Corpus): Result[] {
     const sentence = sentenceOf(chapter, mark.sentence);
     return result({
       check: "draft.marked", outcome: mark.sourced ? "pass" : "fail", ...(mark.sourced ? {} : { reason: "no_key_and_locator" }),
-      subject: chapter.path, locus, evidence: markedAt(chapter, mark), ...(sentence ? { sentence } : {}),
+      subject: chapter.path, locus, keyedFrom: [mark.text], evidence: markedAt(chapter, mark), ...(sentence ? { sentence } : {}),
     });
   }));
 }

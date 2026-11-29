@@ -6,13 +6,18 @@ import { binaryResults } from "./checks/binaries.ts";
 import { active, citeKeyResults, hasManuscript, uncitedResults } from "./checks/bibliography.ts";
 import { cited, manuscriptOf, positionOf } from "./checks/cited.ts";
 import { manuscriptFileResults } from "./checks/manuscript-files.ts";
+import { constructCompleteResults, constructCreditResults } from "./checks/constructs.ts";
 import { coordinateResults } from "./checks/coordinates.ts";
 import { changedResults } from "./checks/changed.ts";
 import { claimResults } from "./checks/claims.ts";
 import { heldResults } from "./checks/held.ts";
+import { altResults, creditResults, metadataResults, permissionResults, resolutionResults } from "./checks/images.ts";
 import { inactiveClaimResults, markedPassageResults, unlinkedCitationResults } from "./checks/marks.ts";
 import { ownClaimResults } from "./checks/own-claims.ts";
 import { supportResults } from "./checks/support.ts";
+import { removalResults } from "./checks/removal.ts";
+import { restrictedResults, withholdRestricted } from "./checks/restricted.ts";
+import { NO_STORE, type RestrictedRead } from "./restricted-match.ts";
 import { locatorResults } from "./checks/locators.ts";
 import { identifierResults, resolverResults, sourceMetaResults } from "./checks/metadata.ts";
 import { notRun } from "./checks/not-run.ts";
@@ -27,7 +32,7 @@ import { fileResults, rulesResults } from "./checks/records.ts";
 import { result, sortResults } from "./findings.ts";
 import { claimReach, isReviewed } from "./review.ts";
 import type { NotRun, ReportBody, Result, Summary, Unreviewed } from "./report.ts";
-import { QUOTE_PROFILE } from "./matching/quote-fold.ts";
+import { PREFORMATTED_PROFILE, QUOTE_PROFILE } from "./matching/quote-fold.ts";
 
 export function recordResults(corpus: Corpus): Result[] {
   return [corpus.settings, ...corpus.records, ...corpus.partFiles].flatMap(fileResults).concat(rulesResults(corpus));
@@ -76,6 +81,16 @@ export function unreviewedItems(corpus: Corpus): Unreviewed[] {
       }
     }
   }
+  // The plans in use: the outline, and the specification of each chapter the manuscript has a file for.
+  if (hasManuscript(corpus)) {
+    const files = manuscriptOf(corpus).chapters;
+    for (const plan of active(corpus, "plan")) {
+      const outline = plan.data!.plan_type === "outline";
+      for (const chapter of files) {
+        if ((outline || chapter.id === plan.data!.chapter) && !isReviewed(plan)) add(idOf(plan)!, "plan", "unreviewed", chapter.path);
+      }
+    }
+  }
   return [...reached.values()].sort((a, b) => compareCodePoints(a.record, b.record));
 }
 
@@ -87,6 +102,17 @@ export interface CheckContext {
   texts: SourceTexts;
   /** The versions of the tools this program has, which decide whether a recorded comparison is current. */
   tools: Record<string, string>;
+  /** What was read of the restricted store outside the project. Nothing made from records reads it. */
+  restricted?: RestrictedRead;
+}
+
+/** An error here could quote what was compared, so its message is dropped. */
+function guardedRestricted(corpus: Corpus, store: RestrictedRead): Result[] {
+  try {
+    return restrictedResults(corpus, store);
+  } catch {
+    throw new Error("the comparison with restricted values failed");
+  }
 }
 
 /** The checks this version runs. The check reference on the website is generated from this. */
@@ -109,17 +135,26 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "id.resolves": (c, x) => identifierResults(c, x.texts),
   "number.present": (c, x) => numberResults(c, x.texts),
   "claim.complete": claimResults,
+  "construct.complete": constructCompleteResults,
+  "construct.credit": constructCreditResults,
   "claim.inactive": inactiveClaimResults,
   "cite.unlinked": unlinkedCitationResults,
   "draft.marked": markedPassageResults,
   "quote.self": ownClaimResults,
   "support.current": (c, x) => supportResults(c, x.texts),
+  "takeover.removal": removalResults,
+  "restricted.leak": (c, x) => guardedRestricted(c, x.restricted ?? NO_STORE),
   "coordinate.stray": coordinateResults,
+  "image.alt": altResults,
+  "image.credit": creditResults,
+  "image.metadata": metadataResults,
+  "image.permission": permissionResults,
+  "image.resolution": resolutionResults,
 };
 
-export function runChecks(corpus: Corpus, tools: Record<string, string>): { body: ReportBody; errors: string[] } {
+export function runChecks(corpus: Corpus, tools: Record<string, string>, restricted: RestrictedRead = NO_STORE): { body: ReportBody; errors: string[] } {
   const errors: string[] = [];
-  const context: CheckContext = { texts: new SourceTexts(corpus), tools };
+  const context: CheckContext = { texts: new SourceTexts(corpus), tools, restricted };
   const results = annotate(corpus, sortResults(Object.entries(IMPLEMENTED_CHECKS)
     .flatMap(([check, run]) => guarded(check, corpus, (c) => run(c, context), errors))));
   const skipped = notRun(corpus);
@@ -156,6 +191,7 @@ export function runChecks(corpus: Corpus, tools: Record<string, string>): { body
         .sort((a, b) => compareCodePoints(a.path, b.path)),
       profiles: [
         ...(results.some((r) => r.check === "quote.present" || r.check === "quote.self") ? [QUOTE_PROFILE] : []),
+        ...(results.some((r) => r.evidence.some((e) => e.name === "profile" && e.value === PREFORMATTED_PROFILE)) ? [PREFORMATTED_PROFILE] : []),
         ...(hasManuscript(corpus) && manuscriptOf(corpus).chapters.length > 0 ? [SENTENCE_PROFILE] : []),
       ],
     },
@@ -171,5 +207,5 @@ export function runChecks(corpus: Corpus, tools: Record<string, string>): { body
     label: label(results, skipped),
     summary,
   };
-  return { body, errors };
+  return { body: withholdRestricted(body, corpus, restricted), errors };
 }

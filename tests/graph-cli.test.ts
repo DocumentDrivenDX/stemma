@@ -55,10 +55,10 @@ describe("graph export", () => {
     const dir = project();
     const before = everyFile(dir);
     for (const [args, code, words] of [
-      [["--audience", "reviewer"], 2, "not implemented"],
-      [["--audience", "author", "--chapter", "chp-aaaaaaaaaaaa"], 2, "not implemented"],
-      [[], 2, "--audience is author"],
-      [["--audience", "everyone"], 2, "--audience is author"],
+      [["--audience", "author", "--chapter", "chp-aaaaaaaaaaaa"], 2, "reviewer export only"],
+      [["--audience", "reviewer", "--chapter", "chp-aaaaaaaaaaaa"], 5, "no chapter record"],
+      [[], 2, "--audience is author or reviewer"],
+      [["--audience", "everyone"], 2, "--audience is author or reviewer"],
     ] as const) {
       const done = cli(["graph", "export", ...args, "--project", dir]);
       expect([done.code, done.err.includes(words)]).toEqual([code, true]);
@@ -229,7 +229,7 @@ describe("graph export", () => {
     exportTo(dir, "--page");
     const read = () => Object.fromEntries(readdirSync(out).map((name) => [name, readFileSync(join(out, name), "utf8")]));
     const first = read();
-    expect(Object.keys(first).sort()).toEqual(["arras-static.json", "explorer.html", "stemma.export.json", "stemma.graph.json", "stemma.manuscript.json", "stemma.sourceviews.json", "stemma.states.json", "stemma.umf.json"]);
+    expect(Object.keys(first).sort()).toEqual(["arras-static.json", "explorer.html", "stemma.export.json", "stemma.graph.json", "stemma.manuscript.json", "stemma.maps.json", "stemma.sentences.json", "stemma.sourceviews.json", "stemma.states.json", "stemma.umf.json"]);
     exportTo(dir, "--page");
     expect(read()).toEqual(first);
     exportTo(dir);

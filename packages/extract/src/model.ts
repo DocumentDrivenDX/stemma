@@ -21,6 +21,8 @@ export interface ConvertedPart {
   note?: string;
   /** What a rule removed from this part, never the words removed. */
   removed?: Removal[];
+  /** For a file kept line for line: the number, in the file, of the first line of this part's text. */
+  first_line?: number;
 }
 
 export interface Converted {
@@ -41,15 +43,15 @@ export class Unconvertible extends Error {}
 
 /**
  * Version of Stemma's own converter rules; recorded as a tool of every
- * conversion. Version 3 changed HTML and Markdown only. Text recorded under an
+ * conversion. Version 3 changed HTML, Markdown and PDF. Text recorded under an
  * earlier version is made again with that version's rules (CONTRACT-007 I).
  */
 export const CONVERTER_VERSION = "3";
 export const converterTool = { name: "stemma-convert", version: CONVERTER_VERSION };
 
 /**
- * The rules an HTML or Markdown conversion applies when asked for a version, and
- * the tool it then records. A version this build does not know gets the current
+ * The rules an HTML, Markdown or PDF conversion applies when asked for a version,
+ * and the tool it then records. A version this build does not know gets the current
  * rules; the part digests decide whether they make the same text.
  */
 export function chosenRules(version: string = CONVERTER_VERSION): { exact: boolean; tool: { name: string; version: string } } {

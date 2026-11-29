@@ -7,14 +7,19 @@ import { createRoot } from "react-dom/client";
 import type { ManuscriptView } from "../../core/src/manuscript-view.ts";
 import type { PageSegment, SourceView } from "../../core/src/source-view.ts";
 import type { BannerData } from "../../graph/src/export.ts";
+import type { MapsData } from "../../graph/src/maps.ts";
 import { Explorer } from "./app.tsx";
+import { Chapters } from "./Chapters.tsx";
 import { foldingClient } from "./client.ts";
 import { Manuscript } from "./Manuscript.tsx";
+import { MapView } from "./MapView.tsx";
 import { Original, originalSource } from "./Original.tsx";
 import { type PdfEngine, startPdfEngine } from "./pdf-engine.ts";
+import { pageData } from "./page-data.ts";
+import { Pages } from "./Pages.tsx";
 import { SearchView } from "./Search.tsx";
 import { CallFailed, isSearch, noSchemaApi, type Read, readsOf, type Redemption, remoteClient, Server, takeCode } from "./remote.ts";
-import type { ManuscriptRoute, SearchRoute } from "./route.ts";
+import type { ManuscriptRoute, MapRoute, SearchRoute } from "./route.ts";
 import { type GetSourceView, Served, ShowOriginal, Text, useLoaded } from "./SourcePanel.tsx";
 
 /** How often the page asks whether its data is still current, shown or hidden. */
@@ -28,6 +33,8 @@ interface Loaded {
   number: number;
   banner: BannerData;
   manuscript: boolean;
+  chapters: boolean;
+  maps: { argument: boolean; places: boolean };
 }
 
 type Phase =
@@ -73,7 +80,7 @@ const NOTICES = {
   ),
   stopped: (
     <Notice title="Stemma’s server has stopped">
-      <p>It cannot be reached, or what answered could not prove that it is Stemma, so what it showed is taken down. Close this tab and do not reload it: another program could answer at its address.</p>
+      <p>It could not be reached for about half a minute, as when it has stopped or other connections keep filling it, or what answered could not prove that it is Stemma, so what it showed is taken down. Close this tab and do not reload it: another program could answer at its address.</p>
       <p>Run <code>browse</code> again, or ask your assistant to, and use the page it opens.</p>
     </Notice>
   ),
@@ -90,8 +97,21 @@ function ServedManuscript({ read, route, getView }: { read: Read; route: Manuscr
     async () => ({ view: await read<ManuscriptView>("/api/manuscript", {}) }),
     (failed) => ({ failed }),
   );
-  if (found?.view) return <Manuscript view={found.view} route={route} getView={getView} />;
+  if (found?.view) {
+    if (!route.chapters) return <Manuscript view={found.view} route={route} getView={getView} />;
+    if (found.view.chapters) return <Chapters view={found.view.chapters} route={route} getView={getView} />;
+  }
   return <main className="st:p-4">{found?.failed === undefined ? <p>Loading.</p> : <p role="alert">The manuscript could not be read: <Text value={found.failed} /></p>}</main>;
+}
+
+function ServedMap({ read, route }: { read: Read; route: MapRoute }) {
+  const found = useLoaded<{ data?: MapsData; failed?: string }>(
+    "maps",
+    async () => ({ data: await read<MapsData>("/api/maps", {}) }),
+    (failed) => ({ failed }),
+  );
+  if (found?.data) return <MapView data={found.data} route={route} />;
+  return <main className="st:p-4">{found?.failed === undefined ? <p role="status">Loading the map.</p> : <p role="alert">The map could not be read: <Text value={found.failed} /></p>}</main>;
 }
 
 /** One snapshot's pages. Give it a key of its number, so that nothing of another stays. */
@@ -113,18 +133,25 @@ function Ready({ server, loaded, lost, pdf }: { server: Server; loaded: Loaded; 
       },
     };
     const originals = originalSource(server, read, pdf, (error) => lostNow.current(error));
+    const pages = pageData(server, read, pdf, (error) => lostNow.current(error));
     return {
-      read, getView, client, originals, search: { view: (route: SearchRoute) => <SearchView read={read} route={route} />, last: () => typed },
+      read, getView, client, originals, pages, search: { view: (route: SearchRoute) => <SearchView read={read} route={route} />, last: () => typed },
       showOriginal: (passage: string, text: string, segment: PageSegment) => <Original source={originals} passage={passage} text={text} segment={segment} />,
     };
   }, []);
   // What was held of this data's originals is let go with it.
-  useEffect(() => () => made.originals.close(), []);
+  useEffect(() => () => {
+    made.originals.close();
+    made.pages.close();
+  }, []);
   return (
     <ShowOriginal value={made.showOriginal}>
       <div className="stemma-page">
         <Explorer banner={loaded.banner} served client={made.client} schemaApi={noSchemaApi} getView={made.getView} search={made.search}
-          manuscript={loaded.manuscript ? (route) => <ServedManuscript read={made.read} route={route} getView={made.getView} /> : undefined} />
+          maps={{ ...loaded.maps, view: (route) => <ServedMap read={made.read} route={route} /> }}
+          manuscript={loaded.manuscript ? (route) => <ServedManuscript read={made.read} route={route} getView={made.getView} /> : undefined}
+          chapters={loaded.chapters ? (route) => <ServedManuscript read={made.read} route={route} getView={made.getView} /> : undefined}
+          pages={loaded.chapters ? (route) => <Pages data={made.pages} route={route} /> : undefined} />
       </div>
     </ShowOriginal>
   );
@@ -187,9 +214,9 @@ function App({ server, code, pdf }: { server: Server; code: Promise<Redemption |
           if (loaded) drop({ kind: "waiting" });
           const began = era;
           const identity = status.data_identity;
-          const boot = await readsOf(server, identity, () => {})<{ banner: BannerData; manuscript_state: string }>("/api/boot", {});
+          const boot = await readsOf(server, identity, () => {})<{ banner: BannerData; manuscript_state: string; chapters: boolean; maps: Loaded["maps"] }>("/api/boot", {});
           if (era === began && !over) {
-            loaded = { identity, number: ++number, banner: boot.banner, manuscript: boot.manuscript_state !== "none" };
+            loaded = { identity, number: ++number, banner: boot.banner, manuscript: boot.manuscript_state !== "none", chapters: boot.chapters, maps: boot.maps };
             confirm();
             setPhase({ kind: "ready", loaded });
           }

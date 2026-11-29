@@ -260,7 +260,8 @@ repeats a value.
    footnotes as footnotes and endnotes as endnotes. Later
    fixes go to that copy and the records, never to the original.
 9. From M2 (FR-82), suggest constructs and methodology as unreviewed records
-   with their supporting manuscript passages in `origins`. The author reviews
+   with their supporting manuscript passages in `origins` (`suggestion record`,
+   CONTRACT-002 B10, when the author asks). The author reviews
    these and the extracted claims, singly or in batches with their original
    passages, whenever they choose.
 10. When run again, keep existing author choices, and report a changed original
@@ -318,6 +319,30 @@ tests on files saved by real tools pass.
   a paragraph in a table is `table`, with its table, row, and cell. Other
   headings and captions are read as body text. Hidden text set on the text
   itself is read and reported; hiding set only by a style is not detected.
+- **Layout for the copy.** For CONTRACT-006 F the reader also returns, and the
+  matcher does not use:
+  - italic and bold set on a run or by its character style, where the
+    paragraph's style does not already set them (for right-to-left and
+    complex-script runs, from their own settings), and right-to-left runs with
+    the language they state. Settings that switch each other off between styles
+    are not worked out;
+  - a block quotation, for a paragraph that is no heading, caption, or table
+    cell, whose style, or a style it is based on, is named Quote, Intense Quote,
+    Block Text, Block Quote, Block Quotation, Quotation, or Quotations.
+    Indentation alone makes none;
+  - a list place, for such a paragraph that Word numbers or bullets: the list,
+    its level, whether it is ordered, its number as the numbering definitions
+    count it (start values, restarts, and overrides, over every numbered
+    paragraph, headings and empty ones included), and the form of its number.
+    A paragraph whose definition or level the file does not hold, or a
+    numbering part that cannot be read, gives none. Footnotes that continue a
+    body list are counted with it;
+  - what the copy cannot hold, with its place: underlining, strikethrough,
+    superscript, subscript, small and all capitals, highlighting, roman text in
+    an italic style (set on the text, or made by a character style that sets
+    italic inside an italic paragraph style, which turns it off), text that such
+    a character style takes bold from inside a bold one, and each link with its
+    target. A target is never fetched.
 - **Comments.** Every comment in the comments part is returned with its text,
   any stated author and date, and the place its range or mark gives, with the
   text in that range when it is in one paragraph. A comment with no place, or a
@@ -762,10 +787,10 @@ The layout profile is `pdf-layout/1`. Its rules and numbers are design
 assumptions, exercised only on invented files. A change to a rule makes a new
 version. It covers born-digital, single-column drafts, as exported by a word
 processor or LaTeX. Other layouts are read by the same rules, and more of them
-is reported. The reader, the page facts it reads, and the matcher's rules below
-are built; `takeover` does not yet accept a PDF (Proof Status). The rules of
-CONTRACT-007 I that the reader reuses live in `core`, where the source
-converter reads them too.
+is reported. The reader, the page facts it reads, the matcher's rules below, and
+takeover of a PDF are built, and tested on invented files only (Proof Status).
+The rules of CONTRACT-007 I that the reader reuses live in `core`, where the
+source converter reads them too.
 
 A PDF places characters on a page. It does not state paragraphs, notes, or
 tables, so the reader sets structure only by a rule here, and reports what it
@@ -994,14 +1019,59 @@ file, can help.
 join of `quote-fold/0` (CONTRACT-002 D) applies only to source text. So the
 batch keeps, for its chapter, each word in which a hyphen was kept at a join:
 the text between the white space on either side, without surrounding
-punctuation, folded as `quote-fold/0` folds. The record schema gains that field
-with the `format` value (CONTRACT-001). In `quote.present` and `quote.page` over
+punctuation, folded as `quote-fold/0` folds, with `|` after each kept hyphen
+(`kept_hyphen_words`, CONTRACT-001). A soft hyphen is not listed, since the fold
+already leaves it out. In `quote.present` and `quote.page` over
 that chapter, a quotation that holds such a word matches if it matches as
 printed or with any of those hyphens removed. A match that needs a removal is
 `normalized`, and its evidence says which hyphen was removed. This can pass a
 wrong quotation when the hyphen belongs to the word and the source writes it
 without one, the risk the source-side join already carries. A chapter from Word
 has no such words.
+
+**What takeover does with the marks beside the matcher.** The rules below
+govern author-date brackets and list entries. The other bindings of F obey them
+too: doubt only withholds.
+
+- A reference-list entry that is unread as `uncertain_boundary` or
+  `uncertain_hyphen` is bound to no source, by a printed DOI either. An entry
+  with a hyphen mark is bound only where its text with and without those hyphens
+  would bind to the same sources. The sources withheld are candidates of its
+  item.
+- A typed note (`note-binding/1`) is not rewritten where a seam lies in any of
+  its paragraphs, or where, with a hyphen mark, its text with and without those
+  hyphens would not bind alike. It stays as typed, `note_uncertain_layout`, with
+  the candidates.
+- "Ibid." takes a PDF footnote before it only where that note's number is one
+  lower, no unread page and no unpaired foot text lies after its page up to this
+  note's page, and no seam divides it. For endnotes it is the number before it in
+  the same section. Otherwise that note's sources are only offered.
+- Where a page was not read, or foot text, a raised marker, or an endnote was
+  left unpaired, or a notes section was not recognized, a short form that more
+  than one source fits is not bound.
+
+**Places.** The `document_position` of what comes from a PDF is its page and
+line, then, where it has them, its note, its paragraph's number, and its
+character offsets, as in `page 1, line 7, footnote 1, paragraph 3, characters
+4-20`; several lines of a page are `lines 3-5`, and a stretch across pages is
+`page 2, line 40 to page 3, line 2`. A line's number is its place among its
+page's lines in the order the file gives them, counted from 1, download stamps
+left out. A claim's origin names the lines of its own sentence, or, where its
+words are not found as one run in the paragraph, those of the paragraph. An item
+that concerns a whole page names the page.
+
+**Intake items and report.** Each thing the reader reports (an unread page, and
+each kind under **Pages** to **Reported content**), each list that is not
+separable, comment, filled form value, and attachment is an `unread_content`
+item, whose reason is the report's name for it. An endnote that nothing refers to
+cannot be a definition in the copy, which would need a marker, so it is kept as
+an unconverted block with its item, `unreferenced_note`, and a bracket in it is
+left unlinked, `note_not_in_text`. A list that is not separable carries no entry,
+so its title stays in the copy. A bracket left `uncertain_layout` is listed among
+those that may be citations. The report holds the layout profile, the file's
+stated producer and creator, the unread pages, the lists, the removed lines, the
+reported content, and the account; removed lines are also in the batch's
+`losses`.
 
 **What the matcher does with the marks.** H applies unchanged to a document that
 has no seams, hyphen marks, unread pages, or unseparated lists, which is every
@@ -1102,7 +1172,8 @@ these that applies decides:
    of equals the latest.
 3. **Repeated text.** One file for each chapter: takeover takes every run of 12
    consecutive words in the new file's body text outside reference lists, folded
-   as in H, with bracketed text and line-end hyphens removed. When 20% or more
+   as in H, with bracketed text and hyphens inside words removed, so that a word
+   a PDF broke at a line end compares with the same word elsewhere. When 20% or more
    of the runs occur in the chapters that came from one earlier file, it writes
    nothing, fails with `repeated_chapter`, and names that file and the share.
    The message also says that if the new file is a revision of that one under
@@ -1189,7 +1260,7 @@ edits one title and expects every other value to stay equal.
 | Library import, and export after edits and across formats (B, D, E) | Tests over invented libraries written by the agent that wrote the code: each format round-trips unedited under the comparator of C; after edits, the edited values read back and the entry's other fields are unchanged; cross-format export of each pair carries the mapped values and lists the rest; the commands write a batch that `record.valid` accepts and never overwrite a file. Generated values are checked only by Stemma's own reader | Any file saved by a real tool, and whether a reference tool reads an edited or generated file as meant: all three formats are `untested` (A) |
 | Word intake | The Word reader of F (`packages/intake`) reads hand-built files holding invented text, written by the same agent that wrote the reader and these rules: its tests cover the revision view, notes, comments, fields, reported content, the account, damaged and hostile files, and the limits. An earlier package-free reader recovered all footnotes and embedded Zotero and EndNote references from other hand-built files; a short-form rule resolved 9 of 10 with none wrong and missed German "a.a.O." and author-date citations | Any file saved by Word, Zotero, Mendeley, EndNote, or another tool: Word support is untested. Decoding of embedded reference data (not built in the reader); field and content-control forms, which come from research reading; Mendeley fields at all. Run time and memory near the limits |
 | Word takeover | Tests over invented files built by the same agent: records, the chapter read back by the manuscript reader, `check` over the result, reruns, changed and repeated files, refusals, and an interrupted write finished by the next command. A throwaway fuzz run planned 12,000 random small chapters without a read-back difference, after it found two writer faults that are now fixed. One synthetic chapter with 200 footnotes and a 1,000-entry list took 4 s on one macOS machine, before libraries and note binding. Library binding, note binding, field decoding, and `--again` have tests over invented files, libraries, and field data built by the agent that wrote the rules | Any file saved by a real tool, reference managers included; any real manuscript; how many real notes bind, or whether any binds wrongly; whether the report is usable; atomic writes on other file systems; Linux, Windows |
-| PDF manuscript intake (I) | A probe of the pinned PDF library on one invented file showed that invisible, white, struck-through, and switched-off-layer text arrives unmarked; off-page text did not arrive; rendering modes, comment and form annotations, and attachment names are available apart from the text. The source converter's rules that I reuses have their own synthetic tests. The page facts, the reading process, the layout reader, the list rule, and the matcher's rules for marks are built (`packages/extract`, `packages/intake`) and tested on invented PDFs and hand-made documents, written by the same agent as the code and the guards it added: page states and refusals, a stop for memory, removed lines, footnotes, both forms of endnotes, line-end hyphens, split, spaced, and run-on lists against a hand-made answer list with no wrong link, and 600 seeded sets of marks that added no link | `takeover` of a PDF: the command does not accept one, so no record, Stemma copy, or intake report is made from a PDF, and neither the file comparison nor the quotation rule exists. A ligature is tested by changing a reading's text, not in a PDF that maps one. Any PDF from a real producer: PDF manuscript support is untested, and how much of a real chapter the guards withhold is unmeasured. Linux and Windows |
+| PDF manuscript intake (I) | A probe of the pinned PDF library on one invented file showed that invisible, white, struck-through, and switched-off-layer text arrives unmarked; off-page text did not arrive; rendering modes, comment and form annotations, and attachment names are available apart from the text. The source converter's rules that I reuses have their own synthetic tests. The page facts, the reading process, the layout reader, the list rule, and the matcher's rules for marks are built (`packages/extract`, `packages/intake`) and tested on invented PDFs and hand-made documents, written by the same agent as the code and the guards it added: page states and refusals, a stop for memory, removed lines, footnotes, both forms of endnotes, line-end hyphens, split, spaced, and run-on lists against a hand-made answer list with no wrong link, and 600 seeded sets of marks that added no link. `takeover` of a PDF is tested through the command and the planner over invented PDFs: records, the copy read back by the manuscript reader, places, the report, `check`, libraries and `--again`, files that are not read, partial imports, the same text from Word and PDF in both orders, changed files, endnotes in both forms, the quotation rule for kept hyphens, and cases where doubt withholds a binding | A ligature is tested by changing a reading's text, not in a PDF that maps one. Any PDF from a real producer: PDF manuscript support is untested, and how much of a real chapter the guards withhold is unmeasured. Linux and Windows |
 | Author-date profile (H) | `packages/intake` reads lists and links citations by these rules over a neutral document; its tests use invented text from the same agent that wrote the rules and code, including a seeded set with no wrong link. Earlier, a throwaway script on one private set of drafts, matching only the first family name and first year against each file's list, found exactly one entry for most parts it could read as author and year. Later, a developer script ran these rules on one private set of older drafts, adding forms between runs, including working markers with and without a comma before them: most bracketed years linked, and hand checks of samples of the links found none wrong. Some marker texts say the linked work is a stand-in or in doubt, or the linked entry is itself a placeholder. Those runs used the rules of `author-date/0`. A run of `author-date/1` on the same drafts found no wrong link among those it added, but leaving later authors of unknown surname length unread lost correct links, mostly for ordinary names; `author-date/2`, which keeps each form instead, restored those links on the same drafts, and a check of the changed links found none wrong; most longer forms it kept were a middle name before the surname, and two authors with a separator missing between them can read as one, which that run did not find in the entries holding longer forms A later trial of `takeover` on private Word files, some saved by Word and most naming no producer, with `author-date/2`, found real citations left as text inside brackets that also held other words, text after a list taken for entries and left out of the copy, and lists under other titles not found. `author-date/3` changed those three rules. A second trial on the same files found the missed citations and lists read and the lost text kept, saw no wrong source in an automated screen and a reading of the newly written citations, and found second works given as a year alone left unlinked, some written ahead of another work's citation. `author-date/4` changes how years alone are read. Its tests use invented text; it has not been run on those files | Whether every link there is correct, or any link against the cited work; how the rules do on other manuscripts; how `author-date/4` does on any real file; Word reading and list detection beyond those trials |
 
 ## Schema Basis

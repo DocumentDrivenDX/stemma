@@ -149,6 +149,14 @@ unverified.
 - **IMG-08** (FR-58, P1). A check must report when an image lacks credit or
   recorded permission.
 
+**Images, as built** (CONTRACT-006 G, "Images"), for chapter builds, tested on
+invented pictures: IMG-01, IMG-02, IMG-07 to IMG-09. IMG-03 and FR-55 are met
+in part: no converter is bundled, so a TIFF or EPS is converted only by an
+installed program the author names, and is otherwise a labelled box with a
+finding. IMG-04 to IMG-06 are met for what the pinned typesetter does and for
+the cases `image.vector` and `image.font` look for; fonts in drawings were not
+compared by eye or script.
+
 #### Outputs
 
 - **OUT-01** (FR-57). The build must produce an ordinary print PDF with the
@@ -167,14 +175,24 @@ unverified.
   up. These outputs obey BLD-05 and BLD-07
   (assumption).
 
+**Outputs, as built** (CONTRACT-006 G, "Print and archival PDF"), for
+camera-ready chapter builds, tested on invented books: OUT-01 to OUT-03 and
+OUT-06, with these limits of the pinned Typst: no BleedBox or crop marks, no
+PDF/A where a placed figure is a PDF, and no independent validation.
+
 #### Quoted code and tables
 
 - **EXQ-01** (FR-108, FR-96, P0, M2). A build must print a quotation of
   preformatted text or of a table as a block, in a note or in the body, with the
   passage's lines, indentation, rows, and cells, and set code in a fixed-width
-  face. It must not reflow or retype it. **Not built.**
+  face. It must not reflow or retype it. **Built, with limits**, for report
+  builds (CONTRACT-006 I, "Quotations as blocks"), tested on invented pages. A
+  build of chapter files prints a note's generated quotation the same way; the
+  chapter markup has no code block of its own.
 - **EXQ-02** (FR-108, P0, M2). Where an output cannot keep the layout, the build
-  must say so and must not present the altered text as exact. **Not built.**
+  must say so and must not present the altered text as exact. **Built** for the
+  cases CONTRACT-006 I names. Whether a PDF lacks a character is judged only for
+  East Asian text, and the PDF was not compared with the source by a script.
 
 #### Footnotes and the finished text
 
@@ -285,8 +303,9 @@ unverified.
 
 ## Open Questions
 
-- [ ] What is the default print resolution threshold? Product owner.
-- [ ] Which PDF/A part and conformance level does the second PDF target? Design
-  owner.
+- [x] The default print resolution threshold is 300 pixels per inch at the
+  placed size; `book_style.print_threshold_ppi` sets another.
+- [x] The second PDF targets PDF/A-2b, through the pinned Typst only. No
+  conformance is claimed; no validator is run.
 - [ ] Which Chicago edition is guaranteed, and who approves the examples?
   Product owner.

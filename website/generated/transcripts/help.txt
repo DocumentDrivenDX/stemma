@@ -4,16 +4,35 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   version
   doctor
   init --project <dir>
+  setup --input <file|-> --actor <kind>:<name>
+             record the stated thesis, audience, scope, citation style, constructs and methodology, and
+             create the missing changelog, errata and decision log; replaces nothing unless the input names it
+  log add --record <governing record id> --input <file|-> --actor <kind>:<name>
+  voice show [<shipped profile id>]
+             the shipped voice profiles and the one the project has in effect; or one shipped profile
+  voice record --input <file|-> --actor <kind>:<name>
+             choose a profile, or change it, with any examples of the author's own writing behind the
+             change; in effect at once and unreviewed
+  voice compare <before file> <after file>
+             the quotations, citations and claim sentences that differ after a restyle
+  plan record --input <file|-> --actor <kind>:<name>
+             save an outline or a chapter specification, in effect at once and unreviewed; the
+             earlier version is retired and kept
+  plan bundle [<chapter id>] [--claim <id>]...
+             what drafting a chapter works from, with each item's review state; with no chapter, what
+             an outline is derived from
+  activity record --input <file|-> [--actor <kind>:<name>]
+             record AI work, such as drafting, for a disclosure
   ingest --actor <kind>:<name> [--plan <file>] [--originals <dir>]... [--fetch] [--reconvert] [--refresh-lookups]
   source capture <original> --actor <kind>:<name> --acquired-at <time> [--source <id|key>] [--origin <text>]
-             [--source-version <text>]
+             [--source-version <text>] [--repository <address> --commit <40 hex> --path <path in it>]
   source enrich <id|key> --actor <kind>:<name> [--from <text>] [--add-identifier <scheme>:<value>]...
              [--set <name>=<value>]... [--author "<Family, Given>"]... [--replace] | --lookup <resolution id>
   source tag <id|key>... --actor <kind>:<name> [--add <tag>]... [--remove <tag>]... [--from <text>]
   source list [--tag <tag|namespace:>]... [--stage record|captured|text] [--has identifiers|lookup|tags]...
   source history <id|key>
-  source admit <id|key> --actor person:<name> [--reason <text>]
-  source reject <id|key> --actor person:<name> [--reason <text>]
+  source admit <id|key> --actor person:<name> [--reason <text>] [--search <id>]
+  source reject <id|key> --actor person:<name> [--reason <text>] [--search <id>]
   source locate <upstream id|source id|key> --actor <kind>:<name> [--note <text>]
              (--url <address> --kind publisher|web_archive|archive [--fetch] | --private <label> [--original <file>])
              adds another place an original can be had from, or compares one; only the upstream record changes
@@ -23,6 +42,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              [--transcription <file> | --text-layer <file>] [--method born_text|text_layer|markup|ocr|manual]
              [--recognition <text>] [--tool <name> --tool-version <version>] [--page-map <file> | --auto-pages]
              [--page-numbers <file>] [--identity <file>] [--coverage-note <text>] [--note <text>] [--name <name>]
+             [--repository <address> --commit <40 hex> --path <path in it>]  a file from a code repository, kept
+             line for line; Stemma reads no repository and runs nothing from one
   source label <text id> --page-map <file> --actor <kind>:<name>
   source seal <text id> --actor person:<name> [--note <text>]
   source verify <text id> --original <file> --actor <kind>:<name>
@@ -33,14 +54,37 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              [--original-sha256 <hex>] [--note <text>]
   review list [<text id>]
   coverage [<text id>]
+  review comment add --export <dir> --claim <id> --input <text file> --file <comment file> [--reviewer <name>]
+  review comment list --file <comment file>
+  review comment edit <comment id> --input <text file> --file <comment file> | review comment remove <comment id> --file <comment file>
+  review import <comment file>
   passage find --source <id> <words>
-  passage capture --address <address> --actor <kind>:<name>
+  passage capture --address <address> [--to <last address>] --actor <kind>:<name>   an address as passage find prints it, or
+             <text id>/lines:<first>-<last> for whole lines of a file from a code repository
+  passage link [--actor <kind>:<name>]   find the words each chapter citation quotes in its source's text, copy them
+             into a passage and name it in the citation record, so the manuscript browser highlights them.
+             Only where the words stand in one place that fits the cited page; every other citation is listed
   cite format --input <file|->
+  build draft [--tiff-converter <program>] [--eps-converter <program>]
+  build camera-ready [--tiff-converter <program>] [--eps-converter <program>]
+  build reviewer
+             a package for a reviewer: PDF, offline explorer, redacted report and disclosure; no source text
   build report [<dir>] [--check] [--pdf]
-  takeover <file.docx> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]
-             take one Word chapter into the project: records, an unverified graph and a Stemma copy;
-             the originals are only read. Run once for each file. --library reads a .bib, .json, or
-             .ris library with it; --again reads the same file once more and changes nothing you did
+  takeover <file.docx|file.pdf> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]
+             take one Word or PDF chapter into the project: records, an unverified graph and a Stemma
+             copy; the originals are only read. Run once for each file. --library reads a .bib, .json,
+             or .ris library with it; --again reads the same file once more and changes nothing you did.
+             A PDF shows less than a Word file does, and its report says what could not be told
+  suggestion record --input <file|-> --actor model:<name>
+             save the constructs and method a model suggests for a taken-over chapter, each with the
+             chapter's passages behind it; in effect at once and unreviewed
+  rounds status [--unlinked] [--limit <causes>] [--offset <causes>]
+             the failing references and open intake items, each cause once, with the choices that fit;
+             and the claims a removal has left with no citation. Nothing waits for any of them
+  rounds choose --action <remove|repoint|replace|bind|close|restore_text> --actor person:<name>
+                [--citation <id>] [--item <intake item id>] [--finding <key>] [--source <id|key>]
+                [--locator <term>=<value>|none] [--prefix <text>] [--suffix <text>] [--occurrence <n>] [--repeats]
+             apply the author's one choice to the records and the Stemma copy, recheck, and save it
   import <file> --kind <csl-json|biblatex|ris> [--again] [--actor <kind>:<name>]
              bring a reference library in as candidate sources, keeping every field; the file is only read
   export --kind <csl-json|biblatex|ris> --out <new file> [--batch <import id>] [--policy report|strict]
@@ -50,6 +94,7 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   record show <id>
   record search <text> [--kind <kind>] [--limit <n>] [--offset <n>]
   record trace <record id | chp-id:line | chp-id#sentence>
+  report record --input <file|-> --actor <kind>:<name>   add the notes, claims, attestations, citations and cited sentences a file lists
   key rename <source id|key> <new key> --actor <kind>:<name>
   resolve <source id>... --actor <kind>:<name> [--via crossref|internet_archive --identifier <value>]
   validate [paths]
@@ -70,10 +115,26 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              print the bundle a judge in a separate context is given; calls no model
   support record --input <file|->
              save the judge's answer; it is a model's judgment, not verification
+  audit record --input <file|-> --actor model:<name>
+             save one stage of a chapter audit: rival readings first, then citation repair
+  disclosure
+             what the records show of AI use, and what they do not; writes nothing
   research list
-  graph export --audience author [--page] [--out <dir>]
-  graph status [--out <dir>]
+  research record --input <file|-> --actor <kind>:<name>   a search that was run elsewhere and its candidates; Stemma runs none
+  research corpus <query>... [--save --actor <kind>:<name>]   the project's own sources, offline, with what was not searched
+  research admit <id|key> --actor person:<name> [--reason <text>] [--search <id>]   then the corpus checks on it
+  research reject <id|key> --actor person:<name> [--reason <text>] [--search <id>]
+  research coverage
+  graph export --audience author|reviewer [--chapter <chapter id>] [--page] [--out <dir>]
+             --chapter cuts a reviewer export to one chapter
+  graph status [--audience author|reviewer] [--out <dir>]
   graph neighbors <record id> [--depth <n>] [--limit <n>]
+  restricted set <location id> --input <file outside the project|->
+  restricted get <location id>
+  restricted mark <location id> --class public|restricted --release exact|area|withhold [--reason <text>] --actor <kind>:<name>
+  scan release [<path>...]
+  map argument [--chapter <id> | --branch <claim id>] [--audience author]
+  map places [--audience author]
   browse [--no-open] [--idle-minutes <n>] [--originals <path>]...
              serves the explorer to a browser on this computer until stopped;
              originals are shown from .stemma/originals/ and the named places
@@ -81,7 +142,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              read-only tools for an agent over standard input and output (MCP);
              the plugin declares it, and the host starts it
 
-Options: --project <dir> (default: nearest ancestor holding stemma.json), --format text|json
-Only ingest --fetch, ingest --refresh-lookups, source locate --fetch and resolve use the network, and build report --pdf once, to fetch the pinned Typst.
+Options: --project <dir> (default: nearest ancestor holding stemma.json), --format text|json,
+--restricted-dir <dir> (the restricted store; outside the project)
+Only ingest --fetch, ingest --refresh-lookups, source locate --fetch and resolve use the network, and build draft, build camera-ready or build report --pdf once, to fetch the pinned Typst.
 Exit codes: 0 done, nothing open; 1 done, findings open; 2 usage or not implemented;
 3 project unreadable; 4 wrong runtime; 5 request not valid; 70 internal error.

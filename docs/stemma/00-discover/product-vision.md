@@ -104,10 +104,10 @@ full text sits in the author's project, which they need not publish. A copy of t
 project that does not hold some source's text says so and shows what could not be
 checked. That text can be fetched again from a recorded location, or made from a
 copy the author gives, and is written only where it matches what the project
-recorded (FR-104; a page that has changed may no longer give it). Not built:
-places a reader can find on a web page that has no pages (FR-101), code quoted
-line for line (FR-102, FR-108), and source files cited by commit and line
-(FR-100).
+recorded (FR-104; a page that has changed may no longer give it). A web page
+is cited by its section and a paragraph within it (FR-101), code and tables are
+quoted with their layout (FR-102, FR-108), and repository files are cited by
+commit and line (FR-100), each with the limits the PRD states.
 
 A scholar with a half-referenced manuscript in Word opens it with Stemma.
 Stemma reads the manuscript and reference libraries without changing them and
@@ -159,7 +159,7 @@ FR-108.
 
 | Value Proposition | Customer Benefit |
 |-------------------|------------------|
-| Rigorous reports and books from the sources a technical subject has | Documentation, specifications, papers, code, and engineering accounts can carry a footnoted argument. Several of these source forms are only partly supported or not built (FR-99 to FR-103 and FR-106 to FR-108) |
+| Rigorous reports and books from the sources a technical subject has | Documentation, specifications, papers, code, and engineering accounts can carry a footnoted argument. These source forms are supported with stated limits, and the technical citation forms are unverified (FR-98 to FR-108) |
 | The whole research captured in the project | A cited claim traces to a passage of a source's text and to the original it came from, by hash, or is shown as unchecked. Anyone with a copy that holds that text can check it, even after the page has changed |
 | Scripted checks while the author works, rerun at every build | Citation failures surface early, with evidence and a suggested fix, and every build says whether any remain |
 | Takeover of existing manuscripts | Authors adopt Stemma without starting over |

@@ -81,8 +81,10 @@ does not, and what was not examined.
 
 #### Corpus-first search
 
-- **CORP-01** (FR-19). When directed, the assistant must search the admitted
-  corpus before any other location.
+- **CORP-01** (FR-19). When directed, the assistant must search the project's
+  source files before any other location: those of every source the author has
+  not rejected, each result saying whether the author has admitted its source,
+  since admission is optional (FR-17).
 - **CORP-02** (FR-19). The result must state what the corpus does not contain
   for the question, together with the sources searched and the sources or parts
   not searched, with the reason.
@@ -164,8 +166,9 @@ does not, and what was not examined.
 
 - **Other features**: FEAT-002 (acquisition, corpus checks, flags), FEAT-003
   (bibliography records), FEAT-011 (graph records).
-- **External services**: search and metadata services chosen in design; the
-  exact surface belongs in Contract artifacts.
+- **External services**: none of Stemma's own for search (see Open Questions);
+  the catalogue lookups of `resolve`. The exact surface belongs in Contract
+  artifacts.
 - **PRD requirements**: FR-16, FR-17, FR-18, FR-19; related FR-9 and FR-61.
 
 ## Out of Scope
@@ -178,6 +181,13 @@ does not, and what was not examined.
 
 ## Open Questions
 
-- [ ] Which outside search and metadata services does the first version use,
-  under which terms? Design owner.
-- [ ] Which kinds of limit must an author be able to set? Product owner.
+- [x] Which outside search services does the first version use? None of its own
+  (design default, 2026-11): Stemma calls no search service or model. The
+  assistant searches with the host's tools within the recorded limits and
+  records through `research record` (SD-004; CONTRACT-002 B8). Catalogue lookups
+  stay as `resolve` makes them.
+- [ ] Which kinds of limit must an author be able to set? Product owner. By
+  default a record can hold sites included and excluded, a range of dates,
+  languages, source types, and the author's words (CONTRACT-001 G). A limit is
+  recorded and compared with what is reported; it is not enforced against a
+  search tool.

@@ -31,7 +31,7 @@ export function recordedConverter(manifest: JsonObject): string | undefined {
   return typeof found === "string" ? found : undefined;
 }
 
-const BLOCK_ATTRIBUTES = ["role", "level", "label", "continued", "column", "by", "basis"] as const;
+const BLOCK_ATTRIBUTES = ["role", "level", "label", "continued", "column", "by", "basis", "anchor", "cells"] as const;
 const INLINE_ATTRIBUTES: Record<string, string[]> = {
   fnref: ["label"], uncertain: ["by", "alt"], corrected: ["was", "by", "basis"],
 };
@@ -44,6 +44,10 @@ export interface Block {
   column?: string;
   by?: string;
   basis?: string;
+  /** A heading's own anchor in the original, which a link can open (CONTRACT-007 I). */
+  anchor?: string;
+  /** `paired` on a table whose backslashes before a literal pipe are each written twice (CONTRACT-007 E). */
+  cells?: string;
   /** The lines as written: escaped text with inline annotations. */
   content: string;
 }
@@ -168,11 +172,45 @@ export function serializeManifest(front: unknown, body = ""): string {
 
 export interface Streams { main: string; notes: string; furniture: string }
 
-function tableText(content: string): string {
-  return content.split("\n")
-    .filter((line) => !(line.includes("-") && /^[\s|:-]+$/.test(line)))
-    .map((line) => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|")).join(" "))
-    .join("\n");
+/**
+ * A cell's text with each pipe escaped, so that none divides the row. The
+ * backslashes before a pipe are each written twice first, or they would escape
+ * one another and leave the pipe to divide it. A table where that happens says
+ * so (`pairedCells`), because one backslash before a pipe was once the whole
+ * rule and any others before it were text.
+ */
+export const escapeCell = (text: string): string => text.replace(/(\\*)\|/g, "$1$1\\|");
+/** The attribute a table written with `escapeCell` needs: only one where a pipe has more than one backslash before it. */
+export const pairedCells = (content: string): { cells?: string } => (/\\\\\|/.test(content) ? { cells: "paired" } : {});
+
+const isDelimiter = (line: string): boolean => line.includes("-") && /^[\s|:-]+$/.test(line);
+
+/** The cells of pipe rows, and how many rows stand above the first delimiter row, which are the header rows. */
+export function pipeCells(content: string, paired = false): { rows: string[][]; header: number } {
+  const literal = paired
+    ? (cell: string) => cell.replace(/(\\*)\\\|/g, (_, pairs: string) => `${pairs.slice(0, pairs.length / 2)}|`)
+    : (cell: string) => cell.replace(/\\\|/g, "|");
+  const lines = content.split("\n");
+  const first = lines.findIndex(isDelimiter);
+  return {
+    rows: lines.filter((line) => !isDelimiter(line))
+      .map((line) => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((c) => literal(c.trim()))),
+    header: first < 0 ? 0 : lines.slice(0, first).filter((line) => !isDelimiter(line)).length,
+  };
+}
+
+const tableText = (content: string, paired: boolean): string => pipeCells(content, paired).rows.map((cells) => cells.join(" ")).join("\n");
+
+const withoutAnnotations = (block: Block, asConverted: boolean): string => block.content.replace(INLINE, (_, kind: string, attrs: string, inner: string) => {
+  if (kind === "fnref") return "";
+  if (kind === "corrected" && asConverted) return encodeText(parseAttributes(attrs).was ?? "");
+  return inner;
+});
+
+/** A table block's rows and cells as a quotation is compared with them: each row is a line of `blockText`, its cells set apart by one space. */
+export function tableRows(block: Block): { rows: string[][]; header: number } {
+  const { rows, header } = pipeCells(withoutAnnotations(block, false), block.cells === "paired");
+  return { rows: rows.map((cells) => cells.map(decodeText)), header };
 }
 
 /**
@@ -180,12 +218,8 @@ function tableText(content: string): string {
  * left out. `asConverted` gives back the reading a person's correction replaced.
  */
 export function blockText(block: Block, asConverted = false): string {
-  const plain = block.content.replace(INLINE, (_, kind: string, attrs: string, inner: string) => {
-    if (kind === "fnref") return "";
-    if (kind === "corrected" && asConverted) return encodeText(parseAttributes(attrs).was ?? "");
-    return inner;
-  });
-  return decodeText(block.role === "table" ? tableText(plain) : plain);
+  const plain = withoutAnnotations(block, asConverted);
+  return decodeText(block.role === "table" ? tableText(plain, block.cells === "paired") : plain);
 }
 
 /**
@@ -229,10 +263,13 @@ export const textDigest = (blocks: Block[]): string => madeOnce(blocks, "text di
 /** A part entry's digest: the file's bytes with CRLF turned into LF. */
 export const fileDigest = (text: string): string => sha256(text.replace(/\r\n/g, "\n"));
 
+/** The basis of a note of a numbered notes section, whose marker may stand on another page (CONTRACT-007 I). */
+export const NOTES_SECTION = "notes-section";
+
 /** Footnote markers in the text, and the notes that carry a label. */
-export function noteMarks(blocks: Block[]): { markers: string[]; notes: { label: string; continued: boolean }[] } {
+export function noteMarks(blocks: Block[]): { markers: string[]; notes: { label: string; continued: boolean; endnote: boolean }[] } {
   const markers = blocks.flatMap((b) => [...b.content.matchAll(INLINE)].filter((m) => m[1] === "fnref").map((m) => parseAttributes(m[2]!).label ?? ""));
-  const notes = blocks.filter((b) => b.role === "footnote").map((b) => ({ label: b.label ?? "", continued: b.continued === "yes" }));
+  const notes = blocks.filter((b) => b.role === "footnote").map((b) => ({ label: b.label ?? "", continued: b.continued === "yes", endnote: b.basis === NOTES_SECTION }));
   return { markers, notes };
 }
 

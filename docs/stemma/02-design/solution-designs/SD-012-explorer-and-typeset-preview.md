@@ -89,7 +89,14 @@ ddx:
 **Cons**: ADR-008 rejects a Stemma-only canvas, and FR-64 requires arras.
 **Evaluation**: Rejected.
 
-**Selected Approach**: Approach 2 on the arras static client.
+### Approach 4: The served explorer's command typesets the preview
+
+**Description**: The page asks the local server, which typesets with the installed pinned Typst; the page draws the PDF.
+**Pros**: No new dependency; the same compiler and converter as print; the page's policy unchanged.
+**Cons**: Not compiled in the browser, so PRV-01 is not met; nothing for the offline file; a request starts a process, which has to be bounded.
+**Evaluation**: Built, since no browser compiler or other new dependency is to be added (ADR-012, "Previews through the local command").
+
+**Selected Approach**: Approach 2 on the arras static client was the design. It is not built; Approach 4 stands in its place for the served explorer, and leaves FR-65's compiling in the browser unmet.
 
 **Architecture/ADR impact**: No module change. CONTRACT-005 J gives provisional
 shapes for preview data, the sentence map, and computed states; this design may
@@ -153,9 +160,10 @@ states and the support notice as ordinary properties (CONTRACT-005 F). The sourc
 panel sits beside the browser, using the arras `parseExplore` and `onLocation`;
 composing a view through the `client` or a controlled `location` property
 remains untried. The banner is styled with Tailwind without its reset, under a
-prefix. One style lets arras list badges wrap. Not built: the connected view,
-pages, preview, maps, and comments. Support states are not computed, so EXP-04 is
-partly met.
+prefix. One style lets arras list badges wrap. Built since, in the components
+below: originals, the chapters, typeset pages and a preview in the served page,
+maps, reviewer comments in the offline page, and support states from
+`support.current` (CONTRACT-005 F). Not built: the connected view.
 
 ### Component: Source view (`core`, `graph`, `explorer`, `cli`)
 
@@ -170,8 +178,10 @@ partly met.
   promise, so a later server can answer it with the same objects. The host reads
   the route with the arras `parseExplore` and its `onLocation` call, and leaves
   `location` uncontrolled, so arras keeps its own fragment routing.
-- **Not built**: opening an original or page image. Report quotations and their
-  places are shown by the manuscript browser; a Stemma manuscript copy is not.
+- **As built since**: the served page shows an original PDF or page image beside
+  a segment's text, with highlights or labelled estimates (CONTRACT-005 M); the
+  offline page shows no original. Report quotations and chapter citations are
+  shown by the manuscript browser.
 
 ### Component: Manuscript browser (`publish`, `graph`, `explorer`, `cli`)
 
@@ -179,7 +189,9 @@ partly met.
 - **Responsibilities**: `publish` assembles the report once into blocks, notes, and quotations; `build report` writes its files from that assembly, and `manuscriptView` makes `stemma.manuscript/0` from it, collecting errors instead of stopping (CONTRACT-005 L). `core` defines the view's shape and makes each quotation's source view. `graph` writes the file, applies the cap and the coordinate scan, digests it, and covers the report inputs in the data identity, taking the view through a port, since it imports only `records` and `core`; `cli` composes them. `workspace` reads the report inputs without following links. `explorer` renders the view and reuses the source panel's components.
 - **Requirements Addressed**: MAN-01 to MAN-07.
 - **Interfaces**: CONTRACT-005 L; routes `#/manuscript`, `#/manuscript/quotation/<id>`, `#/manuscript/citation/<note>/<index>`, and `#/manuscript/source/<source id>`. The record browser is not mounted while the manuscript is shown, so arras routing is untouched. A later server serves the same view.
-- **Not built**: a Stemma manuscript copy, originals, and the printed PDF.
+- **As built since**: the chapter files, including a taken-over Stemma copy, with
+  each citation opening its source (CONTRACT-005 L); originals and a build's
+  typeset pages in the served page only (components below).
 
 ### Component: Local server (`server`, `graph`, `explorer`, `cli`)
 
@@ -211,6 +223,23 @@ partly met.
 - **Responsibilities**: BR-1210. Specified and released with arras; Stemma supplies synthetic cases.
 - **Requirements Addressed**: GRV-01 to GRV-04.
 - **Interfaces**: arras component. No private fork. Until a release holds it, the explorer has no connected view and FR-64 is incomplete.
+
+### Component: Built pages and sentence trail (`publish`, `cli`, `server`, `explorer`)
+
+- **Purpose**: TPG-01 to TPG-04 in the served explorer.
+- **Responsibilities**: `publish` builds the linked variant of the one book converter. `cli` typesets it beside `book.pdf`, reads its link rectangles and compares its lines with `book.pdf` through pdf.js, and writes the map; for the server it reads a build's two files and answers sentences and traces through `graph`'s `record trace` function. `server` serves them under CONTRACT-005 M, "Typeset pages". `explorer` draws a PDF page with the engine that draws originals, lays links over linked sentences, and gives the reading text and the trail.
+- **Decision**: Pages are a PDF drawn by pdf.js, not SVG images: the server's pdf.js, its limits, and its policy were already there, and PDF link annotations give one rectangle for each stretch of a link.
+- **Requirements Addressed**: TPG-01 to TPG-04.
+- **Not built**: pages in the offline file (BR-1212's `built_pages[]`), the reviewer's page, and a text layer positioned over the drawing.
+
+### Component: Served preview (`cli`, `server`, `explorer`)
+
+- **Purpose**: Pages of the files as they are now, with no build.
+- **Responsibilities**: `server` decides when one is typeset and bounds it, knowing nothing of records; a worker in `cli` typesets the draft with the build's own steps and no converter, links it, and says what is known to differ from print; `explorer` shows it as a preview, asks until it is ready, and shows no earlier page meanwhile or on failure; BR-1203 to BR-1205, BR-1207.
+- **Bounds**: CONTRACT-005 M, "Preview".
+- **Requirements Addressed**: PRV-02 to PRV-05; PRV-06 for the served page. Not PRV-01.
+- **Not built**: compiling in the browser, cancelling from the page, an offline preview, and any comparison that could show a match (BR-1206 therefore gives only "differs" or "cannot tell").
+- **Parts below that describe the browser compiler** (Preview data, Compile and page view, the compiler row of Technology Rationale, and their test strategies) are design that is not built.
 
 ### Component: Preview data (`packages/graph` with `publish`)
 
@@ -307,7 +336,7 @@ FEAT-012 has no Task Model; task names come from the UF-012 journeys.
 
 - [ ] No PRD User Needs row is mapped to a UF-012 task, because neither FEAT-012 nor the PRD links them.
 - [ ] The CONTRACT-005 J shapes are provisional; the command is `graph export --page`.
-- [ ] Search lists at most 50 results, and 50 of a type, from 20 types (CONTRACT-005 G). A citation record that names a key and no passage has no link to its source, because a key is not a reference field.
+- [ ] The offline page's search lists at most 50 results, and 50 of a type, from 20 types (CONTRACT-005 G); the served page's search ranks and pages every match ("Served search"). A citation record that names a key and no passage has no link to its source, because a key is not a reference field.
 - [ ] The record browser has run only in headless Chromium on one macOS system; other browsers, systems, and desktop hosts are untested.
 - [ ] Layout parity method is untested; until proven, no page is shown as matching.
 - [ ] A fresh-clone export without the author's image files lacks figure bytes; the page names what is missing.
