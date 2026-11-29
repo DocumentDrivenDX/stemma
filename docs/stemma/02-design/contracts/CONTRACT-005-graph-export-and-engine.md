@@ -424,8 +424,8 @@ removing a note changes the identity and editing or renaming one does not. The
 corpus digest (CONTRACT-001 E) leaves notes out altogether.
 
 **States as built.** `unreviewed` (a record that the check report counts as
-unreviewed or not admitted: a cited claim, its attestations and evidence notes,
-or a cited source; and any record carrying a review mark that does not apply,
+unreviewed or not admitted: a cited claim, what it reaches (CONTRACT-002 C,
+"Unreviewed items"), or a cited source; and any record carrying a review mark that does not apply,
 CONTRACT-001 G and CONTRACT-002 B1), `retired_link` (a reference to a retired record),
 `annotated`, and `open_finding`. The last two come only from checks whose inputs
 the data identity covers and that read no tool version or saved lookup:
@@ -433,7 +433,8 @@ the data identity covers and that read no tool version or saved lookup:
 `source.footnotes`, `source.changed`, `cite.key`, `bib.uncited`,
 `quote.present`, `quote.page`, `locator.extent`, `number.present`,
 `claim.complete`, `claim.inactive`, `cite.unlinked`, `draft.marked`,
-`quote.self`, and `support.current`. A finding gives its state to the record it is about, or to the
+`quote.self`, `support.current`, `construct.complete`, and
+`construct.credit`. A finding gives its state to the record it is about, or to the
 source file whose part it is about. One about a place in a chapter file that no
 record in effect stands for, as for a citation written there with no record,
 gives it to that chapter's record; with no chapter record, no record has it. The

@@ -18,7 +18,10 @@ export type ProblemCode =
   | "number_not_integer" | "bad_size" | "bad_original" | "bad_page_label" | "bad_part" | "model_verification"
   | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
   | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term" | "untraceable_version" | "bad_repository_file"
-  | "decision_not_by_person" | "admission_differs" | SupportProblemCode | FormatProblem | PageProblem;
+  | "decision_not_by_person" | "admission_differs" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
+
+/** Rules for `inference` and `construct` records, beside those they share with others. */
+export type ArgumentProblemCode = "repeated_entry" | "concludes_on_premise" | "wrong_conclusion_kind" | "relates_to_itself";
 
 export type SupportProblemCode =
   | "support_not_separate" | "support_quote_not_in_passage" | "support_problem_on_supported" | "support_not_by_model" | "empty_value";
@@ -189,9 +192,78 @@ function supportRules(record: JsonObject, problems: Problem[]): void {
   for (const { code, field } of supportVerdictProblems(record, record.passage_text)) problems.push(invalid(code, field));
 }
 
+const blank = (value: Json | undefined): boolean => typeof value === "string" && value.trim() === "";
+
+/** A reference listed twice in one list. */
+function repeated(list: Json | undefined, field: string, problems: Problem[]): void {
+  if (!Array.isArray(list)) return;
+  list.forEach((value, i) => {
+    if (typeof value === "string" && list.indexOf(value) < i) problems.push(invalid("repeated_entry", `${field}/${i}`));
+  });
+}
+
+/** Each owned link entry has a link ID of its own. */
+function linkIds(entries: Json | undefined, field: string, problems: Problem[]): void {
+  duplicates(entries, "lid", field, problems);
+  if (!Array.isArray(entries)) return;
+  entries.forEach((entry, i) => {
+    if (isObject(entry) && typeof entry.lid === "string" && !/^[0-9a-z]{1,32}$/.test(entry.lid)) {
+      problems.push(invalid("bad_link_id", `${field}/${i}/lid`));
+    }
+  });
+}
+
+/**
+ * CONTRACT-001 F: a relation between claims has premises and concludes on a
+ * claim, or, when it undercuts, on another relation. Whether the ID names a
+ * record of that kind is read from its prefix; whether the record exists is the
+ * reference rules'. A conclusion of any other kind is theirs too.
+ */
+function inferenceRules(record: JsonObject, problems: Problem[]): void {
+  const { premises, conclusion, relation } = record;
+  if (Array.isArray(premises) && premises.length === 0) problems.push(invalid("empty_value", "/premises"));
+  repeated(premises, "/premises", problems);
+  if (blank(record.warrant)) problems.push(invalid("empty_value", "/warrant"));
+  if (typeof conclusion !== "string") return;
+  if (conclusion === record.id || (Array.isArray(premises) && premises.includes(conclusion))) {
+    problems.push(invalid("concludes_on_premise", "/conclusion"));
+  }
+  const kind = isRecordId("claim", conclusion) ? "claim" : isRecordId("inference", conclusion) ? "inference" : undefined;
+  if (kind !== undefined && (relation === "undercuts" ? kind !== "inference" : (relation === "supports" || relation === "attacks") && kind !== "claim")) {
+    problems.push(invalid("wrong_conclusion_kind", "/conclusion"));
+  }
+  if (Array.isArray(premises) && typeof record.id === "string" && premises.includes(record.id)) {
+    problems.push(invalid("concludes_on_premise", "/premises"));
+  }
+}
+
+/**
+ * CONTRACT-001 G. What a construct still lacks (ownership, a definition, a
+ * borrowed one's source) breaks no rule: `construct.complete` reports it, so
+ * that the entry stays in the register meanwhile.
+ */
+function constructRules(record: JsonObject, problems: Problem[]): void {
+  if (isObject(record.label) && blank(record.label.value)) problems.push(invalid("empty_value", "/label/value"));
+  repeated(record.originators, "/originators", problems);
+  repeated(record.chapters, "/chapters", problems);
+  linkIds(record.relations, "/relations", problems);
+  if (!Array.isArray(record.relations)) return;
+  record.relations.forEach((entry, i) => {
+    if (!isObject(entry)) return;
+    if (blank(entry.type)) problems.push(invalid("empty_value", `/relations/${i}/type`));
+    if (entry.target !== undefined && entry.target === record.id) problems.push(invalid("relates_to_itself", `/relations/${i}/target`));
+  });
+}
+
 /** Rules the schema cannot express, for the kinds this version covers. */
 function checkRules(record: JsonObject, problems: Problem[]): void {
   if (record.kind === "support_record") supportRules(record, problems);
+  if (record.kind === "inference") inferenceRules(record, problems);
+  if (record.kind === "construct") constructRules(record, problems);
+  if (record.kind === "method") {
+    if (blank(record.statement)) problems.push(invalid("empty_value", "/statement"));
+    repeated(record.draws_on, "/draws_on", problems);
+  }
   // Admission is the author's decision, so the record of one names a person (FR-17).
   if (record.kind === "decision" && isObject(record.decided) && isObject(record.decided.by)
     && ["model", "software"].includes(String(record.decided.by.kind))) {
@@ -209,16 +281,7 @@ function checkRules(record: JsonObject, problems: Problem[]): void {
     }
     duplicates(record.bib, "name", "/bib", problems);
     duplicates(record.dates, "variable", "/dates", problems);
-    for (const list of ["contributions", "relations"] as const) {
-      const entries = record[list];
-      duplicates(entries, "lid", `/${list}`, problems);
-      if (!Array.isArray(entries)) continue;
-      entries.forEach((entry, i) => {
-        if (isObject(entry) && typeof entry.lid === "string" && !/^[0-9a-z]{1,32}$/.test(entry.lid)) {
-          problems.push(invalid("bad_link_id", `/${list}/${i}/lid`));
-        }
-      });
-    }
+    for (const list of ["contributions", "relations"] as const) linkIds(record[list], `/${list}`, problems);
   }
   const size = (value: Json | undefined, field: string) => {
     if (typeof value === "number" && value < 0) problems.push(invalid("bad_size", field));

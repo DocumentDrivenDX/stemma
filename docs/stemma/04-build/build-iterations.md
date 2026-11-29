@@ -18,7 +18,7 @@ work in progress elsewhere and wait until it reaches `main`.
 | 10 | Runtime hardening and in-agent check trigger | FR-31, 75, 78 | — | Open; hosted runs stay advisory (ADR-007) |
 | 11 | Graph export and record browser | FR-62, 64 | — | On main; search limits remain (iteration 26) |
 | 12 | Project start | FR-1, 60 | — | Open |
-| 13 | Constructs and claim relations | FR-22, 80 | 2 | Open |
+| 13 | Constructs and claim relations | FR-22, 80 | 2 | Record rules for constructs, methods and relations, `construct.complete`, a narrow `construct.credit`, and the unreviewed reach through them built; records are added with `record add`; invented files only |
 | 14 | Research and admission | FR-16, 17, 19 | 3 | Open |
 | 15 | Outline and drafting | FR-24, 25 | 12, 13 | Open |
 | 16 | Voice profiles | FR-69, 70 | 12 | Open |

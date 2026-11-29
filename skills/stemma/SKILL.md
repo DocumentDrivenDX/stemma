@@ -51,7 +51,7 @@ imitate the missing commands by editing record or source files in unchecked ways
 | `takeover` | Takes over a Word or PDF chapter, with any reference libraries: [modes/takeover.md](modes/takeover.md). `import` and `export` move reference libraries in and out (see Reference libraries). Resolution rounds are not built |
 | `start` | Partly built: `init`. Recording a project's thesis, audience, scope and style is not built |
 | `research` | Partly built: capturing, finding and quoting sources, research notes, and recording the author's decision to admit or reject a source. Search records are not built |
-| `note` | Partly built: passages, notes, claims and excerpts. Places and restriction marks are not built |
+| `note` | Partly built: passages, notes, claims, relations between claims, constructs and methods (see Relations between claims and the construct register), and excerpts. Places and restriction marks are not built |
 | `outline` | Not built |
 | `draft` | Not built: no drafting bundle, voice profile or activity record. You can still write from captured passages |
 | `voice` | Not built |
@@ -274,6 +274,44 @@ Research notes are working prose in the project, kept in Git with it.
   admission, citation keys and their aliases, upstream locations), what is copied by script (a
   passage, or the quotation of a citation that names one), and, for a citation a
   chapter file names, what the chapter file says: change that in the file.
+
+## Relations between claims and the construct register
+
+Add these with `record add`, change them with `record edit`, as your own
+(unreviewed) unless you enter the author's words. Record only what the author
+said, or what you propose and say is your proposal. Never derive one just to
+fill the ledger.
+
+- **Stance.** An attestation's `stance` says what the note does for the claim:
+  `supports`, `partly_supports`, `contradicts`, `qualifies` or `context`. Keep
+  opposing evidence as `contradicts`; never drop it or soften it.
+- **Claim roles.** A claim's `role` is `thesis`, `claim`, `rival_reading` or
+  `objection`.
+- **Relations.** An `inference` record holds `premises` (claim or attestation
+  IDs), one `conclusion`, a `relation` and optionally a `warrant`. `supports`
+  and `attacks` conclude on a claim; `undercuts` concludes on another inference.
+  A rival reading or objection is a claim with that role plus an inference that
+  `attacks` the claim it answers. A recorded relation shows that someone
+  recorded it, not that the argument holds.
+- **Constructs.** One `construct` record for each concept the work uses:
+  `label` (`{"value": "…"}`), `ownership` (`author` or `borrowed`),
+  `definition`, `chapters`, and for a borrowed one `origin_source` and
+  `originators` (agent record IDs). A claim names the constructs it uses in
+  `constructs`, and a research methodology is a `method` record (`statement`)
+  that a claim names in `methods`. `check` reports an incomplete entry
+  (`construct.complete`). Never invent a definition, an owner, a source or an
+  originator to clear it: ask the author, or leave it open.
+- **Credit.** `construct.credit` reads only a possessive ("X's term") or a
+  parenthetical citation ("term (X 2001)", or a citation right after the term,
+  mid-sentence) directly beside a construct's label, and judges only names the
+  project records against `originators`. It misses other wording, so never say
+  credit was checked throughout, and a pass does not show that credit is right.
+  What it lists as not judged needs nothing done. A possessive can mean a
+  person's own use of a concept: show the author the words. Never add an
+  originator, or reword the author's text, just to quiet it.
+- **Advice.** You may tell the author where a construct or the methodology seems
+  to be used inconsistently. Say that this is your reading, not a check result,
+  and write no record or finding that presents it as one.
 
 ## Admission and citation keys
 

@@ -555,9 +555,9 @@ reviewed or not.
 | `meta.resolver` | FR-29, FR-33 | The same fields disagree with a saved lookup | no saved lookup, or a lookup that states none of them |
 | `id.resolves` | FR-29 | A saved lookup says the identifier is not found or names another work | no saved lookup for it |
 | `number.present` | FR-29 | A figure in a cited sentence is not in the cited source's text | several citations or ambiguous separators, or no usable text |
-| `construct.credit` | FR-29 | Text credits a construct to a party other than a registered originator | attribution not detectable |
+| `construct.credit` | FR-29 | A possessive or a parenthetical citation directly beside a construct's label credits it to a party other than a registered originator | attribution not read (coverage), or an originator's record cannot be read |
 | `claim.complete` | FR-21 | A claim reaches no note, or lacks a confidence level or a reason | no note is reached and a record that could lead to one cannot be read |
-| `construct.complete` | FR-22 | A construct lacks a definition or ownership, or a borrowed one lacks its source | none |
+| `construct.complete` | FR-22 | A construct lacks a definition or ownership, or a borrowed one lacks its source | a borrowed one's source record cannot be read |
 | `claim.inactive` | FR-53 | A claim span points at a retired claim | none; without a manuscript it emits nothing |
 | `cite.unlinked` | FR-53 | Never. It lists citations linked to no claim, so that the author can link them | a citation lies in no claim span, or without a manuscript a citation record names no claim (`no_claim`, always coverage) |
 | `takeover.removal` | FR-73 | A claim lost a citation by a `remove` choice and has neither another citation nor been rewritten or retired | none |
@@ -801,6 +801,69 @@ or the evidence of one of the claim's attestations that has no
 confidence or reason. The finding may be explained or dismissed like any other.
 It reads records only, so it also runs when manuscript files are present.
 
+**`construct.complete`** (SD-005 BR-511; assumptions). One result for each
+construct record in effect. It passes when the record has `ownership` (`author`
+or `borrowed`), a `definition` that is not blank and, for a borrowed one, an
+`origin_source` naming a source record in effect. A source that is retired, or an
+ID that names no source, does not count, and the evidence says which. Otherwise
+it is `fail` with `construct_incomplete`, naming each missing part. Where the
+named source's record cannot be read it is `unverifiable` (`record_unreadable`).
+A pass says whose the construct is recorded as, the author's own or borrowed; it
+says nothing about the definition's wording or the chapters listed. A chapter or
+construct that a record names and no record is, is `record.valid`'s
+(`reference_dangling`). Whether a construct is used consistently is not checked:
+the agent's advice about it is not a result (FR-22).
+
+**`construct.credit`** (SD-007 BR-720; assumptions). It is narrow on purpose: it
+reads two fixed forms that stand directly beside a construct's label, and it
+cannot tell what any other wording says about whom a concept is from. A pass, or
+no result, is no proof that credit is right.
+
+- **Labels.** The `label.value` of each construct in effect that breaks no rule,
+  as whole words, without regard to case or to the two apostrophes. Variants and
+  plurals are not looked for, and a label joined to a word by a hyphen is not it.
+  Of labels that overlap, the one that begins first, then the longer, is read.
+  Constructs that share a label share their originators.
+- **Text.** With a manuscript, the blocks of each chapter, except block quotes
+  and unconverted blocks; a form wholly inside double quotation marks or a
+  `.quote` span is the quoted writer's and is not read. Without one, the sentence
+  of each citation record, each different sentence once.
+- **Recorded people.** The names of the project's agent records in effect, and
+  the names its sources in effect print (`contributions[].as_printed`). A name is
+  matched by its literal form, family name, given and family name together, or a
+  recorded variant, against the end of a run of capitalized words. Whether a
+  name is an originator's is asked first, so a shared family name passes.
+- **Possessive.** Capitalized words, then `'s` (or `'` after a final `s`),
+  directly before the label or its opening quotation mark; an `et al.` may
+  stand between. Names joined to it by "and" or `&` are read with it, and any
+  one of them being an originator passes.
+- **Parenthesis.** Directly after the label, one name or several, then a year,
+  with an optional locator, in brackets, naming one work.
+- **Citation.** In a manuscript, a citation cluster directly after the label,
+  with no punctuation between. It passes when a cited source is the construct's
+  `origin_source`, or has among its authors a registered originator (by agent
+  record or name). It fails when every cited key names one source with recorded
+  authors, none of them an originator. A cluster whose items all have
+  `mode="suppress-author"` prints no name beside the label and gives nothing; the
+  name written in the prose is read as a possessive when it is one.
+- **Outcomes.** A form naming a registered originator passes. One naming a
+  recorded person who is none fails (`other_party`), with the words, whom they
+  name, and the registered originators. While a registered originator's record
+  cannot be read, that is `unverifiable` (`record_unreadable`) and open.
+- **Coverage.** Everything else beside a label is `unverifiable`
+  (`attribution_not_read`), always coverage, with a line that says why: no
+  originator is registered; a possessive or parenthesis names nobody the project
+  records (a place or a time is often written so); a recorded person is named
+  elsewhere in the sentence, as with a credit verb; a parenthesis or citation
+  ends a clause, so that it may cite the whole clause; or a citation or
+  parenthesis has a lead-in or prefix, an unbound or ambiguous key, a mode, or a
+  work with no recorded author. Text with a label and none of these gives no
+  result, and so does a misattribution to someone the report never sees as a
+  name.
+
+A finding binds the sentence (F), so a dismissal holds while its words are
+unchanged. With no construct, neither check emits a result.
+
 **`locator.extent`** (assumptions beyond SD-007 BR-715). It emits one result for
 each citation record with a locator that names exactly one source. A value is a
 printed label, a range with both ends in full (`41-43`), or a list of those;
@@ -899,9 +962,15 @@ never open, and do not affect the label. "Unverified" means only that something
 has not yet been checked; it is not open by itself. As built, citation records,
 or with a manuscript its claim spans and the citation items in them, reach
 claims, each claim's attestations in effect, and
-the notes in effect that are their evidence. Relations, constructs, methods,
-plans, and profiles are not yet followed; `unreviewed list` lists every record,
-reached or not.
+the notes in effect that are their evidence. From each such claim they also reach
+(assumption): each relation (`inference`) in effect that concludes on the claim
+or has it as a premise, and each relation that undercuts one of those; the
+claims and attestations in effect that are premises of a relation concluding on
+the claim or undercutting one of its relations; and the constructs and methods in
+effect that the claim names in `constructs` and `methods`. The reach goes no
+further: a premise's own evidence and relations, and the conclusion of a
+relation the claim is a premise of, are other assertions. Plans and profiles are
+not yet followed; `unreviewed list` lists every record, reached or not.
 
 **Disclosure risks.** A report with a `restricted.leak` or `coordinate.stray` finding, or whose scan
 could not run because the restricted store is absent, MUST say on screen and in
@@ -1100,8 +1169,8 @@ three decimal places each, separated by a comma, within coordinate ranges
 files, or builds. Other forms are missed, so a pass is no proof.
 
 **What counts as input for a check not yet implemented** (assumption). A check
-applies when the project holds something it would test: for `construct.credit`
-and `construct.complete`, a construct; for `takeover.removal`, a round choice;
+applies when the project holds something it would test: for
+`takeover.removal`, a round choice;
 for image checks, an image record; for
 `restricted.leak`, a restricted location; build checks only in a build. A record of a kind whose
 CONTRACT-001 rules a version does not all check makes `record.valid` itself
@@ -1450,11 +1519,11 @@ exits 1, and labels the build `open_findings`.
 | Quote and page checks | A feasibility test scored 20 of 20 with no false passes after tuning (19 of 20 first run) on two synthetic layouts, byte-identical across runs, one macOS system | Real publisher PDFs, scans, other scripts; probes passed a changed hyphen and a joined ellipsis |
 | Rebuild recheck | Recomputed quote and page checks caught edited records; a forged "supported" verdict passed | Nothing prevents the forgery |
 | `meta.*`, `id.resolves`, `number.present` | Tests over synthetic sources and saved responses on one macOS system, and over invented web pages and technical sentences for the numbers left out and the web-page rules; the worked example uses real catalogue responses | Other catalogues; works whose title pages convert badly; how often real technical writing marks an identifier in a way the rules miss, or writes a figure in one they leave out |
-| `construct.credit` | None | All |
+| `construct.complete`, `construct.credit`, and the reach through relations, constructs and methods | Seeded and clean tests over invented records, chapters and names on one macOS system | A manuscript of the author's own; how often real writing credits a concept in wording the two forms miss, or writes one of the forms without meaning credit |
 | `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `support list`, `prepare`, `record`, and `support.current` | Tests over invented records, chapters, and made-up answers, with no model called, on one macOS system | A live agent giving a judge the bundle in a separate context; an author's real project; how often a verdict is wrong (SD-007, evaluation set) |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
-| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision` and `support_record` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
+| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
 
 | Locations and text not held (B2, C) | Tests with invented sources and faked fetches on one macOS system; the PostgreSQL worked example's text was restored from its recorded addresses on one day | That a web address keeps giving the same bytes; restoring from supplied page maps in real use |
 

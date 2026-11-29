@@ -6,6 +6,7 @@ import { binaryResults } from "./checks/binaries.ts";
 import { active, citeKeyResults, hasManuscript, uncitedResults } from "./checks/bibliography.ts";
 import { cited, manuscriptOf, positionOf } from "./checks/cited.ts";
 import { manuscriptFileResults } from "./checks/manuscript-files.ts";
+import { constructCompleteResults, constructCreditResults } from "./checks/constructs.ts";
 import { coordinateResults } from "./checks/coordinates.ts";
 import { changedResults } from "./checks/changed.ts";
 import { claimResults } from "./checks/claims.ts";
@@ -109,6 +110,8 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "id.resolves": (c, x) => identifierResults(c, x.texts),
   "number.present": (c, x) => numberResults(c, x.texts),
   "claim.complete": claimResults,
+  "construct.complete": constructCompleteResults,
+  "construct.credit": constructCreditResults,
   "claim.inactive": inactiveClaimResults,
   "cite.unlinked": unlinkedCitationResults,
   "draft.marked": markedPassageResults,

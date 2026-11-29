@@ -491,8 +491,30 @@ a batch with a shared `batch` token, and retires or edits what is wrong.
 `origins` holds the manuscript passages behind a claim, or behind a construct or
 method that takeover suggested. A construct needs `ownership` (`author` or
 `borrowed`) and a definition to be complete; `borrowed` also needs
-`origin_source`. `originators` is the registered originator used by the
-construct-credit check.
+`origin_source`. `originators` names the agent records of the registered
+originators used by the construct-credit check. One register holds the author's
+own constructs, those stated at setup among them, and borrowed ones (FR-22). A
+construct that is not yet complete breaks no rule: `construct.complete` reports
+it (CONTRACT-002 C).
+
+**Relations between claims, constructs and methods: record rules.** Each breaks
+a rule (`record_invalid`):
+
+| Record | Rule | Code |
+|---|---|---|
+| `inference` | At least one premise; a `warrant`, if given, is not blank | `empty_value` |
+| `inference`, `construct`, `method` | No ID twice in `premises`, `originators`, `chapters`, or `draws_on` | `repeated_entry` |
+| `inference` | The conclusion is neither one of its premises nor the record itself, and it is not its own premise | `concludes_on_premise` |
+| `inference` | `undercuts` concludes on an inference; `supports` and `attacks` on a claim, read from the ID's prefix | `wrong_conclusion_kind` |
+| `construct` | `label.value` is not blank; each relation has a `type` that is not blank and a `lid` of its own | `empty_value`, `bad_link_id`, `duplicate_name` |
+| `construct` | No relation targets the construct itself | `relates_to_itself` |
+| `method` | `statement` is not blank | `empty_value` |
+
+That a named record exists and is of an allowed kind is the reference rule's
+(F). A rival reading is a claim with role `rival_reading`, related to the claim
+it answers by an inference that `attacks` it; an objection is related the same
+way. No tool derives a relation, and none rejects a second claim with role
+`thesis` (assumption).
 
 **Own claims.** `claim.own` set to `true` marks a claim as the book's own
 argument, which `quote.self` reads (assumption: an unset value counts as own for
