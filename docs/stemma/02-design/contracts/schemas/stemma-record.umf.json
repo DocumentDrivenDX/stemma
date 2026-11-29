@@ -10093,6 +10093,10 @@
       },
       {
        "module": "stemma_record",
+       "element": "RoundChoice.claim_sha256"
+      },
+      {
+       "module": "stemma_record",
        "element": "RoundChoice.chosen"
       },
       {
@@ -10212,6 +10216,13 @@
          "cardinality": "optional"
         },
         "claims": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
+        },
+        "claim_sha256": {
          "type": {
           "kind": "scalar",
           "name": "string"
@@ -10414,6 +10425,14 @@
      "id": "RoundChoice.claims",
      "kind": "field",
      "name": "claims",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "scalarType": "string"
+    },
+    {
+     "id": "RoundChoice.claim_sha256",
+     "kind": "field",
+     "name": "claim_sha256",
      "nullability": "absent-allowed",
      "extensions": {},
      "scalarType": "string"

@@ -244,6 +244,16 @@ export const TEMPLATES = {
     ["Nothing needs doing. To link it to a claim you hold: in a manuscript, enclose the words and the citation in a claim mark naming that claim, as in [the words [@key page=\"3\"]]{.claim ids=\"clm-…\"}; without a manuscript, the citation record names it in `claims`. Many citations, such as pointers to further reading, are rightly linked to none."],
     ["link_claim"]),
   "cite.unlinked:check_error": CHECK_FAILED,
+  "takeover.removal:claim_uncited": explain(
+    "You removed a citation from this claim in a round, and the claim has no other citation.",
+    "The claim now stands in your text with no source. Nothing shows that it is supported, and removing the citation did not make it so.",
+    ["Cite a source for it inside its claim mark in the chapter file, reword the claim (`record edit`), or retire it. If it needs no citation, dismiss this finding and say why (`annotate`). Never add a source you have not read to clear this. Writing and builds can carry on meanwhile."],
+    ["add_citation"]),
+  "takeover.removal:manuscript_unreadable": explain(
+    "Whether a claim you removed a citation from is cited again could not be checked: a chapter file cannot be read.",
+    "The unreadable file may be where the claim stands, with or without a citation.",
+    ["Repair the chapter file named in the record.valid finding, then run `check` again."]),
+  "takeover.removal:check_error": CHECK_FAILED,
   "draft.marked:no_key_and_locator": explain(
     "A passage is marked as needing a source, and neither it nor its sentence has a citation with both a source key and a locator, such as a page.",
     "A reader cannot tell where this assertion comes from or where to look, and it may rest on nothing that anyone has read.",
@@ -485,6 +495,8 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   unknown_csl_date: "not a CSL date variable",
   unknown_locator_term: "not a CSL locator term",
   decision_not_by_person: "a decision to admit or reject a source names a person who made it, not a model or software",
+  choice_not_by_person: "a round choice is the author's, so it names a person who made it, not a model or software",
+  choice_digests_differ: "a round choice that gives claim digests gives one for each claim it names",
   support_not_separate: "a claim-support judgment is saved only when it was made in a context separate from the one that drafted the claim",
   support_quote_not_in_passage: "the words a claim-support judgment quotes are not in the passage it judged, character for character",
   support_problem_on_supported: "a verdict of supported names no problem; a claim that goes beyond, overstates or reverses its passage is partly supported or unsupported",

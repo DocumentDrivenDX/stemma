@@ -52,9 +52,9 @@ reader steps P1 to P5 are below.
 | 1 | Word reader | FR-71 | Reading built (CONTRACT-003 F) and used by `takeover`; embedded reference data detected, not decoded; no real saved file tested |
 | 2 | Reference-list reader | FR-92 (ADC-01, ADC-02) | Built over a neutral document; some real entries go unread (CONTRACT-003, Proof Status) |
 | 3 | Author-date recognition and linking | FR-92 (ADC-03 to ADC-08) | Built over a neutral document; some real citations are missed (CONTRACT-003, Proof Status) |
-| 4 | Stemma copy and its reader | FR-35, FR-73 (CPY-01) | Reader built; takeover writes one chapter for each Word file and reads it back before saving. Span edits are not built |
+| 4 | Stemma copy and its reader | FR-35, FR-73 (CPY-01) | Reader built; takeover writes one chapter for each Word file and reads it back before saving. `rounds choose` makes the span edits |
 | 5 | Checks that read the copy | FR-73, FR-92 (CPY-02) | `check` reads the copy that takeover writes (CONTRACT-002 C, "Reading the manuscript"); tested on invented text |
-| 6 | Usable first report | FR-93 | Takeover report and `check` list open causes and group takeover items; usability on a real chapter unmeasured. No one-choice settlement of repeats (needs rounds) |
+| 6 | Usable first report | FR-93 | Takeover report and `check` list open causes and group takeover items; `rounds status` lists each cause once, the largest first, and one choice settles exact repeats. Usability on a real chapter unmeasured |
 
 ### Takeover of a Word chapter as built
 
@@ -450,7 +450,8 @@ data is checked before the library expands it.
 - **Purpose**: List remaining work and apply choices.
 - **Responsibilities**: BR-1514 to BR-1518, BR-1525, BR-1526; uses SD-007 engine for rechecks.
 - **Requirements Addressed**: RND-01 to RND-04, RND-06, RND-07, RND-09, RPT-02.
-- **Interfaces**: `rounds status`, `rounds choose`.
+- **Interfaces**: `rounds status`, `rounds choose` (CONTRACT-002 B6).
+- **As built** (assumptions): a claim is "rewritten" (BR-1518) when its record's text is not what the removing choice digested in `claim_sha256`; a claim whose sentence alone was changed in the chapter is still reported. Causes are ordered by count and, within one, by place in the book. `bind` writes a marker over typed text only where no word is lost (BR-1538), and otherwise leaves it to the author.
 - **Owned by TDs**: US-102, US-103.
 
 ### Component: Takeover mode (`skills/stemma`) — M1; suggestions M2
@@ -554,13 +555,14 @@ Agent turns are in [UF-015](../flows/UF-015-takeover-rounds/UF-015.md) and follo
 - [ ] List detection and the author-date profile have had only limited trials on private files (CONTRACT-003, Proof Status). `takeover` has run on a few files that Word saved and more that name no producer; none had endnotes or citations in footnotes, and the rules of `author-date/4` have not been run on any of them.
 - [ ] **Some citation shapes are still not read.** A bracket that holds only an unlisted lead-in, a note such as `personal communication`, a table or figure locator, or years whose authors stand earlier in the sentence stays as text. So do narrative citations with given names or leading words that the list does not support, and some inverted name particles. Those that name a listed first author and year are pointed out. An unread list entry can still block good links, and the item does not say which entry did.
 - [ ] **One project for many chapters repeats sources.** Each chapter makes its own sources from its own list, and nothing merges them. The report's order of causes is by count, not by what an author should do first.
-- [ ] **A typed full reference can look like a citation.** In a footnote such as `Author, Title (Place, 1850)`, the brackets read as a citation form, so takeover replaces them with an unresolved marker and the sentence gets a claim. It links nothing wrongly, but the author must undo it by hand until footnote binding or `restore_text` exists.
+- [ ] **A typed full reference can look like a citation.** In a footnote such as `Author, Title (Place, 1850)`, the brackets read as a citation form, so takeover replaces them with an unresolved marker and the sentence gets a claim. It links nothing wrongly, and `rounds choose --action restore_text` puts the words back on the author's say.
 - [ ] **Candidates from other chapters.** Takeover reads only the new file's reference lists, so entries of earlier chapters and of libraries are not offered as candidates (CONTRACT-003 H).
 - [ ] **The first `check` report is long.** On a synthetic chapter with 200 footnotes, 1,400 citations, and a 1,000-entry list, the text report ran to about 32,000 lines. Its summary of causes at the top is short; the lines below list every result. Takeover took 4 s and `check` 2 s on one macOS machine.
 - [ ] **Unattributed quotations.** Each is an open finding. How many a real chapter holds is unmeasured; takeover prints the count.
 - [ ] **Field decoding is untested.** The Zotero, Mendeley, and EndNote forms decoded come from research reading and invented files. No file any of those tools saved has been read, so INT-04 is not shown to be met. Citavi, Word's own citation fields, and bookmark citations are not decoded.
 - [ ] **Typed binding may bind little.** A note binds only to a source with a title and only with every word accounted for, so month dates, series, translators, subtitles the record lacks, and any comment keep a note as typed. How much a real chapter loses is unmeasured. A typed reference to a work no source describes makes no provisional source (GRF-01 is met for typed references only where a source exists).
-- [ ] **Reading again applies nothing.** `--again` lists new bindings for the author to apply by editing the chapter; no command applies one, and its earlier citation record is not updated.
+- [ ] **Reading again applies nothing.** `--again` lists new bindings for the author to apply, with `rounds choose --action bind` or in the chapter; the earlier citation record is not updated.
+- [ ] **Rounds are untested on a real chapter.** Some choices end in an edit by hand: a bracketed year kept inside another marker, a marker whose citations were read from different stretches of text, words that stand in a table or that a marker would lose, and a citation with no record. `rounds` names no cause outside reference findings and intake items; the rest are in `check`.
 - [ ] Citations in tables are listed, not read, until the markup can carry them (PRD open question).
 - [ ] Whether check reports should count left-unlinked parentheses is open (PRD).
 - [ ] The pilot PDF formats Chicago notes; a manuscript that cites in author-date form may need another style (PRD open question; SD-008).

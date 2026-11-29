@@ -116,6 +116,9 @@ const ALWAYS = new Set([..."\\`*_[]{}<@^"]);
 /** Characters that start a block when they open a line. */
 const AT_LINE_START = new Set([..."#>-+=|~:"]);
 
+/** Plain text as markup that reads back as that text, wherever on a line it stands. */
+export const escapeText = (text: string): string => escaped(text, 0, text.length, false);
+
 /** The markup of `text[start, end)`. */
 function escaped(text: string, start: number, end: number, heading: boolean): string {
   let out = "";

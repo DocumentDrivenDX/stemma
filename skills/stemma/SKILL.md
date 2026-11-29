@@ -48,7 +48,7 @@ imitate the missing commands by editing record or source files in unchecked ways
 
 | Mode | What this version does |
 |---|---|
-| `takeover` | Takes over a Word or PDF chapter, with any reference libraries: [modes/takeover.md](modes/takeover.md). `import` and `export` move reference libraries in and out (see Reference libraries). Resolution rounds are not built |
+| `takeover` | Takes over a Word or PDF chapter, with any reference libraries: [modes/takeover.md](modes/takeover.md). `import` and `export` move reference libraries in and out (see Reference libraries). `rounds status` and `rounds choose` work through failing references one choice at a time (modes/takeover.md, Resolution rounds) |
 | `start` | Partly built: `init`. Recording a project's thesis, audience, scope and style is not built |
 | `research` | Partly built: capturing, finding and quoting sources, research notes, and recording the author's decision to admit or reject a source. Search records are not built |
 | `note` | Partly built: passages, notes, claims and excerpts. Places and restriction marks are not built |
@@ -377,6 +377,8 @@ Then run `doctor`. At session start in a project, read its `rules.md` and run
 |---|---|
 | `init` | Create a project in the `--project` directory; overwrites nothing |
 | `takeover <file.docx\|file.pdf> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]` | Take one Word or PDF chapter into the project; the originals are only read. Read [modes/takeover.md](modes/takeover.md) first |
+| `rounds status [--unlinked] [--limit <n>] [--offset <n>]` | List the failing references and open takeover items, each cause once, with the choices that fit, and the claims a removal left uncited. Writes nothing |
+| `rounds choose --action <remove\|repoint\|replace\|bind\|close\|restore_text> --actor person:<name> [--citation <id>] [--item <id>] [--finding <key>] [--source <id\|key>] [--locator <term>=<value>\|none] [--prefix <text>] [--suffix <text>] [--occurrence <n>] [--repeats]` | Apply **one choice the author made** to the records and the Stemma copy, recheck, and save it. Never choose for them. Read [modes/takeover.md](modes/takeover.md), Resolution rounds, first |
 | `import <absolute file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` | Bring a reference library in as candidate sources; the file is only read. The same bytes again write nothing without `--again`. A fault names its line and nothing is written (see Reference libraries) |
 | `export --kind <csl-json\|biblatex\|ris> --out <new file> [--batch <import id>] [--policy report\|strict]` | Write sources as one library, with a report of what the file cannot hold. `--out` is taken from the project directory and never overwrites |
 | `record add <kind> --input <absolute file> --actor <person\|model\|software>:<name>` | Add a record, such as a `source`, `citation`, `claim`, or `note` |

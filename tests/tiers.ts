@@ -106,6 +106,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
     "report-view-browser": "the manuscript view in a browser",
     scale: "run time growing in proportion to a project",
     "search-browser": "served search in a browser",
+    rounds: "resolution rounds over a taken-over chapter",
     "search-served": "served search against a brute-force scan",
     "source-view-cli": "`excerpt` showing a quotation in its source",
     "sources-metadata": "metadata and identifier checks",

@@ -528,8 +528,9 @@ tools, and `Project.voice_profile` the profile in use.
 style file is chosen (`init` ships none yet).
 
 **Citations.** A `citation` record is written only for an occurrence in the
-author's existing manuscript: by takeover for an imported one, or with
-`record add` (CONTRACT-002 B) for one Stemma has not imported (assumption). Occurrences in a Stemma-authored manuscript are read from
+author's existing manuscript: by takeover for an imported one, by `rounds
+choose` where the author binds a reference that takeover left as typed text, or
+with `record add` (CONTRACT-002 B) for one Stemma has not imported (assumption). Occurrences in a Stemma-authored manuscript are read from
 its text and MUST NOT be duplicated as records. The record keeps what intake
 found. The manuscript, which links to it by the record ID, is authoritative for
 the current key, locator, quotation, sentence, and claim links (CONTRACT-006
@@ -562,7 +563,16 @@ made. A stored recheck is history; current outcomes are always recomputed.
 intake left unlinked, or a part with a year kept beside a citation, and may
 name as `candidates` the listed sources that the text may cite; it asks for nothing, so it is counted and listed but is
 not remaining work. A `round_choice` with action `restore_text` records that an
-occurrence read as a citation is not one.
+occurrence read as a citation is not one. Only `rounds choose` writes a
+`round_choice`; `record add` and `record edit` refuse it. `claim_sha256`, when
+present, gives for each of `claims` in order the SHA-256 of the claim's `text`
+when the choice was made, by which `takeover.removal` tells a rewritten claim.
+A choice is invalid unless a person made it (`chosen.by`), `claim_sha256` has
+one digest for each claim, and it names what its action decided on: `remove`, a
+`citation` or a `previous_source` (a source taken off the bibliography list);
+`repoint`, a citation and a source; `replace`, a citation and both sources;
+`bind`, an `item` and a `new_source`; `close`, an item; `restore_text`, a
+citation. `chosen.at` is written to the millisecond.
 
 **Review comments.** A `review_comment` is untrusted text from outside the
 project. It changes no claim. `claim_sha256` shows which claim text the

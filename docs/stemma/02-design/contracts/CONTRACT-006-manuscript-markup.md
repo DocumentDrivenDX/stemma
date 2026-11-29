@@ -337,7 +337,10 @@ records, not from the files.
   edit: it takes byte ranges and their replacements with the digest of the bytes
   they were worked out from, and also refuses a range outside the file, one that
   overlaps another or divides a character or a CRLF, and a result the reader
-  cannot read. No command uses it yet.
+  cannot read. `rounds choose` uses it (CONTRACT-002 B6): it replaces one
+  citation item, a cluster, a cluster with the space beside it, an emptied
+  note's marker and definition, or the typed words a bound item stands for, and
+  refuses an edit after which anything else would read differently.
 - Originals are never written.
 
 ### G. Conversion to Typst
