@@ -20,7 +20,8 @@ Stemma has two interfaces: turns in an agent chat (M1 on) and the offline browse
 explorer (M3). The command line's output (CONTRACT-002) reaches the author through the agent.
 Stemma is first and foremost a Claude plugin, and both interfaces serve it.
 Parts of the explorer are built (record browser, source panel, manuscript and the
-served page's search); its graph, maps and typeset pages are not. It does not yet
+served page's search, and the argument and places maps); its connected-graph
+view and typeset pages are not. It does not yet
 meet all of this document: see the
 [adoption plan](../04-build/explorer-ux-adoption-plan.md). The documentation
 microsite (`website/`, see Microsite) is not a product interface. Screen readers
@@ -217,6 +218,7 @@ axe-core run does not show conformance.
 | Thesis, claim, rival reading, objection | Rectangle: double, solid, dashed, dash-dot border |
 | Note or passage (evidence) | Rounded rectangle |
 | Construct | Hexagon |
+| Relation between claims, in the argument map | Rectangle with cut corners |
 | Link | Its stance or relation as written in the record. Opposing links (`contradicts`, `attacks`, `undercuts`) are dashed with a bar end; others solid with an arrow end |
 | Unverified link | Dotted line, a "?" mark, and the word "unverified" |
 | Link in a generated diagram on the microsite | No label is drawn on the line: the renderer places labels where they read as belonging to another line. A link's stance or relation is written first in the box the link starts at, such as "Supports:", repeated in the text equivalent, and shown by the line style, which a legend explains. This replaces, for these drawings only, the rule that a link's own label gives its stance |

@@ -61,7 +61,7 @@ fact.
 | `stemma.manuscript.json` | The manuscript view (L), `author` audience only: the report, and the chapter files when there are any. Written by every export; it says so when the project has no report |
 | `stemma.maps.json` | The argument and places map data (J), `author` audience only |
 | `stemma.export.json` | Manifest, schema `stemma.graph-export/0`: `audience`, `scope`, `corpus_digest`, `data_identity` (J), `exporter`, `arras`, `arras_view`, `search_fold`, SHA-256 of each other file (`files`), `counts`, `omissions[]` (type, reason, count), `dropped_links[]` (relationship, reason, count), `states` (computed, not computed, the checks used and those left out with why), `warnings[]` (code, message, records) |
-| `explorer.html` | With `--page`: one self-contained page with the module and graph texts inlined |
+| `explorer.html` | With `--page`: one self-contained page with the module, graph, source view, manuscript view, and map data texts inlined |
 
 The same data identity, exporter version, audience, and scope MUST produce
 byte-identical files. They hold no time, user, machine path, or git revision.
@@ -394,7 +394,8 @@ These files are generated with an export for the Stemma explorer. They are
 derived, never read back, hold no time or machine value, and are listed with
 digests in the manifest. Shapes are provisional and minimal; the explorer and
 maps designs extend them in a later revision. The page computes no state or
-filtering of its own.
+filtering of its own; the one scope it takes from data it already holds is a
+claim's branch ("Map views").
 
 The **data identity** is the SHA-256 of these lines, each followed by LF:
 
@@ -459,9 +460,16 @@ with no state is not shown to be clear.
 the whole project, and `map argument` and `map places` (CONTRACT-002 B13) give
 the same data for a scope. Both are made only from records the graph projection
 holds: a retired record or one left out whole gives nothing but, where a map
-lists it, its ID or file path and why. Neither reads the restricted store. No
-map is drawn yet, and `explorer.html` holds no map data. The reviewer audience
+lists it, its ID or file path and why. Neither reads the restricted store. The
+explorer draws both maps from the same data ("Map views"). The reviewer audience
 is not built.
+
+The file holds `schema`, `argument` (of the whole project), `chapter_maps[]`,
+and `places`. `chapter_maps` has one entry for each chapter record shown, in
+chapter order: `chapter`, `label`, `empty?`, `nodes[]` (IDs of `argument`'s
+nodes), `links[]` (positions in `argument`'s links), `unconnected_thesis[]`, and
+`not_drawn[]`. Together they are that chapter's map, as `map argument
+--chapter` gives it, so that a page shows it without working out its scope.
 
 `argument` holds `scope` (`chapter?`, `branch?`), `empty?` (why there is no
 claim), `nodes[]`, `links[]`, `unconnected_thesis[]` (`id`, `label`), and
@@ -510,6 +518,51 @@ shown); `no_geometry`; and `no_location` for a place with no location shown.
 Assertions that relate places (`place_assertion`) are in the graph and draw
 nothing here. `public_beside_restricted` names places that show a public
 location and have a restricted one.
+
+**Map views.** Both explorer pages show an "Argument map" and a "Places" view,
+each only where its data holds something: a node; an assertion or a `not_drawn`
+entry. The offline page holds the map data inlined; the served page asks for it
+(`/api/maps`), and its `boot` answer says which views there are. The page is
+given only the filtered data above, so a restricted position is not in it to be
+hidden. The views draw with SVG made by Stemma's own code: no map or layout
+library, no background data, no tile, and no request. Record text is text nodes,
+with hidden characters shown. Nothing in a view changes a record.
+
+- **Addresses.** `#/maps/argument`, `#/maps/argument/chapter/<id>`,
+  `#/maps/argument/branch/<claim id>`, `#/maps/places`, and
+  `#/maps/places/place/<id>`. The record browser is not mounted on them.
+- **Branch.** The page takes a claim's branch from the whole map by the rule
+  under "Scope". A test compares it with `map argument --branch`. Its
+  `not_drawn` list is the whole project's, and says so.
+- **Argument drawing.** Columns, with what is concluded at the left, constructs
+  last, and room kept for a line where it passes a column (for at most 600 such
+  places; beyond that lines may run behind boxes). Kinds and links are told
+  apart as DESIGN.md sets out, never by color alone. Each box is a link to its
+  record. At most 120 items and 360 links are drawn: the thesis first, then
+  claims, each with what is joined to it. A larger scope says that its drawing
+  is partial and gives both counts.
+- **Argument list.** Every item of the scope, each with the links that end at
+  it, in words, with each reason a link is unverified and a link to the record
+  that states it. 100 items, then 100 more on request.
+- **Places drawing.** A flat grid of longitude and latitude, one degree of
+  longitude drawn as wide beside a degree of latitude as at the middle of the
+  fitted view. The page says there is no background map. Longitudes are cut
+  where the widest stretch holds no location, so places beside the 180th
+  meridian stay beside each other. Each assertion is lettered and drawn apart. A
+  dashed ring shows a stated distance of a point only, drawn roughly; a distance
+  stated for an area is in words only. A restricted broad area is hatched and
+  named "Restricted: broad area", its letter at a corner: no centre, average, or
+  preferred point is worked out. A fitted view is at least 2 degrees of latitude
+  tall. Buttons zoom, move, and fit, from the drawn shapes alone; marks outside
+  the view are left out of it and counted. At most 300 locations are drawn, the
+  chosen place's first, and a larger map says it is partial. A mark chooses its
+  place, which lists every assertion and undrawn row of that place, saying that
+  they differ where the recorded geometries do.
+- **Places list and not drawn.** Every assertion by place, in words with its
+  positions as written, sources, certainty, method, and stated distance or that
+  none is stated; 100 places, then more on request. `not_drawn` is listed below
+  both forms, 100 rows, then more on request.
+- A screen at least 60rem wide opens on the drawing, a narrower one on the list.
 
 ### K. Source views
 
@@ -833,7 +886,8 @@ for by a digest the snapshot records, in places the command was given
 | `GET /pdf-worker.js`, `GET /pdfjs/pdf.worker.min.js`, `GET /pdfjs/openjpeg_nowasm_fallback.js`, `GET /pdfjs/jbig2_nowasm_fallback.js` | none | The pinned pdf.js worker and its two image decoders. They hold no project data |
 | `POST /api/session` | `{}`, signed with the one-time code | `{"secret"}`, once; after that the refusal `code_used` or `code_expired` |
 | `POST /api/status` | `{}` | `{"state": "current" \| "rebuilding" \| "failed", "data_identity"?, "message"?}` |
-| `POST /api/boot` | `{}` | Banner data, the manuscript view's state, and whether it holds chapters |
+| `POST /api/boot` | `{}` | Banner data, the manuscript view's state, whether it holds chapters, and which map views there are (J) |
+| `POST /api/maps` | `{}` | The map data (J), as `stemma.maps.json` holds it |
 | `POST /api/arras` | `{"call"}` with `call` one of `version`, `viewer`, `meta`, `status`, `schemaCatalog`; or `{"call": "export", "request"}` | What arras's static client answers |
 | `POST /api/query` | `{"module", "query", "variables"?}` | What arras's `moduleQuery` answers, or its refusal; for arras's search query, Stemma's answer in its shape |
 | `POST /api/search` | `{"text", "type"?, "offset", "limit"}` and nothing else | One page of Stemma's search ("Search") |
@@ -1669,7 +1723,7 @@ output, and checks that a coordinate seeded in prose is warned about.
 | Local server (M) | Local tests of each rule against raw requests, the built command, and headless Chromium on one macOS system (Apple silicon), with a hostile page on another loopback port and a name mapped to this computer; another program taking a stopped server's port before and after the page has data, answering 200 with no proof, a made-up one, and a real answer repeated; real answers with a changed body; changed paths, statuses, and nonces and repeated requests against the signing code; the installed plugin served the worked example. Worked example: ready in 2.6 s, rebuilt in 2.5 s after an edit, 7 ms a call for the scan; the holding process used up to 0.9 GB while building and 0.1 GB after. Synthetic project of 5,000 sources (172,873 inputs, 79,020 entries, no report): ready in 31 s, rebuilt in 32 s after an edit, 11 s after a touch that changed nothing; the scan adds about 0.2 s to each call (a search took 0.25 s; the page opened in 0.9 s); the holding process used up to 9.4 GB while building and 1.5 GB half a minute after (its resident size still showed 11.6 GB) | Linux and Windows, where the launch file, the opener, and the file modes are untried; desktop apps and the system's real opener; other browsers; a real author's project; a computer with 16 GB or less; a network file system; keyboard and screen-reader use by hand; any outside security review |
 | Originals (M, "Originals") | Local tests over invented PDFs and images: the page rule on every case and on the worked example's records (every part of its 14 source files is a page of its one PDF); links, swapped, changed, and unrecorded files; each refusal; headless Chromium from every place a source view appears, with each reason, a PDF with scripts, links, a form, XFA, and an attachment (no policy violation, other request, dialog, window, or download), JPEG 2000 and CCITT images drawn with every later script blocked, a character map, and changed answers. The installed plugin served an invented original and pdf.js's parts. One local run, not in the tests, with the worked example's own PDFs on one macOS system (Apple silicon): for one passage of each of the 14 source files, the passage's words were on the page the rule gives when that PDF was read again, and each page was drawn in 0.2 to 3.8 s from opening the passage, with no console message. The release grew by about 2.3 MB: the worker 1.33 MB, the two decoders 0.47 MB, and the served page's script from 0.42 to 0.94 MB | Other browsers, systems, and slower machines; PDFs of other kinds, very large ones, and those with embedded color profiles (not applied); a JBIG2 image in the tests (CCITT, which the same decoder reads, is tested); a JPEG page image drawn in the browser; Windows, which has no flag to refuse a link at opening; keyboard and screen-reader use by hand; any outside security review |
 | Served search (M, "Search") | Local tests against a brute-force scan on a synthetic project of 150 sources, every substring of 1 to 6 code points of Latin, Greek, Arabic, Japanese, Thai, and hostile test titles, bounds, and headless Chromium (every page of a search, and all 260 links of a record in each direction). Synthetic project of 5,000 sources (79,020 entries of 14 types, 20 million characters of search text, one macOS machine): 400 queries gave the matches, counts, and order of a brute-force scan over all 38,690 pages (7.7 million listed matches, up to 78,441 for one query); 542 records of every type were found by ID, and 294 by words read from their record files. One page took a median of 13 ms in the process (95th percentile 22 ms, at most 62 ms; 60 ms for 16 words), and about 0.2 s through the server, nearly all of it the freshness scan. Preparing search took 0.12 s and 22 MB of heap at the start of each snapshot; against the previous version the holding process's footprint grew from 1.42 GB to 1.46 GB, half a minute after a build that took 30.3 s before and 30.8 s after. The largest page of 200 matches measured 431 KB. In the page: the Search view showed a first page in 0.3 to 0.8 s and another page in 0.2 to 0.3 s; arras's box showed 200 matches in about 0.8 s, its 0.25 s typing delay included, at up to 3,400 elements (500 matches: up to 8,200, and narrowing to one type took 0.44 s against 0.30 s); a chapter's 375 citations and 125 claims were all listed after 12 presses of "Show more", each 0.3 to 0.5 s | A real author's project; much larger projects; other browsers, systems, and slower machines; a record with thousands of links; keyboard and screen-reader use by hand |
-| Maps | Argument and geographic views over synthetic data rendered quickly; a 300-claim map was unreadable without scope | Real data |
+| Maps | An earlier feasibility test over synthetic data: a 300-claim map was unreadable without scope. Map views ("Map views", J), over invented records: tests of the data, of a branch against the command's, of the layouts (bounds, no box over another, the 180th meridian), and of restricted positions in the export, page, and served answers; in headless Chromium on one macOS system, offline with the network off and served: kinds and links told apart by outline and line, every drawn item and link also in the list, a record opened by keyboard and returned from, hostile text inert, no request beyond the page's own server, axe-core with no violation on each form of both views in light and dark, a partial large map, and a 375 pixel screen | Real data, and any large real project; other browsers and systems; keyboard and screen-reader use by hand; whether a reader finds a large drawing readable |
 | MCP: how hosts start it (spike, one macOS system, throwaway profiles, a stand-in model API on 127.0.0.1 and no sign-in) | Claude Code 2.1.236 started a probe plugin's server from `plugin.json`, both through `claude mcp list` and at the start of a headless session (`claude -p`), before any tool call: it filled `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}` in the arguments, set `CLAUDE_PROJECT_DIR` to the directory the session was started in (also a subdirectory of a git repository, not its root), used that as the working directory, had made the data directory, offered the tool to the model as `mcp__plugin_probe_probe__status`, and ended the server with SIGINT. A declared plugin dependency was still installed. **Codex CLI 0.150.1** read the same `mcpServers` from `.claude-plugin/plugin.json`, listed the variables unfilled, and in a session started the plain form from the session's directory, with its read-only sandbox: a script planted there under the literal name ran. With the guard, in the same setup, nothing ran, and Claude Code still connected. Anthropic's documentation says that claude.ai chat ignores local MCP servers and that Cowork loads them only for sessions on the author's computer (fetched 2026-11-27) | A tool call made by a real session's model; the desktop app; the interactive terminal; Cowork, claude.ai, ChatGPT desktop; Windows and Linux; how Codex shows the guard's refusal; later releases of any host |
 | MCP server (N) | Local tests on one macOS system (Apple silicon) of the built command: quiet starts with and without a project (no file written, listener, or child process), each tool on the worked example with a stand-in opener, the project unchanged, the code and secret searched for in both outputs, process arguments, the lock, and the kept files, hostile arguments and lines, an invented source whose text gives orders and one that holds a coordinate, one server across two MCP processes and `browse`, endings by closed input, signals, idle time, and a call under way; the shell answers without Bun, and hands over when it appears; the declared command run with unfilled variables from a directory holding planted scripts. In headless Chromium, `open` led to the cited record's page. The install check ran the declared command from the installed copy: Claude Code 2.1.236 connected to it before setup, when it wrote nothing, and after; a test client got status, search, a highlighted source view, and with a stand-in opener an explorer at the record. Once, by hand, a headless Claude Code 2.1.236 session with the installed plugin in a throwaway profile and a stand-in model API connected to the server in 98 ms, offered its five tools to the model as `mcp__plugin_stemma_stemma__<tool>`, and ended it with SIGINT, leaving no process and no change in the data directory | A tool call chosen by a real model; the desktop app; the interactive terminal; the system's real opener from the server; Windows and Linux; a large project through the tools; any outside security review |
 | Marks on originals (M) | Local tests on one macOS system: each refusal over invented one-page PDFs; the memory bound, with the reader's peak measured, on invented files that unpack to gigabytes (images and content streams); boxes compared with the pixels headless Chromium draws, over one invented layout with scaling, character and word spacing, narrowed letters, kerning, leading, and a raised run; the worked example's 125 passage segments, 6 marked and looked at by eye, measured before the refusals for symbol fonts and annotations and the memory bound | The worked example with those refusals and that bound; the bound on Linux (the tests measure it where they run) and Windows, and under memory pressure; legitimate pages that need more than 1.5 GiB; Fonts embedded in the many forms publishers use, beyond the two born-digital originals of the worked example; other browsers and systems; a font whose shapes differ from the letters it names is not detected |

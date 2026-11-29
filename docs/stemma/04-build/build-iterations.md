@@ -27,7 +27,7 @@ work in progress elsewhere and wait until it reaches `main`.
 | 19 | Takeover suggestions | FR-82 | 8, 13 | Held |
 | 20 | Typeset pages and preview in the explorer | FR-65, 76 | 5, 11 | Held |
 | 21 | Connected-graph view | FR-64 (ADR-008) | upstream arras | Needs an arras contribution |
-| 22 | Places and maps | FR-81, 66 to 68 | 11, 13 | Open after 11, 13 |
+| 22 | Places and maps | FR-81, 66 to 68 | 11, 13 | Place records, the restricted store and release scan, the maps' data, and both maps drawn in the served and offline explorer (CONTRACT-005 J), the places map with no background; invented records only |
 | 23 | Reviewer package and comments | FR-46, 79 | 18, 20, 22 | Held |
 | 24 | A citation shown in its source: agent and graph browser | FEAT-012, FR-61, FR-64 (to be specified) | 11 | On main; originals not opened yet (25) |
 | 25 | Manuscript browser: from a reference to the highlighted source | FEAT-012, FR-65 (to be specified) | 24, 1, 4 | Clickable report and chapter files, `stemma browse`, originals with highlighting where positions are certain and labelled estimates on scans, and MCP built. A chapter citation is highlighted only where its record names a captured passage; takeover captures none. Places in a taken-over original are shown for citing sentences only. Chapters tested on invented files only |

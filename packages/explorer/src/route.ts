@@ -93,6 +93,31 @@ export function searchRouteOf(hash: string): SearchRoute | undefined {
   }
 }
 
+// The two map views' routes. The chosen scope and the chosen place are in the
+// fragment, so that Back from a record comes back to them.
+export type MapRoute =
+  | { map: "argument"; scope?: { kind: "chapter" | "branch"; id: string } }
+  | { map: "places"; place?: string };
+
+export function mapHref(route: MapRoute): string {
+  if (route.map === "places") return route.place === undefined ? "#/maps/places" : `#/maps/places/place/${encodeURIComponent(route.place)}`;
+  return route.scope === undefined ? "#/maps/argument" : `#/maps/argument/${route.scope.kind}/${encodeURIComponent(route.scope.id)}`;
+}
+
+/** The map view a fragment names, or nothing when it is another view's. */
+export function mapRouteOf(hash: string): MapRoute | undefined {
+  const [first, map, kind, id, ...more] = hash.replace(/^#\/?/, "").split("/");
+  if (first !== "maps" || (map !== "argument" && map !== "places")) return undefined;
+  if (more.length > 0 || !id) return { map };
+  try {
+    const named = decodeURIComponent(id);
+    if (map === "places") return kind === "place" ? { map, place: named } : { map };
+    return kind === "chapter" || kind === "branch" ? { map, scope: { kind, id: named } } : { map };
+  } catch {
+    return { map };
+  }
+}
+
 /** A record's page in the record browser. */
 export const recordHref = (type: string, key: string): string => `#/explore/stemma/${encodeURIComponent(type)}/${encodeURIComponent(key)}`;
 

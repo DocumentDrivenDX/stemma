@@ -4,7 +4,7 @@
 import { highlightTargets, type HighlightTargets, type ManuscriptView, type RecordStates, recordStates, type TextOriginal, textOriginals } from "@stemma/core";
 import { compareCodePoints, type Corpus, corpusDigest, decodeUtf8, isObject, type LoadedFile, SEARCH_FOLD_VERSION, sha256, type SourceFile } from "@stemma/records";
 import { searchData } from "./inspect.ts";
-import { argumentMap, MAPS_SCHEMA, placesMap } from "./maps.ts";
+import { type MapsData, mapsData } from "./maps.ts";
 import { graphDocument, jsonText, MODULE_NAME, moduleDocument, VIEW_VERSION } from "./module.ts";
 import { type ManuscriptPort, manuscriptFile, manuscriptOf, quotedPassages } from "./manuscript.ts";
 import { fillPage } from "./page.ts";
@@ -182,6 +182,8 @@ function assemble(corpus: Corpus, request: ExportRequest, served = false) {
 export function exportGraph(corpus: Corpus, request: ExportRequest): Export {
   const { states, projection, sources, manuscript, moduleText, graphText, shared, banner } = assemble(corpus, request);
   const exportedKeys = new Set(projection.entities.map((e) => e.key));
+  // Filtered before it is written, as every other file is: no page filters a map.
+  const maps = jsonText(mapsData(corpus, projection, states));
   const files: { name: string; text: string }[] = [
     { name: FILES.module, text: moduleText },
     { name: FILES.graph, text: graphText },
@@ -192,14 +194,10 @@ export function exportGraph(corpus: Corpus, request: ExportRequest): Export {
     },
     { name: FILES.sourceviews, text: sources.text },
     { name: FILES.manuscript, text: manuscript.text },
-    // Filtered before it is written, as every other file is: no page filters a map.
-    {
-      name: FILES.maps,
-      text: jsonText({ schema: MAPS_SCHEMA, argument: argumentMap(corpus, projection, states), places: placesMap(corpus, projection, states) }),
-    },
+    { name: FILES.maps, text: maps },
   ];
   if (request.template !== undefined) {
-    files.push({ name: PAGE, text: fillPage(request.template, { banner: jsonText(banner()), [MODULE_NAME]: moduleText, graph: graphText, sourceviews: sources.text, manuscript: manuscript.text }) });
+    files.push({ name: PAGE, text: fillPage(request.template, { banner: jsonText(banner()), [MODULE_NAME]: moduleText, graph: graphText, sourceviews: sources.text, manuscript: manuscript.text, maps }) });
   }
   const manifest: Manifest = {
     schema: EXPORT_SCHEMA, scope: "all", ...shared,
@@ -232,6 +230,8 @@ export interface Served {
   graphText: string;
   views: SourceViewsFile["views"];
   manuscript: ManuscriptView;
+  /** The data of the two maps, as the author export writes it (J). */
+  maps: MapsData;
   /** What the server's search reads (CONTRACT-005 M, "Search"): the types in declaration order, and each entry in theirs, then by key. */
   search: { types: { type: string; label: string }[]; entries: { type: string; key: string; label: string; text: string }[] };
   /** What each source file records of its original (CONTRACT-005 M, "Originals"). */
@@ -253,6 +253,7 @@ export function servedData(corpus: Corpus, request: Pick<ExportRequest, "version
     data_identity: made.shared.data_identity,
     banner: { ...banner, warnings: banner.warnings.filter((w) => w.code !== "large_graph").map(servedWarning) },
     moduleText: made.moduleText, graphText: made.graphText, views: made.sources.views, manuscript: made.manuscript.view,
+    maps: mapsData(corpus, made.projection, made.states),
     originals: textOriginals(corpus),
     highlights: highlightTargets(corpus, made.sources.views),
     search: searchData(made.projection),

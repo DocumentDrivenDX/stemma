@@ -118,6 +118,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
     "graph-cli": "`graph export` and its page",
     "highlight-browser": "marks on originals against drawn pixels",
     "images-cli": "figures' images typeset by the pinned Typst, and `scan release` over picture files",
+    "maps-browser": "the argument map and places map drawn in a browser, offline and served",
     "mcp-browser": "the MCP server's page in a browser",
     "mcp-tools": "the MCP tools over a whole project",
     "originals-browser": "original pages in a browser",

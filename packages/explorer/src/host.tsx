@@ -6,10 +6,12 @@ import { createStaticClient, GraphLoadError, InvalidDocument, loadStore, staticS
 import type { ManuscriptView } from "../../core/src/manuscript-view.ts";
 import type { SourceView } from "../../core/src/source-view.ts";
 import type { BannerData } from "../../graph/src/export.ts";
+import type { MapsData } from "../../graph/src/maps.ts";
 import { Explorer } from "./app.tsx";
 import { Chapters } from "./Chapters.tsx";
 import { foldingClient } from "./client.ts";
 import { Manuscript } from "./Manuscript.tsx";
+import { MapView } from "./MapView.tsx";
 import type { GetSourceView } from "./SourcePanel.tsx";
 
 const dataText = (id: string): string => document.getElementById(id)!.textContent!;
@@ -47,9 +49,14 @@ async function start(): Promise<void> {
     const schemaApi = staticSchemaApi();
     const getView = inlinedViews();
     const manuscript = JSON.parse(dataText("stemma-manuscript")) as ManuscriptView;
+    const maps = JSON.parse(dataText("stemma-maps")) as MapsData;
     root.render(
       <div className="stemma-page">
         <Explorer banner={banner} client={client} schemaApi={schemaApi} getView={getView}
+          maps={{
+            argument: maps.argument.nodes.length > 0, places: maps.places.assertions.length + maps.places.not_drawn.length > 0,
+            view: (route) => <MapView data={maps} route={route} />,
+          }}
           manuscript={manuscript.state === "none" ? undefined : (route) => <Manuscript view={manuscript} route={route} getView={getView} />}
           chapters={manuscript.chapters ? (route) => <Chapters view={manuscript.chapters!} route={route} getView={getView} /> : undefined} />
       </div>,

@@ -115,8 +115,10 @@ N/A — the user stories name the tasks.
   reason.
 - GEO-06. Viewing a map must send no network request, including for background
   map data.
-- GEO-07. Background map data must be bundled, and its source and licence terms
-  recorded.
+- GEO-07. The map must say what lies behind its locations. This version bundles
+  and downloads no map data and no tiles: locations are drawn on a plain grid of
+  longitude and latitude, and the page says there is no background map. A later
+  background must be bundled, with its source and licence terms recorded.
 
 #### Restricted locations (FR-68)
 
@@ -202,16 +204,18 @@ N/A — requirement verification covers this feature.
   public, and through an unclassified place name.
 - **Risk**: No scan detects every way to disclose a location. Images, git
   history, and text already sent to a hosted model are leak routes.
-- **Risk**: A coarse background map may be too coarse for site-scale places, and
-  its borders may matter to a press.
+- **Limit**: The places map has no background (GEO-07), so a reader cannot tell
+  from it where a position lies on land, beyond its longitude and latitude. A
+  later background may be too coarse for site-scale places, and its borders may
+  matter to a press.
 
 ## Dependencies
 
 - **Other features**: FEAT-005, FEAT-011, and FEAT-012 (required). FEAT-001
   supplies thesis and methodology inputs; FEAT-009 redacts or reports protected
   source material and warns of stray coordinates; FEAT-007 owns reports.
-- **External services**: Map layout, projection, and background map data chosen
-  in design. Map data, restricted-store, and scan interfaces belong in Contracts.
+- **External services**: None. Map layout and projection are Stemma's own, and
+  there is no background map data (GEO-07). Map data, restricted-store, and scan interfaces belong in Contracts.
 - **PRD requirements**: FR-66, FR-67, FR-68, FR-81 (P0, M3).
 
 ## Out of Scope
@@ -228,6 +232,7 @@ N/A — requirement verification covers this feature.
 Defaults adopted when this was built, each open to the product owner's change:
 a link is unverified when it is unreviewed or, for evidence, has no current
 support record answering supported, and the map says which; a restricted site shows nothing unless the author sets release `area` and
-records a broad polygon, and no limit is set on how broad it is; the release
+records a broad polygon, and no limit is set on how broad it is; the places map
+has no background and no map data or tiles are bundled or downloaded; the release
 scan covers what CONTRACT-002 B12 states, and no picture's content or metadata;
 the outside coordinate store is at CONTRACT-001 H's default location.

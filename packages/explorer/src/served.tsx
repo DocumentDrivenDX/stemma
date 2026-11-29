@@ -7,15 +7,17 @@ import { createRoot } from "react-dom/client";
 import type { ManuscriptView } from "../../core/src/manuscript-view.ts";
 import type { PageSegment, SourceView } from "../../core/src/source-view.ts";
 import type { BannerData } from "../../graph/src/export.ts";
+import type { MapsData } from "../../graph/src/maps.ts";
 import { Explorer } from "./app.tsx";
 import { Chapters } from "./Chapters.tsx";
 import { foldingClient } from "./client.ts";
 import { Manuscript } from "./Manuscript.tsx";
+import { MapView } from "./MapView.tsx";
 import { Original, originalSource } from "./Original.tsx";
 import { type PdfEngine, startPdfEngine } from "./pdf-engine.ts";
 import { SearchView } from "./Search.tsx";
 import { CallFailed, isSearch, noSchemaApi, type Read, readsOf, type Redemption, remoteClient, Server, takeCode } from "./remote.ts";
-import type { ManuscriptRoute, SearchRoute } from "./route.ts";
+import type { ManuscriptRoute, MapRoute, SearchRoute } from "./route.ts";
 import { type GetSourceView, Served, ShowOriginal, Text, useLoaded } from "./SourcePanel.tsx";
 
 /** How often the page asks whether its data is still current, shown or hidden. */
@@ -30,6 +32,7 @@ interface Loaded {
   banner: BannerData;
   manuscript: boolean;
   chapters: boolean;
+  maps: { argument: boolean; places: boolean };
 }
 
 type Phase =
@@ -99,6 +102,16 @@ function ServedManuscript({ read, route, getView }: { read: Read; route: Manuscr
   return <main className="st:p-4">{found?.failed === undefined ? <p>Loading.</p> : <p role="alert">The manuscript could not be read: <Text value={found.failed} /></p>}</main>;
 }
 
+function ServedMap({ read, route }: { read: Read; route: MapRoute }) {
+  const found = useLoaded<{ data?: MapsData; failed?: string }>(
+    "maps",
+    async () => ({ data: await read<MapsData>("/api/maps", {}) }),
+    (failed) => ({ failed }),
+  );
+  if (found?.data) return <MapView data={found.data} route={route} />;
+  return <main className="st:p-4">{found?.failed === undefined ? <p role="status">Loading the map.</p> : <p role="alert">The map could not be read: <Text value={found.failed} /></p>}</main>;
+}
+
 /** One snapshot's pages. Give it a key of its number, so that nothing of another stays. */
 function Ready({ server, loaded, lost, pdf }: { server: Server; loaded: Loaded; lost(error: CallFailed): void; pdf: PdfEngine }) {
   const lostNow = useRef(lost);
@@ -129,6 +142,7 @@ function Ready({ server, loaded, lost, pdf }: { server: Server; loaded: Loaded; 
     <ShowOriginal value={made.showOriginal}>
       <div className="stemma-page">
         <Explorer banner={loaded.banner} served client={made.client} schemaApi={noSchemaApi} getView={made.getView} search={made.search}
+          maps={{ ...loaded.maps, view: (route) => <ServedMap read={made.read} route={route} /> }}
           manuscript={loaded.manuscript ? (route) => <ServedManuscript read={made.read} route={route} getView={made.getView} /> : undefined}
           chapters={loaded.chapters ? (route) => <ServedManuscript read={made.read} route={route} getView={made.getView} /> : undefined} />
       </div>
@@ -193,9 +207,9 @@ function App({ server, code, pdf }: { server: Server; code: Promise<Redemption |
           if (loaded) drop({ kind: "waiting" });
           const began = era;
           const identity = status.data_identity;
-          const boot = await readsOf(server, identity, () => {})<{ banner: BannerData; manuscript_state: string; chapters: boolean }>("/api/boot", {});
+          const boot = await readsOf(server, identity, () => {})<{ banner: BannerData; manuscript_state: string; chapters: boolean; maps: Loaded["maps"] }>("/api/boot", {});
           if (era === began && !over) {
-            loaded = { identity, number: ++number, banner: boot.banner, manuscript: boot.manuscript_state !== "none", chapters: boot.chapters };
+            loaded = { identity, number: ++number, banner: boot.banner, manuscript: boot.manuscript_state !== "none", chapters: boot.chapters, maps: boot.maps };
             confirm();
             setPhase({ kind: "ready", loaded });
           }

@@ -8,10 +8,9 @@ import {
 } from "@stemma/records";
 import type { Projection } from "./project.ts";
 
-export const MAPS_SCHEMA = "stemma.maps/0";
+export { ARGUMENT_LEGEND, branchOf, PLACE_REASONS, PLACES_LEGEND } from "./map-scope.ts";
 
-export const ARGUMENT_LEGEND = "A link is marked unverified when its record is unreviewed or, for evidence, has no current support record that answers supported for each passage it offers; the reasons say which. Support is judged only for evidence offered as support, so a link recorded as contradicting, qualifying or giving context is always marked. A link with no mark is not shown to be right: a review mark records what a person said, and a support record what a model answered. Neither is proof, and the map does not judge whether the argument is sound.";
-export const PLACES_LEGEND = "Each location is one source's statement, drawn apart from the others: where they differ, none is merged or preferred. A distance of uncertainty that is not stated is unstated, never nothing. No name is looked up to give a position. A location not marked restricted is public and is shown. A restricted one shows the broad area its author chose, or nothing; names, relations, other locations and prose can still give a site away. An unreviewed mark records only that nobody has recorded a review.";
+export const MAPS_SCHEMA = "stemma.maps/0";
 
 type Reason =
   | "unreviewed" | "no_support_judgment_for_this_stance" | "no_passage" | "support_missing" | "support_stale" | "support_only_partial"
@@ -92,7 +91,11 @@ const grouped = (list: [string, string][]): Map<string, string[]> => {
 };
 
 export function argumentMap(corpus: Corpus, projection: Projection, states: RecordStates, scope: MapScope = {}): ArgumentMap {
-  const shown = shownRecords(corpus, projection);
+  return argumentMapper(corpus, shownRecords(corpus, projection), states)(scope);
+}
+
+/** The argument maps of one project, whose indexes and support judgments every scope shares. */
+function argumentMapper(corpus: Corpus, shown: ReturnType<typeof shownRecords>, states: RecordStates): (scope: MapScope) => ArgumentMap {
   const of = (id: string, kind: string) => {
     const found = shown.get(id);
     return found && found.data.kind === kind ? found : undefined;
@@ -104,7 +107,30 @@ export function argumentMap(corpus: Corpus, projection: Projection, states: Reco
   const concluding = grouped(inferences.map((id) => [String(shown.get(id)!.data.conclusion), id]));
   const using = grouped(inferences.flatMap((id) => strings(shown.get(id)!.data.premises).map((p): [string, string] => [p, id])));
   const isRival = (id: string) => of(id, "claim")?.data.role === "rival_reading";
+  const texts = new SourceTexts(corpus);
 
+  /** Why an evidence link has no current supporting support record, if it has none. */
+  const judged = new Map<string, Reason[]>();
+  const unsupported = (attestation: string): Reason[] => {
+    let found = judged.get(attestation);
+    if (!found) judged.set(attestation, found = judge(attestation));
+    return found;
+  };
+  const judge = (attestation: string): Reason[] => {
+    const data = shown.get(attestation)!.data;
+    if (data.stance !== "supports" && data.stance !== "partly_supports") return ["no_support_judgment_for_this_stance"];
+    const claim = shown.get(String(data.claim));
+    if (!claim) return ["support_cannot_be_told"];
+    const mine = [...supportingPassages(corpus, String(data.claim)).passages]
+      .filter(([, through]) => through.some((l) => idOf(l.attestation) === attestation));
+    if (mine.length === 0) return ["no_passage"];
+    return [...new Set(mine.flatMap(([passage, through]): Reason[] => {
+      const { status } = pairOf(corpus, texts, claim.file, passage, through);
+      return status === "supported" ? [] : [SUPPORT_REASONS[status]];
+    }))].sort();
+  };
+
+  return (scope) => {
   const claimsIn = new Set<string>();
   const inferencesIn = new Set<string>();
   /** Attestations that are premises, whose evidence comes with them. */
@@ -168,7 +194,6 @@ export function argumentMap(corpus: Corpus, projection: Projection, states: Reco
     for (const inference of inferences) bring(inference);
   }
 
-  const texts = new SourceTexts(corpus);
   const nodes = new Map<string, MapNode>();
   const links: MapLink[] = [];
   const stateOf = (id: string) => states.records.get(id) ?? [];
@@ -186,20 +211,6 @@ export function argumentMap(corpus: Corpus, projection: Projection, states: Reco
     links.push({ from, to, record, ...more, states: stateOf(record), unverified });
   };
 
-  /** Why an evidence link has no current supporting support record, if it has none. */
-  const unsupported = (attestation: string): Reason[] => {
-    const data = shown.get(attestation)!.data;
-    if (data.stance !== "supports" && data.stance !== "partly_supports") return ["no_support_judgment_for_this_stance"];
-    const claim = shown.get(String(data.claim));
-    if (!claim) return ["support_cannot_be_told"];
-    const mine = [...supportingPassages(corpus, String(data.claim)).passages]
-      .filter(([, through]) => through.some((l) => idOf(l.attestation) === attestation));
-    if (mine.length === 0) return ["no_passage"];
-    return [...new Set(mine.flatMap(([passage, through]): Reason[] => {
-      const { status } = pairOf(corpus, texts, claim.file, passage, through);
-      return status === "supported" ? [] : [SUPPORT_REASONS[status]];
-    }))].sort();
-  };
   const claimNode = (id: string) => node(id, { role: String(shown.get(id)!.data.role) });
 
   for (const id of [...claimsIn].sort(compareCodePoints)) {
@@ -252,6 +263,55 @@ export function argumentMap(corpus: Corpus, projection: Projection, states: Reco
     unconnected_thesis: claims.filter((id) => shown.get(id)!.data.role === "thesis" && !linked.has(id)).map((id) => ({ id, label: shown.get(id)!.label })),
     not_drawn: [...notDrawn].sort(([a], [b]) => compareCodePoints(a, b)).map(([record, reason]) => ({ record, reason })),
   };
+  };
+}
+
+/** One chapter's map, by reference into the map of the whole project. */
+export interface ChapterScope {
+  chapter: string;
+  label: string;
+  empty?: string;
+  /** IDs of nodes of the whole map. */
+  nodes: string[];
+  /** Positions in the whole map's links. */
+  links: number[];
+  /** Thesis claims no link of this chapter's map reaches. */
+  unconnected_thesis: { id: string; label: string }[];
+  not_drawn: NotDrawn[];
+}
+
+/** What `stemma.maps.json` holds, and what both explorer pages draw from. */
+export interface MapsData {
+  schema: typeof MAPS_SCHEMA;
+  argument: ArgumentMap;
+  /** In chapter order, so that a page shows a chapter's map without working out its scope. */
+  chapter_maps: ChapterScope[];
+  places: PlacesMap;
+}
+
+const linkKey = (l: MapLink): string => JSON.stringify([l.from, l.to, l.record, l.relation ?? "", l.stance ?? ""]);
+
+export function mapsData(corpus: Corpus, projection: Projection, states: RecordStates): MapsData {
+  const shown = shownRecords(corpus, projection);
+  const mapOf = argumentMapper(corpus, shown, states);
+  const argument = mapOf({});
+  const at = new Map(argument.links.map((l, i) => [linkKey(l), i]));
+  const order = (id: string) => Number(shown.get(id)!.data.order ?? 0);
+  const chapters = [...shown].filter(([, r]) => r.data.kind === "chapter").map(([id]) => id)
+    .sort((a, b) => order(a) - order(b) || compareCodePoints(a, b));
+  return {
+    schema: MAPS_SCHEMA,
+    argument,
+    chapter_maps: chapters.map((chapter) => {
+      const map = mapOf({ chapter });
+      return {
+        chapter, label: shown.get(chapter)!.label, ...(map.empty === undefined ? {} : { empty: map.empty }),
+        nodes: map.nodes.map((n) => n.id), links: [...new Set(map.links.map((l) => at.get(linkKey(l))!))],
+        unconnected_thesis: map.unconnected_thesis, not_drawn: map.not_drawn,
+      };
+    }),
+    places: placesMap(corpus, projection, states),
+  };
 }
 
 // ---------- places ----------
@@ -292,15 +352,6 @@ export interface LocationAssertion {
 }
 
 export type PlaceReason = "restricted_not_shown" | "restricted_no_area" | "untraced" | "no_geometry" | "no_location" | "record_left_out";
-
-export const PLACE_REASONS: Record<PlaceReason, string> = {
-  restricted_not_shown: "Restricted: not shown",
-  restricted_no_area: "Restricted: not shown, because no broad area is recorded",
-  untraced: "untraced: no source or passage that can be shown is recorded as its evidence, so it is not drawn",
-  no_geometry: "no position is recorded; a name is never looked up",
-  no_location: "no location is recorded for this place",
-  record_left_out: "its record cannot be read or breaks a record rule, so nothing of it is shown; `check` explains it",
-};
 
 export interface PlaceRow {
   /** The location, or the place where it has none. */

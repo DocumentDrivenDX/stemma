@@ -170,6 +170,7 @@ export async function buildTemplate(): Promise<string> {
     data("stemma-graph", PLACEHOLDERS.graph!),
     data("stemma-sourceviews", PLACEHOLDERS.sourceviews!),
     data("stemma-manuscript", PLACEHOLDERS.manuscript!),
+    data("stemma-maps", PLACEHOLDERS.maps!),
     `<script type="module">${script}</script>`,
     `<script type="text/plain" id="stemma-licenses">${scriptText(licenses)}</script>`,
     "</body>",
