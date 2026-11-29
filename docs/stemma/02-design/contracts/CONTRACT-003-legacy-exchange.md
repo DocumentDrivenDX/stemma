@@ -260,7 +260,8 @@ repeats a value.
    footnotes as footnotes and endnotes as endnotes. Later
    fixes go to that copy and the records, never to the original.
 9. From M2 (FR-82), suggest constructs and methodology as unreviewed records
-   with their supporting manuscript passages in `origins`. The author reviews
+   with their supporting manuscript passages in `origins` (`suggestion record`,
+   CONTRACT-002 B9, when the author asks). The author reviews
    these and the extracted claims, singly or in batches with their original
    passages, whenever they choose.
 10. When run again, keep existing author choices, and report a changed original

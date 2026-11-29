@@ -77,7 +77,7 @@ the request's wording. When two modes fit, the agent asks.
 | Mode | Covers | Step | Main commands |
 |---|---|---|---|
 | `start` | New project inputs, for a new or taken-over project; constructs and methodology asked, optional | M2 (standing rules M1) | `init`, `setup`, `log add` |
-| `takeover` | Intake, optional review, and remove, repoint, or replace rounds | M1 | `takeover`, `import`, `source …`, `unreviewed list`, `reviewed`, `retire`, `rounds …`, `check` |
+| `takeover` | Intake, optional review, and remove, repoint, or replace rounds; suggested constructs and methodology (M2) | M1 | `takeover`, `import`, `source …`, `unreviewed list`, `reviewed`, `retire`, `rounds …`, `suggestion record`, `check` |
 | `research` | Capture and reverify sources; research questions, theses, and passage selection; corpus-first search; admission | Capture M1; the rest M2 | `ingest`, `source …`, `resolve`, `research …`, `passage …` |
 | `note` | Notes, claims, and places, including restriction marks | M1; places M3 | `passage …`, `excerpt`, `check`, `restricted …` |
 | `outline` | Outline and chapter specifications | M2 | `plan bundle`, `plan record`, `check` |

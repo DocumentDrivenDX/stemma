@@ -56,6 +56,8 @@ const OWNED: Record<string, Record<string, string>> = {
     changes: "commands add to this log",
   },
   upstream: { locations: "`source locate` adds and compares locations" },
+  construct: { origins: "they are passages a command copied from a chapter" },
+  method: { origins: "they are passages a command copied from a chapter" },
 };
 
 /** What a chapter file is authoritative for, so that a citation record it names keeps what was found (CONTRACT-001 G). */

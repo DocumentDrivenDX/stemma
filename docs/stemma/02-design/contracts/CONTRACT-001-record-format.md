@@ -512,7 +512,11 @@ writes MAY start `reviewed`. The author reviews when they choose, one record or
 a batch with a shared `batch` token, and retires or edits what is wrong.
 `review` records what the author said and is not proof of who wrote it.
 `origins` holds the manuscript passages behind a claim, or behind a construct or
-method that takeover suggested. A construct needs `ownership` (`author` or
+method that takeover suggested. A suggestion's passages are copied by
+`suggestion record` (CONTRACT-002 B9) from the chapter as it then reads: `import`
+is the batch that made the chapter, and `document_position` is the place in the
+chapter file, as `manuscript/<chapter id>.md, line <n>`, not in the original.
+`record edit` does not change a construct's or method's `origins`. A construct needs `ownership` (`author` or
 `borrowed`) and a definition to be complete; `borrowed` also needs
 `origin_source`. `originators` names the agent records of the registered
 originators used by the construct-credit check. One register holds the author's

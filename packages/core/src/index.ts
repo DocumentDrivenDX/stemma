@@ -27,6 +27,7 @@ export * from "./page-proposal.ts";
 export * from "./retire.ts";
 export * from "./edit.ts";
 export * from "./composition.ts";
+export * from "./suggestions.ts";
 export { CITATION_STYLE_NAME, GOVERNING_RECORDS, type InputState, planLogEntry, planSetup, type SetupPlan, type StatedInput } from "./project-start.ts";
 export * from "./review.ts";
 export {

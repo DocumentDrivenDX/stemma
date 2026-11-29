@@ -330,6 +330,7 @@ Shapes are CONTRACT-001. There is no round or session entity.
 - **BR-1537** — One record for a work: takeover makes no source for a library entry, a list entry, or embedded data that a rule shows to be a work the project already holds. Where it cannot tell, it makes the record, merges nothing, and lists the likeness.
 - **BR-1538** — No words lost in a note or field: a typed reference or a field's result is replaced by a marker only when every word of it is accounted for. A binding that fails this is offered to the author and not written.
 - **BR-1511** — Everything else, including `a.a.O.`, `ebd.`, `op. cit.`, cross-note references, and any note the reader cannot classify, becomes an ambiguous or unclassified intake item with candidates where found. Model judgment never binds.
+- **BR-1539** — Suggestions (FR-82): a suggested construct or method is saved only through `suggestion record`, under a model actor, with passages the command copies from a taken-over chapter. One with no passage found is not saved. It names no originator or origin source, links no claim, and changes no chapter. A label or method the author holds or has retired is not suggested over.
 
 **Reference lists and author-date citations** (the profile is CONTRACT-003 H)
 
@@ -458,7 +459,8 @@ data is checked before the library expands it.
 - **Purpose**: Walk the author through intake findings, batches, and rounds.
 - **Responsibilities**: Explain and suggest without choosing; ask about rights without waiting for an answer; send only needed excerpts. In M2, suggest constructs and methodology with manuscript passages.
 - **Requirements Addressed**: RND-03, GRF-09, SUG-01, SUG-02.
-- **Interfaces**: CONTRACT-004 B, C.
+- **Interfaces**: CONTRACT-004 B, C; `suggestion record` (CONTRACT-002 B9).
+- **As built**: suggestions are made when the author asks for them (BR-1539). A live model's suggestions have not been judged for quality.
 
 ### Component Interactions
 

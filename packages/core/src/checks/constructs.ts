@@ -11,7 +11,7 @@ import { type Chapter, type Citation, doubleQuotes, type Range, splitSentences }
 import { once } from "../corpus-index.ts";
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
-import { takesPart } from "../review.ts";
+import { isReviewed, takesPart } from "../review.ts";
 import { active, hasManuscript, sourcesByKey } from "./bibliography.ts";
 import { cited, manuscriptOf, positionOf } from "./cited.ts";
 import { foldName } from "./metadata.ts";
@@ -36,6 +36,10 @@ export function constructCompleteResults(corpus: Corpus): Result[] {
     const evidence: Evidence[] = [{ name: "construct_file", class: "location", value: construct.path }];
     const label = labelOf(data);
     if (label) evidence.push({ name: "construct_label", class: "manuscript", value: label });
+    // FR-82: a check that reaches a suggestion shows it as one, until a person marks it reviewed.
+    if (Array.isArray(data.origins) && isObject(data.created) && isObject(data.created.by) && data.created.by.kind === "model" && !isReviewed(construct)) {
+      evidence.push({ name: "review_mark", class: "metadata", value: "a model suggested this from the chapter, and it is unreviewed" });
+    }
     if (ownership) {
       evidence.push({ name: "ownership", class: "metadata", value: ownership === "author" ? "the author's own construct" : "borrowed from a source" });
     }
