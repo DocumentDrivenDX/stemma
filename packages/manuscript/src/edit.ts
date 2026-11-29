@@ -3,7 +3,41 @@
 // as it is: nothing is re-written from the parsed model. It writes no file; the
 // caller writes what it returns in its own atomic write.
 import { sha256, type SourceFile } from "@stemma/records";
-import type { Manuscript } from "./model.ts";
+import { type CitationItem, readCluster } from "./attributes.ts";
+import type { Manuscript, Position } from "./model.ts";
+
+/** A citation cluster as it stands in a chapter file's text, by string offsets. */
+export interface ClusterPlace {
+  start: number;
+  /** The offset after its `]`. */
+  end: number;
+  items: { start: number; end: number; item: CitationItem }[];
+}
+
+/**
+ * The cluster that begins at a citation's line and column in the file's text as
+ * it is, CRLF kept. Undefined where the text there does not read as a cluster,
+ * as when a line of a block quote or a list divides it.
+ */
+export function clusterAt(text: string, at: Position): ClusterPlace | undefined {
+  let from = 0;
+  for (let line = 1; line < at.line; line++) {
+    const next = text.indexOf("\n", from);
+    if (next < 0) return undefined;
+    from = next + 1;
+  }
+  const start = from + at.column - 1;
+  if (text[start] !== "[" || text[start + 1] !== "@") return undefined;
+  try {
+    const { items, end, places } = readCluster(text, start, at);
+    return { start, end, items: items.map((item, n) => ({ ...places[n]!, item })) };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The byte offset of a string offset, for an edit of the file's bytes. */
+export const byteOffset = (text: string, offset: number): number => new TextEncoder().encode(text.slice(0, offset)).length;
 
 /** Replaces the bytes from `start` up to `end`, as they were read, with `text`. */
 export interface SpanEdit { start: number; end: number; text: string }

@@ -148,9 +148,16 @@ const OTHER: Record<OutList["delimiter"], OutList["delimiter"]> = { "-": "*", "*
 /**
  * Nests list items by their levels. Items stay in one list while they are of one
  * kind and an ordered one's number follows the last. `shallow` is told of each
- * item that could be written only at a lesser depth than the file gives it.
+ * item that could be written only at a lesser depth than the file gives it, and
+ * `remarked` of each numbered item written with the other mark after its number.
  */
-function listed(run: Standing[], shallow: (paragraph: number) => void): OutBlock[] {
+function listed(run: Standing[], told: Told): OutBlock[] {
+  const { shallow } = told;
+  /** A bullet's own sign says nothing; the mark after a number is printed as the author set it. */
+  const marked = (place: ListPlace, paragraph: number, written: OutList["delimiter"]) => {
+    const asked = place.delimiter ?? ".";
+    if (place.ordered && written !== asked) told.remarked({ paragraph, number: place.number!, from: asked, to: written });
+  };
   const out: OutBlock[] = [];
   let open: { level: number; source: string; list: OutList }[] = [];
   for (const { block, paragraph, list: place } of run) {
@@ -166,6 +173,7 @@ function listed(run: Standing[], shallow: (paragraph: number) => void): OutBlock
         (!place.ordered || (top.source === place.list && place.number === top.list.start! + top.list.items.length));
       if (follows) {
         top.list.items.push([block]);
+        marked(place, paragraph, top.list.delimiter);
         if (open.length - 1 < place.level) shallow(paragraph);
         continue;
       }
@@ -178,20 +186,27 @@ function listed(run: Standing[], shallow: (paragraph: number) => void): OutBlock
     const delimiter = before?.kind === "list" && before.ordered === place.ordered && before.delimiter === preferred ? OTHER[preferred] : preferred;
     const list: OutList = { kind: "list", ordered: place.ordered, ...(place.ordered ? { start: place.number! } : {}), delimiter, items: [[block]] };
     container.push(list);
+    marked(place, paragraph, delimiter);
     open.push({ level: place.level, source: place.list, list });
     if (open.length - 1 < place.level) shallow(paragraph);
   }
   return out;
 }
 
+/** What arranging could not keep, told as it is found. */
+interface Told {
+  shallow: (paragraph: number) => void;
+  remarked: (item: ChapterPlan["lost"]["listDelimiters"][number]) => void;
+}
+
 /** Consecutive quotation paragraphs make one block quote, which may hold lists. */
-function arranged(blocks: Standing[], shallow: (paragraph: number) => void): OutBlock[] {
+function arranged(blocks: Standing[], told: Told): OutBlock[] {
   const out: OutBlock[] = [];
   for (let from = 0; from < blocks.length; ) {
     const quote = blocks[from]!.quote === true;
     let to = from + 1;
     while (to < blocks.length && (blocks[to]!.quote === true) === quote) to++;
-    const made = listed(blocks.slice(from, to), shallow);
+    const made = listed(blocks.slice(from, to), told);
     out.push(...(quote ? [{ kind: "quote" as const, blocks: made }] : made));
     from = to;
   }
@@ -224,6 +239,8 @@ export interface ChapterPlan {
     listLabels: { paragraph: number; label: string }[];
     /** List items written at a lesser depth than the file gives them. */
     listDepths: number[];
+    /** Numbered items written with the other mark after the number, `.` for `)` or `)` for `.`. */
+    listDelimiters: { paragraph: number; number: number; from: string; to: string }[];
     /** Formatting on text that a citation marker replaced: offsets into the paragraph as typed. */
     replaced: { paragraph: number; start: number; end: number }[];
   };
@@ -245,7 +262,7 @@ export function planChapter(
   const written = new Map(found.notes.filter((n) => !found.detached.has(n)).map((n) => [labelOf(n), n]));
   const known = (label: string) => written.has(label);
 
-  const lost: ChapterPlan["lost"] = { listLabels: [], listDepths: [], replaced: [] };
+  const lost: ChapterPlan["lost"] = { listLabels: [], listDepths: [], listDelimiters: [], replaced: [] };
   const listItems = new Set<number>();
   /** A paragraph as a block of the copy, with its place among the others. */
   const stand = (paragraph: Paragraph, index: number, marks: Marking[], marker: (label: string) => boolean): Standing | undefined => {
@@ -258,7 +275,7 @@ export function planChapter(
     }
     return standing(paragraph, index, { ...block, from: index });
   };
-  const shallow = (paragraph: number) => lost.listDepths.push(paragraph);
+  const told: Told = { shallow: (paragraph) => lost.listDepths.push(paragraph), remarked: (item) => lost.listDelimiters.push(item) };
 
   const body: Standing[] = [];
   const flow = found.flow.filter((i) => !found.listed.has(i));
@@ -274,7 +291,7 @@ export function planChapter(
     const made = stand(paragraphs[index]!, index, marked.get(index) ?? [], known);
     if (made) body.push(made);
   }
-  const blocks = arranged(body, shallow);
+  const blocks = arranged(body, told);
   // A note that no marker can point at is not written as a definition: it is kept as unconverted text.
   for (const note of found.notes.filter((n) => found.detached.has(n))) {
     blocks.push(keep("note_not_in_text", note.paragraphs[0]!,
@@ -288,7 +305,7 @@ export function planChapter(
       const { headingLevel: _, ...plain } = paragraphs[i]!;
       const made = stand(plain, i, marked.get(i) ?? [], () => false);
       return made ? [made] : [];
-    }), shallow),
+    }), told),
   }));
   // A note whose paragraphs held nothing to write loses its marker too.
   const hollow = new Set(notes.filter((n) => leaves(n.blocks).length === 0).map((n) => n.label));

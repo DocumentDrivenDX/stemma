@@ -56,6 +56,13 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              copy; the originals are only read. Run once for each file. --library reads a .bib, .json,
              or .ris library with it; --again reads the same file once more and changes nothing you did.
              A PDF shows less than a Word file does, and its report says what could not be told
+  rounds status [--unlinked] [--limit <causes>] [--offset <causes>]
+             the failing references and open intake items, each cause once, with the choices that fit;
+             and the claims a removal has left with no citation. Nothing waits for any of them
+  rounds choose --action <remove|repoint|replace|bind|close|restore_text> --actor person:<name>
+                [--citation <id>] [--item <intake item id>] [--finding <key>] [--source <id|key>]
+                [--locator <term>=<value>|none] [--prefix <text>] [--suffix <text>] [--occurrence <n>] [--repeats]
+             apply the author's one choice to the records and the Stemma copy, recheck, and save it
   import <file> --kind <csl-json|biblatex|ris> [--again] [--actor <kind>:<name>]
              bring a reference library in as candidate sources, keeping every field; the file is only read
   export --kind <csl-json|biblatex|ris> --out <new file> [--batch <import id>] [--policy report|strict]

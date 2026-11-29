@@ -114,15 +114,21 @@ const KEY = /^[A-Za-z0-9_](?:[A-Za-z0-9_:.-]{0,126}[A-Za-z0-9_])?/;
 
 export type CitationItem = Omit<Citation, "sentence" | "ordinal" | "line" | "column">;
 
-/** Reads the cluster whose `[` is at `from`; `end` is the index after its `]`. */
-export function readCluster(text: string, from: number, at: Position): { items: CitationItem[]; end: number } {
+/**
+ * Reads the cluster whose `[` is at `from`; `end` is the index after its `]`.
+ * `places` holds where each item stands, from its `@` to its last character.
+ */
+export function readCluster(text: string, from: number, at: Position): { items: CitationItem[]; end: number; places: { start: number; end: number }[] } {
   const items: CitationItem[] = [];
+  const places: { start: number; end: number }[] = [];
   let i = from + 1;
   for (;;) {
     if (text[i] !== "@") throw malformed("each citation item starts with @", at);
     const key = text[i + 1] === "?" ? "?" : KEY.exec(text.slice(i + 1))?.[0];
     if (!key) throw malformed("a citation key is missing or has characters keys may not have", at);
+    const begins = i;
     i += 1 + key.length;
+    let ends = i;
     const item: CitationItem = { key };
     const seen = new Set<string>();
     for (;;) {
@@ -134,7 +140,7 @@ export function readCluster(text: string, from: number, at: Position): { items: 
       }
       if (text[next + name.length] !== "=") throw malformed("a citation attribute is `name=\"value\"`", at);
       const { value, end } = quotedValue(text, next + name.length + 1, at);
-      i = end;
+      i = ends = end;
       if (seen.has(name)) throw malformed("a citation attribute is given twice", at);
       seen.add(name);
       if (LOCATOR_TERMS.has(name)) {
@@ -152,7 +158,8 @@ export function readCluster(text: string, from: number, at: Position): { items: 
     }
     if (key === "?" && !item.id) throw malformed("an unbound citation (`@?`) needs the id of its citation record", at);
     items.push(item);
-    if (text[i] === "]") return { items, end: i + 1 };
+    places.push({ start: begins, end: ends });
+    if (text[i] === "]") return { items, end: i + 1, places };
     if (text[i] !== ";") throw malformed("citation items are separated by `;` and the cluster ends with `]`", at);
     i = space(text, i + 1);
   }

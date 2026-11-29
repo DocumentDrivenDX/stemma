@@ -85,12 +85,21 @@ describe("sections, their anchors, and paragraphs within them", () => {
     // A wrapper with words before the heading is not the heading's, and a repeated name opens the first place only.
     const other = convertHtml('<main><div id="all"><p>Words.</p><h2>One</h2></div><h2 id="dup">Two</h2><h2 id="dup">Three</h2><p>Body.</p></main>');
     expect(other.parts.flatMap((p) => p.blocks).filter((b) => b.role === "heading").map((b) => b.anchor)).toEqual([undefined, "dup", undefined]);
+    // A link beside a heading counts only where it opens the heading, its wrapper, or the element just before it.
+    const linked = convertHtml('<main><p id="top">Words.</p><p>More.</p><h2>One <a href="#top">¶</a></h2><p>x</p><h2>Two <a href="#far">¶</a></h2><p id="far">y</p>'
+      + '<span id="three"></span><h2>Three <a href="#three">¶</a></h2><p id="four">z</p><h2>Four <a href="#four">¶</a></h2>'
+      + '<section id="five"><span></span><h2>Five <a href="#five">¶</a></h2></section></main>');
+    expect(linked.parts.flatMap((p) => p.blocks).filter((b) => b.role === "heading").map((b) => b.anchor)).toEqual([undefined, undefined, "three", "four", "five"]);
   });
 
   test("a quantity, a year or a version at the start of a heading is not taken for a section number", () => {
     const numbers = (headings: string[]) => sectionsOf(viewOf(convertHtml(`<main>${headings.map((h) => `<h2>${h}</h2><p>x</p>`).join("")}</main>`)).view).map((s) => s.number);
     expect(numbers(["16.1 Changes", "2024. A year in locks", "3 Ways to wait", "A. N. Author", "Version 2.0 notes"])).toEqual([undefined, undefined, undefined, undefined, undefined]);
-    expect(numbers(["3 Locks", "3.1 Holders", "3.2 Waiters"])).toEqual(["3", "3.1", "3.2"]);
+    // Bare numbers do not vouch for each other: a heading of the chain has to set one off or mark it.
+    expect(numbers(["16 Released", "16.1 Changes"])).toEqual([undefined, undefined]);
+    expect(numbers(["3 Locks", "3.1 Holders", "3.2 Waiters"])).toEqual([undefined, undefined, undefined]);
+    expect(numbers(["3. Locks", "3.1 Holders", "3.2 Waiters"])).toEqual(["3", "3.1", "3.2"]);
+    expect(numbers(["3 Locks", "3.1. Holders", "3.2 Waiters", "16 Released"])).toEqual(["3", "3.1", "3.2", undefined]);
     expect(numbers(["1.1. First", "E.1. Release notes", "§ 7 Timeouts", "Section 8: Limits"])).toEqual(["1.1", "E.1", "7", "8"]);
   });
 

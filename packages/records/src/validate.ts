@@ -19,7 +19,7 @@ export type ProblemCode =
   | "number_not_integer" | "bad_size" | "bad_original" | "bad_page_label" | "bad_part" | "model_verification"
   | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
   | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term" | "untraceable_version" | "bad_repository_file"
-  | "decision_not_by_person" | "admission_differs" | "bad_date" | "bad_path" | "bad_guidance_id" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
+  | "decision_not_by_person" | "choice_not_by_person" | "choice_digests_differ" | "admission_differs" | "bad_date" | "bad_path" | "bad_guidance_id" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
 
 /** Rules for `inference` and `construct` records, beside those they share with others. */
 export type ArgumentProblemCode = "repeated_entry" | "concludes_on_premise" | "wrong_conclusion_kind" | "relates_to_itself";
@@ -300,6 +300,32 @@ function voiceRules(record: JsonObject, problems: Problem[]): void {
   });
 }
 
+/** What each round choice has to name, so that it says what was decided on what (CONTRACT-001 G, "Takeover rounds"). */
+const CHOICE_NEEDS: Record<string, string[][]> = {
+  // A removal takes a citation out of the text, or a listed source off the bibliography list.
+  remove: [["citation", "previous_source"]],
+  repoint: [["citation"], ["new_source", "previous_source"]],
+  replace: [["citation"], ["previous_source"], ["new_source"]],
+  bind: [["item"], ["new_source"]],
+  close: [["item"]],
+  restore_text: [["citation"]],
+};
+
+/** A choice is the author's, names what it decided on, and gives one claim digest for each claim where it gives any. */
+function choiceRules(record: JsonObject, problems: Problem[]): void {
+  const needs = typeof record.action === "string" && Object.hasOwn(CHOICE_NEEDS, record.action) ? CHOICE_NEEDS[record.action]! : [];
+  for (const oneOf of needs) {
+    if (oneOf.every((name) => record[name] === undefined)) problems.push(invalid("missing_field", `/${oneOf[0]}`));
+  }
+  if (isObject(record.chosen) && isObject(record.chosen.by) && ["model", "software"].includes(String(record.chosen.by.kind))) {
+    problems.push(invalid("choice_not_by_person", "/chosen/by/kind"));
+  }
+  const digests = record.claim_sha256;
+  if (Array.isArray(digests) && digests.length !== (Array.isArray(record.claims) ? record.claims.length : 0)) {
+    problems.push(invalid("choice_digests_differ", "/claim_sha256"));
+  }
+}
+
 /** Rules the schema cannot express, for the kinds this version covers. */
 function checkRules(record: JsonObject, problems: Problem[]): void {
   governingRules(record, problems);
@@ -311,6 +337,7 @@ function checkRules(record: JsonObject, problems: Problem[]): void {
     if (blank(record.statement)) problems.push(invalid("empty_value", "/statement"));
     repeated(record.draws_on, "/draws_on", problems);
   }
+  if (record.kind === "round_choice") choiceRules(record, problems);
   // Admission is the author's decision, so the record of one names a person (FR-17).
   if (record.kind === "decision" && isObject(record.decided) && isObject(record.decided.by)
     && ["model", "software"].includes(String(record.decided.by.kind))) {

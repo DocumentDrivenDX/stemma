@@ -29,6 +29,7 @@ const STYLES = [
   '<w:style w:styleId="Long"><w:name w:val="Long extract"/><w:basedOn w:val="Zitat"/></w:style>',
   '<w:style w:styleId="Cap"><w:name w:val="caption"/></w:style>',
   '<w:style w:styleId="Stress"><w:name w:val="Emphasis"/><w:rPr><w:i/></w:rPr></w:style>',
+  '<w:style w:styleId="Weight"><w:name w:val="Strong"/><w:rPr><w:b/></w:rPr></w:style>',
   `<w:style w:styleId="Bulleted"><w:name w:val="List Bullet"/><w:pPr>${num(1)}</w:pPr></w:style>`,
 ].join("");
 
@@ -90,6 +91,17 @@ describe("the Word reader's layout", () => {
     expect(paragraph("The Toll of").styles).toBeUndefined();
     expect(paragraph("We took").styles).toBeUndefined();
     expect(paragraph("Struck").styles).toEqual([{ style: "language", dir: "rtl", lang: "he-IL", start: expect.any(Number), end: expect.any(Number) }]);
+  });
+
+  test("a character style that sets what the paragraph's style sets turns it off, and that is reported", () => {
+    const strong = (inner: string) => r(inner, '<w:rStyle w:val="Stress"/>');
+    const made = readWord("a.docx", docx(p(r("It was ") + strong("calm") + r(" water."), style("Zitat")) +
+      // Set on the text itself, italic is italic, whatever its character style would toggle.
+      p(r("Still ") + r("calm", '<w:rStyle w:val="Stress"/><w:i/>'), style("Zitat")) +
+      p(r("A heading ") + r("plain", '<w:rStyle w:val="Weight"/>'), style("H1"))));
+    expect(made.unkept.map((u) => [u.kind, made.document.paragraphs[u.place.paragraph!]!.text.slice(u.place.start, u.place.end)])).toEqual([
+      ["roman_in_italic", "calm"], ["unbold_in_bold", "plain"],
+    ]);
   });
 
   test("a quotation style, or one based on it, makes a block quotation", () => {
@@ -160,6 +172,8 @@ describe("takeover writes the layout into the Stemma copy", () => {
       /strikethrough: the struck text is written as ordinary text: 1 \(paragraph \d+, characters 0-6\)/, /superscript/, /underlining/,
       /links: the words are written, the targets are not: 1 \(paragraph \d+, characters \d+-\d+ to https:\/\/example\.org\/rolls\)/,
       /roman text set off inside an italic style: 1/, /captions' role.*: 1 \(paragraph \d+\)/, /Word's form lowerLetter "\(%2\)"/,
+      // The list that restarts at 5 stands beside another, so its 5. is written 5), and that is said.
+      /list numbers followed by another mark than in Word[^:]*: 1 \(paragraph \d+, Word's 5\. written as 5\)\)/,
     ]) expect(lost).toMatch(expected);
     // Numbered paragraphs written as list items are not said to be lost; the one with no definition is.
     expect(lost).toContain("list number: 1, not copied");

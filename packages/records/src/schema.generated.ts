@@ -2421,6 +2421,10 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
    "type": "string",
    "many": true
   },
+  "claim_sha256": {
+   "type": "string",
+   "many": true
+  },
   "chosen": {
    "type": {
     "value": "Stamp"

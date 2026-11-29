@@ -1325,5 +1325,36 @@
         ]
       }
     ]
+  },
+  {
+    "id": "takeover.removal",
+    "summary": "A claim that lost a citation by a remove choice in a round must have another citation, have been reworded, or be retired.",
+    "limits": "It reads the recorded choices and the claim marks. A citation inside the claim's mark counts, whatever source it names, so it does not show that the new source supports the claim. A claim whose citation was removed by hand is not covered.",
+    "findings": [
+      {
+        "reason": "claim_uncited",
+        "message": "You removed a citation from this claim in a round, and the claim has no other citation.",
+        "why": "The claim now stands in your text with no source. Nothing shows that it is supported, and removing the citation did not make it so.",
+        "suggestions": [
+          "Cite a source for it inside its claim mark in the chapter file, reword the claim (`record edit`), or retire it. If it needs no citation, dismiss this finding and say why (`annotate`). Never add a source you have not read to clear this. Writing and builds can carry on meanwhile."
+        ]
+      },
+      {
+        "reason": "manuscript_unreadable",
+        "message": "Whether a claim you removed a citation from is cited again could not be checked: a chapter file cannot be read.",
+        "why": "The unreadable file may be where the claim stands, with or without a citation.",
+        "suggestions": [
+          "Repair the chapter file named in the record.valid finding, then run `check` again."
+        ]
+      },
+      {
+        "reason": "check_error",
+        "message": "The check itself failed while running, so this was not checked.",
+        "why": "This is a defect in Stemma, not a pass.",
+        "suggestions": [
+          "Report the defect together with the Stemma version."
+        ]
+      }
+    ]
   }
 ]

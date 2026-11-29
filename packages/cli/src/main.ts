@@ -25,6 +25,7 @@ import { group as research } from "./commands/research.ts";
 import { group as resolve } from "./commands/resolve.ts";
 import { group as retire } from "./commands/retire.ts";
 import { group as setup } from "./commands/setup.ts";
+import { group as rounds } from "./commands/rounds.ts";
 import { group as review } from "./commands/review.ts";
 import { group as reviewed } from "./commands/reviewed.ts";
 import { group as source } from "./commands/source.ts";
@@ -47,6 +48,7 @@ export const GROUPS: CommandGroup[] = [
   cite,
   build,
   takeover,
+  rounds,
   library,
   record,
   key,

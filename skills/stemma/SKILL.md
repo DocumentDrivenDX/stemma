@@ -49,7 +49,7 @@ imitate the missing commands by editing record or source files in unchecked ways
 
 | Mode | What this version does |
 |---|---|
-| `takeover` | Takes over a Word or PDF chapter, with any reference libraries: [modes/takeover.md](modes/takeover.md). `import` and `export` move reference libraries in and out (see Reference libraries). Resolution rounds are not built |
+| `takeover` | Takes over a Word or PDF chapter, with any reference libraries: [modes/takeover.md](modes/takeover.md). `import` and `export` move reference libraries in and out (see Reference libraries). `rounds status` and `rounds choose` work through failing references one choice at a time (modes/takeover.md, Resolution rounds) |
 | `start` | `init`, then `setup`: the thesis, audience, scope and citation style as the author states them, optional constructs and methodology, and the changelog, errata and decision log, for a new project or a taken-over one: [modes/start.md](modes/start.md), which you read before asking the author anything about a new project |
 | `research` | Partly built: capturing, finding and quoting sources, research notes, and recording the author's decision to admit or reject a source. Search records are not built |
 | `note` | Partly built: passages, notes, claims, relations between claims, constructs and methods (see Relations between claims and the construct register), and excerpts. Places and restriction marks are not built |
@@ -420,6 +420,8 @@ Then run `doctor`. At session start in a project, read its `rules.md` and run
 | `voice show [<profile id>]` / `voice record --input <absolute file> --actor <kind>:<name>` | Show the shipped voice profiles and the one in effect; choose or change it. Read [modes/voice.md](modes/voice.md) first |
 | `voice compare <before file> <after file>` | List the quotations, citations and claim sentences a restyle changed; writes nothing |
 | `takeover <file.docx\|file.pdf> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]` | Take one Word or PDF chapter into the project; the originals are only read. Read [modes/takeover.md](modes/takeover.md) first |
+| `rounds status [--unlinked] [--limit <n>] [--offset <n>]` | List the failing references and open takeover items, each cause once, with the choices that fit, and the claims a removal left uncited. Writes nothing |
+| `rounds choose --action <remove\|repoint\|replace\|bind\|close\|restore_text> --actor person:<name> [--citation <id>] [--item <id>] [--finding <key>] [--source <id\|key>] [--locator <term>=<value>\|none] [--prefix <text>] [--suffix <text>] [--occurrence <n>] [--repeats]` | Apply **one choice the author made** to the records and the Stemma copy, recheck, and save it. Never choose for them. Read [modes/takeover.md](modes/takeover.md), Resolution rounds, first |
 | `import <absolute file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` | Bring a reference library in as candidate sources; the file is only read. The same bytes again write nothing without `--again`. A fault names its line and nothing is written (see Reference libraries) |
 | `export --kind <csl-json\|biblatex\|ris> --out <new file> [--batch <import id>] [--policy report\|strict]` | Write sources as one library, with a report of what the file cannot hold. `--out` is taken from the project directory and never overwrites |
 | `record add <kind> --input <absolute file> --actor <person\|model\|software>:<name>` | Add a record, such as a `source`, `citation`, `claim`, or `note` |
@@ -850,8 +852,10 @@ or `version` in a plan); never guess one.
   convert the original again, which writes another source file, only when the
   author asks.
 - A number that opens a heading is taken as a section number only where it is
-  plainly one; a heading such as "16.1 Changes" with no section 16 is cited by
-  its words. Never type a section number the document does not state.
+  plainly one: marked with `§` or `Section`, set off by a full stop, or standing
+  above or below a number that is. Headings such as "16 Released" and "16.1
+  Changes" are cited by their words. Never type a section number the document
+  does not state.
 
 **Image-only and paper sources.** Stemma has no recognition engine. If the
 author has a recognition tool, use its output with `--method ocr` and name it;

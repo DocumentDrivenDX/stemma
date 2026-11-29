@@ -44,6 +44,7 @@ const UNKEPT: Record<WordUnkeptKind, string> = {
   all_capitals: "all capitals set as formatting: the text is written as typed",
   highlighting: "highlighting",
   roman_in_italic: "roman text set off inside an italic style",
+  unbold_in_bold: "text without bold set off inside a bold style",
   link: "links: the words are written, the targets are not",
 };
 
@@ -87,6 +88,10 @@ export function layoutLosses(request: {
   }
   for (const one of planned.lost.listLabels) {
     lose("list numbers in another form than 1. or 1), written as plain numbers", `${position(one.paragraph)}, Word's form ${one.label}`);
+  }
+  for (const one of planned.lost.listDelimiters) {
+    lose("list numbers followed by another mark than in Word, so that two lists side by side stay apart",
+      `${position(one.paragraph)}, Word's ${one.number}${one.from} written as ${one.number}${one.to}`);
   }
   for (const paragraph of planned.lost.listDepths) lose("list items written at a shallower depth than Word shows", position(paragraph));
   return [...kinds].map(([kind, places]) => `${kind}: ${places.length} (${places.join("; ")})`);

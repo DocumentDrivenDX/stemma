@@ -47,7 +47,6 @@ export const CHECK_DESCRIPTIONS: Record<string, string> = {
 export function notRun(corpus: Corpus): NotRun[] {
   const has = (...kinds: string[]) => kinds.some((k) => active(corpus, k).length > 0);
   const applies: Record<string, boolean> = {
-    "takeover.removal": has("round_choice"),
     "restricted.leak": active(corpus, "place_location").some((f) => isObject(f.data!.sensitivity) && f.data!.sensitivity.class !== "public"),
     ...Object.fromEntries(
       ["resolution", "alt", "credit", "permission", "vector", "font", "placement", "metadata"].map((n) => [`image.${n}`, has("image")])),

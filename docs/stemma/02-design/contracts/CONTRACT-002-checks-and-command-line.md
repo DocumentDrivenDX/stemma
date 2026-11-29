@@ -114,7 +114,7 @@ absent (exit 4 if it cannot) and then runs
 | `unreviewed list` | List every record in effect whose review mark does not apply, with its content digest and its original passages or manuscript origins, shown as data (B1). It writes nothing. Nothing waits for it | M1 |
 | `reviewed <id>@<sha256>... --actor person:<name>` | Record that the author said they reviewed the named records, each by the digest that was shown (B1). A model or software actor is refused. Nothing waits for it | M1 |
 | `retire <id…> --reason <text> --actor <kind>:<name> [--replaced-by <id>]` | Set `retired` on records, such as a replaced source file or a record the author rejects. The files stay. It lists the notes, claims, and citations that `source.changed` now flags. `--replaced-by` takes one record of the same kind | M1 |
-| `rounds status` / `rounds choose --action <remove\|repoint\|replace\|bind\|close\|restore_text> [--repeats] …` | List remaining failing references and intake items; apply the author's choice to records and the Stemma copy, recheck, and save a `round_choice`. `remove` takes an occurrence out of the text and retires its record, or, given a listed source, takes it off `bibliography_include`. `repoint` binds the occurrence to a source already in the project, or corrects its locator. `replace` binds it to a source the author newly supplies in its place and records both sources. `bind` settles an intake item by binding its occurrence to one of its candidates. `close` settles an intake item that needs no citation, such as an unclassified note that cites nothing; it changes no finding. `bind` also takes a source the author names for an author-date item that has no suitable candidate, including a `year_parenthesis` item, for which it writes the citation. `restore_text` puts an occurrence that is not a citation back as the text found and retires its record; it causes no `takeover.removal` finding. Binding a reference-list item also moves every citation linked to that entry to the chosen source, and retires a provisional source nothing else uses, taking it off `bibliography_include`. `--repeats` applies one `bind` or `close` to every open item in an exact-repeat group (CONTRACT-003 F7) as one staged write, with one `round_choice` and recheck for each item; if any item cannot take it, nothing is written and that item is named. `rounds status` also counts `year_parenthesis` items and lists them on request | M1 |
+| `rounds status` / `rounds choose --action <remove\|repoint\|replace\|bind\|close\|restore_text> [--repeats] …` | List remaining failing references and intake items; apply the author's choice to records and the Stemma copy, recheck, and save a `round_choice`. `remove` takes an occurrence out of the text and retires its record, or, given a listed source, takes it off `bibliography_include`. `repoint` binds the occurrence to a source already in the project, or corrects its locator. `replace` binds it to a source the author newly supplies in its place and records both sources. `bind` settles an intake item by binding its occurrence to one of its candidates. `close` settles an intake item that needs no citation, such as an unclassified note that cites nothing; it changes no finding. `bind` also takes a source the author names for an author-date item that has no suitable candidate, including a `year_parenthesis` item, for which it writes the citation. `restore_text` puts an occurrence that is not a citation back as the text found and retires its record; it causes no `takeover.removal` finding. Binding a reference-list item also moves every citation linked to that entry to the chosen source, and retires a provisional source nothing else uses, taking it off `bibliography_include`. `--repeats` applies one `bind` or `close` to every open item in an exact-repeat group (CONTRACT-003 F7) as one staged write, with one `round_choice` and recheck for each item; if any item cannot take it, nothing is written and that item is named. `rounds status` also counts `year_parenthesis` items and lists them on request. Options, rules and output are B6 | M1 |
 | `review import <comment file>` | Import reviewer comments (CONTRACT-005) | M3 |
 | `support list` / `support prepare <claim id> --passage <passage id>` / `support record --input <file\|->` | List needed verdicts as claim and passage pairs; emit the input bundle for one pair; validate and save a verdict (H). None calls a model. `list` and `prepare` write nothing and exit 0; `record` exits as `record add` does, whatever the verdict | M1 |
 | `annotate --finding <key> --effect explain\|dismiss --reason <text>` / `annotate list` | Save an annotation (F), or list annotations and whether each applies (B4) | M1 |
@@ -165,7 +165,7 @@ until it ends, so that what it decided on is still so when it writes. These do:
 `source admit`, `source reject`, `source locate`, `source convert`,
 `source label`, `source seal`, `source verify`, `source compare`, `review add`,
 `passage capture`, `record add`, `record edit`, `key rename`, `resolve`, `fmt`,
-`retire`, `reviewed`, `annotate`, `takeover`, `import`, `support record`,
+`retire`, `reviewed`, `annotate`, `takeover`, `rounds choose`, `import`, `support record`,
 `setup`, `log add`, `voice record`, and
 `build report` without `--check`. `record add`, `record edit`, `setup`,
 `log add`, `voice record`, and `support record` read what `--input` names, standard input for `-`, before they
@@ -438,6 +438,91 @@ characters shown. JSON: `schema` (`stemma.annotations/0`), `content_is`,
 (annotation files that cannot be read). A note changes no outcome and proves
 nothing.
 
+### B6. Rounds
+
+**`rounds status [--unlinked] [--limit <n>] [--offset <n>]`** runs every check,
+as `check` does, and writes nothing, not the check report either. It lists the
+choices made, the claims `takeover.removal` reports, and what is open, computed
+anew on each call: open findings of `cite.key`, `bib.uncited`, `source.held`,
+`quote.present`, `quote.page`, `locator.extent`, `number.present`, and, on
+citations, `source.changed`; and intake items in effect that no round choice
+names, `year_parenthesis` items apart. Those are counted, and listed with
+`--unlinked`. Each cause is listed once with its count, why it matters, what to
+do, and its places: findings are grouped as `check` groups them, so that one
+source not held is one cause; items by reason; and each exact-repeat group is a
+cause of its own. Causes come largest first, and entries within one in the
+book's order (assumption). Each entry names the choices that fit it. The text
+form shows `--limit` causes (20 unless given) from `--offset`, and five places
+of each; the JSON form (`rounds`: `made[]`, `left_uncited[]`, `open`,
+`causes[]`, `unlinked`) holds all. Text from the project is marked as data. It
+exits 1 while a cause is open or a claim is left uncited, else 0.
+
+**`rounds choose --action <action> --actor person:<name>`** applies the one
+choice named. A model or software actor is refused (exit 5): the choice is the
+author's. It picks no candidate. What each action takes:
+
+| Action | Options |
+|---|---|
+| `remove` | `--citation <id>`, or `--source <id\|key>` of a listed source |
+| `repoint` | `--citation <id>`, with `--source <id\|key>`, `--locator <term>=<value>\|none`, or both |
+| `replace` | `--citation <id> --source <id\|key>`; the citation names one source now, and not that one |
+| `restore_text` | `--citation <id>` |
+| `bind` | `--item <id> --source <id\|key>`, with `--locator`, `--prefix`, `--suffix` and `--occurrence <n>` where it writes a marker, and `--repeats` |
+| `close` | `--item <id>`, and `--repeats` |
+
+`--item` may stand for `--citation` where the item names one, and
+`--finding <key>` names the citation, or for `bib.uncited` the listed source,
+that an open finding is about; it is saved as the choice's `finding_key`. A
+choice on a citation also settles each open item that names it. An option that
+an action would pass over is refused.
+
+- **The Stemma copy.** Only the bytes of the marker are changed (CONTRACT-006
+  F). The edited chapter is read back, and an edit that would change any other
+  citation, claim mark, or word is refused, for the author to make by hand. A
+  footnote or endnote left with no words and no citation goes with its marker.
+  No citation record's `key`, `locator`, or other found field is updated
+  (CONTRACT-001 G). `remove` of a citation that no chapter file holds retires
+  its record only.
+- **`restore_text`** puts the whole marker back as its records' `as_found`,
+  without writing again the names a narrative form left in the prose, retires
+  each of its citations, and saves a choice for each. A marker whose records
+  hold different `as_found` text is refused.
+- **`bind`.** An author-date item (a list entry, a `citation_…` item, a bracket)
+  takes any source named; any other item only one of its candidates, a retired
+  one standing for its replacement. On an item that names a citation, the
+  marker's key changes. On a list entry, the citations of that import's chapters
+  whose key names the entry's source move to the chosen one, as do the
+  citations that waited on the entry (`citation_list_entry_several`, or
+  `citation_no_citation_key`), each of whose items is settled; the chosen source
+  takes the entry's place on `bibliography_include`; and the entry's own source
+  is retired, `replaced_by` the chosen one, only where takeover made it from
+  that entry and nothing else rests on it. On a bracket left as text, a typed
+  note, or a field left as typed, a marker replaces the words where they stand
+  in that import's chapters, and a `citation` record is written; where they
+  stand in several places, `--occurrence` says which, and the refusal lists
+  them. It is refused where a word would be lost: every word replaced must be in
+  the source's record or in the marker's locator, prefix, or suffix, or be one
+  of `p`, `pp`, `page`, `pages`, `and`, `et`, `al`, `ibid`, `ibidem`, `n`, `d`
+  (SD-015 BR-1538). Brackets that name no author of the source are written with
+  `mode="suppress-author"`. A bracketed year kept inside another marker
+  (`kept_year`, `kept_in_citation`), and an item that names no reference, are
+  not bound.
+- **`--repeats`** applies the one `bind` or `close` to every open item of the
+  named item's exact-repeat group.
+- **One write.** The effect is applied to a copy of the project, every check
+  runs on that copy, and the changed files, one `round_choice` for each item or
+  citation decided, and each choice's `recheck` are written in one staged write
+  under the write lock. A choice that cannot be applied in whole, one that would
+  break a record rule, or a file changed since it was read writes nothing.
+  `recheck` holds the results about the citation, item, claims, moved citations,
+  and retired records, the sentences edited, and `bib.uncited` for the sources
+  named, passes included. No annotation is written, no source is captured, and
+  no original is opened.
+
+It exits 1 when a rechecked result is open or a claim is left uncited, else 0.
+JSON: `choices[]`, `copy[]` (`path`, `before[]`, `after[]`, the lines that
+differ), `moved[]`, `retired[]`, `left_uncited[]`, and `paths[]`.
+
 ### B5. Reading records
 
 `record show`, `record search`, `record trace` and `graph neighbors` are the
@@ -681,7 +766,7 @@ reviewed or not.
 | `construct.complete` | FR-22 | A construct lacks a definition or ownership, or a borrowed one lacks its source | a borrowed one's source record cannot be read |
 | `claim.inactive` | FR-53 | A claim span points at a retired claim | none; without a manuscript it emits nothing |
 | `cite.unlinked` | FR-53 | Never. It lists citations linked to no claim, so that the author can link them | a citation lies in no claim span, or without a manuscript a citation record names no claim (`no_claim`, always coverage) |
-| `takeover.removal` | FR-73 | A claim lost a citation by a `remove` choice and has neither another citation nor been rewritten or retired | none |
+| `takeover.removal` | FR-73 | A claim lost a citation by a `remove` choice and has neither another citation nor been rewritten or retired. For each claim of the latest choice on a citation: it passes while a citation in the project is linked to the claim, or the claim's `text` is not what the choice's `claim_sha256` records (rewritten). A retired claim gives no result. `unverifiable` while a chapter file cannot be read. A person may dismiss it; the note binds the claim. Removing a listed source from the bibliography leaves no claim | none |
 | `draft.marked` | FR-25 | A passage marked as needing a source has no key and locator | none; without a manuscript it emits nothing |
 | `support.current` | FR-52 to FR-54 | A cited claim (a claim in effect, in a claim span that contains a citation) lacks a current support record for each supporting passage, reaches no source passage (`no_source_passage`: reported as unsupported), or has a `partly_supported` or `unsupported` verdict | whether a record is current cannot be told: the passage or its text cannot be read, or a record that could hold the answer cannot |
 | `restricted.leak` | FR-68 | A restricted value appears in a tracked file or output | restricted store absent |
@@ -1641,6 +1726,7 @@ exits 1, and labels the build `open_findings`.
 | Rebuild recheck | Recomputed quote and page checks caught edited records; a forged "supported" verdict passed | Nothing prevents the forgery |
 | `meta.*`, `id.resolves`, `number.present` | Tests over synthetic sources and saved responses on one macOS system, and over invented web pages and technical sentences for the numbers left out and the web-page rules; the worked example uses real catalogue responses | Other catalogues; works whose title pages convert badly; how often real technical writing marks an identifier in a way the rules miss, or writes a figure in one they leave out |
 | `construct.complete`, `construct.credit`, and the reach through relations, constructs and methods | Seeded and clean tests over invented records, chapters and names on one macOS system | A manuscript of the author's own; how often real writing credits a concept in wording the two forms miss, or writes one of the forms without meaning credit |
+| `rounds status`, `rounds choose`, and `takeover.removal` (B6) | Tests over invented chapters taken over by the same agent's code: each action, refusals that write nothing, one choice over exact repeats, a stale file, and an interrupted write completed by the next command | A chapter of an author's own; a live agent holding a round; how often a choice ends in an edit by hand |
 | `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `support list`, `prepare`, `record`, and `support.current` | Tests over invented records, chapters, and made-up answers, with no model called, on one macOS system | A live agent giving a judge the bundle in a separate context; an author's real project; how often a verdict is wrong (SD-007, evaluation set) |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |

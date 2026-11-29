@@ -274,8 +274,9 @@ records, not from the files.
     of one kind and an ordered item's number is the next; otherwise a new list
     starts at the item's own number, so the numbers shown are the file's. Of two
     lists of one kind side by side, one takes the other delimiter. A number
-    written in another form than `1.` or `1)`, and a level that can only be
-    written shallower, are listed as not kept. A list is loose only where its
+    written in another form than `1.` or `1)`, each number that so takes the
+    other mark (`5.` written `5)`), and a level that can only be written
+    shallower, are listed as not kept. A list is loose only where its
     markup needs a blank line.
   - **Captions are not carried as captions.** E has a caption only inside a
     figure or table block, which takeover does not write: images are not read
@@ -284,7 +285,8 @@ records, not from the files.
 - Each other thing not kept is listed in the intake report and in the import
   record's losses with every place it was: underlining, strikethrough,
   superscript, subscript, small and all capitals, highlighting, roman text in an
-  italic style, a link's target, formatting in text kept unconverted, and
+  italic style, text without bold in a bold one, a link's target, formatting in
+  text kept unconverted, and
   formatting inside text that became a citation marker. Formatting inside a
   reference list is not listed, and fonts, sizes, colours, spacing,
   indentation, alignment, and language tags on left-to-right text are not
@@ -338,7 +340,10 @@ records, not from the files.
   edit: it takes byte ranges and their replacements with the digest of the bytes
   they were worked out from, and also refuses a range outside the file, one that
   overlaps another or divides a character or a CRLF, and a result the reader
-  cannot read. No command uses it yet.
+  cannot read. `rounds choose` uses it (CONTRACT-002 B6): it replaces one
+  citation item, a cluster, a cluster with the space beside it, an emptied
+  note's marker and definition, or the typed words a bound item stands for, and
+  refuses an edit after which anything else would read differently.
 - Originals are never written.
 
 ### G. Conversion to Typst

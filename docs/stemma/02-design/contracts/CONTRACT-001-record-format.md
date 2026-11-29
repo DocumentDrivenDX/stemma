@@ -429,10 +429,14 @@ name  = number | quoted *( " > " quoted )                quoted: “heading word
 
 - `number` is the section number the heading states: after `§`, `Section` or
   `Sec.`; or digits, or a capital letter and digits, set off by a full stop
-  (`4.`, `4.2.`, `E.1.`); or such a number with no full stop (`4.2`) only where
-  another heading of the source file states the number above or below it. A
-  year, a quantity or a version is therefore not read as a section number. A
-  number that two headings state names neither.
+  (`4.`, `4.2.`, `E.1.`); or such a number with no full stop (`4.2`) only in a
+  chain where one heading is set off or marked in one of those ways. A chain is
+  the numbers the source file's headings state that stand directly above or
+  below one another (`4`, `4.2`, `4.2.1`, and `4.3`). Numbers with no full stop
+  never vouch for each other, so that headings such as "16 Released" and "16.1
+  Changes" name no section. A year, a quantity or a version is therefore not
+  read as a section number. A number that two headings state names neither. A
+  locator already stored is not rewritten.
 - Otherwise `name` is the heading's words, on one line, without a `#`, `§` or `¶`
   that a page puts beside it as a link, with any double quotation marks of its
   own made single. A heading that repeats takes as many of the headings directly
@@ -573,8 +577,9 @@ the author states a style. `setup` writes the one Stemma formats: `id`
 and `locale` `en-US`.
 
 **Citations.** A `citation` record is written only for an occurrence in the
-author's existing manuscript: by takeover for an imported one, or with
-`record add` (CONTRACT-002 B) for one Stemma has not imported (assumption). Occurrences in a Stemma-authored manuscript are read from
+author's existing manuscript: by takeover for an imported one, by `rounds
+choose` where the author binds a reference that takeover left as typed text, or
+with `record add` (CONTRACT-002 B) for one Stemma has not imported (assumption). Occurrences in a Stemma-authored manuscript are read from
 its text and MUST NOT be duplicated as records. The record keeps what intake
 found. The manuscript, which links to it by the record ID, is authoritative for
 the current key, locator, quotation, sentence, and claim links (CONTRACT-006
@@ -607,7 +612,16 @@ made. A stored recheck is history; current outcomes are always recomputed.
 intake left unlinked, or a part with a year kept beside a citation, and may
 name as `candidates` the listed sources that the text may cite; it asks for nothing, so it is counted and listed but is
 not remaining work. A `round_choice` with action `restore_text` records that an
-occurrence read as a citation is not one.
+occurrence read as a citation is not one. Only `rounds choose` writes a
+`round_choice`; `record add` and `record edit` refuse it. `claim_sha256`, when
+present, gives for each of `claims` in order the SHA-256 of the claim's `text`
+when the choice was made, by which `takeover.removal` tells a rewritten claim.
+A choice is invalid unless a person made it (`chosen.by`), `claim_sha256` has
+one digest for each claim, and it names what its action decided on: `remove`, a
+`citation` or a `previous_source` (a source taken off the bibliography list);
+`repoint`, a citation and a source; `replace`, a citation and both sources;
+`bind`, an `item` and a `new_source`; `close`, an item; `restore_text`, a
+citation. `chosen.at` is written to the millisecond.
 
 **Review comments.** A `review_comment` is untrusted text from outside the
 project. It changes no claim. `claim_sha256` shows which claim text the

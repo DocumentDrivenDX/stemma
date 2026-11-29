@@ -35,7 +35,7 @@ const NUMBER = "(?:\\d{1,3}|[A-Z])(?:\\.\\d{1,3})*";
 const MARKED = new RegExp(`^(?:§\\s*|(?:Section|SECTION|Sec\\.)\\s+)(${NUMBER})(?:\\.(?=\\s|$)|(?=\\s|:|$))[:\\s]*(.*)$`, "u");
 /** "4.", "4.2.", "E.1.": the full stop after a number sets it off. A letter alone is an initial, not a number. */
 const STOPPED = /^((?:\d{1,3}|[A-Z](?=\.\d))(?:\.\d{1,3})*)\.\s+(?=[\p{L}"'‘“(`[_])(.*)$/u;
-/** "4.2 Locks": with no full stop, a number counts only where the document numbers what is above or below it too. */
+/** "4.2 Locks": with no full stop, a number counts only in a chain of numbers where a heading sets one off or marks it. */
 const BARE = /^(\d{1,3}(?:\.\d{1,3})*|[A-Z](?:\.\d{1,3})+)\s+(?=[\p{Lu}\p{Lo}"‘“(`[_])(.*)$/u;
 
 /** The section number each heading states, in order. A number that may be a quantity or a version is not taken for one. */
@@ -46,14 +46,16 @@ function statedNumbers(headings: string[]): ({ number: string; title: string } |
     const bare = BARE.exec(heading);
     return bare ? { number: bare[1]!, title: bare[2]!, sure: false } : undefined;
   });
+  // A number belongs to the chain of the numbers above and below it that headings also state. Bare numbers vouch
+  // for nothing between themselves, as "16 Released" and "16.1 Changes" would: somewhere in a chain a heading has
+  // to set a number off with a full stop or mark it.
   const all = new Set(read.flatMap((r) => r?.number ?? []));
-  const parents = new Set([...all].flatMap((n) => (n.includes(".") ? [n.slice(0, n.lastIndexOf("."))] : [])));
-  return read.map((r) => {
-    if (!r) return undefined;
-    const dot = r.number.lastIndexOf(".");
-    const related = dot < 0 ? parents.has(r.number) : all.has(r.number.slice(0, dot));
-    return r.sure || related ? { number: r.number, title: r.title } : undefined;
-  });
+  const chainOf = (number: string): string => {
+    const dot = number.lastIndexOf(".");
+    return dot >= 0 && all.has(number.slice(0, dot)) ? chainOf(number.slice(0, dot)) : number;
+  };
+  const sureChains = new Set(read.flatMap((r) => (r?.sure ? [chainOf(r.number)] : [])));
+  return read.map((r) => (r && (r.sure || sureChains.has(chainOf(r.number))) ? { number: r.number, title: r.title } : undefined));
 }
 
 const made = new WeakMap<TextView, Section[]>();

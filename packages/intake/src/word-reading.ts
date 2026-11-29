@@ -91,7 +91,7 @@ export type RevisionKind =
 /** Formatting of a paragraph's text that the Stemma copy has no way to hold, and a link, whose target it cannot hold. */
 export type WordUnkeptKind =
   | "underline" | "strikethrough" | "superscript" | "subscript" | "small_capitals" | "all_capitals" | "highlighting"
-  | "roman_in_italic" | "link";
+  | "roman_in_italic" | "unbold_in_bold" | "link";
 
 export interface WordUnkept {
   kind: WordUnkeptKind;

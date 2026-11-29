@@ -562,7 +562,11 @@ class Reader {
       place.start = from;
       this.unkept.push({ kind, place });
     };
-    if (own(italic) && !on(own(italic)) && base(italic)) unkept("roman_in_italic");
+    // Italic and bold are toggles: a character style that sets one where the paragraph's
+    // style sets it too turns it off. Set on the text itself, it is what it says.
+    const toggled = (name: string): boolean => childNamed(settings, name) === undefined && on(character.get(name)) && base(name);
+    if (toggled(italic) || (own(italic) && !on(own(italic)) && base(italic))) unkept("roman_in_italic");
+    if (toggled(bold)) unkept("unbold_in_bold");
     let linked = false;
     for (let at = element.parent; at && !linked; at = at.parent) linked = at.name === "w:hyperlink";
     // A link is commonly drawn underlined, and is reported as a link.
