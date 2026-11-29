@@ -56,7 +56,27 @@ dd{min-width:0;overflow-wrap:anywhere}
 .stemma-types{display:flex;flex-wrap:wrap;gap:.25rem;max-height:7.5rem;overflow:auto;font-size:.875rem}.stemma-types a{border:1px solid var(--stm-color-line-strong);border-radius:4px;padding:.15rem .5rem;text-decoration:none}.stemma-types a[aria-current]{background:var(--arras-color-text);color:var(--arras-color-surface)}
 .stemma-hits{padding-left:4rem}.stemma-hits li{margin:.6rem 0}.stemma-hit-type{font-size:.8rem;color:var(--arras-color-text-muted)}.stemma-hit-excerpt{display:block;font-size:.875rem}.stemma-hits mark{background:color-mix(in srgb,var(--stm-color-warn) 28%,var(--arras-color-surface));color:var(--arras-color-text)}
 .stemma-pager{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;margin:1rem 0}.stemma-pager span[aria-disabled]{color:var(--arras-color-text-muted)}.stemma-pager input{width:6rem;margin:0 .35rem}
+/* The two map views. A drawing's color is a role token, and no kind or mark is told by color. */
+.stemma-maps{flex:1 0 auto;background:var(--arras-color-surface);color:var(--arras-color-text);padding:1rem;box-sizing:border-box;width:100%;max-width:90rem;margin:0 auto;overflow-wrap:anywhere}
+.stemma-maps ul{list-style:disc;padding-left:1.25rem}.stemma-maps li{margin:.3rem 0}.stemma-maps summary{cursor:pointer;text-decoration:underline;padding:.2rem 0}
+.stemma-maps button,.stemma-maps select{font:inherit;color:inherit;background:var(--arras-color-surface);border:1px solid var(--stm-color-line-strong);border-radius:4px;padding:.2rem .6rem;max-width:100%}
+.stemma-maps button[aria-pressed=true]{background:var(--arras-color-text);color:var(--arras-color-surface)}
+.stemma-map-forms,.stemma-map-controls{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
+.stemma-map-what{font-weight:600}.stemma-map-unverified{border:1px dashed var(--stm-color-line-strong);padding:0 .25rem;margin-left:.25rem}
+.stemma-map-partial,.stemma-map-chosen{border:1px solid var(--stm-color-warn);background:var(--arras-color-surface-sunken);padding:.25rem .5rem}
+.stemma-map-sheet{overflow:auto;max-height:80vh;border:1px solid var(--stm-color-line-strong)}
+.stemma-map{display:block;font-size:13px;fill:var(--arras-color-text)}.stemma-map-places{width:100%;min-width:34rem;height:auto}
+.stemma-map-box{fill:var(--arras-color-surface);stroke:var(--arras-color-text);stroke-width:1.5}
+.stemma-map-kind{font-weight:700;font-size:11.5px}
+.stemma-map-line{stroke:var(--arras-color-text);stroke-width:1.5}.stemma-map-end{fill:var(--arras-color-text)}
+.stemma-map-label,.stemma-map-letter,.stemma-map-degrees{paint-order:stroke;stroke:var(--arras-color-surface);stroke-width:3px;stroke-linejoin:round}
+.stemma-map-label,.stemma-map-degrees{font-size:11.5px}.stemma-map-letter{font-weight:700}
+.stemma-map-grid{stroke:var(--arras-color-border);stroke-width:1}.stemma-map-degrees{fill:var(--arras-color-text-muted)}
+.stemma-map-point{fill:var(--arras-color-text);stroke:var(--arras-color-surface)}.stemma-map-reach{fill:none;stroke:var(--arras-color-text);stroke-width:1.2}
+.stemma-map-area{stroke:var(--arras-color-text);stroke-width:1.5;pointer-events:visiblePainted}.stemma-map-hatch{stroke:var(--arras-color-text-muted);stroke-width:1.5}
+.stemma-map a:focus-visible .stemma-map-box,.stemma-map a:focus-visible .stemma-map-point,.stemma-map a:focus-visible .stemma-map-area,.stemma-map a:hover .stemma-map-box{stroke:var(--arras-color-accent);stroke-width:3}
+.stemma-map a[aria-current] .stemma-map-point,.stemma-map a[aria-current] .stemma-map-area{stroke:var(--arras-color-accent);stroke-width:4}
 /* After the rules above, which it overrides. */
 @media (max-width:60rem){.stemma-manuscript{display:block}.stemma-open .stemma-reading{padding-bottom:75vh}.stemma-pane{position:fixed;left:0;right:0;bottom:0;top:auto;height:70vh;z-index:20;border-left:0;border-top:3px solid var(--arras-color-text);box-shadow:0 -4px 16px rgba(15,23,42,.25)}.stemma-pane .stemma-source{max-height:none;border:0}}
 /* The least specific rule there can be, so that a current item or a broken quotation keeps its own color. */
-:where(.stemma-source,.stemma-pane,.stemma-reading,.stemma-banner,.stemma-search) a{color:var(--arras-color-accent)}
+:where(.stemma-source,.stemma-pane,.stemma-reading,.stemma-banner,.stemma-search,.stemma-maps) a{color:var(--arras-color-accent)}

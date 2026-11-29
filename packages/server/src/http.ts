@@ -64,7 +64,7 @@ const ASSETS: Record<string, ["html" | "js" | "css", string]> = {
 /** The calls a snapshot answers, by path. */
 const SNAPSHOT_CALLS: Record<string, string> = {
   "/api/boot": "boot", "/api/arras": "arras", "/api/query": "query", "/api/source-view": "source-view", "/api/manuscript": "manuscript", "/api/search": "search",
-  "/api/original-page": "original-page",
+  "/api/original-page": "original-page", "/api/maps": "maps",
 };
 const CALLS = new Set(["/api/session", "/api/status", "/original", "/api/original-highlight", "/pdfjs-data", ...Object.keys(SNAPSHOT_CALLS)]);
 

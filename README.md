@@ -127,6 +127,14 @@ PDFs and page images stay out of the repository.
   of the checks, claims with missing or stale support among them. The page holds
   your records' text, passages included, so anyone you give it to can read them.
   It is not a reviewer copy.
+- Draws, in that page and the served one, a map of your argument and a map of the
+  places your evidence names, each also as a list. The argument map shows only
+  the links your records state, for the whole project, a chapter or one claim,
+  and marks those that are unverified; no mark is proof. The places map shows
+  each source’s location apart, with its stated uncertainty. It has no
+  background map, only a grid of longitude and latitude, and shows a restricted
+  site as the broad area you chose or not at all. A large drawing shows a part
+  and says so; its list holds everything.
 - Serves the same explorer from your own computer, when you ask to browse: your
   assistant starts it and your browser opens. Every source opens, however large
   the project, and the page follows your edits. Only your computer can reach it,

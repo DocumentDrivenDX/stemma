@@ -20,6 +20,8 @@ export interface ServedData {
   views: Record<string, unknown>;
   manuscript: { state: string; chapters?: unknown };
   search: SearchData;
+  /** The data of the two maps, already filtered. Passed to the page as it is. */
+  maps?: { argument: { nodes: unknown[] }; places: { assertions: unknown[]; not_drawn: unknown[] } };
   /** What each source file records of its original, for the page it is and the digests that may be given. */
   originals?: Record<string, TextOriginal>;
   /** Where each highlighted passage's words lie in the text of each of its parts, for marking an original. */
@@ -109,8 +111,13 @@ export async function answersOf(data: ServedData, mostBytes: number = MOST_ANSWE
   };
   const answer = async (route: string, body: unknown): Promise<Answer> => {
     if (!isObject(body)) return BAD;
-    if (route === "boot") return ok({ banner, manuscript_state: manuscript.state, chapters: manuscript.chapters !== undefined });
+    if (route === "boot") {
+      // Which map views the page offers: one there is nothing for is not offered.
+      const maps = { argument: (data.maps?.argument.nodes.length ?? 0) > 0, places: (data.maps?.places.assertions.length ?? 0) + (data.maps?.places.not_drawn.length ?? 0) > 0 };
+      return ok({ banner, manuscript_state: manuscript.state, chapters: manuscript.chapters !== undefined, maps });
+    }
     if (route === "manuscript") return ok(manuscript);
+    if (route === "maps") return ok(data.maps);
     if (route === "original-page") {
       const { text, index } = body;
       if (Object.keys(body).some((key) => key !== "text" && key !== "index") || typeof text !== "string" || !wholeFrom(index, 0, Number.MAX_SAFE_INTEGER)) return BAD;

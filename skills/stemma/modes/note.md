@@ -75,8 +75,16 @@ up; say that once.
 
 `map argument [--chapter <id> | --branch <claim id>]` and `map places` print the
 maps' data; `graph export` writes both for the whole project as
-`stemma.maps.json`. No map is drawn yet: say so, and give the list. Neither reads
-the restricted store.
+`stemma.maps.json`. Neither reads the restricted store.
+
+The explorer, served by `browse` or exported with `graph export --page`, draws
+both maps under "Argument map" and "Places", with the same items in a list. Send
+the author there to see them. The argument map is of the whole project, a
+chapter, or one claim's branch; a large drawing shows a part and says so, and the
+list holds all of it. The places map has **no background**: no coastlines,
+borders, or place names, only a grid of longitude and latitude. Do not describe
+it as showing where a site lies on land, and do not add map data or ask a map
+service about a position. In chat, give the list.
 
 - **Argument map.** It shows only links that records state. Never add a link, or
   call two claims opposed, because their words suggest it. Pass on each
