@@ -118,9 +118,9 @@ REP-01 (FR-100, P0, M2). A file captured from a repository must record the repos
 
 REP-02 (FR-100, P0, M2). Its conversion must keep every line, its spacing, and its number; a passage must be addressed by a line range, and its text and line locator copied by script. **Not built.**
 
-PLC-01 (FR-101, P0, M2). A source with no pages must be located by what the original shows: a stated section number or a heading, with the original's anchor where it has one, and a paragraph counted within the section. No section may be invented; without one, TXT-01 applies. **Not built.**
+PLC-01 (FR-101, P0, M2). A source with no pages must be located by what the original shows: a stated section number or a heading, with the original's anchor where it has one, and a paragraph counted within the section. No section may be invented; without one, TXT-01 applies. **Built, with limits** (PRD FR-101; CONTRACT-001 G, CONTRACT-007 I), for web pages and Markdown converted by converter version 3, tested on invented pages.
 
-PLC-02 (FR-101, P0, M2). Passage search must find headings and every other kind of block, regardless of case and on part of a word, return each address and locator, and let one step capture a range from a first place to a last. **Not built.**
+PLC-02 (FR-101, P0, M2). Passage search must find headings and every other kind of block, regardless of case and on part of a word, return each address and locator, and let one step capture a range from a first place to a last. **Built, with limits** (CONTRACT-002 B): it searches the main text and notes, not site furniture or picture descriptions; tested on invented pages.
 
 EXA-01 (FR-102, P0, M2). Conversion must keep preformatted text's line breaks, indentation, and spacing, and a table's rows, cells, and headings, marked as what they are, and report what it cannot keep. **Not built** as stated: HTML preformatted text is converted as an ordinary paragraph with its layout collapsed.
 

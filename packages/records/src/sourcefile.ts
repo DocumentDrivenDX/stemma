@@ -31,7 +31,7 @@ export function recordedConverter(manifest: JsonObject): string | undefined {
   return typeof found === "string" ? found : undefined;
 }
 
-const BLOCK_ATTRIBUTES = ["role", "level", "label", "continued", "column", "by", "basis"] as const;
+const BLOCK_ATTRIBUTES = ["role", "level", "label", "continued", "column", "by", "basis", "anchor"] as const;
 const INLINE_ATTRIBUTES: Record<string, string[]> = {
   fnref: ["label"], uncertain: ["by", "alt"], corrected: ["was", "by", "basis"],
 };
@@ -44,6 +44,8 @@ export interface Block {
   column?: string;
   by?: string;
   basis?: string;
+  /** A heading's own anchor in the original, which a link can open (CONTRACT-007 I). */
+  anchor?: string;
   /** The lines as written: escaped text with inline annotations. */
   content: string;
 }

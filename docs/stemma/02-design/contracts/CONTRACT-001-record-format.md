@@ -325,6 +325,45 @@ the locator `title page`. A writer copies
 selected. A `locator.label` is a CSL locator term; `value` is the printed
 string (`xii`, `12r`, `88-89`). A passage is never re-anchored silently.
 
+**Places by section (FR-101).** A passage copied from the main text of a source
+file of a web page or Markdown original (`text/html`, `application/xhtml+xml`,
+`text/markdown`) with no pages, whose recorded converter version has rules
+version 3 or later (CONTRACT-007 I), has a locator with the label `section`.
+Every other source file keeps the chapter or paragraph rule above, and so do a
+passage that starts before the first heading, one that lies in a section nothing
+tells apart, and a note. A stored locator is never rewritten: only a passage
+copied now takes this form, and a `paragraph` locator stays valid.
+
+A **section** runs from a heading to the next heading of any level. Its
+paragraphs are the blocks in it that count as paragraphs (paragraphs, quotations,
+list items, preformatted blocks and tables), numbered from 1; headings and
+captions are not counted. The `value` is:
+
+```text
+value = place *( "; " place )
+place = name [ ", " ( "para. " | "paras. " ) numbers ]   numbers: 2-3, 5
+name  = number | quoted *( " > " quoted )                quoted: “heading words”
+```
+
+- `number` is the section number the heading states: after `§`, `Section` or
+  `Sec.`; or digits, or a capital letter and digits, set off by a full stop
+  (`4.`, `4.2.`, `E.1.`); or such a number with no full stop (`4.2`) only where
+  another heading of the source file states the number above or below it. A
+  year, a quantity or a version is therefore not read as a section number. A
+  number that two headings state names neither.
+- Otherwise `name` is the heading's words, on one line, without a `#`, `§` or `¶`
+  that a page puts beside it as a link, with any double quotation marks of its
+  own made single. A heading that repeats takes as many of the headings directly
+  above it, outermost first, as make it the only one. Where that never happens,
+  the passage keeps the paragraph number.
+- A passage that runs through more than one section lists each; one that holds no
+  paragraph of a section (a heading or a caption) names the section alone.
+- `anchor`, an optional field of the locator, is the original's own anchor of the
+  first section named, as its source file's heading holds it (CONTRACT-007 I).
+  It is absent where the original gives none. No anchor is made from a heading's
+  words. A link to the place is the address the original was retrieved from with
+  that anchor, and says nothing about what the page there holds now.
+
 **Citations from passages.** A citation made from a passage names it in
 `passage`; its `quotation` is the passage's quotation under the approved joining
 rules (CONTRACT-002 D) and its `locator` is the passage's, both copied by script.

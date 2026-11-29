@@ -2,13 +2,14 @@
 // who selected it. Its words, its address and its locator are copied from the
 // source file by this code; nothing here accepts typed quotation text.
 import { canonical, type Corpus, isObject, isRetired, type Json, type JsonObject, recordPath, RECORD_SCHEMA, KINDS } from "@stemma/records";
-import { findQuotation, renderQuotation } from "./matching/quote-fold.ts";
+import { type Folded, foldQuotation, insideWord, renderQuotation } from "./matching/quote-fold.ts";
 import { type Anchor, codePoints, paragraphNumbers, placeOf, slicePoints, SourceTexts, type StreamName, type TextView, unitAt } from "./matching/texts.ts";
 import { type Actor, InvalidInput } from "./operations.ts";
 import { sourceBinding } from "./checks/changed.ts";
 import { numberOf } from "./checks/locators.ts";
+import { citesBySection, placeLink, sectionLocator } from "./sections.ts";
 
-export interface Locator { label: string; value: string }
+export interface Locator { label: string; value: string; anchor?: string }
 
 export const addressText = (text: string, anchor: Anchor[]): string =>
   `${text}/${anchor.map((a) => `${a.index}:${a.stream}:${a.start}-${a.end}`).join("+")}`;
@@ -50,9 +51,10 @@ export function resolveSpan(view: TextView, address: ReturnType<typeof parseAddr
 const rangeOf = (labels: string[]): string => (labels.length === 1 ? labels[0]! : `${labels[0]}-${labels.at(-1)}`);
 
 /**
- * The locator of a span, from the printed labels of its pages, or from chapter
- * and paragraph where there are no pages. Undefined when the source file cannot
- * say, such as a page with no established label.
+ * The locator of a span, from the printed labels of its pages; where there are
+ * no pages, by section and paragraph within it for a web page or Markdown text
+ * (`citesBySection`), else from chapter or paragraph. Undefined when the source
+ * file cannot say, such as a page with no established label.
  */
 export function locatorOf(view: TextView, stream: StreamName, start: number, end: number): Locator | undefined {
   const indexes = view.partsOf(stream, start, end);
@@ -65,6 +67,8 @@ export function locatorOf(view: TextView, stream: StreamName, start: number, end
     const titlePages = isObject(identity) && Array.isArray(identity.title_pages) ? identity.title_pages.map(Number) : [];
     return parts.length === 1 && parts[0]!.labelStatus !== "labelled" && titlePages.includes(parts[0]!.index) ? { label: "page", value: "title page" } : undefined;
   }
+  const section = stream === "main" && citesBySection(view) ? sectionLocator(view, start, end) : undefined;
+  if (section) return section;
   const chapter = parts[0]!.chapter;
   if (parts.some((p) => p.chapter !== chapter)) return undefined;
   if (stream === "main") {
@@ -78,36 +82,71 @@ export function locatorOf(view: TextView, stream: StreamName, start: number, end
   return chapter && (numberOf(chapter) || /^[a-z]+$/i.test(chapter)) ? { label: "chapter", value: chapter } : undefined;
 }
 
-export interface FoundPassage { text: string; address: string; match: string; places: string[]; locator?: Locator; exact: string; quotation: string }
-
-/** Every place the words occur in a source's text, under the quotation rules. */
-export function findPassages(corpus: Corpus, source: string, words: string, most = 20): FoundPassage[] {
-  const texts = new SourceTexts(corpus);
-  const out: FoundPassage[] = [];
-  for (const view of texts.of(source).views) {
-    for (const stream of ["main", "notes"] as const) {
-      let after = -1;
-      while (out.length < most) {
-        const found = findQuotation(view.folded(stream), words, (s) => s.start > after);
-        if (!found) break;
-        // The occurrence nearest the start is taken first, so that every one is listed.
-        let first = found;
-        for (let earlier; (earlier = findQuotation(view.folded(stream), words, (s) => s.start > after && s.start < first.start)); ) first = earlier;
-        after = first.start;
-        const exact = view.streams[stream].text.slice(first.start, first.end);
-        const locator = locatorOf(view, stream, first.start, first.end);
-        out.push({
-          text: view.id, address: addressText(view.id, view.address(stream, first.start, first.end)), match: first.match,
-          places: view.partsOf(stream, first.start, first.end).map((i) => placeOf(view, i)), ...(locator ? { locator } : {}),
-          exact, quotation: renderQuotation(exact),
-        });
-      }
-    }
-  }
-  return out;
+/**
+ * `exact` and `normalized` are the words as a quotation of them is compared;
+ * `loose` differs in the case of a letter, or is part of a longer word.
+ */
+export interface FoundPassage {
+  text: string; address: string; match: "exact" | "normalized" | "loose"; places: string[]; locator?: Locator; link?: string; exact: string; quotation: string;
 }
 
-export interface CaptureRequest { address: string; locator?: never; note?: string; actor: Actor; now: Date; token: () => string }
+/** Lower case, one unit for each unit, so that an offset in it is an offset in the text. */
+const anyCase = (text: string): string => text.replace(/[\p{Lu}\p{Lt}ς]/gu, (c) => {
+  const lower = c === "ς" ? "σ" : c.toLowerCase();
+  return lower.length === c.length ? lower : c;
+});
+
+interface Hit { view: TextView; stream: StreamName; start: number; end: number; match: FoundPassage["match"] }
+
+/** The places the words stand in one stream, whatever their case, each widened to whole words. */
+function hitsIn(view: TextView, stream: StreamName, words: string, stored: Folded): Hit[] {
+  const needle = foldQuotation(words).text;
+  if (needle === "") return [];
+  const hay = anyCase(stored.text);
+  const sought = anyCase(needle);
+  const hits = new Map<string, Hit>();
+  for (let at = hay.indexOf(sought); at !== -1; at = hay.indexOf(sought, at + 1)) {
+    let start = at;
+    let end = at + sought.length;
+    while (start > 0 && (insideWord(stored.text, start) || !stored.starts(start))) start--;
+    while (end < stored.text.length && (insideWord(stored.text, end) || !stored.starts(end))) end++;
+    const span = { start: stored.from(start), end: stored.to(end - 1) };
+    const quoted = start === at && end === at + sought.length && stored.text.slice(start, end) === needle;
+    const match = !quoted ? "loose" : view.streams[stream].text.slice(span.start, span.end) === words.trim() ? "exact" : "normalized";
+    const key = `${span.start}-${span.end}`;
+    const known = hits.get(key);
+    if (!known || known.match === "loose") hits.set(key, { view, stream, ...span, match });
+  }
+  return [...hits.values()];
+}
+
+/**
+ * Every place the words occur in a source's text: in headings, paragraphs,
+ * lists, quotations, code, tables, captions and notes, whatever the case of
+ * their letters and also inside a longer word. Places that hold the words as
+ * given come first, then the others, each in reading order. Site furniture,
+ * running heads and other text that is not the source's own is not searched.
+ */
+export function searchPassages(corpus: Corpus, source: string, words: string, most = 20): { found: FoundPassage[]; total: number } {
+  const texts = new SourceTexts(corpus);
+  const hits = texts.of(source).views.flatMap((view) => (["main", "notes"] as const).flatMap((stream) => hitsIn(view, stream, words, view.folded(stream))));
+  const ordered = [...hits.filter((h) => h.match !== "loose"), ...hits.filter((h) => h.match === "loose")];
+  const found = ordered.slice(0, most).map(({ view, stream, start, end, match }): FoundPassage => {
+    const exact = view.streams[stream].text.slice(start, end);
+    const locator = locatorOf(view, stream, start, end);
+    const link = placeLink(corpus, view.id, locator);
+    return {
+      text: view.id, address: addressText(view.id, view.address(stream, start, end)), match,
+      places: view.partsOf(stream, start, end).map((i) => placeOf(view, i)), ...(locator ? { locator } : {}), ...(link ? { link } : {}),
+      exact, quotation: renderQuotation(exact),
+    };
+  });
+  return { found, total: hits.length };
+}
+
+export const findPassages = (corpus: Corpus, source: string, words: string, most = 20): FoundPassage[] => searchPassages(corpus, source, words, most).found;
+
+export interface CaptureRequest { address: string; /** A later address: what is copied runs from the first to the end of this one. */ to?: string; locator?: never; note?: string; actor: Actor; now: Date; token: () => string }
 
 export function capturePassage(corpus: Corpus, request: CaptureRequest) {
   const address = parseAddress(request.address);
@@ -119,7 +158,16 @@ export function capturePassage(corpus: Corpus, request: CaptureRequest) {
     throw new InvalidInput(texts.notHeld([address.text]) ? "That source file's text is not held here, so nothing can be copied from it. `check` explains how to fetch it again."
       : "That source file is damaged, so nothing is copied from it. `check` explains why.");
   }
-  const { start, end } = resolveSpan(view, address);
+  let { start, end } = resolveSpan(view, address);
+  if (request.to !== undefined) {
+    const last = parseAddress(request.to);
+    if (last.text !== address.text || last.stream !== address.stream) {
+      throw new InvalidInput("A range runs within one source file, and within its main text or its notes: the two addresses are not in the same one.");
+    }
+    const to = resolveSpan(view, last);
+    if (to.start < start || to.end < end) throw new InvalidInput("The range ends before it starts: give the earlier place with --address and the later one with --to.");
+    end = to.end;
+  }
   const exact = view.streams[address.stream].text.slice(start, end);
   if (!/\S/u.test(exact)) throw new InvalidInput("The address holds only white space.");
   const locator = locatorOf(view, address.stream, start, end);
@@ -141,6 +189,7 @@ export function capturePassage(corpus: Corpus, request: CaptureRequest) {
     record: { id, path: recordPath("passage", id), text: canonical(record) },
     passage: id, text: view.id, address: addressText(view.id, anchor), exact, quotation: renderQuotation(exact), locator,
     places: view.partsOf(address.stream, start, end).map((i) => placeOf(view, i)), method: view.method,
+    ...(placeLink(corpus, view.id, locator) ? { link: placeLink(corpus, view.id, locator)! } : {}),
   };
 }
 

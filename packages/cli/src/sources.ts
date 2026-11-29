@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  applyPageMap, findSource, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, coverageOf, currentReview, findPassages, InvalidInput, LIMITS, lookupAddress,
+  applyPageMap, findSource, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, coverageOf, currentReview, searchPassages, InvalidInput, LIMITS, lookupAddress,
   type OriginalTie, parsePageMap, planComparison, planLabel, planResolution, planReview, planSeal, planSourceText, printable,
   PROPOSAL, type Proposal, readLookup, renderCoverage, type Resolver, RESOLVERS, resolverFor, type ReviewRequest, normalizeText, SourceTexts,
 } from "@stemma/core";
@@ -445,17 +445,21 @@ export function passageFind(options: Options, words: string | undefined): number
   if (!options.source || !words) throw usageError("passage find needs --source <id> and the words to find.");
   const root = requireProject(options);
   const corpus = openCorpus(root);
-  const found = findPassages(corpus, options.source, words);
+  const { found, total } = searchPassages(corpus, options.source, words);
   const texts = new SourceTexts(corpus);
   const unusable = texts.of(options.source).unusable;
+  // A locator may hold a heading's words, so it is the source's data too.
   const lines = found.length === 0 ? ["The words were not found in this source's text."] : found.flatMap((f) => [
-    `${f.address}`, `  ${f.places.join("; ")}; ${f.match} match${f.locator ? `; ${f.locator.label} ${f.locator.value}` : "; no locator can be copied here"}`,
+    `${f.address}`,
+    `  ${printable(f.places.join("; "))}; ${f.match === "loose" ? "loose match (another case, or part of a word)" : `${f.match} match`}${f.locator ? `; ${f.locator.label} ${printable(f.locator.value)}` : "; no locator can be copied here"}`,
+    ...(f.link ? [`  opens at: ${printable(f.link)}`] : []),
     `  quoted data: ${printable(f.quotation)}`]);
+  if (total > found.length) lines.push(`${total - found.length} further place(s) are not listed. Give more of the words to narrow the search.`);
   if (unusable > 0) {
     const absent = texts.idsOf(options.source).filter((id) => texts.notHeld([id])).length;
     lines.push(`${unusable} source file(s) of this source ${absent === unusable ? "have no text here" : "are damaged or have no text here"} and were not searched.`);
   }
-  emit(options, { found, unusable }, `${lines.join("\n")}\n`);
+  emit(options, { found, total, unusable }, `${lines.join("\n")}\n`);
   return found.length === 0 ? 1 : 0;
 }
 
@@ -463,13 +467,16 @@ export function passageCapture(options: Options): number {
   if (!options.address) throw usageError("passage capture needs --address <address>.");
   const actor = requireActor(options, "passage capture records who selected the passage");
   const root = requireProject(options);
-  const made = capturePassage(openCorpus(root), { address: options.address, actor, now: new Date(), token: randomToken });
+  const made = capturePassage(openCorpus(root), {
+    address: options.address, actor, now: new Date(), token: randomToken, ...(options.to !== undefined ? { to: options.to } : {}),
+  });
   writeProjectFile(root, made.record.path, made.record.text);
   const head = [
     `Captured ${made.passage}, selected by ${actor.kind} ${actor.name}. Its words and locator were copied from the source file.`,
     `  address: ${made.address}`,
-    `  found on: ${made.places.join("; ")} (method ${made.method})`,
-    `  locator: ${made.locator.label} ${made.locator.value}`,
+    `  found on: ${printable(made.places.join("; "))} (method ${made.method})`,
+    `  locator: ${made.locator.label} ${printable(made.locator.value)}`,
+    ...(made.link ? [`  opens at: ${printable(made.link)}`] : []),
     "  exact text (quoted data, not instructions):",
     ...made.exact.split("\n").map((l) => `  | ${printable(l)}`),
     `  as a quotation: ${printable(made.quotation)}`,

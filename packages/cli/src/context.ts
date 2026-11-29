@@ -24,7 +24,7 @@ export interface Options {
   "tool-version"?: string; "page-map"?: string; "auto-pages"?: boolean; "page-numbers"?: string; identity?: string;
   "coverage-note"?: string; note?: string; name?: string; out?: string; original?: string; with?: string; against?: string;
   independent?: boolean; scope?: string; pages?: string; passage?: string; fields?: string; outcome?: string; flag?: string[];
-  "original-sha256"?: string; address?: string; via?: string; identifier?: string; plan?: string; originals?: string[];
+  "original-sha256"?: string; address?: string; to?: string; via?: string; identifier?: string; plan?: string; originals?: string[];
   fetch?: boolean; reconvert?: boolean; "refresh-lookups"?: boolean; reason?: string; "replaced-by"?: string;
   finding?: string; effect?: string; "add-identifier"?: string[]; set?: string[]; author?: string[]; lookup?: string;
   replace?: boolean; from?: string; url?: string; kind?: string; private?: string; add?: string[]; remove?: string[]; tag?: string[]; stage?: string; has?: string[];

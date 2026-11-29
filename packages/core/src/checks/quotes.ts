@@ -2,9 +2,10 @@
 // quote.present: a quotation is in the cited source's text, apart from the
 // owner-approved differences; a passage's words are the words at its address;
 // and a citation made from a passage still says what the passage says.
-// quote.page: the words are on the cited pages, or in the cited chapter or
-// paragraph. A match against recognized text shows agreement with that text only.
-import { canonical, type Corpus, idOf, isObject, type JsonObject, type LoadedFile, sha256 } from "@stemma/records";
+// quote.page: the words are on the cited pages, or in the cited chapter,
+// section or paragraph. A match against recognized text shows agreement with that text only.
+import { canonical, type Corpus, idOf, isObject, type JsonObject, type LoadedFile, type Place, sha256 } from "@stemma/records";
+import { citedPlaces, sectionedViews, spanAmongSections } from "../sections.ts";
 import { result } from "../findings.ts";
 import { type Closest, findClosest, findQuotation, FOLD_WORDS, type Found, QUOTE_PROFILE, renderQuotation, type Span, type Within } from "../matching/quote-fold.ts";
 import { paragraphNumbers, placeOf, SourceTexts, type StreamName, type TextView } from "../matching/texts.ts";
@@ -239,7 +240,8 @@ const sameNumber = (a: string, b: string) => {
 };
 
 /** Where one occurrence lies against what a locator cites. */
-function whereIs(o: Occurrence, term: string, cited: string[]): Where {
+function whereIs(o: Occurrence, term: string, cited: string[], places: Place[]): Where {
+  if (term === "section") return o.stream === "main" ? spanAmongSections(o.view, o.start, o.end, places) : "unknown";
   const parts = o.view.partsOf(o.stream, o.start, o.end).map((i) => o.view.part(i)!);
   const among = (found: string[], same: (a: string, b: string) => boolean): Where => {
     const inside = found.filter((f) => cited.some((c) => same(c, f))).length;
@@ -274,7 +276,7 @@ function citedLabels(locator: JsonObject): string[] | undefined {
   });
 }
 
-const PAGE_TERMS = ["page", "folio", "chapter", "paragraph"];
+const PAGE_TERMS = ["page", "folio", "chapter", "paragraph", "section"];
 
 const pageQuotations = (corpus: Corpus): QuotedUse[] =>
   cited(corpus).quoted.filter(({ use }) => PAGE_TERMS.includes(String(use.locator?.label)));
@@ -285,11 +287,14 @@ export function quotePageResults(corpus: Corpus, texts = new SourceTexts(corpus)
     if (matches.length !== 1) return [];
     const source = idOf(matches[0]!)!;
     const locator = use.locator!;
-    const named = citedLabels(locator);
-    const found = occurrences(texts.of(source).views, text);
+    const { views } = texts.of(source);
+    // A section of a work with pages, or with no headings here, cannot be placed in its text.
+    const places = locator.label === "section" && sectionedViews(views).length > 0 ? citedPlaces(locator) : undefined;
+    const named = locator.label === "section" ? places && [] : citedLabels(locator);
+    const found = occurrences(views, text);
     // Words that are not found are quote.present's finding; an unreadable locator is locator.extent's.
     if (!named || found.length === 0) return [];
-    const judged = found.map((o) => ({ o, where: whereIs(o, String(locator.label), named) }));
+    const judged = found.map((o) => ({ o, where: whereIs(o, String(locator.label), named, places ?? []) }));
     const best = (["covered", "partly", "elsewhere", "unknown"] as const).find((w) => judged.some((j) => j.where === w))!;
     const shown = judged.filter((j) => j.where === best).slice(0, 5);
     const outcome = best === "covered" ? "pass" : best === "unknown" ? "unverifiable" : "fail";

@@ -312,7 +312,7 @@ export const TEMPLATES = {
     "The quotation runs beyond what the citation names, for example over a page break.", PAGE_WHY,
     ["Cite every page the words lie on, as a captured passage does."], ["repoint", "capture_passage"]),
   "quote.page:place_unknown": explain(
-    "Where the quoted words lie could not be compared with the locator: that part of the text has no such page label, chapter or paragraph.", PAGE_WHY,
+    "Where the quoted words lie could not be compared with the locator: that part of the text has no such page label, chapter, section or paragraph.", PAGE_WHY,
     ["Establish the page labels (`source pages`, `source label`) from what shows them, or cite a locator the source's text has."], ["relabel"]),
   "quote.page:check_error": CHECK_FAILED,
   "locator.extent:outside_extent": explain(
@@ -321,6 +321,9 @@ export const TEMPLATES = {
   "locator.extent:outside_page_map": explain(
     "A cited page, chapter or paragraph is outside those in your source files.", LOCATOR_WHY,
     ["Check the number against the source and correct it. If it is right, your source file holds only part of the work or leaves that page without a label."], ["repoint", "capture_source"]),
+  "locator.extent:section_not_found": explain(
+    "A citation names a section, or a paragraph within one, that is not among the headings and paragraphs in your source files.", LOCATOR_WHY,
+    ["Find the words with `passage find`, capture them, and cite the passage, so that the section and paragraph are copied. If the locator is right, your source file may hold only part of the work."], ["repoint", "capture_passage"]),
   "locator.extent:page_not_mapped": explain(
     "A cited page falls between labelled pages, on a page with no established label, so it could not be checked.", UNLOCATED_WHY,
     ["Look at the page. If its number can be established, add it to the page map and run `source label`."], ["relabel"]),

@@ -3,7 +3,7 @@
 // the part it lies in (CONTRACT-007 G and H). Running heads, folios and
 // boilerplate are never part of either stream.
 import {
-  type Corpus, idOf, isObject, isRetired, type LoadedPart, type LoadedText, PARAGRAPH_ROLES, blockText, streamsOf, type Streams, textDigest,
+  type Corpus, idOf, isObject, isRetired, type LoadedPart, type LoadedText, MAIN_ROLES, PARAGRAPH_ROLES, blockText, streamsOf, type Streams, textDigest,
 } from "@stemma/records";
 import { type Folded, fold } from "./quote-fold.ts";
 import { grouped } from "../corpus-index.ts";
@@ -69,19 +69,23 @@ export const slicePoints = (text: string, start: number, end?: number): string =
 /** The string offset of a code-point offset. */
 export const unitAt = (text: string, points: number): number => slicePoints(text, 0, points).length;
 
-function paragraphsOf(part: LoadedPart, main: string): { start: number; end: number }[] {
-  const spans: { start: number; end: number }[] = [];
+/** Each block of a part's main stream, with where its text lies in that stream. */
+export function blockSpans(part: LoadedPart, main: string): { block: LoadedPart["blocks"][number]; start: number; end: number }[] {
+  const spans: { block: LoadedPart["blocks"][number]; start: number; end: number }[] = [];
   let at = 0;
   for (const block of part.blocks) {
     const text = blockText(block);
-    if (text === "" || ["footnote", "running-head", "folio", "boilerplate", "figure", "note"].includes(block.role)) continue;
+    if (text === "" || !MAIN_ROLES.includes(block.role)) continue;
     const found = main.indexOf(text, at);
     if (found < 0) continue;
     at = found + text.length;
-    if (PARAGRAPH_ROLES.includes(block.role)) spans.push({ start: found, end: at });
+    spans.push({ block, start: found, end: at });
   }
   return spans;
 }
+
+const paragraphsOf = (part: LoadedPart, main: string): { start: number; end: number }[] =>
+  blockSpans(part, main).flatMap(({ block, start, end }) => (PARAGRAPH_ROLES.includes(block.role) ? [{ start, end }] : []));
 
 export function viewOf(loaded: LoadedText): TextView {
   const data = loaded.manifest.data!;

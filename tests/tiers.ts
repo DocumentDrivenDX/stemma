@@ -48,6 +48,7 @@ export const FAST: string[] = [
   "pdf-lists",
   "pdf-manuscript",
   "pdf-memory",
+  "places",
   "postgres-example",
   "quote-fold",
   "record-changes",

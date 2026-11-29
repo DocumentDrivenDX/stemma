@@ -58,11 +58,11 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     limits: "A pass is agreement with the source text, which can be wrong, especially where it comes from character recognition. The cited page is tested by quote.page. Joining a line-end hyphen can pass a quotation that drops a hyphen belonging to the word; the report names each join. In a manuscript it knows only marked quotations, block quotations and double quotation marks; one it cannot give to a single citation is reported as not checked.",
   },
   "quote.page": {
-    summary: "Where a citation gives a quotation and a locator, the quoted words must be on that page, or in that chapter or paragraph.",
+    summary: "Where a citation gives a quotation and a locator, the quoted words must be on that page, or in that chapter, section or paragraph.",
     limits: "It relies on the page labels in the source files. Where a part has no label, it reports that it could not check.",
   },
   "locator.extent": {
-    summary: "A citation's page or other locator must fall inside the extent recorded on the source or, for pages, folios, chapters and paragraphs, inside what the source files hold.",
+    summary: "A citation's page or other locator must fall inside the extent recorded on the source or, for pages, folios, chapters, paragraphs and the sections of a source with no pages, inside what the source files hold.",
     limits: "It tests range only, not that anything is on that page. Source files made from part of a work cover only that part.",
   },
   "number.present": {

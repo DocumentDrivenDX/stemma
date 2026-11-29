@@ -18,7 +18,7 @@ export const CHECK_DESCRIPTIONS: Record<string, string> = {
   "source.original": "whether each source file still matches its original",
   "source.changed": "work that rests on source text that has since changed",
   "quote.present": "whether quotations appear in the source text",
-  "quote.page": "whether quotations are on the cited pages or in the cited chapter",
+  "quote.page": "whether quotations are on the cited pages or in the cited chapter or section",
   "quote.self": "your own claims presented as quotations from a source",
   "locator.extent": "whether cited pages and other locators fall inside the source",
   "meta.source": "authors, titles and dates against what your sources state",

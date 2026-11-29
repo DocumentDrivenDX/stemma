@@ -324,6 +324,9 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "page_index": {
    "type": "integer"
+  },
+  "anchor": {
+   "type": "string"
   }
  },
  "IndirectQuote": {
