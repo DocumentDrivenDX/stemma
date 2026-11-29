@@ -35,6 +35,9 @@ const run = (root: string, ...args: string[]) => {
   return { code: done.exitCode, out: done.stdout.toString(), err: done.stderr.toString() };
 };
 const read = (root: string, path: string) => JSON.parse(readFileSync(join(root, path), "utf8"));
+interface Found { check: string; open: boolean; reason_code?: string; finding_key: string; evidence: { name: string; value: string }[] }
+const openOf = (root: string, directory: string): Found[] => (read(root, `${directory}/report.json`).body.results as Found[])
+  .filter((r) => r.open && ["build.chapter_left_out", "build.missing_character", "build.unconverted"].includes(r.check));
 const pdfText = async (path: string): Promise<string> => (await readPdf(new Uint8Array(readFileSync(path)), { pages: 100, text_bytes: 1_000_000, milliseconds: 60_000 }, assetDirectory())).pages.join("\n");
 const squeezed = (text: string) => text.replace(/\s+/g, "");
 
@@ -97,8 +100,51 @@ describe("build draft and build camera-ready", () => {
     const root = project({ chapters: { [FIRST]: "# A\n\nA plain line.\n\nA harbour \u{6E2F} in the text.\n" } });
     const done = run(root, "build", "draft");
     expect(done.out).toContain("MISSING CHARACTERS");
-    expect(done.out).toContain(`Missing character U+6E2F (\u{6E2F}): manuscript/${FIRST}.md, line 5.`);
+    const found = openOf(root, "build/draft");
+    expect(found.map((r) => [r.check, r.reason_code])).toContainEqual(["build.missing_character", "no_glyph"]);
+    expect(found.find((r) => r.check === "build.missing_character")!.evidence.map((e) => [e.name, e.value])).toEqual([
+      ["character", "U+6E2F (\u{6E2F})"], ["pdf_page", "1"], ["manuscript_position", `manuscript/${FIRST}.md, line 5`],
+    ]);
   }, 120_000);
+
+  test("a missing character, or an unconverted block, keeps either mode from checked clean until a person dismisses it", () => {
+    const root = join(temporary(), "glyphs");
+    mkdirSync(root, { recursive: true });
+    expect(run(root, "init").code).toBe(0);
+    // Two characters on two pages, one of them also in a note, and a block takeover left as it was.
+    writeFileSync(join(root, `manuscript/${FIRST}.md`),
+      `# A harbour\n\nAn emoji \u{1F600} here.\n\n::: unconverted {id="itm-aaaaaaaaaaaa"}\n| a | b |\n:::\n`);
+    writeFileSync(join(root, `manuscript/chp-bbbbbbbbbbbb.md`), "# Another\n\nAn old letter \u{A66E} here.[^a]\n\n[^a]: Again \u{1F600} in a note.\n");
+    git(root, "init", "-q");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "book");
+    for (const mode of ["draft", "camera-ready"]) {
+      const done = run(root, "build", mode);
+      expect([done.code, done.err]).toEqual([1, ""]);
+      expect(done.out).not.toContain("CHECKED CLEAN:");
+      const own = openOf(root, `build/${mode}`);
+      expect(own.map((r) => r.check).sort()).toEqual(["build.missing_character", "build.missing_character", "build.unconverted"]);
+      const said = own.map((r) => r.evidence.map((e) => `${e.name}=${e.value}`).join("; ")).sort();
+      expect(said).toEqual([
+        `character=U+1F600 (\u{1F600}); pdf_page=1; pdf_page=2; manuscript_position=manuscript/${FIRST}.md, line 3; manuscript_position=manuscript/chp-bbbbbbbbbbbb.md, line 5`,
+        `character=U+A66E (\u{A66E}); pdf_page=2; manuscript_position=manuscript/chp-bbbbbbbbbbbb.md, line 3`,
+        `manuscript_position=manuscript/${FIRST}.md, line 5; block=itm-aaaaaaaaaaaa`,
+      ]);
+    }
+    for (const finding of openOf(root, "build/camera-ready")) {
+      const noted = run(root, "annotate", "--finding", finding.finding_key, "--effect", "dismiss", "--reason", "set by hand", "--actor", "person:Author");
+      expect([noted.code, noted.err]).toEqual([0, ""]);
+    }
+    expect(run(root, "annotate", "list").out).toContain("3 annotation(s), 3 applying");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "notes");
+    const after = run(root, "build", "camera-ready");
+    expect([after.code, after.err]).toEqual([0, ""]);
+    // A dismissal is of the lines it was written on: the character in a new line is open again.
+    writeFileSync(join(root, `manuscript/${FIRST}.md`), "# A harbour\n\nAnother \u{1F600} line.\n");
+    expect(run(root, "build", "camera-ready").code).toBe(1);
+    expect(openOf(root, "build/camera-ready").map((r) => r.check)).toContain("build.missing_character");
+  }, 180_000);
 
   test("with nothing open and everything committed, camera-ready is labelled checked clean, with invisible characters kept quiet", () => {
     const root = join(temporary(), "clean");

@@ -6,8 +6,12 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { annotate, buildBody, citeFormatResults, manuscriptOf,placementResults, planAnnotation, renderReport, runChecks, uncommittedResults } from "@stemma/core";
-import { type Book, buildBook, citationStyle, WATERMARK } from "@stemma/publish";
+import {
+  annotate, buildBody, citeFormatResults, leftOutResults, manuscriptOf,placementResults, planAnnotation, renderReport, runChecks, uncommittedResults,
+  unconvertedResults,
+} from "@stemma/core";
+import { type Book, buildBook, citationStyle, TypesettingFailed, TypstUnavailable, WATERMARK } from "@stemma/publish";
+import { typstFailure } from "../packages/cli/src/chapter-build.ts";
 import { treeState } from "@stemma/workspace";
 import { bookCorpus, CHAPTER_ONE, chapterRecord, FIRST, SECOND } from "./chapter-book.ts";
 import { temporary } from "./helpers.ts";
@@ -202,6 +206,44 @@ describe("citations become notes", () => {
     const results = citeFormatResults(corpus, made.citationProblems);
     expect(results.map((r) => r.reason_code).sort()).toEqual(["no_source", "unbound"]);
     expect(results.find((r) => r.reason_code === "no_source")!.evidence.map((e) => e.value)).toContain(`manuscript/${FIRST}.md, line 3, column 5`);
+  });
+
+  test("each unconverted block and each chapter left out is a finding of its own, which a person can dismiss", () => {
+    const block = (id: string) => `::: unconverted {id="${id}"}\n| a |\n:::\n`;
+    const corpus = bookCorpus({
+      chapters: { [FIRST]: `# A\n\n${block("itm-aaaaaaaaaaaa")}\n${block("itm-bbbbbbbbbbbb")}`, [SECOND]: "# Gone\n" },
+      records: [chapterRecord(FIRST, 1), chapterRecord(SECOND, 2, { retired: { stamp: { at: AT, by: { kind: "person", name: "Author" } }, reason: "cut" } })],
+    });
+    const made = buildBook(corpus, "draft");
+    const blocks = unconvertedResults(made.unconverted);
+    expect(blocks.map((r) => [r.check, r.reason_code, r.open, r.subject, r.evidence[0]!.value])).toEqual([
+      ["build.unconverted", "printed_as_written", true, `manuscript/${FIRST}.md`, `manuscript/${FIRST}.md, line 3`],
+      ["build.unconverted", "printed_as_written", true, `manuscript/${FIRST}.md`, `manuscript/${FIRST}.md, line 7`],
+    ]);
+    expect(new Set(blocks.map((r) => r.finding_key)).size).toBe(2);
+    const gone = leftOutResults(made.leftOut);
+    expect(gone).toMatchObject([{ check: "build.chapter_left_out", reason_code: "record_retired", subject: `manuscript/${SECOND}.md`, open: true }]);
+    const note = planAnnotation(corpus, gone, { finding: gone[0]!.finding_key, effect: "dismiss", reason: "cut", actor: { kind: "person", name: "A" }, now: new Date(AT), token: () => "annotation0003" });
+    expect(note.path).toContain("annotations");
+  });
+
+  test("a footnote whose full citation stands later, in an endnote, is said in the build notes", () => {
+    const ahead = /a reader of the footnote has not yet seen the full citation/;
+    const early = one('# A\n\nFirst.[^en-x] Second[@volume1850 page="3"].\n\n[^en-x]: See [@volume1850 page="1"].\n');
+    expect(early.notes.join("\n")).toMatch(ahead);
+    expect(early.notes.join("\n")).toContain(`manuscript/${FIRST}.md: volume1850`);
+    const late = one('# A\n\nFirst[@volume1850 page="3"]. Second.[^en-x]\n\n[^en-x]: See [@volume1850 page="1"].\n');
+    expect(late.notes.join("\n")).not.toMatch(ahead);
+    // An endnote of an earlier chapter is printed before the footnote, so nothing is ahead of the reader.
+    const across = buildBook(bookCorpus({ chapters: { [FIRST]: '# A\n\nFirst.[^en-x]\n\n[^en-x]: See [@volume1850 page="1"].\n', [SECOND]: '# B\n\nSecond[@volume1850 page="3"].\n' } }), "draft");
+    expect(across.notes.join("\n")).not.toMatch(ahead);
+  });
+
+  test("what Typst cannot typeset has its own error, apart from a Typst that is not there", () => {
+    expect(typstFailure(new TypesettingFailed("Typst could not typeset it"), "Nothing was built.")).toMatchObject({ exit: 70, code: "typesetting_failed" });
+    expect(typstFailure(new TypstUnavailable("no download"), "Nothing was built.")).toMatchObject({ exit: 4, code: "typst_unavailable" });
+    expect(typstFailure(new TypesettingFailed("assertion failed: note_numbering_mismatch at note 2"), "")).toMatchObject({ exit: 70, code: "note_numbering_mismatch" });
+    expect(typstFailure(new Error("other"), "")).toBeUndefined();
   });
 
   test("a build with nothing to report passes cite.format", () => {

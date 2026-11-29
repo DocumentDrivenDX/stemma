@@ -40,6 +40,9 @@ export const CHECK_DESCRIPTIONS: Record<string, string> = {
   "image.placement": "image placement", "image.metadata": "location data inside images",
   "cite.format": "citation formatting (checked during a build)",
   "build.uncommitted": "uncommitted changes (checked during a build)",
+  "build.missing_character": "characters that do not show in the PDF (checked during a build)",
+  "build.unconverted": "unconverted blocks printed as written (checked during a build)",
+  "build.chapter_left_out": "chapter files left out of the PDF (checked during a build)",
   "changelog.missing": "the changelog entry (checked during a build)",
   "package.leak": "protected text in a reviewer package (checked during a build)",
 };

@@ -1,8 +1,9 @@
 // The project operations behind the commands. A user interface calls these same
 // functions; neither it nor the command line adds rules of its own.
 import {
-  canonical, type Corpus, isObject, isRecordId, JsonUnreadable, KINDS, normalizeSentence, parseJson, RECORD_SCHEMA,
+  canonical, type Corpus, hasCredentials, isObject, isRecordId, JsonUnreadable, KINDS, normalizeSentence, parseJson, RECORD_SCHEMA,
   recordPath, sha256, serializeManifest, serializePart, splitFrontMatter, parseBlocks, type JsonObject, type LoadedFile,
+  type UnsafeText, unsafeText,
 } from "@stemma/records";
 import { itemOf } from "./checks/records.ts";
 import { carriesReview } from "./review.ts";
@@ -17,6 +18,28 @@ export class InvalidInput extends Error {}
 export class ActorNeeded extends Error {}
 
 export interface Actor { kind: "person" | "model" | "software"; name: string }
+
+const UNSAFE: Record<UnsafeText, string> = {
+  local_path: "holds a path on a computer (a home directory, a `file:` address or the like), which is not saved into a project, since the project may be public. Name the file without its folders, or give a web address or the name of a catalogue.",
+  credentials: "holds an address with a user name or password in it, which is not saved into a project. Record the address without them.",
+  secret_parameter: "holds an address with a parameter that commonly carries a key, token, signature or password (such as `key`, `api_key`, `token`, `access_token`, `sig` or `password`), which is not saved into a project. Take that parameter and its value out of the address and record the rest, or name the catalogue; where it matters that access needed a key, say so in words.",
+};
+
+/**
+ * Refuses, in what a command is about to save, any text that holds a local path
+ * or a secret in an address (`unsafeText`). Every string in the value is read.
+ * The value itself is never repeated in the refusal. `location` is for a value
+ * that says where something is.
+ */
+export function refuseUnsafe(value: unknown, what: string, location = false): void {
+  if (typeof value === "string") {
+    const why = unsafeText(value, location) ?? (location && hasCredentials(value) ? "credentials" : undefined);
+    if (why) throw new InvalidInput(`${what} ${UNSAFE[why]} Nothing was written.`);
+  } else if (Array.isArray(value)) value.forEach((one, i) => refuseUnsafe(one, `${what}/${i}`, location));
+  else if (typeof value === "object" && value !== null) {
+    for (const [name, one] of Object.entries(value)) refuseUnsafe(one, `${what}/${name}`, location);
+  }
+}
 
 /** A time as a record stamp writes it. */
 export const stampTime = (now: Date): string => now.toISOString().replace(/\.\d+Z$/, "Z");

@@ -163,6 +163,18 @@ describe("plan bundle", () => {
     expect(inputs.passages).toBeUndefined();
   });
 
+  test("a passage of a source the author rejected is given with a note not to cite it unasked", () => {
+    const root = onDisk();
+    const one = record(root, OUTLINE).chapter_records[0]!.chapter;
+    expect(bundle(root, one).notes_on_use.join(" ")).not.toContain("rejected");
+    const source = String(bundle(root, one).passages![0]!.source);
+    const held = JSON.parse(readFileSync(join(root, `records/sources/${source}.json`), "utf8"));
+    put(root, `records/sources/${source}.json`, canonical({ ...held, admission: "rejected" }));
+    const after = bundle(root, one);
+    expect(after.passages![0]).toMatchObject({ record: PASSAGE, source_admission: "rejected" });
+    expect(after.notes_on_use).toContainEqual(`The passage ${PASSAGE} is from ${source}, a source the author rejected. Do not cite it unless the author says to; tell them the ledger still rests on it.`);
+  });
+
   test("for a chapter it gives what is in effect, marks what is unreviewed, and leaves out what is retired", () => {
     const root = onDisk();
     const done = record(root, OUTLINE);
@@ -211,6 +223,17 @@ describe("activity record and the command line", () => {
     expect(JSON.parse(one.text).prompt_version).toBeUndefined();
     expect(openRecordProblems(root)).toEqual([]);
     expect(() => planActivity({ corpus: load(root), input: '{"mode":"draft","model":"m"}', now: new Date(), token: randomToken })).toThrow("summary");
+
+    // The input says when, never that someone else did the model's work.
+    const activity = (performed: unknown) => planActivity({ corpus: load(root), input: JSON.stringify({ mode: "draft", model: "m", summary: "s", performed }), now: new Date("2026-03-01T10:00:00Z"), token: randomToken });
+    expect(JSON.parse(activity({ at: "2026-02-01T09:00:00Z" }).text).performed).toEqual({ at: "2026-02-01T09:00:00Z", by: { kind: "model", name: "m" } });
+    expect(JSON.parse(activity({ by: { kind: "model", name: "m" } }).text).performed.by).toEqual({ kind: "model", name: "m" });
+    for (const by of [{ kind: "person", name: "An Author" }, { kind: "model", name: "another" }, { kind: "software", name: "m" }]) {
+      expect(() => activity({ at: "2026-02-01T09:00:00Z", by })).toThrow("cannot name a person");
+    }
+    expect(() => activity({ at: "2026-02-01T09:00:00Z", import: "imp-aaaaaaaaaaaa" })).toThrow("The input is");
+    expect(() => planActivity({ corpus: load(root), input: '{"mode":"draft","model":"m","summary":"Read /Users/someone/draft.md."}', now: new Date(), token: randomToken })).toThrow("path on a computer");
+    expect(() => record(root, { plan_type: "outline", body: "See file:///Users/someone/plan.md" })).toThrow("path on a computer");
   });
 
   test("the commands write under the lock and print the bundle as bounded data", async () => {

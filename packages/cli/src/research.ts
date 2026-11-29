@@ -36,6 +36,7 @@ export function researchRecord(options: Options): Promise<number> {
         `  ${c.source}${c.key ? ` [${c.key}]` : ""} ${c.added ? "(new candidate)" : `(already held, ${printable(c.admission)}; its record was not changed)`}: ${printable(c.title ?? "(no title)")}`,
         ...c.locations.map((l) => `    found at: ${printable(l)}`),
         ...(c.matched ?? []).map((m) => `    taken for this source: ${m.by}${m.also.length > 0 ? `; it also matched ${m.also.join(", ")}` : ""}. Only if the author says it is a different work, retire this search and record it again with "distinct": true.`),
+        ...(c.near ?? []).map((n) => `    near ${n.source}, and kept apart: ${n.by}. Show the author both. Only if they say it is one work, retire this search and this new source, then record the search again naming ${n.source} as \`source\`.`),
         ...c.differs.map((d) => `    the result gives another ${d.field}: ${printable(d.offered)} (recorded: ${printable(d.recorded)}). Show the author both.`),
       ]),
       ...plan.notes.map((n) => printable(n)),

@@ -1,16 +1,88 @@
 // The checks that only a build can run (CONTRACT-002 C and F): whether the
 // citation processor could format every citation as the records give it, whether
-// every figure was placed, and whether what was built is what git holds. None of
-// them stops a build.
-import type { Corpus } from "@stemma/records";
+// every figure was placed, whether every character shows in the PDF, whether
+// every chapter and block is typeset as what it is, and whether what was built is
+// what git holds. None of them stops a build.
+import { type Corpus, digest } from "@stemma/records";
 import { result, sortResults } from "../findings.ts";
-import type { ReportBody, Result } from "../report.ts";
+import type { Evidence, ReportBody, Result } from "../report.ts";
 import { label } from "../run.ts";
 import { annotate } from "../annotations.ts";
 import { cited } from "./cited.ts";
 
 /** The check IDs a build adds to those of `check`. */
-export const BUILD_CHECKS = ["build.uncommitted", "cite.format", "image.placement"] as const;
+export const BUILD_CHECKS = [
+  "build.chapter_left_out", "build.missing_character", "build.uncommitted", "build.unconverted", "cite.format", "image.placement",
+] as const;
+
+/** How many pages or lines one finding lists before it counts the rest. */
+const LISTED = 20;
+
+const listed = (name: string, values: string[]): Evidence[] => [
+  ...values.slice(0, LISTED).map((value) => ({ name, class: "location" as const, value })),
+  ...(values.length > LISTED ? [{ name: `more_${name}`, class: "metadata" as const, value: String(values.length - LISTED) }] : []),
+];
+
+/** A character no face of the typesetter holds. `pages` and `places` are empty where they could not be told. */
+export interface MissingCharacter {
+  character: string;
+  /** The PDF pages it is set on. */
+  pages: number[];
+  /** The lines of the typeset chapter files that hold it. */
+  places: { path: string; line: number; text: string }[];
+}
+
+const codePoint = (character: string): string => `U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;
+
+/**
+ * `build.missing_character`: one result for each character that shows as an
+ * empty box or as nothing, one for empty glyphs whose characters could not be
+ * told, or one pass for a PDF with neither. `unnamed` is the pages with empty
+ * glyphs where no character was identified.
+ */
+export function missingCharacterResults(missing: MissingCharacter[], unnamed: number[]): Result[] {
+  const check = "build.missing_character";
+  if (missing.length === 0 && unnamed.length === 0) return [result({ check, outcome: "pass", subject: "project", locus: "characters" })];
+  const pages = (of: number[]) => (of.length === 0 ? [{ name: "pdf_page", class: "location" as const, value: "not determined" }] : listed("pdf_page", of.map(String)));
+  return [
+    ...missing.map((one) => result({
+      check, outcome: "fail", reason: "no_glyph", subject: "project",
+      // A note on it applies while the lines that hold the character are as they were.
+      locus: `characters#${codePoint(one.character)}#${digest(one.places.map((p) => [p.path, p.text]))}`,
+      evidence: [
+        { name: "character", class: "manuscript", value: `${codePoint(one.character)} (${one.character})` },
+        ...pages(one.pages),
+        ...(one.places.length === 0
+          ? [{ name: "manuscript_position", class: "location" as const, value: "on no chapter line: the text comes from a record or the citation formatter" }]
+          : listed("manuscript_position", one.places.map((p) => `${p.path}, line ${p.line}`))),
+      ],
+    })),
+    ...(unnamed.length === 0 ? [] : [result({
+      check, outcome: "fail", reason: "not_identified", subject: "project", locus: "characters#not-identified", evidence: pages(unnamed),
+    })]),
+  ];
+}
+
+/** A block takeover or an author left unconverted, which a PDF prints as it is written. */
+export interface UnconvertedBlock { path: string; line: number; chapter: string; id?: string; text: string }
+
+export const unconvertedResults = (blocks: UnconvertedBlock[]): Result[] => blocks.map((block) => result({
+  check: "build.unconverted", outcome: "fail", reason: "printed_as_written", subject: block.path,
+  // A note on it applies while the block's words are as they were.
+  locus: `${block.chapter}#${block.id ?? ""}#${digest(block.text)}`,
+  evidence: [
+    { name: "manuscript_position", class: "location", value: `${block.path}, line ${block.line}` },
+    ...(block.id === undefined ? [] : [{ name: "block", class: "location" as const, value: block.id }]),
+  ],
+}));
+
+/** A chapter file a build does not typeset because its chapter record is retired. */
+export interface LeftOutChapter { path: string; chapter: string }
+
+export const leftOutResults = (chapters: LeftOutChapter[]): Result[] => chapters.map((one) => result({
+  check: "build.chapter_left_out", outcome: "fail", reason: "record_retired", subject: one.path, locus: one.chapter,
+  evidence: [{ name: "chapter_file", class: "location", value: one.path }, { name: "chapter_record", class: "location", value: one.chapter }],
+}));
 
 export type CiteFormatReason =
   | "no_source" | "unbound" | "reserved_text" | "version_differs" | "number_differs" | "quotation_not_generated";

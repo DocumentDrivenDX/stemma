@@ -1,6 +1,11 @@
 // What git says of a project at the time of a build (FR-39; CONTRACT-002 F): the
 // commit, and the files that are modified, staged, or untracked and not ignored.
-// It only reads: no index is refreshed and no program the repository names runs.
+// Stemma asks git only to read: no index is refreshed, and the file-system
+// monitor, a program git's configuration can name, is turned off. To compare a
+// file, `git status` can still run a clean filter that the repository's
+// attributes assign to it and that git's configuration, the repository's own
+// included, defines. Filters are left on: without them a file that a filter
+// stores differently, as Git LFS does, would be reported as changed.
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";

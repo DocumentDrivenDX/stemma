@@ -47,6 +47,44 @@
     ]
   },
   {
+    "id": "build.chapter_left_out",
+    "summary": "Run by a build of the chapter files. Each chapter file left out because its chapter record is retired is reported.",
+    "limits": "It compares chapter files with their records only. It is not run by `check`.",
+    "findings": [
+      {
+        "reason": "record_retired",
+        "message": "A chapter file is not in the PDF, because its chapter record is retired. None of its text was typeset.",
+        "why": "The PDF may be missing a chapter you expect it to hold.",
+        "suggestions": [
+          "If the chapter is gone for good, move its file out of manuscript/. If it belongs in the book, restore the chapter record from git or record the chapter again, then build again."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "build.missing_character",
+    "summary": "Run by a build of the chapter files. Every character set must show in the PDF: each one that no built-in face of the typesetter has is reported with its PDF pages and chapter lines.",
+    "limits": "It looks for empty glyphs. It does not judge how the characters that do show are set, and a face used beside the book's own is only a build note. It is not run by `check`.",
+    "findings": [
+      {
+        "reason": "no_glyph",
+        "message": "A character does not show in the PDF: none of the typesetter's built-in fonts has it, so an empty box or nothing stands in its place. The chapter files are unchanged.",
+        "why": "A reader sees a gap or a box where a word, name or sign should be, and may not notice that anything is gone.",
+        "suggestions": [
+          "Look at the PDF pages in the evidence. Use another character or spelling if one says what you mean; otherwise set those pages by other means before you share the PDF as complete, since this version bundles no further fonts. Writing can carry on meanwhile."
+        ]
+      },
+      {
+        "reason": "not_identified",
+        "message": "The PDF has an empty box or a blank where a character should be, and which character it is could not be told.",
+        "why": "A reader sees a gap or a box where a word, name or sign should be, and may not notice that anything is gone.",
+        "suggestions": [
+          "Look at the PDF pages in the evidence and compare them with the chapter files. Report this to Stemma, since the build should have named the character."
+        ]
+      }
+    ]
+  },
+  {
     "id": "build.uncommitted",
     "summary": "Run by a camera-ready build. The project must have a git commit and no modified, staged or untracked file that git does not ignore.",
     "limits": "It asks git only. It shows nothing about files git ignores, source text among them where a project leaves it out. A draft records the same facts in its build record without a finding. It is not run by `check`.",
@@ -73,6 +111,21 @@
         "why": "Nobody can later tell which files this PDF was built from.",
         "suggestions": [
           "Install git, or repair the repository so that `git status` works there, and build again."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "build.unconverted",
+    "summary": "Run by a build of the chapter files. Each block marked unconverted, which the PDF prints as written, is reported with its file and line.",
+    "limits": "It reads only the mark, not whether other blocks were converted correctly. It is not run by `check`.",
+    "findings": [
+      {
+        "reason": "printed_as_written",
+        "message": "A block marked as unconverted is in the PDF as it is written in the chapter file, markup and all, in a fixed-width face.",
+        "why": "A reader sees the working form of a table, list or other layout instead of the layout, which may be misread or look like part of your text.",
+        "suggestions": [
+          "Rewrite the block in the manuscript format and remove its unconverted mark, or leave it as it is on purpose and record why. Writing can carry on meanwhile."
         ]
       }
     ]
@@ -274,7 +327,7 @@
         "message": "An entry in the construct register is incomplete: the evidence names what is missing of ownership (the author's own, or borrowed), a definition and, for a borrowed one, the source it is taken from.",
         "why": "Without them nobody can tell later what the concept means in this work, whose it is, or where it came from, and its meaning can drift or its credit move without notice.",
         "suggestions": [
-          "Add what is missing with `record edit`: `ownership` is author or borrowed, `definition` says what the term means in this work, and a borrowed construct names its source in `origin_source`. Never write a definition, an owner or a source nobody has given you: ask the author, or leave the finding open. If you no longer use the concept, retire the entry. Writing can carry on meanwhile."
+          "Add what is missing with `record edit`: `ownership` is author or borrowed, which only the author can say (a construct a model suggested never states it, so it stays incomplete until they do), `definition` says what the term means in this work, and a borrowed construct names its source in `origin_source`. Never write a definition, an owner or a source nobody has given you: ask the author, or leave the finding open. If you no longer use the concept, retire the entry. Writing can carry on meanwhile."
         ]
       },
       {

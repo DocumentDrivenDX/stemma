@@ -6,14 +6,14 @@
 // is data: this makes only candidate sources and one search record, and never an
 // admission, a change to a limit, or a change to a record that exists.
 import {
-  canonical, citationKeys, type Corpus, hasCredentials, idOf, isLocalPath, isObject, isRecordId, isRetired, isSiteName, type Json, type JsonObject,
-  JsonUnreadable, KINDS, parseJson, type Problem, RECORD_SCHEMA, recordPath, validateRecord,
+  canonical, citationKeys, type Corpus, idOf, isObject, isRecordId, isRetired, isSiteName, type Json, type JsonObject,
+  JsonUnreadable, KINDS, normalizeSentence, parseJson, type Problem, RECORD_SCHEMA, recordPath, validateRecord,
 } from "@stemma/records";
 import type { FileWrite } from "./capture.ts";
 import { activeRecords } from "./corpus-index.ts";
 import { findSource } from "./enrich.ts";
 import { PROBLEMS } from "./findings.ts";
-import { type Actor, InvalidInput, stampTime } from "./operations.ts";
+import { type Actor, InvalidInput, refuseUnsafe, stampTime } from "./operations.ts";
 import { isCorpusSearch } from "./corpus-search.ts";
 
 const list = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isObject) : []);
@@ -52,6 +52,8 @@ export interface RecordedCandidate {
   locations: string[];
   /** Why the result was taken for a source already held, and any others it also matched. */
   matched?: { by: string; also: string[] }[];
+  /** Sources a new candidate is like, without being taken for them. */
+  near?: { source: string; by: string }[];
   /** Details the result gave that differ from the source's record. The record was not changed. */
   differs: { field: string; recorded: string; offered: string }[];
 }
@@ -174,11 +176,18 @@ const optionalText = (value: Json | undefined, what: string): string | undefined
   return value;
 };
 
-/** Refuses a place that is a path on someone's computer or holds a user name or password: the project may be public. */
-function safePlace(value: string, what: string): string {
-  if (isLocalPath(value, true)) throw new InvalidInput(`${what} is a path on a computer, which a record does not hold. Name where the work was found by its address or by the name of the catalogue.`);
-  if (hasCredentials(value)) throw new InvalidInput(`${what} is an address with a user name or password in it, which a record does not hold.`);
-  return value;
+/** What in the input says where something is: there, any whole value that is a path is refused too. */
+function refuseUnsafePlaces(input: JsonObject): void {
+  list(input.locations).forEach((l, i) => refuseUnsafe(l.name, `locations/${i}/name`, true));
+  list(input.candidates).forEach((candidate, i) => {
+    const what = `candidates/${i}`;
+    refuseUnsafe(candidate.location, `${what}/location`, true);
+    if (!isObject(candidate.record)) return;
+    list(candidate.record.identifiers).forEach((id, n) => refuseUnsafe(id.value, `${what}/record/identifiers/${n}/value`, true));
+    list(candidate.record.bib).forEach((field, n) => {
+      if (String(field.name).toLowerCase() === "url" && isObject(field.value)) refuseUnsafe(field.value.value, `${what}/record/bib/${n}/value`, true);
+    });
+  });
 }
 
 function parse(input: string): JsonObject {
@@ -199,23 +208,38 @@ function parse(input: string): JsonObject {
 const fieldsOf = (record: JsonObject): string[] => Object.keys(record).filter((k) => k !== "citation_key" && k !== "type")
   .flatMap((k) => (k === "bib" ? list(record.bib).map((f) => `bib.${String(f.name)}`) : [k])).sort();
 
-/** Why a result is taken for a source that is already there, or nothing. */
-function matchOf(offered: JsonObject, held: JsonObject, likeness: ResearchRecordRequest["likeness"]): string | undefined {
+const sameWords = (a: string | undefined, b: string | undefined): boolean =>
+  (a === undefined ? "" : normalizeSentence(a).toLowerCase()) === (b === undefined ? "" : normalizeSentence(b).toLowerCase());
+
+/**
+ * How a result is like a source that is already there, or nothing. With `merge`
+ * it is taken for that source. Without it, it is only near: a likeness that is
+ * no more than possible, or a shared address where the title or version differs,
+ * which two versions of one page do.
+ */
+function matchOf(offered: JsonObject, held: JsonObject, likeness: ResearchRecordRequest["likeness"]): { by: string; merge: boolean } | undefined {
   const like = likeness(offered, held);
-  if (like === "same") return "the same work by its identifier, or by its title, authors and year";
-  if (like === "possible") return "possibly the same work: its title, authors and year agree, and something else may not";
+  if (like === "same") return { by: "the same work by its identifier, or by its title, authors and year", merge: true };
+  const possible = { by: "possibly the same work: its title, authors and year agree, and something else may not", merge: false };
   const identifiers = (record: JsonObject) => list(record.identifiers)
     .filter((i) => ONE_WORK.includes(String(i.scheme).toLowerCase()))
     .map((i) => `${String(i.scheme).toLowerCase()}:${String(i.value).trim().toLowerCase()}`);
   const theirs = identifiers(held);
   // Two DOIs that differ are two works, whatever else they share.
   const doi = (all: string[]) => all.filter((i) => i.startsWith("doi:"));
-  if (doi(theirs).length > 0 && doi(identifiers(offered)).length > 0 && !doi(identifiers(offered)).some((i) => theirs.includes(i))) return undefined;
+  if (doi(theirs).length > 0 && doi(identifiers(offered)).length > 0 && !doi(identifiers(offered)).some((i) => theirs.includes(i))) {
+    return like === "possible" ? possible : undefined;
+  }
   const shared = identifiers(offered).find((i) => theirs.includes(i));
-  if (shared !== undefined) return `the same identifier, ${shared}`;
+  // A shared DOI does not settle what the comparison found only possible: a book's DOI is copied onto its chapters.
+  if (shared !== undefined && !(like === "possible" && shared.startsWith("doi:"))) return { by: `the same identifier, ${shared}`, merge: true };
+  if (like === "possible") return possible;
   const address = bibValue(offered, "URL");
-  if (address !== undefined && address === bibValue(held, "URL")) return "possibly the same work: both records give the same address";
-  return undefined;
+  if (address === undefined || address !== bibValue(held, "URL")) return undefined;
+  const titled = titleOf(offered) !== undefined && sameWords(titleOf(offered), titleOf(held));
+  return titled && sameWords(bibValue(offered, "version"), bibValue(held, "version"))
+    ? { by: "the same address, with the same title and version", merge: true }
+    : { by: "both records give the same address, and their title or version differs or is not stated", merge: false };
 }
 
 function disagreements(offered: JsonObject, held: JsonObject): RecordedCandidate["differs"] {
@@ -232,6 +256,9 @@ export function planResearchRecord(request: ResearchRecordRequest): ResearchReco
   const { corpus, actor, now, token } = request;
   const input = parse(request.input);
   only(input, SEARCH_KEYS, "A search");
+  // A project may be public: no text of a search or of its results saves a local path or a secret.
+  refuseUnsafePlaces(input);
+  for (const [name, value] of Object.entries(input)) refuseUnsafe(value, name);
   const query = optionalText(input.query, "query");
   if (query === undefined) throw new InvalidInput("A search needs `query`: what was searched for.");
   const stamp = { at: stampTime(now), by: { ...actor } as unknown as JsonObject };
@@ -243,7 +270,6 @@ export function planResearchRecord(request: ResearchRecordRequest): ResearchReco
     if (!Array.isArray(input.locations) || input.locations.some((l) => !isObject(l))) throw new InvalidInput('`locations` is a list of {"name": "…", "status": "searched" | "failed" | "not_run"}.');
     locations = (input.locations as JsonObject[]).map((l, i) => {
       only(l, ["name", "status"], `locations/${i}`);
-      if (typeof l.name === "string") safePlace(l.name, `locations/${i}/name`);
       return l;
     });
   }
@@ -286,7 +312,6 @@ export function planResearchRecord(request: ResearchRecordRequest): ResearchReco
     only(item, CANDIDATE_KEYS, what);
     const places = typeof item.location === "string" ? [item.location] : textList(item.location, `${what}/location`) ?? [];
     if (places.length === 0 || places.some((p) => p.trim() === "")) throw new InvalidInput(`${what} needs \`location\`: where this result was found, one address or catalogue name, or a list of them.`);
-    places.forEach((p) => safePlace(p, `${what}/location`));
     if ((item.source === undefined) === (item.record === undefined)) throw new InvalidInput(`${what} gives either \`source\`, an ID or citation key the project holds, or \`record\`, what the result says of the work.`);
     if (item.distinct !== undefined && typeof item.distinct !== "boolean") throw new InvalidInput(`${what}/distinct is true or false.`);
     const stated = textList(item.supplied_fields, `${what}/supplied_fields`);
@@ -305,27 +330,22 @@ export function planResearchRecord(request: ResearchRecordRequest): ResearchReco
       // A link ID is bookkeeping, so one is given where the result's entry has none.
       const contributions = Array.isArray(offered.contributions)
         ? offered.contributions.map((c, n) => (isObject(c) && c.lid === undefined ? { lid: `a${n + 1}`, ...c } : c)) : offered.contributions;
-      for (const field of list(offered.bib)) {
-        const value = isObject(field.value) ? field.value.value : undefined;
-        if (typeof value !== "string") continue;
-        if (isLocalPath(value) || hasCredentials(value)) throw new InvalidInput(`${what}/record/bib holds a path on a computer, or an address with a user name or password, which a record does not hold.`);
-      }
       const described: JsonObject = { ...offered, ...(contributions === undefined ? {} : { contributions }) };
       const can = [...new Set([...Object.keys(offered).filter((k) => k !== "citation_key"), ...list(offered.bib).map((f) => `bib.${String(f.name)}`)])];
       const unknown = stated?.find((name) => !can.includes(name));
       if (unknown !== undefined) throw new InvalidInput(`${what}/supplied_fields names ${unknown}, which the record does not give.`);
       supplied = stated ?? fieldsOf(offered);
-      const matches = item.distinct === true ? [] : [...sources, ...added.map((a) => a.data)].flatMap((held) => {
-        const by = matchOf(described, held, request.likeness);
-        return by === undefined ? [] : [{ held, by }];
+      const alike = item.distinct === true ? [] : [...sources, ...added.map((a) => a.data)].flatMap((held) => {
+        const found = matchOf(described, held, request.likeness);
+        return found === undefined ? [] : [{ held, ...found }];
       });
-      // One whose identity is surer comes first.
-      matches.sort((a, b) => Number(a.by.startsWith("possibly")) - Number(b.by.startsWith("possibly")));
+      // Only a match that says the works are one is taken for the source held. A near one is named beside a new candidate.
+      const matches = alike.filter((m) => m.merge);
       const match = matches[0];
       if (match) {
         entry = candidate(match.held, added.some((a) => a.data === match.held));
         // Two results of one new work in one search are two places it was found, which is nothing to settle.
-        if (!entry.added) (entry.matched ??= []).push({ by: match.by, also: matches.slice(1).map((m) => String(m.held.id)) });
+        if (!entry.added) (entry.matched ??= []).push({ by: match.by, also: alike.filter((m) => m !== match).map((m) => String(m.held.id)) });
         for (const d of disagreements(described, match.held)) {
           if (!entry.differs.some((e) => e.field === d.field && e.offered === d.offered)) entry.differs.push(d);
         }
@@ -349,6 +369,7 @@ export function planResearchRecord(request: ResearchRecordRequest): ResearchReco
         }
         added.push({ data, path, text });
         entry = candidate(data, true);
+        if (alike.length > 0) entry.near = alike.map((m) => ({ source: String(m.held.id), by: m.by }));
       }
     }
     for (const location of places) {

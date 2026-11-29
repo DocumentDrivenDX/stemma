@@ -12,10 +12,10 @@ import type { Chapter, Sentence } from "@stemma/manuscript";
 import { assertValid, type FileWrite } from "./capture.ts";
 import { manuscriptOf } from "./checks/cited.ts";
 import { activeRecords } from "./corpus-index.ts";
-import { type Actor, InvalidInput, stampTime } from "./operations.ts";
+import { type Actor, InvalidInput, refuseUnsafe, stampTime } from "./operations.ts";
 import { inputObject, statedText } from "./project-start.ts";
 
-const SHAPE = 'The input is {"constructs"?: [{"label": "…", "definition"?: "…", "ownership"?: "author|borrowed", "passages": [{"chapter": "<chapter id>", "text": "<words of the chapter>"}]}], "method"?: {"statement": "…", "applies_to"?: "…", "passages": [...]}}, with at least one of the two.';
+const SHAPE = 'The input is {"constructs"?: [{"label": "…", "definition"?: "…", "passages": [{"chapter": "<chapter id>", "text": "<words of the chapter>"}]}], "method"?: {"statement": "…", "applies_to"?: "…", "passages": [...]}}, with at least one of the two.';
 
 interface Asked { chapter: string; text: string }
 
@@ -163,21 +163,24 @@ export function planSuggestions(request: SuggestionRequest): SuggestionPlan {
 
   const labels = new Set<string>();
   for (const entry of constructs) {
-    // Who a concept is from, and from which work, is not the model's to record: a check would read it.
-    const given = onlyFields(entry, ["label", "definition", "ownership", "passages"]);
+    // Whose a concept is, who it is from and from which work are not the model's to record: a check would read them.
+    if (isObject(entry) && entry.ownership !== undefined) {
+      throw new InvalidInput("Whether a construct is the author's own or borrowed, the author says: leave `ownership` out. The suggestion is saved without it, and `construct.complete` reports it as incomplete until the author states it with `record edit`.");
+    }
+    const given = onlyFields(entry, ["label", "definition", "passages"]);
     const label = statedText(given.label, "A construct's label");
     if (labels.has(folded(label))) throw new InvalidInput("Two suggested constructs have the same label.");
     labels.add(folded(label));
     const definition = given.definition === undefined ? undefined : statedText(given.definition, "A construct's definition");
-    const { ownership } = given;
-    if (ownership !== undefined && ownership !== "author" && ownership !== "borrowed") throw new InvalidInput("A construct's ownership is author or borrowed. Leave it out where the chapter does not show which.");
+    refuseUnsafe([label, definition], `Suggested construct ${labels.size}`);
     add("construct", label, askedPassages(given.passages), heldAs(every("construct").filter((f) => folded(labelOf(f.data!)) === folded(label)), "label_in_register", "label_retired"),
-      { label: { value: label }, ...(definition === undefined ? {} : { definition }), ...(ownership === undefined ? {} : { ownership }) });
+      { label: { value: label }, ...(definition === undefined ? {} : { definition }) });
   }
   if (value.method !== undefined) {
     const given = onlyFields(value.method, ["statement", "applies_to", "passages"]);
     const statement = statedText(given.statement, "A method's statement");
     const appliesTo = given.applies_to === undefined ? undefined : statedText(given.applies_to, "applies_to");
+    refuseUnsafe([statement, appliesTo], "The suggested method");
     // A method already in effect, the author's or an earlier suggestion, is not joined by a second one.
     const methods = every("method").filter((f) => !isRetired(f.data!) || folded(String(f.data!.statement)) === folded(statement));
     add("method", statement, askedPassages(given.passages), heldAs(methods, "method_recorded", "method_retired"),

@@ -427,7 +427,15 @@ mismatch is a tool failure, because the citations would be wrong.
   number is in square brackets. A chapter's endnotes follow it under the heading
   "Notes". The citation processor reads all notes in marker order, an endnote at
   its marker. The generated Typst asserts that each footnote has the number the
-  build gave it; a mismatch is `note_numbering_mismatch` (exit 70).
+  build gave it; a mismatch is `note_numbering_mismatch` (exit 70). Footnotes
+  and endnotes are formatted as one sequence, so a footnote after an endnote's
+  marker can have a short form, or refer back, to a citation that is printed
+  only at the end of the chapter. Where a footnote cites a work first cited, or
+  cited just before it, in an endnote of the same chapter, the build notes say
+  so and name the chapter and key.
+- **Typesetting failure.** Where Typst runs and cannot typeset the document,
+  the error is `typesetting_failed` (exit 70), apart from `typst_unavailable`
+  (exit 4), which says the pinned Typst cannot be had or run.
 - **Bibliography.** The cited sources plus `bibliography_include`, on a new page.
 - **Marked quotations** (`.quote`) are printed as written: no quotation marks are
   added, and the build counts those with none. Claim and other marks print
@@ -448,10 +456,24 @@ mismatch is a tool failure, because the citations would be wrong.
   running heads, or print or archival forms. No font is bundled beside Typst's
   own.
 - **Characters and faces (step 7).** After compiling, the build reads the PDF for
-  empty glyphs. Where it finds any, it names the PDF pages, each missing
-  character, and the chapter lines that hold it. It also names any face the PDF
-  uses beside the book's own. These are build notes, not findings, so they do not
-  change the label (a choice to revisit with the font work, FR-37).
+  empty glyphs. Where it finds any, it identifies each missing character by
+  typesetting each character beyond ASCII alone, finds its PDF pages by having
+  Typst lay the book out again with an invisible mark beside it, and finds the
+  lines of the typeset chapter files that hold it. Each missing character is a
+  `build.missing_character` finding in both modes, with those pages and lines;
+  a character that no chapter line holds is said to come from a record or the
+  formatter, and an empty glyph on a page that no identified character accounts
+  for is a finding too (`not_identified`). So a PDF with a missing character is
+  not labelled checked clean unless a person dismisses the finding, and a
+  dismissal applies only while the lines that hold the character are as they
+  were. A build note also says that characters are missing. A face the PDF uses
+  beside the book's own, which holds the characters it sets, is only a build
+  note. No further font is bundled (FR-37).
+- **Unconverted blocks and chapters left out.** Each unconverted block that is
+  printed as written is a `build.unconverted` finding with its file and line. A
+  chapter file left out because its chapter record is retired is a
+  `build.chapter_left_out` finding. Both are also build notes, and neither stops
+  output. A note on an unconverted block applies while its words are unchanged.
 - **Pages.** `trim_size` as above, `6x9in` when absent, with a page number at the
   foot. A draft carries "UNVERIFIED DRAFT" across every page.
 
@@ -750,7 +772,7 @@ other words may be wrong.
 | Same citation `id` used twice | `manuscript_duplicate_id` | no | Remove one |
 | Cross-reference to an ID that no chapter file gives a heading, figure, table, or alternatives block | `cross_reference_unresolved`; `cross_reference_unread` while a chapter file cannot be read. The chapter is read and checked | yes | Correct the ID or add the target |
 | One such ID given to two places | `anchor_repeated`; the chapters are read and checked | yes | Rename one |
-| `unconverted` block present | Build lists it and typesets its text marked as unconverted | yes | Convert by hand |
+| `unconverted` block present | Build reports it (`build.unconverted`) and typesets its text marked as unconverted | yes | Convert by hand |
 | citeproc-js cannot format a cluster | The output shows it visibly and the report lists it (`cite.format`); text is not hand-made | yes | Correct the record or style |
 | Note numbers disagree | `note_numbering_mismatch`; build fails | no | Report the defect |
 | File changed during a tool edit | `stale_input`; nothing written | yes | Re-read and apply again |

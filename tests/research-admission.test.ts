@@ -10,7 +10,7 @@ import {
   InvalidInput, planAdmission, planCorpusSearchRecord, planEdit, planResearchRecord, prepareRecord, type Result, researchCoverage, runChecks, searchCorpus,
 } from "@stemma/core";
 import { compareWorks, describe as describeWork } from "@stemma/intake";
-import { canonical, type Corpus, loadCorpus, type ProjectContent, recordPath } from "@stemma/records";
+import { canonical, type Corpus, loadCorpus, parseJson, type ProjectContent, recordPath, validateRecord } from "@stemma/records";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { builtCli, temporary } from "./helpers.ts";
 import { content, LETTER, OTHER, project, source, sources, VOLUME } from "./source-view-fixture.ts";
@@ -105,12 +105,65 @@ describe("research record (FR-16, FR-17)", () => {
 
   test("a result matching a source already held adds no second record and shows what differs", () => {
     const plan = record(loadRecords([known]), {
-      query: "q", candidates: [{ location: "https://example.org/paper", record: { type: "article-journal", title: { value: "Invented Lockss" }, identifiers: [{ scheme: "doi", value: "https://doi.org/10.5555/INVENTED.1" }], issued: { edtf: "2002" } } }],
+      query: "q", candidates: [{ location: "https://example.org/paper", record: { type: "book", title: { value: "Invented Lockss" }, identifiers: [{ scheme: "doi", value: "https://doi.org/10.5555/INVENTED.1" }], issued: { edtf: "2002" } } }],
     });
     expect(written(plan.files, "source")).toEqual([]);
     expect(plan.candidates).toMatchObject([{ source: KNOWN, added: false }]);
     expect(plan.candidates[0]!.matched).toHaveLength(1);
-    expect(plan.candidates[0]!.differs.map((d) => d.field)).toEqual(["title", "year", "type"]);
+    expect(plan.candidates[0]!.differs.map((d) => d.field)).toEqual(["title", "year"]);
+  });
+
+  test("a match no more than possible, or a shared address with another title or version, makes a new candidate and names the near one", () => {
+    // The same DOI on another type with another title may be a chapter of the book, which carries the book's DOI.
+    const chapter = record(loadRecords([known]), {
+      query: "q", candidates: [{ location: "https://example.org/chapter", record: { type: "chapter", title: { value: "One Invented Chapter" }, identifiers: [{ scheme: "doi", value: "10.5555/invented.1" }] } }],
+    });
+    expect(written(chapter.files, "source")).toHaveLength(1);
+    expect(chapter.candidates).toMatchObject([{ added: true, near: [{ source: KNOWN, by: expect.stringContaining("possibly the same work") }] }]);
+    expect(chapter.candidates[0]!.matched).toBeUndefined();
+
+    const URL = "https://docs.example.org/locks";
+    const page = (title: string, version?: string) => ({ type: "webpage", title: { value: title }, bib: [{ name: "URL", value: { value: URL } }, ...(version ? [{ name: "version", value: { value: version } }] : [])] });
+    const held = source("src-cccccccc", "locks1", page("Locks", "1"));
+    for (const offered of [page("Locks", "2"), page("Latches", "1"), page("Locks")]) {
+      const plan = record(loadRecords([held]), { query: "q", candidates: [{ location: URL, record: offered }] });
+      expect(written(plan.files, "source")).toHaveLength(1);
+      expect(plan.candidates).toMatchObject([{ added: true, near: [{ source: "src-cccccccc", by: expect.stringContaining("same address") }] }]);
+    }
+    const same = record(loadRecords([held]), { query: "q", candidates: [{ location: URL, record: page("Locks", "1") }] });
+    expect(written(same.files, "source")).toEqual([]);
+    expect(same.candidates).toMatchObject([{ source: "src-cccccccc", added: false }]);
+  });
+
+  test("no search saves a local path or a secret in an address, in any field, and its record is not valid with one", () => {
+    const corpus = loadRecords([]);
+    const found = (more: object) => ({ query: "q", candidates: [{ location: "https://docs.example.org/a", record: result("A"), ...more }] });
+    const secret = "https://api.example.org/search?q=locks&api_key=NOTAREALKEY&token=abc";
+    const bad: object[] = [
+      { query: "read /Users/someone/private/notes.txt first" }, { query: "/Users/someone/notes.txt" }, { query: "q", gaps: "/home/someone/x was not read" },
+      { query: "q", tool: "file:///Users/someone/y" }, { query: "q", limits: "only what is in ~someone/papers.txt".replace("~someone/papers.txt", "C:\\Users\\someone\\papers") },
+      { query: "q", regions: ["/Volumes/disk/a"] }, { query: "q", locations: [{ name: secret, status: "searched" }] },
+      { query: "q", gaps: `see ${secret}` }, found({ location: secret }), found({ location: "https://docs.example.org/a#access_token=abc" }),
+      found({ record: result("A", { identifiers: [{ scheme: "url", value: "https://u:secret@host.example/x" }] }) }),
+      found({ record: result("A", { identifiers: [{ scheme: "url", value: "/Users/someone/a.pdf" }] }) }),
+      found({ record: result("A", { bib: [{ name: "URL", value: { value: "https://example.org/a?X-Amz-Signature=abc" } }] }) }),
+      found({ record: result("Notes kept at /Users/someone/n.md") }),
+    ];
+    for (const input of bad) {
+      let said = "";
+      expect(() => { try { record(corpus, input); } catch (error) { said = (error as Error).message; throw error; } }).toThrow(InvalidInput);
+      // The refusal never repeats the secret or the path.
+      expect(said).not.toContain("NOTAREALKEY");
+      expect(said).not.toContain("someone");
+    }
+    // Words about a system path, and addresses whose parameters hold no secret, are recorded.
+    expect(() => record(corpus, { query: "where is /etc/hosts documented", gaps: "https://example.org/home/page?q=a&page=2 and /users/:id" })).not.toThrow();
+    const codes = validateRecord(parseJson(JSON.stringify({
+      schema: "stemma.record/0", id: "sch-aaaaaaaaaaaa", kind: "search", created: { at: "2026-01-01T00:00:00Z", by: person }, scope: "external",
+      performed: { at: "2026-01-01T00:00:00Z", by: person }, query: "/Users/someone/x", gaps: secret, tool: "https://u:p@host.example/",
+    })).value, recordPath("search", "sch-aaaaaaaaaaaa")).problems.map((p) => [p.code, p.field]).sort();
+    expect(codes).toEqual([["bad_location", "/tool"], ["bad_path", "/query"], ["secret_in_address", "/gaps"]]);
+    expect(() => planCorpusSearchRecord(searchCorpus(corpus, ["file:///Users/someone/z"]), { actor: person, now: NOW, token, tool: "t" })).toThrow(InvalidInput);
   });
 
   test("one new work found twice has two places; the author's word that it differs adds another record", () => {

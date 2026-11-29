@@ -77,6 +77,13 @@ Your own reading of excerpts is your judgment; say so.
   "…"}}`. `type` is your choice of CSL type.
 - A work may be found in several places: give each one. They are places it was
   found, not copies that were obtained.
+- **No secrets and no local paths.** The project may be public, so the command
+  refuses, in any field, a path on a computer (a home directory, a `file:`
+  address) and an address with a user name, a password, or a parameter such as
+  `key`, `api_key`, `token`, `access_token`, `sig` or `password`. Take that
+  parameter and its value out of the address and record the rest, or name the
+  catalogue; if access needed a key, say so in words in `gaps`. This catches
+  only these forms: look for other secrets yourself.
 
 Then show the author each candidate with where it was found and which details
 came from there, and **say that it is undecided and unchecked**. Pass on:
@@ -85,6 +92,11 @@ came from there, and **say that it is undecided and unchecked**. Pass on:
   and any title, year or type that differs, with both values. Only if the author
   says it is a different work, `retire` that search and record it again with
   `"distinct": true` on that candidate. Retiring the search retires no source;
+- a result **near a source already held** but kept apart as a new candidate,
+  which happens when it is only possibly the same work, or shares only an address
+  while its title or version differs (two versions of one page do). Show both.
+  Only if the author says they are one work, `retire` that search and the new
+  source, then record the search again naming the held one as `source`;
 - everything **recorded outside a limit**, and what **could not be compared**. Do
   not edit the input to make these disappear.
 

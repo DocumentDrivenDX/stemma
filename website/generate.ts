@@ -133,6 +133,18 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "Run by a build of the chapter files. Each figure's image must be placed in the PDF.",
     limits: "This version places no images, so it reports every figure. It does not open or inspect an image file. It is not run by `check`.",
   },
+  "build.missing_character": {
+    summary: "Run by a build of the chapter files. Every character set must show in the PDF: each one that no built-in face of the typesetter has is reported with its PDF pages and chapter lines.",
+    limits: "It looks for empty glyphs. It does not judge how the characters that do show are set, and a face used beside the book's own is only a build note. It is not run by `check`.",
+  },
+  "build.unconverted": {
+    summary: "Run by a build of the chapter files. Each block marked unconverted, which the PDF prints as written, is reported with its file and line.",
+    limits: "It reads only the mark, not whether other blocks were converted correctly. It is not run by `check`.",
+  },
+  "build.chapter_left_out": {
+    summary: "Run by a build of the chapter files. Each chapter file left out because its chapter record is retired is reported.",
+    limits: "It compares chapter files with their records only. It is not run by `check`.",
+  },
   "build.uncommitted": {
     summary: "Run by a camera-ready build. The project must have a git commit and no modified, staged or untracked file that git does not ignore.",
     limits: "It asks git only. It shows nothing about files git ignores, source text among them where a project leaves it out. A draft records the same facts in its build record without a finding. It is not run by `check`.",

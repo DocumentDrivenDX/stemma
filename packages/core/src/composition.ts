@@ -11,7 +11,7 @@ import { manuscriptOf } from "./checks/cited.ts";
 import { itemOf } from "./checks/records.ts";
 import { activeRecords, activeWhere } from "./corpus-index.ts";
 import { SourceTexts } from "./matching/texts.ts";
-import { type Actor, InvalidInput, prepareRecord, stampTime } from "./operations.ts";
+import { type Actor, InvalidInput, prepareRecord, refuseUnsafe, stampTime } from "./operations.ts";
 import { inputObject, statedText } from "./project-start.ts";
 import { claimReach, isReviewed, takesPart } from "./review.ts";
 import { passageState, supportingPassages } from "./support.ts";
@@ -105,6 +105,7 @@ export function planPlanRecord(request: PlanRecordRequest): PlanRecordPlan {
   const { corpus, actor, token } = request;
   const stamp = { at: stampTime(request.now), by: { ...actor } as unknown as JsonObject };
   const value = inputObject(request.input, PLAN_SHAPE);
+  refuseUnsafe(value, "The plan");
   const type = value.plan_type;
   if (type !== "outline" && type !== "chapter_spec") throw new InvalidInput(PLAN_SHAPE);
   const out: PlanRecordPlan = { files: [], plans: [], chapter_records: [] };
@@ -440,6 +441,11 @@ export function planBundle(request: BundleRequest): PlanBundle {
     bundle.notes_on_use.push("No claim but the thesis is named for this chapter. The ledger is listed without source text: run `plan bundle` again with --claim for each entry to draft from, or record the specification.");
   }
   bundle.passages = [...passages.values()];
+  for (const passage of bundle.passages) {
+    if (passage.source_admission === "rejected") {
+      bundle.notes_on_use.push(`The passage ${String(passage.record)} is from ${String(passage.source)}, a source the author rejected. Do not cite it unless the author says to; tell them the ledger still rests on it.`);
+    }
+  }
   bundle.relations = [...relations.values()];
   bundle.premises = [...premises.values()];
   const constructs = inEffect(corpus, "construct");
@@ -454,17 +460,24 @@ export function planBundle(request: BundleRequest): PlanBundle {
 
 export interface ActivityRequest { corpus: Corpus; input: string; actor?: Actor; now: Date; token: () => string }
 
-const ACTIVITY_SHAPE = 'The input is {"mode", "model", "summary"} with any of "model_version", "prompt_version", "role", "chapter", "records" (record IDs), "voice_profile" (a record ID) and "performed" ({"at", "by"}).';
+const ACTIVITY_SHAPE = 'The input is {"mode", "model", "summary"} with any of "model_version", "prompt_version", "role", "chapter", "records" (record IDs), "voice_profile" (a record ID) and "performed" ({"at"}).';
 const ACTIVITY_FIELDS = ["mode", "model", "summary", "model_version", "prompt_version", "role", "chapter", "records", "voice_profile", "performed"];
 
 /** An `ai_activity` record of work a record's stamp cannot show, such as drafting prose. Only what is stated is stored. */
 export function planActivity(request: ActivityRequest): { id: string; path: string; text: string } {
   const value = inputObject(request.input, ACTIVITY_SHAPE);
   if (Object.keys(value).some((key) => !ACTIVITY_FIELDS.includes(key))) throw new InvalidInput(ACTIVITY_SHAPE);
+  refuseUnsafe(value, "The activity");
   for (const name of ["mode", "model", "summary"]) statedText(value[name], name);
   const model: Actor = { kind: "model", name: String(value.model), ...(typeof value.model_version === "string" ? { version: value.model_version } : {}) };
   const created = { at: stampTime(request.now), by: { ...(request.actor ?? model) } as unknown as JsonObject };
-  const record: JsonObject = { ...value, created, performed: value.performed ?? { at: created.at, by: { ...model } as unknown as JsonObject } };
+  // Who did the work is the model the record names, so the input says only when (BR-606).
+  const stated = value.performed ?? {};
+  if (!isObject(stated) || Object.keys(stated).some((key) => key !== "at" && key !== "by")) throw new InvalidInput(ACTIVITY_SHAPE);
+  if (stated.by !== undefined && !(isObject(stated.by) && stated.by.kind === "model" && stated.by.name === value.model)) {
+    throw new InvalidInput("An activity record is of the work of the model it names, so `performed.by` cannot name a person, software or another model. Leave it out, and give only `performed.at`.");
+  }
+  const record: JsonObject = { ...value, created, performed: { at: stated.at ?? created.at, by: stated.by ?? { ...model } as unknown as JsonObject } };
   const made = prepareRecord({ kind: "ai_activity", input: JSON.stringify(record), now: request.now, token: request.token });
   assertValid("AiActivity", "ai_activity", made.text);
   return made;

@@ -4,14 +4,17 @@
 // and an earlier build's output is removed before anything that can fail, so
 // that no older PDF is ever left to be taken for this one. No finding stops it.
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CITEPROC_VERSION, LOCALE, STYLE } from "@stemma/cite";
 import {
-  annotate, buildBody, type CheckReport, citeFormatResults, manuscriptOf, placementResults, printable, renderFindings, renderReport, type Result,
-  runChecks, uncommittedResults,
+  annotate, BUILD_CHECKS, buildBody, type CheckReport, citeFormatResults, leftOutResults, manuscriptOf, type MissingCharacter, missingCharacterResults,
+  placementResults, printable, renderFindings, renderReport, type Result, runChecks, uncommittedResults, unconvertedResults,
 } from "@stemma/core";
 import { assetDirectory, openPdf } from "@stemma/extract";
-import { type Book, buildBook, type BuildMode, compileTypst, literal, obtainTypst, TYPST_VERSION, TypstUnavailable } from "@stemma/publish";
+import {
+  type Book, buildBook, type BuildMode, compileTypst, literal, obtainTypst, queryTypst, TypesettingFailed, TYPST_VERSION, TypstUnavailable,
+} from "@stemma/publish";
 import { canonical, type Corpus, isObject, type Json, type JsonObject, sha256 } from "@stemma/records";
 import { checkOutputDirectory, RefusedOutput, type TreeState, treeState } from "@stemma/workspace";
 import { CommandError, emit, openCorpus, type Options, requireProject, tools } from "./context.ts";
@@ -19,22 +22,69 @@ import { CommandError, emit, openCorpus, type Options, requireProject, tools } f
 const RECORD_SCHEMA = "stemma.build-record/0";
 const OUTPUTS = ["book.pdf", "book.typ", "report.json", "report.txt", "build.json"];
 
-/** What the checks say of a build beside those of `check`. A draft's uncommitted changes are recorded, not reported (FR-39). */
-export function buildResults(corpus: Corpus, book: Book, mode: BuildMode, tree: TreeState): Result[] {
+/**
+ * What the checks say of a build beside those of `check`. A draft's uncommitted
+ * changes are recorded, not reported (FR-39). Characters are known only from a
+ * typeset PDF, so without `glyphs` nothing is said of them.
+ */
+export function buildResults(corpus: Corpus, book: Book, mode: BuildMode, tree: TreeState, glyphs?: Glyphs): Result[] {
   return [
     ...citeFormatResults(corpus, book.citationProblems), ...placementResults(book.figures),
+    ...unconvertedResults(book.unconverted), ...leftOutResults(book.leftOut),
+    ...(glyphs ? missingCharacterResults(glyphs.missing, glyphs.unnamed) : []),
     ...(mode === "camera-ready" ? uncommittedResults(tree) : []),
   ];
+}
+
+const dataDirectory = (): string => {
+  const data = process.env.STEMMA_DATA;
+  if (!data) throw new CommandError(4, "no_data_directory", "The plugin's data directory is not known, so the pinned Typst cannot be found or fetched. Run Stemma through its launcher.");
+  return data;
+};
+
+const fetching = (line: string): void => void process.stderr.write(`${line}\n`);
+
+/** The failure to report for what Typst could not do, or nothing for another error. `after` says what is left. */
+export function typstFailure(error: unknown, after: string): CommandError | undefined {
+  if (error instanceof TypstUnavailable) return new CommandError(4, "typst_unavailable", `${error.message} ${after}`);
+  if (!(error instanceof TypesettingFailed)) return undefined;
+  if (error.message.includes("note_numbering_mismatch")) {
+    return new CommandError(70, "note_numbering_mismatch", `Typst numbered a note differently from the number the citation processor was given, so the citations could be wrong. This is a Stemma defect to report. ${after} ${error.message}`);
+  }
+  return new CommandError(70, "typesetting_failed", `Typst ran and could not typeset the document. This is not a missing tool: either the layout cannot be made as the text stands, or Stemma wrote something Typst does not take, which is a defect to report. ${after} ${error.message}`);
+}
+
+/** The characters of a camera-ready PDF that do not show, from a copy typeset in a temporary folder and thrown away. */
+async function glyphsNow(corpus: Corpus, book: Book): Promise<Glyphs> {
+  const staging = mkdtempSync(join(tmpdir(), "stemma-glyphs-"));
+  try {
+    const typst = await obtainTypst(dataDirectory(), fetching);
+    writeFileSync(join(staging, "book.typ"), book.typ);
+    compileTypst(typst, staging, join(staging, "book.typ"), join(staging, "book.pdf"));
+    return await readGlyphs(corpus, book, typst, staging);
+  } catch (error) {
+    throw typstFailure(error, "No note was written or compared.") ?? error;
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 /**
  * The results `check` gives, and where one of `wanted` is a check only a build
  * runs, those too, as a camera-ready build would give them now, so that a note
- * can be written on one and listed. Nothing is typeset.
+ * can be written on one and listed. A PDF is typeset only where `characters`
+ * says the missing characters are asked about, and it is not kept.
  */
-export function withBuildResults(corpus: Corpus, root: string, checked: Result[], wanted: (checked: Result[]) => boolean): Result[] {
+export async function withBuildResults(
+  corpus: Corpus, root: string, checked: Result[], wanted: (checked: Result[]) => boolean, characters: (found: Result[]) => boolean,
+): Promise<Result[]> {
   if (!wanted(checked)) return checked;
-  return [...checked, ...annotate(corpus, buildResults(corpus, buildBook(corpus, "camera-ready"), "camera-ready", treeState(root)))];
+  const book = buildBook(corpus, "camera-ready");
+  const tree = treeState(root);
+  const results = [...checked, ...annotate(corpus, buildResults(corpus, book, "camera-ready", tree))];
+  // Characters beyond ASCII are the only ones the built-in faces can lack.
+  if (book.chapterPaths.length === 0 || !/[^\u0000-\u007f]/.test(book.typ) || !characters(results)) return results;
+  return [...checked, ...annotate(corpus, buildResults(corpus, book, "camera-ready", tree, await glyphsNow(corpus, book)))];
 }
 
 /** Makes `build/<mode>` free, removing the last build's output and nothing else. */
@@ -99,14 +149,52 @@ async function readEmptyGlyphPages(pdf: Uint8Array): Promise<number[]> {
 }
 const isGlyph = (value: unknown): value is { unicode: string } => typeof value === "object" && value !== null && "unicode" in value;
 
-const named = (char: string): string => `U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")} (${char})`;
+/** What the typesetter did with the characters, which it does not say itself (BR-812). */
+interface Glyphs {
+  /** The characters no built-in face holds, each with its pages and chapter lines. */
+  missing: MissingCharacter[];
+  /** Pages with an empty glyph for which no character was identified. */
+  unnamed: number[];
+  /** What is only said, since nothing is lost: the faces used beside the book's own. And a summary of what is. */
+  notes: string[];
+}
 
-/**
- * What the typesetter did with the characters, which it does not say itself
- * (BR-812): the characters no built-in face holds, with where they are written,
- * and the faces it used beside the book's own.
- */
-async function glyphNotes(corpus: Corpus, book: Book, typst: string, staging: string): Promise<string[]> {
+const PAGE_LABEL = "<stemma-glyph>";
+
+/** The PDF pages each character is set on, as Typst says when the book is laid out again with a mark beside each. */
+function pagesOf(typst: string, book: Book, characters: string[], staging: string): Map<string, number[]> {
+  const set = literal(`[${characters.join("")}]`);
+  const input = join(staging, "pages.typ");
+  writeFileSync(input, `#show regex(${set}): it => it + context [#metadata((it.text, here().page()))${PAGE_LABEL}]\n${book.typ}`);
+  const pages = new Map<string, Set<number>>();
+  try {
+    for (const found of queryTypst(typst, staging, input, PAGE_LABEL)) {
+      const [character, page] = found as [string, number];
+      if (!pages.has(character)) pages.set(character, new Set());
+      pages.get(character)!.add(page);
+    }
+  } catch (error) {
+    // The characters are still named; their pages are said not to be determined.
+    if (!(error instanceof TypesettingFailed)) throw error;
+  } finally {
+    rmSync(input, { force: true });
+  }
+  return new Map([...pages].map(([character, set]) => [character, [...set].sort((a, b) => a - b)]));
+}
+
+/** The lines of the typeset chapter files that hold a character. */
+function placesOf(corpus: Corpus, book: Book, character: string): MissingCharacter["places"] {
+  return manuscriptOf(corpus).chapters.filter((c) => book.chapterPaths.includes(c.path)).flatMap((chapter) => {
+    const bytes = corpus.manuscript.find((f) => f.path === chapter.path)?.bytes;
+    const lines = bytes ? new TextDecoder().decode(bytes).split(/\r?\n/) : [];
+    const written = lines.flatMap((text, i) => (text.includes(character) ? [{ path: chapter.path, line: i + 1, text }] : []));
+    // A character written as an entity or an escape is found in the text as read.
+    return written.length > 0 ? written
+      : chapter.blocks.filter((b) => b.text.includes(character)).map((b) => ({ path: chapter.path, line: b.line, text: b.text }));
+  });
+}
+
+async function readGlyphs(corpus: Corpus, book: Book, typst: string, staging: string): Promise<Glyphs> {
   const pdf = readFileSync(join(staging, "book.pdf"));
   const notes: string[] = [];
   const faces = [...new Set([...pdf.toString("latin1").matchAll(/\/BaseFont\s*\/(?:[A-Z]{6}\+)?([A-Za-z0-9-]+)/g)].map((m) => m[1]!.replace(/-Identity-H$/, "")))].sort();
@@ -115,7 +203,7 @@ async function glyphNotes(corpus: Corpus, book: Book, typst: string, staging: st
     notes.push(`The PDF also uses the face(s) ${others.join(", ")}: the typesetter took them for characters that the book's own face lacks. Look at how those characters are set.`);
   }
   const empty = await emptyGlyphPages(new Uint8Array(pdf));
-  if (empty.length === 0) return notes;
+  if (empty.length === 0) return { missing: [], unnamed: [], notes };
   // Each character beyond ASCII is set alone on a page, to learn which of them come out empty.
   const characters = [...new Set(book.typ)].filter((c) => c.codePointAt(0)! > 126 && !/[\s\p{Cc}\p{Cf}]/u.test(c));
   writeFileSync(join(staging, "glyphs.typ"), [
@@ -123,28 +211,22 @@ async function glyphNotes(corpus: Corpus, book: Book, typst: string, staging: st
     ...characters.map((c, i) => `${i > 0 ? "#pagebreak()\n" : ""}#${literal(c)};`),
   ].join("\n"));
   compileTypst(typst, staging, join(staging, "glyphs.typ"), join(staging, "glyphs.pdf"));
-  const missing = (await emptyGlyphPages(new Uint8Array(readFileSync(join(staging, "glyphs.pdf"))))).map((page) => characters[page - 1]!);
+  const absent = (await emptyGlyphPages(new Uint8Array(readFileSync(join(staging, "glyphs.pdf"))))).map((page) => characters[page - 1]!);
   rmSync(join(staging, "glyphs.typ"));
   rmSync(join(staging, "glyphs.pdf"));
-  const chapters = manuscriptOf(corpus).chapters;
-  const where = (char: string): string => {
-    const found = chapters.flatMap((chapter) => chapter.blocks.filter((b) => b.text.includes(char)).map((b) => `${chapter.path}, line ${b.line}`));
-    if (found.length === 0) return "in text a record or the formatter gave";
-    return `${found.slice(0, 3).join("; ")}${found.length > 3 ? `; and ${found.length - 3} more places` : ""}`;
-  };
-  notes.push(
-    `MISSING CHARACTERS: the built-in faces do not hold some characters of this book, so the PDF shows an empty box or nothing in their place, on PDF page(s) ${empty.join(", ")}. The text is unchanged in the chapter files. This version bundles no further fonts.`,
-    ...missing.slice(0, 50).map((c) => `Missing character ${named(c)}: ${where(c)}.`),
-    ...(missing.length > 50 ? [`${missing.length - 50} more characters are missing.`] : []),
-  );
-  return notes;
+  const pages = absent.length > 0 ? pagesOf(typst, book, absent, staging) : new Map<string, number[]>();
+  const missing = absent.map((character) => ({ character, pages: pages.get(character) ?? [], places: placesOf(corpus, book, character) }));
+  const named = new Set(missing.flatMap((m) => m.pages));
+  // An empty glyph on a page no identified character accounts for is not left unsaid.
+  const unnamed = missing.some((m) => m.pages.length === 0) ? [] : empty.filter((page) => !named.has(page));
+  notes.push(`MISSING CHARACTERS: the built-in faces do not hold some characters of this book, so the PDF shows an empty box or nothing in their place, on PDF page(s) ${empty.join(", ")}. The text is unchanged in the chapter files. This version bundles no further fonts. Each missing character is a build.missing_character finding, with its pages and chapter lines.`);
+  return { missing, unnamed, notes };
 }
 
 export async function buildChapters(options: Options, mode: BuildMode): Promise<number> {
   const started = new Date();
   const root = requireProject(options);
-  const data = process.env.STEMMA_DATA;
-  if (!data) throw new CommandError(4, "no_data_directory", "The plugin's data directory is not known, so the pinned Typst cannot be found or fetched. Run Stemma through its launcher.");
+  const data = dataDirectory();
   // Asked before anything is written.
   const tree = treeState(root);
   const rel = `build/${mode}`;
@@ -163,18 +245,20 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
 
   let staging: string | undefined;
   try {
-    const typst = await obtainTypst(data, (line) => process.stderr.write(`${line}\n`));
+    const typst = await obtainTypst(data, fetching);
     mkdirSync(join(root, "build"), { recursive: true });
     staging = mkdtempSync(join(root, "build", `.${mode}-`));
     writeFileSync(join(staging, "book.typ"), book.typ);
     compileTypst(typst, staging, join(staging, "book.typ"), join(staging, "book.pdf"));
+    const glyphs = await readGlyphs(corpus, book, typst, staging);
+    const added = buildResults(corpus, book, mode, tree, glyphs);
     const notes = [
-      ...await glyphNotes(corpus, book, typst, staging), ...book.notes,
+      ...glyphs.notes, ...book.notes,
       ...(mode === "draft"
         ? [`This is a draft: every page carries the mark UNVERIFIED DRAFT.${tree.available && tree.commit !== undefined && tree.changed.length === 0 ? "" : " build.json records what git holds; uncommitted changes are a finding only for camera-ready."}`]
         : ["The pages carry no mark. This report and build.json state the status of what they show."]),
     ];
-    const body = buildBody(corpus, checked.body, mode, buildResults(corpus, book, mode, tree), {
+    const body = buildBody(corpus, checked.body, mode, added, {
       citation_style: { id: book.style.id, placement: book.style.placement, ...(book.style.stated === undefined ? {} : { stated: book.style.stated }) },
       style_status: "unverified", notes,
     });
@@ -201,7 +285,7 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
     renameSync(staging, join(root, rel));
 
     const warnings = body.results.filter((r) => r.open && (r.check === "coordinate.stray" || r.check === "takeover.removal"));
-    const own = body.results.filter((r) => r.open && ["build.uncommitted", "cite.format", "image.placement"].includes(r.check));
+    const own = body.results.filter((r) => r.open && (BUILD_CHECKS as readonly string[]).includes(r.check));
     const open = body.results.filter((r) => r.open).length;
     const label = body.label === "checked_clean"
       ? "CHECKED CLEAN: the checks found nothing open. This does not mean the book is correct, or that the pages look right."
@@ -223,11 +307,7 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
     }
     return body.label === "checked_clean" ? 0 : 1;
   } catch (error) {
-    if (!(error instanceof TypstUnavailable)) throw error;
-    if (error.message.includes("note_numbering_mismatch")) {
-      throw new CommandError(70, "note_numbering_mismatch", `Nothing was built: Typst numbered a note differently from the number the citation processor was given, so the citations could be wrong. This is a Stemma defect to report. ${error.message}`);
-    }
-    throw new CommandError(4, "typst_unavailable", `${error.message} No PDF was built, and no earlier one is left in ${rel}.`);
+    throw typstFailure(error, `No PDF was built, and no earlier one is left in ${rel}.`) ?? error;
   } finally {
     if (staging !== undefined) rmSync(staging, { recursive: true, force: true });
   }

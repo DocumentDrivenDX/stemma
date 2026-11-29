@@ -172,6 +172,10 @@ describe("the command line", () => {
     expect(records(root, "governing-entries").map((e) => [e.record, e.text, e.cause, e.date])).toEqual([[errata, "A date was wrong in chapter two.", "A misread note.", undefined]]);
     expect(add({ text: "x", date: "2026-13-01" }).code).toBe(5);
     expect(add({ text: "x", chapter: "chp-aaaaaaaaaaaa" }).code).toBe(5);
+    // Neither saves a path on the author's computer, or a secret in an address, into a project that may be public.
+    for (const unsafe of [{ text: "x", cause: "From /Users/someone/old.md." }, { text: "See https://example.org/a?token=abc" }]) expect(add(unsafe).code).toBe(5);
+    expect(setup(root, { scope: "What is in file:///Users/someone/notes." }).code).toBe(5);
+    expect(setup(root, { constructs: [{ label: "x", definition: "https://u:p@example.org/" }] }).code).toBe(5);
     const wrong = add({ text: "x" }, "gvr-zzzzzzzzzzzz");
     expect([wrong.code, wrong.err]).toEqual([5, expect.stringContaining(`${errata} (errata)`)]);
     expect(records(root, "governing-entries")).toHaveLength(1);

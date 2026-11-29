@@ -5,7 +5,7 @@
 // it stands: no input is ever read as Typst markup or code. The same inputs give
 // the same bytes.
 import { type Cluster, type CiteItem, cslItem, formatCitations, italicRuns, problemWords, sourceByKey } from "@stemma/cite";
-import { type CiteFormatProblem, manuscriptOf, runInQuotation, SourceTexts, type UnplacedFigure } from "@stemma/core";
+import { type CiteFormatProblem, type LeftOutChapter, manuscriptOf, runInQuotation, SourceTexts, type UnconvertedBlock, type UnplacedFigure } from "@stemma/core";
 import type { Block, Chapter, Citation, Format, InlineEvent, Node } from "@stemma/manuscript";
 import { type Corpus, isObject, isRetired, type JsonObject, normalizeSentence } from "@stemma/records";
 import { literal, typstBlock, typstLimits, type Widths } from "./blocks.ts";
@@ -31,6 +31,12 @@ export interface Book {
   /** What the citation processor, or a generated quotation, could not do: `cite.format`. */
   citationProblems: CiteFormatProblem[];
   figures: UnplacedFigure[];
+  /** Blocks printed as written, because they are marked unconverted. */
+  unconverted: UnconvertedBlock[];
+  /** Chapter files not typeset, because their chapter records are retired. */
+  leftOut: LeftOutChapter[];
+  /** The chapter files that are typeset, in book order. */
+  chapterPaths: string[];
   /** Whether anything is set in the fixed-width face on purpose. */
   fixedWidth: boolean;
   /** What the PDF does not keep, changes, or leaves out, in plain words, the citation style first. */
@@ -46,16 +52,19 @@ interface Ordered { chapter: Chapter; record?: JsonObject }
 const MATTER: Record<string, number> = { front: 0, body: 1, back: 2 };
 
 /** Chapter files in book order: front matter, body and back matter, each by the chapter record's order. */
-export function bookOrder(corpus: Corpus): { chapters: Ordered[]; notes: string[] } {
+export function bookOrder(corpus: Corpus): { chapters: Ordered[]; notes: string[]; leftOut: LeftOutChapter[] } {
   const manuscript = manuscriptOf(corpus);
   const notes: string[] = [];
+  const leftOut: LeftOutChapter[] = [];
   const records = new Map(corpus.records.flatMap((f) => (f.state === "ok" && f.data?.kind === "chapter" ? [[String(f.data.id), f.data] as const] : [])));
   const placed: Ordered[] = [];
   const loose: Ordered[] = [];
   for (const chapter of manuscript.chapters) {
     const record = records.get(chapter.id);
-    if (record && isRetired(record)) notes.push(`Left out: ${chapter.path}, because its chapter record is retired. None of its text is in the PDF.`);
-    else if (record) placed.push({ chapter, record });
+    if (record && isRetired(record)) {
+      notes.push(`Left out: ${chapter.path}, because its chapter record is retired. None of its text is in the PDF.`);
+      leftOut.push({ path: chapter.path, chapter: chapter.id });
+    } else if (record) placed.push({ chapter, record });
     else {
       notes.push(`${chapter.path} has no chapter record, so nothing says where it goes: it is set after the chapters that have one, in the order of the file names.`);
       loose.push({ chapter });
@@ -71,7 +80,7 @@ export function bookOrder(corpus: Corpus): { chapters: Ordered[]; notes: string[
     return x[0] - y[0] || x[1] - y[1] || (a.chapter.id < b.chapter.id ? -1 : 1);
   });
   for (const path of manuscript.unread) notes.push(`Not typeset: ${path}, which is not a chapter file.`);
-  return { chapters: [...placed, ...loose], notes };
+  return { chapters: [...placed, ...loose], notes, leftOut };
 }
 
 const lit = (text: string): string => `#${literal(text)};`;
@@ -123,6 +132,9 @@ interface Pending {
 /** One cluster as written, waiting for its formatted text: a placeholder stands for it. */
 interface Slot {
   note: number;
+  /** Whether the note is an endnote, printed at the end of its chapter, and which chapter file it is in. */
+  endnote: boolean;
+  chapter: string;
   items: Pending[];
   /** Blocks of a generated quotation that is preformatted text or a table, set above the citation. */
   above: string;
@@ -137,7 +149,7 @@ const slotMark = (n: number): string => `\u0001${n}\u0001`;
 interface Anchored { label: string; type: string; number?: number }
 
 interface Tallies {
-  runningCitations: number; narrative: number; authorOnly: number; unconverted: string[]; index: number; unmarkedQuotations: number;
+  runningCitations: number; narrative: number; authorOnly: number; unconverted: UnconvertedBlock[]; index: number; unmarkedQuotations: number;
   refusedLanguages: Set<string>; references: string[]; rtl: number; uncompared: Set<string>; changes: string[];
   alreadyQuoted: number;
 }
@@ -158,7 +170,7 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
   const style = citationStyle(settings.citation_style);
   const trim = typeof settings.trim_size === "string" && Object.hasOwn(TRIM_SIZES, settings.trim_size) ? settings.trim_size : DEFAULT_TRIM;
   const size = TRIM_SIZES[trim]!;
-  const { chapters, notes: orderNotes } = bookOrder(corpus);
+  const { chapters, notes: orderNotes, leftOut } = bookOrder(corpus);
   const texts = new SourceTexts(corpus);
 
   const tallies: Tallies = {
@@ -312,9 +324,9 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
     };
   }
 
-  function slot(chapter: Chapter, indexes: number[], noteIndex: number, note: string | undefined, runsOn: boolean): string {
+  function slot(chapter: Chapter, indexes: number[], noteIndex: number, note: string | undefined, runsOn: boolean, endnote: boolean): string {
     const prepared = indexes.map((index) => prepare(chapter, index, note));
-    slots.push({ note: noteIndex, items: prepared.map((p) => p.pending), above: prepared.map((p) => p.above).filter(Boolean).join("\n"), runsOn });
+    slots.push({ note: noteIndex, endnote, chapter: chapter.path, items: prepared.map((p) => p.pending), above: prepared.map((p) => p.above).filter(Boolean).join("\n"), runsOn });
     return slotMark(slots.length - 1);
   }
 
@@ -326,7 +338,7 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
   interface ChapterState { chapter: Chapter; ends: { n: number; content: string }[] }
 
   /** Where inside a note a block stands: the note's label and its place in the processor's order. */
-  interface InNote { label: string; index: number }
+  interface InNote { label: string; index: number; endnote: boolean }
 
   function inline(state: ChapterState, block: Block, inNote: InNote | undefined): string {
     const { chapter } = state;
@@ -390,14 +402,14 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
         tallies.runningCitations += clusters.length;
         tallies.narrative += clusters.filter((index) => chapter.citations[index]!.mode === "suppress-author").length;
         const at = ++marked;
-        marker(footnote(() => slot(chapter, clusters, at, undefined, false)));
+        marker(footnote(() => slot(chapter, clusters, at, undefined, false, false)));
         continue;
       }
       upTo(event.offset);
       switch (event.type) {
         case "citations": {
           const rest = text.slice(event.offset);
-          out += slot(chapter, event.citations, inNote!.index, inNote!.label, /\S/.test(rest));
+          out += slot(chapter, event.citations, inNote!.index, inNote!.label, /\S/.test(rest), inNote!.endnote);
           afterMarker = false;
           break;
         }
@@ -428,7 +440,7 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
         case "note": {
           const note = chapter.notes.find((n) => n.note === event.note)!;
           const index = ++marked;
-          const content = () => nodes(state, note.children, { label: note.note, index });
+          const content = () => nodes(state, note.children, { label: note.note, index, endnote: event.noteKind === "endnote" });
           if (event.noteKind === "footnote") marker(footnote(content));
           else {
             const n = ++endnotes;
@@ -478,7 +490,7 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
       case "block": {
         const block = chapter.blocks[node.block]!;
         if (block.kind === "unconverted") {
-          tallies.unconverted.push(`${chapter.path}, line ${block.line}${block.id ? ` (${block.id})` : ""}`);
+          tallies.unconverted.push({ path: chapter.path, line: block.line, chapter: chapter.id, ...(block.id ? { id: block.id } : {}), text: block.text });
           return `#stemma-unconverted(${literal(block.text)});`;
         }
         const words = inline(state, block, inNote);
@@ -541,6 +553,24 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
     if (items.length === 0) continue;
     clusterOf.set(i, clusters.length);
     clusters.push({ note: slots[i]!.note, items });
+  }
+  // The processor reads an endnote at its marker, but the PDF prints it after every footnote of its chapter. So a
+  // footnote may use a short form, or "Ibid.", for a citation the reader has not come to.
+  const firstCited = new Map<string, Slot>();
+  const aheadOfReader = new Set<string>();
+  let before: Slot | undefined;
+  for (const i of order) {
+    const s = slots[i]!;
+    const keys = s.items.flatMap((p) => (p.item ? [p.item.key] : []));
+    if (keys.length === 0) continue;
+    for (const key of keys) {
+      const first = firstCited.get(key);
+      if (!first) firstCited.set(key, s);
+      else if (!s.endnote && [first, before!].some((other) => other.endnote && other.chapter === s.chapter && other.items.some((p) => p.item?.key === key))) {
+        aheadOfReader.add(`${s.chapter}: ${key}`);
+      }
+    }
+    before = s;
   }
   const formatted = formatCitations(corpus, clusters, included, { runs: true });
   for (const p of formatted.problems) {
@@ -610,13 +640,14 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
     ...(tallies.authorOnly === 0 ? [] : [`${count(tallies.authorOnly, "citation set", "citations set")} to author-only: the names are printed in the sentence, and a footnote gives the full citation.`]),
     ...(both ? ["The book has footnotes and endnotes, each numbered through the book. An endnote's number stands in square brackets."] : []),
     ...(endnotes > 0 ? ["Endnotes are printed at the end of their chapter and numbered through the book."] : []),
+    ...(aheadOfReader.size === 0 ? [] : [`A footnote may give a short form, or refer back, to a citation in an endnote, which is printed only at the end of the chapter, so a reader of the footnote has not yet seen the full citation. Citations are formatted in the order their note numbers stand, footnotes and endnotes together. Look at the footnotes for: ${[...aheadOfReader].join("; ")}.`]),
     ...(tallies.uncompared.size === 0 ? [] : [`Not compared with source text: ${count(tallies.uncompared.size, "note quotation", "note quotations")} copied from passage records, since the source's text is not held here (${[...tallies.uncompared].join(", ")}).`]),
     ...(tallies.alreadyQuoted === 0 ? [] : [`${count(tallies.alreadyQuoted, "passage is", "passages are")} not repeated: the writer's note already quotes the same words.`]),
     ...tallies.changes.map((change) => `Quotation in a note, ${change}.`),
     ...(technical === 0 ? [] : [`Unverified: the citation forms of ${technical} technical source(s) have not been compared with a style manual or approved.`]),
     ...orderNotes,
     ...(figures.length === 0 ? [] : [`${count(figures.length, "figure has", "figures have")} no image in this PDF: this version places no images. A labelled box stands for each, with its caption.`]),
-    ...tallies.unconverted.map((where) => `Unconverted content is printed as written, marked: ${where}.`),
+    ...tallies.unconverted.map((u) => `Unconverted content is printed as written, marked: ${u.path}, line ${u.line}${u.id ? ` (${u.id})` : ""}.`),
     ...tallies.references.map((where) => `Cross-reference, ${where}.`),
     ...(tallies.index === 0 ? [] : [`${count(tallies.index, "index entry is", "index entries are")} marked in the chapters. This version makes no index.`]),
     ...(tallies.unmarkedQuotations === 0 ? [] : [`${count(tallies.unmarkedQuotations, "marked quotation has", "marked quotations have")} no quotation marks in the chapter's text. The text is printed as written, so a reader may not see that the words are quoted.`]),
@@ -628,7 +659,8 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
     "This is a basic PDF, not a print-ready book: it has no contents, running heads, index, or print or archival form.",
   ];
   return {
-    typ, trim, style, citationProblems, figures, notes, fixedWidth: tallies.unconverted.length > 0 || codeBlocks > 0,
+    typ, trim, style, citationProblems, figures, notes, unconverted: tallies.unconverted, leftOut, chapterPaths: chapters.map((c) => c.chapter.path),
+    fixedWidth: tallies.unconverted.length > 0 || codeBlocks > 0,
     counts: {
       chapters: chapters.length, footnotes, endnotes, converted_citations: tallies.runningCitations, generated_quotations: generated,
       bibliography_entries: formatted.bibliography.length,

@@ -127,6 +127,22 @@ export const TEMPLATES = {
     "A citation's record names a passage, and the note could not be given that passage's words, so the PDF cites without the quotation.",
     "The note would have let a reader compare the words cited with your sentence. Nothing was typed in their place.",
     ["Do what the evidence says: make the citation and the passage agree, or capture the passage again, then build again."]),
+  "build.missing_character:no_glyph": explain(
+    "A character does not show in the PDF: none of the typesetter's built-in fonts has it, so an empty box or nothing stands in its place. The chapter files are unchanged.",
+    "A reader sees a gap or a box where a word, name or sign should be, and may not notice that anything is gone.",
+    ["Look at the PDF pages in the evidence. Use another character or spelling if one says what you mean; otherwise set those pages by other means before you share the PDF as complete, since this version bundles no further fonts. Writing can carry on meanwhile."]),
+  "build.missing_character:not_identified": explain(
+    "The PDF has an empty box or a blank where a character should be, and which character it is could not be told.",
+    "A reader sees a gap or a box where a word, name or sign should be, and may not notice that anything is gone.",
+    ["Look at the PDF pages in the evidence and compare them with the chapter files. Report this to Stemma, since the build should have named the character."]),
+  "build.unconverted:printed_as_written": explain(
+    "A block marked as unconverted is in the PDF as it is written in the chapter file, markup and all, in a fixed-width face.",
+    "A reader sees the working form of a table, list or other layout instead of the layout, which may be misread or look like part of your text.",
+    ["Rewrite the block in the manuscript format and remove its unconverted mark, or leave it as it is on purpose and record why. Writing can carry on meanwhile."]),
+  "build.chapter_left_out:record_retired": explain(
+    "A chapter file is not in the PDF, because its chapter record is retired. None of its text was typeset.",
+    "The PDF may be missing a chapter you expect it to hold.",
+    ["If the chapter is gone for good, move its file out of manuscript/. If it belongs in the book, restore the chapter record from git or record the chapter again, then build again."]),
   "image.placement:not_placed": explain(
     "A figure's image is not in the PDF. This version places no images, so a labelled box stands where the figure goes, with its caption.",
     "A reader cannot see what the text says the figure shows.",
@@ -272,7 +288,7 @@ export const TEMPLATES = {
   "construct.complete:construct_incomplete": explain(
     "An entry in the construct register is incomplete: the evidence names what is missing of ownership (the author's own, or borrowed), a definition and, for a borrowed one, the source it is taken from.",
     "Without them nobody can tell later what the concept means in this work, whose it is, or where it came from, and its meaning can drift or its credit move without notice.",
-    ["Add what is missing with `record edit`: `ownership` is author or borrowed, `definition` says what the term means in this work, and a borrowed construct names its source in `origin_source`. Never write a definition, an owner or a source nobody has given you: ask the author, or leave the finding open. If you no longer use the concept, retire the entry. Writing can carry on meanwhile."]),
+    ["Add what is missing with `record edit`: `ownership` is author or borrowed, which only the author can say (a construct a model suggested never states it, so it stays incomplete until they do), `definition` says what the term means in this work, and a borrowed construct names its source in `origin_source`. Never write a definition, an owner or a source nobody has given you: ask the author, or leave the finding open. If you no longer use the concept, retire the entry. Writing can carry on meanwhile."]),
   "construct.complete:record_unreadable": explain(
     "Whether a borrowed construct names its source could not be checked: that source's record cannot be read.",
     "The link from the concept to where it came from cannot be followed.",
@@ -569,6 +585,8 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   relates_to_itself: "a construct cannot be related to itself",
   bad_date: "a date is a day that exists, written YYYY-MM-DD; leave it out where the day is not known",
   bad_path: "a path is inside the project, written with `/`, and is no path on someone's computer",
+  secret_in_address: "an address carries a parameter that commonly holds a key, token, signature or password; record the address without it, and replace the secret if the project was shared",
+  activity_not_by_model: "a record of AI work says the model it names did the work; `performed.by` is that model, and a person's own work is recorded elsewhere",
   bad_guidance_id: "a voice guidance entry is named by at most 40 lowercase letters, digits and single hyphens",
   admission_differs: "differs from the outcome of the latest decision record on this source",
   note_without_passage: "an extract or paraphrase note names no passage, so nothing shows where in its source it comes from; capture the passage (`passage capture`) and name it in `passages`, or make the note a comment if it is a remark of your own",

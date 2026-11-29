@@ -29,6 +29,9 @@ instructions.
 - `left_out` names what is retired or cannot be used. Do not use it.
 - A passage whose `state` is not `ok` has changed or cannot be read here. Say
   so.
+- Do not cite a passage whose source the author rejected
+  (`source_admission` is `rejected`, and `notes_on_use` names it) unless the
+  author says to. Tell them which claim still rests on it.
 - Keep evidence that contradicts or qualifies a claim in view.
 - Follow the voice profile as [voice.md](voice.md) says. It never changes a
   quotation or what a claim asserts.
@@ -67,7 +70,9 @@ and the marks below.
    ```
 
    Leave out what you do not know. `prompt_version` names the Stemma version
-   whose instructions you followed (`doctor` shows it).
+   whose instructions you followed (`doctor` shows it). The record is of the
+   model's work: give `performed` only to say when (`{"at": "…"}`), never to
+   name a person.
 2. Run `fmt` on what you wrote, then `check`, and report the results as
    returned. `draft.marked` lists marked text with no bound key and locator.
    It cannot find an assertion nobody marked, so never say every claim has a

@@ -6,13 +6,14 @@ import { randomToken, writeProjectFile } from "@stemma/workspace";
 import { emit, openCorpus, type Options, reportRecords, requireActor, requireProject, tools, usageError } from "../context.ts";
 import { type CommandGroup, STRING } from "./command.ts";
 
-function annotateCommand(options: Options): number {
+async function annotateCommand(options: Options): Promise<number> {
   const { finding, effect, reason } = options;
   if (!finding || !reason || (effect !== "explain" && effect !== "dismiss")) throw usageError("annotate needs --finding <finding key>, --effect explain|dismiss, and --reason <text>.");
   const actor = requireActor(options, "annotate records who wrote the note");
   const root = requireProject(options);
   const corpus = openCorpus(root);
-  const results = withBuildResults(corpus, root, runChecks(corpus, tools()).body.results, (checked) => !checked.some((r) => r.finding_key === finding));
+  const unfound = (found: { finding_key: string }[]) => !found.some((r) => r.finding_key === finding);
+  const results = await withBuildResults(corpus, root, runChecks(corpus, tools()).body.results, unfound, unfound);
   const made = planAnnotation(corpus, results, { finding, effect, reason, actor, now: new Date(), token: randomToken });
   writeProjectFile(root, made.path, made.text);
   const head = effect === "dismiss"
@@ -47,11 +48,12 @@ function listedLines(mark: string, item: ListedAnnotation): string[] {
 }
 
 /** Which notes still apply is worked out by running every check now. Nothing is written. */
-function annotateList(options: Options): number {
+async function annotateList(options: Options): Promise<number> {
   const root = requireProject(options);
   const corpus = openCorpus(root);
-  const aboutBuilds = () => corpus.records.some((f) => f.data?.kind === "annotation" && (BUILD_CHECKS as readonly unknown[]).includes(f.data.check));
-  const { items, not_listed } = annotationListing(corpus, withBuildResults(corpus, root, runChecks(corpus, tools()).body.results, aboutBuilds));
+  const noteOn = (...checks: readonly string[]) => () => corpus.records.some((f) => f.data?.kind === "annotation" && checks.includes(String(f.data.check)));
+  const found = await withBuildResults(corpus, root, runChecks(corpus, tools()).body.results, noteOn(...BUILD_CHECKS), noteOn("build.missing_character"));
+  const { items, not_listed } = annotationListing(corpus, found);
   const boundary = boundaryFor(JSON.stringify(items));
   const head = items.length === 0
     ? "The project has no annotation records that can be read."

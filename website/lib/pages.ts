@@ -326,6 +326,12 @@ const PLAIN_CHECKS: { id: string; question: string; looks: string; limit: string
     limit: "It runs only when a PDF of your chapters is built. It does not show that the citation style's forms are right." },
   { id: "image.placement", question: "Is each figure in the PDF?", looks: "While building a PDF, it lists each figure whose image is not placed. This version places no images, so a labelled box stands for each.",
     limit: "It runs only when a PDF of your chapters is built, and it does not read the image files." },
+  { id: "build.missing_character", question: "Does every character show in the PDF?", looks: "While building a PDF, it lists each character that the typesetter's built-in fonts do not have, with the pages of the PDF where an empty box or a blank stands and the lines of your chapters that hold it.",
+    limit: "It runs only when a PDF of your chapters is built. It does not show that the characters which do appear are set well, in the right direction or in a suitable font." },
+  { id: "build.unconverted", question: "Is any block printed as its raw working form?", looks: "While building a PDF, it lists each block still marked as unconverted, such as a layout that takeover could not turn into your manuscript. The PDF prints it as written.",
+    limit: "It reads only that mark. It does not show that other blocks were converted correctly." },
+  { id: "build.chapter_left_out", question: "Is every chapter file in the PDF?", looks: "While building a PDF, it lists each chapter file left out because its chapter record is retired.",
+    limit: "It reads only chapter files and their records. It cannot know of a chapter that is not among your files." },
   { id: "build.uncommitted", question: "Can the files behind the PDF be got back?", looks: "A camera-ready build reports changes to your project that git does not yet hold, or that there is no commit.",
     limit: "It says nothing about whether the committed files are right, or whether source text that git leaves out can still be had." },
 ];

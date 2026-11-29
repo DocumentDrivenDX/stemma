@@ -7,7 +7,7 @@ import { canonical, citationKeys, type Corpus, isObject, isRetired, type JsonObj
 import { assertValid, type RecordWrite } from "./capture.ts";
 import { activeRecords } from "./corpus-index.ts";
 import { SourceTexts } from "./matching/texts.ts";
-import { type Actor, InvalidInput, stampTime } from "./operations.ts";
+import { type Actor, InvalidInput, refuseUnsafe, stampTime } from "./operations.ts";
 import { type FoundPassage, searchPassages } from "./passages.ts";
 
 /** The most places listed for one query in one source. `total` counts them all. */
@@ -124,6 +124,7 @@ function statementsOf(queries: CorpusReport["queries"], n: { searched: number; w
 
 /** The `search` record a corpus search is saved as: what was asked, where, and what the scope was. */
 export function planCorpusSearchRecord(report: CorpusReport, request: { actor: Actor; now: Date; token: () => string; tool: string }): RecordWrite {
+  report.queries.forEach((q, i) => refuseUnsafe(q.query, `query ${i + 1}`));
   const stamp = { at: stampTime(request.now), by: { ...request.actor } };
   const id = `${KINDS.search!.prefix}${request.token()}`;
   const locations = [

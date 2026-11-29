@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { planBundle, planEdit, planRetire, planSuggestions, type SuggestionPlan, unreviewedListing } from "@stemma/core";
+import { InvalidInput, planBundle, planEdit, planRetire, planSuggestions, type SuggestionPlan, unreviewedListing } from "@stemma/core";
 import { randomToken, withWriteLock, writeProjectFile, writeStaged } from "@stemma/workspace";
 import { SHIPPED_VOICES } from "../packages/cli/src/voices.ts";
 import { corpusOf, docx, newProject, type Project, references, resultsOf, takeOver, text } from "./rounds-fixture.ts";
@@ -33,7 +33,7 @@ const put = (held: Project, writes: { path: string; text: string }[]) =>
 const recordAt = (held: Project, path: string) => JSON.parse(readFileSync(join(held.root, path), "utf8"));
 
 const both = (chapter: string) => ({
-  constructs: [{ label: "patient reef", definition: "An invented definition.", ownership: "author", passages: [{ chapter, text: "call this the patient reef" }] }],
+  constructs: [{ label: "patient reef", definition: "An invented definition.", passages: [{ chapter, text: "call this the patient reef" }] }],
   method: { statement: "Reading each case against the next.", passages: [{ chapter, text: "Each case is read against the next one" }] },
 });
 
@@ -62,6 +62,9 @@ describe("suggestion record", () => {
     expect([bundle.constructs[0]!.review, bundle.methods[0]!.review]).toEqual(["unreviewed", "unreviewed"]);
     const [complete] = resultsOf(corpusOf(held)).filter((r) => r.check === "construct.complete");
     expect(complete!.evidence.find((e) => e.name === "review_mark")!.value).toContain("unreviewed");
+    // Whose it is, only the author says, so the suggestion is incomplete until they do.
+    expect([complete!.outcome, complete!.evidence.find((e) => e.name === "missing")!.value]).toEqual(["fail", "ownership"]);
+    expect(complete!.suggestions.join(" ")).toContain("only the author can say");
     // No originator was recorded, so no credit result rests on the suggestion.
     expect(resultsOf(corpusOf(held)).filter((r) => r.check === "construct.credit" && (r.outcome === "pass" || r.open))).toEqual([]);
   });
@@ -88,6 +91,11 @@ describe("suggestion record", () => {
     for (const field of ["originators", "origin_source", "origins", "review"]) {
       expect(() => suggest(held, { constructs: [{ label: "x", [field]: [], passages: [{ chapter, text: FIRST }] }] })).toThrow("The input is");
     }
+    // Whose a concept is, only the author says, so a suggestion is incomplete until they do.
+    expect(() => suggest(held, { constructs: [{ label: "x", ownership: "author", passages: [{ chapter, text: FIRST }] }] })).toThrow("leave `ownership` out");
+    // A model's own words save no path on anyone's computer.
+    expect(() => suggest(held, { constructs: [{ label: "x", definition: "From /Users/someone/notes.txt.", passages: [{ chapter, text: FIRST }] }] })).toThrow("path on a computer");
+    expect(() => suggest(held, { method: { statement: "m", applies_to: "file:///Users/someone/x", passages: [{ chapter, text: FIRST }] } })).toThrow(InvalidInput);
     expect(() => suggest(newProject(), both(chapter))).toThrow("No chapter in this project was taken over");
   });
 

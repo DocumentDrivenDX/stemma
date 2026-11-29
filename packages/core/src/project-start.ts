@@ -11,7 +11,7 @@ import { assertValid, type FileWrite, type RecordWrite } from "./capture.ts";
 import { activeRecords } from "./corpus-index.ts";
 import { planEdit } from "./edit.ts";
 import { PROBLEMS } from "./findings.ts";
-import { type Actor, InvalidInput, stampTime } from "./operations.ts";
+import { type Actor, InvalidInput, refuseUnsafe, stampTime } from "./operations.ts";
 
 /** The governing records setup creates, each with the name it gets. Standing rules are `rules.md`. */
 export const GOVERNING_RECORDS = [
@@ -89,6 +89,7 @@ const SETUP_SHAPE = 'The input is one object with any of "thesis", "audience", "
 
 function parseSetup(input: string): Stated {
   const value = inputObject(input, SETUP_SHAPE);
+  refuseUnsafe(value, "The setup input");
   const stated: Stated = { constructs: [], replace: new Set() };
   for (const [name, item] of Object.entries(value)) {
     if ((TEXTS as readonly string[]).includes(name)) stated[name as (typeof TEXTS)[number]] = statedText(item, name);
@@ -259,6 +260,7 @@ export function planLogEntry(request: LogRequest): RecordWrite & { record_type: 
     throw new InvalidInput(`No governing record in effect has the ID ${record}. ${held === "" ? "The project has none: `setup` creates them." : `The project has: ${held}.`}`);
   }
   const value = inputObject(request.input, LOG_SHAPE);
+  refuseUnsafe(value, "The log entry");
   if (Object.keys(value).some((key) => !(ENTRY_FIELDS as readonly string[]).includes(key))) throw new InvalidInput(LOG_SHAPE);
   const fields: JsonObject = {};
   for (const name of ENTRY_FIELDS) if (name === "text" || value[name] !== undefined) fields[name] = statedText(value[name], name);

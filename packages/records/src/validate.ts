@@ -4,7 +4,7 @@ import { CSL_TYPES, isBibVariable, isDateVariable, LOCATOR_TERMS } from "./csl-t
 import { type Json, type JsonObject, normalizeSentence, sha256 } from "./json.ts";
 import { isRecordId, KINDS, recordPath } from "./kinds.ts";
 import { badLocations, hasCredentials } from "./locations.ts";
-import { isLocalPath } from "./local-path.ts";
+import { isLocalPath, unsafeText } from "./local-path.ts";
 import { untraceableVersion } from "./versions.ts";
 import { badRepositoryFields } from "./repository.ts";
 import type { PageProblem } from "./pages.ts";
@@ -19,7 +19,7 @@ export type ProblemCode =
   | "number_not_integer" | "bad_size" | "bad_original" | "bad_page_label" | "bad_part" | "model_verification"
   | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
   | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term" | "untraceable_version" | "bad_repository_file"
-  | "origin_not_candidate" | "bad_site" | "bad_limit_date" | "limit_dates_reversed" | "decision_not_by_person" |"choice_not_by_person" | "choice_digests_differ" | "admission_differs" | "bad_date" | "bad_path" | "bad_guidance_id" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
+  | "origin_not_candidate" | "bad_site" | "bad_limit_date" | "limit_dates_reversed" | "decision_not_by_person" |"choice_not_by_person" | "choice_digests_differ" | "admission_differs" | "bad_date" | "bad_path" | "secret_in_address" | "activity_not_by_model" | "bad_guidance_id" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
 
 /** Rules for `inference` and `construct` records, beside those they share with others. */
 export type ArgumentProblemCode = "repeated_entry" | "concludes_on_premise" | "wrong_conclusion_kind" | "relates_to_itself";
@@ -341,12 +341,24 @@ export const isYearOrDate = (value: string): boolean => /^\d{4}$/.test(value) ||
 function searchRules(record: JsonObject, problems: Problem[]): void {
   if (blank(record.query)) problems.push(invalid("empty_value", "/query"));
   repeated(record.candidates, "/candidates", problems);
+  /** Free text, or with `location` a field that says where something is. A project may be public. */
+  const safe = (value: Json | undefined, field: string, location = false) => {
+    if (typeof value !== "string") return;
+    const why = unsafeText(value, location);
+    if (why === "local_path") problems.push(invalid("bad_path", field));
+    else if (why === "credentials" || (location && hasCredentials(value))) problems.push(invalid("bad_location", field));
+    else if (why === "secret_parameter") problems.push(invalid("secret_in_address", field));
+  };
   const place = (value: Json | undefined, field: string) => {
     if (typeof value !== "string") return;
     if (blank(value)) problems.push(invalid("empty_value", field));
-    else if (isLocalPath(value, true)) problems.push(invalid("bad_path", field));
-    else if (hasCredentials(value)) problems.push(invalid("bad_location", field));
+    else safe(value, field, true);
   };
+  for (const name of ["query", "tool", "limits", "gaps"] as const) safe(record[name], `/${name}`);
+  for (const name of ["languages", "periods", "regions"] as const) {
+    const values = record[name];
+    if (Array.isArray(values)) values.forEach((value, i) => safe(value, `/${name}/${i}`));
+  }
   if (Array.isArray(record.locations)) record.locations.forEach((entry, i) => { if (isObject(entry)) place(entry.name, `/locations/${i}/name`); });
   const candidates = Array.isArray(record.candidates) ? record.candidates : [];
   if (Array.isArray(record.candidate_origins)) {
@@ -388,6 +400,10 @@ function compositionRules(record: JsonObject, problems: Problem[]): void {
   if (record.kind === "ai_activity") {
     for (const name of ["mode", "model", "summary"] as const) if (blank(record[name])) problems.push(invalid("empty_value", `/${name}`));
     repeated(record.records, "/records", problems);
+    // It records a model's work, so nothing in it may say a person or another model did it.
+    const by = isObject(record.performed) ? record.performed.by : undefined;
+    // A record that names no model is reported for that, above.
+    if (isObject(by) && !blank(record.model) && (by.kind !== "model" || by.name !== record.model)) problems.push(invalid("activity_not_by_model", "/performed/by"));
   }
 }
 

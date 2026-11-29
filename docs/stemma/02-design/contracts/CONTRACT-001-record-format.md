@@ -563,6 +563,7 @@ earlier one is retired with `replaced_by` (CONTRACT-002 B9). Each breaks a rule
 | `plan` | `body` is not blank; `claims`, `constructs`, and `methods` hold no ID twice | `empty_value`, `repeated_entry` |
 | `plan` | A `chapter_spec` has a `chapter`; an `outline` has none | `missing_field`, `value_not_allowed` |
 | `ai_activity` | `mode`, `model`, and `summary` are not blank; `records` holds no ID twice | `empty_value`, `repeated_entry` |
+| `ai_activity` | A `performed.by`, when present, is of kind `model` and its `name` is `model`: the record is of that model's work | `activity_not_by_model` |
 
 **Other feature records.** `plan` and `voice_profile` carry `review` as above.
 `checkpoint_input` records an author's answer at a checkpoint; an unanswered
@@ -737,7 +738,11 @@ one is retired and recorded again.
 
 `record.valid` reports as `record_invalid`: a blank `query`; a candidate listed
 twice; an origin of a source that `candidates` does not list; a blank location,
-or one that is a path on a computer or holds a user name or password; a site
+or one that is a path on a computer; in a location, `query`, `tool`, `limits`,
+`gaps`, `languages`, `periods`, or `regions`, a path that names someone's
+machine (`bad_path`), an address with a user name or password (`bad_location`),
+or one with a parameter that commonly holds a key, token, signature, or password
+(`secret_in_address`), as CONTRACT-002 B8 lists them; a site
 that is no host name; a date limit that is no year or day, or one that ends
 before it starts. A source type that is no CSL type is a `csl_term`. A search
 that found nothing, names no limit, or records no location is sound.

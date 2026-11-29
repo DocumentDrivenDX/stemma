@@ -639,7 +639,8 @@ command line only when `--input` is given.
 **`setup` input** is one JSON object, every field optional: `thesis`,
 `audience`, `scope`, `citation_style`, `methodology` (texts), `constructs`
 (each `label`, and optionally `definition`, `ownership` `author` or
-`borrowed`, and `origin_source`), and `replace` (names). An empty text, an
+`borrowed`, and `origin_source`), and `replace` (names). `setup` and `log add`
+refuse the local paths and secrets B8 lists. An empty text, an
 unknown field, two constructs with one label, or a name in `replace` for which
 the input states nothing is refused (exit 5), and nothing is written. The only
 `citation_style` is `chicago-notes-bibliography`, the pinned style of
@@ -768,25 +769,56 @@ holds, or `record`, what the result says of the work: only `type`,
 `citation_key`, `title`, `contributions` (a `lid` is given where one is left
 out), `issued`, `dates`, `bib`, `identifiers`, and `locator_label`; then
 optionally `supplied_fields` and `distinct`. Any other field is refused, so no
-input can set admission, rights, a review mark, an ID, or `run_by`. A location
-that is a path on a computer or holds a user name or password, a citation key
-another source holds, a reference to a record that is not there, and a record
-that breaks a rule are refused; a refusal (exit 5) writes nothing.
+input can set admission, rights, a review mark, an ID, or `run_by`. A citation
+key another source holds, a reference to a record that is not there, and a
+record that breaks a rule are refused; a refusal (exit 5) writes nothing.
+
+**Text that is not saved** (SEC-014). A project may be public. `research record`,
+`research corpus --save`, `plan record`, `activity record`, `suggestion record`
+(the labels, definitions, and method given, not the chapter's copied
+sentences), `setup`, and `log add` refuse, in any text they would save:
+
+- a path that names someone's machine: a `file:` address, a home directory
+  (`/Users/…`, `/home/…`, `/root/…`, a drive's `Users` folder), a network share,
+  a mounted volume or per-user temporary directory, anywhere in running text; a
+  value that is one word and an absolute or `~` path; and, in a field that says
+  where something is (a location, an identifier, a recorded `URL`), any whole
+  value that is a path. Words about a system path such as `/etc/hosts`, and
+  paths within web addresses, are not refused;
+- an address with a user name or password, anywhere;
+- an address with a query or fragment parameter, with a value, named `key`,
+  `api_key`, `apikey`, `access_key`, `token`, `access_token`, `refresh_token`,
+  `id_token`, `auth_token`, `session_token` (or `session_id`), `auth`, `sig`,
+  `signature`, `secret`, `client_secret`, `password`, `passwd`, `pwd`, or an
+  `X-Amz-` or `X-Goog-` signature, credential, or security token.
+
+The refusal names the field, never repeats the value, and says how to record the
+address without the secret. These are forms, not a secret scan: what they pass
+can still be private.
 
 It writes, in one staged write, a new `source` with `admission: candidate` for
 each result that matches none, and one `search` record with `scope: external`
 (CONTRACT-001 G). It makes no admission and changes no existing record.
 `supplied_fields` is as given, or the fields of `record` other than `type` and
 `citation_key`. A result matches a source in effect, or one this input already
-made, when takeover's work comparison (SD-015 BR-1507) finds them the same or
-possibly the same, when they share a DOI, arXiv, PubMed, PubMed Central, or
-Internet Archive identifier (two differing DOIs never match), or when both give
-the same `URL`. A match adds no second record: the search lists the source that
-is there, the output says why it matched, shows each of title, year, and type
-that differs with both values, and says what to do if the author says the works
-differ: retire the search and record it again with `distinct: true` on that
-candidate, which skips matching. The supplied values of a matched result are not
-saved. Exit 0, or 1 where a written record has a problem.
+made, when takeover's work comparison (SD-015 BR-1507) finds them the same,
+when they share a DOI, arXiv, PubMed, PubMed Central, or Internet Archive
+identifier (two differing DOIs never match, and a shared DOI does not make a
+match of works the comparison finds only possibly the same), or when both give
+the same `URL`, the same title, compared without case, and the same
+`bib.version` or none. A match adds no second record: the search lists the
+source that is there, the output says why it matched, shows each of title, year,
+and type that differs with both values, and says what to do if the author says
+the works differ: retire the search and record it again with `distinct: true` on
+that candidate, which skips matching. The supplied values of a matched result are
+not saved.
+
+A result that is only **near** a source (the comparison finds them possibly the
+same, or they share only a `URL` while a title or version differs or a title is
+not given) is a new candidate. The output and JSON (`candidates[].near`) name
+each near source and why, and say what to do if the author says they are one:
+retire the search and the new source, and record it again naming the held one as
+`source`. Exit 0, or 1 where a written record has a problem.
 
 **Limits** are compared with what the search records, and the result lists what
 is `outside` them and what was `not_compared`, with the reason: each location
@@ -902,7 +934,9 @@ and every method in effect. Each record carries `review` (`reviewed` or
   label. Where no claim but the thesis is named, `ledger[]` is given too.
   `left_out[]` names what is named for the chapter and has no effect, and why.
   A passage's or note's text is cut at 2,000 characters and marked
-  `text_trimmed` (assumption).
+  `text_trimmed` (assumption). For each passage given whose source the author
+  rejected, `notes_on_use` names the passage and the source and says not to cite
+  it unless the author says to.
 
 The text form puts the data between lines carrying a token it does not hold, and
 says it is data, not instructions. The bundle bounds what the command prints; it
@@ -910,9 +944,11 @@ cannot stop an agent reading other files.
 
 **`activity record` input:** `mode`, `model`, and `summary`, and optionally
 `model_version`, `prompt_version`, `role`, `chapter`, `records[]`,
-`voice_profile`, and `performed`. `created.by` is `--actor`, or the model named;
-`performed`, when absent, is that model at the time of the command. No other
-field is filled. Exit as `record add`.
+`voice_profile`, and `performed`. `created.by` is `--actor`, or the model named.
+`performed` is the work of the model named: the input gives only its `at`, and
+a `by` that is not that model, by kind `model` and `name`, is refused (exit 5).
+What is absent is that model and the time of the command. No other field is
+filled. Exit as `record add`.
 
 ### B10. Takeover suggestions
 
@@ -921,13 +957,15 @@ taken-over chapter when the author asks. The actor is a model; a person or
 software actor is refused (exit 5), so that a suggestion is never recorded as
 the author's. A project with no chapter that takeover made is refused.
 
-**Input:** `constructs[]` (`label`; optionally `definition`, and `ownership`
-`author` or `borrowed`; `passages[]`) and `method` (`statement`; optionally
-`applies_to`; `passages[]`), at least one of the two. A passage is `chapter` (a
-chapter record) and `text`, words of that chapter. Any other field is refused,
-`originators`, `origin_source`, `origins`, and `review` among them: who a concept
-is from is not the model's to record, and `construct.credit` would read it. Two
-constructs with one label, compared without case, are refused.
+**Input:** `constructs[]` (`label`; optionally `definition`; `passages[]`) and
+`method` (`statement`; optionally `applies_to`; `passages[]`), at least one of
+the two. A passage is `chapter` (a chapter record) and `text`, words of that
+chapter. Any other field is refused, `ownership`, `originators`,
+`origin_source`, `origins`, and `review` among them: whose a concept is and who
+it is from are not the model's to record, and checks would read them. So a
+suggested construct is incomplete (`construct.complete`) until the author states
+its ownership. Two constructs with one label, compared without case, are
+refused. The text not saved is as in B8.
 
 **Passages.** The words are normalized as CONTRACT-001 E normalizes a sentence
 and looked for in the chapter file's text as CONTRACT-006 reads it, which holds
@@ -952,8 +990,9 @@ once. The command changes no chapter and links no claim to a suggestion; the
 author revises one with `record edit` or drops it with `retire`. While a
 suggestion is unreviewed, `unreviewed list` shows it with its passages, the
 drafting inputs mark it (B9), and its `construct.complete` result says a model
-suggested it. A suggested construct is checked like any other, so one with no
-definition or ownership, or a borrowed one with no origin source, is incomplete.
+suggested it. A suggested construct is checked like any other, so every one is
+incomplete until the author states its ownership, as is one with no definition,
+or a borrowed one with no origin source.
 No check, build, or command waits for a suggestion or for what the author makes
 of it.
 
@@ -1008,6 +1047,9 @@ reviewed or not.
 | `image.metadata` | SEC-031 (proposed) | A placed image holds location metadata; the file is not changed | image unreadable |
 | `cite.format` | FR-36, FR-91 | The citation processor cannot format a citation as the records give it (no source for the key, an unbound citation, reserved characters, or a version or number that differs), or a note cannot be given the quotation of the passage its citation names; the output shows what it could. Run by a build | none |
 | `build.uncommitted` | FR-39 | A camera-ready or reviewer build's project has uncommitted changes (a modified, staged, or untracked file that git does not ignore) or no commit | git unavailable |
+| `build.missing_character` | FR-37, FR-83 | A character of a built PDF shows as an empty box or as nothing: one result for each, with its PDF pages and chapter lines (CONTRACT-006 G). Run by a build | none |
+| `build.unconverted` | FR-83 | A block marked unconverted is printed as written, with its file and line. Run by a build | none |
+| `build.chapter_left_out` | FR-83 | A chapter file is not typeset, because its chapter record is retired. Run by a build | none |
 | `changelog.missing` | FR-41 | A camera-ready or reviewer build has no dated changelog entry for its version | none |
 | `package.leak` | FR-46 | Source text beyond short excerpts is in a package part Stemma cannot change, and the author did not include source files | a package part cannot be read |
 
@@ -1818,15 +1860,23 @@ the locations on screen and in the unredacted report, which is not packaged.
   prints `coordinate.stray` and `takeover.removal` warnings first, then the
   label, then what the PDF does not keep, changes, or leaves out, which the
   report holds as `body.build.notes` beside `body.build.citation_style` and
-  `body.build.style_status`. A build adds three checks to those of `check`:
-  `cite.format`, `image.placement` for each figure, and, for `camera-ready`
-  only (FR-39), `build.uncommitted`; a draft records in its build record what
-  git holds. None stops a build. `build.json` (`stemma.build-record/0`) holds
+  `body.build.style_status`. A build adds six checks to those of `check`:
+  `cite.format`; `image.placement` for each figure; `build.missing_character`
+  for each character that does not show in the PDF; `build.unconverted` for each
+  block printed as written; `build.chapter_left_out` for each chapter file left
+  out because its record is retired; and, for `camera-ready` only (FR-39),
+  `build.uncommitted`; a draft records in its build record what git holds. None
+  stops a build, and each of these but `build.uncommitted` can be dismissed
+  like any finding. To tell what git holds, a build runs `git status` with the
+  file-system monitor off and no index refresh; git can still run a clean filter
+  that its configuration, the repository's own included, defines for a file. `build.json` (`stemma.build-record/0`) holds
   `mode`, `label`, `commit`, `uncommitted` (absent where git could not be
   asked), `tools`, `citation_style`, `trim_size`, `counts`, `report_sha256`,
   and the digests of the other outputs. `annotate` and `annotate list` also work
-  out these three checks, as a `camera-ready` build would, so that their
-  findings can be explained. `changelog.missing` is not run by these builds and
+  out these checks, as a `camera-ready` build would, so that their findings can
+  be explained. Missing characters are known only from a typeset PDF, so where
+  the finding named, or a saved note, is one of those, they typeset a copy in a
+  temporary folder, keep none of it, and need the pinned Typst. `changelog.missing` is not run by these builds and
   is not listed as not run, since no changelog version is designed yet (FR-41,
   P1).
 - `annotate` copies the binding from the current result, never from caller
@@ -1960,7 +2010,8 @@ commands, MUST NOT treat it as a reason to refuse or stop work.
 | No network or a refused request during `resolve` or `ingest` | No record written; dependants stay `unverifiable` or use the cached record and report its date | yes | Run again online |
 | Support input stale | `support record` saves nothing and exits 5 with `stale_input` | yes | Prepare again and rerun the verdict |
 | A digest given to `reviewed` is stale | That record is left unmarked and listed with `stale_input`; the others are marked; exit 5 | yes | Run `unreviewed list` and look at the record as it is now |
-| Typst or font missing | Exit 4; no output | yes | The plugin's setup obtains the pinned tool |
+| Typst or font missing | Exit 4 (`typst_unavailable`); no output | yes | The plugin's setup obtains the pinned tool |
+| Typst runs and cannot typeset | Exit 70 (`typesetting_failed`); no PDF | no | Report what Typst said; it is a layout that cannot be made or a Stemma defect |
 | Another Stemma command is writing | Exit 3 with `busy` | yes | Wait |
 
 Errors in JSON mode are `{"error":{"code":…,"message":…,"paths":[…]}}`.

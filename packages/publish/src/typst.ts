@@ -18,7 +18,10 @@ const ASSETS: Record<string, { name: string; sha256: string }> = {
   "win32-x64": { name: "typst-x86_64-pc-windows-msvc", sha256: "19ce3551153c2fe7ee9fa2f95208310c8f4d3209fedb699e0333faf8913f6736" },
 };
 
+/** The pinned Typst cannot be had or run on this computer. */
 export class TypstUnavailable extends Error {}
+/** Typst ran and could not typeset what it was given. */
+export class TypesettingFailed extends Error {}
 
 const asset = () => {
   const found = ASSETS[`${process.platform}-${process.arch}`];
@@ -79,5 +82,13 @@ export async function obtainTypst(data: string, say: (line: string) => void): Pr
 export function compileTypst(typst: string, root: string, input: string, output: string): void {
   const done = Bun.spawnSync([typst, "compile", "--root", root, "--ignore-system-fonts", "--creation-timestamp", "0", input, output],
     { stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH ?? "" } });
-  if (done.exitCode !== 0) throw new TypstUnavailable(`Typst could not typeset ${input}: ${done.stderr.toString().trim()}`);
+  if (done.exitCode !== 0) throw new TypesettingFailed(`Typst could not typeset ${input}: ${done.stderr.toString().trim()}`);
+}
+
+/** The values one file puts under a label, which Typst gives after laying the file out; compiled as `compileTypst` does. */
+export function queryTypst(typst: string, root: string, input: string, label: string): unknown[] {
+  const done = Bun.spawnSync([typst, "query", "--root", root, "--ignore-system-fonts", "--creation-timestamp", "0", input, label, "--field", "value"],
+    { stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH ?? "" } });
+  if (done.exitCode !== 0) throw new TypesettingFailed(`Typst could not read ${input}: ${done.stderr.toString().trim()}`);
+  return JSON.parse(done.stdout.toString()) as unknown[];
 }

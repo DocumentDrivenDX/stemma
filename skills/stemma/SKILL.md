@@ -301,7 +301,9 @@ fill the ledger.
   `constructs`, and a research methodology is a `method` record (`statement`)
   that a claim names in `methods`. `check` reports an incomplete entry
   (`construct.complete`). Never invent a definition, an owner, a source or an
-  originator to clear it: ask the author, or leave it open.
+  originator to clear it: ask the author, or leave it open. `suggestion record`
+  takes no `ownership`, so a suggested construct stays incomplete until the
+  author says whose it is.
 - **Credit.** `construct.credit` reads only a possessive ("X's term") or a
   parenthetical citation ("term (X 2001)", or a citation right after the term,
   mid-sentence) directly beside a construct's label. One that names a registered
@@ -417,6 +419,12 @@ a substitute check. Writing work continues.
 
 Then run `doctor`. At session start in a project, read its `rules.md` and run
 `check`.
+
+**No secrets or local paths in records.** A project may be public, so the
+commands that save searches, plans, activity records, suggestions, project
+inputs and log entries refuse a path that names someone's computer and an
+address with a password or with a key, token or signature parameter. Record the
+address without that part, as the refusal says; do not disguise it to get it in.
 
 | Command | Use |
 |---|---|
@@ -922,8 +930,9 @@ whatever is open.
 - **Pass on "About this PDF"** from the output, in plain words and before the
   findings: what is changed, missing or only marked. Always pass on a
   `MISSING CHARACTERS` note (the PDF shows empty boxes there; the chapter text
-  is unchanged), a face the PDF used beside its own, and any figure with no
-  image.
+  is unchanged), a face the PDF used beside its own, any figure with no image,
+  and a note that a footnote refers to a citation printed only in a later
+  endnote.
 - **Citation style.** The one style is Chicago notes and bibliography, labelled
   unverified. Where citations stand in the running text, as in an author-date
   manuscript, tell the author plainly that the PDF sets them as footnotes and
@@ -938,14 +947,21 @@ whatever is open.
   holds. Do not replace the `id` a taken-over citation already has: takeover and
   rounds follow it. A taken-over citation therefore gets no generated quotation
   in this version.
-- **Build findings.** `cite.format` and `image.placement` come with either build,
-  `build.uncommitted` with camera-ready only. Explain them like any finding.
-  Commit only if the author asks.
+- **Build findings.** Either build can report `cite.format`, `image.placement`,
+  `build.missing_character` (a character that shows as an empty box or as
+  nothing, with its PDF pages and chapter lines), `build.unconverted` (a block
+  printed as written) and `build.chapter_left_out` (a chapter file whose record
+  is retired); camera-ready also `build.uncommitted`. Explain them like any
+  finding. None stops a build, and the author can dismiss any but
+  `build.uncommitted`. Never change the author's words or characters to clear
+  one without their say-so. Commit only if the author asks.
 - **Failures.** Exit 3 means a chapter file cannot be read: give the file, line
   and column, and say that no PDF of that mode is left. Exit 5 `output_refused`
   means `build/<mode>/` holds something no build wrote, or git would take the
   output in: never delete the author's files to get past it without their say-so.
   `note_numbering_mismatch` is a Stemma defect: no PDF is made.
+  `typesetting_failed` means Typst ran and could not typeset: give what it said.
+  It is not a missing tool, which is `typst_unavailable`.
 
 ## Editing a manuscript in a shared doc or Word file
 

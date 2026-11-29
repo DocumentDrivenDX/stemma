@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CITEPROC_VERSION, type CiteItem, formatCitations, LOCALE, problemWords, STYLE, technicalWords } from "@stemma/cite";
 import { InvalidInput, runChecks } from "@stemma/core";
-import { buildReport, compileTypst, evidenceLedger, ledgerWords, obtainTypst, ReportError, type ReportSpec, TYPST_VERSION, TypstUnavailable } from "@stemma/publish";
+import { buildReport, compileTypst, evidenceLedger, ledgerWords, obtainTypst, ReportError, type ReportSpec, TYPST_VERSION } from "@stemma/publish";
+import { typstFailure } from "./chapter-build.ts";
 import { isObject, sha256 } from "@stemma/records";
 import { projectRelative } from "@stemma/workspace";
 import { CommandError, emit, openCorpus, type Options, requireProject, tools, usageError } from "./context.ts";
@@ -102,8 +103,7 @@ export async function buildReportCommand(options: Options, dir: string | undefin
       const typst = await obtainTypst(data, (line) => process.stderr.write(`${line}\n`));
       compileTypst(typst, base, join(base, "report.typ"), join(base, "report.pdf"));
     } catch (error) {
-      if (error instanceof TypstUnavailable) throw new CommandError(4, "typst_unavailable", `${error.message} The Markdown and Typst files were written; the PDF was not.`);
-      throw error;
+      throw typstFailure(error, "The Markdown and Typst files were written; the PDF was not.") ?? error;
     }
     lines.push(`Typeset ${rel}/report.pdf with Typst ${TYPST_VERSION}.`);
   }
