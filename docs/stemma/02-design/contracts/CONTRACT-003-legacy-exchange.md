@@ -318,6 +318,27 @@ tests on files saved by real tools pass.
   a paragraph in a table is `table`, with its table, row, and cell. Other
   headings and captions are read as body text. Hidden text set on the text
   itself is read and reported; hiding set only by a style is not detected.
+- **Layout for the copy.** For CONTRACT-006 F the reader also returns, and the
+  matcher does not use:
+  - italic and bold set on a run or by its character style, where the
+    paragraph's style does not already set them (for right-to-left and
+    complex-script runs, from their own settings), and right-to-left runs with
+    the language they state. Settings that switch each other off between styles
+    are not worked out;
+  - a block quotation, for a paragraph that is no heading, caption, or table
+    cell, whose style, or a style it is based on, is named Quote, Intense Quote,
+    Block Text, Block Quote, Block Quotation, Quotation, or Quotations.
+    Indentation alone makes none;
+  - a list place, for such a paragraph that Word numbers or bullets: the list,
+    its level, whether it is ordered, its number as the numbering definitions
+    count it (start values, restarts, and overrides, over every numbered
+    paragraph, headings and empty ones included), and the form of its number.
+    A paragraph whose definition or level the file does not hold, or a
+    numbering part that cannot be read, gives none. Footnotes that continue a
+    body list are counted with it;
+  - what the copy cannot hold, with its place: underlining, strikethrough,
+    superscript, subscript, small and all capitals, highlighting, roman text in
+    an italic style, and each link with its target. A target is never fetched.
 - **Comments.** Every comment in the comments part is returned with its text,
   any stated author and date, and the place its range or mark gives, with the
   text in that range when it is in one paragraph. A comment with no place, or a

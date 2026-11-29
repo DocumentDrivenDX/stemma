@@ -1,22 +1,48 @@
 // The writer of a Stemma copy chapter (CONTRACT-006 A to F; SD-015, Manuscript
 // writer). It takes plain text with the places where citations and note markers
-// stand, and writes markup that the one reader reads back as that same text.
+// stand, what holds over stretches of it, and how its blocks nest in block
+// quotes and lists, and writes markup that the one reader reads back as that.
 // `writeChapter` is pure; `verifyChapter` says how a reading differs from what
 // was meant, and an import whose copy differs fails.
 import type { CitationItem } from "./attributes.ts";
-import type { Chapter } from "./model.ts";
+import type { Chapter, Node } from "./model.ts";
 import { doubleQuotes, type Range, splitSentences } from "./sentences.ts";
+import { type Delimiter, signature, stylesRead, type Styling, type Unwritten, writeStyled } from "./styling.ts";
 
 export type { CitationItem } from "./attributes.ts";
+export { normalizeStyles, type Style, type Styling, type Unwritten } from "./styling.ts";
 
 /** A place in a block's plain text. Offsets are in UTF-16 units. */
 export type Event = { at: number } & ({ cluster: CitationItem[] } | { marker: string });
 
+export interface OutText {
+  kind: "text";
+  text: string;
+  /** Makes it a heading, from 1 to 4. */
+  level?: number;
+  /** In reading order. */
+  events: Event[];
+  /** Emphasis, strong emphasis and language spans over stretches of the text. */
+  styles?: Styling[];
+  /** The caller's own number for the block, given back with what could not be written. */
+  from?: number;
+}
+
+export type ListDelimiter = "-" | "*" | "+" | "." | ")";
+
+/**
+ * A list. `start` is an ordered list's first number, and each item's number
+ * follows the one before. Two lists of one kind that stand side by side need
+ * different delimiters, or they are read as one.
+ */
+export interface OutList { kind: "list"; ordered: boolean; start?: number; delimiter: ListDelimiter; items: OutBlock[][] }
+
 export type OutBlock =
-  /** `level` makes it a heading, from 1 to 4. `events` are in reading order. */
-  | { kind: "text"; text: string; level?: number; events: Event[] }
+  | OutText
   /** Text the markup cannot carry, kept as lines that no check reads. */
-  | { kind: "unconverted"; id: string; lines: string[] };
+  | { kind: "unconverted"; id: string; lines: string[] }
+  | { kind: "quote"; blocks: OutBlock[] }
+  | OutList;
 
 export interface OutNote { label: string; blocks: OutBlock[] }
 
@@ -24,8 +50,14 @@ export interface OutChapter { blocks: OutBlock[]; notes: OutNote[] }
 
 export interface WrittenClaim { id: string; items: string[] }
 
-/** A block as the reader should see it. */
-export interface Meant { note?: string; text: string; kind: "paragraph" | "heading" | "unconverted" }
+/** A block as the reader should see it. `formatting` says what holds over which of its characters. */
+export interface Meant { note?: string; text: string; kind: "paragraph" | "heading" | "unconverted"; level?: number; formatting: string }
+
+/** How the blocks nest, with each text block as its place in `Written.meant`. */
+export type Shape =
+  | number
+  | { quote: Shape[] }
+  | { list: Shape[][]; ordered: boolean; start?: number; delimiter: string; tight: boolean };
 
 export interface Written {
   text: string;
@@ -33,16 +65,25 @@ export interface Written {
   claims: WrittenClaim[];
   /** What the reader should find, in the order it lists blocks: the body, then each note. */
   meant: Meant[];
+  /** The structure the reader should find: the body's, and each note's by its label. */
+  shape: { body: Shape[]; notes: { label: string; blocks: Shape[] }[] };
   /** Every citation item written, as it should be read. */
   items: CitationItem[];
+  /** Formatting that no markup reads back as, which is therefore left off. The words are written. */
+  unwritten: (Unwritten & { from?: number })[];
 }
+
+/** The text blocks and unconverted blocks of a tree, in reading order. */
+export const leaves = (blocks: OutBlock[]): Extract<OutBlock, { kind: "text" | "unconverted" }>[] =>
+  blocks.flatMap((b) => (b.kind === "quote" ? leaves(b.blocks) : b.kind === "list" ? b.items.flatMap(leaves) : [b]));
 
 /**
  * Brings plain text to a form that markup can carry, keeping each event beside
  * the same characters: control characters become spaces, line breaks lose the
- * spaces around them and never repeat, and the ends are trimmed.
+ * spaces around them and never repeat, and the ends are trimmed. `follow` are
+ * further places to carry along, which do not keep an end from being trimmed.
  */
-export function tidy(text: string, offsets: number[]): { text: string; offsets: number[] } {
+export function tidy(text: string, offsets: number[], follow: number[] = []): { text: string; offsets: number[]; follow: number[] } {
   const flat = text.replace(/[^\S\n]/g, (c) => (c === " " || /\p{Zs}/u.test(c) ? c : " ")).replace(/(?!\n)\p{Cc}/gu, " ");
   const keep: boolean[] = new Array(flat.length).fill(true);
   for (const m of flat.matchAll(/[ ]*\n[ \n]*/g)) {
@@ -66,7 +107,8 @@ export function tidy(text: string, offsets: number[]): { text: string; offsets: 
     moved[i] = out.length;
     if (i < flat.length && keep[i] && i >= from && i < to) out += flat[i];
   }
-  return { text: out, offsets: offsets.map((o) => moved[Math.max(0, Math.min(o, flat.length))]!) };
+  const carried = (all: number[]) => all.map((o) => moved[Math.max(0, Math.min(o, flat.length))]!);
+  return { text: out, offsets: carried(offsets), follow: carried(follow) };
 }
 
 /** Characters that could be read as markup wherever they stand. */
@@ -118,21 +160,21 @@ export function writeChapter(chapter: OutChapter, newClaimId: () => string): Wri
   const claims: WrittenClaim[] = [];
   const meant: Meant[] = [];
   const items: CitationItem[] = [];
+  const unwritten: Written["unwritten"] = [];
   const notes = new Map(chapter.notes.map((n) => [n.label, n]));
-  const textBlocks = (note: OutNote) => note.blocks.filter((b): b is Extract<OutBlock, { kind: "text" }> => b.kind === "text");
+  const textBlocks = (note: OutNote) => leaves(note.blocks).filter((b): b is OutText => b.kind === "text");
   /** A note with no words of its own: its citations belong to the sentence that carries its marker. */
-  const citationOnly = (note: OutNote): boolean => note.blocks.every((b) => b.kind === "text" && !/[\p{L}\p{N}]/u.test(b.text));
+  const citationOnly = (note: OutNote): boolean => leaves(note.blocks).every((b) => b.kind === "text" && !/[\p{L}\p{N}]/u.test(b.text));
 
-  const block = (out: OutBlock, note: OutNote | undefined): string => {
+  const block = (out: Extract<OutBlock, { kind: "text" | "unconverted" }>, note: OutNote | undefined): string => {
     if (out.kind === "unconverted") {
       // A line that is only `:::` would close the block early.
       const lines = out.lines.flatMap((l) => l.split("\n")).map((l) => (/^:::[ \t]*$/.test(l) ? ` ${l}.` : l));
-      meant.push({ kind: "unconverted", text: lines.join("\n"), ...(note ? { note: note.label } : {}) });
+      meant.push({ kind: "unconverted", text: lines.join("\n"), formatting: "", ...(note ? { note: note.label } : {}) });
       return [`::: unconverted {id="${out.id}"}`, ...lines, ":::"].join("\n");
     }
     const heading = out.level !== undefined;
     const text = heading ? out.text.replace(/\n/g, " ") : out.text;
-    meant.push({ kind: heading ? "heading" : "paragraph", text, ...(note ? { note: note.label } : {}) });
     for (const event of out.events) if ("cluster" in event) items.push(...event.cluster);
 
     const ranges = splitSentences(text, doubleQuotes(text).pairs);
@@ -161,70 +203,160 @@ export function writeChapter(chapter: OutChapter, newClaimId: () => string): Wri
       }
     }
 
-    // Events and span edges, merged in order of place. At one place: the events
-    // of the sentence that ends there, its closing edge, then the next opening one.
-    let markup = "";
-    let done = 0;
-    let next = 0;
-    const upTo = (to: number) => {
-      if (to > done) markup += escaped(text, done, to, heading);
-      done = Math.max(done, to);
-    };
-    /** `!` before a bracket would be read as an image. Text alone never writes it escaped. */
-    const beforeBracket = () => {
-      if (done > 0 && text[done - 1] === "!" && markup.endsWith("!")) markup = `${markup.slice(0, -1)}\\!`;
-    };
-    const event = (n: number) => {
-      const e = out.events[n]!;
-      upTo(e.at);
-      beforeBracket();
-      markup += "cluster" in e ? writeCluster(e.cluster) : `[^${e.marker}]`;
-      // `[^1]:` at the start of a line would be read as a note's definition.
-      if ("marker" in e && text[e.at] === ":" && done === e.at) {
-        markup += "\\:";
-        done++;
+    const render = (marks: Delimiter[]): string => {
+      // Events, span edges and formatting delimiters, merged in order of place. At
+      // one place: what closes the formatting that ends there, the events of the
+      // sentence that ends there, its closing edge, the next opening one, and
+      // what opens formatting.
+      let markup = "";
+      let done = 0;
+      let next = 0;
+      let mark = 0;
+      /** `!` before a bracket would be read as an image. Text alone never writes it escaped. */
+      const beforeBracket = () => {
+        if (done > 0 && text[done - 1] === "!" && markup.endsWith("!")) markup = `${markup.slice(0, -1)}\\!`;
+      };
+      const delimit = (closing: boolean) => {
+        while (marks[mark]?.at === done && marks[mark]!.closing === closing) {
+          if (marks[mark]!.markup === "[") beforeBracket();
+          markup += marks[mark++]!.markup;
+        }
+      };
+      const upTo = (to: number) => {
+        while (done < to) {
+          delimit(true);
+          delimit(false);
+          const stop = Math.min(to, marks[mark]?.at ?? to);
+          markup += escaped(text, done, stop, heading);
+          done = stop;
+          delimit(true);
+        }
+      };
+      const event = (n: number) => {
+        const e = out.events[n]!;
+        upTo(e.at);
+        beforeBracket();
+        markup += "cluster" in e ? writeCluster(e.cluster) : `[^${e.marker}]`;
+        // `[^1]:` at the start of a line would be read as a note's definition.
+        if ("marker" in e && text[e.at] === ":" && done === e.at && marks[mark]?.at !== done) {
+          markup += "\\:";
+          done++;
+          delimit(true);
+        }
+      };
+      for (const span of spans) {
+        while (next < out.events.length && next < span.first) event(next++);
+        upTo(span.start);
+        beforeBracket();
+        markup += "[";
+        while (next <= span.last) event(next++);
+        upTo(span.end);
+        markup += `]{.claim ids="${span.claim.id}"}`;
       }
+      while (next < out.events.length) event(next++);
+      upTo(text.length);
+      return heading ? `${"#".repeat(out.level!)} ${markup}` : markup;
     };
-    for (const span of spans) {
-      while (next < out.events.length && next < span.first) event(next++);
-      upTo(span.start);
-      beforeBracket();
-      markup += "[";
-      while (next <= span.last) event(next++);
-      upTo(span.end);
-      markup += `]{.claim ids="${span.claim.id}"}`;
-    }
-    while (next < out.events.length) event(next++);
-    upTo(text.length);
-    return heading ? `${"#".repeat(out.level!)} ${markup}` : markup;
+
+    const styled = writeStyled(text, out.styles ?? [], spans, render, (markup) => (heading ? markup.slice(out.level! + 1) : markup));
+    unwritten.push(...styled.unwritten.map((u) => ({ ...u, ...(out.from !== undefined ? { from: out.from } : {}) })));
+    meant.push({
+      kind: heading ? "heading" : "paragraph", text, ...(heading ? { level: out.level! } : {}),
+      formatting: signature(text, styled.styles), ...(note ? { note: note.label } : {}),
+    });
+    return styled.markup;
   };
 
-  const body = chapter.blocks.map((b) => block(b, undefined));
+  /** The markup of blocks standing together, and how they nest. */
+  const arranged = (blocks: OutBlock[], note: OutNote | undefined): { markup: string; shape: Shape[] } => {
+    const made = blocks.map((b): { markup: string; shape: Shape } => {
+      if (b.kind === "quote") {
+        const inner = arranged(b.blocks, note);
+        return { markup: inner.markup.split("\n").map((l) => (l === "" ? ">" : `> ${l}`)).join("\n"), shape: { quote: inner.shape } };
+      }
+      if (b.kind === "list") return list(b, note);
+      const at = meant.length;
+      return { markup: block(b, note), shape: at };
+    });
+    return { markup: made.map((m) => m.markup).join("\n\n"), shape: made.map((m) => m.shape) };
+  };
+
+  const list = (out: OutList, note: OutNote | undefined): { markup: string; shape: Shape } => {
+    let tight = true;
+    const items = out.items.map((blocks, n) => {
+      const marker = out.ordered ? `${(out.start ?? 1) + n}${out.delimiter}` : out.delimiter;
+      const made = blocks.map((b) => arranged([b], note));
+      let inner = "";
+      for (const [k, part] of made.entries()) {
+        const here = blocks[k]!;
+        // A list may follow on the next line, except an ordered one that does not start at 1, which
+        // would continue the paragraph. Anything else needs a blank line, which makes the list loose.
+        const close = here.kind === "list" && (blocks[k - 1]?.kind === "list" || !here.ordered || (here.start ?? 1) === 1);
+        if (k > 0 && !close) tight = false;
+        inner += `${k === 0 ? "" : close ? "\n" : "\n\n"}${part.markup}`;
+      }
+      const indent = " ".repeat(marker.length + 1);
+      return {
+        markup: inner.split("\n").map((l, i) => (i === 0 ? `${marker} ${l}` : l === "" ? "" : `${indent}${l}`)).join("\n"),
+        shape: made.flatMap((m) => m.shape),
+      };
+    });
+    return {
+      markup: items.map((i) => i.markup).join("\n"),
+      shape: { list: items.map((i) => i.shape), ordered: out.ordered, ...(out.ordered ? { start: out.start ?? 1 } : {}), delimiter: out.delimiter, tight },
+    };
+  };
+
+  const body = arranged(chapter.blocks, undefined);
   const definitions = chapter.notes.map((note) => {
-    const written = note.blocks.map((b) => block(b, note)).join("\n\n");
+    const written = arranged(note.blocks, note);
+    // A quote or a list begins on its own line, so that all its lines are indented alike.
+    const own = note.blocks[0]?.kind === "quote" || note.blocks[0]?.kind === "list";
     // Later lines of a definition are indented two spaces.
-    return `[^${note.label}]: ${written.split("\n").map((l, n) => (n === 0 || l === "" ? l : `  ${l}`)).join("\n")}`;
+    const indented = written.markup.split("\n").map((l, n) => (l === "" || (n === 0 && !own) ? l : `  ${l}`)).join("\n");
+    return { markup: `[^${note.label}]:${own ? "\n" : " "}${indented}`, shape: { label: note.label, blocks: written.shape } };
   });
-  return { text: `${[...body, ...definitions].join("\n\n")}\n`, claims, meant, items };
+  return {
+    text: `${[...(body.markup === "" ? [] : [body.markup]), ...definitions.map((d) => d.markup)].join("\n\n")}\n`,
+    claims, meant, items, unwritten, shape: { body: body.shape, notes: definitions.map((d) => d.shape) },
+  };
 }
 
 /** How a reading of the written chapter differs from what was meant; nothing when it does not. */
 export function verifyChapter(read: Chapter, written: Written): string[] {
   const problems: string[] = [];
-  const shown = (b: { note?: string; text: string; kind: string }) =>
-    JSON.stringify([b.note ?? "", b.kind, b.kind === "unconverted" ? b.text.trimEnd() : b.text]);
-  const meant = written.meant.map(shown).sort();
-  const found = read.blocks.map(shown).sort();
+  const shown = (b: { note?: string; text: string; kind: string; level?: number }, formatting: string) =>
+    JSON.stringify([b.note ?? "", b.kind, b.level ?? 0, b.kind === "unconverted" ? b.text.trimEnd() : b.text, formatting]);
+  // In reading order, so that two blocks that changed places do not pass.
+  const meant = written.meant.map((b) => shown(b, b.formatting));
+  const found = read.blocks.map((b) => shown(b, signature(b.text, stylesRead(b.inline))));
   if (meant.length !== found.length) problems.push(`${meant.length} blocks were written and ${found.length} read`);
-  const missing = meant.findIndex((m, i) => m !== found[i]);
-  if (missing >= 0) problems.push("a block does not read back as its own text");
+  if (meant.some((m, i) => m !== found[i])) problems.push("a block does not read back as its own text and formatting");
+  // Every line break the writer keeps is a hard one.
+  if (read.blocks.some((b) => b.kind === "paragraph" && b.inline.filter((e) => e.type === "break").length !== b.text.split("\n").length - 1)) {
+    problems.push("a line break does not read back as a hard one");
+  }
 
-  // The writer writes paragraphs, headings, claim spans, citations and note markers. Anything else
-  // read back means some of the text was taken for markup.
-  const taken = read.blocks.some((b) => b.quoted || b.list || b.inline.some((e) =>
+  const shapeOf = (node: Node): unknown => {
+    if (node.type === "block") return node.block;
+    if (node.type === "quote" && !node.language) return { quote: node.children.map(shapeOf) };
+    if (node.type === "list") {
+      return {
+        list: node.items.map((item) => item.map(shapeOf)), ordered: node.ordered, ...(node.ordered ? { start: node.start } : {}),
+        delimiter: node.delimiter, tight: node.tight,
+      };
+    }
+    return node.type;
+  };
+  const readShape = { body: read.body.map(shapeOf), notes: read.notes.map((n) => ({ label: n.note, blocks: n.children.map(shapeOf) })) };
+  if (JSON.stringify(readShape) !== JSON.stringify(written.shape)) problems.push("the block quotes and lists read differ from those written");
+
+  // The writer writes paragraphs, headings, quotes, lists, emphasis, language spans, claim spans, citations
+  // and note markers. Anything else read back means some of the text was taken for markup.
+  const taken = read.blocks.some((b) => b.inline.some((e) =>
     e.type === "reference" || e.type === "index"
-    || (e.type === "open" && (e.format.type !== "span" || e.format.mark !== "claim" || e.format.lang !== undefined || e.format.dir !== undefined))));
-  if (taken || read.anchors.length > 0 || read.body.some((node) => node.type !== "block")) problems.push("text reads as markup that was not written");
+    || (e.type === "open" && e.format.type === "span" && e.format.mark !== undefined && e.format.mark !== "claim")));
+  if (taken || read.anchors.length > 0) problems.push("text reads as markup that was not written");
 
   const item = (c: CitationItem) => JSON.stringify([c.id, c.key, c.locator?.label, c.locator?.value, c.prefix?.replace(/\s+/g, " "), c.suffix?.replace(/\s+/g, " "), c.mode]);
   const wanted = written.items.map(item).sort();

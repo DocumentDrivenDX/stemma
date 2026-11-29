@@ -252,10 +252,42 @@ records, not from the files.
   the divisions. As built it detects none: one Word file is one chapter, titled
   by its first level-1 heading or else the file's name. Every citation item it
   writes carries an `id`. It reads the written file back and writes nothing if a
-  block's text, a citation, or a claim span differs from what was meant.
+  block's text, level, order, emphasis, language, or line breaks, the nesting of
+  block quotes and lists, a citation, or a claim span differs from what was
+  meant.
 - As built, a run of table paragraphs is one `unconverted` block with a line for
-  each row. Character formatting, lists, block quotations, and captions' role
-  are not carried; headings below level 4 are written as level 4.
+  each row. Headings below level 4 are written as level 4. What the reader of
+  CONTRACT-003 F finds of these is carried:
+  - **Emphasis and strong emphasis.** Italic and bold become `*` and `**`, or
+    `_` and `__` where only those read back. A stretch is divided at each edge of
+    a claim span. White space carries no formatting. Where Markdown has no
+    delimiter for a stretch, as beside some punctuation, the writer marks its
+    words without the punctuation, or else nothing of it, and lists what it left
+    off. The words are always written.
+  - **Right-to-left text** is a language span with `dir="rtl"`, and the `lang`
+    the run states, divided at claim edges as above.
+  - **Block quotations.** Consecutive quotation paragraphs are one block quote,
+    with no attribute line. Checks read it as a quotation (D), so an
+    unattributed one is an open finding.
+  - **Lists.** Items nest by their levels. Items stay in one list while they are
+    of one kind and an ordered item's number is the next; otherwise a new list
+    starts at the item's own number, so the numbers shown are the file's. Of two
+    lists of one kind side by side, one takes the other delimiter. A number
+    written in another form than `1.` or `1)`, and a level that can only be
+    written shallower, are listed as not kept. A list is loose only where its
+    markup needs a blank line.
+  - **Captions are not carried as captions.** E has a caption only inside a
+    figure or table block, which takeover does not write: images are not read
+    and tables are kept unconverted. Each caption is an ordinary paragraph, and
+    is listed.
+- Each other thing not kept is listed in the intake report and in the import
+  record's losses with every place it was: underlining, strikethrough,
+  superscript, subscript, small and all capitals, highlighting, roman text in an
+  italic style, a link's target, formatting in text kept unconverted, and
+  formatting inside text that became a citation marker. Formatting inside a
+  reference list is not listed, and fonts, sizes, colours, spacing,
+  indentation, alignment, and language tags on left-to-right text are not
+  carried at all; the report's coverage says so.
 - It converts only features in E available at its step. Other content that
   carries text goes into an `unconverted` block holding the extracted text, with
   an `intake_item`; content without text is reported with its position. Nothing
@@ -295,7 +327,11 @@ records, not from the files.
   `suffix`.
 - A tool edit (round choice, retired claim, repoint) MUST change only the
   affected byte span and leave the rest of the file identical. It MUST refuse if
-  the file changed since it was read.
+  the file changed since it was read. As built, `packages/manuscript` has this
+  edit: it takes byte ranges and their replacements with the digest of the bytes
+  they were worked out from, and also refuses a range outside the file, one that
+  overlaps another or divides a character or a CRLF, and a result the reader
+  cannot read. No command uses it yet.
 - Originals are never written.
 
 ### G. Conversion to Typst
@@ -529,8 +565,8 @@ containing raw HTML, expecting `manuscript_unsupported`.
 |---|---|---|
 | Reader, sentence and quotation rules, and the checks that read them, over footnotes and endnotes | Tests over invented text on one macOS system | Real manuscripts, Linux, Windows, whether authors tolerate the syntax |
 | Lists, block quotes, emphasis, language, figures, tables, alternatives, cross-references, index entries, and the tree a renderer reads (E) | Tests over invented text on one macOS system | Any renderer reading the tree; real manuscripts, Linux, Windows; agreement with a CommonMark library beyond the tested cases |
-| Edits | None. Design only | All |
-| Takeover output | Written for Word files and read back by the reader; tests over invented files and seeded markup-like text on one macOS system | Real manuscripts; Linux, Windows |
+| Edits | The span edit, tested over invented bytes on one macOS system | Any command that edits a chapter; working out the ranges of a citation or a claim; Linux, Windows |
+| Takeover output | Written for Word files and read back by the reader; tests over invented files and over seeded markup-like text, nested quotes and lists, and formatting, on one macOS system | Real manuscripts; how files saved by real tools mark quotations, lists, and formatting; agreement with another CommonMark library; Linux, Windows |
 | citeproc-js to Typst | A feasibility test with 10 records and a 14-note sequence passed 12 of 14 Chicago rows, byte-identical across runs, one macOS system; expected strings were not checked against the manual | This markup, the output format, note-number agreement |
 | Typst features | Feasibility tests: footnote markers after Arabic or Hebrew quotations needed a direction-mark helper; indexes and per-chapter endnotes worked with the packages in-dexter 0.7.2 and deixis 0.2.0; TIFF and EPS were rejected; bleed wrote no BleedBox; fixed timestamps gave identical bytes | Conversion from this markup; right-to-left quotations at book length |
 | Sentence links | 43 test sentences linked both ways, with hanging punctuation off and nested links flattened | Converter-generated links |

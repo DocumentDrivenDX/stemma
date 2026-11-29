@@ -15,6 +15,7 @@ import { type AuthorDateResult, type Bracket, type CitationItem, matchAuthorDate
 import { BINDING_PROFILE } from "./note-binding.ts";
 import { newRuns, REPEATED_SHARE, RUN_WORDS, shareIn, takenRuns } from "./repeated.ts";
 import { type AgainReport, planAgain } from "./takeover-again.ts";
+import { type Carried, carried, layoutLosses } from "./takeover-fidelity.ts";
 import { bindFieldData, dataSaid, type EntryBinding, fieldAccount, placeReferences, type Said } from "./takeover-bind.ts";
 import { forMatching, type Layout, layout, type Marking, planChapter } from "./takeover-chapter.ts";
 import { type LibraryFile, type LibraryOutcome, readLibraries } from "./takeover-libraries.ts";
@@ -28,12 +29,12 @@ export const TAKEOVER_CODEC = "stemma takeover, Word";
 
 export const TAKEOVER_COVERAGE = [
   "One Word file becomes one chapter. Chapter divisions inside a file are not detected.",
-  "Italic, bold, links, lists, block quotations, captions, and other Word layout are not carried into the chapter.",
+  "The chapter keeps headings to level 4, italic, bold, right-to-left text, line breaks, block quotations, bulleted and numbered lists, footnotes, and endnotes. Captions are ordinary paragraphs, and fonts, sizes, colours, spacing, indentation, and language tags on left-to-right text are not carried. Other formatting that is not kept is listed with its places; formatting inside a reference list is not listed.",
   "A footnote or endnote becomes citations only where all of it is full references, short forms, or ibid. that rules bind, with every word accounted for by the source's record, a page, or a lead-in. A note with other words stays as typed, and a typed reference binds only to a source that has a title: from a reference library, an embedded field, or the project.",
   "Zotero, Mendeley, and EndNote citation fields are decoded; each form is untested on files those tools saved. Citavi, Word's own citation fields, and citations kept as bookmarks are not decoded. Embedded data is a claim to check, never verified.",
   "A reference-list entry binds to a source only on an equal DOI, or on its first author's family name, year, and whole title. Otherwise it becomes its own source holding its text, author family names, and year. Nothing is merged, and no title is read from an entry.",
   "Comments, tables, and reported content are not examined for citations.",
-  "Only double quotation marks are read as quotations. A quotation with no marks, such as an indented block, is not read as one.",
+  "Quotations are read from double quotation marks and from block quotations. A block quotation is made only from paragraphs in a quotation style, and consecutive ones make one quotation. A quotation set off only by indentation, with no marks, is not read as one.",
 ];
 
 /** `--again` on a file whose bytes were never taken over. */
@@ -102,6 +103,8 @@ export interface IntakeReport {
     takeover: OpenTakeover;
     comments: number;
     tracked_changes: number;
+    /** Layout the chapter holds, as the reader reads it back. */
+    carried: Carried;
     not_converted: string[];
     revision_view: string;
     coverage: string[];
@@ -575,6 +578,8 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
   }
   const counted = new Map<string, number>();
   for (const reported of reading.items) {
+    // A number Word generates for a list item is the chapter's list numbering now.
+    if (reported.kind === "list_number" && planned.listItems.has(reported.place.paragraph!)) continue;
     if (!/\S/.test(reported.text) || COUNTED_ONLY.has(reported.kind)) {
       counted.set(reported.kind, (counted.get(reported.kind) ?? 0) + 1);
       continue;
@@ -583,10 +588,10 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
   }
 
   const notConverted = [
-    "character formatting such as italic and bold",
+    "fonts, sizes, colours, spacing, indentation, and alignment",
+    ...layoutLosses({ reading, found, planned, written, position: at, place: placeOf }),
     ...[...counted].sort().map(([kind, n]) => `${kind.replaceAll("_", " ")}: ${n}, not copied`),
     ...reading.parts.filter((p) => p.disposition === "not_read").map((p) => `part not read: ${p.name}`),
-    ...(paragraphs.some((p) => p.location === "caption") ? ["caption styling; captions are ordinary paragraphs"] : []),
     ...(paragraphs.some((p) => (p.headingLevel ?? 0) > 4) ? ["heading levels below 4, written as level 4"] : []),
     ...(found.empty > 0 ? [`notes with no text, whose markers are dropped: ${found.empty}`] : []),
   ];
@@ -668,6 +673,7 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
         takeover: openTakeover(staged, [batchId, ...libraries.outcomes.filter((l) => l.status === "imported").map((l) => l.batch)]),
         comments: reading.comments.length,
         tracked_changes: reading.revisions.length,
+        carried: carried(read),
         not_converted: notConverted,
         revision_view: reading.revisionView,
         coverage: [...reading.coverage, ...TAKEOVER_COVERAGE],

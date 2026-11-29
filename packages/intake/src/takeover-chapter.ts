@@ -1,9 +1,10 @@
 // From a Word reading and its author-date account to the blocks of one chapter
 // of the Stemma copy (CONTRACT-006 F): which paragraphs are written, which are
-// kept unconverted, and where each citation and note marker stands.
-import type { CitationItem as Marked, OutBlock, OutChapter, OutNote } from "@stemma/manuscript";
-import { tidy } from "@stemma/manuscript";
-import type { Document, Location, Paragraph } from "./document.ts";
+// kept unconverted, how they nest in block quotes and lists, what holds over
+// their text, and where each citation and note marker stands.
+import type { CitationItem as Marked, OutBlock, OutChapter, OutList, OutNote, Styling } from "@stemma/manuscript";
+import { leaves, tidy } from "@stemma/manuscript";
+import type { Document, ListPlace, Location, Paragraph } from "./document.ts";
 import type { ReferenceList } from "./lists.ts";
 
 type NoteKind = "footnote" | "endnote";
@@ -103,14 +104,87 @@ export function proseBlock(paragraph: Paragraph, marked: Marking[], known: (labe
     }),
   ].sort((a, b) => a.offset - b.offset || a.typed - b.typed || a.rank - b.rank);
 
-  const tidied = tidy(text, events.map((e) => e.offset));
+  const held = paragraph.styles ?? [];
+  const tidied = tidy(text, events.map((e) => e.offset), held.flatMap((s) => [moved(s.start), moved(s.end)]));
   if (tidied.text === "" && events.length === 0) return undefined;
   const level = paragraph.location === "body" && paragraph.headingLevel !== undefined && tidied.text !== "" ? Math.min(4, paragraph.headingLevel) : undefined;
+  const styles = held.map((s, n): Styling => ({ ...s, start: tidied.follow[2 * n]!, end: tidied.follow[2 * n + 1]! })).filter((s) => s.start < s.end);
   return {
     kind: "text", text: tidied.text, ...(level !== undefined ? { level } : {}),
     events: events.map((e, n) => ("cluster" in e ? { at: tidied.offsets[n]!, cluster: e.cluster! } : { at: tidied.offsets[n]!, marker: e.marker! })),
+    ...(styles.length > 0 ? { styles } : {}),
   };
 }
+
+/** The stretches of formatted text that a citation marker takes the place of, as offsets into the paragraph as typed. */
+function replacedFormatting(paragraph: Paragraph, marked: Marking[]): { start: number; end: number }[] {
+  return marked.flatMap(({ bracket }) => (paragraph.styles ?? []).flatMap((s) => {
+    const start = Math.max(s.start, bracket.start);
+    const end = Math.min(s.end, bracket.end);
+    return start < end && /\S/.test(paragraph.text.slice(start, end)) ? [{ start, end }] : [];
+  }));
+}
+
+/** One written block, with what says how it stands among the others. */
+interface Standing { block: OutBlock; paragraph: number; quote?: boolean; list?: ListPlace }
+
+const OTHER: Record<OutList["delimiter"], OutList["delimiter"]> = { "-": "*", "*": "-", "+": "-", ".": ")", ")": "." };
+
+/**
+ * Nests list items by their levels. Items stay in one list while they are of one
+ * kind and an ordered one's number follows the last. `shallow` is told of each
+ * item that could be written only at a lesser depth than the file gives it.
+ */
+function listed(run: Standing[], shallow: (paragraph: number) => void): OutBlock[] {
+  const out: OutBlock[] = [];
+  let open: { level: number; source: string; list: OutList }[] = [];
+  for (const { block, paragraph, list: place } of run) {
+    if (!place) {
+      open = [];
+      out.push(block);
+      continue;
+    }
+    while (open.length > 0 && place.level < open.at(-1)!.level) open.pop();
+    const top = open.at(-1);
+    if (top && top.level === place.level) {
+      const follows = top.list.ordered === place.ordered &&
+        (!place.ordered || (top.source === place.list && place.number === top.list.start! + top.list.items.length));
+      if (follows) {
+        top.list.items.push([block]);
+        if (open.length - 1 < place.level) shallow(paragraph);
+        continue;
+      }
+      open.pop();
+    }
+    const container = open.at(-1)?.list.items.at(-1) ?? out;
+    const before = container.at(-1);
+    const preferred = place.ordered ? place.delimiter ?? "." : "-";
+    // Two lists of one kind side by side are told apart only by their delimiters.
+    const delimiter = before?.kind === "list" && before.ordered === place.ordered && before.delimiter === preferred ? OTHER[preferred] : preferred;
+    const list: OutList = { kind: "list", ordered: place.ordered, ...(place.ordered ? { start: place.number! } : {}), delimiter, items: [[block]] };
+    container.push(list);
+    open.push({ level: place.level, source: place.list, list });
+    if (open.length - 1 < place.level) shallow(paragraph);
+  }
+  return out;
+}
+
+/** Consecutive quotation paragraphs make one block quote, which may hold lists. */
+function arranged(blocks: Standing[], shallow: (paragraph: number) => void): OutBlock[] {
+  const out: OutBlock[] = [];
+  for (let from = 0; from < blocks.length; ) {
+    const quote = blocks[from]!.quote === true;
+    let to = from + 1;
+    while (to < blocks.length && (blocks[to]!.quote === true) === quote) to++;
+    const made = listed(blocks.slice(from, to), shallow);
+    out.push(...(quote ? [{ kind: "quote" as const, blocks: made }] : made));
+    from = to;
+  }
+  return out;
+}
+
+const standing = (paragraph: Paragraph, index: number, block: OutBlock): Standing =>
+  ({ block, paragraph: index, ...(paragraph.quote ? { quote: true } : {}), ...(paragraph.list ? { list: paragraph.list } : {}) });
 
 /** A table's text, a row on each line. */
 export function tableLines(paragraphs: Paragraph[]): string[] {
@@ -129,6 +203,17 @@ export interface ChapterPlan {
   chapter: OutChapter;
   /** Unconverted blocks, each with the intake item it needs. */
   unconverted: { id: string; reason: "table" | "note_not_in_text"; paragraph: number; text: string }[];
+  /** What the arrangement could not keep, by paragraph. */
+  lost: {
+    /** List items whose number the file writes in another form than a plain number. */
+    listLabels: { paragraph: number; label: string }[];
+    /** List items written at a lesser depth than the file gives them. */
+    listDepths: number[];
+    /** Formatting on text that a citation marker replaced: offsets into the paragraph as typed. */
+    replaced: { paragraph: number; start: number; end: number }[];
+  };
+  /** The paragraphs written as list items. */
+  listItems: Set<number>;
 }
 
 export function planChapter(
@@ -145,7 +230,22 @@ export function planChapter(
   const written = new Map(found.notes.filter((n) => !found.detached.has(n)).map((n) => [labelOf(n), n]));
   const known = (label: string) => written.has(label);
 
-  const blocks: OutBlock[] = [];
+  const lost: ChapterPlan["lost"] = { listLabels: [], listDepths: [], replaced: [] };
+  const listItems = new Set<number>();
+  /** A paragraph as a block of the copy, with its place among the others. */
+  const stand = (paragraph: Paragraph, index: number, marks: Marking[], marker: (label: string) => boolean): Standing | undefined => {
+    const block = proseBlock(paragraph, marks, marker);
+    if (!block) return undefined;
+    lost.replaced.push(...replacedFormatting(paragraph, marks).map((r) => ({ paragraph: index, ...r })));
+    if (paragraph.list) {
+      listItems.add(index);
+      if (paragraph.list.label !== undefined) lost.listLabels.push({ paragraph: index, label: paragraph.list.label });
+    }
+    return standing(paragraph, index, { ...block, from: index });
+  };
+  const shallow = (paragraph: number) => lost.listDepths.push(paragraph);
+
+  const body: Standing[] = [];
   const flow = found.flow.filter((i) => !found.listed.has(i));
   for (let n = 0; n < flow.length; n++) {
     const index = flow[n]!;
@@ -153,12 +253,13 @@ export function planChapter(
       const run = [index];
       while (n + 1 < flow.length && paragraphs[flow[n + 1]!]!.location === "table") run.push(flow[++n]!);
       const lines = tableLines(run.map((i) => paragraphs[i]!));
-      blocks.push(keep("table", index, lines));
+      body.push({ block: keep("table", index, lines), paragraph: index });
       continue;
     }
-    const block = proseBlock(paragraphs[index]!, marked.get(index) ?? [], known);
-    if (block) blocks.push(block);
+    const made = stand(paragraphs[index]!, index, marked.get(index) ?? [], known);
+    if (made) body.push(made);
   }
+  const blocks = arranged(body, shallow);
   // A note that no marker can point at is not written as a definition: it is kept as unconverted text.
   for (const note of found.notes.filter((n) => found.detached.has(n))) {
     blocks.push(keep("note_not_in_text", note.paragraphs[0]!,
@@ -167,16 +268,19 @@ export function planChapter(
 
   const notes: OutNote[] = [...written].map(([label, note]) => ({
     label,
-    blocks: note.paragraphs.flatMap((i) => {
-      const paragraph = paragraphs[i]!;
+    blocks: arranged(note.paragraphs.flatMap((i) => {
       // Headings are not read inside a note.
-      const { headingLevel: _, ...plain } = paragraph;
-      const block = proseBlock(plain, marked.get(i) ?? [], () => false);
-      return block ? [block] : [];
-    }),
+      const { headingLevel: _, ...plain } = paragraphs[i]!;
+      const made = stand(plain, i, marked.get(i) ?? [], () => false);
+      return made ? [made] : [];
+    }), shallow),
   }));
   // A note whose paragraphs held nothing to write loses its marker too.
-  const hollow = new Set(notes.filter((n) => n.blocks.length === 0).map((n) => n.label));
-  const unmarked = (b: OutBlock): OutBlock => (b.kind === "text" ? { ...b, events: b.events.filter((e) => !("marker" in e) || !hollow.has(e.marker)) } : b);
-  return { chapter: { blocks: blocks.map(unmarked), notes: notes.filter((n) => !hollow.has(n.label)) }, unconverted };
+  const hollow = new Set(notes.filter((n) => leaves(n.blocks).length === 0).map((n) => n.label));
+  const unmarked = (b: OutBlock): OutBlock => {
+    if (b.kind === "text") return { ...b, events: b.events.filter((e) => !("marker" in e) || !hollow.has(e.marker)) };
+    if (b.kind === "quote") return { ...b, blocks: b.blocks.map(unmarked) };
+    return b.kind === "list" ? { ...b, items: b.items.map((item) => item.map(unmarked)) } : b;
+  };
+  return { chapter: { blocks: blocks.map(unmarked), notes: notes.filter((n) => !hollow.has(n.label)) }, unconverted, lost, listItems };
 }

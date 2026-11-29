@@ -7,23 +7,35 @@
 // element it does not know is reported with the text it holds. At the end it
 // checks that every text value in the parts it examined has one of those ends.
 import { createHash } from "node:crypto";
-import type { Paragraph } from "./document.ts";
+import { normalizeStyles, type Styling } from "@stemma/manuscript";
+import type { ListPlace, Paragraph } from "./document.ts";
 import { instructionKind, tagKind } from "./word-fields.ts";
+import { Numbering } from "./word-numbering.ts";
 import {
   type PartReport, type Place, type Revision, type RevisionKind, WORD_COVERAGE, WORD_REVISION_VIEW,
-  type WordAccount, type WordComment, type WordField, type WordItem, type WordItemKind, type WordReading,
+  type WordAccount, type WordComment, type WordField, type WordItem, type WordItemKind, type WordReading, type WordUnkept,
+  type WordUnkeptKind,
 } from "./word-reading.ts";
 import {
   childElements, childNamed, descendants, type Disposition, isElement, parseXml, pathOf, textNodes,
   type XmlElement, type XmlText,
 } from "./word-xml.ts";
-import { openWordZip, overLimit, unreadable, WORD_LIMITS, type WordLimits, type WordZip } from "./word-zip.ts";
+import { openWordZip, overLimit, unreadable, WORD_LIMITS, WordError, type WordLimits, type WordZip } from "./word-zip.ts";
 
 export { WORD_LIMITS, WordError, type WordLimits } from "./word-zip.ts";
 
 type NoteKind = "footnote" | "endnote";
 
 interface Format { level?: number; caption?: boolean; numbered?: boolean }
+
+/** What a style gives: a paragraph's, or a run's for a character style. */
+interface Style extends Format {
+  quote?: boolean;
+  numbering?: string;
+  numberingLevel?: number;
+  /** Run settings by element name, the nearest style's first. */
+  run: Map<string, XmlElement>;
+}
 
 /** A paragraph being built. */
 interface Building {
@@ -34,7 +46,15 @@ interface Building {
   notes: { kind: NoteKind; id: string; label: string; at: number }[];
   format: Format;
   element?: XmlElement;
+  /** What its paragraph style sets. */
+  style?: Style;
+  styleId?: string;
+  numbering?: { id: string; level?: number };
+  styles: Styling[];
 }
+
+/** The style names that make a paragraph a block quotation. */
+const QUOTE_STYLE = /^(?:quote|intense quote|block text|block quote|block quotation|quotation|quotations)$/i;
 
 interface OpenField { instruction: string; bytes: number; data?: string; from?: Place }
 
@@ -97,20 +117,25 @@ const stated = (attrs: Record<string, string>) => ({
 // ---- Styles ----
 
 /** What a paragraph style gives, its own or from the styles it is based on. */
-function styleReader(styles: Map<string, XmlElement>): (id: string | undefined) => Format {
-  const known = new Map<string, Format>();
+function styleReader(styles: Map<string, XmlElement>): (id: string | undefined) => Style {
+  const known = new Map<string, Style>();
   return (id) => {
-    if (id === undefined) return {};
+    if (id === undefined) return { run: new Map() };
     const cached = known.get(id);
     if (cached) return cached;
-    const found: Format = {};
+    const found: Style = { run: new Map() };
     let decided = false;
     let numbering: string | undefined;
+    let numberingLevel: string | undefined;
     for (let at: string | undefined = id, depth = 0; at !== undefined && depth < 20; depth++) {
       const style = styles.get(at);
       const name = value(style, "w:name") ?? at;
       const properties = childNamed(style, "w:pPr");
       numbering ??= value(childNamed(properties, "w:numPr"), "w:numId");
+      numberingLevel ??= value(childNamed(properties, "w:numPr"), "w:ilvl");
+      const run = childNamed(style, "w:rPr");
+      for (const setting of run ? childElements(run) : []) if (!found.run.has(setting.name)) found.run.set(setting.name, setting);
+      if (QUOTE_STYLE.test(name)) found.quote = true;
       if (!decided) {
         const heading = /^heading ?([1-9])$/i.exec(name)?.[1];
         const outline = value(properties, "w:outlineLvl");
@@ -126,6 +151,8 @@ function styleReader(styles: Map<string, XmlElement>): (id: string | undefined) 
       at = value(style, "w:basedOn");
     }
     if (numbering !== undefined && numbering !== "0") found.numbered = true;
+    if (numbering !== undefined) found.numbering = numbering;
+    if (numberingLevel !== undefined) found.numberingLevel = Number(numberingLevel);
     known.set(id, found);
     return found;
   };
@@ -146,9 +173,13 @@ class Reader {
   readonly removedNotes = new Set<XmlElement>();
   private readonly labels: Record<NoteKind, number> = { footnote: 0, endnote: 0 };
   private tables = 0;
-  format: (id: string | undefined) => Format = () => ({});
+  format: (id: string | undefined) => Style = () => ({ run: new Map() });
   /** Targets of the main document's relationships, by ID. */
   targets = new Map<string, string>();
+  numbering = new Numbering();
+  /** For each part read as document text, the addresses outside the file its relationships name, by ID. */
+  readonly external = new Map<string, Map<string, string>>();
+  readonly unkept: WordUnkept[] = [];
 
   constructor(private readonly limits: WordLimits) {}
 
@@ -205,7 +236,7 @@ class Reader {
   }
 
   private building(story: Story): Building {
-    return (story.building ??= { text: "", bytes: 0, places: [], notes: [], format: {} });
+    return (story.building ??= { text: "", bytes: 0, places: [], notes: [], format: {}, styles: [] });
   }
 
   /** Ends the paragraph being built. Each note it refers to follows it. */
@@ -217,6 +248,8 @@ class Reader {
       if (!blank(built.text)) story.lines.push(built.text);
       return;
     }
+    // Counted before an empty paragraph is left out: Word numbers it all the same.
+    const counted: ListPlace | undefined = built.numbering && this.numbering.next(built.numbering.id, built.numbering.level, built.styleId);
     if (blank(built.text) && built.notes.length === 0) {
       for (const place of built.places) {
         delete place.start;
@@ -228,12 +261,19 @@ class Reader {
     const table = story.tables.at(-1);
     const location = table ? "table" : story.location === "body" && built.format.caption ? "caption" : story.location;
     const index = this.paragraphs.length;
+    const heading = location === "body" && built.format.level !== undefined && !blank(built.text);
+    // A heading, a caption, or a table cell is that, whatever its numbering or style says besides.
+    const running = !heading && location !== "table" && location !== "caption";
+    const styles = normalizeStyles(built.text, built.styles);
     this.paragraphs.push({
       text: built.text, location,
-      ...(location === "body" && built.format.level !== undefined && !blank(built.text) ? { headingLevel: built.format.level } : {}),
+      ...(heading ? { headingLevel: built.format.level! } : {}),
       ...(story.note !== undefined ? { note: story.note } : {}),
       ...(built.notes.length ? { noteRefs: built.notes.map((n) => ({ at: n.at, location: n.kind, note: n.label })) } : {}),
       ...(table ? { table: { ...table } } : {}),
+      ...(styles.length ? { styles } : {}),
+      ...(running && built.style?.quote ? { quote: true as const } : {}),
+      ...(running && counted ? { list: counted } : {}),
     });
     for (const place of built.places) place.paragraph = index;
     if (built.format.numbered && built.element) {
@@ -327,9 +367,18 @@ class Reader {
         return this.walk(element, story);
       // Removed text outside a tracked change is still removed text.
       case "w:delText": case "w:delInstrText": return this.remove(element, story);
-      case "w:hyperlink":
+      case "w:hyperlink": {
         if (attrs["w:tooltip"]) this.item("attribute_text", attrs["w:tooltip"], this.place(story, element), "w:tooltip");
-        return this.walk(element, story);
+        const address = attrs["r:id"] === undefined ? undefined : this.external.get(story.part)?.get(attrs["r:id"]);
+        const target = address ?? (attrs["w:anchor"] === undefined ? undefined : `#${attrs["w:anchor"]}`);
+        if (target === undefined || story.mode !== "document") return this.walk(element, story);
+        const from = this.place(story, element);
+        this.walk(element, story);
+        const end = this.building(story).text.length;
+        if (from.start !== undefined) from.end = end;
+        this.unkept.push({ kind: "link", place: from, detail: target });
+        return;
+      }
       case "w:tbl": return this.table(element, story);
       case "w:tr": return this.row(element, story);
       case "w:tc": return this.cell(element, story);
@@ -453,13 +502,21 @@ class Reader {
     // Opened first, so that a change in the settings is placed in this paragraph.
     const built = this.building(story);
     if (properties) this.properties(properties, story);
-    const style = this.format(value(properties, "w:pStyle"));
+    const styleId = value(properties, "w:pStyle");
+    const style = this.format(styleId);
     const outline = value(properties, "w:outlineLvl");
     const numbering = value(childNamed(properties, "w:numPr"), "w:numId");
     const level = outline === undefined ? style.level : Number(outline) < 9 ? Number(outline) + 1 : undefined;
     const numbered = numbering === undefined ? style.numbered : numbering !== "0";
     built.format = { ...(level !== undefined ? { level } : {}), ...(style.caption ? { caption: true } : {}), ...(numbered ? { numbered } : {}) };
     built.element = element;
+    built.style = style;
+    if (styleId !== undefined) built.styleId = styleId;
+    const list = numbering ?? style.numbering;
+    const direct = value(childNamed(properties, "w:numPr"), "w:ilvl");
+    const listLevel = direct === undefined ? style.numberingLevel : Number(direct);
+    if (numbered && list !== undefined) built.numbering = { id: list, ...(listLevel !== undefined ? { level: listLevel } : {}) };
+    else delete built.numbering;
     this.walk(element, story, properties);
     // A paragraph whose mark is removed stays open, and the next one joins it.
     if (!marksRemoval(childNamed(properties, "w:rPr"))) this.flush(story);
@@ -471,11 +528,51 @@ class Reader {
     const from = before?.text.length ?? 0;
     this.walk(element, story);
     const built = story.building;
-    if (hidden && built && (before === undefined || built === before) && built.text.length > from) {
+    if (built && (before === undefined || built === before) && built.text.length > from) {
+      if (story.mode === "document") this.formatted(element, story, built, from);
+      if (hidden) {
+        const place = this.place(story, element);
+        place.start = from;
+        this.item("hidden_text", built.text.slice(from), place);
+      }
+    }
+  }
+
+  /** What is set on a run's text: kept with the paragraph where the copy can hold it, and reported where it cannot. */
+  private formatted(element: XmlElement, story: Story, built: Building, from: number): void {
+    if (blank(built.text.slice(from))) return;
+    const settings = childNamed(element, "w:rPr");
+    const character = this.format(value(settings, "w:rStyle")).run;
+    /** What is set on the text itself or by its character style. */
+    const own = (name: string): XmlElement | undefined => childNamed(settings, name) ?? character.get(name);
+    const base = (name: string): boolean => on(built.style?.run.get(name));
+    const rtl = on(own("w:rtl"));
+    // Right-to-left and complex-script text takes its italic and bold from settings of its own.
+    const complex = rtl || on(own("w:cs"));
+    const [italic, bold] = complex ? ["w:iCs", "w:bCs"] as const : ["w:i", "w:b"] as const;
+    const end = built.text.length;
+    if (on(own(italic)) && !base(italic)) built.styles.push({ style: "emphasis", start: from, end });
+    if (on(own(bold)) && !base(bold)) built.styles.push({ style: "strong", start: from, end });
+    if (rtl) {
+      const lang = childNamed(settings, "w:lang")?.attrs["w:bidi"];
+      built.styles.push({ style: "language", dir: "rtl", ...(lang !== undefined && lang.trim() !== "" ? { lang } : {}), start: from, end });
+    }
+    const unkept = (kind: WordUnkeptKind) => {
       const place = this.place(story, element);
       place.start = from;
-      this.item("hidden_text", built.text.slice(from), place);
-    }
+      this.unkept.push({ kind, place });
+    };
+    if (own(italic) && !on(own(italic)) && base(italic)) unkept("roman_in_italic");
+    let linked = false;
+    for (let at = element.parent; at && !linked; at = at.parent) linked = at.name === "w:hyperlink";
+    // A link is commonly drawn underlined, and is reported as a link.
+    if (!linked && on(own("w:u"))) unkept("underline");
+    if (on(own("w:strike")) || on(own("w:dstrike"))) unkept("strikethrough");
+    const raised = own("w:vertAlign")?.attrs["w:val"];
+    if (raised === "superscript" || raised === "subscript") unkept(raised);
+    if (on(own("w:smallCaps"))) unkept("small_capitals");
+    if (on(own("w:caps"))) unkept("all_capitals");
+    if (on(own("w:highlight"))) unkept("highlighting");
   }
 
   private table(element: XmlElement, story: Story): void {
@@ -721,6 +818,51 @@ function relationships(source: string, zip: WordZip, parse: (name: string) => Xm
   return found;
 }
 
+/** The addresses outside the file that a part's relationships name, by ID. None is ever fetched. */
+function externalTargets(source: string, zip: WordZip, parse: (name: string) => XmlElement): Map<string, string> {
+  const slash = source.lastIndexOf("/") + 1;
+  const name = `${source.slice(0, slash)}_rels/${source.slice(slash)}.rels`;
+  if (!zip.names.includes(name)) return new Map();
+  return new Map(childElements(parse(name)).flatMap((e) => {
+    const { Id: id, Target: target, TargetMode: mode } = e.attrs;
+    return id && target && mode === "External" ? [[id, target] as const] : [];
+  }));
+}
+
+/**
+ * The file's numbering definitions. A part that cannot be read gives none, so
+ * that the file is still read, with its numbered paragraphs as ordinary ones.
+ */
+function numberingOf(name: string | undefined, parse: (name: string) => XmlElement): Numbering {
+  if (name === undefined) return new Numbering();
+  try {
+    return new Numbering(parse(name));
+  } catch (error) {
+    if (error instanceof WordError && error.code === "docx_unreadable") return new Numbering();
+    throw error;
+  }
+}
+
+/** Joins what one kind says about neighbouring stretches of one paragraph. */
+function joined(unkept: WordUnkept[], paragraphs: Paragraph[]): WordUnkept[] {
+  const out: WordUnkept[] = [];
+  const last = new Map<string, WordUnkept>();
+  for (const one of unkept) {
+    const { paragraph, start, end } = one.place;
+    // Formatting of a paragraph left out of the reading is of nothing.
+    if (paragraph === undefined) continue;
+    const key = JSON.stringify([one.kind, one.detail, paragraph]);
+    const before = last.get(key);
+    if (one.kind !== "link" && before && blank(paragraphs[paragraph]!.text.slice(before.place.end, start))) before.place.end = end!;
+    else {
+      const own = { ...one, place: { ...one.place } };
+      last.set(key, own);
+      out.push(own);
+    }
+  }
+  return out;
+}
+
 /** Entries with an ID under a part's root, such as notes or comments. */
 function byId(root: XmlElement, name: string): { entries: Map<string, XmlElement>; others: XmlElement[] } {
   const entries = new Map<string, XmlElement>();
@@ -777,6 +919,11 @@ export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = W
   reader.format = styleReader(new Map((stylesPart ? childElements(parse(stylesPart)) : [])
     .filter((e) => e.name === "w:style").map((e) => [e.attrs["w:styleId"] ?? "", e])));
 
+  const numberingPart = related ? related.find((r) => r.type.endsWith("/numbering") && has.has(r.target))?.target
+    : has.has(`${folder}numbering.xml`) ? `${folder}numbering.xml` : undefined;
+  reader.numbering = numberingOf(numberingPart, parse);
+  reader.external.set(main, externalTargets(main, zip, parse));
+
   const examined = new Set<string>([main]);
   const noteLists = (["footnote", "endnote"] as const).map((kind) => {
     const name = partOf(`${kind}s`, `${kind}s.xml`);
@@ -785,6 +932,7 @@ export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = W
     const found = byId(parse(name), `w:${kind}`);
     reader.notes[kind] = found.entries;
     reader.noteParts[kind] = name;
+    reader.external.set(name, externalTargets(name, zip, parse));
     return { kind, name, ...found };
   });
 
@@ -865,11 +1013,20 @@ export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = W
     if (!known.has(id)) reader.item("missing_comment", "", (anchor.start ?? anchor.mark ?? anchor.end)!, `comment ${id}`);
   }
 
+  // A link written as a field, which stores its address in its instruction.
+  const linkFields = reader.fields.flatMap((f): WordUnkept[] => {
+    const address = f.kind === "other" ? /^\s*HYPERLINK\s+([\s\S]*?)\s*$/i.exec(f.instruction)?.[1] : undefined;
+    if (address === undefined || f.from.comment !== undefined) return [];
+    const within = f.from.paragraph === f.to.paragraph && f.to.end !== undefined;
+    return [{ kind: "link", place: { ...f.from, ...(within ? { end: f.to.end! } : {}) }, detail: address }];
+  });
+
   return {
     file, sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length,
     support: "untested", revisionView: WORD_REVISION_VIEW, coverage: [...WORD_COVERAGE],
     document: { file, paragraphs: reader.paragraphs },
     comments, fields: reader.fields, revisions: reader.revisions, items: reader.items, parts,
+    unkept: joined([...reader.unkept, ...linkFields], reader.paragraphs),
     account: account([...examined].map((name) => [name, parse(name)])),
   };
 }
