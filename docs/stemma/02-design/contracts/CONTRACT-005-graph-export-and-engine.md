@@ -455,7 +455,7 @@ with no state is not shown to be clear.
 | File (schema) | Content |
 |---|---|
 | `stemma.preview.json` (`stemma.preview/0`), with `--page` for `author` | `data_identity`, `chapters[]` (id, order, manuscript text), `citations[]` (CSL-JSON items), style and locale digests, `assets[]` (SHA-256, kind; bytes inlined in the page), pinned compiler version, an optional print reference, and optional `built_pages[]` (linked page images from a native build of the same manuscript inputs, with that build's identity and watermark state). Whether the reviewer audience gets preview data is open |
-| `stemma.sentences.json` (`stemma.sentences/0`) | `loci[]`: locus, chapter, sentence digest, `claims[]`, `citations[]` (CONTRACT-006 D, H). An export lists every sentence of the chapter files, none when there are none, with no words of it; `claims[]` and a citation's `record` name only exported records. A build writes a file of this name and schema with the pages' fields beside them (CONTRACT-006 H). The offline page shows neither |
+| `stemma.sentences.json` (`stemma.export-sentences/0`) | `loci[]`: locus, chapter, sentence digest, `claims[]`, `citations[]` (CONTRACT-006 D, H). An export lists every sentence of the chapter files, none when there are none, with no words of it; `claims[]` and a citation's `record` name only exported records. A build writes a file of this name with another shape, and so another schema, `stemma.sentences/0` (CONTRACT-006 H). The offline page shows neither |
 | `stemma.states.json` (`stemma.states/0`) | `records{id: states[]}` computed by `core`: `unreviewed`, `retired_link`, `support_missing`, `support_stale`, `support_unsupported`, `annotated`, `open_finding` |
 | `stemma.maps.json` (`stemma.maps/0`) | The data of the two maps, below. Audience filtering (E) applies before writing |
 
@@ -1036,8 +1036,10 @@ sentence on a page to its claims and their evidence and back.
   rectangles stand, as real text with the same links; it is the keyboard and
   screen-reader route, and the overlays are hidden from both. Sentences with no
   rectangle are listed apart. The statement over the page says that the pages
-  are a build's linked rendering, how its lines compare with `book.pdf`, and
-  what that comparison does not look at. Where there are no pages, the reason
+  are a build's linked rendering. The Typst version and how its lines compare
+  with `book.pdf` come from the map, so it gives both as what the build
+  recorded, not as Stemma's finding, with what such a comparison does not look
+  at. Where there are no pages, the reason
   is shown with the sentences, labelled not typeset.
 - **The trail.** For a sentence it shows each linked claim, chosen by none, with
   its attestations and recorded stance, notes, passages with their locators,
@@ -1094,6 +1096,14 @@ Typst compiler or other new dependency is added. `/api/pages` with kind
   earlier page is shown (PRV-05). A change to the files takes the page's data
   down ("Freshness"); the page then asks anew, so the new text is typeset
   (PRV-06, for the served page only).
+- **What is withheld.** Typst quotes lines it could not take, so what it said,
+  what typesetting found, and the other reasons that quote the project or an
+  error pass the build's withholding (CONTRACT-002 E1) before the page gets
+  them. A text that holds what looks like a local path is replaced whole by a
+  statement that it was withheld, as in L. A preview does not read the
+  restricted store: it compares with the geometry that restricted records still
+  hold beyond what was released, so a value that only the store holds is not
+  looked for here.
 - **Labels.** The page says it is a preview and not a build output, that
   Stemma's command typeset it and the browser only draws it, that it is a
   watermarked draft, and how it stands to print: **differs**, with each known

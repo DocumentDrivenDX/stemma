@@ -55,6 +55,18 @@ export interface PageComparison {
   pages_differing: number[];
 }
 
+/**
+ * The same comparison as a file in a build's folder states it. Anything may have
+ * written that file, so these are the build's record and no finding of the reader's.
+ */
+export function recordedComparisonWords(comparison: PageComparison): string {
+  const differing = comparison.pages_differing;
+  const recorded = comparison.state === "same_lines"
+    ? "that each of its pages holds the same lines of text at the same heights as that page of book.pdf"
+    : `that its lines differ from book.pdf's on page(s) ${differing.slice(0, 20).join(", ")}${differing.length > 20 ? " and more" : ""}, which would mean those pages are not the printed ones`;
+  return `The build recorded ${recorded}. Such a comparison looks only at the lines of text and their heights: not where along a line a word stands, not pictures, and not how a page looks. Stemma has not repeated it here.`;
+}
+
 /** What the comparison found, in words, and what it does not look at. */
 export function comparisonWords(comparison: PageComparison): string {
   const looked = "Only the lines of text and their heights are compared: not where along a line a word stands, not pictures, and not how a page looks.";

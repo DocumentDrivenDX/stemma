@@ -6,7 +6,7 @@
 // linked claim is not a control on a page and is said to have none. Everything
 // from a record or a chapter is a text node.
 import { useEffect, useRef, useState } from "react";
-import { comparisonWords, type PageRegion, type PagesAnswer, type ReadyPages } from "../../core/src/typeset-pages.ts";
+import { recordedComparisonWords, type PageRegion, type PagesAnswer, type ReadyPages } from "../../core/src/typeset-pages.ts";
 import type { ListedSentence, Trace, TraceSentence } from "../../graph/src/trace.ts";
 import { CannotDraw, type PdfPages } from "./pdf-engine.ts";
 import type { Read } from "./remote.ts";
@@ -261,10 +261,10 @@ function Statement({ made }: { made: Ready }) {
   }
   return (
     <p role="note" className="stemma-statement" data-comparison={made.comparison.state}>
-      <strong>Built pages, from <code>build/{made.kind}/</code>.</strong> A rendering with a link around each sentence, which <code>build {made.kind}</code> made with Typst {made.typst} apart from book.pdf.{" "}
-      {comparisonWords(made.comparison)}{" "}
-      {made.kind === "draft" ? "Every page carries the mark UNVERIFIED DRAFT. " : ""}
-      Stemma shows them only while they come from the records and chapter files shown here. It cannot tell who wrote the files in that folder.{" "}
+      <strong>Built pages, from <code>build/{made.kind}/</code>.</strong> The files there give these as <code>build {made.kind}</code>’s rendering with a link around each sentence, made apart from book.pdf, and record that it was made with Typst {made.typst}.{" "}
+      {recordedComparisonWords(made.comparison)}{" "}
+      {made.kind === "draft" ? "A draft build marks every page UNVERIFIED DRAFT. " : ""}
+      Stemma shows them only while the data identity recorded there is that of the records and chapter files shown here. It cannot tell who wrote the files in that folder.{" "}
       {UNDERLINED}
     </p>
   );

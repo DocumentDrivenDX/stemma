@@ -37,7 +37,7 @@ export * from "./retire.ts";
 export * from "./edit.ts";
 export { MARK_LIMITS, type MarkPlan, type MarkRequest, planRestrictedMark, planRestrictedSet, PUBLIC_NOTICE, refuseRestrictedWrite } from "./restricted.ts";
 export * from "./restricted-match.ts";
-export { guardedEntries, needsStore, restrictedResults, WITHHELD_VALUE, withholdFindings, withholdRestricted, withholdValues } from "./checks/restricted.ts";
+export { guardedEntries, needsStore, recordedRestricted, restrictedResults, WITHHELD_VALUE, withholdFindings, withholdRestricted, withholdValues } from "./checks/restricted.ts";
 export { result, sortResults } from "./findings.ts";
 export * from "./composition.ts";
 export { AUDIT_STAGES, CONFIRMED_WHAT, type AuditBasis,type AuditEntry, type AuditPlan, type AuditRequest, type AuditStage, planAuditRecord, rivalStageSaved } from "./audit.ts";

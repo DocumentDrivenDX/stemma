@@ -200,7 +200,9 @@ describe("an export's sentence map", () => {
   test("names each sentence by its digest with its claims and citations, no words, and no record left out", () => {
     const text = exportGraph(corpus, { version: "9.9.9-test" }).files.find((f) => f.name === FILES.sentences)!.text;
     const made = JSON.parse(text);
-    expect(made.schema).toBe("stemma.sentences/0");
+    expect(made.schema).toBe("stemma.export-sentences/0");
+    // A build's file of this name has another shape, so neither is read as the other.
+    expect(sentencePagesOf(made)).toBeUndefined();
     expect(made.loci.map((l: any) => [l.locus, l.claims])).toEqual([[loci[0], []], [loci[1], [AGE]], [loci[2], []], [loci[3], [BARE]], [loci[4], []]]);
     expect(made.loci[4].citations).toEqual([{ key: "volume1850", locator: { label: "page", value: "2" }, record: "cit-onepage00001" }]);
     expect(text).not.toContain(GONE);

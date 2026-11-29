@@ -114,6 +114,19 @@ function cleaner(matcher: RestrictedMatcher) {
   return { state, clean };
 }
 
+/**
+ * What can be compared without reading the store: the geometry that restricted
+ * records still hold, which no output may repeat. A program that may not read
+ * the store guards with this. A value that only the store holds is not in it.
+ */
+export const recordedRestricted = (corpus: Corpus): RestrictedRead => ({
+  present: false, unreadable: [],
+  entries: locations(corpus).filter((f) => hidesGeometry(f.data!)).flatMap((f) => {
+    const { geometry } = f.data!;
+    return isObject(geometry) ? [{ location_id: String(idOf(f)), geometry, strings: [], earlier: [] }] : [];
+  }),
+});
+
 /** Any value that is about to be shown or written, with each such string replaced. */
 export function withholdValues<T>(value: T, corpus: Corpus, store: RestrictedRead): T {
   const matcher = restrictedMatcher(guardedEntries(corpus, store));

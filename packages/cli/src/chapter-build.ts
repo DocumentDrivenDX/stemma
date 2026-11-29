@@ -515,7 +515,8 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
     // The copies were for typesetting: a build's folder holds no picture of its own.
     rmSync(join(staging, ASSETS), { recursive: true, force: true });
     const pdfs = ["book.pdf", ...others.files];
-    const carried = carriedMetadata(staging, pdfs);
+    // linked.pdf holds the same pictures, and is among the build's outputs.
+    const carried = carriedMetadata(staging, [...pdfs, ...pages.files.filter((file) => file === LINKED_PDF)]);
     const added = [...buildResults(corpus, book, mode, tree, images, glyphs, others), ...carriedMetadataResults(carried)];
     const notes = [
       ...glyphs.notes, ...imageNotes(images), ...book.notes, ...others.notes, pages.note,

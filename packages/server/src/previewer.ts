@@ -93,6 +93,9 @@ export function createPreviewer(
   let closed = false;
   /** Every process not yet ended, so that closing waits for each. */
   const running = new Set<Job>();
+  /** Temporary folders that could not be removed when their process ended. */
+  const leftovers = new Set<string>();
+  const remove = (directory: string) => rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
 
   const failed = (reason: string, why: string) => unavailablePages("preview", reason, why);
 
@@ -108,6 +111,21 @@ export function createPreviewer(
       if (answer.state === "unavailable" && PASSING.has(answer.reason)) mine.until = Date.now() + bounds.againMs;
     };
     const finish = (signal: string | null) => {
+      try {
+        answerFrom(signal);
+      } finally {
+        try {
+          remove(directory);
+        } catch {
+          // Windows keeps a folder that a typesetter left behind still holds. Closing tries again.
+          leftovers.add(directory);
+        } finally {
+          running.delete(mine);
+          settle();
+        }
+      }
+    };
+    const answerFrom = (signal: string | null) => {
       if (reply && "unavailable" in reply) answered(failed(reply.unavailable.reason, reply.unavailable.why));
       else if (reply) {
         const { pages, parity, problems } = reply.made;
@@ -120,9 +138,6 @@ export function createPreviewer(
       } else if (why === "too_slow") answered(failed("too_slow", `The preview took more than ${Math.round(bounds.ms / 1000)} seconds, so it was ended. \`build draft\` has no such limit.`));
       else if (signal === "SIGKILL") answered(failed("too_much_memory", "The preview's process was ended, as when it passes its memory limit. `build draft` has no such limit."));
       else answered(failed("failed", "The preview's process ended without an answer, which may be a Stemma defect."));
-      rmSync(directory, { recursive: true, force: true });
-      running.delete(mine);
-      settle();
     };
     try {
       let over = false;
@@ -182,6 +197,14 @@ export function createPreviewer(
       const left = [...running];
       for (const one of left) one.end();
       await Promise.all(left.map((one) => one.ended));
+      for (const directory of leftovers) {
+        try {
+          remove(directory);
+          leftovers.delete(directory);
+        } catch {
+          // It stays in the system's temporary folder; closing does not wait on it.
+        }
+      }
     },
   };
 }

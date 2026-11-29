@@ -3,14 +3,17 @@
 // one starts Typst; and the real worker where no Typst is installed. All text is
 // invented.
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { platform } from "node:os";
 import { dirname, join } from "node:path";
-import type { PagesAnswer } from "@stemma/core";
+import { type PagesAnswer, printable, WITHHELD_VALUE } from "@stemma/core";
 import { dataIdentity } from "@stemma/graph";
+import { WITHHELD_PATH } from "@stemma/publish";
 import { sha256 } from "@stemma/records";
 import { createPreviewer, type Previewer, PREVIEW_LIMITS } from "@stemma/server";
+import { previewWords } from "../packages/cli/src/preview-words.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
+import { bookCorpus } from "./chapter-book.ts";
 import { ROOT, temporary } from "./helpers.ts";
 import { typesetCorpus, typesetFiles } from "./typeset-fixture.ts";
 
@@ -20,7 +23,7 @@ const PDF = "%PDF-1.7 an invented preview";
 const standIn = (log: string): string[] => {
   const path = join(temporary(), "worker.ts");
   writeFileSync(path, `
-    import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+    import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from "node:fs";
     import { join } from "node:path";
     process.once("message", (work) => {
       const typesetter = Bun.spawn(["sleep", "60"]);
@@ -31,6 +34,12 @@ const standIn = (log: string): string[] => {
       if (work.identity.startsWith("none")) return process.send({ unavailable: { reason: "typst_not_installed", why: "None." } });
       mkdirSync(work.directory);
       writeFileSync(join(work.directory, "linked.pdf"), ${JSON.stringify(PDF)});
+      if (work.identity.startsWith("held")) {
+        // A folder nothing can be removed from, as Windows leaves one that a typesetter still holds.
+        mkdirSync(join(work.directory, "held"));
+        writeFileSync(join(work.directory, "held", "file"), "");
+        chmodSync(join(work.directory, "held"), 0o500);
+      }
       process.send({ made: { parity: { state: "cannot_tell", reasons: [] }, problems: [], pages: {
         linked_pdf: { file: "linked.pdf", sha256: ${JSON.stringify(sha256(PDF))} }, pages: [{ width: 1, height: 1 }],
         comparison: { state: "same_lines", pages_differing: [] }, typst: "0.15.1", loci: [] } } });
@@ -126,6 +135,45 @@ describe.skipIf(platform() === "win32")("when a preview is typeset", () => {
     await until(() => !alive(first.pid) && !alive(first.typesetter));
     expect(readdirSync(scratch)).toEqual([]);
   }, 30_000);
+
+  test("a folder that cannot be removed keeps neither the answer nor closing waiting, and closing tries it again", async () => {
+    for (const freed of [true, false]) {
+      const { previewer, starts, scratch } = stand();
+      expect(await answer(previewer, "held-1")).toMatchObject({ state: "ready" });
+      const held = join(starts()[0]!.directory, "held");
+      expect(existsSync(held)).toBe(true);
+      if (freed) chmodSync(held, 0o700);
+      await previewer.close();
+      expect(readdirSync(scratch).length).toBe(freed ? 0 : 1);
+      if (!freed) chmodSync(held, 0o700);
+    }
+  }, 30_000);
+});
+
+describe("what a preview may say", () => {
+  const corpus = bookCorpus({ records: [{
+    schema: "stemma.record/0", id: "loc-invented00001", kind: "place_location", created: { at: "2026-01-05T09:00:00Z", by: { kind: "person", name: "Author" } },
+    sensitivity: { class: "restricted", release: "withhold" }, geometry: { type: "Point", positions: [{ lat: "12.34567", lon: "-45.67891" }] },
+  }] });
+  const shown = previewWords(corpus, ["/invented/project"]);
+
+  test("a text quoting geometry a restricted record still holds is withheld whole, with no store read", () => {
+    expect(shown("error: unknown variable in `at 12.34567, -45.67891`")).toBe(WITHHELD_VALUE);
+    expect(previewWords(undefined, [])("at 12.34567, -45.67891")).toContain("12.34567");
+  });
+
+  test("a text holding a local path is replaced by the note used elsewhere", () => {
+    for (const text of [
+      "file not found (searched at /Users/someone/book/a.png)", "cannot read /tmp/x/linked.typ", "/invented/project/manuscript is not there",
+      "the converter at C:\\Users\\someone\\convert.exe failed",
+    ]) expect([text, shown(text)]).toEqual([text, WITHHELD_PATH]);
+  });
+
+  test("any other text is passed on, control characters made visible", () => {
+    const text = "No font holds a character in this file: see https://example.invalid/home/page and manuscript/a.md.";
+    expect(shown(text)).toBe(text);
+    expect(shown("a\u001bb")).toBe(printable("a\u001bb"));
+  });
 });
 
 describe("the preview's own process", () => {

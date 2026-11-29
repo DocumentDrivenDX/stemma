@@ -147,7 +147,8 @@ export function listedSentences(corpus: Corpus): ListedSentence[] {
   });
 }
 
-export const SENTENCE_MAP_SCHEMA = "stemma.sentences/0";
+/** Its own name: a build's file of the same file name has another shape (`SENTENCES_SCHEMA`). */
+export const SENTENCE_MAP_SCHEMA = "stemma.export-sentences/0";
 
 /**
  * `stemma.sentences.json` as an export writes it (CONTRACT-005 J): each

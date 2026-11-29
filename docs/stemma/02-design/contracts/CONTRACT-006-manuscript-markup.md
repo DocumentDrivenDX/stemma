@@ -490,9 +490,10 @@ mismatch is a tool failure, because the citations would be wrong.
     base64 `data:` addresses are treated the same. In a PDF figure, the metadata
     segments of JPEG pictures stored as they are, and a JFIF preview, get zeros
     in place, so that no offset moves. The typesetter takes no metadata from a
-    GIF, a WebP, or an SVG's own elements. After typesetting, the PDF is searched, unpacked streams
-    included, for JPEG pictures that still hold metadata naming a place or a
-    person, and each is an `image.metadata` finding. Other data a PDF figure
+    GIF, a WebP, or an SVG's own elements. After typesetting, each PDF the build
+    wrote, `linked.pdf` (H) included, is searched, unpacked streams included, for
+    JPEG pictures that still hold metadata naming a place or a person, and each
+    is an `image.metadata` finding. Other data a PDF figure
     holds is not read or removed, and the build says so.
   - **SVG.** A drawing whose `image`, `feImage` or `use` element loads anything
     but a fragment of itself or a base64 picture, or that declares XML entities,
@@ -753,7 +754,8 @@ prints after its word "version".
 **The linked build, as built.** `build draft` and `build camera-ready` also
 typeset the same book, with the same images, fonts, and mode, as `linked.pdf`,
 and write where its sentence links lie as `stemma.sentences.json`
-(`stemma.sentences/0`).
+(`stemma.sentences/0`). An export's file of the same name has another shape and
+schema (CONTRACT-005 J).
 
 - A link goes only around a sentence's own words in the chapter's text, in the
   body, headings, captions, table cells, and notes. Each stretch between a note,
