@@ -16,8 +16,10 @@ export interface Command {
    * write lock from before it reads anything until it ends, so what it decided
    * on is still so when it writes. A function says so where only some options
    * write. Writing records or source files without it fails (assertWriteLock).
+   * "after_input" says that the command takes the lock itself, once it has read
+   * what --input names, and reads the project only under it.
    */
-  writes?: boolean | ((options: Options) => boolean);
+  writes?: boolean | "after_input" | ((options: Options) => boolean);
   run: (options: Options, rest: string[]) => number | Promise<number>;
 }
 

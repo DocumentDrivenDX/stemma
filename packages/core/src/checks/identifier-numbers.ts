@@ -44,22 +44,35 @@ const ATTACHED = /^[-:–]$/u;
 const LIST_JOINER = /^(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or|to|through)\s+|\s*(?:&|–|—|-)\s*)$/u;
 const COMMA_ONLY = /^\s*,\s*$/u;
 
+/**
+ * What may follow a later number of a list: nothing, punctuation, or one of
+ * these words. Any other word may be the noun the number counts, as "users" is
+ * in "versions 12 and 300 users", so the number is then looked for.
+ */
+const AFTER_LIST_NUMBER = new RegExp(`^(?:\\s*$|[.,;:!?)\\]"”'’_]|\\s*[(\\[_&–—]|\\s+-\\s|\\s*(?:${[
+  "and|or|nor|but|to|through|of|in|on|at|for|from|with|by|as|than|that|which|when|where|while|if|so|not|only|each|all|both|also",
+  "is|are|was|were|be|has|have|had|do|does|did|will|would|can|could|may|might|must|shall|should",
+  "say|says|show|shows|describe|describes|cover|covers|differ|differs|define|defines|apply|applies",
+  "respectively|inclusive|onwards?",
+].join("|")})(?![\\p{L}\\p{N}-]))`, "iu");
+
+/** A multiplier or unit written after a number: it is then a quantity, whatever name stands before it. */
+const QUANTITY_AFTER = /^(?:\s?×|-?\s?(?:times|fold|x|ms|µs|μs|ns|s|secs?|seconds?|milliseconds?|minutes?|hours?|days?|weeks?|months?|years?|bytes?|[KMGT]i?B|[kMG]Hz|(?:percentage )?points?)(?![\p{L}\p{N}]))/iu;
+
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * The word written before the number, with the number, as the source's own name
  * writes the two: "Invented Engine 16" in a title or a captured version. The word
  * starts with a capital, as a name does, and the record may give a longer version
- * ("9.6" of "9.6.0").
+ * ("9.6" of "9.6.0"). The number alone marks nothing, even where it equals a
+ * captured version, and neither does a number with a multiplier or unit after it.
  */
 function namedBySource(text: string, found: Occurrence, sources: SourceNames[]): boolean {
   const named = /(?<![\p{L}\p{N}])(\p{Lu}[\p{L}\p{N}+_-]*)\s+$/u.exec(text.slice(0, found.start))?.[1];
-  const inName = named === undefined ? undefined
-    : new RegExp(`(?<![\\p{L}\\p{N}])${escape(named)}\\s+${escape(found.figure)}(?![\\p{L}\\p{N}]|[,]\\d)`, "u");
-  return sources.some((source) =>
-    (inName !== undefined && [...source.names, ...source.versions].some((name) => inName.test(name)))
-    // A captured version with a dot is not a count of anything, wherever the sentence writes it.
-    || (found.figure.includes(".") && source.versions.some((v) => v.replace(/^v(?=\d)/i, "") === found.figure)));
+  if (named === undefined || QUANTITY_AFTER.test(text.slice(found.end))) return false;
+  const inName = new RegExp(`(?<![\\p{L}\\p{N}])${escape(named)}\\s+${escape(found.figure)}(?![\\p{L}\\p{N}]|[,]\\d)`, "u");
+  return sources.some((source) => [...source.names, ...source.versions].some((name) => inName.test(name)));
 }
 
 /** Three or more dot-separated parts, unless they group thousands, as in 1.250.000. */
@@ -86,6 +99,8 @@ export function leftOutOf(text: string, found: Occurrence[], sources: SourceName
       if (ATTACHED.test(between)) out.set(next, rule);
       else if (!cue.list || !LIST_JOINER.test(between)) break;
       else if (COMMA_ONLY.test(between)) held.push(next);
+      // The list ends before a number that may count what follows it, and numbers held by commas alone stay looked for.
+      else if (!AFTER_LIST_NUMBER.test(text.slice(found[next]!.end))) break;
       else {
         for (const i of [...held, next]) out.set(i, rule);
         held = [];

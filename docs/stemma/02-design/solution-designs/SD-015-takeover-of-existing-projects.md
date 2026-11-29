@@ -115,8 +115,12 @@ Steps 1 to 6 are joined by `takeover <file.docx>`, with `--library` and
   (`See`, `See also`, `Cf.`) becomes the prefix; a full reference holds only the
   record's authors before the title, and after it only the record's own
   publication details, year, DOI or address, number labels, and a page; a short
-  form is family names, words that begin the title of one source cited earlier
-  (or its short title), and a page; `ibid.` follows BR-1510. Otherwise the note
+  form is family names, one for each author unless `et al.` stands for the rest,
+  words that begin the title of one source cited earlier (or its short title),
+  and a page; where more than one of the project's sources fits it and an
+  earlier note of the file was left with nothing linked, none is bound
+  (`note_reference_several`), since that note may have cited another of them;
+  `ibid.` follows BR-1510. Otherwise the note
   stays as typed, with an item and candidates where a rule found any. A typed
   reference that matches no source makes none: reading its fields would be
   guessing.
@@ -287,7 +291,7 @@ Shapes are CONTRACT-001. There is no round or session entity.
 
 - **BR-1507** — Embedded field: an item binds to a library entry on a unique equal identifier (DOI or ISBN) or, lacking one, unique equal folded title, first author family name, and year. Zero matches creates a provisional source from the field data; several go to the author.
 - **BR-1508** — Full typed reference: it binds only when its folded title, first author family name, and year match exactly one entry.
-- **BR-1509** — Short form: author family name and a short title that begins one earlier cited source's title, in document order, binds when exactly one qualifies.
+- **BR-1509** — Short form: author family names, every one unless `et al.` follows, and a short title that begins one earlier cited source's title, in document order, binds when exactly one qualifies. Where more than one of the project's sources fits and an earlier note was left as typed, none binds.
 - **BR-1510** — Ibid.: `ibid.` or `Ibid.` binds only when the immediately preceding note in document order holds exactly one citation, that citation is bound, and the note has no unread reference-like text. A stated locator is taken from this note; otherwise the locator stays absent (assumption).
 - **BR-1536** — One note model (FR-96): a note is a footnote or an endnote. BR-1507 to BR-1511 apply to both; "preceding note" in BR-1510 means the one before it of the same kind, and for PDF endnotes the number before it in the same section. No step changes a note's kind.
 - **BR-1537** — One record for a work: takeover makes no source for a library entry, a list entry, or embedded data that a rule shows to be a work the project already holds. Where it cannot tell, it makes the record, merges nothing, and lists the likeness.

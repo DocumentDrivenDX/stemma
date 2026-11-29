@@ -68,6 +68,19 @@ export async function underWriteLock(options: Options, work: () => number | Prom
   return root && existsSync(join(root, "stemma.json")) ? holdWriteLock(root, work) : work();
 }
 
+/**
+ * What --input names, or standard input for "-". It is read before the write
+ * lock is taken: whatever writes to a pipe may be slow, or may itself be a
+ * command that needs the lock. What is decided from the project is read after.
+ */
+export function readInput(root: string, input: string): string {
+  try {
+    return readFileSync(input === "-" ? 0 : resolve(root, input), "utf8");
+  } catch {
+    throw new InvalidInput("The input file cannot be read.");
+  }
+}
+
 export function openCorpus(root: string): Corpus {
   // A write that was interrupted is finished before anything is read (Data Design, Consistency).
   if (writeInterrupted(root)) withWriteLock(root, () => {});

@@ -158,9 +158,9 @@ export function shortForm(body: string): ShortForm | undefined {
 
 /** Whether a short form names this work: its authors, and words that begin its title (BR-1509). */
 export function shortNames(form: ShortForm, work: Description): boolean {
+  // Every author is named, in order, unless `et al.` stands for the rest.
   const authors = form.names.every((name, i) => work.authors[i]?.families.includes(name) === true) &&
-    (form.names.length === 1 || form.etAl || form.names.length === work.authors.length) &&
-    (!form.etAl || work.authors.length > form.names.length);
+    (form.etAl ? work.authors.length > form.names.length : work.authors.length === form.names.length);
   const begins = (title: string | undefined) => title !== undefined && `${wordKey(title)} `.startsWith(`${form.title} `);
   return authors && (begins(work.title) || (work.shortTitle !== undefined && wordKey(work.shortTitle) === form.title));
 }
@@ -189,6 +189,8 @@ export interface NoteContext {
   works: Work[];
   /** The sources cited earlier in document order. */
   cited: Set<string>;
+  /** An earlier note of the file was left as typed, so what it cites is not among `cited`. */
+  earlierUnbound?: boolean;
   /**
    * The one source of the note before, of the same kind, when that note holds
    * exactly one citation, it is bound, and nothing else in it was left unread.
@@ -225,8 +227,10 @@ function readPart(segment: string, first: boolean, context: NoteContext): PartRe
   if (!form) return undefined;
   const fits = context.works.filter((w) => w.descriptions.some((d) => shortNames(form, d)));
   const earlier = fits.filter((w) => context.cited.has(w.id));
-  if (earlier.length === 1) return bound(earlier[0]!, "short_form", form.locator);
-  return fits.length > 0 ? { problem: "note_reference_several", candidates: (earlier.length > 0 ? earlier : fits).map((w) => w.id) } : undefined;
+  // A note left as typed may have been the first citing of another work that fits.
+  const doubt = fits.length > 1 && context.earlierUnbound === true;
+  if (earlier.length === 1 && !doubt) return bound(earlier[0]!, "short_form", form.locator);
+  return fits.length > 0 ? { problem: "note_reference_several", candidates: (earlier.length > 0 && !doubt ? earlier : fits).map((w) => w.id) } : undefined;
 }
 
 export function bindNote(text: string, context: NoteContext): NoteBinding {

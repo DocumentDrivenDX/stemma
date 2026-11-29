@@ -62,6 +62,14 @@ describe("numbers that are not figures (TCH-01)", () => {
     expect(read("Version 3 and 40 clients failed.")[0]).toEqual(["40"]);
   });
 
+  test("a list ends before a number that may count what follows it", () => {
+    expect(read("Versions 12, 40 and 300 users were tested.")[0]).toEqual(["40", "300"]);
+    expect(read("Read the sections 3 and 400 pages long.")).toEqual([["400"], ["3 section_word"]]);
+    expect(read("In versions 9 and 400-node clusters, releases 2 and 3x more failed.")[0]).toEqual(["400", "3"]);
+    expect(read("Versions 14 and 15 and 300 users did.")).toEqual([["300"], ["14 version_word", "15 version_word"]]);
+    expect(read("§§ 4 and 5 apply, as do RFCs 9110 and 9112, and sections 6 and 7.")[0]).toEqual([]);
+  });
+
   test("an ambiguous number and every percentage are still looked for", () => {
     expect(read("It was 3.5 times faster in 16 trials.")[0]).toEqual(["3.5", "16"]);
     expect(read("In release 40% of requests failed, and versions 15 and 20 percent of them.")[0]).toEqual(["40%", "20"]);
@@ -72,10 +80,19 @@ describe("numbers that are not figures (TCH-01)", () => {
 
   test("a name the cited source gives with the number marks it; the same number elsewhere is looked for", () => {
     const names = [{ names: ["Locks", "Invented Engine 16 Documentation"], versions: ["Invented Engine 9.6.0 release notes", "v2.7"] }];
-    expect(read("Invented Engine 16 and Engine 9.6 changed this, as 2.7 did.", names)).toEqual([[], ["16 named_version", "9.6 named_version", "2.7 named_version"]]);
+    expect(read("Invented Engine 16 and Engine 9.6 changed this.", names)).toEqual([[], ["16 named_version", "9.6 named_version"]]);
     expect(read("Other Engine, the engine 16 and 9.5 did not.", names)[0]).toEqual(["16", "9.5"]);
-    // A captured version without a dot could be any count.
-    expect(read("It lost 7 rows.", [{ names: [], versions: ["7"] }])[0]).toEqual(["7"]);
+  });
+
+  test("a number that only equals a captured version is looked for, as is one with a multiplier or unit", () => {
+    const captured = [{ names: ["Invented Engine 9.6"], versions: ["9.6", "v2.7", "7"] }];
+    for (const sentence of ["Throughput rose 9.6 times under load.", "It was 2.7 s slower.", "It lost 7 rows.", "Version aside, it is 9.6."]) {
+      expect(read(sentence, captured)[1], sentence).toEqual([]);
+    }
+    for (const after of [" times faster", "x faster", "× faster", "%", " ms", " seconds", "-fold", " GB"]) {
+      expect(read(`Invented Engine 9.6${after}.`, captured)[1], after).toEqual([]);
+    }
+    expect(read("Invented Engine 9.6 shows it.", captured)[1]).toEqual(["9.6 named_version"]);
   });
 
   test("beside a wrong statistic, only the statistic is reported, and the report lists what was left out", () => {

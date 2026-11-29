@@ -552,8 +552,8 @@ ${band(`${numeral(5)}The report`, `<p><cite>${escape(report.title)}</cite> has t
 <li><a href="${POSTGRES_FILE}/report/verification.md">The verification table: where each quotation was copied from and how it was compared, as recorded</a></li>
 <li><a href="${POSTGRES_FILE}/report/evidence.json">The evidence ledger: what is recorded behind each sentence</a></li>
 <li><a href="${POSTGRES_FILE}/report/research-log.md">The research log</a></li></ul>`, { id: "report" })}
-${band(`${numeral(6)}The check`, `<p>With the text of all ${listed.length} works present, ${fullRun(r.complete.notRun)}</p>
-<p>No citation in this example is linked to one of its claims, so no claim’s support is looked for or judged. A checked-clean label would say nothing about it.</p>
+${band(`${numeral(6)}The check`, `<p>With the text of all ${listed.length} works present, ${fullRun(r.complete.notRun, r.unlinked)}</p>
+${r.unlinked && r.complete.notRun > 0 ? "<p>No citation in this example is linked to one of its claims, so no claim’s support is looked for or judged. A checked-clean label would say nothing about it.</p>" : ""}
 ${excerpt("<strong>Transcript</strong>, first lines, of a real run on a copy that also held the text of the works the published copy leaves out. Each part of that text matched the fingerprint recorded for it.", r.complete.head)}
 ${r.complete.notRun === 0 ? "" : `<h3>What was not run</h3>
 ${more("What the tool printed about what it did not check", transcript(r.complete.text.slice(r.complete.text.indexOf("\nNOT CHECKED: ") + 1, r.complete.text.indexOf("\n\nFor information, not a finding: ", r.complete.text.indexOf("\nNOT CHECKED: "))), "<strong>Transcript</strong>: part of the same run."))}`}
@@ -580,8 +580,8 @@ ${band("What no check shows", `<p>No check tells you that a source supports the 
  * version's recording, since it is made only where all the text is, so what it
  * left out is said of the version that made it.
  */
-const fullRun = (notRun: number): string => (notRun === 0
-  ? "the check ends with no problem, nothing it could not check and no kind of check left out, so it calls the project <strong>checked clean</strong>. That means these checks found nothing open, not that the report is right."
+const fullRun = (notRun: number, unlinked: boolean): string => (notRun === 0
+  ? `the check ends with no problem, nothing it could not check and no kind of check left out, so it calls the project <strong>checked clean</strong>${unlinked ? ", though no claim’s support was looked for, because no citation in this example is linked to a claim" : ""}. That means these checks found nothing open, not that the report is right.`
   : `the recorded run ends with no problem and nothing it could not check. The version that made the recording did not run ${notRun} ${notRun === 1 ? "kind" : "kinds"} of check that applied, so it did <strong>not call the project checked clean</strong>.`);
 
 /** The first lines of one source file of the PostgreSQL example. */

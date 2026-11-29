@@ -248,6 +248,8 @@ export function placeReferences(p: Placing): Placed {
   /** The sources cited so far, in document order. */
   const cited = new Set<string>();
   const notes = new Map<string, NoteState>();
+  /** Whether a note read so far was left as typed, with nothing in it linked. */
+  let earlierUnbound = false;
   const detached = new Set([...p.found.detached].flatMap((n) => n.paragraphs));
   const brackets = new Map<number, Bracket[]>();
   for (const bracket of p.result.brackets) brackets.set(bracket.paragraph, [...brackets.get(bracket.paragraph) ?? [], bracket]);
@@ -372,7 +374,7 @@ export function placeReferences(p: Placing): Placed {
     if (typed) {
       const previous = notes.get(`${note.kind} ${Number(note.number) - 1}`);
       const binding = bindNote(text, {
-        works: p.works, cited, previousCandidates: previous?.candidates ?? [],
+        works: p.works, cited, earlierUnbound, previousCandidates: previous?.candidates ?? [],
         ...(previous?.single !== undefined ? { previous: previous.single } : {}),
       });
       if (binding.state === "bound") {
@@ -395,6 +397,8 @@ export function placeReferences(p: Placing): Placed {
       }
     }
     citeBrackets(own);
+    earlierUnbound ||= !note.paragraphs.some((i) => (out.marked.get(i) ?? []).length > 0) &&
+      !own.some((b) => b.state !== "unlinked" && b.items.some((i) => i.state === "linked"));
     const state = stateOf(note);
     // What a note left to the author may cite is offered for an `ibid.` after it.
     const offered = [...new Set([...state.candidates, ...asked])];

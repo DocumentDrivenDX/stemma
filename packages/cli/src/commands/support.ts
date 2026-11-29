@@ -1,12 +1,10 @@
 // `support list`, `support prepare` and `support record` (CONTRACT-002 B and H).
 // None calls a model. The agent gets the bundle to a judge in a separate
 // context, and `record` saves what that judge answered.
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { InvalidInput, planSupportRecord, prepareSupport, SourceTexts, StaleSupport, type SupportList, supportList, validateFiles } from "@stemma/core";
+import { planSupportRecord, prepareSupport, SourceTexts, StaleSupport, type SupportList, supportList, validateFiles } from "@stemma/core";
 import { canonical, showControls } from "@stemma/records";
 import { randomToken, writeProjectFile } from "@stemma/workspace";
-import { CommandError, emit, openCorpus, type Options, reportRecords, requireProject, usageError } from "../context.ts";
+import { CommandError, emit, openCorpus, type Options, readInput, reportRecords, requireProject, underWriteLock, usageError } from "../context.ts";
 import { type CommandGroup, STRING } from "./command.ts";
 
 const line = (value: string): string => showControls(value).replace(/[\n\t]+/g, " ");
@@ -41,16 +39,15 @@ function prepare(options: Options, claim: string | undefined): number {
   return 0;
 }
 
-function record(options: Options): number {
+function record(options: Options): Promise<number> {
   if (!options.input) throw usageError("support record needs --input <file> or --input - for standard input.");
   const root = requireProject(options);
+  const input = readInput(root, options.input);
+  return underWriteLock(options, () => save(options, root, input));
+}
+
+function save(options: Options, root: string, input: string): number {
   const corpus = openCorpus(root);
-  let input: string;
-  try {
-    input = readFileSync(options.input === "-" ? 0 : resolve(root, options.input), "utf8");
-  } catch {
-    throw new InvalidInput("The input file cannot be read.");
-  }
   let made: ReturnType<typeof planSupportRecord>;
   try {
     made = planSupportRecord(corpus, { input, now: new Date(), token: randomToken });
@@ -79,6 +76,6 @@ export const group: CommandGroup = {
   commands: {
     "support list": { options: [], args: 0, run: list },
     "support prepare": { options: ["passage"], args: 1, run: (options, rest) => prepare(options, rest[0]) },
-    "support record": { options: ["input"], args: 0, writes: true, run: record },
+    "support record": { options: ["input"], args: 0, writes: "after_input", run: record },
   },
 };

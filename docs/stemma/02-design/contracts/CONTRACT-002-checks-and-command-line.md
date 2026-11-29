@@ -161,17 +161,26 @@ record a review, decision, or annotation cannot establish who ran them.
 **The write lock** (as built). A command that writes the project MUST hold the
 project's write lock, `.stemma/write.lock`, from before it reads the project
 until it ends, so that what it decided on is still so when it writes. These do:
-`init`, `ingest`, `source capture`, `enrich`, `tag`, `admit`, `reject`,
-`locate`, `convert`, `label`, `seal`, `verify` and `compare`, `review add`,
-`passage capture`, `record add` and `edit`, `key rename`, `resolve`, `fmt`,
-`retire`, `reviewed`, `annotate`, `takeover`, `import`, and `build report`
-without `--check`. While one holds it, another of them in the same project exits
-3 with `busy` and writes nothing; it does not wait. A command that reads, `check`
-and `export` included, takes no lock; the reports they save under `.stemma/` are
-each replaced whole. Such a command exits 3 with `busy` only if it starts while
-a write of several files is being put in place. `ingest --fetch` and `build
-report --pdf` keep the lock while they fetch. A lock left by a process that has
-ended is taken over. Two commands that take over the same abandoned lock at the
+`init`, `ingest`, `source capture`, `source enrich`, `source tag`,
+`source admit`, `source reject`, `source locate`, `source convert`,
+`source label`, `source seal`, `source verify`, `source compare`, `review add`,
+`passage capture`, `record add`, `record edit`, `key rename`, `resolve`, `fmt`,
+`retire`, `reviewed`, `annotate`, `takeover`, `import`, `support record`, and
+`build report` without `--check`. `record add`, `record edit`, and
+`support record` read what `--input` names, standard input for `-`, before they
+take the lock, so that a slow writer of that input, or one that itself runs a
+command, is not kept waiting by them or keeps others waiting; each reads the
+project only under the lock. While one holds it, another of them in the same
+project exits 3 with `busy` and writes nothing; it does not wait. A command
+that reads, `check` and `export` included, takes no lock; the reports they save
+under `.stemma/` are each replaced whole. Such a command exits 3 with `busy`
+only if it starts while a write of several files is being put in place. These
+hold the lock across their network requests, so another command that writes is
+`busy` for as long as an address takes to answer: `ingest` with `--fetch` or
+`--refresh-lookups`, `source locate --fetch`, `resolve`, and
+`build report --pdf` where it fetches Typst. `source enrich --lookup` makes no
+request: it reads a lookup that is already saved. A lock left by a process that
+has ended is taken over. Two commands that take over the same abandoned lock at the
 same moment are not guarded against. A hand edit, and an agent that writes a file
 itself, bypass the lock. `source convert` and `ingest` write a conversion's new
 records and every file of its source directory as one staged write (Data
@@ -858,6 +867,12 @@ source file that is damaged or a record that cannot be read (assumption).
 book is correct, that everything was covered, or that support verdicts were
 verified. A report with scope `changed` carries no label.
 
+As built, under the checked-clean headline the text report says how many
+`support.current` results are `not_cited`, as claims linked to no citation whose
+support was not looked for, and how many pass, as claim and passage pairs that
+pass only on a recorded model judgment, not verification. It says each only
+where there is at least one.
+
 **Unreviewed items.** The label reflects checks only. Records that the
 manuscript reaches (a linked claim, its evidence, relations, constructs, and
 methods, a cited source, or the plan or profile in use) and whose review mark
@@ -946,14 +961,19 @@ The rules below fill what CONTRACT-006 leaves open (assumptions).
   | `section_word` | It follows `section`, `sec.`, `chapter`, `ch.`, `clause`, or `appendix`, in any case, or `§` or `#` |
   | `standard_number` | It follows `RFC`, `BCP`, `STD`, `PEP`, `ISO`, `ISO/IEC`, `IEC`, `IEEE`, `ANSI`, `FIPS`, or `ECMA`, in capitals |
   | `dotted_number` | It has three or more parts joined by dots, unless they group thousands, as in 1.250.000 |
-  | `named_version` | The word before it starts with a capital, and a source the sentence cites writes that word and this number together in its title, short title, container title, or a version recorded on its original or source file (a longer version, as 9.6.0 for 9.6, counts); or it has a dot and is the whole of such a recorded version, a leading `v` aside |
+  | `named_version` | The word before it starts with a capital, and a source the sentence cites writes that word and this number together in its title, short title, container title, or a version recorded on its original or source file (a longer version, as 9.6.0 for 9.6, counts). It does not hold where a multiplier or unit follows the number, such as "times", "x", "×", "ms", "seconds", or "GB". A number that only equals a recorded version is looked for |
 
   A number written against a word's rule with `-`, `:`, or an en dash is part
   of the same identifier, as in "140-3". The plurals `versions`, `releases`,
   `sections`, `secs.`, `chapters`, `clauses`, `appendices`, `§§`, and `RFCs`
   also govern the rest of a list or range joined by "and", "or", "&", "to",
   "through", or a dash; numbers after commas alone count only when one of those
-  follows. A percentage is never left out. Any other number, such as "3.5"
+  follows. A later number of such a list counts only where the sentence ends
+  after it, punctuation follows, or a word from a short fixed list of joining
+  words and verbs follows. Before any other word it may be a figure that counts
+  that word, as in "versions 12 and 300 users", so the list ends there, and it
+  and the numbers held after commas are looked for. A percentage is never left
+  out. Any other number, such as "3.5"
   with nothing before it, is still looked for. A number written once as an
   identifier and again on its own is looked for and is not listed.
   `body.numbers_left_out[]` lists each number left out of each citing sentence,
@@ -1406,7 +1426,7 @@ exits 1, and labels the build `open_findings`.
 | `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `support list`, `prepare`, `record`, and `support.current` | Tests over invented records, chapters, and made-up answers, with no model called, on one macOS system | A live agent giving a judge the bundle in a separate context; an author's real project; how often a verdict is wrong (SD-007, evaluation set) |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
-| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision` and `support_record` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Of the commands, only `takeover`, `import`, `record edit`, `source admit` and `reject`, `key rename`, and `source enrich` take the project write lock. The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
+| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision` and `support_record` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
 
 | Locations and text not held (B2, C) | Tests with invented sources and faked fetches on one macOS system; the PostgreSQL worked example's text was restored from its recorded addresses on one day | That a web address keeps giving the same bytes; restoring from supplied page maps in real use |
 

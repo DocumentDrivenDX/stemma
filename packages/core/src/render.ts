@@ -102,13 +102,32 @@ function retiredVerdicts(results: Result[]): string[] {
     ...lines];
 }
 
+/**
+ * What a clean label says nothing about, as far as claim support goes: claims
+ * whose support was not looked for, and passes that rest on a model's judgment.
+ */
+function supportLimits(results: Result[]): string[] {
+  const support = results.filter((r) => r.check === "support.current");
+  const uncited = support.filter((r) => r.reason_code === "not_cited").length;
+  const judged = support.filter((r) => r.outcome === "pass").length;
+  return [
+    ...(uncited === 0 ? [] : [uncited === 1
+      ? "1 claim is linked to no citation, so its support was not looked for."
+      : `${uncited} claims are linked to no citation, so their support was not looked for.`]),
+    ...(judged === 0 ? [] : [judged === 1
+      ? "1 claim and passage pair passes only on a recorded model judgment, not verification."
+      : `${judged} claim and passage pairs pass only on a recorded model judgment, not verification.`]),
+  ];
+}
+
 export function renderReport(body: ReportBody): string {
   const { summary } = body;
   const lines: string[] = [];
   if (body.label === "checked_clean") {
     lines.push(
       "CHECKED CLEAN: the checks found nothing open.",
-      "This does not mean that the book is correct. It covers only what is in these project files.");
+      "This does not mean that the book is correct. It covers only what is in these project files.",
+      ...supportLimits(body.results));
   } else {
     // The headline counts what is open; a confirmed result is listed apart.
     const open = (outcome: string) => body.results.filter((r) => r.open && r.outcome === outcome).length;

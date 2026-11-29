@@ -509,4 +509,42 @@ describe("the binding rules themselves", () => {
     expect(bindNote("a.a.O., 9.", { ...context, previous: "src-1" })).toEqual({ state: "unclassified" });
     expect(segments("A, “One; two,” 3; B (x; y), 4.")).toEqual(["A, “One; two,” 3", "B (x; y), 4."]);
   });
+
+  test("a short form names every author or says et al.", () => {
+    const authors = (...names: string[]) => names.map((family) => ({ role: "author", as_printed: { family } }));
+    const pair = work({ ...salt, title: { value: "History of Weirs" }, contributions: authors("Smith", "Jones") });
+    const context = { works: [pair], cited: new Set(["src-1"]), previousCandidates: [] };
+    expect(bindNote("Smith, History, 45.", context)).toEqual({ state: "unclassified" });
+    expect(bindNote("Smith and Jones, History, 45.", context)).toMatchObject({ state: "bound" });
+    expect(bindNote("Smith et al., History, 45.", context)).toMatchObject({ state: "bound" });
+  });
+
+  test("where two works fit a short form and an earlier note was left as typed, neither is bound", () => {
+    const one = (id: string, title: string) => work({ ...salt, title: { value: title }, contributions: [{ role: "author", as_printed: { family: "Smith" } }] }, id);
+    const context = { works: [one("src-1", "History of Weirs"), one("src-2", "History of Locks")], cited: new Set(["src-1"]), previousCandidates: [] };
+    expect(bindNote("Smith, History, 45.", context)).toMatchObject({ state: "bound", parts: [{ work: { id: "src-1" } }] });
+    expect(bindNote("Smith, History, 45.", { ...context, earlierUnbound: true }))
+      .toEqual({ state: "ambiguous", reason: "note_reference_several", candidates: ["src-1", "src-2"] });
+    // Where only one work fits, a note left as typed says nothing against it.
+    expect(bindNote("Smith, History of Weirs, 45.", { ...context, earlierUnbound: true })).toMatchObject({ state: "bound" });
+  });
+
+  test("takeover tells a later short form that a full reference was left as typed", () => {
+    const made = project();
+    const library = made.file("two.bib", [
+      "@book{smith-weirs, author = {Smith, Ann}, title = {History of Weirs}, date = {2001}, publisher = {Heron Press}}",
+      "@book{smith-locks, author = {Smith, Ann}, title = {History of Locks}, date = {2002}, publisher = {Heron Press}}",
+    ].join("\n"));
+    takeover(made.root, made.file("a.docx", docx({
+      body: p(r("Weirs.") + footnote(1)) + p(r("Locks.") + footnote(2)) + p(r("Again.") + footnote(3)),
+      footnotes: {
+        1: "Ann Smith, History of Weirs (Heron Press, 2001), 3.",
+        2: "Ann Smith, History of Locks (Heron Press, 2002), 4, a disputed reading.",
+        3: "Smith, History, 45.",
+      },
+    })), "--library", library);
+    // The second note stays as typed, its parenthesis listed as unresolved; the third binds nothing.
+    expect(chapter(made.root).citations.flatMap((c) => (c.key === "?" ? [] : [[c.key, c.locator?.value]]))).toEqual([["smith-weirs", "3"]]);
+    expect(items(made.root, "note_reference_several").map((i) => [i.as_found, i.candidates.length])).toEqual([["Smith, History, 45.", 2]]);
+  });
 });

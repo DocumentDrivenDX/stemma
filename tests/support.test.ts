@@ -215,6 +215,23 @@ describe("prepare and record (CONTRACT-002 H)", () => {
 });
 
 describe("what a verdict does (FR-53; BR-723)", () => {
+  test("a clean headline says which claims' support was not looked for, and which passes are a model's judgment", () => {
+    // Only the headline is under test, so the label is set rather than every other finding cleared.
+    const headline = (c: Corpus, results = support(c)) =>
+      renderReport({ ...run(c), label: "checked_clean", results }).split("\nChecked the whole project")[0]!.split("\n").slice(2);
+    const uncited = corpus({ chapter: null });
+    expect(headline(uncited)).toEqual(["1 claim is linked to no citation, so its support was not looked for."]);
+    expect(headline(uncited, [...support(uncited), ...support(uncited)])).toEqual(
+      ["2 claims are linked to no citation, so their support was not looked for."]);
+    const passing = corpus({ records: judged(answer()) });
+    expect(headline(passing)).toEqual(["1 claim and passage pair passes only on a recorded model judgment, not verification."]);
+    expect(headline(passing, [...support(passing), ...support(passing), ...support(uncited)])).toEqual([
+      "1 claim is linked to no citation, so its support was not looked for.",
+      "2 claim and passage pairs pass only on a recorded model judgment, not verification.",
+    ]);
+    expect(headline(passing, [])).toEqual([]);
+  });
+
   test("a current supported record passes, described as present and resolved, never as verification", () => {
     const c = corpus({ records: judged(answer()) });
     const [found] = support(c);

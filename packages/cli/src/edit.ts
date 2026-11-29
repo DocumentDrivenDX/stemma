@@ -1,11 +1,9 @@
 // `record edit`, `source admit` and `reject`, and `key rename` (CONTRACT-002 B).
 // Each writes under the project's write lock, and only over the bytes it read.
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { type EditPlan, InvalidInput, planAdmission, planEdit, planKeyRename, printable } from "@stemma/core";
+import { type Actor, type EditPlan, planAdmission, planEdit, planKeyRename, printable } from "@stemma/core";
 import { type Corpus, loadCorpus } from "@stemma/records";
 import { randomToken, readProject, withWriteLock, writeStaged } from "@stemma/workspace";
-import { emit, openCorpus, type Options, reportRecords, requireActor, requireProject, usageError, written } from "./context.ts";
+import { emit, openCorpus, type Options, readInput, reportRecords, requireActor, requireProject, underWriteLock, usageError, written } from "./context.ts";
 
 /** Writes the files together: those the corpus was read from must still be as they were read, and the rest must be new. Call it only while holding the lock. */
 export function stage(root: string, corpus: Corpus, files: { path: string; text: string }[]): void {
@@ -22,18 +20,17 @@ const reviewWords = (review: Exclude<EditPlan["review"], "none">, by: string): s
   not_reviewed: "It was not reviewed before this edit and is not now.",
 })[review];
 
-export function recordEdit(options: Options, id: string | undefined): number {
+export function recordEdit(options: Options, id: string | undefined): Promise<number> {
   if (!id) throw usageError("record edit needs a record ID.");
   if (!options.input) throw usageError("record edit needs --input <file> or --input - for standard input.");
   const actor = requireActor(options, "record edit records who changed the record, and the review mark depends on it");
   const root = requireProject(options);
+  const input = readInput(root, options.input);
+  return underWriteLock(options, () => applyEdit(options, root, id, input, actor));
+}
+
+function applyEdit(options: Options, root: string, id: string, input: string, actor: Actor): number {
   const corpus = openCorpus(root);
-  let input: string;
-  try {
-    input = readFileSync(options.input === "-" ? 0 : resolve(root, options.input), "utf8");
-  } catch {
-    throw new InvalidInput("The input file cannot be read.");
-  }
   const { record, ...result } = planEdit({ corpus, id, input, actor, now: new Date() });
   if (!record) {
     emit(options, result, `Nothing differs from what ${id} holds, so nothing was written.\n`);

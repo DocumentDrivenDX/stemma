@@ -8,7 +8,7 @@ import { canonical } from "@stemma/records";
 import { holdWriteLock, initProject, ProjectBusy, withWriteLock, writeProjectFile, writeSourceDirectory, writeStaged } from "@stemma/workspace";
 import { GROUPS } from "../packages/cli/src/main.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
-import { builtCli, temporary } from "./helpers.ts";
+import { builtCli, ROOT, temporary } from "./helpers.ts";
 
 let cli = "";
 beforeAll(async () => {
@@ -54,13 +54,47 @@ describe("every command that writes takes the lock first", () => {
     expect(WRITERS.filter((name) => !commands[name]?.writes)).toEqual([]);
   });
 
+  test("CONTRACT-002 names exactly these as holding it, and `init`", () => {
+    const contract = readFileSync(join(ROOT, "docs/stemma/02-design/contracts/CONTRACT-002-checks-and-command-line.md"), "utf8");
+    const listed = /These do:([\s\S]*?)without `--check`\./.exec(contract)![1]!;
+    const named = [...`${listed}`.matchAll(/`([^`]+)`/g)].map((m) => m[1]!.replace(/\s+/g, " "));
+    expect(named.sort()).toEqual(["init", ...WRITERS].sort());
+    expect(Object.keys(commands).filter((name) => commands[name]!.writes).sort()).toEqual([...WRITERS].sort());
+  });
+
+  /** What each command that reads --input before it takes the lock needs, to get as far as asking for it. */
+  const afterInput = (input: string): Record<string, string[]> => ({
+    "record add": ["claim", "--input", input],
+    "record edit": ["clm-aaaaaaaaaaaa", "--input", input, "--actor", "person:A"],
+    "support record": ["--input", input],
+  });
+
+  test("a command waiting for its input holds no lock", async () => {
+    const root = project();
+    const waiting = Object.entries(afterInput("-")).map(([name, args]) =>
+      Bun.spawn(argv(root, [...name.split(" "), ...args, "--format", "json"]), { stdin: "pipe", stdout: "pipe", stderr: "ignore" }));
+    // Long enough for each to have started and to be reading.
+    await Bun.sleep(750);
+    expect(existsSync(lockPath(root))).toBe(false);
+    expect(command(root, "fmt").code).toBe(0);
+    // Once the input ends, each asks for the lock, which another command holds by then.
+    lockedByAnother(root);
+    for (const child of waiting) child.stdin.end();
+    for (const child of waiting) {
+      const out = await new Response(child.stdout).text();
+      expect([await child.exited, (JSON.parse(out) as { error?: { code?: string } }).error?.code]).toEqual([3, "busy"]);
+    }
+  });
+
   test("while another command holds it, each is refused as busy and writes nothing", async () => {
     const root = project();
+    const input = join(temporary(), "input.json");
+    writeFileSync(input, "{}\n");
     lockedByAnother(root);
     const before = files(root);
-    // No arguments: the lock is asked for before anything about the request is looked at.
+    // No arguments: the lock is asked for before anything about the request is looked at, except by those that first read --input.
     const codes = await Promise.all(WRITERS.map(async (name) => {
-      const child = Bun.spawn(argv(root, [...name.split(" "), "--format", "json"]), { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+      const child = Bun.spawn(argv(root, [...name.split(" "), ...(afterInput(input)[name] ?? []), "--format", "json"]), { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
       const out = await new Response(child.stdout).text();
       return [name, await child.exited, (JSON.parse(out) as { error?: { code?: string } }).error?.code];
     }));
