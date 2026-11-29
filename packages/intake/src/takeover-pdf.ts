@@ -33,9 +33,10 @@ export async function readPdfManuscript(facts: PdfFactsPort, file: { name: strin
 
 /** The reading as the coordinator takes one from either format. A PDF holds no reference-manager fields. */
 export function asManuscript(reading: PdfReading, file: { bytes: Uint8Array }, sha256: string): Pick<WordReading,
-  "sha256" | "size" | "support" | "fields" | "comments" | "items" | "parts" | "revisions" | "coverage" | "document"> & { revisionView: string } {
+  "sha256" | "size" | "support" | "fields" | "comments" | "items" | "parts" | "revisions" | "coverage" | "document" | "unkept"> & { revisionView: string } {
   return {
-    sha256, size: file.bytes.length, support: reading.support, fields: [], comments: [], items: [], parts: [], revisions: [],
+    // The PDF reader assigns no formatting, lists, or quotations, so it has none to report as not kept.
+    sha256, size: file.bytes.length, support: reading.support, fields: [], comments: [], items: [], parts: [], revisions: [], unkept: [],
     revisionView: PDF_REVISION_VIEW, coverage: reading.coverage, document: reading.document,
   };
 }

@@ -51,7 +51,7 @@ const STYLES: Record<Style, string> = { emphasis: "italic", strong: "bold", lang
 
 /** One line for each kind of thing not kept, with every place it was. */
 export function layoutLosses(request: {
-  reading: WordReading;
+  reading: Pick<WordReading, "document" | "unkept">;
   found: Layout;
   planned: ChapterPlan;
   written: Written;
