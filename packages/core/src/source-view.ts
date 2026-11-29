@@ -10,8 +10,9 @@ import {
   type LoadedFile,
 } from "@stemma/records";
 import { keptHyphensIn, readingsWithout } from "./matching/kept-hyphens.ts";
-import { findQuotation, fold } from "./matching/quote-fold.ts";
-import { placeOf, slicePoints, SourceTexts, type StreamName, type TextView, codePoints } from "./matching/texts.ts";
+import { findQuotation, fold, foldQuotation } from "./matching/quote-fold.ts";
+import { placeOf, slicePoints, SourceTexts, type StreamName, type TextView, codePoints, unitAt } from "./matching/texts.ts";
+import { placeJudge } from "./checks/quotes.ts";
 import { InvalidInput } from "./operations.ts";
 import { grouped } from "./corpus-index.ts";
 import { anchorsOf, passageQuotation, textAt } from "./passages.ts";
@@ -152,6 +153,32 @@ const WHY: Record<Exclude<SourceViewState, "citation_differs" | "invalid_anchor"
 };
 
 const foldStored = (text: string) => fold(text, "stored");
+
+/** The quotations that are not among a passage's words, as a chapter citation compares them. */
+export function quotationsAway(exact: string, quoted: string[], keptHyphens?: string[]): string[] {
+  const words = foldStored(exact);
+  return quoted.filter((quotation) => {
+    if (findQuotation(words, quotation)) return false;
+    const hyphens = keptHyphens ? keptHyphensIn(quotation, keptHyphens) : [];
+    return !(hyphens.length > 0 && readingsWithout(words, quotation, hyphens).some((reading) => findQuotation(words, reading.quotation)));
+  });
+}
+
+/** Whether a quotation takes in the whole of a passage's words, as a chapter citation compares them. */
+export function quotesWhole(exact: string, quotation: string, keptHyphens?: string[]): boolean {
+  const words = foldStored(exact);
+  const all = words.text.trim();
+  const hyphens = keptHyphens ? keptHyphensIn(quotation, keptHyphens) : [];
+  return [quotation, ...readingsWithout(words, quotation, hyphens).map((r) => r.quotation)].some((reading) => foldQuotation(reading).text === all);
+}
+
+type CitedPlace = { label: string; value: string };
+
+/** A range's hyphen and its dash are one mark, as the build reads them (CONTRACT-006 G). */
+export const samePlace = (cited: CitedPlace, stored: JsonObject): boolean => {
+  const plain = (value: unknown) => String(value).replace(/-/g, "–").trim();
+  return cited.label === stored.label && plain(cited.value) === plain(stored.value);
+};
 const list = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isObject) : []);
 const invalid = (file: LoadedFile): boolean => file.problems.some((p) => p.reason === "record_invalid");
 const words = (value: unknown): value is string => typeof value === "string" && value !== "";
@@ -165,12 +192,25 @@ const said = (value: string): string => releasable(value) ?? "a withheld value";
 const optional = <K extends string>(name: K, value: unknown): { [k in K]?: string } =>
   (value === undefined ? {} : { [name]: value }) as { [k in K]?: string };
 
+/** Whether a passage whose address gives its words lies wholly within a cited place, as `quote.page` judges it. */
+export function liesWithin(texts: SourceTexts, passage: JsonObject, cited: CitedPlace): boolean {
+  const now = textAt(texts, passage);
+  if (now.state !== "ok") return false;
+  const anchor = anchorsOf(passage);
+  const unit = (index: number, offset: number) => now.view.streams[now.stream].spans.find((s) => s.index === index)!.start
+    + unitAt(now.view.part(index)!.streams[now.stream], offset);
+  const last = anchor.at(-1)!;
+  const judge = placeJudge([now.view], { label: cited.label, value: cited.value });
+  return judge?.({ view: now.view, stream: now.stream, start: unit(anchor[0]!.index, anchor[0]!.start), end: unit(last.index, last.end) }) === "covered";
+}
+
 type Failure = { state: Exclude<SourceViewState, "highlighted">; why: string };
 const differs = (why: string): Failure => ({ state: "citation_differs", why });
 
 /** Makes source views over one corpus, reading each source file and record list once. */
 export class SourceViews {
-  private readonly texts: SourceTexts;
+  /** The source files read so far, which whoever else reads this corpus may share. */
+  readonly texts: SourceTexts;
   private readonly context: { paged: number; unpaged: number };
   private readonly quotations: unknown[];
   private readonly passages = new Map<string, SourceView>();
@@ -500,7 +540,9 @@ export class SourceViews {
     if (cited.record === undefined) return none("The chapter's citation names no citation record");
     if (!record) return none("No readable citation record has the ID the chapter's citation names");
     if (!live) return none("The citation record the chapter's citation names is retired or breaks a record rule");
-    if (!pointer) return none("The citation records no passage");
+    if (!pointer) {
+      return give({ state: "no_passage", why: "The citation records no passage, so no words of the source are tied to it and nothing is highlighted. Once the cited source's text is held, `passage link` finds the quoted words in it and links them, or says why it cannot." });
+    }
     const failed = this.passagesState(base.passages);
     if (failed) return give(failed);
     const passage = this.record(pointer, "passage")!.data!;
@@ -508,22 +550,29 @@ export class SourceViews {
     if (!named || "problem" in named) found.push(`the chapter's key ${said(cited.key)} ${named && "problem" in named ? named.problem : "names no source"}`);
     else if (!this.supports(named.id, String(passage.source))) found.push(`the chapter's key ${said(cited.key)} names neither the passage's source nor a part of it`);
     const stored = isObject(passage.locator) ? passage.locator : {};
-    // A range's hyphen and its dash are one mark, as the build reads them (CONTRACT-006 G).
-    const plain = (value: unknown) => String(value).replace(/-/g, "–").trim();
+    const same = cited.locator !== undefined && samePlace(cited.locator, stored);
+    // A cited place wider than the passage's own, such as a range of pages, agrees while the passage lies wholly within it.
+    const within = !same && cited.locator !== undefined && liesWithin(this.texts, passage, cited.locator);
     if (!cited.locator) found.push("the chapter cites no place");
-    else if (cited.locator.label !== stored.label || plain(cited.locator.value) !== plain(stored.value)) found.push("the place the chapter cites is not the passage's");
-    const words = foldStored(String((passage.quote as JsonObject).exact));
-    const away = cited.quoted.filter((quotation) => {
-      if (findQuotation(words, quotation)) return false;
-      const hyphens = cited.keptHyphens ? keptHyphensIn(quotation, cited.keptHyphens) : [];
-      return !(hyphens.length > 0 && readingsWithout(words, quotation, hyphens).some((reading) => findQuotation(words, reading.quotation)));
-    });
+    else if (!same && !within) found.push("the place the chapter cites is not the passage's");
+    const away = quotationsAway(String((passage.quote as JsonObject).exact), cited.quoted, cited.keptHyphens);
     if (away.length > 0) found.push(`${away.length === 1 ? "words the chapter quotes from it are" : `${away.length} quotations the chapter takes from it are`} not in the passage's words (mark words that quote no source \`.not-quote\`)`);
     if (found.length > 0) return give(differs(`The chapter's citation disagrees with its passage: ${found.join("; ")}. Nothing is highlighted. \`check\` says more.`));
     return give({
       state: "highlighted",
-      why: `The cited work and place the chapter gives agree with the citation's passage, whose address still gives exactly the words it copied${cited.quoted.length > 0 ? ", and what the chapter quotes from this citation is among them" : ""}. This does not show that the words support the sentence.`,
+      why: `The cited work and place the chapter gives agree with the citation's passage, whose address still gives exactly the words it copied${cited.quoted.length > 0 ? ", and what the chapter quotes from this citation is among them" : ""}.${within ? ` The chapter cites ${said(cited.locator!.label)} ${said(cited.locator!.value)}; the passage lies within it, at ${said(String(stored.label))} ${said(String(stored.value))}.` : ""} This does not show that the words support the sentence.`,
     });
+  }
+
+  /**
+   * The works whose text a chapter citation with this key may be shown in: the
+   * cited work, and the work it is part of. Or why the key names no one work.
+   */
+  citedWorks(key: string): { works: string[] } | { problem: string } {
+    const named = this.named(key);
+    if (!("id" in named)) return named;
+    const container = this.containerOf(named.id);
+    return { works: [named.id, ...(container ? [container] : [])] };
   }
 
   quotation(id: string): SourceView {

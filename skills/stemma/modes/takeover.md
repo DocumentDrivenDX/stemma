@@ -262,11 +262,27 @@ before they write or build.
   <original> --source <id> --acquired-at <time> --actor <kind>:<name>`, or
   `source capture` to keep the file first. Add details with `source enrich` and
   `--from`. A text with no pages cannot confirm a cited page.
+- **Link the quotations.** After you add or restore cited works' text, whether
+  one work or a whole library through `source convert` or `ingest`, run
+  `passage link`. If the author asked only to add text, offer it in one line and
+  run it when they agree. If they asked to read or check the chapter against its
+  sources, run it, and say that it writes passage records and names them in
+  citation records.
+
+  ```sh
+  sh "${CLAUDE_PLUGIN_ROOT}/scripts/stemma.sh" "${CLAUDE_PLUGIN_DATA}" passage link --project "<absolute project path>"
+  ```
+
+  One run covers every chapter, and running it again is safe. Report it as
+  SKILL.md, The chapters in the browser, says: what was linked, where a passage
+  differs from their text, and why each other quotation was left. A link is
+  unreviewed and proves no support. Exit 1 means some quotation is unlinked.
+  Nothing waits for it.
 - **Read it with the sources beside it.** `browse` (or `open`) has a
   **Chapters** view of the copy: each citation and bibliography entry opens its
-  source, and a citation gives its place in their original file. Nothing is
-  highlighted until a citation names a captured passage (SKILL.md, The chapters
-  in the browser).
+  source, and a citation gives its place in their original file. Words are
+  highlighted only for citations linked to a passage, so right after takeover
+  none are.
 - **Repeated entries** are not merged. One choice can settle exact repeats (below).
 - **Review** is optional and out of line (`unreviewed list`, `reviewed`).
 

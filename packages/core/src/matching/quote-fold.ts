@@ -315,24 +315,32 @@ function layoutKept(stored: Folded, needle: Folded, quotation: string, at: numbe
 }
 
 /**
- * Every place the folded quotation stands as one unbroken span that starts and
- * ends at word boundaries. A verbatim occurrence is preferred. With
- * `preformatted`, only places where the quotation also keeps the layout of that
- * text count.
+ * Each place the folded quotation stands, in order, as one unbroken span that
+ * starts and ends at word boundaries, with where it stands in the folded text.
+ * With `preformatted`, only places where the quotation also keeps the layout of
+ * that text count.
  */
-export function findQuotation(stored: Folded, quotation: string, within: Within = anywhere, preformatted: Stretch[] = []): Found | undefined {
-  const needle = foldQuotation(quotation);
-  if (needle.text.length === 0) return undefined;
-  const verbatim = quotation.trim();
-  let first: Found | undefined;
+export function* quotationPlaces(
+  stored: Folded, quotation: string, preformatted: Stretch[] = [], needle: Folded = foldQuotation(quotation),
+): Generator<Span & { at: number; after: number }> {
+  if (needle.text.length === 0) return;
   for (let at = stored.text.indexOf(needle.text); at !== -1; at = stored.text.indexOf(needle.text, at + 1)) {
     const after = at + needle.text.length;
     if (!stored.starts(at) || (after < stored.text.length && !stored.starts(after))) continue;
     if (insideWord(stored.text, at) || insideWord(stored.text, after)) continue;
-    const span = { start: stored.from(at), end: stored.to(after - 1) };
+    if (preformatted.length > 0 && !layoutKept(stored, needle, quotation, at, after, preformatted)) continue;
+    yield { start: stored.from(at), end: stored.to(after - 1), at, after };
+  }
+}
+
+/** The first of those places that `within` allows. A verbatim occurrence is preferred. */
+export function findQuotation(stored: Folded, quotation: string, within: Within = anywhere, preformatted: Stretch[] = []): Found | undefined {
+  const needle = foldQuotation(quotation);
+  const verbatim = quotation.trim();
+  let first: Found | undefined;
+  for (const { at, after, ...span } of quotationPlaces(stored, quotation, preformatted, needle)) {
     if (!within(span)) continue;
     const kept = preformatted.length === 0 ? undefined : stretchAt(preformatted, span.start);
-    if (preformatted.length > 0 && !layoutKept(stored, needle, quotation, at, after, preformatted)) continue;
     if (stored.original.slice(span.start, span.end) === verbatim) return { ...span, match: "exact", folds: [], joined: [] };
     if (first) continue;
     const here = stored.appliedIn(at, after);

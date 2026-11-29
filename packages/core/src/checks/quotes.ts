@@ -257,7 +257,7 @@ export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): R
   return results;
 }
 
-interface Occurrence { view: TextView; stream: StreamName; start: number; end: number }
+export interface Occurrence { view: TextView; stream: StreamName; start: number; end: number }
 
 function occurrences(views: TextView[], quotation: string, keptHyphens: string[] = [], most = 50): Occurrence[] {
   const out: Occurrence[] = [];
@@ -278,7 +278,7 @@ function occurrences(views: TextView[], quotation: string, keptHyphens: string[]
   return out;
 }
 
-type Where = "covered" | "partly" | "elsewhere" | "unknown";
+export type Where = "covered" | "partly" | "elsewhere" | "unknown";
 
 const sameNumber = (a: string, b: string) => {
   const [x, y] = [numberOf(a.toUpperCase()) ?? numberOf(a.toLowerCase()), numberOf(b.toUpperCase()) ?? numberOf(b.toLowerCase())];
@@ -330,6 +330,20 @@ function citedLabels(locator: JsonObject): string[] | undefined {
 
 const PAGE_TERMS = ["page", "folio", "chapter", "paragraph", "section", "line"];
 
+/**
+ * How a place in the text of these source files stands against a cited place, by
+ * the rules of `quote.page`. Undefined for a locator whose form cannot be
+ * compared with source text.
+ */
+export function placeJudge(views: TextView[], locator: JsonObject): ((o: Occurrence) => Where) | undefined {
+  const term = String(locator.label);
+  if (!PAGE_TERMS.includes(term)) return undefined;
+  // A section of a work with pages, or with no headings here, cannot be placed in its text.
+  const places = term === "section" && sectionedViews(views).length > 0 ? citedPlaces(locator) : undefined;
+  const named = term === "section" ? places && [] : citedLabels(locator);
+  return named ? (o) => whereIs(o, term, named, places ?? []) : undefined;
+}
+
 const pageQuotations = (corpus: Corpus): QuotedUse[] =>
   cited(corpus).quoted.filter(({ use }) => PAGE_TERMS.includes(String(use.locator?.label)));
 
@@ -340,15 +354,13 @@ export function quotePageResults(corpus: Corpus, texts = new SourceTexts(corpus)
     const source = idOf(matches[0]!)!;
     const locator = use.locator!;
     const { views } = texts.of(source);
-    // A section of a work with pages, or with no headings here, cannot be placed in its text.
-    const places = locator.label === "section" && sectionedViews(views).length > 0 ? citedPlaces(locator) : undefined;
-    const named = locator.label === "section" ? places && [] : citedLabels(locator);
+    const judge = placeJudge(views, locator);
     const found = occurrences(views, text, keptHyphens);
     // Lines are judged only for a source with text kept line for line; a line of a poem or a play is not numbered by Stemma.
     if (locator.label === "line" && !texts.of(source).views.some((v) => v.firstLine !== undefined)) return [];
     // Words that are not found are quote.present's finding; an unreadable locator is locator.extent's.
-    if (!named || found.length === 0) return [];
-    const judged = found.map((o) => ({ o, where: whereIs(o, String(locator.label), named, places ?? []) }));
+    if (!judge || found.length === 0) return [];
+    const judged = found.map((o) => ({ o, where: judge(o) }));
     const best = (["covered", "partly", "elsewhere", "unknown"] as const).find((w) => judged.some((j) => j.where === w))!;
     const shown = judged.filter((j) => j.where === best).slice(0, 5);
     const outcome = best === "covered" ? "pass" : best === "unknown" ? "unverifiable" : "fail";
