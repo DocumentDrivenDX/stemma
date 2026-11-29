@@ -268,16 +268,20 @@ Before and after were both run on these projects.
 - The scale test does not catch scans that compare records by identity.
 - Adding a research note changes a count in the export but not its data
   identity, so `graph status` still calls the export current.
-- The PDF reader's 4 GiB bound covers only the reading process; the whole
-  command reached 5.9 GB on an invented 5,000-page book of 700 words a page, and
-  a denser book may be refused.
+- Closed for the invented case: a command that reads an original PDF keeps
+  within 4 GiB, its reading process included, and refuses a denser book
+  (CONTRACT-002 B, "Reading a PDF", with the measurements). The command's own
+  memory after the reading is not watched, and a manuscript's page facts keep
+  their bound on the reading process alone.
 - A finding on a manuscript citation with no record has the chapter path as its
   subject, so no record's states show it.
 - Estimates on scans (iteration 25, "Measured: estimates on scans") use only the
   recognition layer's positions. Open refinements: a check of the boxes against
   the image beyond blank places; scans from other tools, measured; image-only
-  pages, which would need a recognition engine. On pages that are not scans,
-  quotations split by a line-end hyphen or holding a ligature are still unmarked.
+  pages, which would need a recognition engine.
+- Closed: on pages that are not scans, a quotation that holds a split word whole,
+  or a Latin ligature whole, is now marked (CONTRACT-005 M). The worked example
+  has not been measured again.
 
 ## From the PostgreSQL worked example
 

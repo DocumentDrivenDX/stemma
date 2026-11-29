@@ -21,8 +21,14 @@ export interface RecordWrite extends FileWrite { id: string }
 export const LIMITS = {
   input_bytes: 500 * 1024 * 1024, parts: 5000, text_bytes: 100 * 1024 * 1024, page_map_bytes: 5 * 1024 * 1024,
   conversion_seconds: 300,
-  // The resident memory at which the process that reads an original PDF ends itself.
+  // The resident memory a command that reads an original PDF keeps within: the
+  // reading process ends itself past it, less what the command itself holds.
   pdf_memory_bytes: 4 * 1024 * 1024 * 1024,
+  // The pieces of text one original PDF may give, so that what the command holds
+  // and makes of them stays within that too; and what the command takes to hold
+  // each piece while the reading goes on.
+  pdf_pieces: 7_000_000,
+  pdf_piece_held_bytes: 160,
 };
 
 const time = (now: Date) => now.toISOString().replace(/\.\d+Z$/, "Z");

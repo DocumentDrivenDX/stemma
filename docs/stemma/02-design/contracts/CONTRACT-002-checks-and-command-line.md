@@ -213,36 +213,56 @@ is made in a process of its own, which gets the file's bytes, opens no listener,
 makes no request, and writes no file. What the PDF library prints while it loads
 is printed for a command's first reading only.
 
-- **Memory bound.** A few KB of PDF can unpack to gigabytes, and the library
-  unpacks them without yielding. A thread of the reading process, started before
-  anything is read, looks at its resident memory every 5 ms and kills it once it
-  is over 4 GiB (4,294,967,296 bytes; `doctor` shows it). Without that thread
-  nothing is read. The command then names the file as the caller named it (for
-  `ingest` comparing again, the path where it found the original) and the limit,
-  and exits 5. No setting raises the limit.
+- **Memory bound.** A command that reads a PDF keeps within 4 GiB
+  (4,294,967,296 bytes; `doctor` shows it) of resident memory, in two ways. A
+  few KB of PDF can unpack to gigabytes, and the library unpacks them without
+  yielding: so a thread of the reading process, started before anything is read,
+  looks at that process's resident memory every 5 ms and kills it once it is
+  over its share. The share is 4 GiB less what the command holds when it starts
+  the reading, and less 160 bytes for each piece of text sent to the command so
+  far. Without that thread nothing is read. And the command takes at most
+  7,000,000 pieces of text from one PDF, as the pinned library gives them
+  (words placed one by one, and the spaces between them, are each a piece), so
+  that what it makes of a reading stays within the bound too. The reading
+  process sends each 50 pages as it reads them and does not keep them. Past the
+  share, the command names the file as the caller named it (for `ingest`
+  comparing again, the path where it found the original) and the limit; past the
+  pieces, it names the file and that limit, says that a denser file would take
+  more than 4 GiB, and to split it. Both exit 5. No setting raises either
+  limit.
 - **Time.** The 300-second limit is looked at between pages; the process is
   also ended 10 seconds past it, which covers a single page that does not end.
 - **What is written.** The command that reads writes nothing from a reading
   that fails. `ingest` stops there: the source files and records it finished
   before stay, and it can keep a whole copy of the file it was capturing in the
   ignored `.stemma/originals/`.
-- **How the limit was chosen** (one macOS system, Apple silicon; the system's
-  peak resident figure for the reading process). The 14 originals of the worked
-  example, 2.7 to 62 MB with 5,022 pages, needed at most 901 MiB (836 pages).
-  Invented books needed more: 5,000 pages with 450 separately placed words
-  each, 3.1 GiB; a scan of 494 MiB and 900 pages, near the input limit, 3.8
-  GiB, of which the thread saw about 3.1 GiB. A file that needs more than the
-  bound is not read, even if it is a real book; none is known.
-- **What the bound does not do.** The process passes it by what is taken between
-  two looks. The system's peak figure also counts memory the process has freed
-  and the system has not taken back, which the thread's figure leaves out: with
-  crafted files of a few KB, that figure reached 4.8 GiB before the process was
-  killed. Pages the system has compressed or swapped out are not counted. The
-  bound does not include the command that started the reading, which holds the
-  file and the text it gets back (at most 2.3 GiB in the runs above). A
-  computer with less free memory than that can still run short. On Linux and
-  Windows the bound is untested; where a system does not report that the
-  process was killed, the command still stops, with exit 70.
+- **What was measured** (one macOS system, Apple silicon; the resident memory
+  of the command and the reading process together, sampled about every 150 ms;
+  one run each). An invented book of 135 MB with 5,000 pages of 700 separately
+  placed words, 6,650,000 pieces: `source convert` peaked at 3.07 GiB (3.29
+  GB), the reading process alone at 2.30 GiB, and `source verify` of what it
+  wrote at 3.37 GiB (3.62 GB). Before the pages were sent as read and the
+  command's own memory counted, `source convert` of it peaked at 6.16 GiB (6.61
+  GB). The limit of pieces leaves little room above this book. Earlier, with the
+  reading process measured alone by the system's peak figure: the 14 originals
+  of the worked example, 2.7 to 62 MB with 5,022 pages, needed at most 901 MiB;
+  a scan of 494 MiB and 900 pages, near the input limit, 3.8 GiB, of which the
+  thread saw about 3.1 GiB. Such a scan has not been run since the command's
+  share came off, and one much heavier would now be refused. A file that needs
+  more than the bound is not read, even if it is a real book.
+- **What the bound does not do.** The reading process passes its share by what
+  is taken between two looks. The system's peak figure also counts memory a
+  process has freed and the system has not taken back, which the thread's figure
+  leaves out: with crafted files of a few KB, that figure reached 4.8 GiB before
+  the process was killed. Pages the system has compressed or swapped out are not
+  counted. Nothing watches the command's own memory after the reading: it rests
+  on the limits of pieces, pages and text, and on the figures above. A project
+  that already holds much source text, many tagged tables, or 100 MiB of text in
+  long pieces has not been measured. A computer with less free memory can still
+  run short. On Linux and Windows the bound is untested; where a system does not
+  report that the process was killed, the command still stops, with exit 70.
+  The bound on a manuscript's page facts (CONTRACT-003 I) is on its reading
+  process alone.
 
 ### B2. Locations and text that is not held (FR-98, FR-104)
 

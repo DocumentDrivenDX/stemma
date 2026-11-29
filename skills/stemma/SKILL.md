@@ -152,7 +152,11 @@ A request to import, copy or keep such files means:
   gets a source record, the author's own drafts included. The Markdown in
   `sources/` is what the project stores and cites, tied to the original by hash.
 - **Use the built-in converter**, not another program or a script of your own,
-  for the formats it reads (DOCX, PDF, EPUB, HTML, Markdown, plain text). Say
+  for the formats it reads (DOCX, PDF, EPUB, HTML, Markdown, plain text). A
+  very large or dense PDF is refused with exit 5 and nothing written: a command
+  that reads one keeps within 4 GiB of memory and takes at most 7,000,000 pieces
+  of text from it. Pass on the message; do not retry, and offer the author a
+  split into smaller files, which each need their own source file. Say
   what conversion leaves behind: for DOCX, comments, tracked deletions, page
   numbers, running heads, images, automatic list and heading numbers, and
   characters inserted as symbols.

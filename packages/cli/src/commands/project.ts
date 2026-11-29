@@ -45,7 +45,7 @@ function doctor(options: Options): number {
     `Working directory: ${info.working_directory}`,
     `Project: ${project || "none named"}`,
     `Platform: ${info.platform}. ${info.platform_status}`,
-    `Limits on originals: ${LIMITS.input_bytes / 1048576} MiB a file, ${LIMITS.text_bytes / 1048576} MiB of text and ${LIMITS.parts} pages or sections. Reading a PDF is stopped past ${LIMITS.pdf_memory_bytes / 1073741824} GiB of memory.`,
+    `Limits on originals: ${LIMITS.input_bytes / 1048576} MiB a file, ${LIMITS.text_bytes / 1048576} MiB of text and ${LIMITS.parts} pages or sections. A command that reads a PDF keeps within ${LIMITS.pdf_memory_bytes / 1073741824} GiB of memory, and takes no PDF of more than ${LIMITS.pdf_pieces.toLocaleString("en-US")} pieces of text.`,
     `Limits on a Word manuscript: ${WORD_LIMITS.file_bytes / 1048576} MiB a file, ${WORD_LIMITS.total_bytes / 1048576} MiB expanded, ${WORD_LIMITS.entries} archive entries. No Word file saved by a real tool has been tested.`,
     `Limits on a PDF manuscript: ${PDF_MANUSCRIPT_LIMITS.file_bytes / 1048576} MiB a file, ${PDF_MANUSCRIPT_LIMITS.pages} pages, ${PDF_MANUSCRIPT_LIMITS.text_bytes / 1048576} MiB of text, ${PDF_MANUSCRIPT_LIMITS.pieces} pieces of text, ${PDF_MANUSCRIPT_LIMITS.annotations} annotations and ${PDF_MANUSCRIPT_LIMITS.milliseconds / 1000} seconds. Reading it is stopped past ${PDF_MANUSCRIPT_LIMITS.memory_bytes / 1073741824} GiB of memory. No PDF saved by a real tool has been tested.`,
     missing.length === 0

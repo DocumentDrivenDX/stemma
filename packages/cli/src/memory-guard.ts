@@ -3,15 +3,23 @@
 // the file), and the library unpacks them without yielding, so a timer beside it
 // would not run. This looks from a thread of its own, and ends the whole process
 // at once.
-const GUARD = `onmessage = (event) => {
-  const look = () => { if (process.memoryUsage.rss() > event.data) process.kill(process.pid, "SIGKILL"); };
+const GUARD = `let most;
+const look = () => { if (process.memoryUsage.rss() > most) process.kill(process.pid, "SIGKILL"); };
+onmessage = (event) => {
+  const first = most === undefined;
+  most = event.data;
   look();
-  setInterval(look, 5);
-  postMessage("watching");
+  if (first) {
+    setInterval(look, 5);
+    postMessage("watching");
+  }
 };`;
 
-/** Resolves once the guard is looking. A PDF is never read without it. */
-export function guard(most: number): Promise<void> {
+/**
+ * Resolves once the guard is looking. A PDF is never read without it. What it
+ * resolves to changes the bound.
+ */
+export function guard(most: number): Promise<(most: number) => void> {
   return new Promise((resolve, reject) => {
     if (!(most > 0)) return reject(new Error("no bound"));
     const thread = new Worker(URL.createObjectURL(new Blob([GUARD], { type: "text/javascript" })));
@@ -21,7 +29,7 @@ export function guard(most: number): Promise<void> {
     thread.addEventListener("close", lost);
     thread.addEventListener("message", () => {
       watching = true;
-      resolve();
+      resolve((next) => thread.postMessage(next));
     });
     thread.postMessage(most);
   });
