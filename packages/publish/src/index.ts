@@ -6,6 +6,7 @@ export * from "./converter.ts";
 export { lastDirection, rightToLeft } from "./direction.ts";
 export * from "./fonts.ts";
 export * from "./evidence.ts";
+export * from "./print.ts";
 export * from "./report.ts";
 export * from "./typst.ts";
 export * from "./manuscript.ts";

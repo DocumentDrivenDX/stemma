@@ -981,9 +981,19 @@ reported as unchecked.
 ## Building chapter files
 
 `build draft` and `build camera-ready` make a basic PDF of `manuscript/`. It is
-not a print-ready book: no title or copyright page of its own, trim marks or
-archival PDF. Say so when you hand it over. Build whenever the author asks,
-whatever is open.
+not a print-ready book: no title or copyright page of its own and no crop marks,
+and no printer or print standard has checked it. Say so when you hand it over.
+Build whenever the author asks, whatever is open.
+
+- **Print and archival PDF (camera-ready only).** Set `book_style.bleed` only
+  where the author gives the bleed their printer asks for, such as `"0.125in"`
+  or `"3mm"`; then `print.pdf` has it. Pass on that it has no BleedBox or crop
+  marks and no PDF/X. `archival-a2b.pdf` is what the typesetter wrote when asked
+  for PDF/A-2b. **Never say it conforms, is validated or is accessible**: say
+  that Stemma did not validate it, and that a PDF/A validator can. Where
+  `build.archival_pdf` is open, give what the typesetter said and the figures;
+  offer to use an SVG the author supplies in place of a PDF figure, and never
+  turn a figure into pixels yourself.
 
 - **Figures and their pictures.** A figure block names its file by SHA-256:
   `::: figure {#fig-id sha256="…" media="image/png" alt="…" width="80%"}`, the
@@ -1076,7 +1086,8 @@ whatever is open.
   `image.vector`, `image.font`, `build.missing_character` (a character that shows as an empty box or as
   nothing, with its PDF pages and chapter lines), `build.unconverted` (a block
   printed as written) and `build.chapter_left_out` (a chapter file whose record
-  is retired); camera-ready also `build.uncommitted`. Explain them like any
+  is retired); camera-ready also `build.uncommitted`, `build.print_pdf` and
+  `build.archival_pdf`. Explain them like any
   finding. None stops a build, and the author can dismiss any but
   `build.uncommitted`. Never change the author's words or characters to clear
   one without their say-so. Commit only if the author asks.

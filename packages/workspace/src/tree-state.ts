@@ -19,6 +19,17 @@ export interface TreeState {
   changed: string[];
 }
 
+/**
+ * When the commit checked out was made, in seconds, or undefined with no commit. The commit is read as it is stored, so
+ * that no setting of git's, such as one that checks signatures, runs anything.
+ */
+export function commitTime(root: string): number | undefined {
+  const read = spawnSync("git", ["--no-optional-locks", "-C", root, "cat-file", "commit", "HEAD"], { encoding: "utf8" });
+  if (read.status !== 0) return undefined;
+  const found = /^committer .* (\d+) [+-]\d{4}$/m.exec(read.stdout.split("\n\n")[0]!);
+  return found ? Number(found[1]) : undefined;
+}
+
 export function treeState(root: string): TreeState {
   const unknown: TreeState = { available: false, changed: [] };
   const project = realpathSync(root);

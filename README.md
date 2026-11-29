@@ -154,7 +154,10 @@ PDFs and page images stay out of the repository.
   credit, a permission or alternative text, or whose file tells where it was
   taken or by whom; the PDF is built without that data, and your files are not
   changed. TIFF and EPS pictures are converted only by a program you name that
-  is already installed. It is not ready to print. The citation forms are
+  is already installed. A build without the mark also makes a print PDF with
+  the bleed your printer asks for, and asks the typesetter for an archival
+  PDF/A-2b, saying when it cannot; neither file is checked against a standard,
+  and the book is not claimed ready to print. The citation forms are
   unverified, and citations written in the text are set as notes.
 - Explains every finding: what is wrong, the evidence, why it matters, and what
   to do. Nothing is blocked. A project is called checked clean only when nothing

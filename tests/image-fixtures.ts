@@ -77,11 +77,12 @@ export function exifBlock(told: Told, little = false): Buffer {
 const segment = (marker: number, data: Buffer): Buffer => Buffer.concat([Buffer.from([0xff, marker]), u16(data.length + 2), data]);
 
 /**
- * A grey baseline JPEG of `width` by `height` pixels: every block holds only a
- * zero difference and the end mark, each coded in one bit.
+ * A flat baseline JPEG of `width` by `height` pixels, grey unless four channels (CMYK) are asked for: every block holds
+ * only a zero difference and the end mark, each coded in one bit.
  */
-export function makeJpeg(width: number, height: number, told: Told & { comment?: string; xmp?: string; thumbnailText?: string } = {}): Uint8Array {
-  const blocks = Math.ceil(width / 8) * Math.ceil(height / 8);
+export function makeJpeg(width: number, height: number, told: Told & { comment?: string; xmp?: string; channels?: 1 | 4 } = {}): Uint8Array {
+  const channels = Array.from({ length: told.channels ?? 1 }, (_, i) => i + 1);
+  const blocks = Math.ceil(width / 8) * Math.ceil(height / 8) * channels.length;
   const scan = Buffer.alloc(Math.ceil((blocks * 2) / 8));
   const spare = scan.length * 8 - blocks * 2;
   if (spare > 0) scan[scan.length - 1] = (1 << spare) - 1;
@@ -94,10 +95,10 @@ export function makeJpeg(width: number, height: number, told: Told & { comment?:
     ...(told.xmp === undefined ? [] : [segment(0xe1, Buffer.from(`http://ns.adobe.com/xap/1.0/\0${told.xmp}`, "utf8"))]),
     ...(told.comment === undefined ? [] : [segment(0xfe, Buffer.from(told.comment, "utf8"))]),
     segment(0xdb, Buffer.from([0, ...new Array<number>(64).fill(1)])),
-    segment(0xc0, Buffer.from([8, ...u16(height), ...u16(width), 1, 1, 0x11, 0])),
+    segment(0xc0, Buffer.from([8, ...u16(height), ...u16(width), channels.length, ...channels.flatMap((id) => [id, 0x11, 0])])),
     segment(0xc4, huffman(0x00)),
     segment(0xc4, huffman(0x10)),
-    segment(0xda, Buffer.from([1, 1, 0, 0, 63, 0])),
+    segment(0xda, Buffer.from([channels.length, ...channels.flatMap((id) => [id, 0]), 0, 63, 0])),
     scan,
     Buffer.from([0xff, 0xd9]),
   ]));

@@ -42,6 +42,8 @@ export const CHECK_DESCRIPTIONS: Record<string, string> = {
   "build.missing_character": "characters that do not show in the PDF (checked during a build)",
   "build.unconverted": "unconverted blocks printed as written (checked during a build)",
   "build.chapter_left_out": "chapter files left out of the PDF (checked during a build)",
+  "build.archival_pdf": "whether an archival PDF could be made (checked during a camera-ready build)",
+  "build.print_pdf": "whether a print PDF with bleed could be made (checked during a camera-ready build)",
   "changelog.missing": "the changelog entry (checked during a build)",
   "package.leak": "protected text in a reviewer package (checked during a build)",
 };

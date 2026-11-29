@@ -227,6 +227,22 @@ export const TEMPLATES = {
   "image.metadata:image_unreadable": explain(
     "A picture's metadata was not looked at, because its file was not read.", "A position or a name inside it would go unnoticed.",
     ["Do what the evidence says, then run `check` again. On a copy that does not hold the image files, nothing needs doing; this stays reported."]),
+  "build.archival_pdf:tool_limit": explain(
+    "No archival PDF was made: the typesetter could not write this book as PDF/A-2b. This is a limit of the tool, which the evidence quotes. The other PDFs were written. No figure was turned into pixels to get round it.",
+    "A library, printer or publisher that asks for PDF/A has no file to take.",
+    ["Do what the evidence says: for example, give a figure that is a PDF as an SVG instead, or fix a character no font holds, and build again. Where nobody asks for PDF/A, you need do nothing. Stemma never claims that a file conforms."]),
+  "build.archival_pdf:cmyk_picture": explain(
+    "No archival PDF was made: a picture may be in CMYK, and an archival PDF is made for black-and-white and RGB books only. The other PDFs were written.",
+    "A library, printer or publisher that asks for PDF/A has no file to take.",
+    ["Where you need the archival file, give the figures the evidence names in RGB or grey, and build again. Keep your originals."]),
+  "build.print_pdf:bleed_not_understood": explain(
+    "No print PDF was made: the bleed set in stemma.json is not one Stemma can use. book.pdf, without a bleed area, was written.",
+    "A printer that asks for a bleed area has no file with one.",
+    ["Write book_style.bleed as a length such as \"0.125in\" or \"3mm\", at most one inch, as your printer states it, and build again."]),
+  "build.print_pdf:tool_limit": explain(
+    "No print PDF was made: the typesetter could not make the pages with the bleed asked for as it made them without it. book.pdf was written.",
+    "A printer that asks for a bleed area has no file with one.",
+    ["Report this to Stemma with what the evidence says. Meanwhile ask your printer whether book.pdf will do."]),
   "build.uncommitted:uncommitted_changes": explain(
     "The project had changes that git does not yet hold when this was built.",
     "Nobody can later get back the exact files this PDF was built from.",

@@ -115,10 +115,10 @@ describe("what the apparatus holds, and when it is made", () => {
     expect(book.notes.join("\n")).toContain(`manuscript/${SECOND}.md has no level-1 heading`);
   });
 
-  test("another book style and settings not applied are said", () => {
-    const notes = made({ chapters: { [FIRST]: "# A\n" }, settings: { book_style: { style: "grand", bleed: "3mm" } } }).notes.join("\n");
-    expect(notes).toContain("a book_style.style this version does not have");
-    expect(notes).toContain("book_style.bleed, which this version does not apply");
+  test("another book style is said, and the pages take no bleed unless the print copy asks for it", () => {
+    const book = made({ chapters: { [FIRST]: "# A\n" }, settings: { book_style: { style: "grand", bleed: "3mm" } } });
+    expect(book.notes.join("\n")).toContain("a book_style.style this version does not have");
+    expect(book.typ).not.toContain("bleed:");
   });
 
   test("only the draft is marked, and the same files give the same bytes", () => {

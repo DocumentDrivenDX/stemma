@@ -165,6 +165,14 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "Run by a build of the chapter files. Text in a drawing must be set in a face the typesetter holds, and a PDF figure must hold its fonts.",
     limits: "It does not compare how the text looks.",
   },
+  "build.print_pdf": {
+    summary: "Run by a camera-ready build of the chapter files whose settings set a bleed: the print PDF with that bleed must be made.",
+    limits: "It reports only a failure. No bleed box or crop marks are written, and nothing shows that a printer accepts the file.",
+  },
+  "build.archival_pdf": {
+    summary: "Run by a camera-ready build of the chapter files: the PDF/A-2b file must be made by the pinned typesetter.",
+    limits: "It reports only a failure. A written file was not validated against the standard, and no conformance or accessibility is claimed.",
+  },
   "build.missing_character": {
     summary: "Run by a build of the chapter files. Every character set must show in the PDF: each one that no built-in face of the typesetter has is reported with its PDF pages and chapter lines.",
     limits: "It looks for empty glyphs. It does not judge how the characters that do show are set, and a face used beside the book's own is only a build note. It is not run by `check`.",

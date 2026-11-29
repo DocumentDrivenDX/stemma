@@ -371,10 +371,11 @@ records, not from the files.
 Trim size is `trim_size` in `stemma.json`: `6x9in`, `5.5x8.5in`, or `a5`. A
 draft carries the unverified watermark; a `camera-ready` build carries none
 (CONTRACT-002 F). Both are written whatever the findings. The first special PDF
-standard is PDF/A, for black-and-white or RGB books. If the pinned Typst cannot
-produce it, for example from a placed figure or without alternative text
-(unverified), the build reports a tool limit and still writes the other outputs.
-No output is claimed to conform to PDF/A or to be accessible unless verified.
+standard is PDF/A, for black-and-white or RGB books, at the level PDF/A-2b
+("Print and archival PDF" below). If the pinned Typst cannot produce it, for
+example from a placed PDF figure, the build reports a tool limit and still
+writes the other outputs. No output is claimed to conform to PDF/A or to be
+accessible unless verified.
 The build checks that Typst's note numbers equal those given to citeproc-js; a
 mismatch is a tool failure, because the citations would be wrong.
 
@@ -515,11 +516,36 @@ mismatch is a tool failure, because the citations would be wrong.
     text in a stand-in or leaves it out without a warning, and a PDF figure that
     uses a font it does not hold. These are the cases looked for, not a proof
     that a drawing is kept.
+- **Print and archival PDF (as built, FR-57; `build camera-ready` only).** Both
+  are typeset from the same book, with the same images and fonts as `book.pdf`,
+  and listed in `build.json` with their digests. A draft makes neither.
+  - **Print PDF, `print.pdf`,** only where `book_style.bleed` sets a bleed: a
+    length in `in`, `mm`, or `pt`, above none and at most one inch. Without
+    one, the build says that `book.pdf` has pages at the trim size and no bleed
+    area. The pages are those of `book.pdf` with that bleed on every side; the
+    build reads the file back and keeps it only where it has as many pages and
+    each page's MediaBox is its TrimBox grown by the bleed. **Tool limit:** the
+    pinned Typst writes no BleedBox and no crop marks, and the build says so.
+    Chapter markup cannot run a picture into the bleed. No PDF/X and no colour
+    separation is made or claimed.
+  - **Archival PDF, `archival-a2b.pdf`,** named for the level asked, PDF/A-2b,
+    which the pinned Typst is told to enforce. The PDF/A has a creation date,
+    which the standard asks for: when the commit checked out was made, or, with
+    no commit, 1 January 1970, said as a placeholder; the same commit gives the
+    same bytes. The file is kept only where its own metadata states part 2,
+    conformance B. The build says the file states that level, that Stemma did
+    not validate it, and that neither conformance nor accessibility is claimed.
+    Figures with no alternative text are named. Where Typst refuses it, as with
+    a placed PDF figure (or an EPS converted to PDF) or a character no face
+    holds, `build.archival_pdf` reports a tool limit with what Typst said, and
+    nothing is rasterized to get round it. Where a placed JPEG has four colour
+    channels, which may be CMYK, none is attempted. The other outputs are
+    written in every case.
 - **Not in this version.** A cross-reference gives a figure's or table's
   number, or any target's page, written as that page prints it; a number asked
   of a heading or an alternatives section, or a target that does not exist, is
-  printed as a bracketed mark and named. There are no print or archival forms,
-  and no title, half-title, or copyright page is generated.
+  printed as a bracketed mark and named. No title, half-title, or copyright
+  page is generated.
 - **Right-to-left text and fonts (as built, FR-37; chapter builds only).** The
   book's main text is left to right; right-to-left main text is experimental.
   - **Direction.** A span or block quote runs right to left where `dir="rtl"`
@@ -960,6 +986,7 @@ containing raw HTML, expecting `manuscript_unsupported`.
 | Element | Evidence | Not shown |
 |---|---|---|
 | Reader, sentence and quotation rules, and the checks that read them, over footnotes and endnotes | Tests over invented text on one macOS system | Real manuscripts, Linux, Windows, whether authors tolerate the syntax |
+| Images, the print PDF, and the archival PDF (G) | Tests over pictures the tests make, with the pinned Typst, on one macOS system: placement, pixel sizes, metadata left out of PDFs, converter scripts, page boxes, and the PDF/A level a file states; `sips` tried once by hand on a made TIFF | Real photographs and drawings, ImageMagick, Ghostscript and a hostile EPS, a PDF/A validator, a printer, and how any PDF looks; Linux, Windows |
 | Lists, block quotes, emphasis, language, figures, tables, alternatives, cross-references, index entries, and the tree a renderer reads (E) | Tests over invented text on one macOS system | Any renderer reading the tree; real manuscripts, Linux, Windows; agreement with a CommonMark library beyond the tested cases |
 | Edits | The span edit, tested over invented bytes on one macOS system | Any command that edits a chapter; working out the ranges of a citation or a claim; Linux, Windows |
 | Takeover output | Written for Word files and read back by the reader; tests over invented files and over seeded markup-like text, nested quotes and lists, and formatting, on one macOS system | Real manuscripts; how files saved by real tools mark quotations, lists, and formatting; agreement with another CommonMark library; Linux, Windows |

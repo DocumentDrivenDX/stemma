@@ -348,6 +348,10 @@ const PLAIN_CHECKS: { id: string; question: string; looks: string; limit: string
     limit: "It reads only that mark. It does not show that other blocks were converted correctly." },
   { id: "build.chapter_left_out", question: "Is every chapter file in the PDF?", looks: "While building a PDF, it lists each chapter file left out because its chapter record is retired.",
     limit: "It reads only chapter files and their records. It cannot know of a chapter that is not among your files." },
+  { id: "build.print_pdf", question: "Did you get the print PDF you asked for?", looks: "A camera-ready build of a project that sets a bleed writes a second PDF with that bleed area around each page. This reports when it could not.",
+    limit: "It says nothing when the file is written. Stemma writes no crop marks and no separate bleed box, and makes no claim that a printer will accept the file." },
+  { id: "build.archival_pdf", question: "Could an archival copy be made?", looks: "A camera-ready build also asks the typesetter for a PDF/A-2b file for keeping, and reports when it could not be made, such as when a figure is itself a PDF or a picture is in CMYK.",
+    limit: "It says nothing when the file is written, and a written file is not shown to conform. Check it with a PDF/A validator if conformance matters. No claim is made that any PDF is accessible." },
   { id: "build.uncommitted", question: "Can the files behind the PDF be got back?", looks: "A camera-ready build reports changes to your project that git does not yet hold, or that there is no commit.",
     limit: "It says nothing about whether the committed files are right, or whether source text that git leaves out can still be had." },
 ];

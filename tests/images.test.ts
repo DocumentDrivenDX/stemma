@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import {
   blankEmbeddedMetadata, embeddedPictureMetadata, figureImages, imageFacts, METADATA_KINDS, placedCopy, placedSize, renderReport, runChecks,
 } from "@stemma/core";
-import { buildBook, converterArguments, findConverter } from "@stemma/publish";
+import { bleedOf, buildBook, converterArguments, findConverter } from "@stemma/publish";
 import { type Corpus, isImagePath, loadCorpus, sha256 } from "@stemma/records";
 import { readAsset, readProject } from "@stemma/workspace";
 import { planImages } from "../packages/cli/src/figure-images.ts";
@@ -132,6 +132,25 @@ describe("what is read from a file", () => {
     const tall = placedSize("6x9in", figure, { width: 100, height: 1000 });
     expect(tall.height).toBeCloseTo(532 * 0.8);
     expect(tall.width).toBeCloseTo(532 * 0.08);
+  });
+});
+
+describe("the bleed a project asks for", () => {
+  test("is a length above none and at most an inch, or is said not to be understood", () => {
+    const of = (bleed: unknown) => bleedOf({ book_style: { bleed } as never });
+    expect(of("0.125in")).toEqual({ points: 9, stated: "0.125 in" });
+    expect(of("3mm")).toEqual({ points: 8.504, stated: "3 mm" });
+    expect(of("72pt")).toMatchObject({ points: 72 });
+    for (const bad of ["", "0mm", "2in", "-3mm", "3", "3cm", "3mm); #panic(", 9]) expect([bad, of(bad)]).toEqual([bad, { problem: expect.stringContaining("book_style.bleed") }]);
+    expect(bleedOf({})).toBeUndefined();
+  });
+
+  test("only the copy made for print or for the archive differs from the book", () => {
+    const corpus = pictured([]).corpus();
+    expect(buildBook(corpus, "camera-ready", [], new Map(), { bleed: 9 }).typ).toContain("bleed: 9pt, numbering: ");
+    expect(buildBook(corpus, "camera-ready", [], new Map(), { dated: true }).typ).toContain("date: auto)");
+    expect(buildBook(corpus, "camera-ready").typ).toContain("date: none)");
+    expect(buildBook(corpus, "camera-ready").typ).not.toContain("bleed");
   });
 });
 

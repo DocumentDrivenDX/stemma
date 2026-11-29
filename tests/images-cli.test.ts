@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { assetDirectory, openPdf } from "@stemma/extract";
-import { obtainTypst, TYPST_VERSION, typstPath } from "@stemma/publish";
+import { obtainTypst, pageBoxes, statedArchivalLevel, TYPST_VERSION, typstPath } from "@stemma/publish";
 import { canonical, recordPath, sha256 } from "@stemma/records";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { bookFiles, FIRST } from "./chapter-book.ts";
@@ -153,6 +153,88 @@ describe("a build places figures' images", () => {
     expect(run(root, "check").out).toContain("[image.resolution]");
     expect(TYPST_VERSION).toBe("0.15.1");
   }, 120_000);
+});
+
+describe("the print PDF and the archival PDF", () => {
+  const commit = (root: string): void => {
+    for (const args of [["init", "-q"], ["add", "."], ["commit", "-qm", "book"]]) {
+      const done = Bun.spawnSync(["git", "-C", root, "-c", "user.name=A", "-c", "user.email=a@example.invalid", "-c", "commit.gpgsign=false", ...args],
+        { env: { ...process.env, GIT_COMMITTER_DATE: "2026-02-03T04:05:06Z" } });
+      expect(done.exitCode).toBe(0);
+    }
+  };
+  const ownResults = (root: string): [string, string][] => (read(root, "build/camera-ready/report.json").body.results as Found[])
+    .filter((r) => r.check === "build.print_pdf" || r.check === "build.archival_pdf").map((r) => [r.check, r.reason_code ?? ""]);
+  const why = (root: string, check: string): string => JSON.stringify((read(root, "build/camera-ready/report.json").body.results as Found[]).find((r) => r.check === check)!.evidence);
+  const outputs = (root: string, mode = "camera-ready"): string[] => readdirSync(join(root, "build", mode)).filter((n) => n.endsWith(".pdf")).sort();
+
+  test("a camera-ready build writes the print PDF with the bleed set and a PDF/A-2b file, and says what neither is", async () => {
+    const root = project([
+      { id: "fig-photo", file: photo(), name: "photo.jpg", media: "image/jpeg" },
+      { id: "fig-drawing", file: makeSvg(), name: "drawing.svg", media: "image/svg+xml" },
+    ], { trim_size: "6x9in", book_style: { bleed: "0.125in" } });
+    commit(root);
+    const made = run(root, "build", "camera-ready");
+    expect(made.err).toBe("");
+    expect(outputs(root)).toEqual(["archival-a2b.pdf", "book.pdf", "print.pdf"]);
+    expect(ownResults(root)).toEqual([]);
+    const print = readFileSync(join(root, "build/camera-ready/print.pdf"));
+    // 6 by 9 inches is 432 by 648 points; an eighth of an inch on every side adds 18 to each.
+    expect(pageBoxes(print)).toEqual({ pages: [{ media: [450, 666], trim: [432, 648] }], bleed_box: false });
+    expect(pageBoxes(readFileSync(join(root, "build/camera-ready/book.pdf"))).pages[0]!.media).toEqual([432, 648]);
+    const archival = readFileSync(join(root, "build/camera-ready/archival-a2b.pdf"));
+    expect(statedArchivalLevel(archival)).toBe("2B");
+    expect(statedArchivalLevel(print)).toBeUndefined();
+    const text = unpacked(archival);
+    expect(text).toContain("Alternative words for fig-photo");
+    expect(text).toContain("2026-02-03T04:05:06");
+    for (const file of ["print.pdf", "archival-a2b.pdf"]) {
+      const held = unpacked(readFileSync(join(root, "build/camera-ready", file)));
+      for (const secret of SECRETS) expect([file, secret, held.includes(secret)]).toEqual([file, secret, false]);
+    }
+    const record = read(root, "build/camera-ready/build.json");
+    expect(record.archival_pdf).toEqual({ file: "archival-a2b.pdf", level: "PDF/A-2b", validated: false, document_date: "2026-02-03T04:05:06.000Z" });
+    expect(record.print_pdf).toMatchObject({ file: "print.pdf", bleed_pt: 9, bleed_box: false });
+    expect(record.outputs["print.pdf"]).toBe(sha256(print));
+    expect(record.outputs["archival-a2b.pdf"]).toBe(sha256(archival));
+    for (const words of ["writes no BleedBox and no crop marks", "did not validate it against the standard and does not claim that it conforms", "No PDF/X"]) {
+      expect([words, made.out.includes(words)]).toEqual([words, true]);
+    }
+    // The same commit gives the same bytes, and a draft clears nothing of the camera-ready build's and makes neither file.
+    run(root, "build", "camera-ready");
+    expect(sha256(readFileSync(join(root, "build/camera-ready/archival-a2b.pdf")))).toBe(sha256(archival));
+    run(root, "build", "draft");
+    expect(outputs(root, "draft")).toEqual(["book.pdf"]);
+  }, 180_000);
+
+  test("a PDF figure is a limit of the typesetter for PDF/A, said with the figure; the other PDFs are written", () => {
+    const root = project([{ id: "fig-page", file: pdfFigure(photo()), name: "page.pdf", media: "application/pdf" }], { book_style: { bleed: "3mm" } });
+    const made = run(root, "build", "camera-ready");
+    expect([made.code, made.err]).toEqual([1, ""]);
+    expect(outputs(root)).toEqual(["book.pdf", "print.pdf"]);
+    expect(ownResults(root)).toEqual([["build.archival_pdf", "tool_limit"]]);
+    expect(why(root, "build.archival_pdf")).toContain("embedding PDFs is currently not supported");
+    expect(why(root, "build.archival_pdf")).toContain("fig-page");
+    expect(why(root, "build.archival_pdf")).not.toContain(root);
+    const finding = (read(root, "build/camera-ready/report.json").body.results as (Found & { finding_key: string })[]).find((r) => r.check === "build.archival_pdf")!.finding_key;
+    expect(run(root, "annotate", "--finding", finding, "--effect", "explain", "--reason", "no archive asked", "--actor", "person:Author").code).toBeLessThan(2);
+    // A build after it replaces every file of the one before.
+    expect(run(root, "build", "camera-ready").err).toBe("");
+  }, 180_000);
+
+  test("a four-channel picture promises no PDF/A, a bleed that cannot be read makes no print PDF, and none set is said", () => {
+    const root = project([{ id: "fig-ink", file: makeJpeg(16, 16, { channels: 4 }), name: "ink.jpg", media: "image/jpeg" }], { book_style: { bleed: "a little" } });
+    const made = run(root, "build", "camera-ready");
+    expect([made.code, made.err]).toEqual([1, ""]);
+    expect(outputs(root)).toEqual(["book.pdf"]);
+    expect(ownResults(root).sort()).toEqual([["build.archival_pdf", "cmyk_picture"], ["build.print_pdf", "bleed_not_understood"]]);
+    const plain = project([]);
+    const said = run(plain, "build", "camera-ready");
+    expect(said.out).toContain("stemma.json sets no book_style.bleed");
+    expect(outputs(plain)).toEqual(["archival-a2b.pdf", "book.pdf"]);
+    expect(ownResults(plain)).toEqual([]);
+    expect(said.out).toContain("a placeholder, since the project has no commit");
+  }, 180_000);
 });
 
 describe("scan release over picture files", () => {

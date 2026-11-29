@@ -14,9 +14,30 @@ import type { Figure } from "../figures.ts";
 
 /** The check IDs a build adds to those of `check`. */
 export const BUILD_CHECKS = [
-  "build.chapter_left_out", "build.missing_character", "build.uncommitted", "build.unconverted", "cite.format",
+  "build.archival_pdf", "build.chapter_left_out", "build.missing_character", "build.print_pdf", "build.uncommitted", "build.unconverted", "cite.format",
   "image.font", "image.placement", "image.vector",
 ] as const;
+
+/** Why a camera-ready build made no archival PDF. */
+export interface NoArchivalPdf { reason: "tool_limit" | "cmyk_picture"; why: string; figures: string[] }
+
+/**
+ * `build.archival_pdf`, only where the PDF/A was not made. No pass is given: that the typesetter wrote the file is no
+ * proof that it meets the standard.
+ */
+export const archivalResults = (missing: NoArchivalPdf | undefined): Result[] => (!missing ? [] : [result({
+  check: "build.archival_pdf", outcome: "fail", reason: missing.reason, subject: "project", locus: "archival-pdf",
+  evidence: [
+    { name: "problem", class: "metadata", value: missing.why },
+    ...listed("figure", missing.figures),
+  ],
+})]);
+
+/** `build.print_pdf`, only where a bleed is set and no print PDF was made with it. */
+export const printResults = (missing: { reason: "bleed_not_understood" | "tool_limit"; why: string } | undefined): Result[] => (!missing ? [] : [result({
+  check: "build.print_pdf", outcome: "fail", reason: missing.reason, subject: "project", locus: "print-pdf",
+  evidence: [{ name: "problem", class: "metadata", value: missing.why }],
+})]);
 
 /** How many pages or lines one finding lists before it counts the rest. */
 const LISTED = 20;

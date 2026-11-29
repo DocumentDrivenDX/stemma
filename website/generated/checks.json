@@ -47,6 +47,29 @@
     ]
   },
   {
+    "id": "build.archival_pdf",
+    "summary": "Run by a camera-ready build of the chapter files: the PDF/A-2b file must be made by the pinned typesetter.",
+    "limits": "It reports only a failure. A written file was not validated against the standard, and no conformance or accessibility is claimed.",
+    "findings": [
+      {
+        "reason": "tool_limit",
+        "message": "No archival PDF was made: the typesetter could not write this book as PDF/A-2b. This is a limit of the tool, which the evidence quotes. The other PDFs were written. No figure was turned into pixels to get round it.",
+        "why": "A library, printer or publisher that asks for PDF/A has no file to take.",
+        "suggestions": [
+          "Do what the evidence says: for example, give a figure that is a PDF as an SVG instead, or fix a character no font holds, and build again. Where nobody asks for PDF/A, you need do nothing. Stemma never claims that a file conforms."
+        ]
+      },
+      {
+        "reason": "cmyk_picture",
+        "message": "No archival PDF was made: a picture may be in CMYK, and an archival PDF is made for black-and-white and RGB books only. The other PDFs were written.",
+        "why": "A library, printer or publisher that asks for PDF/A has no file to take.",
+        "suggestions": [
+          "Where you need the archival file, give the figures the evidence names in RGB or grey, and build again. Keep your originals."
+        ]
+      }
+    ]
+  },
+  {
     "id": "build.chapter_left_out",
     "summary": "Run by a build of the chapter files. Each chapter file left out because its chapter record is retired is reported.",
     "limits": "It compares chapter files with their records only. It is not run by `check`.",
@@ -80,6 +103,29 @@
         "why": "A reader sees a gap or a box where a word, name or sign should be, and may not notice that anything is gone.",
         "suggestions": [
           "Look at the PDF pages in the evidence and compare them with the chapter files. Report this to Stemma, since the build should have named the character."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "build.print_pdf",
+    "summary": "Run by a camera-ready build of the chapter files whose settings set a bleed: the print PDF with that bleed must be made.",
+    "limits": "It reports only a failure. No bleed box or crop marks are written, and nothing shows that a printer accepts the file.",
+    "findings": [
+      {
+        "reason": "bleed_not_understood",
+        "message": "No print PDF was made: the bleed set in stemma.json is not one Stemma can use. book.pdf, without a bleed area, was written.",
+        "why": "A printer that asks for a bleed area has no file with one.",
+        "suggestions": [
+          "Write book_style.bleed as a length such as \"0.125in\" or \"3mm\", at most one inch, as your printer states it, and build again."
+        ]
+      },
+      {
+        "reason": "tool_limit",
+        "message": "No print PDF was made: the typesetter could not make the pages with the bleed asked for as it made them without it. book.pdf was written.",
+        "why": "A printer that asks for a bleed area has no file with one.",
+        "suggestions": [
+          "Report this to Stemma with what the evidence says. Meanwhile ask your printer whether book.pdf will do."
         ]
       }
     ]

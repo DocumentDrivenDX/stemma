@@ -8,35 +8,41 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CITEPROC_VERSION, LOCALE, STYLE } from "@stemma/cite";
 import {
-  annotate, BUILD_CHECKS, buildBody, carriedMetadataResults, type CheckReport, citeFormatResults, embeddedPictureMetadata, leftOutResults, manuscriptOf,
-  metadataReason, type MissingCharacter, missingCharacterResults, placementResults, printable, renderFindings, renderReport, type RestrictedRead,
-  type Result, runChecks, toldKinds, uncommittedResults, unconvertedResults, vectorResults, withholdFindings, withholdRestricted, withholdValues,
+  annotate, archivalResults, BUILD_CHECKS, buildBody, carriedMetadataResults, type CheckReport, citeFormatResults, embeddedPictureMetadata, figuresOf,
+  leftOutResults, manuscriptOf, metadataReason, type MissingCharacter, missingCharacterResults, type NoArchivalPdf, placementResults, printable,
+  printResults, renderFindings, renderReport, type RestrictedRead, type Result, runChecks, toldKinds, uncommittedResults, unconvertedResults,
+  vectorResults, withholdFindings, withholdRestricted, withholdValues,
 } from "@stemma/core";
 import { assetDirectory, openPdf } from "@stemma/extract";
 import {
   type Book, buildBook, builtInFace, type BuildMode, compileTypst, FALLBACK_FAMILIES, familyList, fontRules, installedFamilies, literal, obtainTypst,
   proseFamilies, queryTypst, TypesettingFailed, TYPST_VERSION, TypstUnavailable,
+  ARCHIVAL_LEVEL, ARCHIVAL_PDF, bleedOf, pageBoxes, type PageBoxes, PRINT_PDF, statedArchivalLevel, type Variant,
 } from "@stemma/publish";
 import { canonical, type Corpus, isObject, type Json, type JsonObject, sha256 } from "@stemma/records";
-import { checkOutputDirectory, RefusedOutput, type TreeState, treeState } from "@stemma/workspace";
+import { checkOutputDirectory, commitTime, RefusedOutput, type TreeState, treeState } from "@stemma/workspace";
 import { CommandError, emit, openCorpus, type Options, requireProject, tools } from "./context.ts";
 import { storeForChecks } from "./restricted-store.ts";
 import { type ImagePlan, imageNotes, imageRecords, planImages, quietly } from "./figure-images.ts";
 
 const RECORD_SCHEMA = "stemma.build-record/0";
-const OUTPUTS = ["book.pdf", "book.typ", "report.json", "report.txt", "build.json"];
+const OUTPUTS = ["book.pdf", "book.typ", "report.json", "report.txt", "build.json", PRINT_PDF, ARCHIVAL_PDF];
 
 /**
  * What the checks say of a build beside those of `check`. A draft's uncommitted
  * changes are recorded, not reported (FR-39). Characters are known only from a
  * typeset PDF, so without `glyphs` nothing is said of them.
  */
-export function buildResults(corpus: Corpus, book: Book, mode: BuildMode, tree: TreeState, images: ImagePlan, glyphs?: Glyphs): Result[] {
+export function buildResults(corpus: Corpus, book: Book, mode: BuildMode, tree: TreeState, images: ImagePlan, glyphs?: Glyphs, others?: OtherOutputs): Result[] {
+  // A bleed that cannot be used is known from the settings alone; whether a PDF/A can be written, only from typesetting.
+  const bleed = bleedOf(corpus.settings.data);
+  const unusable = bleed && "problem" in bleed ? { reason: "bleed_not_understood" as const, why: bleed.problem } : undefined;
   return [
     ...citeFormatResults(corpus, book.citationProblems), ...placementResults(images.unplaced), ...vectorResults(images.vector),
     ...unconvertedResults(book.unconverted), ...leftOutResults(book.leftOut),
     ...(glyphs ? missingCharacterResults(glyphs.missing, glyphs.unnamed) : []),
-    ...(mode === "camera-ready" ? uncommittedResults(tree) : []),
+    ...(mode === "camera-ready"
+      ? [...uncommittedResults(tree), ...printResults(others?.printMissing ?? unusable), ...archivalResults(others?.archivalMissing)] : []),
   ];
 }
 
@@ -64,11 +70,12 @@ export function typstFailure(error: unknown, after: string, corpus: Corpus, stor
 }
 
 /** The characters of a camera-ready PDF that do not show, from a copy typeset in a temporary folder and thrown away. */
-async function typesetNow(corpus: Corpus, images: ImagePlan, store: RestrictedRead): Promise<{ images: ImagePlan; glyphs: Glyphs }> {
+async function typesetNow(corpus: Corpus, root: string, plan: ImagePlan, store: RestrictedRead): Promise<{ images: ImagePlan; glyphs: Glyphs; others: OtherOutputs }> {
   const staging = mkdtempSync(join(tmpdir(), "stemma-glyphs-"));
   try {
     const typst = await obtainTypst(dataDirectory(), fetching);
-    return await typesetBook(corpus, images, "camera-ready", typst, staging);
+    const typeset = await typesetBook(corpus, plan, "camera-ready", typst, staging);
+    return { ...typeset, others: await otherOutputs(corpus, typeset, commitTime(root), typst, staging) };
   } catch (error) {
     throw typstFailure(error, "No note was written or compared.", corpus, store) ?? error;
   } finally {
@@ -92,12 +99,13 @@ export async function withBuildResults(
   const book = buildBook(corpus, "camera-ready", [], setImages(images));
   const tree = treeState(root);
   // As in a build's report, no result holds a restricted value.
-  const added = (placed: ImagePlan, glyphs?: Glyphs) => withholdFindings([...checked, ...annotate(corpus, buildResults(corpus, book, "camera-ready", tree, placed, glyphs))], corpus, store);
+  const added = (placed: ImagePlan, glyphs?: Glyphs, others?: OtherOutputs) =>
+    withholdFindings([...checked, ...annotate(corpus, buildResults(corpus, book, "camera-ready", tree, placed, glyphs, others))], corpus, store);
   const results = added(images);
   // Characters beyond ASCII are the only ones the built-in faces can lack, and only typesetting shows an image it cannot read.
   if (book.chapterPaths.length === 0 || (!/[^\u0000-\u007f]/.test(book.typ) && images.placed.length === 0) || !characters(results)) return results;
-  const typeset = await typesetNow(corpus, images, store);
-  return added(typeset.images, typeset.glyphs);
+  const typeset = await typesetNow(corpus, root, images, store);
+  return added(typeset.images, typeset.glyphs, typeset.others);
 }
 
 const setImages = (images: ImagePlan) => new Map(images.placed.map((p) => [p.key, p]));
@@ -253,6 +261,118 @@ async function typesetBook(corpus: Corpus, plan: ImagePlan, mode: BuildMode, typ
   return { book, images, added, glyphs: await readGlyphs(corpus, book, notFound, typst, staging) };
 }
 
+/** What a camera-ready build makes beside book.pdf (CONTRACT-006 G, "Print and archival PDF"). */
+interface OtherOutputs {
+  /** The PDFs made, by file name. */
+  files: string[];
+  print?: { file: string; bleed_pt: number; bleed_stated: string; pages: PageBoxes["pages"]; bleed_box: boolean };
+  archival?: { file: string; level: string; validated: false; document_date: string };
+  printMissing?: { reason: "bleed_not_understood" | "tool_limit"; why: string };
+  archivalMissing?: NoArchivalPdf;
+  notes: string[];
+}
+
+async function pageCount(path: string): Promise<number> {
+  return quietly(async () => {
+    const { task } = await openPdf(new Uint8Array(readFileSync(path)), assetDirectory(), true);
+    try {
+      return (await task.promise).numPages;
+    } finally {
+      await task.destroy();
+    }
+  });
+}
+
+const reasonGiven = (error: TypesettingFailed, staging: string): string =>
+  /(?:^|: )error: (.*)$/m.exec(error.message)?.[1]?.replaceAll(staging, "") ?? "the typesetter gave no reason";
+
+/**
+ * The print PDF, where a bleed is set, and the archival PDF, each typeset from
+ * the same book into `staging`, with the copies of the images still there. What
+ * the typesetter cannot write is said and left out; nothing stops the build.
+ */
+async function otherOutputs(
+  corpus: Corpus, typeset: { book: Book; images: ImagePlan; added: string[] }, committed: number | undefined, typst: string, staging: string,
+): Promise<OtherOutputs> {
+  const { book, images, added } = typeset;
+  const out: OtherOutputs = { files: [], notes: [] };
+  const make = (variant: Variant, name: string, extra: Parameters<typeof compileTypst>[5] = {}): void => {
+    const input = join(staging, "variant.typ");
+    writeFileSync(input, buildBook(corpus, "camera-ready", added, setImages(images), variant).typ);
+    try {
+      compileTypst(typst, staging, input, join(staging, name), book.fonts.system, extra);
+    } catch (error) {
+      rmSync(join(staging, name), { force: true });
+      throw error;
+    } finally {
+      rmSync(input, { force: true });
+    }
+  };
+
+  const bleed = bleedOf(corpus.settings.data);
+  if (bleed === undefined) {
+    out.notes.push("No print PDF with a bleed area was made: stemma.json sets no book_style.bleed. book.pdf has pages at the trim size, with no bleed area. Where your printer asks for one, set it as they state it, such as \"0.125in\" or \"3mm\".");
+  } else if ("problem" in bleed) {
+    out.printMissing = { reason: "bleed_not_understood", why: bleed.problem };
+    out.notes.push(`No print PDF was made: ${bleed.problem}.`);
+  } else {
+    try {
+      make({ bleed: bleed.points }, PRINT_PDF);
+      const pdf = new Uint8Array(readFileSync(join(staging, PRINT_PDF)));
+      const boxes = pageBoxes(pdf);
+      const grown = (size: number, trim: number) => Math.abs(size - trim - 2 * bleed.points) < 0.5;
+      const asked = boxes.pages.length > 0 && boxes.pages.every((p) => p.trim && grown(p.media[0], p.trim[0]) && grown(p.media[1], p.trim[1]));
+      if (!asked || (await pageCount(join(staging, PRINT_PDF))) !== (await pageCount(join(staging, "book.pdf")))) {
+        rmSync(join(staging, PRINT_PDF), { force: true });
+        out.printMissing = { reason: "tool_limit", why: "the pages the typesetter wrote do not have the bleed asked for around the pages of book.pdf" };
+        out.notes.push(`No print PDF was made: ${out.printMissing.why}.`);
+      } else {
+        out.files.push(PRINT_PDF);
+        out.print = { file: PRINT_PDF, bleed_pt: bleed.points, bleed_stated: bleed.stated, pages: boxes.pages, bleed_box: boxes.bleed_box };
+        out.notes.push(`Print PDF, ${PRINT_PDF}: the pages of book.pdf with a bleed of ${bleed.stated} on every side. Each page's TrimBox is the trim size, and its MediaBox is larger by the bleed. ${boxes.bleed_box ? "It states a BleedBox." : "A limit of the typesetter: it writes no BleedBox and no crop marks. Ask your printer whether the TrimBox and MediaBox are enough."} Nothing of this book reaches into the bleed area: the chapter files have no way to run a picture off the page. No PDF/X and no colour separation is made or claimed, and no printer or print standard has checked the file.`);
+      }
+    } catch (error) {
+      if (!(error instanceof TypesettingFailed)) throw error;
+      out.printMissing = { reason: "tool_limit", why: `the typesetter said: ${reasonGiven(error, staging)}` };
+      out.notes.push(`No print PDF was made: ${out.printMissing.why}.`);
+    }
+  }
+
+  const none = (missing: NoArchivalPdf): void => {
+    out.archivalMissing = missing;
+    out.notes.push(`No archival PDF was made: ${missing.why}${missing.figures.length > 0 ? ` Figures: ${missing.figures.join(", ")}.` : ""}`);
+  };
+  const cmyk = images.placed.filter((p) => p.cmyk).map((p) => p.figure.id);
+  if (cmyk.length > 0) {
+    none({ reason: "cmyk_picture", why: "a picture has four colour channels and may be CMYK. A PDF/A is made for black-and-white and RGB books only, so none is promised.", figures: cmyk });
+    return out;
+  }
+  const unaltered = manuscriptOf(corpus).chapters.length > 0 ? figuresOf(corpus).filter((f) => f.alt === undefined || f.alt.trim() === "").map((f) => f.id) : [];
+  const withoutAlt = unaltered.length === 0 ? "" : ` These figures have no alternative text, so the file carries none for them: ${unaltered.join(", ")}.`;
+  try {
+    make({ dated: true }, ARCHIVAL_PDF, { standard: "a-2b", timestamp: committed ?? 0 });
+    const stated = statedArchivalLevel(new Uint8Array(readFileSync(join(staging, ARCHIVAL_PDF))));
+    if (stated !== "2B") {
+      rmSync(join(staging, ARCHIVAL_PDF), { force: true });
+      none({ reason: "tool_limit", why: "the file the typesetter wrote does not state PDF/A-2b in its own metadata, so it was not kept.", figures: [] });
+      return out;
+    }
+    const date = new Date((committed ?? 0) * 1000).toISOString();
+    out.files.push(ARCHIVAL_PDF);
+    out.archival = { file: ARCHIVAL_PDF, level: ARCHIVAL_LEVEL, validated: false, document_date: date };
+    out.notes.push(`Archival PDF, ${ARCHIVAL_PDF}: the typesetter was asked for ${ARCHIVAL_LEVEL}, and the file states that level in its metadata. Stemma did not validate it against the standard and does not claim that it conforms, nor that it is accessible: where that matters, check it with a PDF/A validator. Its creation date, which the standard asks for, is ${committed === undefined ? `${date.slice(0, 10)}, a placeholder, since the project has no commit` : `${date.slice(0, 10)}, when the commit checked out was made`}.${withoutAlt}`);
+  } catch (error) {
+    if (!(error instanceof TypesettingFailed)) throw error;
+    const pdfs = images.placed.filter((p) => p.format === "pdf").map((p) => p.figure.id);
+    const why = reasonGiven(error, staging);
+    none({
+      reason: "tool_limit", why: `a limit of the typesetter, Typst ${TYPST_VERSION}, which said: ${why}.${withoutAlt} No figure was turned into pixels to get round it, and the other PDFs were written.`,
+      figures: /embedding PDFs/i.test(why) ? pdfs : [],
+    });
+  }
+  return out;
+}
+
 /** The pictures of a finished PDF that still tell what the build means to leave out. */
 function carriedMetadata(staging: string, outputs: string[]): { output: string; kinds: string[] }[] {
   return outputs.flatMap((output) => {
@@ -355,13 +475,17 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
       ...(options["tiff-converter"] === undefined ? {} : { tiff: options["tiff-converter"] }),
       ...(options["eps-converter"] === undefined ? {} : { eps: options["eps-converter"] }),
     });
-    const { book, images, glyphs } = await typesetBook(corpus, planned, mode, typst, staging);
+    const typeset = await typesetBook(corpus, planned, mode, typst, staging);
+    const { book, images, glyphs } = typeset;
+    const others: OtherOutputs = mode === "camera-ready" ? await otherOutputs(corpus, typeset, commitTime(root), typst, staging)
+      : { files: [], notes: ["The print PDF and the archival PDF are made by `build camera-ready`, not by a draft."] };
     // The copies were for typesetting: a build's folder holds no picture of its own.
     rmSync(join(staging, ASSETS), { recursive: true, force: true });
-    const carried = carriedMetadata(staging, ["book.pdf"]);
-    const added = [...buildResults(corpus, book, mode, tree, images, glyphs), ...carriedMetadataResults(carried)];
+    const pdfs = ["book.pdf", ...others.files];
+    const carried = carriedMetadata(staging, pdfs);
+    const added = [...buildResults(corpus, book, mode, tree, images, glyphs, others), ...carriedMetadataResults(carried)];
     const notes = [
-      ...glyphs.notes, ...imageNotes(images), ...book.notes,
+      ...glyphs.notes, ...imageNotes(images), ...book.notes, ...others.notes,
       ...(mode === "draft"
         ? [`This is a draft: every page carries the mark UNVERIFIED DRAFT.${tree.available && tree.commit !== undefined && tree.changed.length === 0 ? "" : " build.json records what git holds; uncommitted changes are a finding only for camera-ready."}`]
         : ["The pages carry no mark. This report and build.json state the status of what they show."]),
@@ -387,8 +511,10 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
       // The index headings, font names and image file paths are the project's own words.
       ...withholdValues({ trim_size: book.trim, layout: book.layout, fonts: glyphs.fonts, images: imageRecords(images) }, corpus, restricted),
       counts: book.counts,
+      ...(others.print ? { print_pdf: others.print } : {}),
+      ...(others.archival ? { archival_pdf: others.archival } : {}),
       report_sha256: sha256(reportText),
-      outputs: Object.fromEntries(["book.pdf", "book.typ", "report.txt"].map((name) => [name, sha256(readFileSync(join(staging!, name)))])),
+      outputs: Object.fromEntries([...pdfs, "book.typ", "report.txt"].map((name) => [name, sha256(readFileSync(join(staging!, name)))])),
     };
     writeFileSync(join(staging, "build.json"), canonical(record as never));
     if (existsSync(join(root, rel))) throw new CommandError(5, "output_refused", `Something else put files in ${rel} while the build ran, so nothing was put there.`, [rel]);
@@ -406,13 +532,15 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
       // What can disclose or strand something is said first (SD-008, BR-806).
       ...(warnings.length > 0 ? ["WARNINGS", ...renderFindings(warnings), ""] : []),
       `Built ${rel}/book.pdf (${mode}, ${book.trim}) with Typst ${TYPST_VERSION}: ${book.counts.chapters} chapter(s), ${book.counts.footnotes} footnote(s), ${book.counts.endnotes} endnote(s), ${book.counts.bibliography_entries} bibliography entries.`,
+      ...(others.files.length > 0 ? [`Also written in ${rel}: ${others.files.join(", ")}. "About this PDF" says what each is and is not.`] : []),
       label,
       `${body.unreviewed.length} cited item(s) are unreviewed or not admitted.`,
       "", "About this PDF:", ...said.map((n) => `   - ${printable(n)}`),
       ...(own.length > 0 ? ["", "Found while building:", ...renderFindings(own)] : []),
       "", `All findings are in ${join(root, rel, "report.txt")} (data: report.json). The build record is build.json.`,
     ];
-    emit(options, { mode, label: body.label, summary: body.summary, notes: said, outputs: OUTPUTS.map((name) => `${rel}/${name}`), report, build: record }, `${lines.join("\n")}\n`);
+    const written = OUTPUTS.filter((name) => (name !== PRINT_PDF && name !== ARCHIVAL_PDF) || others.files.includes(name));
+    emit(options, { mode, label: body.label, summary: body.summary, notes: said, outputs: written.map((name) => `${rel}/${name}`), report, build: record }, `${lines.join("\n")}\n`);
     if (checked.errors.length > 0) {
       process.stderr.write(`A check failed to run. This is a Stemma defect and no result may be read as a pass.\n${checked.errors.join("\n")}\n`);
       return 70;

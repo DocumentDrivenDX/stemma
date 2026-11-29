@@ -1266,6 +1266,8 @@ reviewed or not.
 | `image.vector`, `image.font`, `image.placement` | FR-56 | A vector figure holds something that becomes pixels or is left out, or a converted EPS came back as pixels; its text may be set in another face, or it uses a font it does not hold; a figure's image is not placed. Run by a build | content cannot be inspected |
 | `image.metadata` | SEC-031 | A figure's image file holds metadata that names a place (`location_metadata`) or can name a person or show more than the picture (`personal_metadata`); the finding names kinds, never values, and no file is changed. A built PDF that still holds such data is `carried_into_pdf`. `scan release` runs it on picture files | image unreadable |
 | `cite.format` | FR-36, FR-91 | The citation processor cannot format a citation as the records give it (no source for the key, an unbound citation, reserved characters, or a version or number that differs), or a note cannot be given the quotation of the passage its citation names; the output shows what it could. Run by a build | none |
+| `build.print_pdf` | FR-57 | A bleed is set and no print PDF was made with it (`bleed_not_understood`, `tool_limit`). Run by a camera-ready build; no pass is given | none |
+| `build.archival_pdf` | FR-57 | A camera-ready build made no PDF/A-2b file (`tool_limit`, `cmyk_picture`). No pass is given: a written file is not shown to conform | none |
 | `build.uncommitted` | FR-39 | A camera-ready or reviewer build's project has uncommitted changes (a modified, staged, or untracked file that git does not ignore) or no commit | git unavailable |
 | `build.missing_character` | FR-37, FR-83 | A character of a built PDF shows as an empty box or as nothing: one result for each, with its PDF pages and chapter lines (CONTRACT-006 G). Run by a build | none |
 | `build.unconverted` | FR-83 | A block marked unconverted is printed as written, with its file and line. Run by a build | none |
@@ -2096,7 +2098,11 @@ the locations on screen and in the unredacted report, which is not packaged.
   prints `coordinate.stray` and `takeover.removal` warnings first, then the
   label, then what the PDF does not keep, changes, or leaves out, which the
   report holds as `body.build.notes` beside `body.build.citation_style` and
-  `body.build.style_status`. A build adds eight checks to those of `check`:
+  `body.build.style_status`. A camera-ready build also writes `print.pdf` where a
+  bleed is set and `archival-a2b.pdf` where Typst can make it (CONTRACT-006 G,
+  "Print and archival PDF"). A build adds ten checks to those of `check`:
+  `build.print_pdf` and `build.archival_pdf`, only where a camera-ready build
+  did not make the file asked of it;
   `cite.format`; `image.placement` for each figure not placed; `image.vector` and
   `image.font` for the vector figures (and `image.metadata` with
   `carried_into_pdf` where the finished PDF still holds picture data);
@@ -2114,6 +2120,8 @@ the locations on screen and in the unredacted report, which is not packaged.
   "Book layout"), `fonts` (G, "Right-to-left text and fonts"), `images` (for
   each figure placed: its ID, chapter, file, input and placed digests, format,
   size in points, effective pixels per inch, and any conversion), `counts`,
+  `print_pdf` (the bleed and page boxes) and `archival_pdf` (the level asked,
+  `validated: false`, and the document date) where those were made,
   `report_sha256`, and the digests of the other outputs. `annotate` and `annotate list` also work
   out these checks, as a `camera-ready` build with no converter named would, so
   that their findings can be explained; a finding that exists only where a
