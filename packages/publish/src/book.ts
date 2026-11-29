@@ -102,6 +102,9 @@ function linked(text: string): string {
   return out + (from < text.length ? lit(text.slice(from)) : "");
 }
 
+/** A citation without the full stop the style ends it with, which marks that end italics may follow. */
+export const withoutStop = (formatted: string): string => formatted.replace(/\.(?=[]*$)/, "");
+
 /** Formatted text from the processor, with its italics. */
 const formattedTypst = (text: string): string => italicRuns(text).map((run) => (run.italic ? `#emph[${linked(run.text)}];` : linked(run.text))).join("");
 
@@ -118,6 +121,75 @@ function textSettings(lang: string | undefined, dir: string | undefined): { sett
   }
   if (dir === "ltr" || dir === "rtl") settings.push(`dir: ${dir}`);
   return { settings, ...(refused === undefined ? {} : { refused }) };
+}
+
+/** The words a note is given from the passage its citation's record names (FR-91), or why it is given none. */
+export function noteQuotation(corpus: Corpus, texts: SourceTexts, citation: Citation): { quotation?: Rendered; problem?: string } {
+  const record = citation.id === undefined ? undefined : corpus.byId.get(citation.id)?.data;
+  if (record?.kind !== "citation" || isRetired(record) || typeof record.passage !== "string") return {};
+  const passage = corpus.byId.get(record.passage)?.data;
+  if (passage?.kind !== "passage" || isRetired(passage)) return { problem: `the citation record names the passage ${record.passage}, and no passage in effect has that ID` };
+  // The chapter file says what is cited now; the record says which passage it was made from.
+  const stored = isObject(passage.locator) ? passage.locator : {};
+  const plain = (value: string) => value.replace(/-/g, "–").trim();
+  if (!citation.locator || citation.locator.label !== stored.label || plain(citation.locator.value) !== plain(String(stored.value))) {
+    return { problem: `the chapter does not cite the place the passage ${record.passage} was copied from, which is ${String(stored.label)} ${String(stored.value)}` };
+  }
+  try {
+    return { quotation: render(corpus, texts, { id: citation.id!, cites: citation.key, passages: [{ passage: record.passage }] }, { fromRecords: true }) };
+  } catch (error) {
+    if (!(error instanceof ReportError)) throw error;
+    return { problem: error.message };
+  }
+}
+
+/** Whether the writer's note already gives the passage's words as what this citation quotes. */
+export const quotedAlready = (chapter: Chapter, citation: Citation, note: string | undefined, words: string): boolean => note !== undefined
+  && chapter.quotations.some((q) => q.citation === citation && same(q.text) === same(words));
+
+/** The names a citation set to `author-only` prints in the sentence. */
+export function authorNames(corpus: Corpus, key: string): string | undefined {
+  const source = sourceByKey(corpus, key);
+  if (!source) return undefined;
+  const item = cslItem(corpus, source) as Record<string, unknown>;
+  const list = (item.author ?? item.editor) as JsonObject[] | undefined;
+  const names = (list ?? []).map((n) => String(n.literal ?? [n["non-dropping-particle"], n.family ?? n.given].filter(Boolean).join(" "))).filter(Boolean);
+  if (names.length === 0) return typeof item.title === "string" ? item["title-short"] as string | undefined ?? item.title : undefined;
+  return names.length > 2 ? `${names[0]} et al.` : names.join(" and ");
+}
+
+/**
+ * The citation clusters that share one note where citations stand in running
+ * text, starting with the one at `events[from]`: clusters with nothing but
+ * spaces between them, as their note numbers could not be told apart.
+ */
+export function sharedNote(text: string, events: InlineEvent[], from: number): { clusters: number[]; end: number; last: number } {
+  const first = events[from] as Extract<InlineEvent, { type: "citations" }>;
+  const clusters = [...first.citations];
+  let end = first.offset;
+  let last = from;
+  while (events[last + 1]?.type === "citations" && /^\s*$/.test(text.slice(end, events[last + 1]!.offset))) {
+    const next = events[++last] as Extract<InlineEvent, { type: "citations" }>;
+    clusters.push(...next.citations);
+    end = next.offset;
+  }
+  return { clusters, end, last };
+}
+
+/** The words printed for a citation tied to no source, from what takeover found or else from the chapter's item. */
+export function unboundWords(corpus: Corpus, citation: Citation): string {
+  const record = citation.id === undefined ? undefined : corpus.byId.get(citation.id)?.data;
+  const found = typeof record?.as_found === "string" ? record.as_found : undefined;
+  const where = citation.locator ? `, ${citation.locator.label} ${citation.locator.value}` : "";
+  return found === undefined ? `[unbound citation${citation.id ? `: ${citation.id}` : ""}${where}]` : `[unbound citation: ${found}]`;
+}
+
+/** The writer's words before and after a citation item, as the citation is given them. */
+export function itemWords({ prefix, suffix }: Citation): { before: string; after: string } {
+  return {
+    before: prefix === undefined || prefix === "" ? "" : `${prefix}${/\s$/.test(prefix) ? "" : " "}`,
+    after: suffix === undefined || suffix === "" ? "" : `${/^[\s,.;:)\]]/.test(suffix) ? "" : " "}${suffix}`,
+  };
 }
 
 /** One citation item waiting to be formatted, and where it stands. */
@@ -236,60 +308,18 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
     return made.settings;
   };
 
-  /** The words a note is given from the passage its citation's record names (FR-91), or why it is given none. */
-  function quotationFor(chapter: Chapter, index: number): { quotation?: Rendered; problem?: string } {
-    const citation = chapter.citations[index]!;
-    const record = citation.id === undefined ? undefined : corpus.byId.get(citation.id)?.data;
-    if (record?.kind !== "citation" || isRetired(record) || typeof record.passage !== "string") return {};
-    const passage = corpus.byId.get(record.passage)?.data;
-    if (passage?.kind !== "passage" || isRetired(passage)) return { problem: `the citation record names the passage ${record.passage}, and no passage in effect has that ID` };
-    // The chapter file says what is cited now; the record says which passage it was made from.
-    const stored = isObject(passage.locator) ? passage.locator : {};
-    const plain = (value: string) => value.replace(/-/g, "–").trim();
-    if (!citation.locator || citation.locator.label !== stored.label || plain(citation.locator.value) !== plain(String(stored.value))) {
-      return { problem: `the chapter does not cite the place the passage ${record.passage} was copied from, which is ${String(stored.label)} ${String(stored.value)}` };
-    }
-    try {
-      return { quotation: render(corpus, texts, { id: citation.id!, cites: citation.key, passages: [{ passage: record.passage }] }, { fromRecords: true }) };
-    } catch (error) {
-      if (!(error instanceof ReportError)) throw error;
-      return { problem: error.message };
-    }
-  }
-
-  /** Whether the writer's note already gives the passage's words as what this citation quotes. */
-  const quotedAlready = (chapter: Chapter, citation: Citation, note: string | undefined, words: string): boolean => note !== undefined
-    && chapter.quotations.some((q) => q.citation === citation && same(q.text) === same(words));
-
-  /** The names a citation set to `author-only` prints in the sentence. */
-  function authorNames(key: string): string | undefined {
-    const source = sourceByKey(corpus, key);
-    if (!source) return undefined;
-    const item = cslItem(corpus, source) as Record<string, unknown>;
-    const list = (item.author ?? item.editor) as JsonObject[] | undefined;
-    const names = (list ?? []).map((n) => String(n.literal ?? [n["non-dropping-particle"], n.family ?? n.given].filter(Boolean).join(" "))).filter(Boolean);
-    if (names.length === 0) return typeof item.title === "string" ? item["title-short"] as string | undefined ?? item.title : undefined;
-    return names.length > 2 ? `${names[0]} et al.` : names.join(" and ");
-  }
-
   function prepare(chapter: Chapter, index: number, note: string | undefined): { pending: Pending; above: string } {
     const citation = chapter.citations[index]!;
-    const { key, locator, prefix, suffix, mode: how } = citation;
-    const before = prefix === undefined || prefix === "" ? "" : `${prefix}${/\s$/.test(prefix) ? "" : " "}`;
-    const after = suffix === undefined || suffix === "" ? "" : `${/^[\s,.;:)\]]/.test(suffix) ? "" : " "}${suffix}`;
+    const { key, locator, mode: how } = citation;
+    const { before, after } = itemWords(citation);
     const where = locator ? `, ${locator.label} ${locator.value}` : "";
     const base: Pending = { path: chapter.path, index, key };
-    if (key === "?") {
-      const record = citation.id === undefined ? undefined : corpus.byId.get(citation.id)?.data;
-      const found = typeof record?.as_found === "string" ? record.as_found : undefined;
-      // What takeover found is printed as found; with nothing found, what the chapter's item says is.
-      const words = found === undefined ? `[unbound citation${citation.id ? `: ${citation.id}` : ""}${where}]` : `[unbound citation: ${found}]`;
-      return { pending: { ...base, unbound: `${before}${words}${after}` }, above: "" };
-    }
+    // What takeover found is printed as found; with nothing found, what the chapter's item says is.
+    if (key === "?") return { pending: { ...base, unbound: `${before}${unboundWords(corpus, citation)}${after}` }, above: "" };
     const source = sourceByKey(corpus, key);
     // With no source the formatter prints a mark, and the place and the writer's words stay with it.
     if (!source) return { pending: { ...base, item: { key, before, after: `${where}${after}` } }, above: "" };
-    const { quotation, problem } = quotationFor(chapter, index);
+    const { quotation, problem } = noteQuotation(corpus, texts, citation);
     if (problem !== undefined) citationProblems.push({ reason: "quotation_not_generated", at: { path: chapter.path, citation: index }, key, problem, source: String(source.id) });
     let words = "";
     let above = "";
@@ -373,19 +403,13 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
     for (let i = 0; i < events.length; i++) {
       const event: InlineEvent = events[i]!;
       if (event.type === "citations" && !inNote) {
-        // Clusters with nothing but spaces between them share one note, as their numbers could not be told apart.
-        const clusters = [...event.citations];
-        let end = event.offset;
-        while (events[i + 1]?.type === "citations" && /^\s*$/.test(text.slice(end, events[i + 1]!.offset))) {
-          const next = events[++i] as Extract<InlineEvent, { type: "citations" }>;
-          clusters.push(...next.citations);
-          end = next.offset;
-        }
+        const { clusters, end, last } = sharedNote(text, events, i);
+        i = last;
         const named = clusters.flatMap((index) => {
           const citation = chapter.citations[index]!;
           if (citation.mode !== "author-only") return [];
           tallies.authorOnly++;
-          return [authorNames(citation.key) ?? `[no source for the key ${citation.key}]`];
+          return [authorNames(corpus, citation.key) ?? `[no source for the key ${citation.key}]`];
         });
         // A note number stands against the word before it, unless names are printed here or a word follows with no space.
         const before = text.slice(cursor, event.offset);

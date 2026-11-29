@@ -116,7 +116,9 @@ N/A — the user stories name the tasks.
 #### Manuscript browser (FR-64; disclosure also obeys FR-61)
 
 The first manuscript is the report that `build report` assembles (CONTRACT-006
-I). A Stemma copy of a manuscript (CONTRACT-006 A to H) is not browsed yet.
+I); MAN-01 to MAN-07 are about it. The chapter files of a Stemma copy
+(CONTRACT-006 A to H) are browsed under MAN-08 to MAN-10, as CONTRACT-005 L
+says.
 
 - MAN-01. From a visible control, the author must be able to read the report in
   the explorer: its headings, text, quotations, numbered notes with their
@@ -142,6 +144,19 @@ I). A Stemma copy of a manuscript (CONTRACT-006 A to H) is not browsed yet.
   input must make the export stale.
 - MAN-07. On a narrow screen the source must be shown over the text being read,
   not after it, and be closable.
+
+- MAN-08. The author must be able to read the chapter files in the explorer,
+  with their notes numbered and citations formatted as a draft build does, and
+  open the source from a citation and from a bibliography entry, under MAN-03,
+  MAN-04, MAN-06, and MAN-07. Chapter text must be shown as data.
+- MAN-09. A chapter citation must be highlighted only when the work, place, and
+  quoted words the chapter gives now agree with the passage its record names,
+  under SRC-02. Otherwise the source is named, nothing is highlighted, and the
+  view says why. What the record first held is not read.
+- MAN-10. A citing sentence must show where it stood in the file that was taken
+  over, as the records say, and say when the sentence has changed since. No
+  place may be found by matching text. Takeover records places only for
+  sentences that carry citations.
 
 #### Connected-graph view (FR-64)
 
@@ -355,7 +370,7 @@ N/A — requirement verification covers this feature.
 - Marking a page image or a scan with no text layer, and recognizing text in
   either.
 - Searching source page text, manuscript files, or research notes.
-- Browsing a Stemma copy of a manuscript, and clicking inside a PDF.
+- Clicking inside a PDF, and showing the manuscript file that was taken over.
 - Print output, watermarks, and build reports (FEAT-007, FEAT-008).
 - Reviewer package contents and removal rules (FEAT-009).
 - Reviewer comment behavior (FR-79, FEAT-009 COM-01 to COM-04). The offline

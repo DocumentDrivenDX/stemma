@@ -122,7 +122,7 @@ function ordinals(): (parts: string[]) => string {
 }
 
 /** The words the batch that made a chapter lists as holding a line-end hyphen. Only a PDF batch lists any. */
-function keptHyphensOf(corpus: Corpus, chapter: string): string[] | undefined {
+export function keptHyphensOf(corpus: Corpus, chapter: string): string[] | undefined {
   const created = corpus.byId.get(chapter)?.data?.created;
   if (!isObject(created) || typeof created.import !== "string") return undefined;
   const words = corpus.byId.get(created.import)?.data?.kept_hyphen_words;

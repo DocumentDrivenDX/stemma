@@ -14,15 +14,16 @@ import {
   type ManuscriptQuotation, type ManuscriptView, SOURCE_VIEW_SCHEMA, type SourceView, type SourceViewState, SourceTexts, SourceViews, InvalidInput,
 } from "@stemma/core";
 import { type Corpus, decodeUtf8, isLocalPath, isObject, type JsonObject, parseJson } from "@stemma/records";
+import { chaptersView } from "./chapter-view.ts";
 import {
   assemble, changesOf, clustersOf, type QuotationSpec, render, type Rendered, ReportError, type ReportSpec, type Segment,
 } from "./report.ts";
 
 /** Whether the export holds the record: nothing in the view may rest on one it leaves out. */
-export type Exported = (type: "Source" | "Passage", id: string) => boolean;
+export type Exported = (type: "Source" | "Passage" | "Claim", id: string) => boolean;
 
-const WITHHELD_PATH = "Withheld: it holds what looks like a path on someone's machine.";
-const LEFT_OUT = "It rests on a record that this export leaves out, being retired or breaking a record rule. `check` says more, and `excerpt` with the quotation's ID shows it in its source where it can.";
+export const WITHHELD_PATH = "Withheld: it holds what looks like a path on someone's machine.";
+export const LEFT_OUT ="It rests on a record that this export leaves out, being retired or breaking a record rule. `check` says more, and `excerpt` with the quotation's ID shows it in its source where it can.";
 
 /** Bibliography fields that name a file; the formatter prints none of them (CONTRACT-005 E). */
 const FILE_FIELDS = new Set(["file", "local-url", "localfile", "pdf", "path"]);
@@ -31,7 +32,7 @@ const words = (value: unknown): value is string => typeof value === "string" && 
 const releasable = (value: string): string | undefined => (isLocalPath(value) ? undefined : value);
 
 /** Whether any string in a value is a local path. A field named as a web address is held to the rule for places. */
-function holdsPath(value: unknown, field = ""): boolean {
+export function holdsPath(value: unknown, field = ""): boolean {
   if (typeof value === "string") return isLocalPath(value, field.toLowerCase() === "url");
   if (Array.isArray(value)) return value.some((one) => holdsPath(one, field));
   return isObject(value) && Object.entries(value).some(([name, one]) => !FILE_FIELDS.has(name) && holdsPath(one, name));
@@ -57,8 +58,56 @@ interface Found {
   shown: ManuscriptQuotation;
 }
 
-/** Reads the report the corpus holds, as `build report` would, and says what each part rests on. */
+/**
+ * What of a work may be named and shown, for both manuscripts: a source is
+ * linked only when it and the work it is part of are exported, and nothing
+ * formatted from a record that holds a path on someone's machine is shown.
+ */
+export function releases(corpus: Corpus, views: SourceViews, works: ManuscriptView["works"], exported: Exported) {
+  /** A source that can be linked to: it and the work it is part of are in the export. */
+  const sourceExported = (id: string): boolean => {
+    const record = corpus.byId.get(id)?.data;
+    if (!record || !exported("Source", id)) return false;
+    const container = containerOf(corpus, record);
+    return !container || exported("Source", String(container.id));
+  };
+  return {
+    sourceExported,
+    link(id: string): string {
+      works[id] ??= views.work(id);
+      return id;
+    },
+    /** Why text formatted from these records may not be shown, if it may not. */
+    withheld(ids: string[]): string | undefined {
+      for (const id of ids) {
+        if (!sourceExported(id)) return "Withheld: its source record is left out of this export.";
+        const record = corpus.byId.get(id)!.data!;
+        const container = containerOf(corpus, record);
+        if (holdsPath(cslItem(corpus, record)) || (container && holdsPath(cslItem(corpus, container)))) return WITHHELD_PATH;
+      }
+      return undefined;
+    },
+    /** The source a source is listed under in the bibliography, as the formatter lists it. */
+    listedUnder(id: string): string {
+      const record = corpus.byId.get(id)!.data!;
+      const container = record.type === "personal_communication" ? containerOf(corpus, record) : undefined;
+      return String((container ?? record).id);
+    },
+  };
+}
+
+/**
+ * The manuscript as an export reads it: the assembled report the corpus holds,
+ * as `build report` would build it, and the chapter files, when it has any.
+ * Each part says what it rests on.
+ */
 export function manuscriptView(corpus: Corpus, include: string[], exported: Exported): ManuscriptView {
+  const chapters = chaptersView(corpus, include, exported);
+  const report = reportView(corpus, include, exported);
+  return chapters ? { ...report, chapters } : report;
+}
+
+function reportView(corpus: Corpus, include: string[], exported: Exported): ManuscriptView {
   const report = corpus.report;
   if (!report) return emptyManuscript("none");
   const unavailable = (why: string) => emptyManuscript("unavailable", why);
@@ -89,17 +138,7 @@ function read(corpus: Corpus, spec: ReportSpec, template: string, include: strin
   const texts = new SourceTexts(corpus);
   const views = new SourceViews(corpus, { quotations: listing });
   const works: ManuscriptView["works"] = {};
-  /** A source that can be linked to: it and the work it is part of are in the export. */
-  const sourceExported = (id: string): boolean => {
-    const record = corpus.byId.get(id)?.data;
-    if (!record || !exported("Source", id)) return false;
-    const container = containerOf(corpus, record);
-    return !container || exported("Source", String(container.id));
-  };
-  const link = (id: string): string => {
-    works[id] ??= views.work(id);
-    return id;
-  };
+  const { sourceExported, link, withheld, listedUnder } = releases(corpus, views, works, exported);
 
   const found = new Map<string, Found>();
   const quotation = (id: string): Found => {
@@ -218,23 +257,6 @@ function read(corpus: Corpus, spec: ReportSpec, template: string, include: strin
   });
   const clusters = clustersOf(assembly.notes);
   const formatted = formatCitations(corpus, clusters, include);
-
-  /** Why text formatted from these records may not be shown, if it may not. */
-  const withheld = (ids: string[]): string | undefined => {
-    for (const id of ids) {
-      if (!sourceExported(id)) return "Withheld: its source record is left out of this export.";
-      const record = corpus.byId.get(id)!.data!;
-      const container = containerOf(corpus, record);
-      if (holdsPath(cslItem(corpus, record)) || (container && holdsPath(cslItem(corpus, container)))) return WITHHELD_PATH;
-    }
-    return undefined;
-  };
-  /** The source a source is listed under in the bibliography, as the formatter lists it. */
-  const listedUnder = (id: string): string => {
-    const record = corpus.byId.get(id)!.data!;
-    const container = record.type === "personal_communication" ? containerOf(corpus, record) : undefined;
-    return String((container ?? record).id);
-  };
 
   let at = 0;
   const notes = assembly.notes.map((note) => ({

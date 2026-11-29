@@ -7,6 +7,7 @@ import type { ManuscriptView } from "../../core/src/manuscript-view.ts";
 import type { SourceView } from "../../core/src/source-view.ts";
 import type { BannerData } from "../../graph/src/export.ts";
 import { Explorer } from "./app.tsx";
+import { Chapters } from "./Chapters.tsx";
 import { foldingClient } from "./client.ts";
 import { Manuscript } from "./Manuscript.tsx";
 import type { GetSourceView } from "./SourcePanel.tsx";
@@ -49,7 +50,8 @@ async function start(): Promise<void> {
     root.render(
       <div className="stemma-page">
         <Explorer banner={banner} client={client} schemaApi={schemaApi} getView={getView}
-          manuscript={manuscript.state === "none" ? undefined : (route) => <Manuscript view={manuscript} route={route} getView={getView} />} />
+          manuscript={manuscript.state === "none" ? undefined : (route) => <Manuscript view={manuscript} route={route} getView={getView} />}
+          chapters={manuscript.chapters ? (route) => <Chapters view={manuscript.chapters!} route={route} getView={getView} /> : undefined} />
       </div>,
     );
   } catch (error) {

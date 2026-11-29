@@ -6,6 +6,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { planTakeover } from "../packages/intake/src/index.ts";
+import { manuscriptView } from "../packages/publish/src/index.ts";
+import { loadCorpus } from "../packages/records/src/index.ts";
 import { type Chapter, readManuscript, tidy, verifyChapter, writeChapter } from "../packages/manuscript/src/index.ts";
 import { randomToken, readProject, withWriteLock, writeStaged } from "../packages/workspace/src/index.ts";
 import { ROOT, temporary, zip } from "./helpers.ts";
@@ -165,6 +167,23 @@ describe("takeover of a Word chapter (US-099, US-113)", () => {
     expect(items.filter((i) => i.category === "unclassified_note").map((i) => i.as_found)).toEqual(["Ibid., 9."]);
     expect(items.find((i) => i.reason === "comment").as_found).toBe("R. Reader: Is that right?");
     expect(items.filter((i) => i.category === "year_parenthesis").length).toBe(report.author_date.unlinked);
+  });
+
+  test("the manuscript browser reads the copy, with each citation's place in the original and nothing highlighted (FR-64)", () => {
+    const corpus = loadCorpus(readProject(made.root));
+    const view = manuscriptView(corpus, [], () => true).chapters!;
+    const citations = view.notes.flatMap((n) => n.citations);
+    expect(citations.length).toBe(chapter.citations.length);
+    // Takeover captures no passage, so nothing is highlighted until one is.
+    expect(new Set(citations.map((c) => c.view.state))).toEqual(new Set(["no_passage"]));
+    for (const citation of citations) {
+      expect(citation.original).toMatchObject({ file: "weirs.docx" });
+      expect(citation.original!.citation).toContain("paragraph ");
+      expect(citation.original!.sentence_changed).toBeUndefined();
+    }
+    expect(citations.filter((c) => c.original!.sentence !== undefined).length).toBeGreaterThan(0);
+    expect(view.bibliography.some((e) => e.places.length > 0)).toBe(true);
+    expect(JSON.stringify(view)).not.toContain(made.dir);
   });
 
   test("check reads the copy, and the first report shows each cause once (FR-93)", () => {

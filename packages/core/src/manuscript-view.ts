@@ -68,7 +68,107 @@ export interface ManuscriptView {
   bibliography: ManuscriptEntry[];
   works: Record<string, ViewWork>;
   problems: string[];
+  /** The chapter files of the manuscript, when the project has any (CONTRACT-005 L, "The chapter files"). */
+  chapters?: ChaptersView;
 }
+
+/** A stretch of formatted text from the citation processor. */
+export interface FormattedRun { text: string; italic?: true }
+
+/** Text of a chapter, as data: nothing in it is read as markup. */
+export type ChapterPart =
+  | { kind: "text"; text: string; emphasis?: true; strong?: true; lang?: string; dir?: "ltr" | "rtl" }
+  /** The marker of a note, by its number in `notes`. */
+  | { kind: "note"; note: number }
+  /** A citation cluster where it stands in its note: `items` are indexes into the note's citations, which hold its words. */
+  | { kind: "cluster"; items: number[] }
+  | { kind: "break" }
+  /** Text left out because it begins as a path on someone's machine. */
+  | { kind: "withheld" };
+
+export type ChapterNode =
+  | { kind: "heading"; level: 1 | 2 | 3 | 4; parts: ChapterPart[] }
+  | { kind: "paragraph"; parts: ChapterPart[] }
+  | { kind: "quote"; lang?: string; dir?: "ltr" | "rtl"; children: ChapterNode[] }
+  | { kind: "list"; ordered: boolean; start?: number; items: ChapterNode[][] }
+  | { kind: "table"; head: ChapterPart[][]; rows: ChapterPart[][][]; caption?: ChapterPart[] }
+  /** No image is loaded or shown. */
+  | { kind: "figure"; alt?: string; caption?: ChapterPart[] }
+  | { kind: "alternatives"; children: ChapterNode[] }
+  /** Content marked unconverted, as written. Absent when it is withheld. */
+  | { kind: "unconverted"; text?: string };
+
+/** Where a citing sentence stood in the file takeover read, as the records say. Nothing is found by matching text. */
+export interface OriginalPlace {
+  /** The name of the file that was taken over. */
+  file?: string;
+  /** Where the citation stood in it. */
+  citation?: string;
+  /** Where the sentence stood in it, as the record of a claim of this sentence says. */
+  sentence?: string;
+  /** The sentence is no longer the one takeover read. */
+  sentence_changed?: true;
+}
+
+/** One citation item of a chapter. */
+export interface ChapterCitation {
+  /** The key as the chapter writes it; `?` for one tied to no source. */
+  key: string;
+  /** The cited place as the chapter writes it. */
+  locator?: string;
+  source?: string;
+  /** The source whose bibliography entry lists it. */
+  entry?: string;
+  /** The formatted words of its whole cluster, which the items of one cluster share. */
+  text?: FormattedRun[];
+  /** Why the cluster has no words. */
+  withheld?: string;
+  /** For a citation tied to no source: what takeover found. */
+  as_found?: string;
+  /** The sentence that holds it, as the chapter reads now. */
+  sentence?: string;
+  /** The words the chapter quotes and attributes to this citation. */
+  quoted: string[];
+  /** The passage's words as `build draft` puts them in the note, only where they are highlighted. */
+  note_quotation?: { text: string; block?: true };
+  original?: OriginalPlace;
+  /** A source view of this citation as the chapter cites it now (K). */
+  view: SourceView;
+}
+
+export interface ChapterNote {
+  /** Its place among all notes in the order their markers stand, from 1: what a route names. */
+  number: number;
+  /** The number printed at its marker. Footnotes and endnotes are two series. */
+  label: string;
+  endnote: boolean;
+  /** Whether the chapter writes this note. Otherwise it stands for citations in the running text. */
+  written: boolean;
+  body: ChapterNode[];
+  citations: ChapterCitation[];
+}
+
+export interface ChapterText {
+  path: string;
+  title?: string;
+  body: ChapterNode[];
+  /** The numbers of the chapter's endnotes, printed after its text. */
+  endnotes: number[];
+}
+
+export interface ChaptersView {
+  state: "read" | "unavailable";
+  why?: string;
+  chapters: ChapterText[];
+  notes: ChapterNote[];
+  bibliography: { source?: string; text?: FormattedRun[]; withheld?: string; places: { note: number; citation: number }[] }[];
+  works: Record<string, ViewWork>;
+  /** What was left out or could not be read or formatted, in words. */
+  problems: string[];
+}
+
+export const emptyChapters = (why: string, problems: string[] = []): ChaptersView =>
+  ({ state: "unavailable", why, chapters: [], notes: [], bibliography: [], works: {}, problems });
 
 export const emptyManuscript = (state: "none" | "unavailable", why?: string): ManuscriptView => ({
   schema: MANUSCRIPT_SCHEMA, state, ...(why === undefined ? {} : { why }),

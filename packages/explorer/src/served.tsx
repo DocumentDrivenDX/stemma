@@ -8,6 +8,7 @@ import type { ManuscriptView } from "../../core/src/manuscript-view.ts";
 import type { PageSegment, SourceView } from "../../core/src/source-view.ts";
 import type { BannerData } from "../../graph/src/export.ts";
 import { Explorer } from "./app.tsx";
+import { Chapters } from "./Chapters.tsx";
 import { foldingClient } from "./client.ts";
 import { Manuscript } from "./Manuscript.tsx";
 import { Original, originalSource } from "./Original.tsx";
@@ -28,6 +29,7 @@ interface Loaded {
   number: number;
   banner: BannerData;
   manuscript: boolean;
+  chapters: boolean;
 }
 
 type Phase =
@@ -90,7 +92,10 @@ function ServedManuscript({ read, route, getView }: { read: Read; route: Manuscr
     async () => ({ view: await read<ManuscriptView>("/api/manuscript", {}) }),
     (failed) => ({ failed }),
   );
-  if (found?.view) return <Manuscript view={found.view} route={route} getView={getView} />;
+  if (found?.view) {
+    if (!route.chapters) return <Manuscript view={found.view} route={route} getView={getView} />;
+    if (found.view.chapters) return <Chapters view={found.view.chapters} route={route} getView={getView} />;
+  }
   return <main className="st:p-4">{found?.failed === undefined ? <p>Loading.</p> : <p role="alert">The manuscript could not be read: <Text value={found.failed} /></p>}</main>;
 }
 
@@ -124,7 +129,8 @@ function Ready({ server, loaded, lost, pdf }: { server: Server; loaded: Loaded; 
     <ShowOriginal value={made.showOriginal}>
       <div className="stemma-page">
         <Explorer banner={loaded.banner} served client={made.client} schemaApi={noSchemaApi} getView={made.getView} search={made.search}
-          manuscript={loaded.manuscript ? (route) => <ServedManuscript read={made.read} route={route} getView={made.getView} /> : undefined} />
+          manuscript={loaded.manuscript ? (route) => <ServedManuscript read={made.read} route={route} getView={made.getView} /> : undefined}
+          chapters={loaded.chapters ? (route) => <ServedManuscript read={made.read} route={route} getView={made.getView} /> : undefined} />
       </div>
     </ShowOriginal>
   );
@@ -187,9 +193,9 @@ function App({ server, code, pdf }: { server: Server; code: Promise<Redemption |
           if (loaded) drop({ kind: "waiting" });
           const began = era;
           const identity = status.data_identity;
-          const boot = await readsOf(server, identity, () => {})<{ banner: BannerData; manuscript_state: string }>("/api/boot", {});
+          const boot = await readsOf(server, identity, () => {})<{ banner: BannerData; manuscript_state: string; chapters: boolean }>("/api/boot", {});
           if (era === began && !over) {
-            loaded = { identity, number: ++number, banner: boot.banner, manuscript: boot.manuscript_state !== "none" };
+            loaded = { identity, number: ++number, banner: boot.banner, manuscript: boot.manuscript_state !== "none", chapters: boot.chapters };
             confirm();
             setPhase({ kind: "ready", loaded });
           }
