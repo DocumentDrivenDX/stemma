@@ -37,6 +37,7 @@ const NOT_EDITED: Record<string, string> = {
   decision: "A decision record is history. Record the author's decision as it is now with `source admit` or `source reject`.",
   support_record: "A support record is never edited (CONTRACT-001 G).",
   import_batch: "An import record keeps what was imported as it was.",
+  plan: "A plan is changed with `plan record`, which writes a new version and keeps the earlier one. A new version the author wrote keeps a reviewed plan reviewed.",
 };
 
 /** Fields no edit sets, whatever the kind. */

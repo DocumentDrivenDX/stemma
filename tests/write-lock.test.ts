@@ -44,6 +44,7 @@ const WRITERS = [
   "annotate", "build report", "fmt", "import", "ingest", "key rename", "passage capture", "record add", "record edit", "resolve", "retire",
   "review add", "reviewed", "rounds choose", "source admit", "source capture", "source compare", "source convert", "source enrich", "source label", "source locate",
   "source reject", "source seal", "source tag", "source verify", "support record", "takeover", "setup", "log add", "voice record",
+  "plan record", "activity record",
 ];
 
 describe("every command that writes takes the lock first", () => {
@@ -69,6 +70,8 @@ describe("every command that writes takes the lock first", () => {
     "support record": ["--input", input],
     "setup": ["--input", input, "--actor", "person:A"],
     "voice record": ["--input", input, "--actor", "person:A"],
+    "plan record": ["--input", input, "--actor", "person:A"],
+    "activity record": ["--input", input],
     "log add": ["--record", "gvr-aaaaaaaaaaaa", "--input", input, "--actor", "person:A"],
   });
 

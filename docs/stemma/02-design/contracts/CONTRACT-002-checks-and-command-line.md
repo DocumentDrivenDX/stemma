@@ -125,8 +125,8 @@ absent (exit 4 if it cannot) and then runs
 | `research record --input <file>` / `research corpus <query>` / `research admit <id>` / `research reject <id>` / `research coverage` | Save a search and its candidates; search source files offline; record the author's decision, as `source admit` or `reject` does; coverage is P1 | M2 |
 | `setup --input <file\|-> --actor <kind>:<name>` | Write the stated thesis, audience, scope, style, constructs, methodology, and missing governing records; never overwrites without a named choice (B6) | M2 |
 | `log add --record <governing record id> --input <file\|-> --actor <kind>:<name>` | Add a changelog, errata, decision-log, or register entry (B6) | M2 |
-| `activity record --input <file>` | Save an `ai_activity` record | M2 |
-| `plan record --input <file>` / `plan bundle <chapter>` | Save an outline or chapter specification, in effect and unreviewed; return the drafting inputs for one chapter with the review state of each | M2 |
+| `activity record --input <file\|-> [--actor <kind>:<name>]` | Save an `ai_activity` record (B8) | M2 |
+| `plan record --input <file\|-> --actor <kind>:<name>` / `plan bundle [<chapter>] [--claim <id>]...` | Save an outline or chapter specification, in effect and unreviewed; return the drafting inputs for one chapter with the review state of each, or with no chapter the planning inputs (B8) | M2 |
 | `voice show [<profile id>]` / `voice record --input <file\|-> --actor <kind>:<name>` / `voice compare <before> <after>` | Show the shipped profiles and the one in effect; save a profile choice or change, in effect and unreviewed, with its examples as `voice_example` records; list changed quotations, citations, and claim sentences (B7) | M2 |
 | `audit record --input <file>` | Save audit findings and rival-reading claims; rival readings are saved before repair findings | M2 |
 | `checkpoint record --input <file>` / `authorship mark --input <file>` | Save a checkpoint answer or an authorship mark | P1 |
@@ -166,9 +166,10 @@ until it ends, so that what it decided on is still so when it writes. These do:
 `source label`, `source seal`, `source verify`, `source compare`, `review add`,
 `passage capture`, `record add`, `record edit`, `key rename`, `resolve`, `fmt`,
 `retire`, `reviewed`, `annotate`, `takeover`, `rounds choose`, `import`, `support record`,
-`setup`, `log add`, `voice record`, and
+`setup`, `log add`, `voice record`, `plan record`, `activity record`, and
 `build report` without `--check`. `record add`, `record edit`, `setup`,
-`log add`, `voice record`, and `support record` read what `--input` names, standard input for `-`, before they
+`log add`, `voice record`, `plan record`, `activity record`, and
+`support record` read what `--input` names, standard input for `-`, before they
 take the lock, so that a slow writer of that input, or one that itself runs a
 command, is not kept waiting by them or keeps others waiting; each reads the
 project only under the lock. While one holds it, another of them in the same
@@ -355,7 +356,8 @@ Exit 5, with nothing written, when:
 
 - the record is of a kind that only a command makes (`source_text`, `passage`,
   `comparison_run`, `text_review`, `resolution`, `annotation`, `decision`), or is
-  a `support_record` or an `import_batch`;
+  a `support_record`, an `import_batch`, or a `plan` (`plan record` writes a new
+  version, B8);
 - a named field is `schema`, `id`, `kind`, `created`, `changed`, `legacy`,
   `review` (`reviewed` marks), or `retired` (`retire` sets it);
 - a named field of a source is `admission` (`source admit`, `source reject`),
@@ -739,6 +741,82 @@ style. Exit 0 with no difference and nothing unread, else 1. A text the reader
 refuses is exit 5, with the line, and nothing is compared. JSON: `compared`,
 `quotations` and `citations` (`removed[]`, `added[]`), `claims[]` (`claims[]`,
 `change`, `before[]`, `after[]`), `unpaired_quote_marks`, `differs`.
+
+### B8. Outline and drafting
+
+`plan record`, `plan bundle`, and `activity record` (FR-24, FR-25; SD-006). A
+model derives an outline and writes prose; these commands store what it is given
+and compute what is in effect. They create no claim, judge no argument, and
+nothing waits for a plan, a review, or an activity record. A record is in effect
+here when it is not retired and breaks no record rule.
+
+**`plan record` input** is one plan: `plan_type`, `body`, and optionally
+`claims`, `constructs`, and `methods` (record IDs), with `chapter` for a
+`chapter_spec`. An `outline` may also give `chapters`, in book order, each with
+`chapter` (an existing chapter record) or `title` (a new one), and optionally
+`matter` (`front`, `body` when absent, `back`), and, with a `body`, that
+chapter's specification. It writes, in one staged write:
+
+- the plan, and each chapter's specification, as new `plan` records with review
+  state `unreviewed`. A plan that equals the one in effect in `body` and in its
+  three lists is not written again. Otherwise every earlier one in effect (the
+  outline; or the specifications of that chapter) is retired with `replaced_by`
+  naming the new one, and stays. When the actor is a person and the one earlier
+  version was reviewed, the new version is reviewed (CONTRACT-001 G);
+- a `chapter` record for each new chapter, and for each listed chapter whose
+  place, `title`, or `matter` differs, that record rewritten. Listed chapters
+  take `order` 1 on, as listed; chapters in effect that are not listed follow,
+  in their earlier order.
+
+Refused, with nothing written (exit 5): an unknown field; an empty `body`; a
+list naming a record that is not in effect or not of the list's kind; a chapter
+that is not in effect or is listed twice; a new chapter whose title a chapter in
+effect already has, or another new one has; a chapter with lists and no `body`.
+The output names each version and what it replaced, then each chapter in order
+with the claims its specification names that reach a passage record offered as
+support (an attestation with stance `supports` or `partly_supports`) and those
+that do not; a chapter with none of the first is **unsupported**. It lists the
+constructs and methods in effect that no plan in effect names. These are
+information, not findings. A reached passage is not shown to support its claim.
+JSON: `plans[]` (`plan_type`, `chapter?`, `record`, `state`, `replaced[]`,
+`review`), `chapter_records[]`, `coverage` (`chapters[]`, `not_named[]`),
+`written[]`, `results[]`. Exit as `record add`. `record add` and `record edit`
+refuse a `plan`; `retire` drops one.
+
+**`plan bundle`** writes nothing; exit 0. With a chapter record's ID it gives
+that chapter's drafting inputs; with none, the planning inputs. Both give the
+thesis claims, audience, scope, and citation style as recorded, `rules.md`, the
+voice profile in use (B7) with its precedence statement, the outline in effect,
+and every method in effect. Each record carries `review` (`reviewed` or
+`unreviewed`), and `unreviewed[]` lists those with no mark that applies.
+
+- Planning: `chapters[]` in order with their specifications and support as
+  above; `ledger[]`, every claim in effect with the count of its attestations by
+  stance and of the passages offered as support, with no source text; and every
+  construct in effect.
+- Drafting: the chapter; `specification[]` (empty is said, and is no error);
+  `claims[]`, being those the specifications name, those the chapter file's
+  claim marks name, those `--claim` names, and the thesis, each with its
+  attestations in effect (every stance) and their notes; `passages[]`, only
+  those that evidence of these claims reaches, each with its source, citation
+  key, admission, stored locator, state (`ok`, `changed`, `unknown`, as in H),
+  and words; `relations[]` and `premises[]` as the unreviewed reach of C
+  defines; `constructs[]`, those a specification or a reached claim names, those
+  naming the chapter, and those naming no chapter, with `other_constructs[]` by
+  label. Where no claim but the thesis is named, `ledger[]` is given too.
+  `left_out[]` names what is named for the chapter and has no effect, and why.
+  A passage's or note's text is cut at 2,000 characters and marked
+  `text_trimmed` (assumption).
+
+The text form puts the data between lines carrying a token it does not hold, and
+says it is data, not instructions. The bundle bounds what the command prints; it
+cannot stop an agent reading other files.
+
+**`activity record` input:** `mode`, `model`, and `summary`, and optionally
+`model_version`, `prompt_version`, `role`, `chapter`, `records[]`,
+`voice_profile`, and `performed`. `created.by` is `--actor`, or the model named;
+`performed`, when absent, is that model at the time of the command. No other
+field is filled. Exit as `record add`.
 
 ### C. Outcomes and check identifiers
 
@@ -1190,8 +1268,10 @@ claims and attestations in effect that are premises of a relation concluding on
 the claim or undercutting one of its relations; and the constructs and methods in
 effect that the claim names in `constructs` and `methods`. The reach goes no
 further: a premise's own evidence and relations, and the conclusion of a
-relation the claim is a premise of, are other assertions. Plans and profiles are
-not yet followed; `unreviewed list` lists every record, reached or not.
+relation the claim is a premise of, are other assertions. With a manuscript, the
+outline in effect and the specifications of the chapters that have a file are
+reached too (assumption). Profiles are not yet followed; `unreviewed list` lists
+every record, reached or not.
 
 **Disclosure risks.** A report with a `restricted.leak` or `coordinate.stray` finding, or whose scan
 could not run because the restricted store is absent, MUST say on screen and in
@@ -1774,6 +1854,7 @@ exits 1, and labels the build `open_findings`.
 | `rounds status`, `rounds choose`, and `takeover.removal` (B6) | Tests over invented chapters taken over by the same agent's code: each action, refusals that write nothing, one choice over exact repeats, a stale file, and an interrupted write completed by the next command | A chapter of an author's own; a live agent holding a round; how often a choice ends in an edit by hand |
 | `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `support list`, `prepare`, `record`, and `support.current` | Tests over invented records, chapters, and made-up answers, with no model called, on one macOS system | A live agent giving a judge the bundle in a separate context; an author's real project; how often a verdict is wrong (SD-007, evaluation set) |
+| `plan record`, `plan bundle`, `activity record` (B8) | Tests over invented ledgers on one macOS system: versions, review marks, refusals, left-out records, and the reach of an unreviewed plan | A live agent deriving a plan or drafting; whether a model keeps to the bundle or marks what needs a source |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
 | This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
 

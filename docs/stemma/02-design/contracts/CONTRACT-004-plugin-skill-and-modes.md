@@ -80,7 +80,7 @@ the request's wording. When two modes fit, the agent asks.
 | `takeover` | Intake, optional review, and remove, repoint, or replace rounds | M1 | `takeover`, `import`, `source …`, `unreviewed list`, `reviewed`, `retire`, `rounds …`, `check` |
 | `research` | Capture and reverify sources; research questions, theses, and passage selection; corpus-first search; admission | Capture M1; the rest M2 | `ingest`, `source …`, `resolve`, `research …`, `passage …` |
 | `note` | Notes, claims, and places, including restriction marks | M1; places M3 | `passage …`, `excerpt`, `check`, `restricted …` |
-| `outline` | Outline and chapter specifications | M2 | `plan record`, `check` |
+| `outline` | Outline and chapter specifications | M2 | `plan bundle`, `plan record`, `check` |
 | `draft` | Drafting from the ledger with profiles | M2 | `plan bundle`, `excerpt`, `activity record`, `check` |
 | `voice` | Choose, extend or amend profiles; compare a restyle | M2 | `voice show`, `voice record`, `voice compare` |
 | `verify` | Scripted checks, comparisons, reviews, claim support, and explaining findings | M1 | `check`, `coverage`, `review …`, `source verify`, `resolve`, `support …`, `annotate`, `unreviewed list`, `reviewed` |

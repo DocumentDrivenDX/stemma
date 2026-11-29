@@ -326,9 +326,24 @@ function choiceRules(record: JsonObject, problems: Problem[]): void {
   }
 }
 
+/** An outline or a chapter specification, and a record of AI work (CONTRACT-001 G, "Plans and AI activity"). */
+function compositionRules(record: JsonObject, problems: Problem[]): void {
+  if (record.kind === "plan") {
+    if (blank(record.body)) problems.push(invalid("empty_value", "/body"));
+    if (record.plan_type === "chapter_spec" && record.chapter === undefined) problems.push(invalid("missing_field", "/chapter"));
+    if (record.plan_type === "outline" && record.chapter !== undefined) problems.push(invalid("value_not_allowed", "/chapter"));
+    for (const name of ["claims", "constructs", "methods"] as const) repeated(record[name], `/${name}`, problems);
+  }
+  if (record.kind === "ai_activity") {
+    for (const name of ["mode", "model", "summary"] as const) if (blank(record[name])) problems.push(invalid("empty_value", `/${name}`));
+    repeated(record.records, "/records", problems);
+  }
+}
+
 /** Rules the schema cannot express, for the kinds this version covers. */
 function checkRules(record: JsonObject, problems: Problem[]): void {
   governingRules(record, problems);
+  compositionRules(record, problems);
   voiceRules(record, problems);
   if (record.kind === "support_record") supportRules(record, problems);
   if (record.kind === "inference") inferenceRules(record, problems);

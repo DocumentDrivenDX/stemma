@@ -26,6 +26,7 @@ export const FAST: string[] = [
   "cli-commands",
   "cli.e2e",
   "closest",
+  "composition",
   "constructs",
   "conversion-rules",
   "converters",

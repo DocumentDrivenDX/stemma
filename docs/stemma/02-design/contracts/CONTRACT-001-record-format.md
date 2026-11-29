@@ -549,6 +549,17 @@ No check requires one. It adds to coverage and applies only while the pages'
 digests and the source's bibliographic digest are unchanged. It states what the
 person said and is not verification or proof.
 
+**Plans and AI activity: record rules.** An `outline` is a `plan` with no
+`chapter`; a `chapter_spec` names its chapter. A change is a new record, and the
+earlier one is retired with `replaced_by` (CONTRACT-002 B8). Each breaks a rule
+(`record_invalid`):
+
+| Record | Rule | Code |
+|---|---|---|
+| `plan` | `body` is not blank; `claims`, `constructs`, and `methods` hold no ID twice | `empty_value`, `repeated_entry` |
+| `plan` | A `chapter_spec` has a `chapter`; an `outline` has none | `missing_field`, `value_not_allowed` |
+| `ai_activity` | `mode`, `model`, and `summary` are not blank; `records` holds no ID twice | `empty_value`, `repeated_entry` |
+
 **Other feature records.** `plan` and `voice_profile` carry `review` as above.
 `checkpoint_input` records an author's answer at a checkpoint; an unanswered
 checkpoint stops nothing. `given.by.kind` MUST be `person`. An

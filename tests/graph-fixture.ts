@@ -77,6 +77,8 @@ function fix(record: Value, n: number): Value {
   }
   if (kind === "chapter") record.manuscript_path = `manuscript/${String(record.id)}.md`;
   if (kind === "governing_entry") record.date = "2026-01-05";
+  // Only a chapter specification names a chapter.
+  if (kind === "plan") record.plan_type = "chapter_spec";
   if (kind === "voice_profile") for (const [i, entry] of (record.entries as Value[]).entries()) Object.assign(entry, { lid: `entry-${i}`, overrides: "earlier-entry" });
   // A location has an address or, for a private copy, a label: one of each, so that both fields are made.
   if (kind === "upstream") {

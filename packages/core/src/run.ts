@@ -78,6 +78,16 @@ export function unreviewedItems(corpus: Corpus): Unreviewed[] {
       }
     }
   }
+  // The plans in use: the outline, and the specification of each chapter the manuscript has a file for.
+  if (hasManuscript(corpus)) {
+    const files = manuscriptOf(corpus).chapters;
+    for (const plan of active(corpus, "plan")) {
+      const outline = plan.data!.plan_type === "outline";
+      for (const chapter of files) {
+        if ((outline || chapter.id === plan.data!.chapter) && !isReviewed(plan)) add(idOf(plan)!, "plan", "unreviewed", chapter.path);
+      }
+    }
+  }
   return [...reached.values()].sort((a, b) => compareCodePoints(a.record, b.record));
 }
 

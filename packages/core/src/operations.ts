@@ -33,7 +33,8 @@ export const MADE_BY_COMMAND: Record<string, string> = {
 /** Turns a record's fields into the file `record add` writes (CONTRACT-002 B). */
 export function prepareRecord(request: NewRecord): { id: string; path: string; text: string } {
   const { kind } = request;
-  if (MADE_BY_COMMAND[kind]) throw new InvalidInput(`A ${kind} record is made by \`${MADE_BY_COMMAND[kind]}\`, which copies or computes what it holds.`);
+  if (kind === "plan") throw new InvalidInput("A plan is written by `plan record`, which checks what it names and keeps earlier versions.");
+  if (MADE_BY_COMMAND[kind])throw new InvalidInput(`A ${kind} record is made by \`${MADE_BY_COMMAND[kind]}\`, which copies or computes what it holds.`);
   let parsed;
   try {
     parsed = parseJson(request.input);
