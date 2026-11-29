@@ -7,7 +7,7 @@ import {
   applyPageMap, findSource, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, coverageOf, currentReview, searchPassages, InvalidInput, LIMITS, lookupAddress,
   type OriginalTie, parsePageMap, planComparison, planLabel, planResolution, planReview, planSeal, planSourceText, printable,
   PROPOSAL, type Proposal, readLookup, renderCoverage, type Resolver, RESOLVERS, resolverFor, type ReviewRequest, normalizeText, SourceTexts,
-  blobWords, checkRepositoryName, repositoryFile, type RepositoryName, sameRepositoryFile,
+  blobWords, checkRepositoryName, repositoryFile, type RepositoryName, sameRepositoryFile, outermostNumbers,
 } from "@stemma/core";
 import { PDFJS_VERSION, CONVERTER_VERSION, parseTranscription, removeStamps, Unconvertible, withoutStamps } from "@stemma/extract";
 import {
@@ -76,14 +76,15 @@ export async function sourcePages(options: Options, file: string | undefined): P
   const layer = namedFile(base, options["text-layer"], LIMITS.text_bytes);
   let pages: string[];
   let embedded: string[] | undefined;
+  let outermost: string[][] | undefined;
   if (layer || original.media_type !== "application/pdf") {
     const text = normalizeText(new TextDecoder().decode(layer ?? original.bytes));
     pages = text.split("\f");
   } else {
     const read = await readPdfCopy(original.bytes, file);
-    [pages, embedded] = [read.pages, read.embeddedLabels];
+    [pages, embedded, outermost] = [read.pages, read.embeddedLabels, outermostNumbers(read.lines)];
   }
-  const proposal = proposalFor(pages, embedded, namedFile(base, options["page-numbers"], LIMITS.page_map_bytes));
+  const proposal = proposalFor(pages, embedded, namedFile(base, options["page-numbers"], LIMITS.page_map_bytes), outermost);
   let out = "";
   if (options.out) {
     out = resolve(base, options.out);

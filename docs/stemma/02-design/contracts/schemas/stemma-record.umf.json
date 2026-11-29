@@ -1628,6 +1628,10 @@
       {
        "module": "stemma_record",
        "element": "Rights.permission_note"
+      },
+      {
+       "module": "stemma_record",
+       "element": "Rights.license_source"
       }
      ],
      "extensions": {
@@ -1661,6 +1665,13 @@
           "name": "string"
          },
          "cardinality": "optional"
+        },
+        "license_source": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "optional"
         }
        },
        "equality": {
@@ -1668,7 +1679,8 @@
          "unpublished",
          "community_restricted",
          "license",
-         "permission_note"
+         "permission_note",
+         "license_source"
         ]
        }
       }
@@ -1705,6 +1717,15 @@
      "id": "Rights.permission_note",
      "kind": "field",
      "name": "permission_note",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "cardinality": "one",
+     "scalarType": "string"
+    },
+    {
+     "id": "Rights.license_source",
+     "kind": "field",
+     "name": "license_source",
      "nullability": "absent-allowed",
      "extensions": {},
      "cardinality": "one",

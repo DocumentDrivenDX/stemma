@@ -5,7 +5,7 @@
 // verification table kept apart from the publication. The same inputs give the
 // same bytes.
 import { type Captured, type Cluster, containerOf, formatCitations, type Formatted, problemWords, sourceByKey, type TextVersion, versionOfText } from "@stemma/cite";
-import { keepsLayout, layoutAt, type LayoutPiece, placeLink, preformatted, recordedLayout, SourceTexts, textAt, type TextView, unitAt } from "@stemma/core";
+import { keepsLayout, layoutAt, type LayoutPiece, placeLink, preformatted, recordedLayout, runInQuotation, SourceTexts, textAt, type TextView, unitAt } from "@stemma/core";
 import { type Corpus, isObject, isRetired, joinPlaces, type JsonObject, versionWords } from "@stemma/records";
 import { blockPlain, mapBlock, markdownBlock, markdownLimits, type QuoteBlock, quoteBlocks, type Segment as QuotedSegment, typstBlock, typstLimits } from "./blocks.ts";
 
@@ -220,12 +220,16 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
   };
 }
 
+/** A quotation run into the report's own text: in double quotation marks, its inner ones single. */
+export const quoted = (text: string): string => `“${runInQuotation(text)}”`;
+
 /**
  * A quotation as a note gives it, before the citation that supports it
  * (quotation, then source): in quotation marks, with a full stop inside them
- * unless it already ends with one, a question mark or an exclamation mark.
+ * unless it already ends with one, a question mark or an exclamation mark,
+ * which may be inside an inner quotation that ends it.
  */
-export const quotedInNote = (text: string): string => `“${text}${/[.?!]$/.test(text) ? "" : "."}”`;
+export const quotedInNote = (text: string): string => quoted(`${text}${/[.?!][”’]?$/.test(text) ? "" : "."}`);
 
 /** What a note's citation is made from: one quotation, with no locator and no text when it cannot be built. A locator with no label is a page. */
 export interface Member { id: string; locator?: string; label?: string; text?: string; captured?: Captured; block?: boolean }
@@ -395,7 +399,7 @@ export function buildReport(corpus: Corpus, spec: ReportSpec, manuscript: string
     return p;
   };
   const assembly = assemble(manuscript, get);
-  const quotationAsWritten = (id: string) => (passages.get(id)!.blocks ? `\u0000${id}\u0000` : `“${passages.get(id)!.text}”`);
+  const quotationAsWritten = (id: string) => (passages.get(id)!.blocks ? `\u0000${id}\u0000` : quoted(passages.get(id)!.text));
   const written = (segments: Segment[]) => segments.map((s) => (
     s.kind === "text" ? s.text : s.kind === "note" ? `[^${s.number}]` : quotationAsWritten(s.id))).join("");
   const notes: Note[] = assembly.notes.map((n) => {
@@ -596,6 +600,7 @@ export const changesOf = (p: Rendered): string[] => [
   ...p.provenance.flatMap((pr) => pr.labelBasis.map((b) => `locator: ${b}`)),
   ...(p.blocks ? ["printed as a block, with the lines, indents, rows and cells of the passage", ...p.blocks.flatMap(markdownLimits)] : []),
   ...p.layoutLost ?? [],
+  ...(p.blocks || runInQuotation(p.text) === p.text ? [] : ["inner double quotation marks printed as single"]),
 ];
 
 /** The works cited in a technical form: the form, the version its citations show, and that none of this is verified. */

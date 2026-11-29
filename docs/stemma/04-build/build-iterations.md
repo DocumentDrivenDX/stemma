@@ -33,7 +33,7 @@ work in progress elsewhere and wait until it reaches `main`.
 | 25 | Manuscript browser: from a reference to the highlighted source | FEAT-012, FR-65 (to be specified) | 24, 1, 4 | Clickable report, `stemma browse`, originals with highlighting where positions are certain and labelled estimates on scans, and MCP on main; other manuscripts not built |
 | 26 | Large projects: thousands of sources | FEAT-011 (FR-63), FEAT-012 | 11; before 25 | Faster export and complete paged search in `stemma browse` on main; export memory over 4 GB; offline page still limited |
 | 27 | Import DOCX and PDF manuscripts, end to end | FEAT-015, FR-71 to 73 (PDF to be specified) | 1, 6, 7 | Requested; takeover strand. `takeover` reads Word and PDF chapters, tested on invented files only; PDF tables are not recognized, and no real manuscript has been accepted |
-| 28 | Several locations for an original | FR-98 | — | Built, with limits: a private copy is found locally by hash before any address is asked, not in the listed order; a supplied original counts only by hash; fall-through after a real refusal exercised only with faked fetches; explorer and excerpt views show only the retrieval address |
+| 28 | Several locations for an original | FR-98 | — | Built, with limits: a private copy is found locally by hash before any address is asked, not in the listed order; a supplied original counts only by hash; fall-through after a real refusal exercised against local servers through a substituted fetch only; explorer and excerpt views show every listed location |
 | 29 | Source text not held: report it, fetch and convert it again | FR-104 | 28 | Built, with limits: supplied, typed, hand-corrected text, or text from other converter versions, may not be reproducible; a changed web page may not restore |
 | 30 | Technical sources: versions, repository files, findable places, exact code and tables, a page's own content, technical checks and citation forms, quoted code in builds | FR-99 to 103, 106 to 108 | 28 | Built, with limits, on invented files: citation forms are unverified; code blocks print in report builds only; a chapter file has no code block; code layout comes only from converter rules 3 and repository files |
 | 31 | Records behind a report in one run | FR-105 (P1) | 2 | Not built |
@@ -261,10 +261,10 @@ Before and after were both run on these projects.
 3. Take search paging, query limits and exact link totals to arras.
 ## Open follow-ups
 
-- `stemma browse`: another local user can fill its connections; the page then
-  treats the server as stopped, ending the session, and its notice names the
-  wrong cause. Retry with backoff, keeping the secret, and stop only on an
-  unproved answer or a sustained outage.
+- Closed: the `stemma browse` page tries an unreachable server five more times
+  over about 30 seconds, keeping the secret, and stops at once only on an
+  unproved answer (CONTRACT-005 M, rule 9). Tried with an invented network, not
+  with another user filling the connections.
 - The scale test does not catch scans that compare records by identity.
 - Adding a research note changes a count in the export but not its data
   identity, so `graph status` still calls the export current.
@@ -305,15 +305,24 @@ Fixed:
   general HTML title. It now also reads the part whose level-1 heading holds the
   record's title.
 
+- Quotation marks inside a quotation stayed double in the report. A rendering
+  rule alone: curly double marks inside a quotation the report sets in double
+  marks are printed single, in the body and in notes, and `verification.md`
+  says so (CONTRACT-006 I). Straight double marks stay, since quoted code uses
+  them.
+- A rights field had no place to say where a licence statement was read. It has
+  the optional `license_source` (CONTRACT-001 G). Rights fields stay optional
+  and gate nothing (FR-7).
+
 Not fixed:
 
 - Piping `ingest` into `head` ends in an `EPIPE` error with a stack trace.
-- Quotation marks inside a quotation stay double in notes. Not examined: whether
-  the fix is a rendering rule alone.
-- A rights field has no place to say where a licence statement was read. Rights
-  fields stay optional and gate nothing (FR-7).
-- A paper's first page got no printed label. Not examined: whether the page
-  prints one.
+- A paper's first page got no printed label. One cause is reproduced on an
+  invented paper and fixed: a foot folio that the file draws between the two
+  columns was missed, because only the first and last lines of the text were
+  read; a number alone, highest or lowest on its page, now counts too. Not
+  examined: whether the real paper's first page prints one, so whether this was
+  its cause. Its text labelled before restores as it was.
 
 ## Not completable by an agent alone
 

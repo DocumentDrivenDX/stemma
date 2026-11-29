@@ -25,7 +25,10 @@ function settings(media: string, entry: JsonObject | undefined, base: string): {
   const pdf = media === "application/pdf";
   return [
     ...(typeof convert.page_map === "string" ? [{ how: "with the page map the plan names", options: () => ({ pageMap: parsePageMap(named(convert.page_map)!) }) }] : []),
-    ...(pdf ? [{ how: "with page labels proposed from the printed numbers", options: () => ({ autoPages: true, ...(numbers ? { pageNumbers: named(numbers)! } : {}) }) }] : []),
+    ...(pdf ? [false, true].map((textOrderPages) => ({
+      how: `with page labels proposed from the printed numbers${textOrderPages ? " found in the order of the file's text" : ""}`,
+      options: () => ({ autoPages: true, textOrderPages, ...(numbers ? { pageNumbers: named(numbers)! } : {}) }),
+    })) : []),
     { how: pdf ? "with no page labels" : "", options: () => ({}) },
   ];
 }

@@ -296,7 +296,9 @@ whether the text was recognized, the original's type, and the converter version,
 which chooses the rules (I). Page labels are in the
 parts, not the manifest, so it tries each way it knows to set them: the page map
 and page-number data a supplied ingest plan names for that original, the labels
-proposed from the pages' own text, and no labels. It writes parts only when one
+proposed from the pages' own text, with and then without the numbers found by
+their place on the page (CONTRACT-002 B), which an earlier Stemma did not use,
+and no labels. It writes parts only when one
 conversion gives exactly the listed part files, each with the digest the
 manifest records; then it writes only those files. Otherwise it writes nothing
 and reports what differed. Supplied or typed text, text a person corrected or

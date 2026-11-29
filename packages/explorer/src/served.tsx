@@ -73,7 +73,7 @@ const NOTICES = {
   ),
   stopped: (
     <Notice title="Stemma’s server has stopped">
-      <p>It cannot be reached, or what answered could not prove that it is Stemma, so what it showed is taken down. Close this tab and do not reload it: another program could answer at its address.</p>
+      <p>It could not be reached for about half a minute, as when it has stopped or other connections keep filling it, or what answered could not prove that it is Stemma, so what it showed is taken down. Close this tab and do not reload it: another program could answer at its address.</p>
       <p>Run <code>browse</code> again, or ask your assistant to, and use the page it opens.</p>
     </Notice>
   ),

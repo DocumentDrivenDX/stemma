@@ -289,6 +289,21 @@ describe("US-116-AC5 the original", () => {
     expect(JSON.stringify(view)).not.toContain("text.txt");
   });
 
+  test("gives every other place an upstream lists, in order, with what it gave when compared", () => {
+    const added = { at: AT, by: { kind: "person", name: "A" } };
+    const locations = [
+      { kind: "web_archive", url: "https://example.invalid/archive/book.pdf", added, compared: { at: AT, sha256: "d".repeat(64) } },
+      { kind: "private", label: "Shelf copy", added, compared: { at: AT, sha256: ORIGINAL } },
+      { kind: "publisher", url: "https://example.invalid/publisher/book.pdf", added },
+    ];
+    const view = get({ records: [one, upstream("ups-samebytes001", { url: "https://example.invalid/served.pdf", locations })] }, "passage", one.id);
+    expect(view.original!.files[0]!.upstreams[0]!.locations).toEqual([
+      { kind: "web_archive", url: "https://example.invalid/archive/book.pdf", compared: { at: AT, same: false } },
+      { kind: "private", label: "Shelf copy", compared: { at: AT, same: true } },
+      { kind: "publisher", url: "https://example.invalid/publisher/book.pdf" },
+    ]);
+  });
+
   test("withholds every local path among addresses and holdings", () => {
     const view = get({
       records: [one, upstream("ups-localpath001", { url: "/data/scans/book.pdf", version: "~reader/scans/v2" })],

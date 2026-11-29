@@ -481,6 +481,14 @@ work it is `part_of`. Line-end hyphens are joined unless listed in
 `keep_hyphens`; line breaks become spaces; `corrections` and `italic` apply.
 Preformatted text and tables are the exception, below. Template text is never
 changed, but for the one case under "Quotations as blocks".
+Where the report sets a quotation inside its own
+double quotation marks, in the body, a note, or a note's comment, each curly
+double mark inside the quotation (`“` or `”`) is printed as the single mark
+(`‘` or `’`), and `verification.md` lists the change. No word changes, and the
+passage record and source text keep their marks. Straight double marks (`"`)
+are printed as they are, since in quoted commands and names they are part of
+what is quoted. Marks already single are not turned into double ones. A quotation
+printed as a block keeps the source's marks.
 
 Where a passage's text is not held (CONTRACT-007 H), the quotation is copied from
 the record's `quote.exact` instead, and its locator from the record. The command

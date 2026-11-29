@@ -226,6 +226,39 @@ describe("locations of an original (FR-98)", () => {
     expect(() => readFileSync(cached(book))).toThrow();
   });
 
+  test("a real server's refusal and a connection it drops are fallen through to a later location", async () => {
+    const { book } = page();
+    book.run("source", "locate", "reefpage", "--url", SNAPSHOT, "--kind", "web_archive", ...AUTHOR);
+    book.run("source", "locate", "reefpage", "--url", MIRROR, "--kind", "archive", ...AUTHOR);
+    forget(book);
+    // Local servers stand for the three hosts. Only the address is changed on the way: the request and its answer are real.
+    const server = Bun.serve({
+      hostname: "127.0.0.1", port: 0,
+      fetch: (request) => (new URL(request.url).pathname.startsWith("/203.0.113.1/")
+        ? new Response("Access denied.", { status: 403 }) : new Response(PAGE)),
+    });
+    const gone = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
+    const closed = gone.port;
+    await gone.stop(true);
+    const asked: string[] = [];
+    globalThis.fetch = ((input: string | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      asked.push(url.href);
+      const port = url.hostname === "203.0.113.2" ? closed : server.port;
+      return realFetch(`http://127.0.0.1:${port}/${url.hostname}${url.pathname}`, init);
+    }) as unknown as typeof fetch;
+    try {
+      const done = await runIngest(book, { fetch: true });
+      expect(asked).toEqual([LIVE, SNAPSHOT, MIRROR]);
+      expect(done.out).toContain(`location 1 of 3, ${LIVE}: 203.0.113.1 answered 403, so nothing was fetched.`);
+      expect(done.out).toContain(`location 2 of 3, ${SNAPSHOT} (web_archive): The request to 203.0.113.2 failed`);
+      expect(done.out).toContain(`location 3 of 3, ${MIRROR} (archive): it gave the recorded original.`);
+      expect(readFileSync(cached(book), "utf8")).toBe(PAGE);
+    } finally {
+      await server.stop(true);
+    }
+  });
+
   test("source locate --fetch records what an address gave, and a refusal leaves a reference", async () => {
     const { book, record } = page();
     const locate = (url: string) => locked(book, () => sourceLocate(options(book, { url, kind: "web_archive", fetch: true }), "reefpage"));

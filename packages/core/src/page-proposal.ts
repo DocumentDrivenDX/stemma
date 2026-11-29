@@ -30,6 +30,22 @@ export function printedNumbers(page: string): { style: Style; value: number }[] 
   return [...found.values()];
 }
 
+/**
+ * For each page, the lines that are a number and nothing else and stand highest
+ * or lowest on it, by where they are placed. A PDF's text comes in the order the
+ * file draws it, which need not be the order on the page: a folio at the foot of
+ * a paper's first page can come between its two columns, where reading only the
+ * first and last lines of the text misses it.
+ */
+export function outermostNumbers(lines: { text: string; items: { y: number }[] }[][]): string[][] {
+  return lines.map((page) => {
+    const placed = page.flatMap((line) => (line.items.length > 0 ? [{ text: line.text.trim(), y: line.items[0]!.y }] : []));
+    const heights = placed.map((line) => line.y);
+    const [low, high] = [Math.min(...heights), Math.max(...heights)];
+    return placed.filter((line) => (line.y - low < 1 || high - line.y < 1) && /^(?:[1-9]\d{0,3}|[ivxlc]{1,8})$/.test(line.text)).map((line) => line.text);
+  });
+}
+
 export interface ProposedRun {
   segment: PageSegment;
   pages: number;
@@ -58,10 +74,13 @@ export interface Proposal {
   comparisons: Comparison[];
 }
 
-export function proposePageMap(pages: string[], claimed: { from: string; labels: Map<number, string> }[] = []): Proposal {
+/** `outermost` is what `outermostNumbers` gives for the same pages, where the places of lines are known. */
+export function proposePageMap(pages: string[], claimed: { from: string; labels: Map<number, string> }[] = [], outermost: string[][] = []): Proposal {
   const hits = new Map<string, { style: Style; offset: number; at: number[] }>();
   pages.forEach((page, index) => {
-    for (const { style, value } of printedNumbers(page)) {
+    // A number found both ways counts once for its page.
+    const numbers = new Map([...printedNumbers(page), ...(outermost[index] ?? []).flatMap(printedNumbers)].map((n) => [`${n.style} ${n.value}`, n]));
+    for (const { style, value } of numbers.values()) {
       const key = `${style} ${value - index}`;
       const entry = hits.get(key) ?? { style, offset: value - index, at: [] };
       entry.at.push(index);

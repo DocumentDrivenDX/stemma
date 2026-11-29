@@ -520,8 +520,13 @@ that page, and then only as flags, with no outcome. None of these is proof.
 **Original.** `form`, `page_count?`, `description?`, `held_at?`,
 `obtained_from?`, `acquired_at?`, `version?`, and `files[]`: `sha256`, `size`,
 `media_type`, `index?` (a page image), and `upstreams[]` (`record`, `url?`,
-`retrieved_at`, `version?`) of the upstream records whose `sha256` equals the
-file's. An upstream's auxiliary addresses are not originals. A file with an
+`retrieved_at`, `version?`, `locations?`) of the upstream records whose
+`sha256` equals the file's. `locations` lists, in the record's order, every
+other place the upstream lists (CONTRACT-001 G): `kind`, `url?` or, for a
+private copy, `label?`, and, where the record holds a comparison, `compared`
+(`at`, and `same`: whether that place gave the original's bytes then). The
+explorer and `excerpt` show each one. Showing a place asks it nothing, and does
+not say it still gives the original. An upstream's auxiliary addresses are not originals. A file with an
 `index` is given only for the pages the passage lies on;
 `other_page_files` counts the rest. Every address and holding statement passes
 the local-path rules of E.
@@ -737,11 +742,17 @@ are refused in the page as the static profile refuses them.
    keeps no request log. The file is removed when the code is used or expires,
    and when the command ends. The secret is written to no file by Stemma.
 9. The page removes the code from its address at once and keeps the secret in
-   `sessionStorage` only. It signs with both and sends neither. When it cannot
-   reach the server, other than because the page itself is being left, or an
-   answer's proof is missing or wrong, it drops the secret, shows nothing it
-   loaded, says that the server has stopped, tells the author to close the tab
-   without reloading it, and asks no more. On `code_used`, when it has no secret
+   `sessionStorage` only. It signs with both and sends neither. A call that
+   cannot reach the server is tried five more times, after waits of 1, 2, 4, 8,
+   and 15 seconds, each try signed anew; meanwhile the page keeps its secret,
+   and what it shows is covered once it has gone unconfirmed ("Freshness"). A
+   proved answer to any try carries on as before. When the last try fails too,
+   other than because the page itself is being left, or as soon as any answer's
+   proof is missing or wrong, which is never tried again, it drops the secret,
+   shows nothing it loaded, says that the server has stopped, tells the author
+   to close the tab without reloading it, and asks no more. Where the exchange
+   reached the server and its answer was lost, the next try is answered
+   `code_used`. On `code_used`, when it has no secret
    already, it says that another page or program opened the link first, that
    unless that was the author another program may be reading the records, and to
    stop the command before running it again. On `code_expired` it says that the
@@ -1226,12 +1237,14 @@ running. It then removes the launch file and ends its child.
   author should close a tab that says the server has stopped, and open only what
   a running `browse` opens.
 - Another program on the port gets the body of each call the page makes before
-  it sees that the answer is unproved, at most the calls already under way: a
+  it sees that the answer is unproved, at most the calls already under way, and
+  any begun while the server could not be reached, which are tried again: a
   search's words, a query, or a record ID, never record contents, the secret, or
   the code. Their signatures open nothing: the server that took that key has
   stopped.
 - Another program can still stop the page, by holding the port or by answering
-  nothing.
+  nothing, and another user who keeps the connections full for longer than the
+  page's tries (rule 9) ends its session.
 - An original is a file from outside, parsed by pdf.js or the browser's image
   decoders. A flaw in either could do what the page can. The worker holds no
   secret, and the policy lets it connect nowhere but the server's own address,

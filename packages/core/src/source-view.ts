@@ -55,9 +55,16 @@ export interface PageSegment {
   reviews: ViewReview[];
 }
 
+/** Another place an upstream lists for its original (FR-98): an address, or the author's name for a private copy. */
+export interface ViewLocation {
+  kind: string; url?: string; label?: string;
+  /** What this place gave the last time it was compared, as the record says: the original's bytes or others. */
+  compared?: { at: string; same: boolean };
+}
+
 export interface ViewOriginalFile {
   sha256: string; size: number; media_type: string; index?: number;
-  upstreams: { record: string; url?: string; retrieved_at: string; version?: string }[];
+  upstreams: { record: string; url?: string; retrieved_at: string; version?: string; locations?: ViewLocation[] }[];
 }
 
 export interface ViewOriginal {
@@ -383,9 +390,16 @@ export class SourceViews {
         sha256: String(f.sha256), size: Number(f.size), media_type: String(f.media_type),
         ...(typeof f.index === "number" ? { index: f.index } : {}),
         // Only an upstream of these bytes names where they came from; its other addresses are not originals.
-        upstreams: (this.upstreams.get(String(f.sha256)) ?? []).map((u) => ({
-          record: String(u.id), ...optional("url", releasable(u.url, true)), retrieved_at: String(u.retrieved_at), ...optional("version", releasable(u.version, true)),
-        })),
+        upstreams: (this.upstreams.get(String(f.sha256)) ?? []).map((u) => {
+          const locations = list(u.locations).map((l): ViewLocation => ({
+            kind: String(l.kind), ...optional("url", releasable(l.url, true)), ...optional("label", releasable(l.label, true)),
+            ...(isObject(l.compared) ? { compared: { at: String(l.compared.at), same: l.compared.sha256 === u.sha256 } } : {}),
+          }));
+          return {
+            record: String(u.id), ...optional("url", releasable(u.url, true)), retrieved_at: String(u.retrieved_at), ...optional("version", releasable(u.version, true)),
+            ...(locations.length > 0 ? { locations } : {}),
+          };
+        }),
       })),
       ...(all.length > kept.length ? { other_page_files: all.length - kept.length } : {}),
     };
