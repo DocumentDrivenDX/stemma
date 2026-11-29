@@ -15,7 +15,7 @@ import type { Figure } from "../figures.ts";
 /** The check IDs a build adds to those of `check`. */
 export const BUILD_CHECKS = [
   "build.archival_pdf", "build.chapter_left_out", "build.missing_character", "build.print_pdf", "build.uncommitted", "build.unconverted", "cite.format",
-  "image.font", "image.placement", "image.vector",
+  "image.font", "image.placement", "image.vector", "package.leak",
 ] as const;
 
 /** Why a camera-ready build made no archival PDF. */
@@ -226,7 +226,7 @@ export interface BuildFacts {
  * The report of a build: every scripted check as it stands now with what only a
  * build checks, the notes that apply to those too, and the one label rule.
  */
-export function buildBody(corpus: Corpus, checked: ReportBody, mode: "draft" | "camera-ready", added: Result[], facts: BuildFacts): ReportBody {
+export function buildBody(corpus: Corpus, checked: ReportBody, mode: "draft" | "camera-ready" | "reviewer", added: Result[], facts: BuildFacts): ReportBody {
   const ran = new Set(added.map((r) => r.check));
   const results = sortResults([...checked.results, ...annotate(corpus, added)]);
   const notRun = checked.not_run.filter((n) => !ran.has(n.check));

@@ -55,10 +55,10 @@ describe("graph export", () => {
     const dir = project();
     const before = everyFile(dir);
     for (const [args, code, words] of [
-      [["--audience", "reviewer"], 2, "not implemented"],
-      [["--audience", "author", "--chapter", "chp-aaaaaaaaaaaa"], 2, "not implemented"],
-      [[], 2, "--audience is author"],
-      [["--audience", "everyone"], 2, "--audience is author"],
+      [["--audience", "author", "--chapter", "chp-aaaaaaaaaaaa"], 2, "reviewer export only"],
+      [["--audience", "reviewer", "--chapter", "chp-aaaaaaaaaaaa"], 5, "no chapter record"],
+      [[], 2, "--audience is author or reviewer"],
+      [["--audience", "everyone"], 2, "--audience is author or reviewer"],
     ] as const) {
       const done = cli(["graph", "export", ...args, "--project", dir]);
       expect([done.code, done.err.includes(words)]).toEqual([code, true]);

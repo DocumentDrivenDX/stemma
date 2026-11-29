@@ -3,6 +3,7 @@
 import { CSL_TYPES, isBibVariable, isDateVariable, LOCATOR_TERMS } from "./csl-terms.ts";
 import { locationProblems, type PlaceProblem } from "./geo.ts";
 import { type Json, type JsonObject, normalizeSentence, sha256 } from "./json.ts";
+import { commentTextProblem, reviewerProblem } from "./comment-file.ts";
 import { isRecordId, KINDS, recordPath } from "./kinds.ts";
 import { badLocations, hasCredentials } from "./locations.ts";
 import { isLocalPath, unsafeText } from "./local-path.ts";
@@ -22,7 +23,7 @@ export type ProblemCode =
   | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
   | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term" | "untraceable_version" | "bad_repository_file"
   | PlaceProblem
-  | "origin_not_candidate" | "bad_site" | "bad_limit_date" | "limit_dates_reversed" | "decision_not_by_person" |"choice_not_by_person" | "choice_digests_differ" | "admission_differs" | "bad_date" | "bad_path" | "secret_in_address" | "activity_not_by_model" | "finding_not_by_model" | "confirmed_without_result" | "bad_guidance_id" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
+  | "origin_not_candidate" | "bad_site" | "bad_limit_date" | "limit_dates_reversed" | "decision_not_by_person" | "bad_comment" |"choice_not_by_person" | "choice_digests_differ" | "admission_differs" | "bad_date" | "bad_path" | "secret_in_address" | "activity_not_by_model" | "finding_not_by_model" | "confirmed_without_result" | "bad_guidance_id" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
 
 /** Rules for `inference` and `construct` records, beside those they share with others. */
 export type ArgumentProblemCode = "repeated_entry" | "concludes_on_premise" | "wrong_conclusion_kind" | "relates_to_itself";
@@ -459,6 +460,13 @@ function checkRules(record: JsonObject, problems: Problem[]): void {
     repeated(record.draws_on, "/draws_on", problems);
   }
   if (record.kind === "round_choice") choiceRules(record, problems);
+  if (record.kind === "review_comment") {
+    // A reviewer's words stay within the limits of a comment file (CONTRACT-005 E2).
+    if (typeof record.comment_id === "string" && !/^[0-9a-z]{16,40}$/.test(record.comment_id)) problems.push(invalid("bad_comment", "/comment_id"));
+    if (typeof record.text === "string" && commentTextProblem(record.text) !== undefined) problems.push(invalid("bad_comment", "/text"));
+    if (record.reviewer !== undefined && reviewerProblem(record.reviewer) !== undefined) problems.push(invalid("bad_comment", "/reviewer"));
+    if (typeof record.package_corpus_digest === "string" && !/^[0-9a-f]{64}$/.test(record.package_corpus_digest)) problems.push(invalid("bad_digest", "/package_corpus_digest"));
+  }
   // Admission is the author's decision, so the record of one names a person (FR-17).
   if (record.kind === "decision" && isObject(record.decided) && isObject(record.decided.by)
     && ["model", "software"].includes(String(record.decided.by.kind))) {

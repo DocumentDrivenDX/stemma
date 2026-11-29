@@ -995,6 +995,53 @@
     ]
   },
   {
+    "id": "package.leak",
+    "summary": "Run by a reviewer build. The text of the package's PDF is searched for long runs of source text and for local paths; the parts Stemma writes are searched again after withholding; and a PDF that cannot be read, or source files with no text to compare, are said.",
+    "limits": "It compares letters and digits only. It does not find a paraphrase, a translation, a changed copy, words in a picture, or most copies shorter than about eight words. A quotation printed on purpose is reported too. It is not run by `check`.",
+    "findings": [
+      {
+        "reason": "source_text_in_part",
+        "message": "The PDF in the reviewer package holds a long run of words that a source also holds. Stemma does not change the PDF.",
+        "why": "Whoever is given the package can read those words. You may not mean to send them, or may not be allowed to.",
+        "suggestions": [
+          "Look at the pages named. If this is a quotation you print on purpose, record that with `annotate`. If not, cut or reword it in the chapter file, then build the package again. The package was written either way."
+        ]
+      },
+      {
+        "reason": "local_path_in_part",
+        "message": "The PDF in the reviewer package shows text that reads as a path on a computer, or holds a key or password.",
+        "why": "A path can name you or your folders, and a key can let someone else in.",
+        "suggestions": [
+          "Look at the pages named, take the path or key out of the chapter file, and build the package again."
+        ]
+      },
+      {
+        "reason": "left_in_generated_part",
+        "message": "A part of the reviewer package that Stemma wrote still holds something that should have been withheld. This is a Stemma defect.",
+        "why": "Whoever is given the package can read it.",
+        "suggestions": [
+          "Do not send the package. Look at the named file, and report the defect without copying what it holds."
+        ]
+      },
+      {
+        "reason": "part_unreadable",
+        "message": "The text of the PDF could not be read, so it was not searched for source text, paths or coordinates.",
+        "why": "The package can hold something you do not mean to send, and nothing here would show it.",
+        "suggestions": [
+          "Look through book.pdf yourself before you send the package."
+        ]
+      },
+      {
+        "reason": "source_not_held",
+        "message": "Some source files have no usable text in this project, so nothing in the package was compared with them.",
+        "why": "The package can copy text from those sources without any finding saying so.",
+        "suggestions": [
+          "Put the text of those source files back (`source restore`, or `source verify` for what is wrong), then build again; or look through the package yourself."
+        ]
+      }
+    ]
+  },
+  {
     "id": "project.binary",
     "summary": "The repository must hold no binary file, such as a Word, PDF or image file. It reads the files git tracks or would add.",
     "limits": "A file that git ignores is not read. A file already removed stays in git history, which this does not read.",

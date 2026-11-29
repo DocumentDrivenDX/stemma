@@ -60,6 +60,9 @@ const OWNED: Record<string, Record<string, string>> = {
   },
   upstream: { locations: "`source locate` adds and compares locations" },
   place_location: { sensitivity: "`restricted mark` changes the mark and release, moves an exact position out of the record, and lets only a person make a location public" },
+  // Only `handled` is the author's to set: the rest is what the reviewer sent.
+  review_comment: Object.fromEntries(["claim", "claim_sha256", "comment_id", "text", "reviewer", "commented_at", "file_sha256", "package_corpus_digest"]
+    .map((name) => [name, "it is what the reviewer's comment file held, which is kept as it came; retire the record to drop it"])),
   construct: { origins: "they are passages a command copied from a chapter" },
   method: { origins: "they are passages a command copied from a chapter" },
 };

@@ -31,7 +31,7 @@ export const SCAN_NOT_CHECKED = [
   "Numbers written with a decimal comma or in scientific notation; stored positions written with only one or two decimals; UTM, MGRS, plus codes, grid references and other grids; a number broken across lines or by the layout of a PDF.",
   "Place names, directions, landmarks, gazetteer identifiers and relations, which can give a site away with no coordinate.",
   "In a PDF: pictures of text, annotations, attachments, the file's own properties, and the data of pictures it does not store as plain or once-compressed JPEG.",
-  "Source text beyond short excerpts in outputs, which this version does not look for.",
+  "Source text beyond short excerpts in outputs, which this scan does not look for. `build reviewer` searches its package for copies.",
 ];
 
 const IMAGE = /\.(png|jpe?g|gif|tiff?|webp|heic|heif|bmp|avif|jp2|psd)$/i;
@@ -40,7 +40,7 @@ interface Text { page?: number; text: string }
 
 const startsWith = (bytes: Uint8Array, ...head: number[]): boolean => head.every((b, i) => bytes[i] === b);
 
-async function pdfText(bytes: Uint8Array): Promise<Text[]> {
+export async function pdfText(bytes: Uint8Array): Promise<Text[]> {
   const { task } = await openPdf(bytes, assetDirectory(), true);
   try {
     const document = await task.promise;

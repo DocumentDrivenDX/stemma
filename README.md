@@ -127,6 +127,15 @@ PDFs and page images stay out of the repository.
   of the checks, claims with missing or stale support among them. The page holds
   your records' text, passages included, so anyone you give it to can read them.
   It is not a reviewer copy.
+- Makes a package to send a reviewer: your chapters as a PDF, an offline page of
+  your claims and what your records link them to, the check report and the AI-use
+  disclosure. It holds no source files, and its page, report and disclosure hold
+  no source text, not even short excerpts. The PDF is your book as typeset, with
+  what it quotes. A reviewer comments on claims in the page and
+  sends you one file; importing it adds the comments to your records and changes
+  nothing else. The reviewer cannot rerun the checks. Stemma searches the package
+  for copied source text and for restricted sites and warns you, but the search
+  finds copied wording only, so read the package before you send it.
 - Draws, in that page and the served one, a map of your argument and a map of the
   places your evidence names, each also as a list. The argument map shows only
   the links your records state, for the whole project, a chapter or one claim,

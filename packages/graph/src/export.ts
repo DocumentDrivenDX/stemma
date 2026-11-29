@@ -1,14 +1,15 @@
 // `graph export` and `graph status` as pure functions (CONTRACT-005 B, C, J).
 // The same record and manuscript bytes and the same exporter version give the
 // same bytes: no export holds a time, a user, a machine path or a git revision.
-import { highlightTargets, type HighlightTargets, type ManuscriptView, type RecordStates, recordStates, type TextOriginal, textOriginals } from "@stemma/core";
+import { highlightTargets, type HighlightTargets, type ManuscriptView, type RecordStates, recordStates, type ReviewerScrub, type TextOriginal, textOriginals } from "@stemma/core";
 import { compareCodePoints, type Corpus, corpusDigest, decodeUtf8, isObject, type LoadedFile, SEARCH_FOLD_VERSION, sha256, type SourceFile } from "@stemma/records";
 import { searchData } from "./inspect.ts";
 import { type MapsData, mapsData } from "./maps.ts";
 import { graphDocument, jsonText, MODULE_NAME, moduleDocument, VIEW_VERSION } from "./module.ts";
 import { type ManuscriptPort, manuscriptFile, manuscriptOf, quotedPassages } from "./manuscript.ts";
 import { fillPage } from "./page.ts";
-import { project, type Projection, type Warning } from "./project.ts";
+import { project, type Projection, type RecordFilter, type Warning } from "./project.ts";
+import { chapterScope, fieldsWithheld, reviewerRecord, reviewerStrings } from "./reviewer.ts";
 import { sentenceMap } from "./trace.ts";
 import { sourceViewsFile, type SourceViewsFile } from "./sourceviews.ts";
 
@@ -99,8 +100,9 @@ export class UnreadableProject extends Error {
 
 export interface Manifest {
   schema: typeof EXPORT_SCHEMA;
-  audience: "author";
-  scope: "all";
+  audience: "author" | "reviewer";
+  /** `all`, or the ID of the chapter a reviewer export is cut to. */
+  scope: string;
   corpus_digest: string;
   data_identity: string;
   exporter: { name: "stemma"; version: string };
@@ -137,7 +139,45 @@ export interface ExportRequest {
   manuscript?: ManuscriptPort;
   /** The size cap of the manuscript view; the default is CONTRACT-005 L's. */
   manuscriptCap?: number;
+  /**
+   * Set for the reviewer audience (CONTRACT-005 E). Its export holds no source
+   * view, manuscript view, map or sentence file, and everything else only
+   * through the allow list and this scrub.
+   */
+  reviewer?: {
+    scrub: ReviewerScrub;
+    chapter?: string;
+    /** Whether a check found that the files may give a restricted site away, or could not compare. */
+    canDisclose: boolean;
+  };
 }
+
+/** What a reviewer export says in place of a warning that names records or files. */
+const REVIEWER_WORDS: Partial<Record<Warning["code"], string>> = {
+  restricted_in_project: "A restricted location holds more than its author released. Its geometry is not in this export.",
+  records_left_out: "Some record files are not in this export, nor are links to them, because they could not be read, are not where they belong, or break a record rule. The graph is incomplete.",
+  broken_references: "Some records name a record that is missing or of the wrong kind. They are here without those links.",
+};
+
+/** The warning that goes with a reviewer export of files a check found may give a site away. It does not say where. */
+export const CAN_DISCLOSE = "This export can disclose the position of a restricted site: a check found text that may give one away, or could not compare with the stored values. Where it is, is not said here.";
+
+function reviewerWarnings(warnings: Warning[], scrub: ReviewerScrub, canDisclose: boolean): Warning[] {
+  const { source_text, paths, restricted, emails } = scrub.withheld;
+  return [
+    ...(canDisclose ? [{ code: "can_disclose" as const, message: CAN_DISCLOSE, records: [] }] : []),
+    {
+      code: "reviewer_withheld" as const,
+      message: `Withheld from a reviewer: passage quotations, note texts, citing sentences, quotations typed in citations, support-record texts, saved lookups, source pages, the manuscript view, maps, and the words of notes on findings. Missing words are withheld material, not missing evidence. Inside text that is kept, ${source_text} copy or copies of source text were replaced, ${paths} text(s) holding a path or key, ${restricted} holding part of a restricted value, and ${emails} email address(es). This export does not let anyone rerun the checks.`,
+      records: [],
+    },
+    ...warnings.map((w) => ({ ...w, message: REVIEWER_WORDS[w.code] ?? w.message, records: [] })),
+  ];
+}
+
+const NO_VIEWS = { views: {} };
+const NO_MANUSCRIPT = { state: "none" };
+const NO_MAPS = { argument: { nodes: [], links: [] }, places: { assertions: [], not_drawn: [] } };
 
 /** What an export is made of, before its files are written. */
 function assemble(corpus: Corpus, request: ExportRequest, served = false) {
@@ -181,7 +221,74 @@ function assemble(corpus: Corpus, request: ExportRequest, served = false) {
   return { states, projection, sources, manuscript, moduleText, graphText, shared, banner };
 }
 
+/**
+ * The reviewer export. It makes no source view, manuscript view, map or sentence
+ * map at all, so that none can be left in it.
+ */
+function exportReviewer(corpus: Corpus, request: ExportRequest): Export {
+  const blockers = exportBlockers(corpus);
+  if (blockers.length > 0) throw new UnreadableProject(blockers);
+  const { scrub, chapter, canDisclose } = request.reviewer!;
+  scrub.guard.prepare(reviewerStrings(corpus));
+  const within = chapter === undefined ? undefined : chapterScope(corpus, chapter);
+  const filter: RecordFilter = (data) => {
+    if (within && !within.has(String(data.id))) return { omitted: "outside_chapter" };
+    const kept = reviewerRecord(data, scrub);
+    return kept ? { data: kept, fields: fieldsWithheld(data, kept) } : { omitted: "not_in_a_reviewer_export" };
+  };
+  const states = recordStates(corpus);
+  const projection = project(corpus, states, { filter });
+  const moduleText = jsonText(moduleDocument(projection));
+  const graphText = jsonText(graphDocument(projection));
+  const bytes = Buffer.byteLength(moduleText) + Buffer.byteLength(graphText);
+  const large: Warning[] = projection.entities.length > MEASURED.entities || bytes > MEASURED.bytes
+    ? [{ code: "large_graph", message: `This graph has ${projection.entities.length} entities and ${bytes} bytes, more than arras states support for. A page may be slow or fail to open.`, records: [] }] : [];
+  const shared: Omit<Manifest, "files" | "schema" | "scope"> = {
+    audience: "reviewer",
+    ...dataIdentity(corpus),
+    exporter: { name: "stemma", version: request.version },
+    arras: ARRAS_VERSION, arras_view: VIEW_VERSION, search_fold: SEARCH_FOLD_VERSION,
+    counts: {
+      entities: projection.entities.length, links: projection.links.length,
+      by_type: Object.fromEntries(projection.types.map((t) => [t, projection.entities.filter((e) => e.type === t).length])),
+    },
+    omissions: projection.omissions, dropped_links: projection.dropped,
+    states: { computed: states.computed, not_computed: states.not_computed, checks: states.checks, checks_left_out: states.checks_left_out },
+    warnings: reviewerWarnings([...projection.warnings, ...large], scrub, canDisclose),
+  };
+  const exported = new Set(projection.entities.map((e) => e.key));
+  const files: { name: string; text: string }[] = [
+    { name: FILES.module, text: moduleText },
+    { name: FILES.graph, text: graphText },
+    { name: FILES.config, text: jsonText({ module: FILES.module, graph: FILES.graph }) },
+    { name: FILES.states, text: jsonText({ schema: "stemma.states/0", records: Object.fromEntries([...states.records].filter(([id]) => exported.has(id))) }) },
+  ];
+  if (request.template !== undefined) {
+    const named = corpus.settings.data?.project_id;
+    const banner: BannerData = {
+      ...shared, project_id: typeof named === "string" ? scrub.meta(named) : "",
+      module_sha256: sha256(moduleText), graph_sha256: sha256(graphText),
+    };
+    files.push({
+      name: PAGE,
+      text: fillPage(request.template, {
+        banner: jsonText(banner), [MODULE_NAME]: moduleText, graph: graphText,
+        sourceviews: jsonText(NO_VIEWS), manuscript: jsonText(NO_MANUSCRIPT), maps: jsonText(NO_MAPS),
+      }),
+    });
+  }
+  const manifest: Manifest = {
+    schema: EXPORT_SCHEMA, scope: chapter ?? "all", ...shared,
+    files: Object.fromEntries(files.map((f) => [f.name, sha256(f.text)])),
+  };
+  return {
+    files: [...files, { name: MANIFEST, text: jsonText(manifest) }], manifest, projection, states,
+    sourceViews: {}, manuscript: { state: "none" } as ManuscriptView,
+  };
+}
+
 export function exportGraph(corpus: Corpus, request: ExportRequest): Export {
+  if (request.reviewer) return exportReviewer(corpus, request);
   const { states, projection, sources, manuscript, moduleText, graphText, shared, banner } = assemble(corpus, request);
   const exportedKeys = new Set(projection.entities.map((e) => e.key));
   // Filtered before it is written, as every other file is: no page filters a map.

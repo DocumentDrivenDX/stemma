@@ -83,6 +83,15 @@ dd{min-width:0;overflow-wrap:anywhere}
 .stemma-on-page{position:absolute;box-sizing:border-box;border-bottom:2px solid #1d4ed8}a.stemma-on-page:hover{background:rgba(29,78,216,.12)}.stemma-on-page[data-selected]{background:rgba(253,224,71,.35);mix-blend-mode:multiply;outline:1px solid #b45309}.stemma-on-page[data-unlinked]{pointer-events:none}
 .stemma-reading-text{border-top:1px solid var(--arras-color-border);margin-top:1rem}.stemma-reading-text a[aria-current]{outline:2px solid var(--arras-color-accent)}
 .stemma-trail{flex:0 0 clamp(20rem,36vw,36rem);box-sizing:border-box;position:sticky;top:0;max-height:100vh;overflow:auto;padding:.75rem;border-left:1px solid var(--stm-color-line-strong);overflow-wrap:anywhere;font-size:.9375rem}
+/* A reviewer's comments. */
+.stemma-comments{max-width:46rem;margin:0 auto;padding:1rem;line-height:1.5;overflow-wrap:anywhere;color:var(--arras-color-text);width:100%;box-sizing:border-box}
+.stemma-comments h1{font-size:1.4rem}.stemma-comments ul{list-style:none;padding:0}.stemma-comments li{border-top:1px solid var(--arras-color-border);padding:.5rem 0}
+.stemma-comments a{color:var(--arras-color-accent)}.stemma-comments blockquote{margin:.25rem 0;padding-left:.75rem;border-left:3px solid var(--stm-color-line-strong);white-space:pre-wrap}
+.stemma-comment-here{flex:0 0 100%;padding:.4rem .75rem;border-bottom:1px solid var(--arras-color-border);color:var(--arras-color-text)}.stemma-browser:has(.stemma-comment-here){flex-wrap:wrap}
+.stemma-comment-here summary{cursor:pointer;font-weight:600;padding:.2rem 0}.stemma-comment-here a{color:var(--arras-color-accent);text-decoration:underline}
+:where(.stemma-comments,.stemma-comment-here) :where(textarea,input){display:block;box-sizing:border-box;width:100%;font:inherit;color:var(--arras-color-text);background:var(--arras-color-surface);border:1px solid var(--stm-color-line-strong);padding:.35rem;margin:.2rem 0 .4rem}
+:where(.stemma-comments,.stemma-comment-here) button{font:inherit;min-height:24px;padding:.25rem .7rem;color:var(--arras-color-text);background:var(--arras-color-surface-sunken);border:1px solid var(--stm-color-line-strong);cursor:pointer}
+:where(.stemma-comments,.stemma-comment-here) button:disabled{opacity:.6;cursor:default}
 .stemma-to-pages{flex:0 0 100%;margin:0;padding:.4rem .75rem;border-bottom:1px solid var(--arras-color-border)}.stemma-browser:has(.stemma-to-pages){flex-wrap:wrap}
 @media (max-width:60rem){.stemma-trail{position:static;max-height:none;border-left:0;border-top:2px solid var(--stm-color-line-strong)}.stemma-pages.stemma-open .stemma-reading{padding-bottom:1rem}}
 :where(.stemma-trail,.stemma-to-pages) a{color:var(--arras-color-accent)}

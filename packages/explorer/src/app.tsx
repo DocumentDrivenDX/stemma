@@ -6,6 +6,7 @@ import type { BannerData } from "../../graph/src/export.ts";
 import { GraphBrowser } from "@documentdrivendx/arras-ui/browser";
 import type { ArrasClient, SchemaApi } from "./arras-types.ts";
 import { Banner } from "./Banner.tsx";
+import { COMMENTS_HREF } from "./Comments.tsx";
 import { Frame } from "./Frame.tsx";
 import {
   type ManuscriptRoute, manuscriptRouteOf, mapHref, type MapRoute, mapRouteOf, PAGE_SOURCES, pagesHref, type PagesRoute, pagesRouteOf,
@@ -28,16 +29,26 @@ export interface BrowserData {
 /** The types of record that a sentence on a typeset page can rest on. */
 const TRACED_TYPES = ["Claim", "Attestation", "Note", "Passage", "Source", "Citation"];
 
+/** A reviewer's comments, which only the offline page of a reviewer export has. */
+export interface Commenting {
+  count: number;
+  /** What stands above a claim's record page. */
+  beside(claim: string): ReactNode;
+  view(): ReactNode;
+}
+
 /** The record browser, with the open citation's or passage's source beside it, or below it on a narrow screen. */
-function Records({ client, schemaApi, getView, typeset }: BrowserData & { typeset: boolean }) {
+function Records({ client, schemaApi, getView, typeset, commenting }: BrowserData & { typeset: boolean; commenting: Commenting | undefined }) {
   const [at, onLocation] = useLocationOfBrowser();
   const route = sourceRouteOf(at, "stemma");
+  const claim = commenting && at && !at.history && at.module === "stemma" && at.type === "Claim" ? at.key : undefined;
   const traced = typeset && at && !at.history && at.module === "stemma" && at.key && TRACED_TYPES.includes(at.type ?? "") ? at.key : undefined;
   return (
     <div className="stemma-browser">
       {traced === undefined ? null : (
         <p className="stemma-to-pages"><a href={pagesHref({ kind: PAGE_SOURCES[0]!, at: "record", id: traced })}>Sentences on the typeset pages that lead from this record</a></p>
       )}
+      {claim ? commenting!.beside(claim) : null}
       <div className="stemma-records">
         <GraphBrowser brand={BRAND} client={client} schemaApi={schemaApi} onLocation={onLocation} />
       </div>
@@ -64,8 +75,8 @@ export interface Maps {
  * the project has a report, or its chapter files when it has any, or a map, or
  * the served page's Search view.
  */
-export function Explorer({ banner, served = false, manuscript, chapters, maps, pages, search, ...records }: BrowserData & {
-  banner: BannerData; served?: boolean; manuscript: ((route: ManuscriptRoute) => ReactNode) | undefined;
+export function Explorer({ banner, served = false, manuscript, chapters, maps, pages, search, commenting, ...records }: BrowserData & {
+  banner: BannerData; served?: boolean; commenting?: Commenting; manuscript: ((route: ManuscriptRoute) => ReactNode) | undefined;
   chapters: ((route: ManuscriptRoute) => ReactNode) | undefined; maps: Maps | undefined; pages?: ((route: PagesRoute) => ReactNode) | undefined; search?: Search;
 }) {
   const hash = useHash();
@@ -77,12 +88,14 @@ export function Explorer({ banner, served = false, manuscript, chapters, maps, p
   const argued = maps?.argument === true;
   const placed = maps?.places === true;
   const paged = pages && pagesRouteOf(hash);
+  const comments = commenting !== undefined && hash === COMMENTS_HREF;
   return (
     <>
       <Frame data={banner}>
-        {!manuscript && !chapters && !search && !argued && !placed ? null : (
+        {!manuscript && !chapters && !search && !argued && !placed && !commenting ? null : (
           <nav aria-label="Views" className="stemma-views">
-            <a href="#/explore" aria-current={route || searching || mapped || paged ? undefined : "page"}>Records</a>
+            <a href="#/explore" aria-current={route || searching || mapped || paged || comments ? undefined : "page"}>Records</a>
+            {commenting ? <a href={COMMENTS_HREF} aria-current={comments ? "page" : undefined}>Your comments ({commenting.count})</a> : null}
             {search ? (
               <a href="#/search" aria-current={searching ? "page" : undefined} onClick={(event) => {
                 if (searching) return;
@@ -99,7 +112,7 @@ export function Explorer({ banner, served = false, manuscript, chapters, maps, p
         )}
       </Frame>
       <Banner data={banner} served={served} />
-      {searching ? search!.view(searching) : mapped ? maps!.view(mapped) : paged ? pages!(paged) : report ? manuscript!(report) : chapter ? chapters!(chapter) : <Records {...records} typeset={pages !== undefined} />}
+      {comments ? commenting!.view() : searching ? search!.view(searching) : mapped ? maps!.view(mapped) : paged ? pages!(paged) : report ? manuscript!(report) : chapter ? chapters!(chapter) : <Records {...records} typeset={pages !== undefined} commenting={commenting} />}
     </>
   );
 }

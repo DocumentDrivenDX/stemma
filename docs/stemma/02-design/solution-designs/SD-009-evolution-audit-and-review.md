@@ -224,9 +224,10 @@ N/A — uses the Architecture's choices.
 ### Gaps
 
 - [ ] "What the AI did" is only as complete as `ai_activity` records, which depend on the agent writing them (CONTRACT-004 C). The disclosure does not match authorship marks with manuscript sentences, since "version" is undefined for chapter files; it counts marks by version. An audit needs a chapter record, so a report without chapters cannot be audited.
-- [ ] Quotations the author prints stay in the PDF (assumption). The scan must tell those apart from leaked source text.
+- [ ] Quotations the author prints stay in the PDF (assumption). As built, the scan does **not** tell them apart from other copies: each long one is a `package.leak` finding, which the author may dismiss with `annotate`. Telling a marked, cited quotation apart is not built.
 - [ ] Claims have no recorded link to the thesis unless inferences connect them, so a thesis change may list little.
-- [ ] No command lists comments or sets a comment's `handled` value; no requirement says who does.
+- [ ] No command lists comments. `record edit` sets a comment's `handled` value and nothing else of it (CONTRACT-005 E2); the author's explorer shows each imported comment with its claim.
+- [ ] Reviewer package, as built (CONTRACT-002 E1 and F, CONTRACT-005 E): while no excerpt length is set it keeps no source text in what Stemma writes, and it has no way to include source files, so REL-05's request and REL-08's short excerpts are **not met**.
 
 ## Concern Alignment
 
