@@ -5,4 +5,5 @@ export * from "./page.ts";
 export * from "./sourceviews.ts";
 export * from "./manuscript.ts";
 export * from "./inspect.ts";
+export * from "./maps.ts";
 export * from "./trace.ts";

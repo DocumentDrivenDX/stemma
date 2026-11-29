@@ -3,7 +3,7 @@
 // mark records what a person said, so a person's edit keeps it and a model's or
 // script's edit ends it (CONTRACT-001 G).
 import {
-  canonical, type Corpus, idOf, isObject, isRetired, type Json, type JsonObject, JsonUnreadable,
+  canonical, type Corpus, hidesGeometry, idOf, isObject, isRetired, type Json, type JsonObject, JsonUnreadable, maybeRestricted,
   KINDS, type LoadedFile, normalizeSentence, parseJson, RECORD_SCHEMA, recordPath, sha256,
 } from "@stemma/records";
 import type { FileWrite, RecordWrite } from "./capture.ts";
@@ -14,6 +14,7 @@ import { aliasesAfterRename, findSource, withKey } from "./enrich.ts";
 import { PROBLEMS } from "./findings.ts";
 import { type Actor, InvalidInput, MADE_BY_COMMAND, stampTime } from "./operations.ts";
 import { citationFromPassage } from "./passages.ts";
+import { refuseRestrictedWrite } from "./restricted.ts";
 import { searchesListing } from "./research-record.ts";
 import { carriesReview, isReviewed } from "./review.ts";
 
@@ -58,6 +59,7 @@ const OWNED: Record<string, Record<string, string>> = {
     changes: "commands add to this log",
   },
   upstream: { locations: "`source locate` adds and compares locations" },
+  place_location: { sensitivity: "`restricted mark` changes the mark and release, moves an exact position out of the record, and lets only a person make a location public" },
   construct: { origins: "they are passages a command copied from a chapter" },
   method: { origins: "they are passages a command copied from a chapter" },
 };
@@ -112,6 +114,10 @@ export function planEdit(request: EditRequest): EditPlan {
   if (Object.hasOwn(NOT_EDITED, kind) || Object.hasOwn(MADE_BY_COMMAND, kind)) {
     throw new InvalidInput(NOT_EDITED[kind] ?? `A ${kind} record is made by \`${MADE_BY_COMMAND[kind]}\`, which copies or computes what it holds, so it is not edited. Retire it and make another.`);
   }
+  // Any edit of it would compute or keep a digest made from the position it wrongly holds.
+  if (hidesGeometry(data)) {
+    throw new InvalidInput(`${id} holds a restricted position in its file, so nothing in it is edited. Move the value to the restricted store first: \`restricted mark ${id} --class restricted --release withhold --actor <kind>:<name>\`.`);
+  }
   const { set, unset } = parseEdit(request.input);
   const named = [...Object.keys(set), ...unset];
   const both = unset.find((name) => Object.hasOwn(set, name));
@@ -124,6 +130,13 @@ export function planEdit(request: EditRequest): EditPlan {
   // Spread, so that each field is the record's own, whatever its name.
   const next: JsonObject = { ...data, ...structuredClone(set) };
   for (const name of unset) delete next[name];
+
+  if (kind === "place_location" && maybeRestricted(data)) {
+    if (set.geometry !== undefined && actor.kind !== "person") {
+      throw new InvalidInput("The broad area of a restricted location is the author's choice, so its geometry is set with --actor person:<name>. An exact position goes to the store outside the project, with `restricted set`.");
+    }
+    refuseRestrictedWrite(next);
+  }
 
   if (kind === "citation") {
     if (manuscriptOf(corpus).chapters.some((chapter) => chapter.citations.some((c) => c.id === id))) {

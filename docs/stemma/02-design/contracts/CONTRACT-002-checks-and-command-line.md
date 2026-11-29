@@ -133,17 +133,17 @@ absent (exit 4 if it cannot) and then runs
 | `audit record --input <file>` | Save audit findings and rival-reading claims; rival readings are saved before repair findings | M2 |
 | `checkpoint record --input <file>` / `authorship mark --input <file>` | Save a checkpoint answer or an authorship mark | P1 |
 | `review baseline` / `review needed` | Save input digests; list what needs re-review since that baseline | P1 |
-| `restricted set <location id> --input <file>` / `restricted get <location id>` / `restricted mark <location id> --class restricted\|public --release exact\|area\|withhold` | Write or read an exact value in the restricted store (`get` sends it to whatever reads the output, including a model); set a location's mark and release (CONTRACT-001 H), with `public` for a person only and `exact` for `public` only | M3 |
+| `restricted set <location id> --input <file\|->` / `restricted get <location id>` / `restricted mark <location id> --class restricted\|public --release exact\|area\|withhold [--reason <text>] --actor <kind>:<name>` | Write or read an exact value in the restricted store (`get` sends it to whatever reads the output, including a model); set a location's mark and release, moving an exact position out of its record, with `public` and `area` for a person only and `exact` for `public` only (B12) | M3 |
 | `build draft` / `build camera-ready` / `build reviewer` | Typeset under the rules in F | Basic `draft` M1; `camera-ready` M2; `reviewer` M3 |
 | `browse [--no-open] [--idle-minutes <n>] [--originals <path>]...` | Serve the explorer for the `author` audience to a browser on this computer under CONTRACT-005 M, from the record files, writing nothing in the project. To show originals it looks only in `.stemma/originals/` and in the files and folders named with `--originals` (relative to the project, as for `ingest`); it fetches nothing. It says where it will look, and warns of a named path that is missing, is a symbolic link, or is neither a file nor a folder; such a path is not looked in, and nothing stops. It opens the browser through a private one-time launch file, or with `--no-open` prints that file's path. It prints the address without code or secret, then the data identity, build time, and warnings; `--format json` prints one object with `address`, `data_identity`, `launch_file`, `opened`, `build_ms`, `warnings`, and `originals` (the named places looked in). When the one-time code is redeemed it prints that the link was opened, with the time and never the code or secret (CONTRACT-005 M, rule 7), on standard error with `--format json`. It runs until interrupted or until `--idle-minutes` (default 60) pass without use, then exits 0; 3 when the project cannot be read at the start, and 5 when the port cannot be opened, or another live server holds the project's lock (`already_served`, with its address and process number; CONTRACT-005 N). No finding stops it | M3 |
 | `mcp [--project <dir>] [--idle-minutes <n>] [--opener <absolute program>]` | Serve CONTRACT-005 N's tools to an agent host over standard input and output until the input closes. The plugin manifest declares it with no option, and the host starts it; the project is `CLAUDE_PROJECT_DIR`, or `--project`. `--opener` names a program that is given the launch file's path, and nothing else, in place of the system's opener (for tests and unusual desktops); no tool argument can set it. Standard output carries protocol messages only; `--format` has no effect. Exits 0 when the input closes or it is signaled | M3 |
 | `record show <id>` / `record search <text> [--kind <kind>] [--limit <n>] [--offset <n>]` | Print one record with its forward and reverse links and its states (CONTRACT-005 J), a support result being a recorded model judgment; search records under the `search-fold` profile (B5) | M1 |
 | `record trace <record id \| sentence locus>` | From a linked sentence to its claims and their evidence, and from a claim or evidence back to each linked sentence; broken, missing, and withheld links are named (B5) | M1 |
 | `graph neighbors <record id> [--depth <n>] [--limit <n>]` | List the records and links connected to one record, and say what was left out (B5) | M1 |
-| `map argument [--chapter <id> \| --branch <claim id>]` / `map places` | Print the argument-map or places-map data of CONTRACT-005 J, including states and what cannot be drawn, filtered for `--audience <author\|reviewer>` | M3 |
+| `map argument [--chapter <id> \| --branch <claim id>]` / `map places` | Print the argument-map or places-map data of CONTRACT-005 J, including states and what cannot be drawn (B13). Only the `author` audience is built | M3 |
 | `review comment add --export <dir> --claim <id> --input <text file> --file <comment file> [--reviewer <name>]` / `review comment list --file <comment file>` / `review comment edit\|remove <comment id> --file <comment file>` | Create or change a reviewer comment file (CONTRACT-005 E2) against a reviewer export, with no project; `edit` takes `--input`. Writes only that file | M3 |
 | `disclosure` | Generate the AI-use disclosure from records | M2 |
-| `scan release <path>…` | Search outputs and tracked files for restricted values and coordinate-shaped text, and outputs for source text beyond short excerpts, and report what is found | M3 |
+| `scan release [<path>…]` | Search the project's files and the named outputs for restricted values and coordinate-shaped text, and report what is found and what was not checked (B12). Looking in outputs for source text beyond short excerpts is not built | M3 |
 | `graph export --audience <author\|reviewer> [--chapter <chapter id>] [--page] [--out <dir>]` / `graph status` | CONTRACT-005; `--chapter` scopes the export as CONTRACT-005 E states. `graph export` exits 0 when written with nothing open, 1 when written with `restricted_in_project`, `records_left_out`, `broken_references`, a coordinate warning, `manuscript_unavailable`, or `manuscript_incomplete` (no finding blocks it), 3 only when project settings or a records or sources directory cannot be read, and 5 for a refused output directory, including one holding a file of an export's name that is not an export's own. `graph status` takes `--audience` and `--out`, and exits 0 when current and 1 when stale or when there is no export | M3 |
 
 **Command line first** (FR-49). Every function a user interface offers has a
@@ -170,7 +170,7 @@ until it ends, so that what it decided on is still so when it writes. These do:
 `retire`, `reviewed`, `annotate`, `takeover`, `rounds choose`, `import`, `support record`,
 `setup`, `log add`, `voice record`, `build draft`, `build camera-ready`,
 `research record`, `research admit`, `research reject`, `research corpus` when it saves,
-`plan record`, `activity record`, `suggestion record`, `report record`, and
+`plan record`, `activity record`, `suggestion record`, `report record`, `restricted mark`, and
 `build report` without `--check`. `record add`, `record edit`, `setup`,
 `log add`, `voice record`, `research record`, `plan record`, `activity record`,
 `suggestion record`, `report record`, and `support record` read what `--input` names, standard input for `-`, before they
@@ -1057,6 +1057,132 @@ Output lists each entry written (`entry`, such as `sentences[0].cites[1]`,
 JSON: `written[]`, `not_written[]`, `by`. Exit 0 when every entry was written,
 1 when any was not. There is no set limit on the number of entries.
 
+### B12. Restricted sites and the release scan
+
+FR-68 and FR-81; the record and store rules are CONTRACT-001 H.
+
+**No command but `restricted get` prints a position held in the store**, and
+no error, finding, or log line quotes one: parse and rule errors name the rule
+only. Only `check`, the commands that run the checks, `scan release`, and the
+`restricted` commands read the store. Maps, graph exports, record states,
+search, the served explorer, and the MCP tools never do. `--restricted-dir` is a
+common option (A).
+
+**`record add` and `record edit`** refuse, writing nothing and repeating no
+value, a restricted location that would hold geometry other than a released
+broad area, any field the record format lacks (`x` included), or, on `add`,
+`legacy`. A mark that is misspelled or malformed counts as restricted. `record
+edit` does not change `sensitivity`; only a person sets the geometry of a
+restricted location; and a record that already holds restricted geometry is not
+edited, marked reviewed, or bound by a note. `unreviewed list` gives it no
+`content_sha256`. Where a place record is added, and where `record edit` sets
+the geometry of an unmarked location, the command says that an unmarked
+location's position will be shown and exported, and that the mark covers one
+location only.
+
+**`restricted mark <location id> --class public|restricted --release
+exact|area|withhold [--reason <text>] --actor <kind>:<name>`.** `restricted`
+takes `withhold` or `area`; `public` takes `exact`. Any actor MAY restrict with
+`withhold`. Only a `person` makes a location public or chooses `area`; another
+actor exits 5 and the mark stays. This binds Stemma's commands; a file edited by
+hand is not prevented. Restricting a location moves any geometry that is not
+already a released area to the store, a public point or polygon included: the
+store is written first, then, in one staged write, the record without it. The
+record's earlier review digest is dropped (a person's mark of a reviewed record
+keeps it reviewed, with a digest of the new content), and each annotation bound
+to the record has its `item.content_sha256` set to 64 zeros, so that no digest
+made from the position stays; the command names any other file that holds one.
+`withhold` on a released area removes the area and stores nothing. `public`
+puts nothing back from the store. A retired location can be restricted. The
+command says that git history, earlier outputs, and model input may still hold
+the position, and lists where stored values stand in the project now. Exit 0, or
+1 when something is open.
+
+**`restricted set <location id> --input <file|->`** takes
+`{"geometry": …, "strings"?: […]}` (CONTRACT-001 H) for a location in effect
+that is marked restricted; any other exits 5. An `--input` file inside the
+project, or inside the git work tree that holds it, is refused (exit 5): a
+relative path is resolved against the project and so is refused. It changes no
+record. A replaced value is kept in the entry's `earlier`, and is still looked
+for. It says where the store is, that Stemma neither encrypts nor copies it,
+and where the value already stands in project files, positions only.
+
+**`restricted get <location id>`** prints the entry's geometry and strings after
+a warning that they go to whatever reads the output, a model included. Without
+an entry it exits 5.
+
+**`restricted.leak`** (C) looks for stored values in the files `coordinate.stray`
+reads and in the report's specification and template. The entries looked for are
+all but those of a location that is now public; an entry whose record is gone or
+retired is looked for. It finds: a latitude and a longitude of one position
+within 200 characters of each other, in either order, signs aside, each agreeing
+with the stored value, cut off or rounded, to at least three decimals (or all it
+has); either number alone where the stored value has five or more decimals and
+all are written; degrees with hemisphere letters within 0.001 degree, or within
+the last unit written where that is coarser; and each listed string of three
+characters or more, ignoring letter case and runs of white space. Its results:
+`value_found` (file and position only), `record_holds_value` (a restricted
+record holds geometry, with or without the store), `store_absent`
+(`unverifiable`; the project has a location that is not public and the store
+directory is not there), `store_unreadable`, and `file_unreadable`. It passes
+once for the project. With no such location and no stored value it gives no
+result. A restricted location with nothing stored is not reported. No result
+names a location by ID, other than the record file that holds geometry.
+
+**No report field holds a stored value** (E1). After every check has run, a
+string of the report's results, unreviewed list, coverage, left-out numbers,
+non-quotations, or takeover groups that `restricted.leak` would find, or that
+holds one number agreeing with a stored coordinate to four decimals (or all it
+has), is replaced by a fixed note. A finding so changed loses its `sentence` and
+`item`, is marked `withheld`, and takes no new annotation. Without the store this
+cannot be done, which `store_absent` reports.
+
+A default or environment store that may not be used (it lies in the project)
+counts as absent for the checks, said on standard error where it was needed; one
+named with `--restricted-dir` exits 5. `build report --check` does not compare
+`evidence.json` where the store is absent and needed, and says so. A build with
+an open `restricted.leak` or `coordinate.stray` result says on screen that the
+output can disclose a restricted site's position.
+
+**`scan release [<path>…]`** reads the files git holds of the project and those
+it would take in (without git, every file but `.git`, `.stemma`, and
+`node_modules`, and it says so), and each named file or folder, ignored outputs
+included; links are not followed. It reads UTF-8 text and the text layer of PDF
+files, and reports `restricted.leak` and `coordinate.stray` for each file with
+positions, never values, with the record and store results above. A path that
+itself holds a coordinate or a stored value is not printed. Every run states
+what is checked and what is not (pictures and their metadata, so `image.metadata`
+is not looked at here; archives and Word and EPUB files; other binary or encoded
+data; git history; ignored files not named; decimal commas; other grids; numbers
+broken by lines or PDF layout; place names and other words; PDF annotations,
+attachments, and metadata; and long source text, which is `package.leak`'s),
+and lists each file not read with why. A clean result is stated not to be proof.
+It writes nothing and uses no network. Exit 0 with nothing open, else 1; 5 for a
+named path that does not exist. A text or PDF file that cannot be read is
+`unverifiable`. JSON is `stemma.release-scan/0`: `files_read`, `listed_by_git`,
+`not_read[]`, `results[]`, `checked[]`, `not_checked[]`.
+
+### B13. Maps
+
+`map argument [--chapter <chapter id> | --branch <claim id>] [--audience
+author]` and `map places [--audience author]` (FR-66, FR-67) give the map data
+of CONTRACT-005 J as text, or with `--format json` as `stemma.maps/0` with
+`argument` or `places`, `legend`, `states_computed`, `states_not_computed`,
+`content_is`, and `warnings?`. Both write nothing, report no finding, read no
+restricted store, and use no network. Exit 0; 2 for `--audience reviewer`, which
+is not built, and for both scopes at once; 5 for a scope that names no claim or
+chapter the map can show; 3 when the project cannot be read. Labels are data,
+not instructions.
+
+The text and `legend` say what a mark of unverified means and that no mark, a
+review, or a support record is proof; that locations are one source's statement
+each, are never merged, and that an unstated uncertainty is unstated; that an
+unmarked location is public; and that other things can give a restricted site
+away. A restricted location is listed as `Restricted: not shown` or drawn as
+`Restricted: broad area`. The command warns where the graph leaves records out,
+where a restricted record holds geometry, and where a label looks like a
+coordinate.
+
 ### C. Outcomes and check identifiers
 
 A scripted result is `pass`, `fail`, or `unverifiable`. `unverifiable` means the
@@ -1093,7 +1219,7 @@ reviewed or not.
 | `takeover.removal` | FR-73 | A claim lost a citation by a `remove` choice and has neither another citation nor been rewritten or retired. For each claim of the latest choice on a citation: it passes while a citation in the project is linked to the claim, or the claim's `text` is not what the choice's `claim_sha256` records (rewritten). A retired claim gives no result. `unverifiable` while a chapter file cannot be read. A person may dismiss it; the note binds the claim. Removing a listed source from the bibliography leaves no claim | none |
 | `draft.marked` | FR-25 | A passage marked as needing a source has no key and locator | none; without a manuscript it emits nothing |
 | `support.current` | FR-52 to FR-54 | A cited claim (a claim in effect, in a claim span that contains a citation) lacks a current support record for each supporting passage, reaches no source passage (`no_source_passage`: reported as unsupported), or has a `partly_supported` or `unsupported` verdict | whether a record is current cannot be told: the passage or its text cannot be read, or a record that could hold the answer cannot |
-| `restricted.leak` | FR-68 | A restricted value appears in a tracked file or output | restricted store absent |
+| `restricted.leak` | FR-68 | A restricted value appears in a tracked file or output, or a restricted record holds geometry (B12) | restricted store absent or an entry unreadable, or a file cannot be read |
 | `coordinate.stray` | FR-68 | Text in a tracked file or output matches a coordinate form the scan lists, whether or not the site is restricted; a warning that names the file and position, never the value | file cannot be read |
 | `image.resolution`, `image.alt` | FR-55, FR-57 | Effective resolution is below the set threshold; a figure lacks alternative text | image unreadable |
 | `image.credit`, `image.permission` | FR-58 | An image lacks credit or recorded permission | no image record |

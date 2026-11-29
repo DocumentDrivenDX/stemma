@@ -775,10 +775,32 @@ that found nothing, names no limit, or records no location is sound.
   every other input could test a guessed value against one. These two digests are
   excepted from the rule above, so that stale output can still be detected. No
   other digest is excepted. A graph export warns `restricted_in_project`.
+- Rules `record.valid` checks on the four place kinds: a place's `label` and a
+  name's value are not blank; `uncertainty_m` is not below zero; a position is a
+  longitude from -180 to 180 and a latitude from -90 to 90 as decimal strings
+  (`bad_position`); a `Point` has one position, and a `Polygon` at least four,
+  the last equal to the first, with at least three different corners
+  (`bad_geometry`); a `public` mark is not made by a model or software
+  (`public_not_by_person`; they leave `sensitivity` out) and releases `exact`
+  (`public_release_not_exact`); a `restricted` mark never releases `exact`
+  (`restricted_release_exact`); and only a person chooses `area`
+  (`release_not_by_person`). A location with no evidence breaks no rule: the
+  places map lists it as untraced and does not draw it.
+- A restricted location's geometry is a **released area** only when it is a
+  `Polygon`, `release` is `area`, and `sensitivity.decided` names a person. Any
+  other geometry in it is the exact position held wrongly. Where `sensitivity` is
+  present and is not exactly a public mark released `exact`, a writer treats the
+  location as restricted, so that a mistake in a mark hides rather than shows.
+  Stemma does not judge how broad an area is.
 - The restricted store is a directory outside the project tree, chosen by the
   `--restricted-dir` option, then `STEMMA_RESTRICTED_DIR`, then a per-user
-  configuration directory keyed by `project_id`. A path inside the project MUST
-  be refused.
+  configuration directory keyed by `project_id`:
+  `stemma/restricted/<project_id>/` under `%APPDATA%` on Windows,
+  `~/Library/Application Support` on macOS, and `$XDG_CONFIG_HOME` or
+  `~/.config` elsewhere. A directory named by the option or the variable holds
+  the entries itself. A path inside the project, or inside the git work tree
+  that holds it, MUST be refused, whatever link or letter case names it. Entries
+  are written for the user only where the system keeps such modes.
 - The agent MAY read the restricted store when a task needs exact coordinates.
   What it reads goes to its model. It MUST NOT write an exact restricted value
   into a tracked or derived file or a reviewer output; Stemma cannot enforce
@@ -786,7 +808,9 @@ that found nothing, names no limit, or records no location is sound.
 - It holds `<location id>.json`:
   `{"schema":"stemma.restricted/0","location_id":…,"geometry":{…}}` in canonical
   form, with optional `strings`, a list of other text forms the author wants the
-  release scan to report.
+  release scan to report, and `earlier`, geometries the entry held before, which
+  are still looked for. The commands that read and write it are CONTRACT-002
+  B12.
 
 ### I. Provenance and preserved legacy data
 
@@ -936,7 +960,7 @@ expects it to stay reviewed.
 | UMF schema file | UMF SDK 0.10.13 reported it valid, with and without the `umf.ddd` package, on one macOS system, run again after the latest record additions; every diagnostic was a warning (unknown extension, uninterpreted relationship qualifier, unchecked extension semantics). A generation-time check confirmed members, value targets, reference target kinds, and unique relationship names. The optional `voice_profile.previous` and `search.bounds` fields were added after that run, and the SDK has not been run on them | UMF checks no `umf.ddd` semantics, and in a feasibility test accepted a bad scalar, a field mismatch, and a multi-source relationship that arras rejects. No record has been validated against this schema, and no validator has been generated from it |
 | Canonical form | A feasibility test wrote 70 synthetic records canonically on one system. It applied Unicode normalization, which this contract forbids | This exact form, on any system |
 | Digest and applicability rules, links, `LegacyField` mapping | Design only | All |
-| Restricted store | In a feasibility test, structured restricted coordinates did not leak, but typed prose, misclassified records, and place names did | Completeness of any scan |
+| Restricted store | In a feasibility test, structured restricted coordinates did not leak, but typed prose, misclassified records, and place names did. Tests with invented positions cover the record rules, the refusals, `restricted set`, `get` and `mark`, the default store under a temporary home, and what the check, the release scan, and an export print and write | Completeness of any scan; the store's Windows path and modes |
 
 ## Schema Basis
 

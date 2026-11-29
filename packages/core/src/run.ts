@@ -15,6 +15,8 @@ import { inactiveClaimResults, markedPassageResults, unlinkedCitationResults } f
 import { ownClaimResults } from "./checks/own-claims.ts";
 import { supportResults } from "./checks/support.ts";
 import { removalResults } from "./checks/removal.ts";
+import { restrictedResults, withholdRestricted } from "./checks/restricted.ts";
+import { NO_STORE, type RestrictedRead } from "./restricted-match.ts";
 import { locatorResults } from "./checks/locators.ts";
 import { identifierResults, resolverResults, sourceMetaResults } from "./checks/metadata.ts";
 import { notRun } from "./checks/not-run.ts";
@@ -99,6 +101,17 @@ export interface CheckContext {
   texts: SourceTexts;
   /** The versions of the tools this program has, which decide whether a recorded comparison is current. */
   tools: Record<string, string>;
+  /** What was read of the restricted store outside the project. Nothing made from records reads it. */
+  restricted?: RestrictedRead;
+}
+
+/** An error here could quote what was compared, so its message is dropped. */
+function guardedRestricted(corpus: Corpus, store: RestrictedRead): Result[] {
+  try {
+    return restrictedResults(corpus, store);
+  } catch {
+    throw new Error("the comparison with restricted values failed");
+  }
 }
 
 /** The checks this version runs. The check reference on the website is generated from this. */
@@ -129,12 +142,13 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "quote.self": ownClaimResults,
   "support.current": (c, x) => supportResults(c, x.texts),
   "takeover.removal": removalResults,
+  "restricted.leak": (c, x) => guardedRestricted(c, x.restricted ?? NO_STORE),
   "coordinate.stray": coordinateResults,
 };
 
-export function runChecks(corpus: Corpus, tools: Record<string, string>): { body: ReportBody; errors: string[] } {
+export function runChecks(corpus: Corpus, tools: Record<string, string>, restricted: RestrictedRead = NO_STORE): { body: ReportBody; errors: string[] } {
   const errors: string[] = [];
-  const context: CheckContext = { texts: new SourceTexts(corpus), tools };
+  const context: CheckContext = { texts: new SourceTexts(corpus), tools, restricted };
   const results = annotate(corpus, sortResults(Object.entries(IMPLEMENTED_CHECKS)
     .flatMap(([check, run]) => guarded(check, corpus, (c) => run(c, context), errors))));
   const skipped = notRun(corpus);
@@ -187,5 +201,5 @@ export function runChecks(corpus: Corpus, tools: Record<string, string>): { body
     label: label(results, skipped),
     summary,
   };
-  return { body, errors };
+  return { body: withholdRestricted(body, corpus, restricted), errors };
 }

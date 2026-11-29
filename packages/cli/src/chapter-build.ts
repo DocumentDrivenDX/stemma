@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { CITEPROC_VERSION, LOCALE, STYLE } from "@stemma/cite";
 import {
   annotate, BUILD_CHECKS, buildBody, type CheckReport, citeFormatResults, leftOutResults, manuscriptOf, type MissingCharacter, missingCharacterResults,
-  placementResults, printable, renderFindings, renderReport, type Result, runChecks, uncommittedResults, unconvertedResults,
+  placementResults, printable, renderFindings, renderReport, type Result, runChecks, uncommittedResults, unconvertedResults, withholdRestricted,
 } from "@stemma/core";
 import { assetDirectory, openPdf } from "@stemma/extract";
 import {
@@ -19,6 +19,7 @@ import {
 import { canonical, type Corpus, isObject, type Json, type JsonObject, sha256 } from "@stemma/records";
 import { checkOutputDirectory, RefusedOutput, type TreeState, treeState } from "@stemma/workspace";
 import { CommandError, emit, openCorpus, type Options, requireProject, tools } from "./context.ts";
+import { storeForChecks } from "./restricted-store.ts";
 
 const RECORD_SCHEMA = "stemma.build-record/0";
 const OUTPUTS = ["book.pdf", "book.typ", "report.json", "report.txt", "build.json"];
@@ -286,7 +287,8 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
     throw new CommandError(3, "no_chapters", "Nothing was built: there is no chapter file under manuscript/. A chapter is manuscript/<chapter ID>.md.");
   }
   const first = buildBook(corpus, mode);
-  const checked = runChecks(corpus, tools());
+  const restricted = storeForChecks(options, root, corpus);
+  const checked = runChecks(corpus, tools(), restricted);
 
   let staging: string | undefined;
   try {
@@ -301,10 +303,10 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
         ? [`This is a draft: every page carries the mark UNVERIFIED DRAFT.${tree.available && tree.commit !== undefined && tree.changed.length === 0 ? "" : " build.json records what git holds; uncommitted changes are a finding only for camera-ready."}`]
         : ["The pages carry no mark. This report and build.json state the status of what they show."]),
     ];
-    const body = buildBody(corpus, checked.body, mode, added, {
+    const body = withholdRestricted(buildBody(corpus, checked.body, mode, added, {
       citation_style: { id: book.style.id, placement: book.style.placement, ...(book.style.stated === undefined ? {} : { stated: book.style.stated }) },
       style_status: "unverified", notes,
-    });
+    }), corpus, restricted);
     const report: CheckReport = {
       schema: "stemma.check-report/0", body,
       run: { started: started.toISOString(), duration_ms: Date.now() - started.getTime(), platform: `${process.platform}-${process.arch}` },
@@ -327,7 +329,7 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
     if (existsSync(join(root, rel))) throw new CommandError(5, "output_refused", `Something else put files in ${rel} while the build ran, so nothing was put there.`, [rel]);
     renameSync(staging, join(root, rel));
 
-    const warnings = body.results.filter((r) => r.open && (r.check === "coordinate.stray" || r.check === "takeover.removal"));
+    const warnings = body.results.filter((r) => r.open && (r.check === "restricted.leak" || r.check === "coordinate.stray" || r.check === "takeover.removal"));
     const own = body.results.filter((r) => r.open && (BUILD_CHECKS as readonly string[]).includes(r.check));
     const open = body.results.filter((r) => r.open).length;
     const label = body.label === "checked_clean"

@@ -240,10 +240,19 @@ FEAT-013 has no Task Model; task names come from the UF-013 journeys.
 
 ## Open Questions
 
-- [ ] Which states make a link unverified? Product owner. Blocks ARG-04.
-- [ ] When is a broad area shown instead of nothing, and how broad may it be? Product owner. Blocks LOC-03.
-- [ ] What does the release scan cover? Product owner. Blocks LOC-05.
-- [ ] Is the default location of the outside coordinate store (CONTRACT-001 H) acceptable? Design owner.
+Defaults adopted when this was built, each open to the owner's change:
+
+- A link is unverified when it is unreviewed or, for evidence, has no current
+  support record that answers supported; the map says which. Evidence recorded
+  with another stance than support has no such judgment and is always marked
+  (CONTRACT-005 J). Marks are not proof, and the legend says so.
+
+- A restricted site shows nothing unless a person set release `area` and
+  recorded a broad polygon. Stemma sets no limit on how broad it is.
+- The release scan covers what git holds of the project, named outputs, and PDF
+  text, for the written coordinate forms and stored values of CONTRACT-002 B12.
+  It reads no picture's content or metadata and says so.
+- The store's default location is CONTRACT-001 H's per-user directory.
 
 ## Schema Basis
 

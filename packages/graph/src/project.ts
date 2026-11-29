@@ -4,7 +4,7 @@
 // Nothing is dropped without being counted.
 import {
   citationKeys, compareCodePoints, type Corpus, type FieldSpec, idOf, isLocalPath, isObject, isRetired, type Json, type JsonObject, KIND_TYPES,
-  type LoadedFile, REFERENCES, searchFold, TYPES,
+  type LoadedFile, REFERENCES, restrictedExcess, searchFold, TYPES,
 } from "@stemma/records";
 import type { RecordStates } from "@stemma/core";
 
@@ -299,16 +299,6 @@ const partRank = (parts: string[], name: string): number => {
 export function compareOrder(a: number[], b: number[]): number {
   for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
   return a.length - b.length;
-}
-
-/**
- * CONTRACT-001 H and CONTRACT-005 E: a restricted location shows only a broad
- * area its author released. A record that wrongly holds more is reported, and
- * the geometry never reaches the export, nor does a digest made from it.
- */
-export function restrictedExcess(data: JsonObject): boolean {
-  if (data.kind !== "place_location" || !isObject(data.sensitivity) || data.sensitivity.class !== "restricted" || data.geometry === undefined) return false;
-  return !(data.sensitivity.release === "area" && isObject(data.geometry) && data.geometry.type === "Polygon");
 }
 
 /**

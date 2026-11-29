@@ -27,6 +27,8 @@ export interface Result {
   annotations: { id: string; effect: string; by: string; reason: string }[];
   /** Set when nothing shows anything wrong and the result only says what was not covered. It is not open. */
   coverage_only?: boolean;
+  /** Set when text of this finding was withheld because it held part of a restricted value. No note can bind it. */
+  withheld?: boolean;
   /** A person's source-details review that covers what could not be compared. */
   confirmed_by?: string;
   open: boolean;

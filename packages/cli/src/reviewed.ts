@@ -32,7 +32,9 @@ function entryLines(mark: string, item: UnreviewedEntry): string[] {
   return [
     "",
     `${item.record} (${item.kind}): ${MARK_WORDS[item.mark]}.`,
-    `  as shown: ${item.record}@${item.content_sha256}`,
+    item.content_sha256 === undefined
+      ? "  It cannot be marked: its file holds a restricted position, and no digest of it is shown. `restricted mark` moves the value out."
+      : `  as shown: ${item.record}@${item.content_sha256}`,
     `--- ${mark} begin: ${line(item.record)}`,
     ...(item.content_withheld ? ["Its values are not printed, because a place record can hold a restricted position. They are in its file."] : []),
     ...Object.entries(item.content).map(([name, value]) => `${name}: ${showControls(typeof value === "string" ? value : JSON.stringify(value))}`),

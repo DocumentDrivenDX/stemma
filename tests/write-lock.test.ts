@@ -45,7 +45,7 @@ const WRITERS = [
   "review add", "reviewed", "rounds choose", "source admit", "source capture", "source compare", "source convert", "source enrich", "source label", "source locate",
   "source reject", "source seal", "source tag", "source verify", "support record", "takeover", "setup", "log add", "voice record",
   "research record", "research admit", "research reject", "research corpus",
-  "plan record", "activity record", "suggestion record", "report record",
+  "plan record", "activity record", "suggestion record", "report record", "restricted mark",
 ];
 
 describe("every command that writes takes the lock first", () => {

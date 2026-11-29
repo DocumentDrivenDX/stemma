@@ -1,7 +1,7 @@
 // The checks that apply to what the project holds but that this version cannot
 // run (CONTRACT-002 C, "Applicability"). They count as open. A check that does
 // not apply to the project is not listed at all. When in doubt it applies.
-import { type Corpus, FULLY_CHECKED_KINDS, isObject } from "@stemma/records";
+import { type Corpus, FULLY_CHECKED_KINDS } from "@stemma/records";
 import type { NotRun } from "../report.ts";
 import { active } from "./bibliography.ts";
 
@@ -50,7 +50,6 @@ export const CHECK_DESCRIPTIONS: Record<string, string> = {
 export function notRun(corpus: Corpus): NotRun[] {
   const has = (...kinds: string[]) => kinds.some((k) => active(corpus, k).length > 0);
   const applies: Record<string, boolean> = {
-    "restricted.leak": active(corpus, "place_location").some((f) => isObject(f.data!.sensitivity) && f.data!.sensitivity.class !== "public"),
     ...Object.fromEntries(
       ["resolution", "alt", "credit", "permission", "vector", "font", "placement", "metadata"].map((n) => [`image.${n}`, has("image")])),
   };

@@ -32,6 +32,7 @@ const CHECK_FAILED = explain("The check itself failed while running, so this was
   ["Report the defect together with the Stemma version."]);
 const SUPPORT_WHY = "A quotation can be exact and the claim made from it still go further than the source. Without a current judgment of the claim against its passage, nothing in the project has looked for that.";
 const COORDINATE_WHY ="This output can disclose a restricted site's position. The scan cannot tell whether a site is restricted, so it warns about every coordinate it recognizes.";
+const RESTRICTED_WHY = "This output can disclose a restricted site's position: whoever is given the file, or a copy, build, or export of it, can read where the site is.";
 
 
 export const TEMPLATES = {
@@ -510,6 +511,23 @@ export const TEMPLATES = {
     "Whether this cited claim has support could not be checked: a record that could hold the answer cannot be read.", SUPPORT_WHY,
     ["See the record.valid finding on the file named in the evidence and repair it, then run `check` again."]),
   "support.current:check_error": CHECK_FAILED,
+  "restricted.leak:value_found": explain(
+    "A stored value of a restricted location is written in a file. The value is not repeated here.", RESTRICTED_WHY,
+    ["Open the file at the position in the evidence and take the value out. Git history, earlier exports and builds, and anything already sent to a model may still hold it. Writing can carry on meanwhile."]),
+  "restricted.leak:record_holds_value": explain(
+    "A location record marked restricted holds geometry that only the store outside the project may hold. No output includes it.", RESTRICTED_WHY,
+    ["Run `restricted mark <location id> --class restricted --release withhold`, with the record's ID from the file name: it moves the geometry to the restricted store. Git history may still hold it."]),
+  "restricted.leak:store_absent": explain(
+    "The project has restricted locations and the restricted store is not here, so no file was compared with their values.",
+    "A restricted value written in a file or an output would go unnoticed here, and this output can disclose a restricted site's position.",
+    ["On the computer that holds the store, run `check` or `scan release` again, or name it with --restricted-dir. Where the store is not meant to be, as on a build server, nothing needs doing; this stays reported. A site restricted with no exact value recorded anywhere has nothing to store."]),
+  "restricted.leak:store_unreadable": explain(
+    "An entry of the restricted store cannot be read, so its value was not looked for.", RESTRICTED_WHY,
+    ["Repair the entry, or write it again with `restricted set <location id> --input -`."]),
+  "restricted.leak:file_unreadable": explain(
+    "A project file could not be read, so it was not compared with restricted values.", RESTRICTED_WHY,
+    ["Make the file a readable UTF-8 file inside the project, then run `check` again."]),
+  "restricted.leak:check_error": CHECK_FAILED,
   "coordinate.stray:coordinate_text": explain(
     "Text in a project file looks like a map coordinate. The value is not repeated here.", COORDINATE_WHY,
     ["Look at the position in the evidence. If it is a sensitive site, remove the value from the file (git history may still hold it). If it is public or not a coordinate, you need do nothing."]),
@@ -588,6 +606,12 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   secret_in_address: "an address carries a parameter that commonly holds a key, token, signature or password; record the address without it, and replace the secret if the project was shared",
   activity_not_by_model: "a record of AI work says the model it names did the work; `performed.by` is that model, and a person's own work is recorded elsewhere",
   bad_guidance_id: "a voice guidance entry is named by at most 40 lowercase letters, digits and single hyphens",
+  bad_position: "a position is a longitude from -180 to 180 and a latitude from -90 to 90, each a decimal written as text",
+  bad_geometry: "a Point has one position; a Polygon is one closed ring, its last position the same as its first, with at least three different corners",
+  public_not_by_person: "only a person marks a location public; a model or script that records an unmarked location leaves `sensitivity` out",
+  public_release_not_exact: "a public location is shown as recorded, so its release is exact; to hide or generalize it, mark it restricted",
+  restricted_release_exact: "a restricted location is never released exactly; its release is withhold, or area with a broad polygon",
+  release_not_by_person: "showing a broad area for a restricted location is a person's choice, so `sensitivity.decided` names a person",
   admission_differs: "differs from the outcome of the latest decision record on this source",
   note_without_passage: "an extract or paraphrase note names no passage, so nothing shows where in its source it comes from; capture the passage (`passage capture`) and name it in `passages`, or make the note a comment if it is a remark of your own",
   front_matter_missing: "the file does not begin with a front matter block",

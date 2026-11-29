@@ -121,6 +121,10 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "A claim that lost a citation by a remove choice in a round must have another citation, have been reworded, or be retired.",
     limits: "It reads the recorded choices and the claim marks. A citation inside the claim's mark counts, whatever source it names, so it does not show that the new source supports the claim. A claim whose citation was removed by hand is not covered.",
   },
+  "restricted.leak": {
+    summary: "Searches the project's files for the exact positions of restricted sites that are stored outside the project, and reports a restricted record that still holds geometry. A finding gives the file and position, never the value.",
+    limits: "Finds a position written as decimal numbers or as degrees with N, S, E and W, and strings the author listed. It cannot find a place name, a description, a picture or its location data, other grids, or what git history holds. Where the store is not present, it reports that nothing was compared. A pass is not proof that no file gives a site away.",
+  },
   "coordinate.stray": {
     summary: "Warns about written map coordinates in project files, without repeating the value.",
     limits: "Recognizes only geo: addresses, degrees with N, S, E and W, and comma-separated decimal pairs with at least three decimal places. It cannot tell whether a site is restricted.",

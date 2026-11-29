@@ -1,7 +1,7 @@
 // The project operations behind the commands. A user interface calls these same
 // functions; neither it nor the command line adds rules of its own.
 import {
-  canonical, type Corpus, hasCredentials, isObject, isRecordId, JsonUnreadable, KINDS, normalizeSentence, parseJson, RECORD_SCHEMA,
+  canonical, type Corpus, hasCredentials, isObject, isRecordId, JsonUnreadable, KINDS, maybeRestricted, normalizeSentence, parseJson, RECORD_SCHEMA,
   recordPath, sha256, serializeManifest, serializePart, splitFrontMatter, parseBlocks, type JsonObject, type LoadedFile,
   type UnsafeText, unsafeText,
 } from "@stemma/records";
@@ -10,6 +10,7 @@ import type { SourceTexts } from "./matching/texts.ts";
 import { carriesReview } from "./review.ts";
 import { PROBLEMS } from "./findings.ts";
 import { citationFromPassage } from "./passages.ts";
+import { refuseRestrictedWrite } from "./restricted.ts";
 import type { Result } from "./report.ts";
 import { recordResults } from "./run.ts";
 
@@ -86,6 +87,13 @@ export function prepareRecord(request: NewRecord): { id: string; path: string; t
   if (record.created === undefined) {
     if (!request.actor) throw new ActorNeeded();
     record.created = { at: stampTime(request.now), by: { ...request.actor } };
+  }
+  if (kind === "place_location") {
+    if (isObject(record.sensitivity)) record.sensitivity.decided ??= structuredClone(record.created);
+    refuseRestrictedWrite(record);
+    if (maybeRestricted(record) && record.legacy !== undefined) {
+      throw new InvalidInput("A restricted location is added without `legacy`, which keeps native values as they were and could hold the position.");
+    }
   }
   if (kind === "citation" && record.passage !== undefined) {
     if (!request.corpus) throw new InvalidInput("A citation made from a passage needs the project to copy from.");

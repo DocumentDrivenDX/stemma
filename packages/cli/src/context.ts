@@ -33,6 +33,7 @@ export interface Options {
   check?: boolean; pdf?: boolean; "no-open"?: boolean; "idle-minutes"?: string; opener?: string;
   limit?: string; offset?: string; depth?: string; record?: string;
   repository?: string; commit?: string; path?: string; claim?: string[];
+  "restricted-dir"?: string; class?: string; release?: string; branch?: string;
   save?: boolean; search?: string;
   action?: string; item?: string; locator?: string; prefix?: string; suffix?: string; occurrence?: string; repeats?: boolean; unlinked?: boolean;
 }
