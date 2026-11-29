@@ -6,7 +6,7 @@
 // linked claim is not a control on a page and is said to have none. Everything
 // from a record or a chapter is a text node.
 import { useEffect, useRef, useState } from "react";
-import { comparisonWords, type PageRegion, type PagesAnswer } from "../../core/src/typeset-pages.ts";
+import { comparisonWords, type PageRegion, type PagesAnswer, type ReadyPages } from "../../core/src/typeset-pages.ts";
 import type { ListedSentence, Trace, TraceSentence } from "../../graph/src/trace.ts";
 import { CannotDraw, type PdfPages } from "./pdf-engine.ts";
 import type { Read } from "./remote.ts";
@@ -19,13 +19,15 @@ export interface PageData {
   pdf(kind: PageSource, sha256: string): Promise<PdfPages>;
 }
 
-type Ready = Extract<PagesAnswer, { state: "ready" }>;
+type Ready = ReadyPages;
+/** How often a preview being typeset is asked for again. */
+const ASK_AGAIN_MS = 700;
 type Found<T> = { value: T; failed?: undefined } | { value?: undefined; failed: string };
 
 const asked = <T,>(call: () => Promise<T>): Promise<Found<T>> => call().then((value) => ({ value }));
 const failure = (failed: string) => ({ failed });
 
-const TABS: Record<PageSource, string> = { draft: "Draft build", "camera-ready": "Camera-ready build" };
+const TABS: Record<PageSource, string> = { preview: "Preview", draft: "Draft build", "camera-ready": "Camera-ready build" };
 
 const words = (state: string) => state.replaceAll("_", " ");
 const own = <T,>(held: Record<string, T>, name: string): T | undefined => (Object.hasOwn(held, name) ? held[name] : undefined);
@@ -38,7 +40,7 @@ function RecordLink({ trace, id }: { trace: Trace; id: string }) {
   const locator = record.locator ? Object.values(record.locator).map(String).join(" ") : "";
   return (
     <>
-      <a className="st:underline" href={recordHref(record.type, id)}>{record.type}: <Text value={record.label} /></a>
+      <a className="st:underline" href={recordHref(record.type, id)}>{record.label.startsWith(`${record.type}: `) ? null : `${record.type}: `}<Text value={record.label} /></a>
       {locator === "" ? null : <> (<Text value={locator} />)</>}
       {record.states.length === 0 ? null : <span className="st:text-muted"> [{record.states.map(words).join(", ")}]</span>}
     </>
@@ -229,16 +231,66 @@ function Drawn({ data, made, page, sentences, selected }: { data: PageData; made
   );
 }
 
+const UNDERLINED = "A sentence with a claim link is underlined on the page. The link says what was recorded, not that the evidence supports the sentence.";
+
 function Statement({ made }: { made: Ready }) {
+  if (made.preview) {
+    const { parity, problems } = made.preview;
+    return (
+      <>
+        <p role="note" className="stemma-statement">
+          <strong>PREVIEW, not a build output.</strong> Stemma’s command typeset these pages on this computer with Typst {made.typst}, from the records and chapter files as shown here. Your browser only draws them.{" "}
+          It is typeset as a draft, so every page carries the mark UNVERIFIED DRAFT. Nothing was written in your project, and no check, build or release counts it.{" "}
+          {UNDERLINED} To change the text, ask your assistant: this page then reads the files again, and the preview is typeset anew when you open it.
+        </p>
+        <div role="note" className="stemma-statement" data-parity={parity.state}>
+          <p>
+            <strong>Match with print: {parity.state === "differs" ? "differs" : "cannot tell"}.</strong>{" "}
+            {parity.state === "differs" ? "" : "Stemma has no tested comparison that could show that a preview matches a print build, so it never says that one does."}
+          </p>
+          {parity.reasons.map((reason, i) => <p key={i}><Text value={reason} /></p>)}
+        </div>
+        {problems.length === 0 ? null : (
+          <details data-problems="">
+            <summary className="st:cursor-pointer st:underline">What typesetting found and says about these pages: {problems.length}</summary>
+            <ul className="st:list-disc st:pl-5">{problems.map((problem, i) => <li key={i}><Prose value={problem} /></li>)}</ul>
+          </details>
+        )}
+      </>
+    );
+  }
   return (
     <p role="note" className="stemma-statement" data-comparison={made.comparison.state}>
       <strong>Built pages, from <code>build/{made.kind}/</code>.</strong> A rendering with a link around each sentence, which <code>build {made.kind}</code> made with Typst {made.typst} apart from book.pdf.{" "}
       {comparisonWords(made.comparison)}{" "}
       {made.kind === "draft" ? "Every page carries the mark UNVERIFIED DRAFT. " : ""}
-      Stemma shows them only while they come from the records and chapter files shown here. It cannot tell who wrote the files in that folder.
-      A sentence with a claim link is underlined on the page. The link says what was recorded, not that the evidence supports the sentence.
+      Stemma shows them only while they come from the records and chapter files shown here. It cannot tell who wrote the files in that folder.{" "}
+      {UNDERLINED}
     </p>
   );
+}
+
+/** What there is of one kind of pages. A preview being typeset is asked for again until there is something else. */
+function usePages(read: Read, kind: PageSource): Found<PagesAnswer> | undefined {
+  const [found, setFound] = useState<Found<PagesAnswer>>();
+  useEffect(() => {
+    let current = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const ask = () => read<PagesAnswer>("/api/pages", { kind }).then(
+      (value) => {
+        if (!current) return;
+        setFound({ value });
+        if (value.state === "compiling") timer = setTimeout(ask, ASK_AGAIN_MS);
+      },
+      (error: unknown) => current && setFound(failure(String(error))),
+    );
+    void ask();
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [read, kind]);
+  return found;
 }
 
 /** What is shown of one kind of pages: the page and its reading text, or why there are none. */
@@ -285,13 +337,14 @@ function Sheet({ data, route, made, sentences }: { data: PageData; route: PagesR
 }
 
 function Kind({ data, route, sentences }: { data: PageData; route: PagesRoute; sentences: ListedSentence[] }) {
-  const found = useLoaded<Found<PagesAnswer>>(route.kind, () => asked(() => data.read<PagesAnswer>("/api/pages", { kind: route.kind })), failure);
+  const found = usePages(data.read, route.kind);
   const made = found?.value?.state === "ready" ? found.value : undefined;
   return (
     <>
       <main className="stemma-reading" data-pages={found?.value?.state ?? (found?.failed === undefined ? "loading" : "failed")}>
         <h1 className="st:text-lg st:font-semibold">Typeset pages: {TABS[route.kind].toLowerCase()}</h1>
         {!found ? <p role="status">Asking for the pages.</p> : null}
+        {found?.value?.state === "compiling" ? <p role="status">Typesetting the preview with Typst on this computer. {found.value.seconds >= 3 ? `${found.value.seconds} seconds so far. ` : ""}No earlier pages are shown meanwhile.</p> : null}
         {found?.failed === undefined ? null : <p role="alert">The pages could not be asked for: <Text value={found.failed} /></p>}
         {made ? <Sheet data={data} route={route} made={made} sentences={sentences} /> : null}
         {found?.value?.state === "unavailable" ? (

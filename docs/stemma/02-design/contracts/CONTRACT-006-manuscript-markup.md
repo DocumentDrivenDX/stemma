@@ -736,8 +736,12 @@ prints after its word "version".
 ### H. Browser preview and sentence links (M3)
 
 - The preview uses the same reader, projection, citeproc-js version, output
-  format, style, locale, fonts, and packages as the print build, as
-  browser-safe TypeScript, with a Typst compiler compiled to WebAssembly.
+  format, style, locale, fonts, and packages as the print build.
+- **As built, the preview is not compiled in the browser.** The served
+  explorer's command typesets it with the installed pinned Typst, by the build's
+  own converter, as a draft with no image converter, and the page draws the
+  PDF (CONTRACT-005 M, "Preview"). A Typst compiler for the browser, which
+  FR-65 and PRV-01 ask for, is not built, and the offline file has no preview.
 - A preview whose compiler version differs from the pinned one, or whose layout
   is not shown to match print, MUST say so on screen.
 - A linked build wraps each sentence in a link to its locus and writes a map
@@ -778,9 +782,10 @@ and write where its sentence links lie as `stemma.sentences.json`
 - Where the linked build or its map cannot be made, the build writes everything
   else, neither of the two files, and says why. No finding or failure of it
   stops a build. `build.json` lists both files' digests among its outputs.
-- An edit reaches the preview when the agent rebuilds it and the author reloads
-  the page (CONTRACT-005 D). The page compiles the rebuilt text; it does not
-  update while open.
+- For the offline file, an edit would reach a preview when the agent rebuilds it
+  and the author reloads the page (CONTRACT-005 D). In the served explorer, an
+  edit takes the page's data down, the page loads the new data by itself, and
+  the preview is typeset again when it is opened (CONTRACT-005 M).
 
 ### I. Assembled reports (M1)
 

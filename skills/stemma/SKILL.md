@@ -685,22 +685,36 @@ What to tell them, once:
 
 ### The chapters in the browser
 
-**Typeset pages.** After `build draft` or `build camera-ready`, the served
-explorer's **Pages** view shows that build's pages. The author selects an
-underlined sentence (or picks it in the reading text under the page) and sees
+**Typeset pages.** With chapter files, the served explorer has a **Pages**
+view. It opens on a **Preview** of the files as they are now, and after
+`build draft` or `build camera-ready` it also shows that build's pages. The
+author selects an underlined sentence (or picks it in the reading text under the page) and sees
 its claim, the evidence recorded for it, and the passage and source; from a
 claim, or from a claim, note, passage, source, or citation record's page, they
 go back to every sentence that leads from it. Only a sentence in a claim mark is
 underlined; one without is shown as "no linked claim". A link is what was
 recorded, **never** say it shows the sentence is supported or checked.
 
-- The pages come from `linked.pdf`, a second rendering the build writes with
-  `stemma.sentences.json`; never give it to the author as the book or for
+- **The preview** is typeset by Stemma on their computer when they open it, not
+  in the browser. It is a watermarked draft, not a build output: nothing is
+  written in the project, and no check or release counts it. It says either that
+  it differs from print, with why, or that it **cannot tell** whether it
+  matches. **Never** say a preview matches print. It runs no TIFF or EPS
+  converter, so those figures are boxes; only a build that names a converter
+  places them.
+- A preview downloads nothing. `typst_not_installed` means the pinned Typst is
+  not there yet: offer `build draft`, which fetches and checks it once. For
+  `too_slow` or `too_much_memory`, use `build draft`. For the other failures,
+  pass on the reason shown. You cannot start a preview: the author opens the
+  view.
+- After you edit a chapter or record, the page reads the files again by itself;
+  the author opens the preview again to see the new text.
+- A build's pages come from `linked.pdf`, a second rendering the build writes
+  with `stemma.sentences.json`; never give it to the author as the book or for
   print. Pass on whether the build said its lines match `book.pdf`'s, and that
-  only lines and heights were compared.
-- After any change to records or chapter files the old build's pages are no
-  longer shown: run the build again, then the author reopens the view.
-- The offline `explorer.html` shows no pages.
+  only lines and heights were compared. After any change to records or chapter
+  files the old build's pages are no longer shown: run the build again.
+- The offline `explorer.html` shows no pages and no preview.
 
 When the project has chapter files under `manuscript/`, taken over or drafted,
 both the served page and the offline page have a **Chapters** view: their text,

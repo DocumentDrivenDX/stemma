@@ -43,6 +43,17 @@ const versionOf = (path: string): string | undefined => {
 };
 const ready = (path: string) => versionOf(path)?.startsWith(`typst ${TYPST_VERSION} `) === true || versionOf(path) === `typst ${TYPST_VERSION}`;
 
+/** The pinned Typst where the data directory already holds it and it runs. Nothing is fetched or unpacked, and nothing written. */
+export function installedTypst(data: string): string | undefined {
+  try {
+    const path = typstPath(data);
+    return ready(path) ? path : undefined;
+  } catch (error) {
+    if (error instanceof TypstUnavailable) return undefined;
+    throw error;
+  }
+}
+
 /** The pinned Typst, fetched and checked first if the data directory lacks it. Says on stderr when it fetches. */
 export async function obtainTypst(data: string, say: (line: string) => void): Promise<string> {
   const path = typstPath(data);

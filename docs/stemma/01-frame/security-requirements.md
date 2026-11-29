@@ -63,7 +63,12 @@ Each item states its acceptance criterion.
 - **SEC-036**: The local server listens on 127.0.0.1 only, serves a fixed set of
   routes, lets no request name a file, bounds request size, time, connections,
   the work of a search, and the size of an answer to a query or search, sends the headers and policy of CONTRACT-005 M, rules 10 and 11,
-  writes nothing in the project, and makes no outbound request.
+  writes nothing in the project, and makes no outbound request. The one call
+  that starts typesetting, a preview's, chooses nothing but its kind, runs no
+  image converter or program a project or request names, fetches nothing, and
+  runs one at a time within a time limit, ending the typesetter with it
+  (CONTRACT-005 M, "Preview"). Typeset pages of a build are read from fixed
+  paths with no link followed.
 - **SEC-037**: No request carries the code or the secret. The server accepts each
   signed call once, and the page uses no byte of an answer whose proof, bound to
   its request, is missing or wrong; it then drops the secret and what it showed

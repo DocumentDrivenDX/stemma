@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { DRAWN_TYPES, MOST_ORIGINAL_BYTES } from "../../core/src/original-pages.ts";
 import { MAC_HEADER, MAC_SHAPE, NONCE_HEADER, NONCE_SHAPE, PROOF_HEADER } from "../../core/src/browse-proof.ts";
 import { type Highlight, noHighlight, type HighlightTarget } from "../../core/src/highlight.ts";
-import { PAGE_KINDS, type PageKind, type PagesAnswer, unavailablePages } from "../../core/src/typeset-pages.ts";
+import { PAGE_SOURCES, type PageSource, type PagesAnswer, unavailablePages } from "../../core/src/typeset-pages.ts";
 import { refusal } from "./answers.ts";
 import type { Highlighter } from "./highlighter.ts";
 import type { Originals } from "./originals.ts";
@@ -71,13 +71,16 @@ const CALLS = new Set(["/api/session", "/api/status", "/original", "/api/origina
 
 /**
  * Where typeset pages come from (CONTRACT-005 M, "Typeset pages"). A request
- * chooses only among the fixed kinds; the files read for one are fixed by the
- * command, which gives this.
+ * chooses only among the fixed kinds; the files read for one, and the program a
+ * preview runs, are fixed by the command, which gives this. Asking for a
+ * preview may start one, under the bounds of "Preview".
  */
 export interface TypesetPages {
-  pages(kind: PageKind, identity: string): PagesAnswer;
-  /** The PDF of one kind with this digest, when that is the one its map names now. */
-  pdf(kind: PageKind, sha256: string): Uint8Array | undefined;
+  pages(kind: PageSource, identity: string): PagesAnswer;
+  /** The PDF of one kind of the data with this identity, when it has this digest. */
+  pdf(kind: PageSource, sha256: string, identity: string): Uint8Array | undefined;
+  /** Ends whatever is typesetting. */
+  close?(): Promise<void>;
 }
 
 /** Headers a rule reads. Node keeps only the first of some repeats, so a repeat is refused. */
@@ -324,13 +327,13 @@ export async function listen(options: ListenOptions): Promise<Listening> {
   async function typesetPages(url: string, identity: string, body: Record<string, unknown>, response: ServerResponse): Promise<Answer | Bytes> {
     const { kind, sha256, ...more } = body;
     const wantsPdf = url === "/api/pages-pdf";
-    if (Object.keys(more).length > 0 || !PAGE_KINDS.includes(kind as PageKind)
+    if (Object.keys(more).length > 0 || !PAGE_SOURCES.includes(kind as PageSource)
       || (wantsPdf ? typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256) : sha256 !== undefined)) {
       return refusal(400, "bad_request", "The request body is not what this call takes.");
     }
     if (!wantsPdf) {
-      const made = options.typeset ? options.typeset.pages(kind as PageKind, identity)
-        : unavailablePages(kind as PageKind, "not_offered", "This server was started without typeset pages.");
+      const made = options.typeset ? options.typeset.pages(kind as PageSource, identity)
+        : unavailablePages(kind as PageSource, "not_offered", "This server was started without typeset pages.");
       return { status: 200, body: JSON.stringify({ data_identity: identity, result: made }) };
     }
     // The PDF read for this counts among the originals held at once.
@@ -340,7 +343,7 @@ export async function listen(options: ListenOptions): Promise<Listening> {
       return INTERNAL;
     }
     try {
-      const bytes = options.typeset?.pdf(kind as PageKind, sha256 as string);
+      const bytes = options.typeset?.pdf(kind as PageSource, sha256 as string, identity);
       if (bytes) return { bytes, headers: ORIGINAL_HEADERS, sent: release };
       release();
       return refusal(404, "pages_not_held", "There is no PDF of these pages with that SHA-256 now.");
@@ -411,7 +414,8 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     address: `${origin}/`,
     close: () => new Promise<void>((resolve) => {
       options.highlighter?.close();
-      server.close(() => resolve());
+      const typeset = options.typeset?.close?.() ?? Promise.resolve();
+      server.close(() => void typeset.finally(resolve));
       server.closeAllConnections();
     }),
   };

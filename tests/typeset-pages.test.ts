@@ -68,15 +68,16 @@ describe("what of a build's folder is shown", () => {
   };
   const said = (root: string, of = identity) => {
     const answer = builtPages(root, "draft", of, "9.9.9-test");
-    return answer.state === "ready" ? "ready" : answer.reason;
+    return answer.state === "unavailable" ? answer.reason : answer.state;
   };
 
   test("a build of the data being served, whose PDF is the one its map names", () => {
     const root = built();
     expect(builtPages(root, "draft", identity, "9.9.9-test")).toMatchObject({ state: "ready", pdf_sha256: sha256(PDF), regions: { [loci[1]!]: [{ page: 1 }] } });
-    expect(builtPdf(root, "draft", sha256(PDF))).toEqual(Buffer.from(PDF));
-    expect(builtPdf(root, "draft", "0".repeat(64))).toBeUndefined();
-    expect(builtPdf(root, "camera-ready", sha256(PDF))).toBeUndefined();
+    expect(builtPdf(root, "draft", sha256(PDF), identity)).toEqual(Buffer.from(PDF));
+    expect(builtPdf(root, "draft", sha256(PDF), "e".repeat(64))).toBeUndefined();
+    expect(builtPdf(root, "draft", "0".repeat(64), identity)).toBeUndefined();
+    expect(builtPdf(root, "camera-ready", sha256(PDF), identity)).toBeUndefined();
   });
 
   test("the answer says where sentences lie and nothing of what they state", () => {
@@ -101,7 +102,7 @@ describe("what of a build's folder is shown", () => {
     rmSync(join(other, "build/draft", LINKED_PDF));
     symlinkSync(join(elsewhere, "build/draft", LINKED_PDF), join(other, "build/draft", LINKED_PDF));
     expect(said(other)).toBe("damaged");
-    expect(builtPdf(other, "draft", sha256(PDF))).toBeUndefined();
+    expect(builtPdf(other, "draft", sha256(PDF), identity)).toBeUndefined();
   });
 
   test("a map is taken only whole, with every region on one of its pages", () => {

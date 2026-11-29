@@ -155,7 +155,9 @@ CONTRACT-005 M). The export is derived
 cannot see edits made after it loads, so the reliable update
 is a new export or build and a reload. After an edit the agent rebuilds the
 offline preview and the author reloads it; the page then compiles Typst in the
-browser from the rebuilt text (CONTRACT-005 D). A larger connected-graph view goes to arras before the explorer uses
+browser from the rebuilt text (CONTRACT-005 D). That browser compiler is not
+built: the served explorer's command typesets a preview with the installed
+pinned Typst (ADR-012, CONTRACT-005 M). A larger connected-graph view goes to arras before the explorer uses
 it (ADR-008).
 
 ```mermaid
@@ -375,7 +377,7 @@ on the pilot path and is untested.
 
 | Risk | Effect on this architecture |
 |---|---|
-| Browser Typst compilation is untried and may be blocked | Previews may need another host page, or fall back to prebuilt pages, which would not meet FR-65 |
+| No browser Typst compiler is added; the served explorer's command typesets previews | FR-65's compiling in the browser is not met, and the offline file has no preview or pages |
 | citeproc-js is licensed CPAL (Common Public Attribution License) or AGPL (GNU Affero General Public License) | May change how `cite` ships or what formats citations |
 | A host blocks script execution or the setup download | No checks there; the host cannot be claimed |
 | Real PDFs, EPUB and Gutenberg files, and Word files differ from synthetic fixtures | Converter and intake designs may change |

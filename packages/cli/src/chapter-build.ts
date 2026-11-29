@@ -204,7 +204,7 @@ async function lacksCharacters(book: Book, typst: string, staging: string): Prom
 }
 
 /** The folder under a build's staging folder that holds the copies of the images while it typesets. It is not kept. */
-const ASSETS = "assets";
+export const ASSETS = "assets";
 
 /** Why the typesetter cannot read each image that it cannot read, asked one at a time. */
 function refusedImages(images: ImagePlan, typst: string, staging: string): Map<string, string> {
@@ -230,7 +230,7 @@ function refusedImages(images: ImagePlan, typst: string, staging: string): Map<s
  * Nothing is fetched, and a character no face holds is still named. An image the
  * typesetter cannot read becomes a labelled box, so that it stops no build.
  */
-async function typesetBook(corpus: Corpus, plan: ImagePlan, mode: BuildMode, typst: string, staging: string): Promise<{ book: Book; images: ImagePlan; added: string[]; glyphs: Glyphs }> {
+export async function typesetBook(corpus: Corpus, plan: ImagePlan, mode: BuildMode, typst: string, staging: string): Promise<{ book: Book; images: ImagePlan; added: string[]; glyphs: Glyphs }> {
   let images = plan;
   let added: string[] = [];
   mkdirSync(join(staging, ASSETS), { recursive: true });
@@ -288,7 +288,7 @@ async function pageCount(path: string): Promise<number> {
   });
 }
 
-const reasonGiven = (error: TypesettingFailed, staging: string): string =>
+export const reasonGiven = (error: TypesettingFailed, staging: string): string =>
   /(?:^|: )error: (.*)$/m.exec(error.message)?.[1]?.replaceAll(staging, "") ?? "the typesetter gave no reason";
 
 /**

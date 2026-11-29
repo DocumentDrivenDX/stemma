@@ -4,7 +4,7 @@
 // browser with ./scripts/dev.sh browsers; without it these tests are skipped,
 // and say so. All text is invented.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
@@ -68,6 +68,10 @@ describe.skipIf(!browser)("US-092 from a sentence on a page to its evidence and 
       await page.goto(pathToFileURL(info.launch_file).href);
       await searchBox(page).waitFor();
       await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Pages" }).click();
+      // This run was given no data directory, so it has no Typst for a preview, and says what to do.
+      await page.locator('[data-reason="typst_not_installed"]').waitFor({ timeout: 30_000 });
+      expect(await page.locator("canvas").count()).toBe(0);
+      await page.getByRole("link", { name: "Draft build" }).click();
       await page.locator('figure[data-drawn="drawn"]').waitFor();
       await page.getByText("Built pages, from").waitFor();
       expect(await page.locator("[data-comparison]").getAttribute("data-comparison")).toBe("same_lines");
@@ -128,4 +132,44 @@ describe.skipIf(!browser)("US-092 from a sentence on a page to its evidence and 
       await run.stop();
     }
   }, 120_000);
+});
+
+describe.skipIf(!browser)("US-093 a preview of the files as they are", () => {
+  test("is typeset for the Pages view, leads to the same trail, shows an edit after it, and takes the pages down when it cannot be made", async () => {
+    const root = project();
+    const { run, info } = await unused(root, { STEMMA_DATA: DATA });
+    const { context, page, seen } = await watched();
+    try {
+      await page.goto(pathToFileURL(info.launch_file).href);
+      await searchBox(page).waitFor();
+      await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Pages" }).click();
+      await page.locator('figure[data-drawn="drawn"]').waitFor({ timeout: 60_000 });
+      await page.getByText("PREVIEW, not a build output.").waitFor();
+      expect(await page.locator("[data-parity]").getAttribute("data-parity")).toBe("cannot_tell");
+      expect((await new AxeBuilder({ page }).include(".stemma-pages").analyze()).violations).toEqual([]);
+      await page.locator("a.stemma-on-page").first().click();
+      await page.getByRole("complementary", { name: "Sentence" }).locator("[data-claim]").first().waitFor();
+
+      // An edit: the page reads the files again and the preview is typeset anew, with the new text.
+      writeFileSync(join(root, `manuscript/${FIRST}.md`), CHAPTER.replace("Nothing at all is said of this one.", "A sentence written after the preview."));
+      await notice(page, "The records changed").waitFor({ timeout: 15_000 });
+      await page.goto(`${info.address}#/pages/preview/page/1`);
+      await page.getByRole("region", { name: "Reading text of page 1" }).getByText("A sentence written after the preview.").waitFor({ timeout: 60_000 });
+      await page.locator('figure[data-drawn="drawn"]').waitFor();
+
+      // A chapter that cannot be read: no pages at all, and none from before.
+      writeFileSync(join(root, `manuscript/${FIRST}.md`), "# A\n\n<b>raw</b>\n");
+      await page.locator('[data-reason="manuscript_unreadable"]').waitFor({ timeout: 60_000 });
+      expect(await page.locator("canvas, a.stemma-on-page").count()).toBe(0);
+
+      // Nothing was written in the project, and nothing was asked of any other address.
+      expect(existsSync(join(root, "build"))).toBe(false);
+      const origin = info.address.replace(/\/$/, "");
+      expect(seen.requests.filter((r) => !r.includes(` ${origin}/`) && !r.startsWith("GET file:") && !r.includes(" data:"))).toEqual([]);
+      expect([seen.errors, seen.dialogs]).toEqual([[], []]);
+    } finally {
+      await context.close();
+      await run.stop();
+    }
+  }, 180_000);
 });

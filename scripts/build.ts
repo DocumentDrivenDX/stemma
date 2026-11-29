@@ -73,7 +73,13 @@ export async function bundle(outdir: string): Promise<string> {
     outdir, naming: { entry: "highlight-worker.js" }, target: "bun", minify: false,
   });
   if (!reader.success) throw new Error(reader.logs.join("\n"));
-  const parts = [...built.outputs, ...worker.outputs, ...reader.outputs].filter((o) => o.path.endsWith(".js")).map((o) => basename(o.path));
+  // The process that typesets a preview for the served explorer: whole as well, with the build's own typesetting in it.
+  const previewer = await Bun.build({
+    entrypoints: [join(root, "packages/cli/src/preview-worker.ts")],
+    outdir, naming: { entry: "preview-worker.js" }, target: "bun", minify: false,
+  });
+  if (!previewer.success) throw new Error(previewer.logs.join("\n"));
+  const parts = [...built.outputs, ...worker.outputs, ...reader.outputs, ...previewer.outputs].filter((o) => o.path.endsWith(".js")).map((o) => basename(o.path));
   const left = parts.flatMap((part) => unresolvedImports(readFileSync(join(outdir, part), "utf8")))
     .filter((i) => !(i.startsWith("./") && parts.includes(i.slice(2))));
   if (left.length > 0) throw new Error(`unresolved imports in the bundle: ${left.join(", ")}`);

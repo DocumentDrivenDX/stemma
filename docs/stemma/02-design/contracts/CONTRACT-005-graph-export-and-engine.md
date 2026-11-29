@@ -148,7 +148,9 @@ offline preview (export or build again) and tell the author to reload it. The re
 (CONTRACT-006 H). An open page does not update by itself, so it MUST show its
 data identity (J), which the rebuild also prints, so that the author can see
 whether the page holds the latest rebuild. No export file holds a time (B).
-Browser compilation is untried.
+**None of the offline preview is built:** no export holds preview data or
+pages, and nothing compiles Typst in a browser. The served explorer's preview is
+typeset by its command (M, "Preview").
 
 Stock arras static pages do not open from a local file. The single file is a
 Stemma-built page until arras offers one. A page that opens from a repository
@@ -845,7 +847,7 @@ for by a digest the snapshot records, in places the command was given
 | `POST /api/original-highlight` | `{"passage", "index"}`, a passage ID and a part's index, and nothing else | Boxes to draw on that page of the original, as a highlight or as an estimate on a scan, or why none is drawn ("Highlighting on originals") |
 | `POST /api/sentences` | `{}` | Every sentence of the chapter files with its claims ("Typeset pages") |
 | `POST /api/trace` | `{"from"}`, a sentence locus or a record ID of at most 200 characters, and nothing else | What `record trace` gives for it, or none |
-| `POST /api/pages` | `{"kind"}`, one of `draft` and `camera-ready`, and nothing else | Where each sentence lies on those pages, or why there are none ("Typeset pages") |
+| `POST /api/pages` | `{"kind"}`, one of `preview`, `draft`, and `camera-ready`, and nothing else | Where each sentence lies on those pages, that a preview is being typeset, or why there are none ("Typeset pages", "Preview") |
 | `POST /api/pages-pdf` | `{"kind", "sha256"}` and nothing else | The bytes of those pages' PDF with that digest ("Typeset pages") |
 | `POST /pdfjs-data` | `{"name"}` | A character map or standard font of the pinned pdf.js, looked up by name among those held in memory |
 
@@ -927,7 +929,8 @@ are refused in the page as the static profile refuses them.
     separate files, with none inline. No part of this policy is loosened for
     originals: nothing is evaluated, WebAssembly included, and no `blob:` or
     other address is added.
-12. The server and its child make no outbound request.
+12. The server, its child, and the processes it starts to read an original's
+    page or to typeset a preview make no outbound request.
 13. A request's cost and answer are bounded. A search reads each entry's search
     text once, for at most 16 words of a text of at most 200 code points, and
     lists at most 200 entries (500 in arras's shape). An answer to `query`,
@@ -937,11 +940,12 @@ are refused in the page as the static profile refuses them.
     large as the records make them, and a request gets at most one. An original
     is at most 256 MiB, at most two are held in memory at once, and others wait;
     an answer with an original that is not taken within 120 seconds is ended.
+    The one call that starts typesetting is bounded under "Preview".
 
 **Typeset pages.** The served page has a **Pages** view when the project has
-chapter files; the offline file has none and holds no page. It shows the
-pages of a build of the current data, and moves from a sentence on a page to its
-claims and their evidence and back.
+chapter files; the offline file has none and holds no page. It shows a preview
+of the current data ("Preview") and the pages of a build of it, and moves from a
+sentence on a page to its claims and their evidence and back.
 
 - **Sentences and traces.** `/api/sentences` lists every sentence of the chapter
   files (`locus`, `chapter`, `path`, `line`, `text`, `claims[]`);
@@ -967,8 +971,9 @@ claims and their evidence and back.
   that passes, and the page says so. `/api/pages-pdf` gives the bytes of that
   PDF only when its digest is the one asked for and the one the map names, as
   originals are given (the same headers and proof, counted among the two held
-  at once), and nothing else (`pages_not_held`). Neither call runs a program,
-  starts a build, or writes anything.
+  at once), and nothing else (`pages_not_held`). For a build's kind, neither
+  call runs a program, starts a build, or writes anything. Both give a PDF only
+  for the data identity the server is serving.
 - **The view.** The page checks the PDF's digest, draws one page with the same
   pdf.js and limits as an original, with no annotation, and lays a link over
   each rectangle of each sentence that has a claim. A sentence with no claim is
@@ -989,7 +994,62 @@ claims and their evidence and back.
   sentence the trace gives, each with its pages. Nothing is shown as verified:
   a link is what was recorded.
 - **Routes.** `#/pages/<kind>/page/<n>`, `#/pages/<kind>/sentence/<locus>`, and
-  `#/pages/<kind>/record/<id>`, in the fragment, which no request carries.
+  `#/pages/<kind>/record/<id>`, in the fragment, which no request carries. The
+  view opens on the preview.
+
+**Preview.** A preview is typeset by the command on this computer, with the
+installed pinned Typst, and drawn by the page. **It is not compiled in the
+browser**, so FR-65 and PRV-01, which ask for that, are not met: no browser
+Typst compiler or other new dependency is added. `/api/pages` with kind
+`preview` is the only call that starts a program that typesets.
+
+- **What starts one.** Only a call that passed every rule above, so only the
+  page the command opened. The request holds the kind and nothing else: it names
+  no file, program, option, mode, or converter. No tool of N asks for pages.
+- **What runs.** The command starts one process of its own, which reads the
+  project, answers only for the snapshot's data identity (else `stale`), and
+  typesets the chapter files as `build draft` does, watermark and fonts
+  included, then the linked rendering of CONTRACT-006 H. **No image converter is
+  ever run**: none is named, and neither a request nor a project file can name
+  one. A TIFF or EPS figure is a labelled box. The only other program run is
+  the pinned Typst, with the arguments, environment, and root of a build.
+- **Nothing is fetched.** The pinned Typst is used only where the plugin's data
+  directory already holds it and it runs; otherwise the answer is
+  `typst_not_installed` and says to run a build once. No archive is unpacked,
+  no network is used, and nothing is written in the data directory.
+- **Nothing is written in the project**, `build/` included. The worker writes
+  into a new folder of the system's temporary directory, which the command
+  removes when the worker has ended. The command holds the PDF's bytes in
+  memory, at most 256 MiB, for one data identity. A preview has no report or
+  build record, and no check, build, or release reads it (PRV-04).
+- **Bounds.** One preview runs at a time. The files of one data identity are
+  typeset at most once while the server runs, a failure included, so that
+  asking again runs nothing; but `typst_not_installed` and `stale` are kept for
+  10 seconds only. When another data identity is asked for, the running one is
+  ended. One that takes more than 180 seconds is ended (`too_slow`). The worker
+  ends itself above 2 GiB of resident memory (`too_much_memory`); **Typst's own
+  memory is not bounded**, only its time. The worker leads its own process
+  group (on Windows the process tree is ended), so that ending it ends the Typst
+  it started, as does closing the server. A command that is killed without the
+  chance to clean up can leave a running Typst, which ends when it finishes, and
+  the temporary folder.
+- **States.** `compiling` (with the seconds so far; the page asks again), ready,
+  or `unavailable` with the reason (also `manuscript_unreadable`,
+  `project_unreadable`, `no_chapters`, `typesetting_failed`, which gives what
+  Typst said, `too_large`, `failed`). While compiling, and on any failure, no
+  earlier page is shown (PRV-05). A change to the files takes the page's data
+  down ("Freshness"); the page then asks anew, so the new text is typeset
+  (PRV-06, for the served page only).
+- **Labels.** The page says it is a preview and not a build output, that
+  Stemma's command typeset it and the browser only draws it, that it is a
+  watermarked draft, and how it stands to print: **differs**, with each known
+  reason (a figure that needs a converter, which a build that names one would
+  place; or links that moved lines), and otherwise **cannot tell**. It never
+  says that it matches: no tested comparison with a print build exists
+  (PRV-03). Beside it are what typesetting found: missing characters, fonts of
+  this computer, unplaced figures, citations that could not be formatted, and
+  the build's other notes. Citations are formatted by citeproc-js before layout,
+  by the build's own converter (PRV-02).
 
 **Search.** The server searches every entry of every type in the served graph.
 An entry of a searched type (F) is searched by its `searchText`; every other
@@ -1732,7 +1792,7 @@ output, and checks that a coordinate seeded in prose is warned about.
 | MCP server (N) | Local tests on one macOS system (Apple silicon) of the built command: quiet starts with and without a project (no file written, listener, or child process), each tool on the worked example with a stand-in opener, the project unchanged, the code and secret searched for in both outputs, process arguments, the lock, and the kept files, hostile arguments and lines, an invented source whose text gives orders and one that holds a coordinate, one server across two MCP processes and `browse`, endings by closed input, signals, idle time, and a call under way; the shell answers without Bun, and hands over when it appears; the declared command run with unfilled variables from a directory holding planted scripts. In headless Chromium, `open` led to the cited record's page. The install check ran the declared command from the installed copy: Claude Code 2.1.236 connected to it before setup, when it wrote nothing, and after; a test client got status, search, a highlighted source view, and with a stand-in opener an explorer at the record. Once, by hand, a headless Claude Code 2.1.236 session with the installed plugin in a throwaway profile and a stand-in model API connected to the server in 98 ms, offered its five tools to the model as `mcp__plugin_stemma_stemma__<tool>`, and ended it with SIGINT, leaving no process and no change in the data directory | A tool call chosen by a real model; the desktop app; the interactive terminal; the system's real opener from the server; Windows and Linux; a large project through the tools; any outside security review |
 | Marks on originals (M) | Local tests on one macOS system: each refusal over invented one-page PDFs; the memory bound, with the reader's peak measured, on invented files that unpack to gigabytes (images and content streams); boxes compared with the pixels headless Chromium draws, over one invented layout with scaling, character and word spacing, narrowed letters, kerning, leading, and a raised run; the worked example's 125 passage segments, 6 marked and looked at by eye, measured before the refusals for symbol fonts and annotations and the memory bound | The worked example with those refusals and that bound; the bound on Linux (the tests measure it where they run) and Windows, and under memory pressure; legitimate pages that need more than 1.5 GiB; Fonts embedded in the many forms publishers use, beyond the two born-digital originals of the worked example; other browsers and systems; a font whose shapes differ from the letters it names is not detected |
 | MCP: protocol module (spike) | The official SDKs bundle with no unresolved import: `@modelcontextprotocol/sdk` 1.32.2 installs 92 packages and a minimal tools server bundles to 530 KB; `@modelcontextprotocol/server` 2.4.0 installs 3 and bundles to 805 KB; each bundle holds a `new Function`. Stemma's own module is used (ADR-012) | Another host's protocol behaviour |
-| `GraphStore`, preview data, sentence and map files, engine conformance | Design only; a one-file indexer rebuilt 25,000 synthetic records in about 1 s with a stable dump | All |
+| `GraphStore`, offline preview data, engine conformance | Design only; a one-file indexer rebuilt 25,000 synthetic records in about 1 s with a stable dump | All |
 
 ## Schema Basis
 

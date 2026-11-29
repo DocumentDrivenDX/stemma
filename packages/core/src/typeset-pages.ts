@@ -10,9 +10,24 @@ export const SENTENCES_SCHEMA = "stemma.sentences/0";
 export const LINKED_PDF = "linked.pdf";
 export const SENTENCES_FILE = "stemma.sentences.json";
 
-/** Where the pages come from: the folder of a build. */
+/** A build's mode, which names the folder its pages are in. */
 export type PageKind = "draft" | "camera-ready";
 export const PAGE_KINDS: readonly PageKind[] = ["draft", "camera-ready"];
+
+/** What the served page can ask for: a preview of the files as they are now, or a build's pages. The first is the one it opens on. */
+export type PageSource = "preview" | PageKind;
+export const PAGE_SOURCES: readonly PageSource[] = ["preview", ...PAGE_KINDS];
+
+/**
+ * Whether a preview's pages are those a build would print. There is no state for
+ * "they match": Stemma has no tested comparison that could show it
+ * (SD-012, BR-1206).
+ */
+export interface Parity {
+  state: "cannot_tell" | "differs";
+  /** For `differs`, what is known to differ. */
+  reasons: string[];
+}
 
 /** A stretch of one page, as shares of its width and height from its top left corner. */
 export interface PageRegion { page: number; left: number; top: number; width: number; height: number }
@@ -97,15 +112,23 @@ export function sentencePagesOf(value: unknown): SentencePages | undefined {
   return list(loci, MOST_LOCI, sentence) ? value as unknown as SentencePages : undefined;
 }
 
+export type ReadyPages = {
+  state: "ready"; kind: PageSource; pdf_sha256: string; pages: SentencePages["pages"]; comparison: PageComparison; typst: string;
+  regions: Record<string, PageRegion[]>;
+  /** Only for a preview: how it stands to print, and what typesetting it found. */
+  preview?: { parity: Parity; problems: string[] };
+};
+
 /** What the local server answers when the page asks for one kind of pages (CONTRACT-005 M, "Typeset pages"). */
 export type PagesAnswer =
-  | { state: "ready"; kind: PageKind; pdf_sha256: string; pages: SentencePages["pages"]; comparison: PageComparison; typst: string; regions: Record<string, PageRegion[]> }
-  | { state: "unavailable"; kind: PageKind; reason: string; why: string };
+  | ReadyPages
+  | { state: "compiling"; kind: "preview"; seconds: number }
+  | { state: "unavailable"; kind: PageSource; reason: string; why: string };
 
-export const unavailablePages = (kind: PageKind, reason: string, why: string): PagesAnswer => ({ state: "unavailable", kind, reason, why });
+export const unavailablePages = (kind: PageSource, reason: string, why: string): PagesAnswer => ({ state: "unavailable", kind, reason, why });
 
 /** What the page is told of a map: where each sentence lies, and nothing of what it states. */
-export function pagesAnswer(kind: PageKind, made: SentencePages): PagesAnswer {
+export function pagesAnswer(kind: PageSource, made: SentencePages): ReadyPages {
   return {
     state: "ready", kind, pdf_sha256: made.linked_pdf.sha256, pages: made.pages, comparison: made.comparison, typst: made.typst,
     regions: Object.fromEntries(made.loci.map((l) => [l.locus, l.regions])),

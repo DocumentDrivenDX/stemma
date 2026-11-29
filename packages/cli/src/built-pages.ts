@@ -69,8 +69,8 @@ export function builtPages(root: string, kind: PageKind, identity: string, versi
   return pagesAnswer(kind, made);
 }
 
-/** The linked PDF with this digest, which must be the one the build's map names. */
-export function builtPdf(root: string, kind: PageKind, wanted: string): Buffer | undefined {
+/** The linked PDF with this digest, which must be the one the build's map names for the data being served. */
+export function builtPdf(root: string, kind: PageKind, wanted: string, identity: string): Buffer | undefined {
   const found = mapOf(root, kind);
-  return "made" in found && found.made.linked_pdf.sha256 === wanted ? pdfOf(root, kind, wanted) : undefined;
+  return "made" in found && found.made.data_identity === identity && found.made.linked_pdf.sha256 === wanted ? pdfOf(root, kind, wanted) : undefined;
 }

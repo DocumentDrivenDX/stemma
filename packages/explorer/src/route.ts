@@ -4,12 +4,10 @@
 // without a `hashchange`.
 import { type ExploreLocation, parseExplore } from "@documentdrivendx/arras-ui/browser";
 import { useCallback, useEffect, useState } from "react";
-import { PAGE_KINDS, type PageKind } from "../../core/src/typeset-pages.ts";
+import { PAGE_SOURCES, type PageSource } from "../../core/src/typeset-pages.ts";
 import type { SourceRoute } from "./SourcePanel.tsx";
 
-/** What the Pages view can show, the one it opens on first. */
-export type PageSource = PageKind;
-export const PAGE_SOURCES: readonly PageSource[] = PAGE_KINDS;
+export { PAGE_SOURCES, type PageSource };
 
 const here = (): ExploreLocation | undefined => {
   const parsed = parseExplore(window.location.hash);
