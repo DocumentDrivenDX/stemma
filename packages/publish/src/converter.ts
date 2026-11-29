@@ -15,10 +15,15 @@ export interface Converter {
   path: string;
   /** The program's file name, which is recorded: no path on this computer is. */
   name: string;
+  /** The name that says how it is called: its own, or that of a Ghostscript it links to. */
+  calledAs: string;
   version: string;
 }
 
 export const CONVERTER_MILLISECONDS = 120_000;
+export const VERSION_NOT_ASKED = "not asked of the program";
+/** What `build.json` says of every converter run. */
+export const CONVERTERS_NOT_CONTAINED = "Converter runs are not contained: each program ran with the author's rights, and nothing limited what it read, wrote, or reached over a network.";
 const MOST_OUTPUT = 500 * 1024 * 1024;
 
 const environment = (home: string): Record<string, string> => ({
@@ -42,11 +47,16 @@ export function findConverter(named: string, projectRoot: string): Converter | {
       return { problem: "the program named is a file inside the project, which Stemma does not run: name a converter installed on this computer" };
     }
   }
+  // Only a program Stemma knows by name is asked its version. Any other may
+  // take `--version` for a file name, so it runs only to convert a figure.
+  const name = basename(found);
+  const calledAs = isGhostscript(basename(real)) ? basename(real) : name;
+  if (!knownName(calledAs)) return { path: found, name, calledAs, version: VERSION_NOT_ASKED };
   const home = mkdtempSync(join(tmpdir(), "stemma-converter-"));
   try {
     const asked = Bun.spawnSync([found, "--version"], { cwd: home, env: environment(home), stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 10_000 });
     const line = asked.exitCode === 0 ? asked.stdout.toString().split(/\r?\n/).find((l) => l.trim() !== "")?.trim().slice(0, 120) : undefined;
-    return { path: found, name: basename(found), version: line ?? "not stated by the program" };
+    return { path: found, name, calledAs, version: line ?? "not stated by the program" };
   } catch {
     return { problem: `the program ${JSON.stringify(basename(named))} could not be run` };
   } finally {
@@ -54,17 +64,22 @@ export function findConverter(named: string, projectRoot: string): Converter | {
   }
 }
 
+const plainName = (name: string): string => name.toLowerCase().replace(/\.(exe|cmd|bat)$/, "");
+/** Ghostscript's names, with or without a version number, as it is installed. */
+const isGhostscript = (name: string): boolean => /^(gs|ghostscript|gswin(32|64)c?)(-?[\d.]+)?$/.test(plainName(name));
+const knownName = (name: string): boolean => isGhostscript(name) || ["sips", "magick"].includes(plainName(name));
+
 /**
  * How a program is called. The ones with their own forms are known by name;
  * any other is called as `<program> <input> <output>`, so that an author can
- * name a short script of their own.
+ * name a short script of their own. Ghostscript is always given `-dSAFER`.
  */
 export function converterArguments(name: string, from: ConvertedFrom, input: string, output: string): string[] {
-  const known = name.toLowerCase().replace(/\.(exe|cmd|bat)$/, "");
-  if (from === "tiff" && known === "sips") return ["-s", "format", "png", input, "--out", output];
-  if (from === "tiff" && known === "magick") return [`${input}[0]`, output];
-  if (from === "eps" && ["gs", "gswin64c", "gswin32c"].includes(known)) {
-    return ["-dSAFER", "-dBATCH", "-dNOPAUSE", "-dQUIET", "-dEPSCrop", "-sDEVICE=pdfwrite", `-sOutputFile=${output}`, input];
+  if (from === "tiff" && plainName(name) === "sips") return ["-s", "format", "png", input, "--out", output];
+  if (from === "tiff" && plainName(name) === "magick") return [`${input}[0]`, output];
+  if (isGhostscript(name)) {
+    return from === "eps" ? ["-dSAFER", "-dBATCH", "-dNOPAUSE", "-dQUIET", "-dEPSCrop", "-sDEVICE=pdfwrite", `-sOutputFile=${output}`, input]
+      : ["-dSAFER", input, output];
   }
   return [input, output];
 }
@@ -77,7 +92,7 @@ export function convertImage(converter: Converter, from: ConvertedFrom, bytes: U
     const output = join(work, from === "tiff" ? "output.png" : "output.pdf");
     // A copy, so that a converter that writes over its input changes nothing of the author's.
     writeFileSync(input, bytes);
-    const done = Bun.spawnSync([converter.path, ...converterArguments(converter.name, from, input, output)],
+    const done = Bun.spawnSync([converter.path, ...converterArguments(converter.calledAs, from, input, output)],
       { cwd: work, env: environment(work), stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: CONVERTER_MILLISECONDS });
     if (done.exitCode !== 0) {
       return { problem: done.exitCode === null ? `${converter.name} was stopped after ${CONVERTER_MILLISECONDS / 1000} seconds or ended abnormally` : `${converter.name} ended with exit status ${done.exitCode}` };

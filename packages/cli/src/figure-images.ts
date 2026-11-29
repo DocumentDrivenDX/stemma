@@ -42,6 +42,8 @@ export interface ImagePlan {
   unplaced: UnplacedFigure[];
   vector: VectorFinding[];
   notes: string[];
+  /** The converters that were run, whether or not what they wrote was placed. */
+  ran?: string[];
 }
 
 export const EMPTY_PLAN: ImagePlan = { placed: [], unplaced: [], vector: [], notes: [] };
@@ -144,7 +146,10 @@ export async function planImages(corpus: Corpus, root: string, named: ConverterN
       const from = original.format as ConvertedFrom;
       const converter = converterFor(from);
       let made = converted.get(inputDigest);
-      if (!made) converted.set(inputDigest, made = convertImage(converter, from, bytes));
+      if (!made) {
+        converted.set(inputDigest, made = convertImage(converter, from, bytes));
+        if (!plan.ran?.includes(converter.name)) (plan.ran ??= []).push(converter.name);
+      }
       if ("problem" in made) throw new Unplaced("conversion_failed", made.problem);
       const after = imageFacts(made.bytes);
       const fits = from === "tiff" ? ["png", "jpeg"] : ["pdf", "svg", "png", "jpeg"];

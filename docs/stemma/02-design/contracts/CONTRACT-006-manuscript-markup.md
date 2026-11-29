@@ -503,12 +503,18 @@ mismatch is a tool failure, because the citations would be wrong.
     build's command names an installed one, `--tiff-converter <program>` or
     `--eps-converter <program>`; no setting or file of the project names one, and
     a program inside the project is refused. `sips` and `magick` (TIFF) and
-    Ghostscript (`gs`, with `-dSAFER`, EPS) are called in their own forms; any
-    other program as `<program> <input> <output>`, where the output is a PNG for
-    a TIFF and a PDF for an EPS. It is given a copy of the file in a new folder,
-    a short environment and 120 seconds. **Stemma does not contain it**: it runs
-    with the author's rights, and nothing limits its network or file access, so
-    SEC-012 is not met. A TIFF's result must be a PNG or JPEG of the same pixel
+    Ghostscript (EPS) are called in their own forms; any other program as
+    `<program> <input> <output>`, where the output is a PNG for a TIFF and a PDF
+    for an EPS. Ghostscript, known by its name or by the name of the file a link
+    leads to, is always given `-dSAFER`; a script of the author's that calls it
+    chooses its own options. A converter runs only when a figure needs it. Only
+    those three, by name, are first asked their version with `--version`; any
+    other program is run to convert a figure and for nothing else. It is given a
+    copy of the file in a new folder, a short environment and 120 seconds.
+    **Stemma does not contain it**: it runs with the author's rights, and
+    nothing limits its network or file access, so SEC-012 is not met.
+    `build.json` says so where a converter ran (`converter_runs`: `programs`,
+    `contained: false`, and `note`). A TIFF's result must be a PNG or JPEG of the same pixel
     size, or it is not placed. The build records the program's name, the version
     it states, and the input and output digests in `build.json`
     (`images[].conversion`; no `conversion` record is written), and names what a

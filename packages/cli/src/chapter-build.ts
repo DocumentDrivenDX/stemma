@@ -18,6 +18,7 @@ import {
   type Book, buildBook, builtInFace, type BuildMode, compileTypst, FALLBACK_FAMILIES, familyList, fontRules, installedFamilies, literal, obtainTypst,
   proseFamilies, queryTypst, TypesettingFailed, TYPST_VERSION, TypstUnavailable,
   ARCHIVAL_LEVEL, ARCHIVAL_PDF, bleedOf, pageBoxes, type PageBoxes, PRINT_PDF, statedArchivalLevel, type Variant,
+  CONVERTERS_NOT_CONTAINED,
 } from "@stemma/publish";
 import { canonical, type Corpus, isObject, type Json, type JsonObject, sha256 } from "@stemma/records";
 import { checkOutputDirectory, commitTime, RefusedOutput, type TreeState, treeState } from "@stemma/workspace";
@@ -510,6 +511,8 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
       citation_style: { id: book.style.id, file: STYLE.file, sha256: STYLE.sha256, locale: LOCALE.file, status: "unverified" },
       // The index headings, font names and image file paths are the project's own words.
       ...withholdValues({ trim_size: book.trim, layout: book.layout, fonts: glyphs.fonts, images: imageRecords(images) }, corpus, restricted),
+      // A converter's name is the file name the author's command gave, not the project's words.
+      ...(images.ran ? { converter_runs: { programs: images.ran, contained: false, note: CONVERTERS_NOT_CONTAINED } } : {}),
       counts: book.counts,
       ...(others.print ? { print_pdf: others.print } : {}),
       ...(others.archival ? { archival_pdf: others.archival } : {}),

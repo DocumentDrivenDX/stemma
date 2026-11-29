@@ -7,12 +7,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { assetDirectory, openPdf } from "@stemma/extract";
-import { obtainTypst, pageBoxes, statedArchivalLevel, TYPST_VERSION, typstPath } from "@stemma/publish";
+import { CONVERTERS_NOT_CONTAINED, obtainTypst, pageBoxes, statedArchivalLevel, TYPST_VERSION, typstPath } from "@stemma/publish";
 import { canonical, recordPath, sha256 } from "@stemma/records";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { bookFiles, FIRST } from "./chapter-book.ts";
 import { builtCli, ROOT, temporary } from "./helpers.ts";
-import { makeJpeg, makeSvg, OWNER, pngWith, SERIAL, textChunk } from "./image-fixtures.ts";
+import { makeJpeg, makeSvg, makeTiff, OWNER,pngWith, SERIAL, textChunk } from "./image-fixtures.ts";
 import { AT, type Rec } from "./source-view-fixture.ts";
 
 const DATA = join(ROOT, ".tools");
@@ -125,6 +125,16 @@ describe("a build places figures' images", () => {
     const report = `${readFileSync(join(root, "build/camera-ready/report.txt"), "utf8")}\n${made.out}`;
     for (const secret of [OWNER, SERIAL, "INVENTED-", "12.575", "45.2625"]) expect([secret, report.includes(secret)]).toEqual([secret, false]);
     expect(report).toContain("none resampled");
+  }, 120_000);
+
+  test.skipIf(process.platform === "win32")("build.json says that a converter's run is not contained, though what it wrote was not placed", () => {
+    const converter = join(temporary(), "fails");
+    writeFileSync(converter, "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+    const root = project([{ id: "fig-tiff", file: makeTiff(8, 8), name: "plate.tif", media: "image/tiff" }]);
+    expect(run(root, "build", "draft", "--tiff-converter", converter).code).toBe(1);
+    expect(read(root, "build/draft/build.json").converter_runs).toEqual({ programs: ["fails"], contained: false, note: CONVERTERS_NOT_CONTAINED });
+    expect(run(root, "build", "camera-ready").code).toBe(1);
+    expect(read(root, "build/camera-ready/build.json").converter_runs).toBeUndefined();
   }, 120_000);
 
   test("a JFIF preview never reaches the PDF, in a photograph or in one held by an SVG or a PDF figure", () => {

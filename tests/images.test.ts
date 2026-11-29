@@ -3,7 +3,7 @@
 // record may name, the checks, and what a build places. Nothing is typeset
 // here: images-cli.test.ts runs Typst. Every picture is made by the test.
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync,symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   blankEmbeddedMetadata, embeddedPictureMetadata, figureImages, imageFacts, METADATA_KINDS, placedCopy, placedSize, renderReport, runChecks,
@@ -336,7 +336,9 @@ describe("what a build places", () => {
   test("known converters are called in their own form, and any other with the input and output", () => {
     expect(converterArguments("sips", "tiff", "in", "out")).toEqual(["-s", "format", "png", "in", "--out", "out"]);
     expect(converterArguments("magick.exe", "tiff", "in", "out")).toEqual(["in[0]", "out"]);
-    expect(converterArguments("gs", "eps", "in", "out")).toContain("-dSAFER");
+    for (const name of ["gs", "gs-10.03", "ghostscript", "gswin64c.exe", "GSWIN32.EXE"]) {
+      for (const from of ["eps", "tiff"] as const) expect([name, converterArguments(name, from, "in", "out")[0]]).toEqual([name, "-dSAFER"]);
+    }
     expect(converterArguments("mine", "eps", "in", "out")).toEqual(["in", "out"]);
   });
 
@@ -349,6 +351,24 @@ describe("what a build places", () => {
     symlinkSync(join(made.root, "convert.sh"), outside);
     expect(findConverter(outside, made.root)).toEqual({ problem: expect.stringContaining("inside the project") });
     expect(findConverter("no-such-converter-here", made.root)).toEqual({ problem: expect.stringContaining("is installed") });
+  });
+
+  test.skipIf(process.platform === "win32")("a program Stemma does not know by name is never asked its version, and a link to Ghostscript is called as Ghostscript", async () => {
+    const tools = temporary();
+    const write = (name: string) => {
+      writeFileSync(join(tools, name), `#!/bin/sh\necho "$@" >> '${join(tools, `${name}.calls`)}'\necho "${name} 1.0"\n`);
+      chmodSync(join(tools, name), 0o755);
+      return join(tools, name);
+    };
+    const project = temporary();
+    expect(findConverter(write("mine"), project)).toMatchObject({ name: "mine", version: "not asked of the program" });
+    expect(existsSync(join(tools, "mine.calls"))).toBe(false);
+    symlinkSync(write("gs"), join(tools, "linked"));
+    expect(findConverter(join(tools, "linked"), project)).toMatchObject({ name: "linked", calledAs: "gs", version: "gs 1.0" });
+    // With no figure that needs it, a named program is not run at all.
+    const made = pictured([{ id: "fig-png", file: pngWith(8, 8), media: "image/png" }]);
+    const plan = await planImages(made.corpus(), made.root, { tiff: join(tools, "mine"), eps: join(tools, "mine") });
+    expect([plan.ran, existsSync(join(tools, "mine.calls"))]).toEqual([undefined, false]);
   });
 
   // The converters here are shell scripts the test writes.
@@ -367,7 +387,7 @@ describe("what a build places", () => {
     const plan = await planImages(made.corpus(), made.root, { tiff: good, eps: good });
     expect(plan.unplaced).toEqual([]);
     expect(plan.placed[0]!.conversion).toEqual({
-      tool: { name: "keeps-size", version: "keeps-size 1.0" }, input_sha256: sha256(tiff), output_sha256: sha256(pngWith(8, 8, [textChunk("Author", OWNER)])),
+      tool: { name: "keeps-size", version: "not asked of the program" }, input_sha256: sha256(tiff), output_sha256: sha256(pngWith(8, 8, [textChunk("Author", OWNER)])),
       losses: ["CMYK colour is not kept: a PNG holds none"],
     });
     expect(text(plan.placed[0]!.bytes)).not.toContain(OWNER);
