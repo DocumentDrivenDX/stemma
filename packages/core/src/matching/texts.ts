@@ -3,10 +3,11 @@
 // the part it lies in (CONTRACT-007 G and H). Running heads, folios and
 // boilerplate are never part of either stream.
 import {
-  type Corpus, idOf, isObject, isRetired, type LoadedPart, type LoadedText, MAIN_ROLES, PARAGRAPH_ROLES, blockText, streamsOf, type Streams, textDigest,
+  type Corpus, idOf, isObject, isRetired, type LoadedPart, type LoadedText, MAIN_ROLES, PARAGRAPH_ROLES, blockText, Recent, SOURCE_TEXT_KEPT, streamsOf, type Streams,
 } from "@stemma/records";
 import { type Folded, fold } from "./quote-fold.ts";
-import { grouped } from "../corpus-index.ts";
+import { grouped, once } from "../corpus-index.ts";
+import { partDigest } from "../verification.ts";
 
 export type StreamName = "main" | "notes";
 
@@ -128,7 +129,7 @@ export function viewOf(loaded: LoadedText): TextView {
       ...(typeof front.label === "string" ? { label: front.label } : {}),
       ...(typeof front.section === "string" ? { section: front.section } : {}),
       ...(chapter ? { chapter } : {}),
-      streams, digest: textDigest(part.blocks), paragraphs, firstParagraph: before + 1,
+      streams, digest: partDigest("text", part), paragraphs, firstParagraph: before + 1,
     };
   });
   const join = (name: StreamName): Joined => {
@@ -168,18 +169,32 @@ export function viewOf(loaded: LoadedText): TextView {
   return view;
 }
 
-/** Reads each source file once in a run. A damaged one yields no view. */
+/**
+ * The views of one corpus's source files, shared by everything that reads it and
+ * kept only while room allows (`SOURCE_TEXT_KEPT`), counted in characters.
+ */
+const viewsOf = (corpus: Corpus) => once(corpus, "source views", () => new Recent<LoadedText, TextView>(() => SOURCE_TEXT_KEPT.viewCharacters));
+
+const charactersOf = (view: TextView): number => view.streams.main.text.length + view.streams.notes.text.length + 1;
+
+/**
+ * Reads each source file as it is asked for. A damaged one yields no view. A
+ * view may be made again later, so no result may depend on getting the same
+ * object twice. Going through many items, take those of one source together
+ * (`groupedByKey`), or a large project's text is read over and over.
+ */
 export class SourceTexts {
-  private readonly known = new Map<string, TextView | undefined>();
   private bySource?: Map<unknown, string[]>;
   constructor(readonly corpus: Corpus) {}
 
   view(id: string): TextView | undefined {
-    if (!this.known.has(id)) {
-      const loaded = this.corpus.texts.get(id);
-      this.known.set(id, loaded?.usable ? viewOf(loaded) : undefined);
-    }
-    return this.known.get(id);
+    const loaded = this.corpus.texts.get(id);
+    return loaded?.usable ? viewsOf(this.corpus).get(loaded, () => viewOf(loaded), charactersOf) : undefined;
+  }
+
+  /** Whether `view` would give one, found without reading the text. */
+  usable(id: string): boolean {
+    return this.corpus.texts.get(id)?.usable === true;
   }
 
   /** The IDs of a source's non-retired source files, damaged ones included, in path order. */

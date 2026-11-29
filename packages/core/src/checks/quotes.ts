@@ -4,7 +4,7 @@
 // and a citation made from a passage still says what the passage says.
 // quote.page: the words are on the cited pages, or in the cited chapter,
 // section or paragraph. A match against recognized text shows agreement with that text only.
-import { canonical, type Corpus, idOf, isObject, type Json, type JsonObject,type LoadedFile, type Place, sha256 } from "@stemma/records";
+import { canonical, copied, type Corpus, groupedByKey, idOf, isObject, type Json, type JsonObject,type LoadedFile, type Place, sha256 } from "@stemma/records";
 import { citedPlaces, sectionedViews, spanAmongSections } from "../sections.ts";
 import { result } from "../findings.ts";
 import { linesOf } from "../lines.ts";
@@ -24,7 +24,8 @@ const HYPHEN_REMOVED = "a hyphen that the chapter's PDF kept at a line end, remo
 
 const at = (name: string, value: string): Evidence => ({ name, class: "location", value });
 const meta = (name: string, value: string): Evidence => ({ name, class: "metadata", value });
-const sourceText = (name: string, value: string): Evidence => ({ name, class: "source_text", value });
+// A copy: a finding outlasts the reading of the text its words were cut from.
+const sourceText = (name: string, value: string): Evidence => ({ name, class: "source_text", value: copied(value) });
 
 /** Where to look for a quotation in one stream of one source file. */
 interface Search { view: TextView; stream: StreamName; within?: Within; /** The stretch `within` holds a span to. */ region?: Span }
@@ -206,42 +207,38 @@ function unpairedResults(corpus: Corpus): Result[] {
 }
 
 export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
-  const results: Result[] = [];
-
-  for (const { use, text: quotation, locus, keptHyphens } of cited(corpus).quoted) {
+  // A key that names no single source is cite.key's finding.
+  const quoted = cited(corpus).quoted.filter(({ use }) => use.matches.length === 1);
+  const results: Result[] = groupedByKey(quoted, ({ use }) => idOf(use.matches[0]!)!, ({ use, text: quotation, locus, keptHyphens }) => {
     const { key, matches } = use;
-    // A key that names no single source is cite.key's finding.
-    if (matches.length !== 1) continue;
     const source = idOf(matches[0]!)!;
     const { views, unusable } = texts.of(source);
     // A record's quotation and locator are history once the manuscript says what is quoted.
     const departed = use.written ? undefined : departures(corpus, texts, use.record!.data!);
     const verdict: Verdict = departed ?? compareQuotation(quotation, searchesOf(views), unusable, keptHyphens);
-    results.push(result({
+    return result({
       check: CHECK, outcome: verdict.outcome, ...("reason" in verdict ? { reason: verdict.reason } : {}),
       subject: use.subject, locus: `${locus}#quotation`, keyedFrom: [quotation], source,
       evidence: [...use.where, meta("key", key ?? String(matches[0]!.data!.citation_key ?? source)),
         { name: "cited_text", class: "manuscript", value: quotation }, ...verdict.evidence],
       ...(use.item ? { item: use.item } : {}), ...(use.sentence ? { sentence: use.sentence } : {}),
-    }));
-  }
+    });
+  });
   results.push(...cited(corpus).unattributed.map(unattributed), ...unpairedResults(corpus));
 
-  const record = (file: LoadedFile, verdict: Verdict, cited: string, locus: string) => {
-    results.push(result({
-      check: CHECK, outcome: verdict.outcome, ...("reason" in verdict ? { reason: verdict.reason } : {}),
-      subject: subjectOf(file), locus: `${idOf(file) ?? file.path}#${locus}`, source: String(file.data!.source),
-      evidence: [at("record_file", file.path), sourceText("cited_text", cited), ...verdict.evidence],
-      item: itemOf(file),
-    }));
-  };
+  const record = (file: LoadedFile, verdict: Verdict, cited: string, locus: string): Result => result({
+    check: CHECK, outcome: verdict.outcome, ...("reason" in verdict ? { reason: verdict.reason } : {}),
+    subject: subjectOf(file), locus: `${idOf(file) ?? file.path}#${locus}`, source: String(file.data!.source),
+    evidence: [at("record_file", file.path), sourceText("cited_text", cited), ...verdict.evidence],
+    item: itemOf(file),
+  });
+  const ofSource = (file: LoadedFile) => String(file.data!.source);
 
-  for (const passage of usedPassages(corpus)) {
-    record(passage, passageVerdict(texts, passage.data!), isObject(passage.data!.quote) ? String(passage.data!.quote.exact) : "", "passage");
-  }
+  results.push(...groupedByKey(usedPassages(corpus), ofSource, (passage) =>
+    record(passage, passageVerdict(texts, passage.data!), isObject(passage.data!.quote) ? String(passage.data!.quote.exact) : "", "passage")));
 
   // A note extract is searched only in the passages it is anchored to.
-  for (const note of active(corpus, "note").filter((n) => n.data!.type === "extract")) {
+  results.push(...groupedByKey(active(corpus, "note").filter((n) => n.data!.type === "extract"), ofSource, (note) => {
     const body = String(note.data!.body);
     const searches = [note.data!.passages ?? []].flat().flatMap((id): Search[] => {
       const passage = corpus.byId.get(String(id))?.data;
@@ -250,10 +247,10 @@ export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): R
       const found = findQuotation(now.view.folded(now.stream), now.text);
       return found ? [{ view: now.view, stream: now.stream, within: (s) => s.start >= found.start && s.end <= found.end, region: found }] : [];
     });
-    record(note, searches.length === 0
+    return record(note, searches.length === 0
       ? { outcome: "unverifiable", reason: "anchor_not_found", evidence: [meta("profile", QUOTE_PROFILE)] }
       : compareQuotation(body, searches, 0), body, "extract");
-  }
+  }));
   return results;
 }
 
@@ -348,9 +345,9 @@ const pageQuotations = (corpus: Corpus): QuotedUse[] =>
   cited(corpus).quoted.filter(({ use }) => PAGE_TERMS.includes(String(use.locator?.label)));
 
 export function quotePageResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
-  return pageQuotations(corpus).flatMap(({ use, text, locus, keptHyphens }) => {
+  const quoted = pageQuotations(corpus).filter(({ use }) => use.matches.length === 1);
+  return groupedByKey(quoted, ({ use }) => idOf(use.matches[0]!)!, ({ use, text, locus, keptHyphens }): Result[] => {
     const { key, matches } = use;
-    if (matches.length !== 1) return [];
     const source = idOf(matches[0]!)!;
     const locator = use.locator!;
     const { views } = texts.of(source);
@@ -376,5 +373,5 @@ export function quotePageResults(corpus: Corpus, texts = new SourceTexts(corpus)
       ],
       ...(use.item ? { item: use.item } : {}), ...(use.sentence ? { sentence: use.sentence } : {}),
     })];
-  });
+  }).flat();
 }

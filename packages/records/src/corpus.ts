@@ -2,6 +2,7 @@
 import type { AssetRead } from "./image-path.ts";
 import {canonical, compareCodePoints, decodeUtf8, digest, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
 import { PROJECT_FORMAT, PROJECT_SCHEMA, RECORD_SCHEMA } from "./kinds.ts";
+import { Recent, SOURCE_TEXT_KEPT } from "./recent.ts";
 import {
   type Block, fileDigest, parseBlocks, partFile, readBlocks, serializeManifest, serializePart, SOURCE_DIRECTORY_NAME, splitFrontMatter,
 } from "./sourcefile.ts";
@@ -105,7 +106,13 @@ export interface LoadedPart {
   index: number;
   path: string;
   front: JsonObject;
-  blocks: Block[];
+  /**
+   * For a part read from a file, parsed from its bytes as read, and kept only
+   * while room allows (`SOURCE_TEXT_KEPT`): another reading may give another
+   * array, with the same blocks. Nothing changes them, and nothing may keep
+   * anything under one of them alone.
+   */
+  readonly blocks: Block[];
 }
 
 /** Why a source file's parts cannot be relied on (CONTRACT-007 H; `source.pages`). */
@@ -250,7 +257,23 @@ function loadManifest(file: SourceFile): { loaded: LoadedFile } {
   };
 }
 
-function loadPart(file: SourceFile, paged: boolean): { loaded: LoadedFile; part?: LoadedPart } {
+/** Parsed blocks of the parts of one project, by part, weighed by their files' bytes. */
+type ParsedParts = Recent<LoadedPart, Block[]>;
+
+/** A part whose text is held only as the file's bytes, apart from the parts read most recently. */
+function storedPart(file: SourceFile, index: number, front: JsonObject, blocks: Block[], parsed: ParsedParts): LoadedPart {
+  const weight = () => file.bytes!.length;
+  const again = (): Block[] => {
+    // The same bytes that were parsed when the project was read, so they split and parse as they did then.
+    const split = splitFrontMatter(textOf(file)!) as { body: string; bodyLine: number };
+    return readBlocks(parseBlocks(split.body, split.bodyLine).blocks);
+  };
+  const part: LoadedPart = { index, path: file.path, front, get blocks() { return parsed.get(part, again, weight); } };
+  parsed.put(part, readBlocks(blocks), weight);
+  return part;
+}
+
+function loadPart(file: SourceFile, paged: boolean): { loaded: LoadedFile; part?: { front: JsonObject; blocks: Block[] } } {
   const base: LoadedFile = { path: file.path, state: "unreadable", formattable: false, problems: [], references: [] };
   if (file.bytes) base.bytes = file.bytes;
   const text = textOf(file);
@@ -266,10 +289,10 @@ function loadPart(file: SourceFile, paged: boolean): { loaded: LoadedFile; part?
     ...base, state: "ok", formattable: grammar.length === 0, problems,
     canonical: grammar.length > 0 || text.replace(/\r\n/g, "\n") === serializePart(split.front, blocks),
   };
-  return { loaded, part: { index: Number(split.front.index), path: file.path, front: split.front, blocks: readBlocks(blocks) } };
+  return { loaded, part: { front: split.front, blocks } };
 }
 
-function loadText(directory: string, files: Map<string, SourceFile>, manifest: LoadedFile): { text: LoadedText; partFiles: LoadedFile[]; strays: SourceFile[] } {
+function loadText(directory: string, files: Map<string, SourceFile>, manifest: LoadedFile, parsed: ParsedParts): { text: LoadedText; partFiles: LoadedFile[]; strays: SourceFile[] } {
   const data = manifest.data ?? {};
   const paged = data.paged === true;
   const damage: Damage[] = [];
@@ -296,8 +319,9 @@ function loadText(directory: string, files: Map<string, SourceFile>, manifest: L
     if (text === undefined || fileDigest(text) !== entry.sha256) damage.push({ code: "part_edited", path, detail: `index ${index}` });
     if (!part) damage.push({ code: "part_unreadable", path });
     else {
-      if (part.index !== index) damage.push({ code: "part_index", path, detail: `the part says index ${part.index}` });
-      parts.push({ ...part, index });
+      const said = Number(part.front.index);
+      if (said !== index) damage.push({ code: "part_index", path, detail: `the part says index ${said}` });
+      parts.push(storedPart(file, index, part.front, part.blocks, parsed));
     }
   }
   const original = isObject(data.original) ? data.original : {};
@@ -341,6 +365,7 @@ function loadSources(sources: SourceFile[]) {
   const manifests: LoadedFile[] = [];
   const texts: LoadedText[] = [];
   const partFiles: LoadedFile[] = [];
+  const parsed: ParsedParts = new Recent(() => SOURCE_TEXT_KEPT.partBytes);
   for (const [directory, files] of [...directories].sort(([a], [b]) => compareCodePoints(a, b))) {
     const source = files.get(`${directory}/source.md`);
     if (!source) {
@@ -350,7 +375,7 @@ function loadSources(sources: SourceFile[]) {
     const { loaded } = loadManifest(source);
     manifests.push(loaded);
     if (loaded.state !== "ok") continue;
-    const made = loadText(directory, files, loaded);
+    const made = loadText(directory, files, loaded, parsed);
     texts.push(made.text);
     partFiles.push(...made.partFiles);
     strays.push(...made.strays);

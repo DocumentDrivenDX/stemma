@@ -41,6 +41,7 @@ export function chaptersView(corpus: Corpus, include: string[], exported: Export
   }
   const { chapters, leftOut } = bookOrder(corpus);
   const views = new SourceViews(corpus);
+  views.readStates(corpus.records.flatMap((f) => (f.data?.kind === "citation" && typeof f.data.passage === "string" ? [f.data.passage] : [])));
   const texts = new SourceTexts(corpus);
   const works: ChaptersView["works"] = {};
   const { sourceExported, link, withheld, listedUnder } = releases(corpus, views, works, exported);

@@ -6,7 +6,7 @@
 // only for the state `highlighted`, and every doubt gives another state, with
 // why, and no text.
 import {
-  canonical, citationKeys, compareCodePoints, type Corpus, idOf, isLocalPath, isObject, isRetired, type Json, type JsonObject,
+  canonical, citationKeys, compareCodePoints, type Corpus, groupedByKey, idOf, isLocalPath, isObject, isRetired, type Json, type JsonObject,
   type LoadedFile,
 } from "@stemma/records";
 import { keptHyphensIn, readingsWithout } from "./matching/kept-hyphens.ts";
@@ -16,7 +16,7 @@ import { placeJudge } from "./checks/quotes.ts";
 import { InvalidInput } from "./operations.ts";
 import { grouped } from "./corpus-index.ts";
 import { anchorsOf, passageQuotation, textAt } from "./passages.ts";
-import { comparedDigest, currentReview } from "./verification.ts";
+import { currentReview, partDigest } from "./verification.ts";
 
 export const SOURCE_VIEW_SCHEMA = "stemma.sourceview/0";
 
@@ -219,14 +219,14 @@ export function citedPlaceFits(texts: SourceTexts, passage: JsonObject, cited: C
 type Failure = { state: Exclude<SourceViewState, "highlighted">; why: string };
 const differs = (why: string): Failure => ({ state: "citation_differs", why });
 
-/** Makes source views over one corpus, reading each source file and record list once. */
+/** Makes source views over one corpus, reading each record list once. A view holds source text, so none is kept. */
 export class SourceViews {
-  /** The source files read so far, which whoever else reads this corpus may share. */
+  /** The source files as they are read, which whoever else reads this corpus may share. */
   readonly texts: SourceTexts;
   private readonly context: { paged: number; unpaged: number };
   private readonly quotations: unknown[];
-  private readonly passages = new Map<string, SourceView>();
-  private readonly digests = new Map<unknown, Map<string, string>>();
+  /** Each passage's state and why, once its view has been made. */
+  private readonly states = new Map<string, { state: SourceViewState; why: string }>();
   private readonly runPages = new Map<JsonObject, Map<number, JsonObject[]>>();
   private readonly currency = new Map<JsonObject, boolean>();
   /** Records in effect that break no rule, by kind and by what they are looked up by. */
@@ -310,11 +310,23 @@ export class SourceViews {
   }
 
   passage(id: string): SourceView {
-    const known = this.passages.get(id);
-    if (known) return known;
     const made = this.makePassage(id);
-    this.passages.set(id, made);
+    this.states.set(id, { state: made.state, why: made.why });
     return made;
+  }
+
+  private stateOf(id: string): { state: SourceViewState; why: string } {
+    if (!this.states.has(id)) this.passage(id);
+    return this.states.get(id)!;
+  }
+
+  /**
+   * Reads the states of many passages, those of one source together, before
+   * their citations are asked for in the order a manuscript gives them.
+   */
+  readStates(ids: Iterable<string>): void {
+    const readable = [...new Set(ids)].filter((id) => this.record(id, "passage"));
+    groupedByKey(readable, (id) => String(this.record(id, "passage")!.data!.source), (id) => void this.stateOf(id));
   }
 
   private makePassage(id: string): SourceView {
@@ -390,12 +402,9 @@ export class SourceViews {
   }
 
   private comparisons(view: TextView, index: number): ViewComparison[] {
-    const blocks = view.part(index)!.part.blocks;
-    const digests = this.digests.get(blocks) ?? new Map<string, string>();
-    this.digests.set(blocks, digests);
-    const digestFor = (method: string) => digests.get(method) ?? digests.set(method, comparedDigest(method, blocks)).get(method)!;
+    const { part } = view.part(index)!;
     return (this.runs.get(view.id) ?? []).flatMap((run) => this.pagesOf(run, index)
-      .filter((p) => p.sha256 === digestFor(String(run.method)))
+      .filter((p) => p.sha256 === partDigest(String(run.method), part))
       .map((p) => ({
         run: String(run.id), method: String(run.method), ...optional("against", releasable(run.against)), independent: run.independent === true,
         agreement_permille: Number(p.agreement_permille), words: Number(p.words), differing_words: Number(p.differing_words),
@@ -479,7 +488,7 @@ export class SourceViews {
   private passagesState(pointers: PassagePointer[]): Failure | undefined {
     for (const { passage } of pointers) {
       if (!this.record(passage, "passage")) return { state: "no_passage", why: `No readable passage record has the ID ${said(passage)}, so nothing is highlighted.` };
-      const made = this.passage(passage);
+      const made = this.stateOf(passage);
       if (made.state !== "highlighted") return { state: made.state as Failure["state"], why: pointers.length > 1 ? `Passage ${said(passage)}: ${made.why}` : made.why };
     }
     return undefined;

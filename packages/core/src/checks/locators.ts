@@ -2,7 +2,7 @@
 // falls inside the work. A recorded extent for the locator's term governs;
 // otherwise the printed pages, chapters or paragraphs of the source's files.
 // It tests range only: quote.page tests where quoted words are.
-import { type Corpus, fromRoman, idOf, isObject, type Json, type JsonObject, type LoadedFile, toRoman } from "@stemma/records";
+import { type Corpus, fromRoman, groupedByKey, idOf, isObject, type Json, type JsonObject, type LoadedFile, toRoman } from "@stemma/records";
 import { SourceTexts } from "../matching/texts.ts";
 import { lastLine } from "../lines.ts";
 import { manifestsUnread } from "./held.ts";
@@ -171,7 +171,7 @@ export function judgeLocator(texts: SourceTexts, source: JsonObject, locator: Js
     return { ...overall(wheres, "outside_extent"), evidence: [shown] };
   }
   const ids = texts.idsOf(String(source.id));
-  const unused = ids.filter((id) => !texts.view(id));
+  const unused = ids.filter((id) => !texts.usable(id));
   if (manifestsUnread(texts.corpus)) return unverifiable("record_unreadable");
   if (unused.length > 0) return unverifiable(texts.notHeld(unused) ? "text_not_held" : "record_unreadable");
   const { views } = texts.of(String(source.id));
@@ -207,13 +207,14 @@ export function judgeLocator(texts: SourceTexts, source: JsonObject, locator: Js
 }
 
 export function locatorResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
-  return cited(corpus).uses.flatMap((use) => {
-    const { key, matches, locator } = use;
-    if (!locator || matches.length !== 1) return [];
+  const located = cited(corpus).uses.filter((use) => use.locator && use.matches.length === 1);
+  return groupedByKey(located, (use) => idOf(use.matches[0]!)!, (use) => {
+    const { key, matches } = use;
+    const locator = use.locator!;
     const source = matches[0]!;
     const verdict = judgeLocator(texts, source.data!, locator);
     const shown = typeof locator.end === "string" ? `${String(locator.value)} to ${locator.end}` : String(locator.value);
-    return [result({
+    return result({
       check: "locator.extent", outcome: verdict.outcome, ...(verdict.reason ? { reason: verdict.reason } : {}),
       subject: use.subject, locus: `${use.locus}#locator`, source: idOf(source)!,
       evidence: [
@@ -224,6 +225,6 @@ export function locatorResults(corpus: Corpus, texts = new SourceTexts(corpus)):
         ...verdict.evidence,
       ],
       ...(use.item ? { item: use.item } : {}), ...(use.sentence ? { sentence: use.sentence } : {}),
-    })];
+    });
   });
 }
