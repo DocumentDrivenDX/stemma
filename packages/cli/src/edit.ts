@@ -1,9 +1,10 @@
 // `record edit`, `source admit` and `reject`, and `key rename` (CONTRACT-002 B).
 // Each writes under the project's write lock, and only over the bytes it read.
-import { type Actor, type EditPlan, planAdmission, planEdit, planKeyRename, printable, renderFindings, runChecks, searchesListing, SourceTexts } from "@stemma/core";
+import { type Actor, type EditPlan, MARK_LIMITS, planAdmission, planEdit, planKeyRename, printable, PUBLIC_NOTICE, renderFindings, searchesListing, SourceTexts } from "@stemma/core";
+import { checksOf } from "./restricted-store.ts";
 import { type Corpus, isObject, isRetired, loadCorpus } from "@stemma/records";
 import { randomToken, readProject, withWriteLock, writeStaged } from "@stemma/workspace";
-import { emit, openCorpus, type Options, readInput, reportRecords, requireActor, requireProject, tools, underWriteLock, usageError, written } from "./context.ts";
+import { emit, openCorpus, type Options, readInput, reportRecords, requireActor, requireProject, underWriteLock, usageError, written } from "./context.ts";
 
 /** Writes the files together: those the corpus was read from must still be as they were read, and the rest must be new. Call it only while holding the lock. */
 export function stage(root: string, corpus: Corpus, files: { path: string; text: string }[]): void {
@@ -41,6 +42,8 @@ function applyEdit(options: Options, root: string, id: string, input: string, ac
     `Changed ${id} (${result.kind}): ${result.fields.map(printable).join(", ")}`,
     `  ${record.path}`,
     ...(result.review === "none" ? [] : [reviewWords(result.review, printable(`${actor.kind}:${actor.name}`))]),
+    // Said wherever a position is recorded (FR-81).
+    ...(result.kind === "place_location" && result.fields.includes("geometry") && corpus.byId.get(id)?.data?.sensitivity === undefined ? [PUBLIC_NOTICE, MARK_LIMITS] : []),
   ].join("\n");
   return reportRecords(options, written(root, [record.path]), `${head}\n`, { ...result, by: actor, path: record.path });
 }
@@ -97,7 +100,7 @@ export function researchAdmission(options: Options, name: string | undefined, ou
   const corpus = openCorpus(root);
   const problems = written(root, result.paths);
   const holding = holdings(corpus, result.source);
-  const { body, errors } = runChecks(corpus, tools());
+  const { body, errors } = checksOf(options, root, corpus);
   const about = new Set([result.source, ...holding.texts.map((t) => t.text), ...holding.originals.map((o) => o.upstream)]);
   const findings = body.results.filter((r) => r.open && (about.has(r.subject) || r.source === result.source));
   const cited = body.unreviewed.find((u) => u.record === result.source)?.locations ?? [];

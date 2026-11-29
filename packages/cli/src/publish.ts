@@ -3,12 +3,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CITEPROC_VERSION, type CiteItem, formatCitations, LOCALE, problemWords, STYLE, technicalWords } from "@stemma/cite";
-import { InvalidInput, runChecks } from "@stemma/core";
+import { InvalidInput } from "@stemma/core";
+import { checksOf } from "./restricted-store.ts";
 import { buildReport, compileTypst, evidenceLedger, ledgerWords, obtainTypst, ReportError, type ReportSpec, TYPST_VERSION } from "@stemma/publish";
 import { typstFailure } from "./chapter-build.ts";
 import { isObject, sha256 } from "@stemma/records";
 import { projectRelative } from "@stemma/workspace";
-import { CommandError, emit, openCorpus, type Options, requireProject, tools, usageError } from "./context.ts";
+import { CommandError, emit, openCorpus, type Options, requireProject, usageError } from "./context.ts";
 
 const readJson = (path: string, what: string): unknown => {
   try {
@@ -66,12 +67,18 @@ export async function buildReportCommand(options: Options, dir: string | undefin
     throw error;
   }
   const problems = [...built.problems.map((p) => `cite.format: ${p}`), ...built.layout.map((p) => `quotation layout: ${p}`)];
+  const checks = checksOf(options, root, corpus).body;
   const ledger = evidenceLedger({
     corpus, spec, assembly: built.assembly, quotations: built.quotations,
     outputs: { "report.md": built.files["report.md"]!, "report.typ": built.files["report.typ"]! },
     inputs: { spec_sha256: sha256(readFileSync(specPath)), template_sha256: sha256(template) },
-    checks: runChecks(corpus, tools()).body,
+    checks,
   });
+  // Said on screen of any output that could give a restricted site away (CONTRACT-002 E).
+  const risks = checks.results.filter((r) => r.open && (r.check === "restricted.leak" || r.check === "coordinate.stray"));
+  const disclosure = risks.length === 0 ? [] : [`WARNING: ${risks.length} open restricted.leak or coordinate.stray finding(s). This output can disclose a restricted site's position. \`check\` gives each place, and \`scan release\` searches the outputs.`];
+  // Without the store, what the ledger counts differs from where the store is.
+  const noStore = checks.results.some((r) => r.check === "restricted.leak" && r.reason_code === "store_absent");
   built.files["evidence.json"] = ledger;
   const uncompared = [...built.quotations.values()].filter((q) => q.uncompared).map((q) => q.id);
   const notCompared = uncompared.length === 0 ? [] : [
@@ -80,10 +87,11 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   if (options.check) {
     // The ledger records the checks as run on this copy, which differ where text
     // is not held, so it is then not a file this copy can compare.
-    const compared = Object.keys(built.files).filter((name) => uncompared.length === 0 || name !== "evidence.json");
+    const allCompared = uncompared.length === 0 && !noStore;
+    const compared = Object.keys(built.files).filter((name) => allCompared || name !== "evidence.json");
     const stale = compared.filter((name) => !existsSync(join(base, name)) || readFileSync(join(base, name), "utf8") !== built.files[name]);
-    const ledgerNote = uncompared.length === 0 ? [] : [`Not compared: ${rel}/evidence.json, which records what the checks found where it was built.`];
-    const after = [...notCompared, ...ledgerNote, ...problems].map((line) => `${line}\n`).join("");
+    const ledgerNote = allCompared ? [] : [`Not compared: ${rel}/evidence.json, which records what the checks found where it was built${noStore ? ", and the restricted store is not here" : ""}.`];
+    const after = [...notCompared, ...ledgerNote, ...disclosure, ...problems].map((line) => `${line}\n`).join("");
     if (stale.length > 0) {
       emit(options, { stale, uncompared, problems }, `Out of date: ${stale.map((n) => `${rel}/${n}`).join(", ")}. Run build report ${rel} to rebuild.\n${after}`);
       return 1;
@@ -95,7 +103,7 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   mkdirSync(join(base, "build"), { recursive: true });
   writeFileSync(join(base, "build/notes.json"), `${JSON.stringify({ notes: built.notes }, null, 1)}\n`);
   const unverified = built.technical > 0 ? [`${technicalWords(built.technical)} ${rel}/verification.md lists them.`] : [];
-  const lines = [`Wrote ${Object.keys(built.files).map((n) => `${rel}/${n}`).join(", ")}: ${built.notes.length} notes, about ${built.words} words before the notes.`, ledgerWords(ledger), ...unverified, ...notCompared, ...problems];
+  const lines = [...disclosure, `Wrote${Object.keys(built.files).map((n) => `${rel}/${n}`).join(", ")}: ${built.notes.length} notes, about ${built.words} words before the notes.`, ledgerWords(ledger), ...unverified, ...notCompared, ...problems];
   if (options.pdf) {
     const data = process.env.STEMMA_DATA;
     if (!data) throw new CommandError(4, "no_data_directory", "The plugin's data directory is not known, so the pinned Typst cannot be found or fetched. Run Stemma through its launcher.");

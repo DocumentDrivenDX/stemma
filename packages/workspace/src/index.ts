@@ -14,6 +14,7 @@ export * from "./fetch.ts";
 export * from "./inputs.ts";
 export * from "./originals.ts";
 export * from "./outputs.ts";
+export * from "./restricted.ts";
 export * from "./staged.ts";
 export * from "./tree-state.ts";
 

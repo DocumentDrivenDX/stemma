@@ -2,7 +2,7 @@
 // mark applies, what a claim rests on, the listing of what is unreviewed, and
 // the marks the author asks for. A mark records what was said; it proves nothing.
 import {
-  canonical, compareCodePoints, type Corpus, idOf, isObject, isRetired, type Json, type JsonObject, KIND_TYPES, type LoadedFile, TYPES,
+  canonical, compareCodePoints, type Corpus, hidesGeometry, idOf, isObject, isRetired, type Json, type JsonObject, KIND_TYPES, type LoadedFile, TYPES,
 } from "@stemma/records";
 import { itemOf } from "./checks/records.ts";
 import { activeRecords, activeWhere, grouped, once } from "./corpus-index.ts";
@@ -113,7 +113,8 @@ export interface UnreviewedEntry {
   record: string;
   kind: string;
   file: string;
-  content_sha256: string;
+  /** Left out where the record holds restricted geometry: the digest is derived from it (CONTRACT-001 H). */
+  content_sha256?: string;
   mark: "unreviewed" | "changed_since_review" | "no_mark";
   content: JsonObject;
   content_withheld?: true;
@@ -195,7 +196,7 @@ export function unreviewedListing(corpus: Corpus): UnreviewedListing {
     const withheld = WITHHELD.has(kind);
     const origins = originsOf(corpus, data, withheld);
     items.push({
-      record: id, kind, file: file.path, content_sha256: itemOf(file)!.content_sha256,
+      record: id, kind, file: file.path, ...(hidesGeometry(data) ? {} : { content_sha256: itemOf(file)!.content_sha256 }),
       mark: !isObject(data.review) ? "no_mark"
         : data.review.state === "reviewed" && data.review.content_sha256 !== itemOf(file)!.content_sha256 ? "changed_since_review" : "unreviewed",
       content: withheld ? {} : contentOf(corpus, data), ...(withheld ? { content_withheld: true as const } : {}),
@@ -246,6 +247,9 @@ export function planReviewed(corpus: Corpus, request: ReviewedRequest): ReviewPl
     if (!file?.data) throw new InvalidInput(`No readable record has the ID ${id}.`);
     if (!carriesReview(String(file.data.kind))) throw new InvalidInput(`${id} is a ${String(file.data.kind)} record, which carries no review mark.`);
     if (isRetired(file.data)) throw new InvalidInput(`${id} is retired.`);
+    if (hidesGeometry(file.data)) {
+      throw new InvalidInput(`${id} holds a restricted position in its file, and a review mark would store a digest made from it. Move the value out first with \`restricted mark ${id} --class restricted --release withhold\`.`);
+    }
     if (holders.get(id)! > 1) throw new InvalidInput(`More than one record has the ID ${id}. See the record.valid finding.`);
     if (!file.formattable) throw new InvalidInput(`${file.path} holds values that rewriting would change. Correct it first.`);
     return { id, shown, file };

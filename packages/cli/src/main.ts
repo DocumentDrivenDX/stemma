@@ -24,6 +24,7 @@ import { group as project } from "./commands/project.ts";
 import { group as record } from "./commands/record.ts";
 import { group as research } from "./commands/research.ts";
 import { group as resolve } from "./commands/resolve.ts";
+import { group as restricted } from "./commands/restricted.ts";
 import { group as retire } from "./commands/retire.ts";
 import { group as setup } from "./commands/setup.ts";
 import { group as rounds } from "./commands/rounds.ts";
@@ -66,6 +67,7 @@ export const GROUPS: CommandGroup[] = [
   support,
   research,
   graph,
+  restricted,
   browse,
   mcp,
   unbuilt,
@@ -76,13 +78,14 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
 
 ${GROUPS.flatMap((group) => group.usage).join("\n")}
 
-Options: --project <dir> (default: nearest ancestor holding stemma.json), --format text|json
+Options: --project <dir> (default: nearest ancestor holding stemma.json), --format text|json,
+--restricted-dir <dir> (the restricted store; outside the project)
 Only ingest --fetch, ingest --refresh-lookups, source locate --fetch and resolve use the network, and build draft, build camera-ready or build report --pdf once, to fetch the pinned Typst.
 Exit codes: 0 done, nothing open; 1 done, findings open; 2 usage or not implemented;
 3 project unreadable; 4 wrong runtime; 5 request not valid; 70 internal error.
 `;
 
-const OPTIONS: NonNullable<CommandGroup["options"]> = Object.assign({ project: STRING, format: STRING, help: FLAG }, ...GROUPS.map((group) => group.options));
+const OPTIONS: NonNullable<CommandGroup["options"]> = Object.assign({ project: STRING, format: STRING, "restricted-dir": STRING, help: FLAG },...GROUPS.map((group) => group.options));
 
 const COMMANDS: Record<string, Command> = Object.assign({}, ...GROUPS.map((group) => group.commands));
 
@@ -122,7 +125,7 @@ export async function main(argv: string[]): Promise<number> {
     const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
     if (!command) throw usageError(`Unknown command: ${name}`);
     // An option a command does not take is a mistake, not something to drop silently.
-    const taken: string[] = ["project", ...command.options];
+    const taken: string[] = ["project", "restricted-dir", ...command.options];
     const extra = Object.keys(values).find((option) => !taken.includes(option));
     if (extra) throw usageError(`--${extra} is not an option of this command.`);
     if (command.args !== undefined && rest.length > command.args) throw usageError(`Too many arguments for ${name}.`);

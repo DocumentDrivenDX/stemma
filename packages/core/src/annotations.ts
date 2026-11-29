@@ -3,7 +3,7 @@
 // explanation leaves the finding open and is shown with it; only a person's
 // dismissal makes it not open, and it stays listed with the reason. A note
 // applies only while everything it was bound to is as it was.
-import { canonical, checkShape, compareCodePoints, type Corpus, idOf, isObject, KINDS, parseJson, type Problem, RECORD_SCHEMA, recordPath } from "@stemma/records";
+import { canonical, checkShape, compareCodePoints, type Corpus, hidesGeometry, idOf, isObject, KINDS, parseJson, type Problem, RECORD_SCHEMA, recordPath } from "@stemma/records";
 import { type Actor, InvalidInput } from "./operations.ts";
 import type { RecordWrite } from "./capture.ts";
 import { active } from "./checks/bibliography.ts";
@@ -129,8 +129,13 @@ export function planAnnotation(corpus: Corpus, results: Result[], request: Annot
     if (request.actor.kind !== "person") throw new InvalidInput("Only a person can dismiss a finding. A model or script records what it found with --effect explain, and the finding stays open.");
     if (!dismissible(found)) throw new InvalidInput(`${found.reason_code === "not_held" ? "A finding that a source's text is not here" : `A ${found.check} finding`} can be explained, not dismissed.`);
   }
+  if (found.withheld) throw new InvalidInput("Text of this finding is withheld because it holds part of a restricted value, so no note can be bound to it. Take the value out of the file the restricted.leak finding names, then run `check` again.");
+  const bound = found.item? corpus.byId.get(found.item.record)?.data : undefined;
+  if (bound && hidesGeometry(bound)) {
+    throw new InvalidInput(`This note would store a digest made from a restricted position that ${found.item!.record} holds in its file. Move the value out first with \`restricted mark ${found.item!.record} --class restricted --release withhold\`.`);
+  }
   const id = `${KINDS.annotation!.prefix}${request.token()}`;
-  const stamp = { at: request.now.toISOString().replace(/\.\d+Z$/, "Z"), by: { ...request.actor } };
+  const stamp ={ at: request.now.toISOString().replace(/\.\d+Z$/, "Z"), by: { ...request.actor } };
   const compared = comparedOf(found);
   const text = canonical({
     schema: RECORD_SCHEMA, id, kind: "annotation", created: stamp, effect: request.effect, check: found.check,

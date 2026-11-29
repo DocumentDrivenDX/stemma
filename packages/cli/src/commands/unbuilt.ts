@@ -13,9 +13,7 @@ export const group: CommandGroup = {
     "audit",
     "checkpoint",
     "authorship",
-    "restricted",
     "disclosure",
-    "scan",
     "map",
   ],
 };

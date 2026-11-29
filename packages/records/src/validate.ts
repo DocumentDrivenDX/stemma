@@ -1,6 +1,7 @@
 // CONTRACT-001 shape and the rules this version enforces. Problems carry codes
 // and field paths only, never record values.
 import { CSL_TYPES, isBibVariable, isDateVariable, LOCATOR_TERMS } from "./csl-terms.ts";
+import { locationProblems, type PlaceProblem } from "./geo.ts";
 import { type Json, type JsonObject, normalizeSentence, sha256 } from "./json.ts";
 import { isRecordId, KINDS, recordPath } from "./kinds.ts";
 import { badLocations, hasCredentials } from "./locations.ts";
@@ -19,6 +20,7 @@ export type ProblemCode =
   | "number_not_integer" | "bad_size" | "bad_original" | "bad_page_label" | "bad_part" | "model_verification"
   | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
   | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term" | "untraceable_version" | "bad_repository_file"
+  | PlaceProblem
   | "origin_not_candidate" | "bad_site" | "bad_limit_date" | "limit_dates_reversed" | "decision_not_by_person" |"choice_not_by_person" | "choice_digests_differ" | "admission_differs" | "bad_date" | "bad_path" | "secret_in_address" | "activity_not_by_model" | "bad_guidance_id" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
 
 /** Rules for `inference` and `construct` records, beside those they share with others. */
@@ -407,8 +409,21 @@ function compositionRules(record: JsonObject, problems: Problem[]): void {
   }
 }
 
+/**
+ * Places (CONTRACT-001 H). A location with no evidence breaks no rule: the
+ * places map lists it as untraced and never draws it.
+ */
+function placeRules(record: JsonObject, problems: Problem[]): void {
+  if (record.kind === "place" && blank(record.label)) problems.push(invalid("empty_value", "/label"));
+  if (record.kind === "place_name" && isObject(record.name) && blank(record.name.value)) problems.push(invalid("empty_value", "/name/value"));
+  if (record.kind !== "place_location") return;
+  if (typeof record.uncertainty_m === "number" && record.uncertainty_m < 0) problems.push(invalid("bad_size", "/uncertainty_m"));
+  for (const { code, field } of locationProblems(record)) problems.push(invalid(code, field));
+}
+
 /** Rules the schema cannot express, for the kinds this version covers. */
 function checkRules(record: JsonObject, problems: Problem[]): void {
+  placeRules(record, problems);
   governingRules(record, problems);
   if (record.kind === "search") searchRules(record, problems);
   compositionRules(record, problems);

@@ -1,9 +1,10 @@
 // `annotate` and `annotate list`.
-import { annotationListing, boundaryFor, BUILD_CHECKS, type ListedAnnotation, planAnnotation, runChecks, validateFiles } from "@stemma/core";
+import { annotationListing, boundaryFor, BUILD_CHECKS, type ListedAnnotation, planAnnotation, validateFiles } from "@stemma/core";
 import { withBuildResults } from "../chapter-build.ts";
+import { checksOf } from "../restricted-store.ts";
 import { showControls } from "@stemma/records";
 import { randomToken, writeProjectFile } from "@stemma/workspace";
-import { emit, openCorpus, type Options, reportRecords, requireActor, requireProject, tools, usageError } from "../context.ts";
+import { emit, openCorpus, type Options, reportRecords, requireActor, requireProject, usageError } from "../context.ts";
 import { type CommandGroup, STRING } from "./command.ts";
 
 async function annotateCommand(options: Options): Promise<number> {
@@ -13,7 +14,7 @@ async function annotateCommand(options: Options): Promise<number> {
   const root = requireProject(options);
   const corpus = openCorpus(root);
   const unfound = (found: { finding_key: string }[]) => !found.some((r) => r.finding_key === finding);
-  const results = await withBuildResults(corpus, root, runChecks(corpus, tools()).body.results, unfound, unfound);
+  const results = await withBuildResults(corpus, root, checksOf(options, root, corpus).body.results, unfound, unfound);
   const made = planAnnotation(corpus, results, { finding, effect, reason, actor, now: new Date(), token: randomToken });
   writeProjectFile(root, made.path, made.text);
   const head = effect === "dismiss"
@@ -52,7 +53,7 @@ async function annotateList(options: Options): Promise<number> {
   const root = requireProject(options);
   const corpus = openCorpus(root);
   const noteOn = (...checks: readonly string[]) => () => corpus.records.some((f) => f.data?.kind === "annotation" && checks.includes(String(f.data.check)));
-  const found = await withBuildResults(corpus, root, runChecks(corpus, tools()).body.results, noteOn(...BUILD_CHECKS), noteOn("build.missing_character"));
+  const found = await withBuildResults(corpus, root, checksOf(options, root, corpus).body.results, noteOn(...BUILD_CHECKS), noteOn("build.missing_character"));
   const { items, not_listed } = annotationListing(corpus, found);
   const boundary = boundaryFor(JSON.stringify(items));
   const head = items.length === 0

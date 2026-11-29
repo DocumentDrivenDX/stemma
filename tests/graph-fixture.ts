@@ -89,6 +89,8 @@ function fix(record: Value, n: number): Value {
     const { url: _url, label: _label, ...shared } = (record.locations as Value[])[0]!;
     record.locations = [{ ...shared, kind: "web_archive", url: "https://fixture.invalid/capture" }, { ...shared, kind: "private", label: "fixture copy" }];
   }
+  // A position is a pair of decimals inside their ranges.
+  if (kind === "place_location") record.geometry = { type: "Point", positions: [{ lon: "1.5", lat: "2.5" }] };
   if (kind === "authorship_mark") record.text_sha256 = sha256(normalizeSentence(String(record.text)));
   if (kind === "resolution") record.response_sha256 = sha256(String(record.response));
   // A support record's digests are those of the texts it holds, its quoted words are in the passage,

@@ -1,9 +1,10 @@
 // `check`. `ingest` ends with it too.
 import { join } from "node:path";
-import { type CheckReport, renderReport, runChecks } from "@stemma/core";
+import { type CheckReport, renderReport } from "@stemma/core";
 import { canonical } from "@stemma/records";
 import { writeProjectFile } from "@stemma/workspace";
-import { CommandError, emit, openCorpus, type Options, requireProject, tools, usageError } from "../context.ts";
+import { CommandError, emit, openCorpus, type Options, requireProject, usageError } from "../context.ts";
+import { checksOf } from "../restricted-store.ts";
 import { type CommandGroup, FLAG } from "./command.ts";
 
 const REPORT_PATH = ".stemma/reports/check.json";
@@ -13,7 +14,7 @@ export function check(options: Options): number {
   const started = new Date();
   const root = requireProject(options);
   // openCorpus says why a project cannot be read, before anything is checked.
-  const { body, errors } = runChecks(openCorpus(root), tools());
+  const { body, errors } = checksOf(options, root, openCorpus(root));
   const report: CheckReport = {
     schema: "stemma.check-report/0",
     body,

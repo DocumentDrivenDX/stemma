@@ -160,9 +160,11 @@ describe("restricted places (CONTRACT-001 H)", () => {
   const source = { ...base("src-restrictsource", "source"), citation_key: "r", type: "book", intake: "raw", admission: "candidate" };
   const point = { type: "Point", positions: [at("11.111111")] };
   const leak = location("loc-restrictpoint01", { release: "area" }, point);
-  const withheld = location("loc-restrictpoint02", { release: "withhold" }, { type: "Polygon", positions: [at("22.222222")] });
-  const exact = location("loc-restrictpoint03", { release: "exact" }, { type: "Polygon", positions: [at("33.333333")] });
-  const area = location("loc-restrictpoint04", { release: "area" }, { type: "Polygon", positions: [at("44")] });
+  const ring = (value: string) => ({ type: "Polygon", positions: [at(value), { lon: value, lat: "1" }, { lon: "1", lat: value }, at(value)] });
+  const withheld = location("loc-restrictpoint02", { release: "withhold" }, ring("22.222222"));
+  // A point offered as an area: only a polygon is one.
+  const exact = location("loc-restrictpoint03", { release: "area" }, { type: "Point", positions: [at("33.333333")] });
+  const area = location("loc-restrictpoint04", { release: "area" }, ring("44"));
   const open = { ...location("loc-restrictpoint05", {}, { type: "Point", positions: [at("55.5")] }), sensitivity: { class: "public", release: "exact", decided: { at: AT, by } } };
   const digestOf = "c".repeat(64);
   const note = { ...base("ann-restrictnote001", "annotation"), effect: "explain", check: "record.valid", finding_key: "k", reason: "r", written: { at: AT, by }, item: { record: leak.id, content_sha256: digestOf } };
@@ -325,6 +327,7 @@ describe("records that cannot be read or break a rule (no finding blocks a build
     ["a class in the wrong letter case", { sensitivity: { class: "Restricted", release: "withhold", decided: stamp } }, false],
     ["sensitivity that is not an object", { sensitivity: "restricted" }, false],
     ["a release nothing allows", { sensitivity: { class: "restricted", release: "some", decided: stamp } }, true],
+    ["a restricted location released exactly", { sensitivity: { class: "restricted", release: "exact", decided: stamp } }, true],
     ["geometry in a list", { geometry: [hidden] }, true],
     ["a missing field", { certainty: undefined }, true],
   ])("a restricted location with %s gives no coordinate and no digest", (_why, more, warned) => {
