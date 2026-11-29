@@ -19,7 +19,8 @@ const META_WHY = "A reference with the wrong author, title or year points reader
 const ID_WHY = "An identifier that resolves nowhere, or to another work, sends a reader to the wrong thing.";
 const NUMBER_WHY = "A figure attributed to a source that does not hold it misreports the source.";
 const CHAPTER_WHY = "The citations, quotations and figures in that file are unchecked, so a mistake in any of them would go unnoticed.";
-const KEY_WHY = "A reader or a build cannot tell which source this citation means, so it cannot be checked or put in the bibliography.";
+const FORMAT_WHY = "A note a reader cannot follow, or that gives other details than you mean, is no use as a citation.";
+const KEY_WHY ="A reader or a build cannot tell which source this citation means, so it cannot be checked or put in the bibliography.";
 const CLAIM_WHY = "Without all three, nobody can see later what the claim rests on, how sure its writer was, or why the sources support it.";
 const CHANGED_WHY = "What you read, quoted or relied on may differ in what replaced it, so it needs looking at again.";
 const QUOTE_WHY = "Readers take quoted words to be the source's own. Words the source does not hold misreport it.";
@@ -107,6 +108,41 @@ export const TEMPLATES = {
     "git cannot show what changed in a binary, keeps every version for good, and nothing in it can be searched, checked or cited.",
     ["Keep the file where the author holds it, outside the repository. To read or cite it, convert it with `source convert`: the Markdown in sources/ is tied to the original by its hash. For a format Stemma does not convert, note what it is, its hash and where it is held.",
       "Moving the file out is the author's decision. A file already committed stays in git history until the history is rewritten."]),
+  "cite.format:no_source": explain(
+    "A citation could not be formatted: no source record has its key. The PDF shows it marked.", FORMAT_WHY,
+    ["Correct the key in the citation, or add a source record with that key, then build again."]),
+  "cite.format:unbound": explain(
+    "A citation is tied to no source, so the PDF shows the words takeover found, marked, in place of a formatted citation.", FORMAT_WHY,
+    ["Bind it to the source it means, then build again."]),
+  "cite.format:reserved_text": explain(
+    "A record holds characters the citation formatter keeps for its own use, so italics in this citation may come out wrong.", FORMAT_WHY,
+    ["Remove the unusual characters from the record the evidence names, then build again."]),
+  "cite.format:version_differs": explain(
+    "The version a source record states is not the version of the text quoted. The citation shows the version that was read.", FORMAT_WHY,
+    ["Correct the record, or quote the version you mean to cite, then build again."]),
+  "cite.format:number_differs": explain(
+    "The number a source record gives is not that of the text quoted. The citation shows both.", FORMAT_WHY,
+    ["Check which document you mean to cite, and correct the record or the passage."]),
+  "cite.format:quotation_not_generated": explain(
+    "A citation's record names a passage, and the note could not be given that passage's words, so the PDF cites without the quotation.",
+    "The note would have let a reader compare the words cited with your sentence. Nothing was typed in their place.",
+    ["Do what the evidence says: make the citation and the passage agree, or capture the passage again, then build again."]),
+  "image.placement:not_placed": explain(
+    "A figure's image is not in the PDF. This version places no images, so a labelled box stands where the figure goes, with its caption.",
+    "A reader cannot see what the text says the figure shows.",
+    ["Add the image to the pages by other means before you share the PDF as complete. Writing can carry on meanwhile."]),
+  "build.uncommitted:uncommitted_changes": explain(
+    "The project had changes that git does not yet hold when this was built.",
+    "Nobody can later get back the exact files this PDF was built from.",
+    ["Commit the files listed in the evidence and build again, if you need to be able to reproduce this PDF."]),
+  "build.uncommitted:no_commit": explain(
+    "The project has no git commit, so nothing records the files this was built from.",
+    "Nobody can later get back the exact files this PDF was built from.",
+    ["Commit the project to git and build again, if you need to be able to reproduce this PDF."]),
+  "build.uncommitted:git_unavailable": explain(
+    "Whether the project had uncommitted changes could not be told, because git could not be asked.",
+    "Nobody can later tell which files this PDF was built from.",
+    ["Install git, or repair the repository so that `git status` works there, and build again."]),
   "cite.key:key_unknown": explain(
     "A citation uses a key that no source record holds.", KEY_WHY,
     ["Correct the key in the citation, or add a source record with that key. If a source you have should answer to it, `key rename` that source to it and then back, which keeps it as an alias."],

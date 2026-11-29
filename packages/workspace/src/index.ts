@@ -15,6 +15,7 @@ export * from "./inputs.ts";
 export * from "./originals.ts";
 export * from "./outputs.ts";
 export * from "./staged.ts";
+export * from "./tree-state.ts";
 
 export function findProject(start: string): string | undefined {
   for (let dir = resolve(start); ; dir = dirname(dir)) {

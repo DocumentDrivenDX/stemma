@@ -138,15 +138,18 @@ function atTabStops(line: string): { shown: string; columns: number } {
 /** How many columns the longest line takes. */
 export const columnsOf = (text: string): number => Math.max(0, ...text.split("\n").map((line) => atTabStops(line).columns));
 
-/** What `report.pdf` cannot keep of a block set at this place. */
-export function typstLimits(block: QuoteBlock, place: "body" | "note"): string[] {
+/** The width of text on a page and within a footnote of it, in points. */
+export type Widths = Record<"body" | "note", number>;
+
+/** What a PDF, `report.pdf` unless named, cannot keep of a block set at this place. */
+export function typstLimits(block: QuoteBlock, place: "body" | "note", widths: Widths = TEXT_WIDTH, pdf = "report.pdf"): string[] {
   const strings = block.kind === "table" ? [...block.head, ...block.rows].flat() : [block.text];
   const out: string[] = [];
   if (block.kind === "code") {
-    const most = Math.floor(TEXT_WIDTH[place] / (ADVANCE * SMALLEST));
-    if (columnsOf(block.text) > most) out.push(`a line is longer than ${most} characters, so report.pdf wraps it: its line breaks there are not the source's`);
+    const most = Math.floor(widths[place] / (ADVANCE * SMALLEST));
+    if (columnsOf(block.text) > most) out.push(`a line is longer than ${most} characters, so ${pdf} wraps it: its line breaks there are not the source's`);
   }
-  if (block.kind !== "prose" && strings.some((s) => WIDE.test(s))) out.push("report.pdf may not show East Asian characters in this block, which its pinned faces may lack");
+  if (block.kind !== "prose" && strings.some((s) => WIDE.test(s))) out.push(`${pdf} may not show East Asian characters in this block, which its pinned faces may lack`);
   if (block.kind === "table" && new Set([...block.head, ...block.rows].map((row) => row.length)).size > 1) {
     out.push("the table's rows have different numbers of cells, so shorter rows end in empty cells and columns may not line up");
   }
@@ -154,14 +157,15 @@ export function typstLimits(block: QuoteBlock, place: "body" | "note"): string[]
 }
 
 /** A Typst string literal, which is shown as it stands: nothing in it is read as markup or code. */
-const literal = (text: string): string => `"${text.replace(/\\/g, "\\\\").replace(/"/g, "\\\"").replace(/\n/g, "\\n").replace(/\t/g, "\\t").replace(/\r/g, "\\r")}"`;
+export const literal = (text: string): string => `"${text.replace(/\\/g, "\\\\").replace(/"/g, "\\\"").replace(/\n/g, "\\n").replace(/\t/g, "\\t").replace(/\r/g, "\\r")
+  .replace(/[\u0000-\u001f\u007f]/g, (c) => `\\u{${c.charCodeAt(0).toString(16)}}`)}"`;
 
-export function typstBlock(block: QuoteBlock, place: "body" | "note", text: (markdown: string) => string): string {
+export function typstBlock(block: QuoteBlock, place: "body" | "note", text: (markdown: string) => string, widths: Widths = TEXT_WIDTH): string {
   const open = "#block(width: 100%, above: 0.8em, below: 0.8em)[\n#set par(justify: false, first-line-indent: 0pt, leading: 0.5em, spacing: 0.5em)";
   if (block.kind === "prose") return `${open}\n#pad(x: 1.5em)[${text(block.text)}]\n]`;
   if (block.kind === "code") {
     // The type shrinks, down to a floor, so that the longest line stays one line.
-    const fits = TEXT_WIDTH[place] / (ADVANCE * Math.max(1, columnsOf(block.text)));
+    const fits = widths[place] / (ADVANCE * Math.max(1, columnsOf(block.text)));
     const size = Math.max(SMALLEST, Math.floor(Math.min(SIZE[place], fits) * 10) / 10);
     // A PDF holds no tab, and Typst gives one in such a string less than its stop, so the stops are set here.
     const shown = block.text.split("\n").map((line) => atTabStops(line).shown).join("\n");

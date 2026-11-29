@@ -1,5 +1,6 @@
 // `annotate` and `annotate list`.
-import { annotationListing, boundaryFor, type ListedAnnotation, planAnnotation, runChecks, validateFiles } from "@stemma/core";
+import { annotationListing, boundaryFor, BUILD_CHECKS, type ListedAnnotation, planAnnotation, runChecks, validateFiles } from "@stemma/core";
+import { withBuildResults } from "../chapter-build.ts";
 import { showControls } from "@stemma/records";
 import { randomToken, writeProjectFile } from "@stemma/workspace";
 import { emit, openCorpus, type Options, reportRecords, requireActor, requireProject, tools, usageError } from "../context.ts";
@@ -11,7 +12,8 @@ function annotateCommand(options: Options): number {
   const actor = requireActor(options, "annotate records who wrote the note");
   const root = requireProject(options);
   const corpus = openCorpus(root);
-  const made = planAnnotation(corpus, runChecks(corpus, tools()).body.results, { finding, effect, reason, actor, now: new Date(), token: randomToken });
+  const results = withBuildResults(corpus, root, runChecks(corpus, tools()).body.results, (checked) => !checked.some((r) => r.finding_key === finding));
+  const made = planAnnotation(corpus, results, { finding, effect, reason, actor, now: new Date(), token: randomToken });
   writeProjectFile(root, made.path, made.text);
   const head = effect === "dismiss"
     ? `Recorded ${made.id}: ${made.finding.check} on ${made.finding.subject} is dismissed while what it describes is unchanged. \`check\` lists it with the reason.`
@@ -46,8 +48,10 @@ function listedLines(mark: string, item: ListedAnnotation): string[] {
 
 /** Which notes still apply is worked out by running every check now. Nothing is written. */
 function annotateList(options: Options): number {
-  const corpus = openCorpus(requireProject(options));
-  const { items, not_listed } = annotationListing(corpus, runChecks(corpus, tools()).body.results);
+  const root = requireProject(options);
+  const corpus = openCorpus(root);
+  const aboutBuilds = () => corpus.records.some((f) => f.data?.kind === "annotation" && (BUILD_CHECKS as readonly unknown[]).includes(f.data.check));
+  const { items, not_listed } = annotationListing(corpus, withBuildResults(corpus, root, runChecks(corpus, tools()).body.results, aboutBuilds));
   const boundary = boundaryFor(JSON.stringify(items));
   const head = items.length === 0
     ? "The project has no annotation records that can be read."

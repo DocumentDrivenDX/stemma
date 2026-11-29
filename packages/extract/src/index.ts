@@ -106,6 +106,7 @@ export async function readPdf(bytes: Uint8Array, limits: PdfLimits, assets = ass
   }
 }
 
+export { openPdf } from "./pdf-open.ts";
 export * from "./convert.ts";
 export * from "./stamps.ts";
 export * from "./model.ts";

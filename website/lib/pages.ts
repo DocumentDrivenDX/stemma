@@ -246,6 +246,7 @@ const ASKS: [string, string][] = [
   ["Record the citations in this chapter.", "Writes one record for each citation, with its sentence, page and quotation."],
   ["Check the project and explain what is open.", "Runs the checks and explains each finding. When a quotation differs, you see it beside the closest wording in your source."],
   ["Build the report.", "Writes the report with its footnotes, a verification table, and a record of what lies behind each sentence."],
+  ["Build a draft PDF of my chapters.", "Typesets your chapter files, marked as an unverified draft, with notes and a bibliography, and says what the PDF leaves out or changes and what is still open. It is not ready to print."],
   ["Let me browse my evidence.", "Opens a page in your browser, served only from your own computer, where you can browse and search your records."],
   ["What does that book say on page 89?", "Shows only the pages you ask for, up to five, marked as quoted from the source."],
   ["I have a better scan of this book. Replace the old one.", "Captures the new one, sets the old one aside, and lists what relied on it."],
@@ -321,6 +322,12 @@ const PLAIN_CHECKS: { id: string; question: string; looks: string; limit: string
     limit: "It only recognizes some ways of writing coordinates, and cannot tell whether a place is sensitive." },
   { id: "project.binary", question: "Does your project hold only text?", looks: "Reports binary files, such as Word, PDF or image files, that git tracks or would add. Originals stay outside the project, and their text is converted into it.",
     limit: "It does not read files git ignores, or earlier history, where a file once added remains." },
+  { id: "cite.format", question: "Could every note be written as your records give it?", looks: "While building a PDF, it lists each citation that could not be formatted as it should be, such as one with no source, and each note that could not be given its passage's quotation. The PDF shows what it could, and marks a citation with no source.",
+    limit: "It runs only when a PDF of your chapters is built. It does not show that the citation style's forms are right." },
+  { id: "image.placement", question: "Is each figure in the PDF?", looks: "While building a PDF, it lists each figure whose image is not placed. This version places no images, so a labelled box stands for each.",
+    limit: "It runs only when a PDF of your chapters is built, and it does not read the image files." },
+  { id: "build.uncommitted", question: "Can the files behind the PDF be got back?", looks: "A camera-ready build reports changes to your project that git does not yet hold, or that there is no commit.",
+    limit: "It says nothing about whether the committed files are right, or whether source text that git leaves out can still be had." },
 ];
 
 function checksPage(): string {

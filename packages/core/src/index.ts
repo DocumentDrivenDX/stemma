@@ -4,6 +4,9 @@ export { PROBLEMS, TEMPLATES } from "./findings.ts";
 export * from "./render.ts";
 export * from "./report.ts";
 export { guarded, IMPLEMENTED_CHECKS, label, recordResults, runChecks } from "./run.ts";
+export {
+  BUILD_CHECKS, buildBody, type BuildFacts, type CiteFormatProblem, type CiteFormatReason, citeFormatResults, placementResults, uncommittedResults, type UnplacedFigure,
+} from "./checks/build.ts";
 export * from "./operations.ts";
 export * from "./capture.ts";
 export * from "./passages.ts";
