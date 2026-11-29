@@ -139,6 +139,16 @@ The skill MUST instruct the agent to:
    review proof.
 10. Never edit a record, report, or cache to change a check outcome, and never
     present an output with open findings as checked clean.
+11a. Before searching outside the project, take the author's limits and, when
+    they ask for their own sources first, run `research corpus` and report it
+    before any outside request (FR-19). Search with the host's tools only inside
+    the limits, say where a limit could not be applied and ask before searching
+    there, and record every search, failed locations included, with `research
+    record`. Take each detail of a result from where it was found, never from
+    memory. Say that a candidate is undecided and unchecked and that a recorded
+    limit is not enforced. Run `research admit` or `reject` only as item 5 says
+    for `source admit`. Say that a search query can show an unpublished title or
+    quotation to the service searched.
 11. Never invent a source, quotation, or locator, and never produce, type,
     complete, or correct source text. Select evidence by passage address and
     let `passage capture` copy the quotation and locator; a citation made from a

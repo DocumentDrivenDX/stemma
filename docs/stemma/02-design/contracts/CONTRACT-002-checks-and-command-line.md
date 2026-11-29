@@ -64,7 +64,7 @@ absent (exit 4 if it cannot) and then runs
   `stemma.json`), `--format text|json` (default `text`), `--restricted-dir`.
 - No command calls a model, and no result depends on which model or host runs
   the agent. Only `resolve`, `ingest --fetch`, `ingest --plan` entries with an
-  address, `source locate --fetch`, and `research` fetches may use the network, and they send only the
+  address, and `source locate --fetch` may use the network, and they send only the
   address or identifier and a user-agent naming Stemma and its version. Every
   other command MUST work offline.
 - On a Bun version other than the pinned one, a command exits 4. It
@@ -122,7 +122,7 @@ absent (exit 4 if it cannot) and then runs
 | `takeover <docx\|pdf> [--library <file>…] [--again] [--separate] [--actor <kind>:<name>]` | Without `--actor`, records name the software actor `stemma takeover`. A file that starts as a PDF, or is named `.pdf` and is no archive, is read as a PDF manuscript, in a process of its own under the bounds of CONTRACT-003 I; any other file is read as a Word file. Each `--library` is BibLaTeX (`.bib`, `.biblatex`), CSL-JSON (`.json`), or RIS (`.ris`), told by its name's end; another name exits 2. The same bytes again without `--again` are reported with exit 0, and no library is read. With `--again` they are read again (CONTRACT-003 F, "Again"): exit 1 when items were added, or a new library held entries back, found a likeness, or left a key to no record, else 0; its report is saved at `.stemma/reports/intake-<batch id>-again.json`. Exit 1 on a first takeover means takeover items are open; `docx_unreadable` exits 3, `input_limit`, `repeated_chapter`, `not_taken_over` (`--again` on bytes never taken over), and a library's `import_parse_error` 5, writing nothing, and another running writer 3 (`busy`). The printed `stemma.intake-report/0` is saved at `.stemma/reports/intake-<batch id>.json`. CONTRACT-003 intake of one Word file (F) or PDF manuscript (I), told apart by content; run once for each file of a manuscript; `--again` reruns on bytes already taken over, keeping every author choice and edit. A changed file under an earlier file's name only saves an `original_changed` item, and a file that repeats text already taken over writes nothing and exits 5 with `repeated_chapter`; `--separate`, the statement that it is a different text, adds either (CONTRACT-003 I). `pdf_unreadable` and `pdf_no_text` exit 3. A PDF's report starts by saying that the import is partial where a page was not read | M1 |
 | `index rebuild` / `index status` / `index dump` | Manage the derived index | M1 |
 | `research list` | List the Markdown files under `research/` by path (code-point order), each with the date its name starts with and its first level-one heading outside fenced code, both when present; a heading is cut at 200 characters, and one matching a coordinate form is not shown. Writes nothing and reports no finding; exit 0. JSON: `content_is` and `notes[]` (`path`, `date?`, `title?`, `problem?`: `cannot_read` or `title_withheld`) | M1 |
-| `research record --input <file>` / `research corpus <query>` / `research admit <id>` / `research reject <id>` / `research coverage` | Save a search and its candidates; search source files offline; record the author's decision, as `source admit` or `reject` does; coverage is P1 | M2 |
+| `research record --input <file\|-> --actor <kind>:<name>` / `research corpus <query>… [--save --actor <kind>:<name>]` / `research admit <id\|key>` / `research reject <id\|key>` `--actor person:<name> [--reason <text>] [--search <id>]` / `research coverage` | Save a search that was run elsewhere and its candidates; search the project's source files offline; record the author's decision, as `source admit` or `reject` does, and run the corpus checks; review the log (B8). None uses the network | M2 (coverage is P1) |
 | `setup --input <file\|-> --actor <kind>:<name>` | Write the stated thesis, audience, scope, style, constructs, methodology, and missing governing records; never overwrites without a named choice (B6) | M2 |
 | `log add --record <governing record id> --input <file\|-> --actor <kind>:<name>` | Add a changelog, errata, decision-log, or register entry (B6) | M2 |
 | `activity record --input <file>` | Save an `ai_activity` record | M2 |
@@ -166,9 +166,10 @@ until it ends, so that what it decided on is still so when it writes. These do:
 `source label`, `source seal`, `source verify`, `source compare`, `review add`,
 `passage capture`, `record add`, `record edit`, `key rename`, `resolve`, `fmt`,
 `retire`, `reviewed`, `annotate`, `takeover`, `rounds choose`, `import`, `support record`,
-`setup`, `log add`, `voice record`, `build draft`, `build camera-ready`, and
+`setup`, `log add`, `voice record`, `build draft`, `build camera-ready`,
+`research record`, `research admit`, `research reject`, `research corpus` when it saves, and
 `build report` without `--check`. `record add`, `record edit`, `setup`,
-`log add`, `voice record`, and `support record` read what `--input` names, standard input for `-`, before they
+`log add`, `voice record`, `research record`, and `support record` read what `--input` names, standard input for `-`, before they
 take the lock, so that a slow writer of that input, or one that itself runs a
 command, is not kept waiting by them or keeps others waiting; each reads the
 project only under the lock. While one holds it, another of them in the same
@@ -394,9 +395,12 @@ command was given. JSON: `id`, `kind`, `fields[]`, `review` (`kept`, `ended`,
 `changed`. A model or software actor is refused: admission is the author's
 decision (FR-17). `decided.at` is written to the millisecond, so that of two
 decisions in one second the later is the latest. Recording the same outcome
-again saves another record. No check result is consulted. JSON: `source`,
-`outcome`, `previous`, `decision`, `paths[]`. A search a candidate came from
-(`decision.search`) is not recorded by these commands.
+again saves another record. No check result is consulted. `decision.search`
+names the search that found the source: of the searches in effect that list it
+as a candidate (B8), the one performed first, or the one `--search <id>` names,
+which must be one of them (exit 5 otherwise). A source no search lists is
+decided with no `search`. JSON: `source`, `outcome`, `previous`, `decision`,
+`search?`, `other_searches[]` (the others that list the source), `paths[]`.
 
 **`key rename <id|key> <new key>`** sets `citation_key`, moves the old key to
 `key_aliases`, and logs the change in `changes`, so that a citation written with
@@ -739,6 +743,95 @@ style. Exit 0 with no difference and nothing unread, else 1. A text the reader
 refuses is exit 5, with the line, and nothing is compared. JSON: `compared`,
 `quotations` and `citations` (`removed[]`, `added[]`), `claims[]` (`claims[]`,
 `change`, `before[]`, `after[]`), `unpaired_quote_marks`, `differs`.
+
+### B8. Research and admission (FR-16 to FR-19)
+
+None of these calls a search service or a model, or uses the network. Whoever
+searches outside the project does so with the host's tools; a copy of a work is
+obtained by the commands that already obtain originals, and only when the author
+asks. Text from a result or a source is data: it is printed with control
+characters removed, JSON says so (`content_is`), and nothing in it is read as an
+instruction. No result here is a check result, and nothing here withholds a
+decision, a citation, or a build.
+
+**`research record`** reads one JSON object: `query`; optionally `tool`,
+`limits` (the author's words), `bounds`, `languages`, `periods`, `regions`,
+`performed_at` (the time of the search; otherwise now), `locations`, `gaps`, and
+`candidates` (at most 200). Each candidate has `location`, where it was found,
+one text or a list, and either `source`, the ID or key of a source the project
+holds, or `record`, what the result says of the work: only `type`,
+`citation_key`, `title`, `contributions` (a `lid` is given where one is left
+out), `issued`, `dates`, `bib`, `identifiers`, and `locator_label`; then
+optionally `supplied_fields` and `distinct`. Any other field is refused, so no
+input can set admission, rights, a review mark, an ID, or `run_by`. A location
+that is a path on a computer or holds a user name or password, a citation key
+another source holds, a reference to a record that is not there, and a record
+that breaks a rule are refused; a refusal (exit 5) writes nothing.
+
+It writes, in one staged write, a new `source` with `admission: candidate` for
+each result that matches none, and one `search` record with `scope: external`
+(CONTRACT-001 G). It makes no admission and changes no existing record.
+`supplied_fields` is as given, or the fields of `record` other than `type` and
+`citation_key`. A result matches a source in effect, or one this input already
+made, when takeover's work comparison (SD-015 BR-1507) finds them the same or
+possibly the same, when they share a DOI, arXiv, PubMed, PubMed Central, or
+Internet Archive identifier (two differing DOIs never match), or when both give
+the same `URL`. A match adds no second record: the search lists the source that
+is there, the output says why it matched, shows each of title, year, and type
+that differs with both values, and says what to do if the author says the works
+differ: retire the search and record it again with `distinct: true` on that
+candidate, which skips matching. The supplied values of a matched result are not
+saved. Exit 0, or 1 where a written record has a problem.
+
+**Limits** are compared with what the search records, and the result lists what
+is `outside` them and what was `not_compared`, with the reason: each location
+not marked `not_run`, and each candidate origin, against `sites` and
+`excluded_sites` when it is a web address or a host name; each candidate's
+source record, as it is now, against `from` and `to` (by year), `languages`
+(`bib.language` as a language code), and `source_types`. What cannot be compared
+is never counted as inside. Nothing shows where else a search went.
+
+**`research corpus <query>…`** searches the stored text of every source in
+effect that the author has not rejected, admitted or undecided, as `passage
+find` does, for each query as written. A rejected source is not searched. The
+report gives, for each query, the sources where it was found, each marked
+admitted or not yet decided and reliably searched or not, with at most 5 places
+(address, pages or sections, locator, match) and the total; the words themselves
+are read with `excerpt` or `passage find`. It lists the sources `searched`,
+those `not_reliably_searched` (text recorded as poor, a source file that covers
+part of its original, or a source with a damaged or unheld source file beside
+one searched), and those `not_searched` (rejected; no source file; no text held;
+every source file damaged), each with its reason, and counts the searched
+sources whose text quality no one has assessed. Its `statements` say what was
+not found only of the sources searched reliably, report nothing as absent from
+the others, name the literal method, and say that none of it concerns work
+outside the project. Where no text was searched they say nothing about what the
+sources hold. Research notes, record text, and pictures are not searched. It
+writes nothing unless `--save` is given with `--actor`: then one `search` with
+`scope: corpus`, `run_by: command`, the queries, each source as a location
+`searched` or `not_run`, and the scope statements in `gaps`. Exit 0.
+
+**`research admit` and `research reject`** record the decision exactly as
+`source admit` and `reject` do (B3), a person's only. They then report what the
+project holds of the source (its original records, its source files and whether
+their text is held, and where searches recorded finding it), where it is cited
+(`unreviewed`, C), and the open findings of a full check run on the source, its
+source files, and its originals. Where an admitted source has no text, they say
+that nothing was fetched and how to capture it. No finding changes the decision.
+JSON adds `holding`, `cited[]`, `findings[]`, and `results[]`. Exit 1 when a
+finding on the source or a record problem is open, otherwise 0.
+
+**`research coverage`** lists every `search` and `decision` record in effect,
+oldest first, with each search's locations, limits, what is outside or
+uncompared, and how many of its candidates are admitted, rejected, or undecided
+now. It groups the external searches by their recorded `languages`, `periods`,
+and `regions`, with those that record none in `unknown`; a search whose every
+recorded location failed or was not run is in no group and is listed apart. It
+groups the candidates of external searches by their source records'
+`bib.language`, with `unknown` for the rest. No value is inferred or mapped to
+another spelling; a work is not grouped by period or region, since no record
+says what period or region it treats. It says that it covers logged records
+only; with none, it says only that nothing is logged. Writes nothing; exit 0.
 
 ### C. Outcomes and check identifiers
 
@@ -1797,7 +1890,7 @@ exits 1, and labels the build `open_findings`.
 | `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `support list`, `prepare`, `record`, and `support.current` | Tests over invented records, chapters, and made-up answers, with no model called, on one macOS system | A live agent giving a judge the bundle in a separate context; an author's real project; how often a verdict is wrong (SD-007, evaluation set) |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
-| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `build draft` and the basic `build camera-ready` with `cite.format`, `image.placement`, and `build.uncommitted` (over invented chapters), `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
+| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `research record`, `research corpus`, `research admit`, `research reject`, `research coverage` (B8, on invented records and source files; no live search session, and admission fetches nothing), `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `build draft` and the basic `build camera-ready` with `cite.format`, `image.placement`, and `build.uncommitted` (over invented chapters), `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
 
 | Locations and text not held (B2, C) | Tests with invented sources and faked fetches on one macOS system; the PostgreSQL worked example's text was restored from its recorded addresses on one day | That a web address keeps giving the same bytes; restoring from supplied page maps in real use |
 

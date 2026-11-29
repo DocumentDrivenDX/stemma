@@ -8405,6 +8405,10 @@
       {
        "module": "stemma_record",
        "element": "Search.candidate_origins"
+      },
+      {
+       "module": "stemma_record",
+       "element": "Search.bounds"
       }
      ],
      "extensions": {
@@ -8571,6 +8575,16 @@
           }
          },
          "cardinality": "many"
+        },
+        "bounds": {
+         "type": {
+          "kind": "concept",
+          "target": {
+           "module": "stemma_record",
+           "element": "SearchBounds"
+          }
+         },
+         "cardinality": "optional"
         }
        },
        "identity": {
@@ -8786,6 +8800,14 @@
      "name": "candidate_origins",
      "nullability": "absent-allowed",
      "extensions": {}
+    },
+    {
+     "id": "Search.bounds",
+     "kind": "field",
+     "name": "bounds",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "cardinality": "one"
     },
     {
      "id": "Decision",
@@ -11865,6 +11887,146 @@
        "string": "not_run"
       }
      ]
+    },
+    {
+     "id": "SearchBounds",
+     "kind": "record",
+     "name": "SearchBounds",
+     "members": [
+      {
+       "module": "stemma_record",
+       "element": "SearchBounds.sites"
+      },
+      {
+       "module": "stemma_record",
+       "element": "SearchBounds.excluded_sites"
+      },
+      {
+       "module": "stemma_record",
+       "element": "SearchBounds.from"
+      },
+      {
+       "module": "stemma_record",
+       "element": "SearchBounds.to"
+      },
+      {
+       "module": "stemma_record",
+       "element": "SearchBounds.languages"
+      },
+      {
+       "module": "stemma_record",
+       "element": "SearchBounds.source_types"
+      }
+     ],
+     "extensions": {
+      "umf.ddd": {
+       "kind": "value",
+       "fields": {
+        "sites": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
+        },
+        "excluded_sites": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
+        },
+        "from": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "optional"
+        },
+        "to": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "optional"
+        },
+        "languages": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
+        },
+        "source_types": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
+        }
+       },
+       "equality": {
+        "fields": [
+         "sites",
+         "excluded_sites",
+         "from",
+         "to",
+         "languages",
+         "source_types"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "id": "SearchBounds.sites",
+     "kind": "field",
+     "name": "sites",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "scalarType": "string"
+    },
+    {
+     "id": "SearchBounds.excluded_sites",
+     "kind": "field",
+     "name": "excluded_sites",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "scalarType": "string"
+    },
+    {
+     "id": "SearchBounds.from",
+     "kind": "field",
+     "name": "from",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "cardinality": "one",
+     "scalarType": "string"
+    },
+    {
+     "id": "SearchBounds.to",
+     "kind": "field",
+     "name": "to",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "cardinality": "one",
+     "scalarType": "string"
+    },
+    {
+     "id": "SearchBounds.languages",
+     "kind": "field",
+     "name": "languages",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "scalarType": "string"
+    },
+    {
+     "id": "SearchBounds.source_types",
+     "kind": "field",
+     "name": "source_types",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "scalarType": "string"
     },
     {
      "id": "BookStyle",

@@ -19,7 +19,7 @@ work in progress elsewhere and wait until it reaches `main`.
 | 11 | Graph export and record browser | FR-62, 64 | — | On main; search limits remain (iteration 26) |
 | 12 | Project start | FR-1, 60 | — | Open |
 | 13 | Constructs and claim relations | FR-22, 80 | 2 | Record rules for constructs, methods and relations, `construct.complete`, a narrow `construct.credit`, and the unreviewed reach through them built; records are added with `record add`; invented files only |
-| 14 | Research and admission | FR-16, 17, 19 | 3 | Open |
+| 14 | Research and admission | FR-16, 17, 19 | 3 | `research record`, `corpus`, `admit`, `reject` and `coverage` (FR-18) and the research mode built. Stemma searches nothing outside the project: the agent does, and reports; limits are recorded, not enforced. `research admit` runs the checks and fetches no copy. Invented records only; no live search session |
 | 15 | Outline and drafting | FR-24, 25 | 12, 13 | Open |
 | 16 | Voice profiles | FR-69, 70 | 12 | Open |
 | 17 | Full typesetting (contents, images, right-to-left, PDF/A, footnotes) | FR-36 to 38, 55 to 57, 91 | 5 | Held; report and book scope undecided |

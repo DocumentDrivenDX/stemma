@@ -695,6 +695,38 @@ source's `changes` is an append-only log of what commands changed on it: `at`,
 known `previous` and `from`. Neither is part of `SourceBinding` (E), so tagging
 makes nothing stale. Commands enforce the tag form; `record.valid` does not yet.
 
+**Searches.** A `search` record says what was searched for and what came back.
+Stemma calls no search service and no model: a search outside the project
+(`scope: external`) is run by whoever searched, with the host's tools, and is a
+report of it (FR-16). Only `research record` and `research corpus --save` make
+one (CONTRACT-002 B8), and `record edit` refuses it: it is history, and a wrong
+one is retired and recorded again.
+
+- `limits` holds the author's limits in their words. `bounds`, when present,
+  holds those that can be compared: `sites` and `excluded_sites` (host names,
+  each covering the hosts under it), `from` and `to` (a year or a day),
+  `languages` (language codes), and `source_types` (CSL types). A limit is
+  recorded, not enforced against any search tool, and nothing in a record shows
+  that a search stayed inside it. What a record shows to be outside is reported
+  by the `research` commands; it is not a check and breaks no rule.
+- `locations` lists where was searched, each `searched`, `failed`, or `not_run`.
+  A failed or unrun location was not searched.
+- `candidates` lists source records. `candidate_origins` gives, for each, one
+  entry for every place it was found, with the details that place supplied
+  (`supplied_fields`), so one candidate may have several. A candidate is a
+  `source` like any other, with `admission` as the author left it.
+- `run_by` is `command` for a search Stemma ran itself (the corpus search),
+  `agent` for one a model or software reports, and absent for a person's.
+- A `decision` names in `search` the search that found its source, when one did
+  (CONTRACT-002 B3).
+
+`record.valid` reports as `record_invalid`: a blank `query`; a candidate listed
+twice; an origin of a source that `candidates` does not list; a blank location,
+or one that is a path on a computer or holds a user name or password; a site
+that is no host name; a date limit that is no year or day, or one that ends
+before it starts. A source type that is no CSL type is a `csl_term`. A search
+that found nothing, names no limit, or records no location is sound.
+
 ### H. Places and restricted coordinates
 
 - Restriction applies to a location, not to a place. A place name, a gazetteer
@@ -881,7 +913,7 @@ expects it to stay reviewed.
 | Element | Evidence | Not shown |
 |---|---|---|
 | Upstream locations | Tests with invented records and faked fetches on one macOS system; the PostgreSQL worked example records real web-archive locations and what each gave on one day | That any location keeps giving what it gave |
-| UMF schema file | UMF SDK 0.10.13 reported it valid, with and without the `umf.ddd` package, on one macOS system, run again after the latest record additions; every diagnostic was a warning (unknown extension, uninterpreted relationship qualifier, unchecked extension semantics). A generation-time check confirmed members, value targets, reference target kinds, and unique relationship names. The optional `voice_profile.previous` field was added after that run, and the SDK has not been run on it | UMF checks no `umf.ddd` semantics, and in a feasibility test accepted a bad scalar, a field mismatch, and a multi-source relationship that arras rejects. No record has been validated against this schema, and no validator has been generated from it |
+| UMF schema file | UMF SDK 0.10.13 reported it valid, with and without the `umf.ddd` package, on one macOS system, run again after the latest record additions; every diagnostic was a warning (unknown extension, uninterpreted relationship qualifier, unchecked extension semantics). A generation-time check confirmed members, value targets, reference target kinds, and unique relationship names. The optional `voice_profile.previous` and `search.bounds` fields were added after that run, and the SDK has not been run on them | UMF checks no `umf.ddd` semantics, and in a feasibility test accepted a bad scalar, a field mismatch, and a multi-source relationship that arras rejects. No record has been validated against this schema, and no validator has been generated from it |
 | Canonical form | A feasibility test wrote 70 synthetic records canonically on one system. It applied Unicode normalization, which this contract forbids | This exact form, on any system |
 | Digest and applicability rules, links, `LegacyField` mapping | Design only | All |
 | Restricted store | In a feasibility test, structured restricted coordinates did not leak, but typed prose, misclassified records, and place names did | Completeness of any scan |

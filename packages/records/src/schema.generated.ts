@@ -2028,6 +2028,11 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "value": "CandidateOrigin"
    },
    "many": true
+  },
+  "bounds": {
+   "type": {
+    "value": "SearchBounds"
+   }
   }
  },
  "Decision": {
@@ -2825,6 +2830,30 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "failed",
     "not_run"
    ]
+  }
+ },
+ "SearchBounds": {
+  "sites": {
+   "type": "string",
+   "many": true
+  },
+  "excluded_sites": {
+   "type": "string",
+   "many": true
+  },
+  "from": {
+   "type": "string"
+  },
+  "to": {
+   "type": "string"
+  },
+  "languages": {
+   "type": "string",
+   "many": true
+  },
+  "source_types": {
+   "type": "string",
+   "many": true
   }
  },
  "BookStyle": {

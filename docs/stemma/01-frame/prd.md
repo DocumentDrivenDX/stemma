@@ -403,10 +403,10 @@ Each requirement carries its priority and, for P0, its delivery step.
 
 ### Subsystem: 4. Research and discovery
 
-- **FR-16** (P0, M2) — The assistant can search, within limits the author sets, and returns candidates marked as not yet decided by the author. A cited candidate is reported as unreviewed.
-- **FR-17** (P0, M2) — Adding a candidate runs source acquisition and the corpus checks and records the search query. Admission is the author's decision, recorded when they choose to admit or reject it. No check result withholds it, and it does not require rights fields to be filled.
-- **FR-18** (P1) — Searches and decisions are logged so that coverage can be reviewed, including by language, period, and region.
-- **FR-19** (P0, M2) — The assistant can be directed to search the project's source files first and to report what the corpus does not contain.
+- **FR-16** (P0, M2) — The assistant can search, within limits the author sets, and returns candidates marked as not yet decided by the author. A cited candidate is reported as unreviewed. **Built, with limits** (CONTRACT-002 B8): the assistant searches with the host's tools and reports through `research record`; Stemma calls no search service or model. Limits are recorded and compared with what is reported, not enforced against the search tool. No live search session has exercised it.
+- **FR-17** (P0, M2) — Adding a candidate runs source acquisition and the corpus checks and records the search query. Admission is the author's decision, recorded when they choose to admit or reject it. No check result withholds it, and it does not require rights fields to be filled. **Built in part** (CONTRACT-002 B8): recording and the decision, with the search that found the source and the corpus checks on it. Admission fetches no copy: acquisition is a separate command, which uses the network only when the author asks.
+- **FR-18** (P1) — Searches and decisions are logged so that coverage can be reviewed, including by language, period, and region. **Built, with limits** (CONTRACT-002 B8): searches are grouped by the languages, periods, and regions they record, and candidates by language only.
+- **FR-19** (P0, M2) — The assistant can be directed to search the project's source files first and to report what the corpus does not contain. **Built** (CONTRACT-002 B8) as a literal search of source-file text; tested on invented source files.
 
 ### Subsystem: 5. Notes, claims, and constructs
 

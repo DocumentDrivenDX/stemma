@@ -14,6 +14,7 @@ import { aliasesAfterRename, findSource, withKey } from "./enrich.ts";
 import { PROBLEMS } from "./findings.ts";
 import { type Actor, InvalidInput, MADE_BY_COMMAND, stampTime } from "./operations.ts";
 import { citationFromPassage } from "./passages.ts";
+import { searchesListing } from "./research-record.ts";
 import { carriesReview, isReviewed } from "./review.ts";
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
@@ -36,6 +37,7 @@ const NOT_EDITED: Record<string, string> = {
   passage: "A passage's words and locator are copied from its source file. Capture another with `passage capture` and retire this one.",
   decision: "A decision record is history. Record the author's decision as it is now with `source admit` or `source reject`.",
   support_record: "A support record is never edited (CONTRACT-001 G).",
+  search: "A search record is history: what was searched, within what limits, and what came back. Retire it and record the search again with `research record`.",
   import_batch: "An import record keeps what was imported as it was.",
 };
 
@@ -177,13 +179,21 @@ export function planEdit(request: EditRequest): EditPlan {
 
 // ---------- source admit and reject ----------
 
-export interface AdmissionRequest { source: string; outcome: "admitted" | "rejected"; reason?: string; actor: Actor; now: Date; token: () => string }
+export interface AdmissionRequest {
+  source: string; outcome: "admitted" | "rejected"; reason?: string; actor: Actor; now: Date; token: () => string;
+  /** The search the decision is recorded with, which must list the source. Left out, it is the first search that does. */
+  search?: string;
+}
 
 export interface AdmissionPlan {
   source: string;
   outcome: "admitted" | "rejected";
   previous: string;
   decision: string;
+  /** The search the decision is recorded with: the query that found the source. */
+  search?: string;
+  /** Other searches that also list the source. */
+  other_searches: string[];
   /** A new decision record, and the source with its admission. They are written together. */
   files: FileWrite[];
 }
@@ -197,6 +207,11 @@ export function planAdmission(corpus: Corpus, request: AdmissionRequest): Admiss
   if (request.reason !== undefined && request.reason.trim() === "") throw new InvalidInput("The reason is empty.");
   const source = idOf(findSource(corpus, request.source))!;
   const file = editable(corpus, source);
+  const listing = searchesListing(corpus, source);
+  if (request.search !== undefined && !listing.includes(request.search)) {
+    throw new InvalidInput(`${request.search} is not a recorded search in effect that lists ${source} among its candidates.`);
+  }
+  const search = request.search ?? listing[0];
   // Written to the millisecond, so that of two decisions made one after the other the later one is the latest.
   const decided = { at: request.now.toISOString(), by: { ...actor } };
   const created = { at: stampTime(request.now), by: { ...actor } };
@@ -204,10 +219,12 @@ export function planAdmission(corpus: Corpus, request: AdmissionRequest): Admiss
   const decision = canonical({
     schema: RECORD_SCHEMA, id, kind: "decision", created, source, outcome, decided,
     ...(request.reason === undefined ? {} : { reason: request.reason }),
+    ...(search === undefined ? {} : { search }),
   });
   assertValid("Decision", "decision", decision);
   return {
     source, outcome, previous: String(file.data!.admission), decision: id,
+    ...(search === undefined ? {} : { search }), other_searches: listing.filter((other) => other !== search),
     files: [
       { path: recordPath("decision", id), text: decision },
       { path: file.path, text: canonical({ ...file.data!, admission: outcome, changed: created }) },

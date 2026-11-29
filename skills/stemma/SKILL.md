@@ -51,7 +51,7 @@ imitate the missing commands by editing record or source files in unchecked ways
 |---|---|
 | `takeover` | Takes over a Word or PDF chapter, with any reference libraries: [modes/takeover.md](modes/takeover.md). `import` and `export` move reference libraries in and out (see Reference libraries). `rounds status` and `rounds choose` work through failing references one choice at a time (modes/takeover.md, Resolution rounds) |
 | `start` | `init`, then `setup`: the thesis, audience, scope and citation style as the author states them, optional constructs and methodology, and the changelog, errata and decision log, for a new project or a taken-over one: [modes/start.md](modes/start.md), which you read before asking the author anything about a new project |
-| `research` | Partly built: capturing, finding and quoting sources, research notes, and recording the author's decision to admit or reject a source. Search records are not built |
+| `research` | Capturing, finding and quoting sources and research notes (this file). Searching the project's own sources first, recording a search you ran and its candidates, the author's decision to admit or reject them, and the coverage log: [modes/research.md](modes/research.md), which you read before any search, in the project or outside it. Stemma itself searches nothing outside the project |
 | `note` | Partly built: passages, notes, claims, relations between claims, constructs and methods (see Relations between claims and the construct register), and excerpts. Places and restriction marks are not built |
 | `outline` | Not built |
 | `draft` | Not built: no drafting bundle or activity record. You can still write from captured passages, following the project's voice profile when it has one (`voice show`; [modes/voice.md](modes/voice.md)) |
@@ -323,7 +323,10 @@ fill the ledger.
   reject <id|key>`, with `--actor person:<name>` and `--reason` in their words,
   only when they say so and name the source. Never decide for them, never run it
   because a check passes or fails, and never ask for a decision as a condition
-  of going on: a source is usable either way. Each run keeps a decision record.
+  of going on: a source is usable either way. Each run keeps a decision record,
+  naming the search that found the source where one did. `research admit` and
+  `research reject` record the same decision and then show what the checks find
+  ([modes/research.md](modes/research.md)).
   Say that it records what they decided and verifies nothing.
 - **Keys.** To change a citation key, run `key rename <id|key> <new key>`. The
   old key stays as an alias, so text and records that cite it still resolve;
@@ -453,6 +456,10 @@ Then run `doctor`. At session start in a project, read its `rules.md` and run
 | `excerpt --source <id> --pages <printed pages>`, `excerpt --passage <id>` | Print at most 5 pages, or a passage with a little context, marked as quoted data |
 | `excerpt --citation <id>`, `excerpt --quotation <id>` | Show a citation, or a quotation of `report/report.json`, marked in its source page's text, within the same limits |
 | `research list` | List research notes under `research/` by path, with date and first heading |
+| `research corpus "<words>"... [--save --actor <kind>:<name>]` | Search the project's own sources, offline: where each query is found, and which sources were not searched or not reliably searched, with the reason. Read [modes/research.md](modes/research.md) first |
+| `research record --input <absolute file> --actor <kind>:<name>` | Save a search you ran with your host's tools, within the author's limits, and its candidates. Stemma runs no search. Read [modes/research.md](modes/research.md) first |
+| `research admit <id\|key> --actor person:<name> [--reason <text>] [--search <id>]` / `research reject …` | As `source admit` and `reject`, only when the author decides, then what the project holds of the source and what the checks find about it. Fetches nothing |
+| `research coverage` | The logged searches and decisions by language, period and region, unknown values apart |
 | `record show <id>` / `record search "<words>" [--kind <kind>] [--limit <n>] [--offset <n>]` | The explorer's record page (fields, states, links both ways, and references it cannot show) and its search; writes nothing |
 | `record trace <record id \| chp-id:line>` | From a sentence to its claims, evidence, passages and sources, or from a claim, note, passage, source or citation back to the sentences; lists every broken, missing or withheld link |
 | `graph neighbors <record id> [--depth <n>] [--limit <n>]` | What a record is connected to, and how much was left out |
