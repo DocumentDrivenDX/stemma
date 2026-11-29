@@ -18,7 +18,7 @@ export interface ServedData {
   moduleText: string;
   graphText: string;
   views: Record<string, unknown>;
-  manuscript: { state: string };
+  manuscript: { state: string; chapters?: unknown };
   search: SearchData;
   /** What each source file records of its original, for the page it is and the digests that may be given. */
   originals?: Record<string, TextOriginal>;
@@ -109,7 +109,7 @@ export async function answersOf(data: ServedData, mostBytes: number = MOST_ANSWE
   };
   const answer = async (route: string, body: unknown): Promise<Answer> => {
     if (!isObject(body)) return BAD;
-    if (route === "boot") return ok({ banner, manuscript_state: manuscript.state });
+    if (route === "boot") return ok({ banner, manuscript_state: manuscript.state, chapters: manuscript.chapters !== undefined });
     if (route === "manuscript") return ok(manuscript);
     if (route === "original-page") {
       const { text, index } = body;

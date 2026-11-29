@@ -9,6 +9,8 @@ import {
   canonical, citationKeys, compareCodePoints, type Corpus, idOf, isLocalPath, isObject, isRetired, type Json, type JsonObject,
   type LoadedFile,
 } from "@stemma/records";
+import { keptHyphensIn, readingsWithout } from "./matching/kept-hyphens.ts";
+import { findQuotation, fold } from "./matching/quote-fold.ts";
 import { placeOf, slicePoints, SourceTexts, type StreamName, type TextView, codePoints } from "./matching/texts.ts";
 import { InvalidInput } from "./operations.ts";
 import { grouped } from "./corpus-index.ts";
@@ -127,6 +129,21 @@ export interface SourceViewOptions {
 
 export interface SourceViewRequest { kind: "citation" | "passage" | "quotation"; id: string }
 
+/** One citation item of a chapter file, as it reads now. */
+export interface ChapterCited {
+  /** What the view is known by. */
+  id: string;
+  key: string;
+  locator?: { label: string; value: string };
+  /** The citation record the item names. */
+  record?: string;
+  sentence?: string;
+  /** The words the chapter quotes and attributes to this item. */
+  quoted: string[];
+  /** The words a chapter taken over from a PDF kept with a line-end hyphen (CONTRACT-002 D). */
+  keptHyphens?: string[];
+}
+
 const WHY: Record<Exclude<SourceViewState, "citation_differs" | "invalid_anchor" | "no_passage" | "retired" | "not_exported">, string> = {
   highlighted: "The passage's address still gives exactly the words the passage copied from this source file.",
   changed: "The source text at the passage's address is no longer what the passage copied: the page changed after it was captured, or the record does. Nothing is highlighted. Run `check`, look at the change, and capture the passage again if the words still stand.",
@@ -134,6 +151,7 @@ const WHY: Record<Exclude<SourceViewState, "citation_differs" | "invalid_anchor"
   damaged_file: "The source file is damaged or breaks a record rule, so none of its text is used. Nothing is highlighted. Run `check` for what is wrong with it.",
 };
 
+const foldStored = (text: string) => fold(text, "stored");
 const list = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isObject) : []);
 const invalid = (file: LoadedFile): boolean => file.problems.some((p) => p.reason === "record_invalid");
 const words = (value: unknown): value is string => typeof value === "string" && value !== "";
@@ -456,6 +474,56 @@ export class SourceViews {
     if (found.length === 0 && !cited) found.push("its key and its source name different works");
     if (found.length > 0) return give(differs(`The citation disagrees with its passage: ${found.join("; ")}. Nothing is highlighted. Make the citation agree, or point it at the right passage.`));
     return give({ state: "highlighted", why: "The citation's quotation, cited place and work agree with its passage, whose address still gives exactly those words." });
+  }
+
+  /**
+   * A citation as a chapter file cites it now (CONTRACT-005 L, "The chapter
+   * files"). The chapter says what is cited: its key, its place and the words it
+   * quotes. The citation record it names says only which passage that is; its
+   * own key, place and quotation are what was first written, and are not read.
+   */
+  chapterCitation(cited: ChapterCited): SourceView {
+    const named = cited.key === "?" ? undefined : this.named(cited.key);
+    const work = named && "id" in named ? named.id : undefined;
+    const record = cited.record === undefined ? undefined : this.record(cited.record, "citation");
+    const live = record && !invalid(record) && !isRetired(record.data!) ? record.data! : undefined;
+    const pointer = releasable(live?.passage);
+    const base = {
+      schema: SOURCE_VIEW_SCHEMA as typeof SOURCE_VIEW_SCHEMA, kind: "citation" as const, id: cited.id, segments: [],
+      ...(work === undefined ? {} : { work: this.work(work) }), ...(cited.locator ? { locator: { ...cited.locator } } : {}),
+      citation: { ...optional("key", releasable(cited.key)), ...optional("sentence", releasable(cited.sentence)) },
+      passages: pointer ? [{ passage: pointer }] : [],
+    };
+    const give = ({ state, why }: Failure | { state: "highlighted"; why: string }): SourceView => ({ ...base, state, why });
+    const none = (why: string) => give({ state: "no_passage", why: `${why}, so no words of the source are tied to it and nothing is highlighted. Find the words and capture them as a passage.` });
+    if (cited.key === "?") return give({ state: "no_passage", why: "The chapter ties this citation to no source, so there is no source to open and nothing is highlighted. `rounds status` lists it, with what may be done." });
+    if (cited.record === undefined) return none("The chapter's citation names no citation record");
+    if (!record) return none("No readable citation record has the ID the chapter's citation names");
+    if (!live) return none("The citation record the chapter's citation names is retired or breaks a record rule");
+    if (!pointer) return none("The citation records no passage");
+    const failed = this.passagesState(base.passages);
+    if (failed) return give(failed);
+    const passage = this.record(pointer, "passage")!.data!;
+    const found: string[] = [];
+    if (!named || "problem" in named) found.push(`the chapter's key ${said(cited.key)} ${named && "problem" in named ? named.problem : "names no source"}`);
+    else if (!this.supports(named.id, String(passage.source))) found.push(`the chapter's key ${said(cited.key)} names neither the passage's source nor a part of it`);
+    const stored = isObject(passage.locator) ? passage.locator : {};
+    // A range's hyphen and its dash are one mark, as the build reads them (CONTRACT-006 G).
+    const plain = (value: unknown) => String(value).replace(/-/g, "–").trim();
+    if (!cited.locator) found.push("the chapter cites no place");
+    else if (cited.locator.label !== stored.label || plain(cited.locator.value) !== plain(stored.value)) found.push("the place the chapter cites is not the passage's");
+    const words = foldStored(String((passage.quote as JsonObject).exact));
+    const away = cited.quoted.filter((quotation) => {
+      if (findQuotation(words, quotation)) return false;
+      const hyphens = cited.keptHyphens ? keptHyphensIn(quotation, cited.keptHyphens) : [];
+      return !(hyphens.length > 0 && readingsWithout(words, quotation, hyphens).some((reading) => findQuotation(words, reading.quotation)));
+    });
+    if (away.length > 0) found.push(`${away.length === 1 ? "words the chapter quotes from it are" : `${away.length} quotations the chapter takes from it are`} not in the passage's words (mark words that quote no source \`.not-quote\`)`);
+    if (found.length > 0) return give(differs(`The chapter's citation disagrees with its passage: ${found.join("; ")}. Nothing is highlighted. \`check\` says more.`));
+    return give({
+      state: "highlighted",
+      why: `The cited work and place the chapter gives agree with the citation's passage, whose address still gives exactly the words it copied${cited.quoted.length > 0 ? ", and what the chapter quotes from this citation is among them" : ""}. This does not show that the words support the sentence.`,
+    });
   }
 
   quotation(id: string): SourceView {

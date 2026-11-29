@@ -37,6 +37,13 @@ const outputOf = (root: string, options: Options): string => resolve(root, optio
 
 const total = (list: { count: number }[]) => list.reduce((n, one) => n + one.count, 0);
 
+function chapterLines({ manuscript: { chapters } }: Export): string[] {
+  if (chapters?.state !== "read") return [];
+  const citations = chapters.notes.flatMap((n) => n.citations);
+  const shown = citations.filter((c) => c.view.state === "highlighted").length;
+  return [`Chapters: ${chapters.chapters.length} chapter file(s), as read now: ${shown} of ${citations.length} citations open highlighted in their source; the others say why they do not.`];
+}
+
 function manuscriptLines({ manuscript }: Export): string[] {
   if (manuscript.state !== "read") return [];
   const quotations = Object.values(manuscript.quotations);
@@ -104,6 +111,7 @@ export async function graphExport(options: Options): Promise<number> {
     `States shown where they apply: ${manifest.states.computed.join(", ")}.${manifest.states.not_computed.length > 0 ? ` Not computed: ${manifest.states.not_computed.join(", ")}.` : ""} Support states rest on recorded model judgments, not verification. A record with no state has not been shown to be clear.`,
     ...manifest.warnings.map((w) => `WARNING ${w.code}: ${w.message}${w.records.length > 0 ? ` ${w.code === "records_left_out" ? "Files" : "Records"}: ${w.records.slice(0, 20).join(", ")}${w.records.length > 20 ? ` and ${w.records.length - 20} more, all listed in ${MANIFEST}` : ""}.` : ""}`),
     ...manuscriptLines(made),
+    ...chapterLines(made),
     "These files hold passage text, the text of the source pages that passages lie on, and other record contents, and the report's text when there is one: anyone who is given them can read all of it.",
     options.page ? `Open ${join(out, PAGE)} in a browser. After records change, export again and reload.` : "No page was made; add --page for explorer.html.",
   ];

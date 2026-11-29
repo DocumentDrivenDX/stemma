@@ -276,6 +276,39 @@ Research notes are working prose in the project, kept in Git with it.
   passage, or the quotation of a citation that names one), and, for a citation a
   chapter file names, what the chapter file says: change that in the file.
 
+## Recording what is behind a report
+
+When a report is written and the author wants what is behind it in records, add
+them in one run: `report record --input <absolute file> --actor
+model:<your model name>`, with a JSON file in the scratch or temporary folder,
+not in the project, such as:
+
+```json
+{
+  "notes": [{"ref": "n1", "type": "extract", "passages": ["psg-…"]},
+            {"ref": "n2", "type": "paraphrase", "passages": ["psg-…"], "body": "<your words>"}],
+  "claims": [{"ref": "c1", "text": "…", "role": "claim", "confidence": "medium", "reason": "…"}],
+  "attestations": [{"claim": "c1", "evidence": "n1", "stance": "supports"}],
+  "sentences": [{"text": "<a sentence of the report>", "cites": ["psg-…", {"passage": "psg-…", "key": "<key of the work cited>"}], "claims": ["c1"]}]
+}
+```
+
+`citations` also takes single citation records. Capture each passage first with
+`passage capture`; the run copies quotations and places from them, so give no
+`quotation`, `locator`, `id`, `created`, or `review`, and no `body` for an
+extract. Each `sentences` entry makes one citation for each passage it cites.
+
+- Everything written is unreviewed and in effect. Nothing waits for review.
+- Entries that cannot be made or break a record rule are not written, nor is
+  anything that names one by `ref`. Tell the author which and why. Correct them
+  and run a file with **only those entries**, naming written records by ID: the
+  run does not notice duplicates, so never rerun the whole file.
+- Leave out what you do not have. A claim with no confidence or reason is
+  written and shows as incomplete in `check`; never invent one, a stance, or a
+  link to fill it or to get an entry accepted.
+- Run `check` afterwards. It compares quotations and places; it does not show
+  that a passage supports a sentence.
+
 ## Relations between claims and the construct register
 
 Add these with `record add`, change them with `record edit`, as your own
@@ -443,6 +476,7 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `import <absolute file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` | Bring a reference library in as candidate sources; the file is only read. The same bytes again write nothing without `--again`. A fault names its line and nothing is written (see Reference libraries) |
 | `export --kind <csl-json\|biblatex\|ris> --out <new file> [--batch <import id>] [--policy report\|strict]` | Write sources as one library, with a report of what the file cannot hold. `--out` is taken from the project directory and never overwrites |
 | `record add <kind> --input <absolute file> --actor <person\|model\|software>:<name>` | Add a record, such as a `source`, `citation`, `claim`, or `note` |
+| `report record --input <absolute file> --actor <person\|model\|software>:<name>` | Add many notes, claims, attestations, citations, and cited report sentences in one run; see Recording what is behind a report |
 | `record edit <id> --input <absolute file> --actor <kind>:<name>` | Change fields of one record (see Notes, claims and review) |
 | `source admit <id\|key> --actor person:<name> [--reason <text>]` / `source reject …` | Record the author's decision on a source, only when they make it |
 | `key rename <id\|key> <new key> --actor <kind>:<name>` | Change a citation key, keeping the old one as an alias |
@@ -641,6 +675,30 @@ What to tell them, once:
   expected: pass on the reason the page gives. Do not edit or reconvert source
   text, move a passage's address, or change a quotation to get a mark.
 
+### The chapters in the browser
+
+When the project has chapter files under `manuscript/`, taken over or drafted,
+both the served page and the offline page have a **Chapters** view: their text,
+with citations formatted as `build draft` formats them (one in running text is a
+footnote). The author clicks a note's citation, or a bibliography entry, to open
+the source, the same way as in the report's **Manuscript** view, originals
+included. It is the chapter files as read, not the PDF.
+
+- Words are highlighted only where the citation's record names a captured
+  passage, and the chapter's key, place, and quoted words agree with it now.
+  `takeover` captures no passage, so a just taken-over chapter highlights
+  nothing: say so before they find out. Each pane says why.
+- To make a citation highlight, find the words with `passage find`, capture them
+  with `passage capture`, and name the passage on the citation's record with
+  `record edit --id <cit-…>`, setting `passage`. Never type quoted words, choose
+  words only because they would highlight, or change a chapter's locator or
+  quotation to get a mark without the author's say. A highlight does not show
+  that the words support the sentence.
+- For a citation takeover read, the pane gives where it stood in the original
+  file (paragraph, or page and lines), and says when the sentence has changed
+  since. Text with no citation, and text written since, has no recorded place:
+  never work one out by searching the original.
+
 **Showing originals.** The project holds no originals, so the page can show one
 only from `.stemma/originals/` in the project or from a place named with
 `--originals` (relative names are taken from the project). A file is used only
@@ -684,8 +742,9 @@ same one.
   is one, and other record contents. Say so once: anyone given the file can read
   all of it. Do not send or publish it unasked, and do not commit
   it; the default under `build/` is ignored by git.
-- It does not hold other source pages, files under `manuscript/` or research
-  notes. Pass on the command's warnings and what it says was left out.
+- It does not hold other source pages or research notes. It holds the text of
+  the chapter files in its **Chapters** view, when there are any. Pass on the
+  command's warnings and what it says was left out.
 - When the project has `report/report.json`, the page's **Manuscript** view shows
   that report: the author can click a quotation, a note's citation or a
   bibliography entry to see its source with the cited words marked. It reads only

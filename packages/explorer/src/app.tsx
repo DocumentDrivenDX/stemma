@@ -44,18 +44,22 @@ export interface Search {
 
 /**
  * The frame and the data notice, then the record browser, or the manuscript when
- * the project has a report, or the served page's Search view.
+ * the project has a report, or its chapter files when it has any, or the served
+ * page's Search view.
  */
-export function Explorer({ banner, served = false, manuscript, search, ...records }: BrowserData & {
-  banner: BannerData; served?: boolean; manuscript: ((route: ManuscriptRoute) => ReactNode) | undefined; search?: Search;
+export function Explorer({ banner, served = false, manuscript, chapters, search, ...records }: BrowserData & {
+  banner: BannerData; served?: boolean; manuscript: ((route: ManuscriptRoute) => ReactNode) | undefined;
+  chapters: ((route: ManuscriptRoute) => ReactNode) | undefined; search?: Search;
 }) {
   const hash = useHash();
-  const route = manuscript && manuscriptRouteOf(hash);
+  const report = manuscript && manuscriptRouteOf(hash);
+  const chapter = chapters && manuscriptRouteOf(hash, "chapters");
+  const route = report || chapter;
   const searching = search && searchRouteOf(hash);
   return (
     <>
       <Frame data={banner}>
-        {!manuscript && !search ? null : (
+        {!manuscript && !chapters && !search ? null : (
           <nav aria-label="Views" className="stemma-views">
             <a href="#/explore" aria-current={route || searching ? undefined : "page"}>Records</a>
             {search ? (
@@ -65,12 +69,13 @@ export function Explorer({ banner, served = false, manuscript, search, ...record
                 window.location.hash = searchHref({ type: undefined, page: 1, text: search.last() });
               }}>Search</a>
             ) : null}
-            {manuscript ? <a href="#/manuscript" aria-current={route ? "page" : undefined}>Manuscript</a> : null}
+            {manuscript ? <a href="#/manuscript" aria-current={report ? "page" : undefined}>Manuscript</a> : null}
+            {chapters ? <a href="#/chapters" aria-current={chapter ? "page" : undefined}>Chapters</a> : null}
           </nav>
         )}
       </Frame>
       <Banner data={banner} served={served} />
-      {searching ? search!.view(searching) : route ? manuscript!(route) : <Records {...records} />}
+      {searching ? search!.view(searching) : report ? manuscript!(report) : chapter ? chapters!(chapter) : <Records {...records} />}
     </>
   );
 }

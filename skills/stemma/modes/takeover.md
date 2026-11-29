@@ -262,6 +262,11 @@ before they write or build.
   <original> --source <id> --acquired-at <time> --actor <kind>:<name>`, or
   `source capture` to keep the file first. Add details with `source enrich` and
   `--from`. A text with no pages cannot confirm a cited page.
+- **Read it with the sources beside it.** `browse` (or `open`) has a
+  **Chapters** view of the copy: each citation and bibliography entry opens its
+  source, and a citation gives its place in their original file. Nothing is
+  highlighted until a citation names a captured passage (SKILL.md, The chapters
+  in the browser).
 - **Repeated entries** are not merged. One choice can settle exact repeats (below).
 - **Review** is optional and out of line (`unreviewed list`, `reviewed`).
 

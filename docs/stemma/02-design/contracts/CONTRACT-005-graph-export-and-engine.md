@@ -58,7 +58,7 @@ fact.
 | `arras-static.json` | arras static configuration naming the two files by relative path, for hosted delivery |
 | `stemma.states.json` | Record states (J), for exported records |
 | `stemma.sourceviews.json` | Source views (K) of exported passages and citations, `author` audience only |
-| `stemma.manuscript.json` | The manuscript view (L), `author` audience only. Written by every export; it says so when the project has no report |
+| `stemma.manuscript.json` | The manuscript view (L), `author` audience only: the report, and the chapter files when there are any. Written by every export; it says so when the project has no report |
 | `stemma.export.json` | Manifest, schema `stemma.graph-export/0`: `audience`, `scope`, `corpus_digest`, `data_identity` (J), `exporter`, `arras`, `arras_view`, `search_fold`, SHA-256 of each other file (`files`), `counts`, `omissions[]` (type, reason, count), `dropped_links[]` (relationship, reason, count), `states` (computed, not computed, the checks used and those left out with why), `warnings[]` (code, message, records) |
 | `explorer.html` | With `--page`: one self-contained page with the module and graph texts inlined |
 
@@ -570,7 +570,8 @@ listed with its digest in the manifest.
 **What is read.** `report/report.json` and the template its `manuscript` names:
 the directory `build report` uses when none is named. Other report directories,
 the generated `report.md`, `report.typ`, `report.pdf`, and `verification.md`,
-and the files under `manuscript/` are not read. The template name is a relative
+and the files under `manuscript/` are not read for it; those are read as "The
+chapter files" below says. The template name is a relative
 path that stays inside `report/`. It, `report.json`, and each directory on the
 way are read only when they are plain files and directories, never links.
 
@@ -647,6 +648,90 @@ highlights nothing. On a narrow screen the pane lies over
 the lower part of the window and can be closed. The content security policy (D)
 is unchanged and the page sends no request.
 
+**The chapter files.** A project with files under `manuscript/` (the Stemma
+copy of CONTRACT-006 A to H, taken over or written) also has `chapters` in
+`stemma.manuscript.json`. A project with none has no such field, and its file
+is as it was. `state` of the view then speaks of the report alone: it is `none`
+for a project with chapters and no report.
+
+It is made from the one parsed model that checks and builds read (CONTRACT-006
+D), in the order `build draft` sets the chapters. No link, citation, highlight,
+or place comes from matching text. `chapters` holds `state` (`read`, or
+`unavailable` with `why`), `chapters[]` (`path`, `title?`, `body[]`,
+`endnotes[]`), `notes[]`, `bibliography[]`, `works{}`, and `problems[]`.
+
+- A `body` is a tree of headings (levels 1 to 4), paragraphs, block quotes,
+  lists, tables, figures (alternative text and caption; no image),
+  alternatives sections, and unconverted blocks, as written. Its parts are text
+  with its emphasis, language, and direction, note markers, citation clusters,
+  hard line breaks, and `withheld`. Text is literal: no asterisk, angle bracket,
+  or address in it is read as markup. A cross-reference shows a figure's or
+  table's number, and otherwise the ID it names, marked. An index entry shows
+  nothing.
+- Notes are numbered as `build draft` numbers them (CONTRACT-006 G): a citation
+  in running text becomes a footnote, adjacent ones share it, and footnotes and
+  endnotes are two series. The citations are formatted by the same processor in
+  the same order, and the bibliography lists the cited works and
+  `bibliography_include`. Punctuation is not moved around a note number as the
+  build moves it in every case, and footnotes are listed after the text,
+  endnotes after their chapter.
+- A note's `citations[]` has one entry for each citation item: `key` and
+  `locator?` as the chapter writes them, `source?`, `entry?`, `text?` (the
+  formatted words of its cluster) or `withheld?`, `as_found?` for an item tied
+  to no source, `sentence?`, `quoted[]` (the words the chapter quotes and
+  attributes to the item), `note_quotation?` (the passage's words the build puts
+  in the note, only when the view is `highlighted`), `original?`, and `view`.
+- A bibliography entry holds `source?`, `text?` or `withheld?`, and `places[]`
+  (`note`, `citation`).
+
+**A chapter citation's view** is a source view of `kind` `citation` (K), made
+from what the chapter says now: "one writable copy" (CONTRACT-006 D) makes the
+record's own key, locator, quotation, and sentence history, and none of them is
+read. The record that the item's `id` names says only which passage it is. The
+view is `highlighted` only when that record is in effect and names a passage
+that is `highlighted`; the chapter's key names exactly one source that is the
+passage's source or a part of it; the chapter cites the passage's place (the
+same locator label and value, a hyphen and an en dash read as one mark, as the
+build reads them); and every quotation the chapter attributes to the item stands
+in the passage's words under `quote-fold/0` (CONTRACT-002 D). Otherwise it is
+`no_passage` or `citation_differs`, or the passage's own state, says why, and
+highlights nothing. `takeover` captures no passage, so each of its citations is
+`no_passage` until one is captured and named. A highlight shows which words the
+citation rests on; it does not show that they support the sentence.
+
+**The place in the original.** `original` holds what records say of the file
+that was taken over: `file` (the batch's `original_name`), `citation` (the
+citation record's `document_position`), `sentence` (the `document_position` of
+an origin, of the same batch, of a claim whose span holds the item), and
+`sentence_changed` when the record's sentence digest is not the sentence as the
+chapter reads now. `takeover` records a place only for what it recorded: a
+sentence with no citation has none, and text written since has none. The
+original file itself is not shown.
+
+**Disclosure** is as above. Chapter text, quoted words, sentences, places, and
+records' words that begin as a local path are withheld. Nothing rests on a
+retired or invalid citation record: its passage, found text, and place are not
+given. A view that would rest on a passage or source left out is
+`not_exported`, with no text, pointer, or detail. The coordinate scan covers
+the chapters. Something withheld or left out, a chapter file that cannot be
+read, and a citation the processor could not format warn
+`manuscript_incomplete`; a citation that is not highlighted does not. The
+chapters have the 8,000,000 byte limit to themselves; over it they are
+`unavailable` with that reason, and the report is kept.
+
+**Showing the chapters.** When there are chapters, the host page shows a
+control to them at the fragment route `#/chapters`, with the report's routes
+under that name. The page says that these are the chapter files as read, not
+the typeset PDF. Everything is text nodes under K; no address in chapter text
+or a citation becomes a link, and nothing is loaded. A citation's words, or for
+a cluster of several works a link for each, open its pane: the formatted
+citation, the cited source, the place in the original, the quoted words, and its
+view with the passage views, shown as K and M say, originals and estimates on
+scans included. A bibliography entry opens the first of its places whose view is
+`highlighted`, else the first, saying which, and lists every place with its
+state. There is no limit on the number of sources; the served page (M) has no
+size limit.
+
 ### M. The local server
 
 `browse` (CONTRACT-002 B; ADR-012) serves the explorer to a browser on the same
@@ -687,7 +772,7 @@ for by a digest the snapshot records, in places the command was given
 | `GET /pdf-worker.js`, `GET /pdfjs/pdf.worker.min.js`, `GET /pdfjs/openjpeg_nowasm_fallback.js`, `GET /pdfjs/jbig2_nowasm_fallback.js` | none | The pinned pdf.js worker and its two image decoders. They hold no project data |
 | `POST /api/session` | `{}`, signed with the one-time code | `{"secret"}`, once; after that the refusal `code_used` or `code_expired` |
 | `POST /api/status` | `{}` | `{"state": "current" \| "rebuilding" \| "failed", "data_identity"?, "message"?}` |
-| `POST /api/boot` | `{}` | Banner data and the manuscript view's state |
+| `POST /api/boot` | `{}` | Banner data, the manuscript view's state, and whether it holds chapters |
 | `POST /api/arras` | `{"call"}` with `call` one of `version`, `viewer`, `meta`, `status`, `schemaCatalog`; or `{"call": "export", "request"}` | What arras's static client answers |
 | `POST /api/query` | `{"module", "query", "variables"?}` | What arras's `moduleQuery` answers, or its refusal; for arras's search query, Stemma's answer in its shape |
 | `POST /api/search` | `{"text", "type"?, "offset", "limit"}` and nothing else | One page of Stemma's search ("Search") |

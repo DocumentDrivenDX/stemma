@@ -29,7 +29,7 @@ body{margin:0;background:var(--arras-color-ground);color:var(--arras-color-text)
 .stemma-broken,.stemma-reading a.stemma-quotation.stemma-broken{color:var(--stm-color-bad);text-decoration-style:dashed;text-decoration-color:var(--stm-color-bad)}
 .stemma-note-ref,.stemma-back{font:inherit;color:var(--arras-color-accent);background:none;border:0;padding:0 .2em;cursor:pointer;text-decoration:underline}
 .stemma-back{font-size:.8rem;padding:0}
-.stemma-notes{font-size:.9rem;padding-left:2.5rem}.stemma-bibliography{list-style:none;padding:0}.stemma-bibliography li{padding-left:2rem;text-indent:-2rem;margin:.5rem 0}
+.stemma-notes{font-size:.9rem;padding-left:2.5rem}.stemma-chapter-notes{list-style:none}.stemma-chapter-notes li{position:relative}.stemma-note-label{position:absolute;right:calc(100% + .5rem);top:0;white-space:nowrap}.stemma-table{border-collapse:collapse}.stemma-table th,.stemma-table td{border:1px solid var(--arras-color-border);padding:.2rem .4rem;text-align:start;vertical-align:top}.stemma-reading figure{margin:1rem 0;overflow-x:auto}.stemma-unconverted{border-left:3px solid var(--stm-color-line-strong);padding-left:.75rem}.stemma-bibliography{list-style:none;padding:0}.stemma-bibliography li{padding-left:2rem;text-indent:-2rem;margin:.5rem 0}
 .stemma-pane{flex:0 0 clamp(20rem,40vw,40rem);box-sizing:border-box;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--arras-color-surface);color:var(--arras-color-text);border-left:1px solid var(--stm-color-line-strong)}
 .stemma-pane-bar{padding:.4rem .75rem;border-bottom:1px solid var(--arras-color-border);font-size:.875rem;text-align:right}
 .stemma-pane .stemma-source{flex:1 1 auto;min-height:0;position:static;max-height:none;border:0}

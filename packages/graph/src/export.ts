@@ -208,6 +208,8 @@ const SERVED_WORDS: [Warning["code"], string, string][] = [
   ["broken_references", ", then export again.", "; the page reads the files again when they change."],
   ["manuscript_unavailable", "The report is not in this export:", "The report cannot be shown:"],
   ["manuscript_unavailable", "Fix it, then export again.", "Fix it; the page reads it again."],
+  ["manuscript_unavailable", "The chapters are not in this export:", "The chapters cannot be shown:"],
+  ["manuscript_unavailable", "Fix the chapter files, then export again.", "Fix the chapter files; the page reads them again."],
   ["coordinates_in_views", "The export was written with it, so anyone given the export can read it. If it locates a restricted site, do not pass the export on.", "The served page shows it. If it locates a restricted site, do not pass on what you copy from the page."],
   ["coordinates_in_manuscript", "The export was written with it, so anyone given the export can read it. If it locates a restricted site, do not pass the export on.", "The served page shows it. If it locates a restricted site, do not pass on what you copy from the page."],
 ];

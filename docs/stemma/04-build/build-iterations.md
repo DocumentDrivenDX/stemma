@@ -30,13 +30,13 @@ work in progress elsewhere and wait until it reaches `main`.
 | 22 | Places and maps | FR-81, 66 to 68 | 11, 13 | Open after 11, 13 |
 | 23 | Reviewer package and comments | FR-46, 79 | 18, 20, 22 | Held |
 | 24 | A citation shown in its source: agent and graph browser | FEAT-012, FR-61, FR-64 (to be specified) | 11 | On main; originals not opened yet (25) |
-| 25 | Manuscript browser: from a reference to the highlighted source | FEAT-012, FR-65 (to be specified) | 24, 1, 4 | Clickable report, `stemma browse`, originals with highlighting where positions are certain and labelled estimates on scans, and MCP on main; other manuscripts not built |
+| 25 | Manuscript browser: from a reference to the highlighted source | FEAT-012, FR-65 (to be specified) | 24, 1, 4 | Clickable report and chapter files, `stemma browse`, originals with highlighting where positions are certain and labelled estimates on scans, and MCP built. A chapter citation is highlighted only where its record names a captured passage; takeover captures none. Places in a taken-over original are shown for citing sentences only. Chapters tested on invented files only |
 | 26 | Large projects: thousands of sources | FEAT-011 (FR-63), FEAT-012 | 11; before 25 | Faster export and complete paged search in `stemma browse` on main; export memory over 4 GB; offline page still limited |
 | 27 | Import DOCX and PDF manuscripts, end to end | FEAT-015, FR-71 to 73 (PDF to be specified) | 1, 6, 7 | Requested; takeover strand. `takeover` reads Word and PDF chapters, tested on invented files only; PDF tables are not recognized, and no real manuscript has been accepted |
 | 28 | Several locations for an original | FR-98 | — | Built, with limits: a private copy is found locally by hash before any address is asked, not in the listed order; a supplied original counts only by hash; fall-through after a real refusal exercised against local servers through a substituted fetch only; explorer and excerpt views show every listed location |
 | 29 | Source text not held: report it, fetch and convert it again | FR-104 | 28 | Built, with limits: supplied, typed, hand-corrected text, or text from other converter versions, may not be reproducible; a changed web page may not restore |
 | 30 | Technical sources: versions, repository files, findable places, exact code and tables, a page's own content, technical checks and citation forms, quoted code in builds | FR-99 to 103, 106 to 108 | 28 | Built, with limits, on invented files: citation forms are unverified; code blocks print in report builds only; a chapter file has no code block; code layout comes only from converter rules 3 and repository files |
-| 31 | Records behind a report in one run | FR-105 (P1) | 2 | Not built |
+| 31 | Records behind a report in one run | FR-105 (P1) | 2 | `report record` built (CONTRACT-002 B11), on invented records only. It makes notes, claims, attestations, citations, and cited sentences; other record kinds are added one at a time |
 
 ## Iteration 24: see a citation inline with its source
 
