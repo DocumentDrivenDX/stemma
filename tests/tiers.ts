@@ -71,6 +71,7 @@ export const FAST: string[] = [
   "support-accuracy",
   "takeover",
   "takeover-binding",
+  "takeover-layout",
   "technical-checks",
   "tiers",
   "word",

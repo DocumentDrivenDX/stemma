@@ -12,6 +12,9 @@ export const WORD_COVERAGE = [
   "Images and embedded objects are not read; their names are listed.",
   "Hidden text is read as ordinary text. It is reported where it is set on the text itself, not where only a style hides it.",
   "Headings come from paragraph styles and outline levels, and captions from the Caption style. Other headings and captions are read as body text.",
+  "A block quotation comes from a paragraph style, or a style it is based on, named Quote, Intense Quote, Block Text, Block Quote, Block Quotation, Quotation, or Quotations. A quotation set off only by indentation or other formatting is read as body text.",
+  "A list comes from Word's numbering definitions. A paragraph numbered by a definition the file does not hold is read as an ordinary paragraph.",
+  "Italic and bold are read where set on the text or by its character style, not where the paragraph's own style sets them, and right-to-left text where set on the text. Style rules that switch each other off are not worked out.",
   "Footnote and endnote labels are counted in order of reference and may differ from the marks Word prints.",
   "Style, numbering, setting, font, theme, and package parts are not examined for text.",
 ];
@@ -85,6 +88,18 @@ export type RevisionKind =
   | "insertion" | "deletion" | "move_to" | "move_from" | "paragraph_mark_inserted" | "paragraph_mark_removed"
   | "row_inserted" | "row_deleted" | "cell_inserted" | "cell_deleted" | "cell_merged" | "formatting";
 
+/** Formatting of a paragraph's text that the Stemma copy has no way to hold, and a link, whose target it cannot hold. */
+export type WordUnkeptKind =
+  | "underline" | "strikethrough" | "superscript" | "subscript" | "small_capitals" | "all_capitals" | "highlighting"
+  | "roman_in_italic" | "link";
+
+export interface WordUnkept {
+  kind: WordUnkeptKind;
+  place: Place;
+  /** A link's target: an address, or `#` and a place in the file. */
+  detail?: string;
+}
+
 /** One tracked change. Removed text is not carried. */
 export interface Revision {
   kind: RevisionKind;
@@ -120,6 +135,8 @@ export interface WordReading {
   fields: WordField[];
   revisions: Revision[];
   items: WordItem[];
+  /** The text is in the paragraphs; only what is named here is not. */
+  unkept: WordUnkept[];
   parts: PartReport[];
   account: WordAccount;
 }

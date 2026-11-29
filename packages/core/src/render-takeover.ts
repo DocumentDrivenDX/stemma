@@ -85,6 +85,7 @@ interface TakeoverSummary {
   takeover: OpenTakeover;
   comments: number;
   tracked_changes: number;
+  carried: { italic: number; bold: number; right_to_left: number; block_quotes: number; list_items: number };
   not_converted: string[];
   revision_view: string;
   coverage: string[];
@@ -188,7 +189,8 @@ export function renderTakeover(body: TakeoverSummary): string {
     `Citations written: ${counts.citations}: ${counts.bound} linked to one list entry, ${counts.ambiguous} unresolved (key ?). A link names an entry; it verifies nothing.`,
     `Footnotes: ${counts.footnotes}. Endnotes: ${counts.endnotes}. Notes no rule read as a citation: ${counts.unclassified}.`,
     `Sources made from list entries: ${counts.sources}. Claims, unreviewed: ${counts.claims}.`,
-    `Quotations in double quotation marks: ${counts.quotations.attributed} tied to one citation, ${counts.quotations.unattributed} not. Each one not tied to a citation is an open finding in \`check\`.`,
+    `Quotations, in double quotation marks or set as block quotations: ${counts.quotations.attributed} tied to one citation, ${counts.quotations.unattributed} not. Each one not tied to a citation is an open finding in \`check\`.`,
+    `Layout kept in the chapter: ${body.carried.block_quotes} block quotation(s), ${body.carried.list_items} list item(s), ${body.carried.italic} italic, ${body.carried.bold} bold and ${body.carried.right_to_left} right-to-left stretch(es).`,
     `Word comments: ${body.comments}. Tracked changes: ${body.tracked_changes}.${body.tracked_changes > 0 ? ` ${body.revision_view}` : ""}`,
     ...libraryLines(body.libraries), ...fieldLines(body.fields), ...bindingLines(body),
   ];
@@ -196,7 +198,7 @@ export function renderTakeover(body: TakeoverSummary): string {
     lines.push(`Linked citations to look at by hand: ${look.with_working_marker} with a working marker, ${look.to_entries_with_a_bracketed_note} to an entry with a bracketed note, ${look.to_entries_with_a_long_surname_form} to an entry whose author names may run together.`);
   }
   lines.push(...renderOpenTakeover(body.takeover));
-  lines.push("", "Not carried into the chapter:", ...body.not_converted.map((n) => `   - ${short(n)}`));
+  lines.push("", "Not carried into the chapter (every place is in the full report and the import record):", ...body.not_converted.map((n) => `   - ${short(n)}`));
   lines.push("", "Limits of this version:", ...body.coverage.map((n) => `   - ${n}`));
   lines.push("", "Next: run `check` for the findings, grouped by cause.");
   return lines.join("\n");

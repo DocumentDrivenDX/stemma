@@ -352,9 +352,14 @@ describe("the writer's text reads back as it was (CONTRACT-006 B)", () => {
     const written = writeChapter({ blocks: [{ kind: "text", text: "one two", events: [] }], notes: [] }, () => "clm-00000000000000000001");
     const chapter = (text: string): Chapter => readManuscript([{ path: "manuscript/chp-00000000000000000001.md", bytes: new TextEncoder().encode(text) }]).chapters[0]!;
     expect(verifyChapter(chapter("one two\n"), written)).toEqual([]);
-    for (const text of ["- one two\n", "one *two*\n", "one two[]{.index term=\"x\"}\n", "::: alternatives {#alt-x}\none two\n:::\n"]) {
-      expect(verifyChapter(chapter(text), written)).toEqual(["text reads as markup that was not written"]);
+    const structure = "the block quotes and lists read differ from those written";
+    for (const [text, problem] of [
+      ["- one two\n", structure], ["> one two\n", structure], ["one *two*\n", "a block does not read back as its own text and formatting"],
+      ["one two[]{.index term=\"x\"}\n", "text reads as markup that was not written"],
+    ]) {
+      expect(verifyChapter(chapter(text!), written)).toEqual([problem!]);
     }
+    expect(verifyChapter(chapter("::: alternatives {#alt-x}\none two\n:::\n"), written)).toEqual([structure, "text reads as markup that was not written"]);
   });
 
   test("after a typed backslash, a `!` before a marker is not an image, and a heading may end in a non-breaking space", () => {

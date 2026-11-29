@@ -22,6 +22,7 @@ import { doubleQuotes, type Range, splitSentences } from "./sentences.ts";
 export * from "./model.ts";
 export { LOCATOR_TERMS } from "@stemma/records";
 export * from "./write.ts";
+export * from "./edit.ts";
 export { doubleQuotes, type Range, SENTENCE_PROFILE, splitSentences } from "./sentences.ts";
 
 const CHAPTER_PATH = /^manuscript\/([^/]+)\.md$/;
