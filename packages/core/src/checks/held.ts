@@ -2,7 +2,7 @@
 // intact source file with text. It says nothing about whether the text is a
 // faithful reading of the original, or whether the source supports the sentence
 // that cites it.
-import { type Corpus, idOf } from "@stemma/records";
+import { type Corpus, groupedByKey, idOf } from "@stemma/records";
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
 import { SourceTexts, type TextView } from "../matching/texts.ts";
@@ -31,7 +31,7 @@ export function holding(texts: SourceTexts, source: string): { outcome: "pass" |
     return manifestsUnread(corpus) ? { outcome: "unverifiable", reason: "record_unreadable", evidence: [] } : { outcome: "fail", reason: "no_source_file", evidence: [] };
   }
   // Every source file is looked at: a good one does not hide a damaged one.
-  const damaged = ids.filter((id) => !texts.view(id));
+  const damaged = ids.filter((id) => !texts.usable(id));
   if (damaged.length > 0) {
     return { outcome: "unverifiable", reason: texts.notHeld(damaged) ? "text_not_held" : "source_damaged", evidence: damaged.map((id) => at("source_text", corpus.texts.get(id)!.manifest.path)) };
   }
@@ -51,16 +51,15 @@ export function holding(texts: SourceTexts, source: string): { outcome: "pass" |
 
 /** One result for each citation that names exactly one source (a key that names none is cite.key's finding). */
 export function heldResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
-  return cited(corpus).uses.flatMap((use) => {
+  return groupedByKey(cited(corpus).uses.filter((use) => use.matches.length === 1), (use) => idOf(use.matches[0]!)!, (use) => {
     const { key, matches } = use;
-    if (matches.length !== 1) return [];
     const source = idOf(matches[0]!)!;
     const held = holding(texts, source);
-    return [result({
+    return result({
       check: "source.held", outcome: held.outcome, ...(held.reason ? { reason: held.reason } : {}),
       subject: use.subject, locus: use.locus, source,
       evidence: [...use.where, meta("key", key ?? String(matches[0]!.data!.citation_key ?? source)), at("source_file", matches[0]!.path), ...held.evidence],
       ...(use.item ? { item: use.item } : {}), ...(use.sentence ? { sentence: use.sentence } : {}),
-    })];
+    });
   });
 }

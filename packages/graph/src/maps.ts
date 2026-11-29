@@ -2,7 +2,7 @@
 // FR-66, FR-67; SD-013 BR-1301 to BR-1308). Both are made only from records the
 // graph projection holds, so what the export leaves out they leave out too, and
 // neither reads the restricted store. A map draws only what records state.
-import { hasManuscript, InvalidInput, isReviewed, manuscriptOf, pairOf, type PairStatus, type RecordStates, SourceTexts, supportingPassages } from "@stemma/core";
+import { hasManuscript, InvalidInput, isReviewed, manuscriptOf, pairOf, type PairStatus, readPassageStates, type RecordStates, SourceTexts, supportingPassages } from "@stemma/core";
 import {
   compareCodePoints, type Corpus, idOf, isObject, isRetired, type Json, type JsonObject, KIND_TYPES, type LoadedFile, maybeRestricted, releasedArea, TYPES,
 } from "@stemma/records";
@@ -108,6 +108,8 @@ function argumentMapper(corpus: Corpus, shown: ReturnType<typeof shownRecords>, 
   const using = grouped(inferences.flatMap((id) => strings(shown.get(id)!.data.premises).map((p): [string, string] => [p, id])));
   const isRival = (id: string) => of(id, "claim")?.data.role === "rival_reading";
   const texts = new SourceTexts(corpus);
+  // The passages that may be judged below are read first, those of one source together.
+  readPassageStates(corpus, texts, claims.flatMap((id) => [...supportingPassages(corpus, id).passages.keys()]));
 
   /** Why an evidence link has no current supporting support record, if it has none. */
   const judged = new Map<string, Reason[]>();

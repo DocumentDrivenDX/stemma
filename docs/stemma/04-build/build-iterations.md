@@ -31,7 +31,7 @@ work in progress elsewhere and wait until it reaches `main`.
 | 23 | Reviewer package and comments | FR-46, 79 | 18, 20, 22 | `build reviewer`, the reviewer export with `--chapter`, the packaged report and disclosure, `package.leak`, the comment file, `review comment`, `review import`, and comments in the offline page built (CONTRACT-002 E1 and F, CONTRACT-005 E and E2), on invented records and chapters only. **Not met:** no excerpt of source text is kept while its length is unset, and there is no way to include source files, though FR-46 allows both; the copy search finds copied wording only; the reviewer export shows no typeset pages, manuscript view, source views or maps |
 | 24 | A citation shown in its source: agent and graph browser | FEAT-012, FR-61, FR-64 (to be specified) | 11 | On main; originals not opened yet (25) |
 | 25 | Manuscript browser: from a reference to the highlighted source | FEAT-012, FR-65 (to be specified) | 24, 1, 4 | Clickable report and chapter files, `stemma browse`, originals with highlighting where positions are certain and labelled estimates on scans, and MCP built. A chapter citation is highlighted only where its record names a captured passage; takeover captures none. Places in a taken-over original are shown for citing sentences only. Chapters tested on invented files only |
-| 26 | Large projects: thousands of sources | FEAT-011 (FR-63), FEAT-012 | 11; before 25 | Faster export and complete paged search in `stemma browse` on main; export memory over 4 GB; offline page still limited |
+| 26 | Large projects: thousands of sources | FEAT-011 (FR-63), FEAT-012 | 11; before 25 | Faster export and complete paged search in `stemma browse` on main; export footprint under 4 GB at 5,000 synthetic sources, resident size and the 60 s target not met; offline page still limited |
 | 27 | Import DOCX and PDF manuscripts, end to end | FEAT-015, FR-71 to 73 (PDF to be specified) | 1, 6, 7 | Requested; takeover strand. `takeover` reads Word and PDF chapters, tested on invented files only; PDF tables are not recognized, and no real manuscript has been accepted |
 | 28 | Several locations for an original | FR-98 | — | Built, with limits: a private copy is found locally by hash before any address is asked, not in the listed order; a supplied original counts only by hash; fall-through after a real refusal exercised against local servers through a substituted fetch only; explorer and excerpt views show every listed location |
 | 29 | Source text not held: report it, fetch and convert it again | FR-104 | 28 | Built, with limits: supplied, typed, hand-corrected text, or text from other converter versions, may not be reproducible; a changed web page may not restore |
@@ -252,6 +252,48 @@ Before and after were both run on these projects.
 - `tests/scale.test.ts` fails if the records read by `check` or export grow
   faster than the project. Within one source file some work still grows with its
   length times the number of citations of it.
+
+### Measured after source text was released as it is used
+
+At 5,000 sources, on one macOS machine with 64 GB and 10 cores, one run each,
+at load averages from 2 to 5 (up to 11 as the varied project's export before the
+change started). Before is the build without this change, with the
+checks added since the table above. Memory is peak footprint, then maximum
+resident size. The projects are `scripts/synthetic-project.ts <directory> 5000`
+with `--plain`; the same without it; and that one with record IDs scrambled, so
+that records do not come in their sources' order, as in a real project.
+
+| `graph export --page` | Footprint before | Footprint after | Resident before | Resident after | Time before | Time after |
+|---|---|---|---|---|---|---|
+| Plain | 8.1 GB | 3.2 GB | 10.5 GB | 6.2 GB | 80 s | 76 s |
+| Varied | 9.6 GB | 3.8 GB | 12.5 GB | 7.5 GB | 89 s | 91 s |
+| Varied, scrambled | 9.8 GB | 3.7 GB | 12.2 GB | 7.4 GB | 89 s | 78 s |
+
+- The export's footprint, the memory macOS counts against a process, is under
+  4 GB. Its resident size is not. At one look in a run of the varied project,
+  `vmmap` gave a footprint of 3.3 GB while 6.4 GB was resident. That the rest is
+  memory the allocator has offered back to the system is an inference. Linux and
+  Windows are not measured.
+- The 60 s target for export is not met, before or after. Other runs of the same
+  code on the varied project took 76 to 78 s.
+- Every export file and the command's output are the same bytes before and
+  after on all three projects, as on both worked examples, where `check` also
+  agrees apart from when it ran and how long it took. So does `check` on both
+  varied projects.
+- `check` took 73 s (88 s before) on the varied projects, with a footprint of
+  7.6 to 7.8 GB (12.2 GB before): it also holds every result and its report.
+- What a run holds: the project's files as bytes and its records. Parsed source
+  text and the readings of a source file are kept up to a fixed size
+  (`SOURCE_TEXT_KEPT`) and made again when asked for, so checks and source views
+  take the items of one source together. A large run asks the runtime to free
+  what it let go, which by itself it puts off on a computer with much memory.
+  Export files are held as pieces of UTF-8, never as whole strings; they are
+  still all made before the first is written.
+- `quote.self` folded each quotation again for every claim of the book's own. It
+  took about 55 s of a run on the varied project, and now under 1 s.
+- Memory still grows with the project, through its files, records, graph and
+  results. No source-count limit is set, and none above 5,000 was measured. The
+  offline page is 159 MB on the varied project, and still holds the whole graph.
 
 ### Order of work
 

@@ -88,6 +88,7 @@ export const FAST: string[] = [
   "source-view-export",
   "sources-capture",
   "sources-ingest",
+  "source-text-kept",
   "stamps",
   "support",
   "support-accuracy",

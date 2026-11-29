@@ -1,6 +1,6 @@
 // Strict JSON reading and the canonical form of CONTRACT-001 D.
 import { createHash } from "node:crypto";
-import { canonical, compareCodePoints } from "./canonical.ts";
+import { canonical, compareCodePoints, write } from "./canonical.ts";
 
 export type Json = null | boolean | number | string | Json[] | JsonObject;
 export interface JsonObject { [key: string]: Json }
@@ -111,6 +111,36 @@ export function parseJson(text: string): ParseResult {
 }
 
 export { canonical, compareCodePoints };
+
+function* pieces(value: unknown, indent: string, field: string, depth: number): Generator<string> {
+  const entries: [string, string, unknown][] = depth === 0 || value === null || typeof value !== "object" ? []
+    : Array.isArray(value) ? value.map((item, i): [string, string, unknown] => ["", String(i), item])
+    : Object.keys(value).filter((k) => (value as Record<string, unknown>)[k] !== undefined).sort(compareCodePoints)
+      .map((k): [string, string, unknown] => [`${JSON.stringify(k)}: `, k, (value as Record<string, unknown>)[k]]);
+  // A scalar, an empty one, or one deep enough to be written whole.
+  if (entries.length === 0) {
+    yield write(value, indent, field);
+    return;
+  }
+  const inner = `${indent}  `;
+  const [open, close] = Array.isArray(value) ? ["[", "]"] : ["{", "}"];
+  let before = `${open}\n`;
+  for (const [name, key, item] of entries) {
+    yield `${before}${inner}${name}`;
+    yield* pieces(item, inner, `${field}/${key}`, depth - 1);
+    before = ",\n";
+  }
+  yield `\n${indent}${close}`;
+}
+
+/**
+ * `canonical(value)` in pieces, whose joining is that string, so that a large
+ * document is never held as one. The outer two levels are taken apart.
+ */
+export function* canonicalPieces(value: unknown): Generator<string> {
+  yield* pieces(value, "", "", 2);
+  yield "\n";
+}
 
 export function sha256(data: string | Uint8Array): string {
   return createHash("sha256").update(data).digest("hex");

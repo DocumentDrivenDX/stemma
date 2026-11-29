@@ -5,13 +5,14 @@ import { highlightTargets, type HighlightTargets, type ManuscriptView, type Reco
 import { compareCodePoints, type Corpus, corpusDigest, decodeUtf8, isObject, type LoadedFile, SEARCH_FOLD_VERSION, sha256, type SourceFile } from "@stemma/records";
 import { searchData } from "./inspect.ts";
 import { type MapsData, mapsData } from "./maps.ts";
-import { graphDocument, jsonText, MODULE_NAME, moduleDocument, VIEW_VERSION } from "./module.ts";
+import { bytesOfText, type Content, contentDigest, contentSize, contentText, type ExportFile, exportFile, jsonContent } from "./content.ts";
+import { graphDocument, MODULE_NAME, moduleDocument, VIEW_VERSION } from "./module.ts";
 import { type ManuscriptPort, manuscriptFile, manuscriptOf, quotedPassages } from "./manuscript.ts";
-import { fillPage } from "./page.ts";
+import { fillPageContent } from "./page.ts";
 import { project, type Projection, type RecordFilter, type Warning } from "./project.ts";
 import { chapterScope, fieldsWithheld, reviewerRecord, reviewerStrings } from "./reviewer.ts";
 import { sentenceMap } from "./trace.ts";
-import { sourceViewsFile, type SourceViewsFile } from "./sourceviews.ts";
+import { SOURCE_VIEWS_SCHEMA, sourceViewsFile, type SourceViewsFile } from "./sourceviews.ts";
 
 export const ARRAS_VERSION = "0.8.1";
 export const EXPORT_SCHEMA = "stemma.graph-export/0";
@@ -121,7 +122,7 @@ export interface Manifest {
 export type BannerData = Omit<Manifest, "files" | "schema" | "scope"> & { project_id: string; module_sha256: string; graph_sha256: string };
 
 export interface Export {
-  files: { name: string; text: string }[];
+  files: ExportFile[];
   manifest: Manifest;
   projection: Projection;
   states: RecordStates;
@@ -189,9 +190,9 @@ function assemble(corpus: Corpus, request: ExportRequest, served = false) {
   const sources = sourceViewsFile(corpus, projection, request.sourceViewsCap, quotedPassages(made));
   const manuscript = manuscriptFile(made, sources.views, request.manuscriptCap);
   const omissions = [...projection.omissions, ...sources.omissions].sort((a, b) => compareCodePoints(`${a.type}\0${a.reason}`, `${b.type}\0${b.reason}`));
-  const moduleText = jsonText(moduleDocument(projection, served));
-  const graphText = jsonText(graphDocument(projection));
-  const bytes = Buffer.byteLength(moduleText) + Buffer.byteLength(graphText);
+  const moduleContent = jsonContent(moduleDocument(projection, served));
+  const graphContent = jsonContent(graphDocument(projection));
+  const bytes = contentSize(moduleContent) + contentSize(graphContent);
   const warnings = [...projection.warnings, ...sources.warnings, ...manuscript.warnings];
   if (projection.entities.length > MEASURED.entities || bytes > MEASURED.bytes) {
     warnings.push({
@@ -216,9 +217,9 @@ function assemble(corpus: Corpus, request: ExportRequest, served = false) {
   const banner = (): BannerData => {
     const named = corpus.settings.data?.project_id;
     const project_id = typeof named === "string" ? named : "";
-    return { ...shared, project_id, module_sha256: sha256(moduleText), graph_sha256: sha256(graphText) };
+    return { ...shared, project_id, module_sha256: contentDigest(moduleContent), graph_sha256: contentDigest(graphContent) };
   };
-  return { states, projection, sources, manuscript, moduleText, graphText, shared, banner };
+  return { states, projection, sources, manuscript, moduleContent, graphContent, shared, banner };
 }
 
 /**
@@ -238,9 +239,9 @@ function exportReviewer(corpus: Corpus, request: ExportRequest): Export {
   };
   const states = recordStates(corpus);
   const projection = project(corpus, states, { filter });
-  const moduleText = jsonText(moduleDocument(projection));
-  const graphText = jsonText(graphDocument(projection));
-  const bytes = Buffer.byteLength(moduleText) + Buffer.byteLength(graphText);
+  const moduleContent = jsonContent(moduleDocument(projection));
+  const graphContent = jsonContent(graphDocument(projection));
+  const bytes = contentSize(moduleContent) + contentSize(graphContent);
   const large: Warning[] = projection.entities.length > MEASURED.entities || bytes > MEASURED.bytes
     ? [{ code: "large_graph", message: `This graph has ${projection.entities.length} entities and ${bytes} bytes, more than arras states support for. A page may be slow or fail to open.`, records: [] }] : [];
   const shared: Omit<Manifest, "files" | "schema" | "scope"> = {
@@ -257,63 +258,61 @@ function exportReviewer(corpus: Corpus, request: ExportRequest): Export {
     warnings: reviewerWarnings([...projection.warnings, ...large], scrub, canDisclose),
   };
   const exported = new Set(projection.entities.map((e) => e.key));
-  const files: { name: string; text: string }[] = [
-    { name: FILES.module, text: moduleText },
-    { name: FILES.graph, text: graphText },
-    { name: FILES.config, text: jsonText({ module: FILES.module, graph: FILES.graph }) },
-    { name: FILES.states, text: jsonText({ schema: "stemma.states/0", records: Object.fromEntries([...states.records].filter(([id]) => exported.has(id))) }) },
+  const files: ExportFile[] = [
+    exportFile(FILES.module, moduleContent),
+    exportFile(FILES.graph, graphContent),
+    exportFile(FILES.config, jsonContent({ module: FILES.module, graph: FILES.graph })),
+    exportFile(FILES.states, jsonContent({ schema: "stemma.states/0", records: Object.fromEntries([...states.records].filter(([id]) => exported.has(id))) })),
   ];
   if (request.template !== undefined) {
     const named = corpus.settings.data?.project_id;
     const banner: BannerData = {
       ...shared, project_id: typeof named === "string" ? scrub.meta(named) : "",
-      module_sha256: sha256(moduleText), graph_sha256: sha256(graphText),
+      module_sha256: contentDigest(moduleContent), graph_sha256: contentDigest(graphContent),
     };
-    files.push({
-      name: PAGE,
-      text: fillPage(request.template, {
-        banner: jsonText(banner), [MODULE_NAME]: moduleText, graph: graphText,
-        sourceviews: jsonText(NO_VIEWS), manuscript: jsonText(NO_MANUSCRIPT), maps: jsonText(NO_MAPS),
-      }),
-    });
+    files.push(exportFile(PAGE, fillPageContent(request.template, {
+      banner: jsonContent(banner), [MODULE_NAME]: moduleContent, graph: graphContent,
+      sourceviews: jsonContent(NO_VIEWS), manuscript: jsonContent(NO_MANUSCRIPT), maps: jsonContent(NO_MAPS),
+    })));
   }
   const manifest: Manifest = {
     schema: EXPORT_SCHEMA, scope: chapter ?? "all", ...shared,
-    files: Object.fromEntries(files.map((f) => [f.name, sha256(f.text)])),
+    files: Object.fromEntries(files.map((f) => [f.name, contentDigest(f.content)])),
   };
   return {
-    files: [...files, { name: MANIFEST, text: jsonText(manifest) }], manifest, projection, states,
+    files: [...files, exportFile(MANIFEST, jsonContent(manifest))], manifest, projection, states,
     sourceViews: {}, manuscript: { state: "none" } as ManuscriptView,
   };
 }
 
 export function exportGraph(corpus: Corpus, request: ExportRequest): Export {
   if (request.reviewer) return exportReviewer(corpus, request);
-  const { states, projection, sources, manuscript, moduleText, graphText, shared, banner } = assemble(corpus, request);
+  const { states, projection, sources, manuscript, moduleContent, graphContent, shared, banner } = assemble(corpus, request);
   const exportedKeys = new Set(projection.entities.map((e) => e.key));
   // Filtered before it is written, as every other file is: no page filters a map.
-  const maps = jsonText(mapsData(corpus, projection, states));
-  const files: { name: string; text: string }[] = [
-    { name: FILES.module, text: moduleText },
-    { name: FILES.graph, text: graphText },
-    { name: FILES.config, text: jsonText({ module: FILES.module, graph: FILES.graph }) },
-    {
-      name: FILES.states,
-      text: jsonText({ schema: "stemma.states/0", records: Object.fromEntries([...states.records].filter(([id]) => exportedKeys.has(id))) }),
-    },
-    { name: FILES.sourceviews, text: sources.text },
-    { name: FILES.manuscript, text: manuscript.text },
-    { name: FILES.maps, text: maps },
-    { name: FILES.sentences, text: jsonText(sentenceMap(corpus, exportedKeys)) },
+  const maps = jsonContent(mapsData(corpus, projection, states));
+  const sourceViews = jsonContent({ schema: SOURCE_VIEWS_SCHEMA, views: sources.views });
+  const manuscriptContent: Content = [bytesOfText(manuscript.text)];
+  const files: ExportFile[] = [
+    exportFile(FILES.module, moduleContent),
+    exportFile(FILES.graph, graphContent),
+    exportFile(FILES.config, jsonContent({ module: FILES.module, graph: FILES.graph })),
+    exportFile(FILES.states, jsonContent({ schema: "stemma.states/0", records: Object.fromEntries([...states.records].filter(([id]) => exportedKeys.has(id))) })),
+    exportFile(FILES.sourceviews, sourceViews),
+    exportFile(FILES.manuscript, manuscriptContent),
+    exportFile(FILES.maps, maps),
+    exportFile(FILES.sentences, jsonContent(sentenceMap(corpus, exportedKeys))),
   ];
   if (request.template !== undefined) {
-    files.push({ name: PAGE, text: fillPage(request.template, { banner: jsonText(banner()), [MODULE_NAME]: moduleText, graph: graphText, sourceviews: sources.text, manuscript: manuscript.text, maps }) });
+    files.push(exportFile(PAGE, fillPageContent(request.template, {
+      banner: jsonContent(banner()), [MODULE_NAME]: moduleContent, graph: graphContent, sourceviews: sourceViews, manuscript: manuscriptContent, maps,
+    })));
   }
   const manifest: Manifest = {
     schema: EXPORT_SCHEMA, scope: "all", ...shared,
-    files: Object.fromEntries(files.map((f) => [f.name, sha256(f.text)])),
+    files: Object.fromEntries(files.map((f) => [f.name, contentDigest(f.content)])),
   };
-  return { files: [...files, { name: MANIFEST, text: jsonText(manifest) }], manifest, projection, states, sourceViews: sources.views, manuscript: manuscript.view };
+  return { files: [...files, exportFile(MANIFEST, jsonContent(manifest))], manifest, projection, states, sourceViews: sources.views, manuscript: manuscript.view };
 }
 
 /** Warnings that tell the reader of an export what to do with its files, said of a served page instead. */
@@ -362,7 +361,7 @@ export function servedData(corpus: Corpus, request: Pick<ExportRequest, "version
   return {
     data_identity: made.shared.data_identity,
     banner: { ...banner, warnings: banner.warnings.filter((w) => w.code !== "large_graph").map(servedWarning) },
-    moduleText: made.moduleText, graphText: made.graphText, views: made.sources.views, manuscript: made.manuscript.view,
+    moduleText: contentText(made.moduleContent), graphText: contentText(made.graphContent), views: made.sources.views, manuscript: made.manuscript.view,
     maps: mapsData(corpus, made.projection, made.states),
     originals: textOriginals(corpus),
     highlights: highlightTargets(corpus, made.sources.views),

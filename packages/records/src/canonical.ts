@@ -18,7 +18,7 @@ export function compareCodePoints(a: string, b: string): number {
 /** Fields whose exact code points are kept (CONTRACT-001 D). */
 const EXACT_STRINGS = /^\/legacy\/\d+\/(entry_text|fields\/\d+\/value)$|^\/blocks\/\d+\/text$/;
 
-function write(value: unknown, indent: string, field: string): string {
+export function write(value: unknown, indent: string, field: string): string {
   if (typeof value === "string") {
     return JSON.stringify(EXACT_STRINGS.test(field) ? value : value.replace(/\r\n?/g, "\n"));
   }

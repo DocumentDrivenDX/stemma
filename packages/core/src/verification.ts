@@ -2,7 +2,7 @@
 // A run or a review binds to the text digest of each page it looked at, so it
 // goes stale exactly when that text changes. None of this blocks anything.
 import {
-  type Corpus, idOf, isObject, type JsonObject, type LoadedFile, type LoadedText, madeOnce, recordedConverter, rulesFor, sha256, streamsOf, textDigest,
+  type Corpus, idOf, isObject, type JsonObject, type LoadedFile, type LoadedPart, type LoadedText, madeOnce, recordedConverter, rulesFor, sha256, streamsOf, textDigest,
 } from "@stemma/records";
 import { activeWhere } from "./corpus-index.ts";
 
@@ -22,13 +22,29 @@ export const reconversions = (corpus: Corpus, text: string): LoadedFile[] =>
 export const comparedDigest = (method: string, blocks: Parameters<typeof streamsOf>[0]): string =>
   method === "reconversion" ? madeOnce(blocks, "reconversion digest", () => sha256(`${textDigest(blocks)}\n${asConverted(blocks)}`)) : textDigest(blocks);
 
+const byPart = new WeakMap<LoadedPart, Map<string, string>>();
+
+/**
+ * `comparedDigest` of a part's blocks, made once for the part, so that asking
+ * again does not parse its text again once that was let go. Any method but
+ * `reconversion` gives the part's text digest.
+ */
+export function partDigest(method: string, part: LoadedPart): string {
+  const kind = method === "reconversion" ? method : "text";
+  let made = byPart.get(part);
+  if (!made) byPart.set(part, made = new Map());
+  let digest = made.get(kind);
+  if (digest === undefined) made.set(kind, digest = comparedDigest(kind, part.blocks));
+  return digest;
+}
+
 /**
  * Whether a run still describes the text, made with the tools this version has.
  * Stemma's own converter is asked for the rules this text was made with, so a
  * newer set of rules ends no run on a text made under an older one.
  */
 export function currentRun(run: JsonObject, text: LoadedText, tools: Record<string, string>): boolean {
-  const now = new Map(text.parts.map((p) => [p.index, comparedDigest(String(run.method), p.blocks)]));
+  const now = new Map(text.parts.map((p) => [p.index, partDigest(String(run.method), p)]));
   const pages = list(run.pages);
   if (pages.some((p) => now.get(Number(p.index)) !== p.sha256)) return false;
   if (run.method !== "reconversion") return true;
@@ -41,7 +57,7 @@ export function currentRun(run: JsonObject, text: LoadedText, tools: Record<stri
 export function reviewDigest(text: LoadedText, scope: string, index: number): string | undefined {
   const part = text.parts.find((p) => p.index === index);
   if (!part) return undefined;
-  return scope === "page_number" ? sha256(String(part.front.label ?? "")) : textDigest(part.blocks);
+  return scope === "page_number" ? sha256(String(part.front.label ?? "")) : partDigest("text", part);
 }
 
 export function currentReview(review: JsonObject, text: LoadedText): boolean {
