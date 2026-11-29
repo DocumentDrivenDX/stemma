@@ -4,9 +4,9 @@
 // formatted by citeproc-js; the outputs are Markdown, Typst source, and a
 // verification table kept apart from the publication. The same inputs give the
 // same bytes.
-import { type Cluster, containerOf, formatCitations, sourceByKey } from "@stemma/cite";
+import { type Captured, type Cluster, containerOf, formatCitations, type Formatted, problemWords, sourceByKey, type TextVersion, versionOfText } from "@stemma/cite";
 import { placeLink, SourceTexts, textAt } from "@stemma/core";
-import { type Corpus, isObject, isRetired, joinPlaces, type JsonObject } from "@stemma/records";
+import { type Corpus, isObject, isRetired, joinPlaces, type JsonObject, versionWords } from "@stemma/records";
 
 export class ReportError extends Error {}
 
@@ -40,6 +40,12 @@ export interface Rendered {
   links?: string[];
   /** Copied from a passage record, because the source text is not held here to compare it with. */
   uncompared?: true;
+  /** The version of the text quoted, as its records give it, which the citation shows. */
+  captured?: Captured;
+  /** Versions recorded for the texts quoted with no record of how they were learned, which no citation shows. */
+  untraced?: string[];
+  /** The versions of passages that do not come from one version, so that the citation shows none. */
+  versionsDiffer?: string[];
 }
 export interface Note { number: number; clusters: Cluster[]; passages: string[]; inline: string[]; comment?: string; text: string }
 
@@ -82,6 +88,7 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
   const locators: string[] = [];
   const labels = new Set<string>();
   const links = new Set<string>();
+  const versions: TextVersion[] = [];
   const provenance: Rendered["provenance"] = [];
   spec.passages.forEach((segment, n) => {
     const passage = corpus.byId.get(segment.passage)?.data;
@@ -116,6 +123,7 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
     });
     if (n > 0) pieces.push(segment.join ?? " ");
     pieces.push(recorded);
+    versions.push(versionOfText(corpus, String(passage.text)));
     const link = placeLink(corpus, String(passage.text), passage.locator);
     if (link) links.add(link);
     locators.push(String((passage.locator as JsonObject).value));
@@ -149,8 +157,14 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
   // Places named by section are listed, not run into a range as page numbers are.
   let locator = seen.length === 1 ? seen[0]! : label === "section" ? joinPlaces(seen) ?? seen.join("; ") : pageRange(seen[0]!, seen.at(-1)!);
   if (spec.note) locator += /\d$/.test(locator) ? "n" : " n";
+  // One citation gives one version: passages that do not agree on it are given none.
+  const traced = [...new Map(versions.map((v) => [JSON.stringify(v.captured ?? null), v.captured])).values()];
+  const untraced = [...new Set(versions.flatMap((v) => (v.untraced === undefined ? [] : [v.untraced])))];
   return {
     id: spec.id, cites: spec.cites, text, locator, label, joined, spec, provenance, ...(links.size > 0 ? { links: [...links] } : {}),
+    ...(traced.length === 1 && traced[0] ? { captured: traced[0] } : {}),
+    ...(traced.length > 1 ? { versionsDiffer: traced.map((c) => c?.version ?? c?.commit ?? "none recorded") } : {}),
+    ...(untraced.length > 0 ? { untraced } : {}),
     ...(uncompared ? { uncompared: true as const } : {}),
   };
 }
@@ -163,7 +177,9 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
 export const quotedInNote = (text: string): string => `“${text}${/[.?!]$/.test(text) ? "" : "."}”`;
 
 /** What a note's citation is made from: one quotation, with no locator and no text when it cannot be built. A locator with no label is a page. */
-export interface Member { id: string; locator?: string; label?: string; text?: string }
+export interface Member { id: string; locator?: string; label?: string; text?: string; captured?: Captured }
+
+const sameVersion = (a: Captured | undefined, b: Captured | undefined) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
  * The citations of one note. Each run of consecutive quotations from the same
@@ -180,12 +196,12 @@ function noteCitations(note: number, groups: { cites: string; members: Member[] 
       const last = citations.at(-1);
       const item = last?.cluster.items[0];
       const label = p.label ?? "page";
-      if (last && item && p.locator !== undefined && item.key === cites && item.locator === p.locator && item.label === label && last.cluster.items.length === 1) {
+      if (last && item && p.locator !== undefined && item.key === cites && item.locator === p.locator && item.label === label && sameVersion(item.captured, p.captured) && last.cluster.items.length === 1) {
         item.before = `${item.before}${before}`;
         last.quotations.push(p.id);
       } else {
         citations.push({
-          cluster: { note, items: [{ key: cites, ...(p.locator === undefined ? {} : { label, locator: p.locator }), before }] },
+          cluster: { note, items: [{ key: cites, ...(p.locator === undefined ? {} : { label, locator: p.locator }), before, ...(p.captured ? { captured: p.captured } : {}) }] },
           quotations: [p.id],
         });
       }
@@ -214,7 +230,7 @@ export interface AssembledNote {
 export interface Assembly { paragraphs: Paragraph[]; notes: AssembledNote[] }
 
 /** What the assembly needs of a quotation: the work it is cited to and, when it can be built, its page and words. */
-export type Resolve = (id: string, where: string) => { cites?: string; locator?: string; label?: string; text?: string };
+export type Resolve = (id: string, where: string) => { cites?: string; locator?: string; label?: string; text?: string; captured?: Captured };
 
 /** The manuscript template as segments: the one reading of it, behind both `report.md` and the manuscript view. */
 export function assemble(manuscript: string, resolve: Resolve): Assembly {
@@ -278,7 +294,7 @@ export function assemble(manuscript: string, resolve: Resolve): Assembly {
         if (groups.at(-1)?.cites !== found.cites) groups.push({ cites: found.cites, members: [] });
         groups.at(-1)!.members.push({
           id, ...(found.locator === undefined ? {} : { locator: found.locator }), ...(found.label === undefined ? {} : { label: found.label }),
-          ...(found.text === undefined ? {} : { text: found.text }),
+          ...(found.text === undefined ? {} : { text: found.text }), ...(found.captured ? { captured: found.captured } : {}),
         });
       }
       close();
@@ -300,6 +316,8 @@ export const clustersOf = (notes: AssembledNote[]): Cluster[] => notes.flatMap((
 
 export interface Built {
   files: Record<string, string>; notes: Note[]; words: number; problems: string[];
+  /** How many works are cited in a technical form, all of which are unverified. */
+  technical: number;
   /** What the outputs were assembled from, which the evidence ledger reads. */
   assembly: Assembly; quotations: Map<string, Rendered>;
 }
@@ -330,7 +348,13 @@ export function buildReport(corpus: Corpus, spec: ReportSpec, manuscript: string
   });
   const paragraphs = assembly.paragraphs.map((p) => (p.kind === "bibliography" ? "{{bibliography}}" : written(p.segments)));
   const formatted = formatCitations(corpus, clustersOf(assembly.notes), include);
-  const problems = formatted.problems.map((p) => `note ${p.note}: ${p.problem === "no_source" ? `no source has the key ${p.key}` : `the record of ${p.key} holds characters the formatter reserves`}`);
+  const problems = [
+    // One work cited twice has one difference to report.
+    ...new Set(formatted.problems.map((p) => (p.problem === "version_differs" || p.problem === "number_differs"
+      ? problemWords(p) : `note ${p.note}: ${problemWords(p)}`))),
+    ...[...passages.values()].flatMap((q) => (q.versionsDiffer
+      ? [`the quotation ${q.id} joins passages of texts that record different versions (${q.versionsDiffer.join("; ")}), so its note shows no version; quote each version separately`] : [])),
+  ];
   let at = 0;
   for (const n of notes) {
     const cited = formatted.citations.slice(at, at + n.clusters.length).join(" ");
@@ -342,8 +366,8 @@ export function buildReport(corpus: Corpus, spec: ReportSpec, manuscript: string
   const prose = body.join("\n\n").split("## Bibliography")[0]!.replace(/\[\^\d+\]/g, "");
   const words = (prose.match(/[A-Za-z’'-]+/g) ?? []).length;
   return {
-    files: { "report.md": md, "report.typ": toTypst(body, notes), "verification.md": verification(corpus, spec, notes, passages, formatted.items) },
-    notes, words, problems, assembly, quotations: passages,
+    files: { "report.md": md, "report.typ": toTypst(body, notes), "verification.md": verification(corpus, spec, notes, passages, formatted) },
+    notes, words, problems, assembly, quotations: passages, technical: Object.keys(formatted.technical).length,
   };
 }
 
@@ -434,7 +458,42 @@ export const changesOf = (p: Rendered): string[] => [
   ...p.provenance.flatMap((pr) => pr.labelBasis.map((b) => `locator: ${b}`)),
 ];
 
-function verification(corpus: Corpus, spec: ReportSpec, notes: Note[], passages: Map<string, Rendered>, items: Record<string, unknown>): string {
+/** The works cited in a technical form: the form, the version its citations show, and that none of this is verified. */
+function technicalRows(corpus: Corpus, passages: Map<string, Rendered>, formatted: Formatted): string[] {
+  const works = Object.entries(formatted.technical).sort(([a], [b]) => keyOf(corpus, a).localeCompare(keyOf(corpus, b)));
+  if (works.length === 0) return [];
+  const cell = (text: string) => text.replace(/\|/g, "\\|");
+  const rows = works.map(([id, technical]) => {
+    const quoted = [...passages.values()].filter((p) => {
+      const source = sourceByKey(corpus, p.cites);
+      return source !== undefined && (source.id === id || containerOf(corpus, source)?.id === id);
+    });
+    const read = [...new Set(quoted.flatMap((p) => (p.captured ? [capturedWords(p.captured)] : [])))];
+    const untraced = [...new Set(quoted.flatMap((p) => p.untraced ?? []))];
+    const record = corpus.byId.get(id)?.data;
+    const stated = (Array.isArray(record?.bib) ? record.bib.filter(isObject) : []).find((b) => b.name === "version");
+    const version = [
+      ...read,
+      ...untraced.map((v) => `the quoted text records “${v}” with no record of how that was learned, so no citation shows it as the version read`),
+      ...(read.length === 0 && isObject(stated?.value) ? [`the source record states ${String(stated.value.value)}`] : []),
+    ];
+    const added = technical.added.length > 0
+      ? `The style has no place for ${technical.added.join(", ")} in this form: a note adds it in parentheses after the citation, and the bibliography does not show it.` : "";
+    return `| ${keyOf(corpus, id)} | ${technical.form} | ${cell(version.join("; ") || "none recorded")} | ${cell(added)} |`;
+  });
+  return ["", "## Technical citation forms (unverified)", "",
+    "citeproc-js formats the notes and bibliography entries of these works with the pinned style. These forms have not been compared with a style manual or approved by anyone, so treat them as unverified. A version the table shows as not recorded is a gap in the records, not a finding.", "",
+    "| Work | Form | Version of the text quoted | Not placed by the style |",
+    "|---|---|---|---|", ...rows];
+}
+
+const capturedWords = (c: Captured): string => [
+  ...(c.commit !== undefined && c.commit !== c.version ? [`commit ${c.commit}`] : []),
+  ...(c.version !== undefined ? [versionWords(c.version, c.basis)] : []),
+].join(", ");
+
+function verification(corpus: Corpus, spec: ReportSpec, notes: Note[], passages: Map<string, Rendered>, formatted: Formatted): string {
+  const { items } = formatted;
   const allPages = [...passages.values()].every((p) => p.label === "page");
   const rows = [
     "# Verification of the report’s notes", "",
@@ -459,6 +518,7 @@ function verification(corpus: Corpus, spec: ReportSpec, notes: Note[], passages:
       "| Passage | Place | Opens at |", "|---|---|---|",
       ...linked.map((p) => `| ${p.id} | ${`${p.label} ${p.locator}`.replace(/\|/g, "\\|")} | ${p.links!.map((link) => `<${link}>`).join("<br>")} |`));
   }
+  rows.push(...technicalRows(corpus, passages, formatted));
   rows.push("", "## Bibliographic details", "",
     "Where each detail of the cited works was read, as each source record's change log states it. Details recorded when a record was made are listed as recorded at intake.", "",
     "| Work | Recorded by | Where the details were read |", "|---|---|---|");

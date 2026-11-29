@@ -368,6 +368,68 @@ No output is claimed to conform to PDF/A or to be accessible unless verified.
 The build checks that Typst's note numbers equal those given to citeproc-js; a
 mismatch is a tool failure, because the citations would be wrong.
 
+**Technical citation forms (FR-99, FR-106; unverified).** The forms are what
+the pinned style prints for the CSL type and variables below. Stemma defines no
+form of its own except the two noted. **None has been compared with a style
+manual or approved by anyone.** Every build that cites one says so: `cite
+format` and `build report` in what they print, and a report's `verification.md`
+in a table that lists each such work, its form, and the version its citations
+show. They may change after examples are approved (FR-38).
+
+| Form | CSL `type` | What the record holds |
+|---|---|---|
+| Software | `software` | author or `publisher`, `version`, `issued`, `URL` or `DOI` |
+| Source code at a commit | `software` | author or `publisher`, title (the file's path or name, or the project's), `URL`; the commit comes from the text quoted |
+| Dataset | `dataset` | author, `publisher`, `version`, `issued`, `DOI` or `URL` |
+| Specification or standard | `standard` | `authority`, `number`, `issued`, `status` where the document states one, `URL` |
+| Request for comments | `standard` or `report` | author, `publisher`, `number` ("RFC 3339"), `issued`, `URL` |
+| Preprint at a version | `article`, `genre` "Preprint" | author, `publisher` (the repository), `number` (its identifier), `version`, `issued`, `URL` |
+| Documentation for a release | `webpage` | author, `container-title`, `version`, `URL` |
+| Web page, of an organization or not | `webpage` | author (an organization as a `literal` name), `issued` or the date variable `accessed`, `URL` |
+
+**The version read.** A citation made from a passage (I) shows the version that
+the record of the text it was copied from gives (CONTRACT-001 G, "Versions"):
+the text's own `original`, or the upstream record of the same original. A
+version is put into a citation only where the record says how it was learned. A
+version recorded with no `version_basis` is in no citation, and the table of
+`verification.md` quotes it and says why; a version not recorded is not guessed
+from an address. The value goes into a variable the style prints, in a copy of
+the CSL item, never into the record:
+
+- a repository file's commit, or a commit read from an address, is `number`,
+  `commit <40 digits>`. A different stated version of the same file is also
+  `version`;
+- a version read from a request for comments' address is `number`;
+- any other version is `version`;
+- where the record already says the same (`version` equal apart from case and a
+  leading `v` or `version`; a `number` that holds the commit or the number of the
+  request for comments; for arXiv, a `number` ending in the version), the
+  record's own writing is kept;
+- where the record states another `version`, the citation shows the version read,
+  and `cite.format` reports the difference. Where the record's `number` is
+  another number, it is kept and the version read is added as below, and
+  `cite.format` reports a differing request-for-comments number;
+- a title equal to a repository file's path or name keeps its letters: the style
+  does not capitalize it.
+
+**Stemma's own addition.** Where the style prints no such variable for the item's
+type (it prints no `version` for a journal article, a blog post, or a conference
+paper, for example), or the record's `number` is already taken by something
+else, each note that cites the passage ends the citation with the detail in
+parentheses, such as `(version 2.1)`, and the bibliography does not show it. The
+table of `verification.md` says so. A shortened note otherwise carries what the
+style gives it.
+
+**Several versions of one work.** Texts that give different citation details are
+formatted as separate items, so the bibliography lists each and the style
+shortens them apart (**Stemma's choice**: two versions of one source in one
+report). A source listed in `bibliography_include` and cited is not listed a
+second time without a version. Quotations whose citations differ in version share
+no citation. A quotation that joins passages of texts that give different
+versions shows none, and the build says so. A version read from a Project
+Gutenberg header is the header's own release and update line, which the style
+prints after its word "version".
+
 ### H. Browser preview and sentence links (M3)
 
 - The preview uses the same reader, projection, citeproc-js version, output

@@ -722,9 +722,28 @@ or `version` in a plan); never guess one.
   That is coverage, not a problem to clear. A newer version is a new original:
   capture it beside the old one, and move a passage to it only when the author
   asks. `coverage` lists each source file's version. A rule shows what an
-  address says, not that the bytes are that release. Built citations may not
-  show the version; check the built notes, and tell the author where it is
-  missing.
+  address says, not that the bytes are that release.
+- **Citing it.** `build report` puts into each citation the version of the text
+  the passage was copied from: a version, `commit <full hash>` for a file of a
+  repository, or the number of a request for comments. It does so only where the
+  record says how the version was learned. Never type a version into a note. A
+  version recorded with no `version_basis` appears in no citation; the report's
+  `verification.md` says which. Where a source record states another version,
+  the note shows the one that was read and the build says so: ask the author
+  which is right before changing the record. Where the style has no place for a
+  version (as for a journal article or blog post), the note adds it in
+  parentheses and the bibliography does not show it. `cite format` takes no
+  passage, so it shows only what the source record states.
+- **Forms for technical sources.** Give each record the CSL type and variables
+  of its kind: software and a file of code, `software` (`version`, `publisher`);
+  data, `dataset` (`version`, `publisher`, `DOI`); a specification or standard,
+  `standard` (`authority`, `number`); a request for comments, `standard` or
+  `report` (`number` such as `RFC 3339`); a preprint, `article` with `genre`
+  `Preprint` (`publisher`, `number`); documentation for a release or another web
+  page, `webpage` (`container-title`, `URL`, and an organization as a `literal`
+  author). Take every value from the source or the author. These forms are
+  **unverified**: say so whenever you hand the author a built report that cites
+  one, and never call them correct Chicago style.
 - **Files from a code repository.** Capture the file itself with its
   repository, full commit and path: `source convert <file> --source <id>
   --repository <https address> --commit <40 hex> --path <path in it>
