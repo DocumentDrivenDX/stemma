@@ -173,8 +173,9 @@ unverified.
   preformatted text or of a table as a block, in a note or in the body, with the
   passage's lines, indentation, rows, and cells, and set code in a fixed-width
   face. It must not reflow or retype it. **Built, with limits**, for report
-  builds (CONTRACT-006 I, "Quotations as blocks"), tested on invented pages; no
-  build from chapter files exists.
+  builds (CONTRACT-006 I, "Quotations as blocks"), tested on invented pages. A
+  build of chapter files prints a note's generated quotation the same way; the
+  chapter markup has no code block of its own.
 - **EXQ-02** (FR-108, P0, M2). Where an output cannot keep the layout, the build
   must say so and must not present the altered text as exact. **Built** for the
   cases CONTRACT-006 I names. Whether a PDF lacks a character is judged only for

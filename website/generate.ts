@@ -6,7 +6,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { IMPLEMENTED_CHECKS, TEMPLATES } from "@stemma/core";
+import { BUILD_CHECKS, IMPLEMENTED_CHECKS, TEMPLATES } from "@stemma/core";
 import { bundle } from "../scripts/build.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { FIXTURES } from "./lib/fixtures.ts";
@@ -125,6 +125,18 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "Warns about written map coordinates in project files, without repeating the value.",
     limits: "Recognizes only geo: addresses, degrees with N, S, E and W, and comma-separated decimal pairs with at least three decimal places. It cannot tell whether a site is restricted.",
   },
+  "cite.format": {
+    summary: "Run by a build of the chapter files. Each citation must be formatted as the records give it, with a source for its key and no difference between the version or number a record states and that of the text quoted, and a note whose citation names a passage must be given that passage's quotation.",
+    limits: "It does not judge the forms the citation style prints, which are unverified. It is not run by `check`.",
+  },
+  "image.placement": {
+    summary: "Run by a build of the chapter files. Each figure's image must be placed in the PDF.",
+    limits: "This version places no images, so it reports every figure. It does not open or inspect an image file. It is not run by `check`.",
+  },
+  "build.uncommitted": {
+    summary: "Run by a camera-ready build. The project must have a git commit and no modified, staged or untracked file that git does not ignore.",
+    limits: "It asks git only. It shows nothing about files git ignores, source text among them where a project leaves it out. A draft records the same facts in its build record without a finding. It is not run by `check`.",
+  },
 };
 
 /** Replaces this machine's paths, and fails if any local path is left. */
@@ -200,7 +212,7 @@ export async function generateText(): Promise<Map<string, string>> {
       files.set(`reports/check-${name}.json`, normalise(`${JSON.stringify(report, null, 2)}\n`, places));
     }
 
-    const checks = Object.keys(IMPLEMENTED_CHECKS).sort().map((id) => {
+    const checks = [...Object.keys(IMPLEMENTED_CHECKS), ...BUILD_CHECKS].sort().map((id) => {
       const note = NOTES[id];
       if (!note) throw new Error(`website/generate.ts has no note for the check ${id}`);
       const findings = Object.entries(TEMPLATES)

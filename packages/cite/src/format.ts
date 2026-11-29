@@ -45,6 +45,8 @@ export interface CiteItem {
   after?: string;
   /** The version of the text that was read, which the citation shows (FR-99). */
   captured?: Captured;
+  /** Leaves the author's name out, where the writer's own sentence gives it. */
+  suppressAuthor?: boolean;
 }
 /** One citation: its items, and the note it is in (several citations may share a note). */
 export interface Cluster { note: number; items: CiteItem[] }
@@ -108,7 +110,23 @@ function technicalFormOf(item: CslItem, captured: Captured | undefined): string 
 }
 
 const markdown = (s: string): string => s.replaceAll(ITALIC_OPEN, "*").replaceAll(ITALIC_CLOSE, "*");
-const hasPrivate = (v: unknown): boolean => /[]/.test(JSON.stringify(v));
+/** A stretch of formatted text as the processor made it, from a `runs` result, with whether it is set in italics. */
+export function italicRuns(formatted: string): { text: string; italic: boolean }[] {
+  const out: { text: string; italic: boolean }[] = [];
+  // The style turns italics off inside italics by marking the inner words again.
+  let depth = 0;
+  for (const piece of formatted.split(new RegExp(`(${ITALIC_OPEN}|${ITALIC_CLOSE})`))) {
+    if (piece === ITALIC_OPEN) depth++;
+    else if (piece === ITALIC_CLOSE) depth = Math.max(0, depth - 1);
+    else if (piece !== "") out.push({ text: piece, italic: depth % 2 === 1 });
+  }
+  return out;
+}
+
+/** A `runs` result as plain words. */
+export const plainRuns = (formatted: string): string => italicRuns(formatted).map((r) => r.text).join("");
+
+const hasPrivate =(v: unknown): boolean => /[]/.test(JSON.stringify(v));
 // While compiling a style, the processor looks up each macro it expands by
 // walking the whole parsed style, which made that walk most of the time taken
 // to format anything. The macros it holds do not change while it compiles, so
@@ -153,9 +171,9 @@ const engineFor = (items: Record<string, CslItem>) => {
   engine.setOutputFormat("stemma");
   return engine;
 };
-const formatOne = (engine: ReturnType<typeof engineFor>, id: string, note: number, pre: [string, number][]): string => {
+const formatOne = (engine: ReturnType<typeof engineFor>, id: string, note: number, pre: [string, number][], shown = markdown): string => {
   const out = engine.processCitationCluster({ citationID: `x${note}`, citationItems: [{ id }], properties: { noteIndex: note } }, pre, []) as [unknown, [number, string, string][]];
-  return markdown(out[1].find((c) => c[2] === `x${note}`)?.[1] ?? "").replace(/\.$/, "");
+  return shown(out[1].find((c) => c[2] === `x${note}`)?.[1] ?? "").replace(/\.$/, "");
 };
 
 /**
@@ -185,7 +203,7 @@ function sideEngine(): (item: CslItem) => ReturnType<typeof engineFor> {
  * (which the style forms only for a letter it treats as published, so the
  * publisher is kept for that one).
  */
-function letterDescriber(corpus: Corpus, engineWith: (item: CslItem) => ReturnType<typeof engineFor>): (record: JsonObject) => { full: string; short: string } {
+function letterDescriber(corpus: Corpus, engineWith: (item: CslItem) => ReturnType<typeof engineFor>, shown: (text: string) => string): (record: JsonObject) => { full: string; short: string } {
   const described = new Map<string, { full: string; short: string }>();
   return (record) => {
     const own = cslItem(corpus, record);
@@ -193,10 +211,10 @@ function letterDescriber(corpus: Corpus, engineWith: (item: CslItem) => ReturnTy
     if (known) return known;
     const bare = { ...own };
     for (const v of ["container-title", "container-title-short", "editor", "volume", "publisher", "publisher-place", "issued", "container-author", "page", "collection-title", "edition"]) delete bare[v];
-    const full = formatOne(engineWith(bare), own.id, 1, []);
+    const full = formatOne(engineWith(bare), own.id, 1, [], shown);
     const engine = engineWith({ ...bare, ...(own.publisher !== undefined ? { publisher: own.publisher } : {}) });
     formatOne(engine, own.id, 1, []);
-    const made = { full, short: formatOne(engine, own.id, 2, [["x1", 1]]) };
+    const made = { full, short: formatOne(engine, own.id, 2, [["x1", 1]], shown) };
     described.set(own.id, made);
     return made;
   };
@@ -206,9 +224,12 @@ function letterDescriber(corpus: Corpus, engineWith: (item: CslItem) => ReturnTy
  * Formats citations in order. A key that names no source is shown, marked, and
  * reported (`cite.format`); nothing is made up for it. The bibliography lists
  * the cited sources and `include`; a letter in a published collection is listed
- * under the collection, as Chicago does.
+ * under the collection, as Chicago does. With `runs`, italics come as the
+ * marks `italicRuns` reads instead of Markdown asterisks, so that an asterisk a
+ * record holds is never taken for one.
  */
-export function formatCitations(corpus: Corpus, clusters: Cluster[], include: string[] = []): Formatted {
+export function formatCitations(corpus: Corpus, clusters: Cluster[], include: string[] = [], options: { runs?: boolean } = {}): Formatted {
+  const shown = options.runs ? (text: string) => text : markdown;
   const items: Record<string, CslItem> = {};
   const problems: Problem[] = [];
   const idOf = (key: string, note: number): string | undefined => {
@@ -245,7 +266,7 @@ export function formatCitations(corpus: Corpus, clusters: Cluster[], include: st
   };
   const engine = engineFor(engineItems);
   const side = sideEngine();
-  const describeLetter = letterDescriber(corpus, side);
+  const describeLetter = letterDescriber(corpus, side, shown);
   const printedKnown = new Map<string, boolean>();
   /** Whether the style's full note of the item shows what the variable holds. */
   const printed = (id: string, variable: "version" | "number"): boolean => {
@@ -320,6 +341,7 @@ export function formatCitations(corpus: Corpus, clusters: Cluster[], include: st
       citationItems.push({
         id: engineId, ...(item.locator ? (placed !== undefined ? { locator: hold(placed), label: "page" } :{ locator: item.locator, label: item.label ?? "page" }) : {}),
         ...(prefix ? { prefix } : {}), ...(after ? { suffix: hold(after) } : {}),
+        ...(item.suppressAuthor ? { "suppress-author": true } : {}),
       });
     }
     let text = "";
@@ -328,7 +350,7 @@ export function formatCitations(corpus: Corpus, clusters: Cluster[], include: st
       const id = `c${n}`;
       const [, changed] = engine.processCitationCluster({ citationID: id, citationItems, properties: { noteIndex: cluster.note } }, pre, []) as [unknown, [number, string, string][]];
       pre.push([id, cluster.note]);
-      const made = markdown(changed.find((c) => c[2] === id)?.[1] ?? "");
+      const made = shown(changed.find((c) => c[2] === id)?.[1] ?? "");
       // The style's comma or full stop goes inside the marks that end a heading held here.
       const fill = (put: (i: number) => string) => made.replace(new RegExp(`${HOLD_OPEN}(\\d+)${HOLD_CLOSE}([,.]?)`, "g"), (_, i: string, stop: string) => {
         const held = put(Number(i));
@@ -359,7 +381,7 @@ export function formatCitations(corpus: Corpus, clusters: Cluster[], include: st
   }
   engine.updateItems([...listed].sort());
   const made = engine.makeBibliography() as [{ entry_ids: unknown[][] }, string[]] | false;
-  const bibliography = made ? made[1].map((e) => markdown(e.trim())) : [];
+  const bibliography = made ? made[1].map((e) => shown(e.trim())) : [];
   const bibliographyIds = made ? made[0].entry_ids.map((ids) => ids.map((id) => realIds.get(String(id)) ?? String(id))) : [];
   return { citations, bibliography, bare, cited, bibliographyIds, problems, items, technical };
 }

@@ -73,7 +73,7 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
 ${GROUPS.flatMap((group) => group.usage).join("\n")}
 
 Options: --project <dir> (default: nearest ancestor holding stemma.json), --format text|json
-Only ingest --fetch, ingest --refresh-lookups, source locate --fetch and resolve use the network, and build report --pdf once, to fetch the pinned Typst.
+Only ingest --fetch, ingest --refresh-lookups, source locate --fetch and resolve use the network, and build draft, build camera-ready or build report --pdf once, to fetch the pinned Typst.
 Exit codes: 0 done, nothing open; 1 done, findings open; 2 usage or not implemented;
 3 project unreadable; 4 wrong runtime; 5 request not valid; 70 internal error.
 `;

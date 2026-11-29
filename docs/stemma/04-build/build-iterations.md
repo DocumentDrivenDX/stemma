@@ -10,7 +10,7 @@ work in progress elsewhere and wait until it reaches `main`.
 | 2 | Note and claim rules; `reviewed`/`unreviewed` | FR-20, 21, 23 | — | On main; `record edit` keeps a review mark through a person's edit; an edit by hand still reads as unreviewed |
 | 3 | Legacy exchange: BibLaTeX, CSL-JSON, RIS | FR-13 | — | `import` and `export` built, with export of edited records, other formats, and the loss report; invented libraries only, so support is `untested`; `takeover --library` reads libraries |
 | 4 | Citation formatter | ADR-005 | — | On main |
-| 5 | Basic PDF build | FR-83, 39, 35 | 1, 4 | Report build on main; draft, camera-ready and reviewer builds not |
+| 5 | Basic PDF build | FR-83, 39, 35 | 1, 4 | Report build, `build draft` and the basic `build camera-ready` of chapter files built (CONTRACT-006 G), on invented chapters only; no images, contents or index; reviewer build not |
 | 6 | Takeover intake | FR-71, 92 | 3 | `takeover` reads a Word chapter and writes records, with libraries, footnote and endnote binding, Zotero, Mendeley, and EndNote field decoding, and `--again`; invented files only: no file saved by real Word or a reference manager tested |
 | 7 | Unverified graph and Stemma copy | FR-72, 73 | 1, 6 | Built for a Word chapter that cites in author-date form; span edits not built; invented files only |
 | 8 | Rounds and first report | FR-73, 93 | 7 | Grouped first report built; `rounds` not built; report unmeasured on a real chapter |

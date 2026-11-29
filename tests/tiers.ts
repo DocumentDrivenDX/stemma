@@ -20,6 +20,7 @@ export const FAST: string[] = [
   "browse-altered",
   "browse-proof",
   "browse-retry",
+  "chapter-build",
   "checks",
   "cite",
   "claim-marks",
@@ -92,6 +93,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
   Object.entries({
     "browse-browser": "the served explorer in a browser, from launch to a source",
     "browse-cli": "how `browse` runs and ends",
+    "chapter-build-cli": "`build draft` and `build camera-ready` typeset by the pinned Typst",
     "browse-freshness": "served data kept current with the files",
     "browse-rebuild": "rebuilding while serving",
     "browse-server": "the local server's limits and refusals",

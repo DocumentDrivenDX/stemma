@@ -72,7 +72,7 @@ key      = CONTRACT-001 citation key, or "?" for an unbound occurrence
 | One locator, named by a CSL (Citation Style Language) locator term, such as `page`, `folio`, `chapter`, `line`, `verse`, `section` | At most one per item; the value is the printed string; ranges use an en dash or hyphen as printed |
 | `prefix`, `suffix` | Plain text around the item |
 | `mode` | `suppress-author` or `author-only` |
-| `id` | A `citation` record ID. Required on every occurrence from takeover and kept through edits; absent on authored occurrences. Required when the key is `?` |
+| `id` | A `citation` record ID. Required on every occurrence from takeover and kept through edits, and when the key is `?`. An authored occurrence needs none; it carries one to name a citation record made from a passage, whose quotation a build then puts in the note (G) |
 
 A locator is never inferred from untyped text. An item with key `?` renders as
 the record's `as_found` text and fails `cite.key`.
@@ -193,7 +193,8 @@ with right-to-left quotations. A feature not listed needs a revision of this
 contract. An unresolved ID or cross-reference is reported.
 
 The reader reads every syntax in this table; the Available column is the step by
-which a build typesets it. No command typesets chapter files yet. The rules
+which a build must typeset it in full; what the basic build does with each now
+is under G, "Building chapter files". The rules
 below fill what the table leaves open (assumptions).
 
 - **Attribute lines.** One quote takes one attribute line. A line with a quote
@@ -373,6 +374,86 @@ produce it, for example from a placed figure or without alternative text
 No output is claimed to conform to PDF/A or to be accessible unless verified.
 The build checks that Typst's note numbers equal those given to citeproc-js; a
 mismatch is a tool failure, because the citations would be wrong.
+
+**Building chapter files (as built: `build draft` and the basic
+`build camera-ready`, FR-83).** The rules below are Stemma's choices where steps
+1 to 7 leave them open; the forms are not checked against a style manual.
+
+- **Order.** Chapters go by their record's `matter` (`front`, `body`, `back`),
+  then `order`. A chapter file with no chapter record follows them, by file name.
+  The file of a retired chapter record is left out, and so is a record with no
+  file. The build names each such case. Each chapter starts a page.
+- **Input as text.** Every string from a chapter, a record, or the citation
+  processor reaches Typst only as a string literal, through one function, with
+  control characters escaped. No input is read as Typst or Markdown. Italics come
+  from the processor as marks of their own, so an asterisk in a record is printed.
+  A `lang` value Typst does not take is left off and named.
+- **Citation style.** `citation_style` absent, or naming
+  `chicago-notes-bibliography`, gives the pinned style. Any other value is not
+  applied: the pinned style is used and the build says so. Every build says the
+  style is unverified. This version has no style that sets citations in the text.
+- **Citations in running text** each become a footnote. The build counts them and
+  says that this is the in-text, author-date position and that the PDF sets them
+  as notes. Clusters with only spaces between them share a footnote. The space
+  before the footnote's number is dropped, unless a letter or a digit follows
+  the cluster with no space, and punctuation `. , ; : ! ?` right after the
+  cluster is set before the number. Two note numbers side by side are parted by a
+  raised comma. In a footnote made this way `suppress-author` is not applied, so
+  the note names the author, and the build says so. With `author-only` the
+  authors' names are printed in the sentence, followed by a footnote with the
+  full citation.
+- **Citations in the writer's note** are formatted within it, with the style's
+  closing full stop left off where the writer's words or punctuation follow in
+  the same paragraph of the note. `suppress-author` applies there.
+- **A key with no source** is printed `[no source for the key …]` with the
+  citation's prefix, locator, and suffix. **An unbound item** (`@?`) is printed
+  `[unbound citation: …]` with the record's `as_found` text. Both are marked in
+  every mode and reported by `cite.format`. In a cluster that also holds items
+  with sources, these marks follow the formatted items.
+- **Generated quotations (FR-91, in part).** Where an item's `id` names a
+  citation record in effect that names a passage, and the item's key and locator
+  are that passage's source (or a part of it) and locator, the note gives the
+  passage's quotation before the citation, copied and rendered as in I (quotation,
+  then source; blocks for preformatted text and tables), with the version that
+  was read. It is not repeated where the same note already quotes the same words
+  as this citation's quotation. Otherwise no quotation is made, and
+  `cite.format` says why. Nothing is typed in its place, and no passage address
+  is printed. The build names each change to the words, such as a joined line-end
+  hyphen, and each quotation not compared with source text. A citation record
+  that a chapter already names cannot be given a passage by `record edit`, so a
+  taken-over citation has no generated quotation.
+- **Notes.** Footnotes and endnotes are two series, each numbered through the
+  book in the order their markers stand. Where a book has both, an endnote's
+  number is in square brackets. A chapter's endnotes follow it under the heading
+  "Notes". The citation processor reads all notes in marker order, an endnote at
+  its marker. The generated Typst asserts that each footnote has the number the
+  build gave it; a mismatch is `note_numbering_mismatch` (exit 70).
+- **Bibliography.** The cited sources plus `bibliography_include`, on a new page.
+- **Marked quotations** (`.quote`) are printed as written: no quotation marks are
+  added, and the build counts those with none. Claim and other marks print
+  nothing.
+- **Blocks.** Paragraphs, headings to level 4, emphasis, strong emphasis, hard
+  breaks, language and right-to-left spans and block quotes (with a
+  left-to-right mark after a right-to-left span), lists, tables with their
+  captions, and alternatives blocks are typeset. Tables and figures are numbered
+  through the book, their captions begin "Table 1." and "Figure 1.", and a
+  caption stands below. An unconverted block is printed line for line in a
+  fixed-width face, under the words "Unconverted content, as written".
+- **Not in this version.** A figure's image is not placed: a box says so, with
+  the figure's number and alternative text, above the caption, and each figure is
+  an `image.placement` finding. A cross-reference gives a figure's or table's
+  number, or any target's page; a number asked of a heading or an alternatives
+  section, or a target that does not exist, is printed as a bracketed mark and
+  named. Index entries print nothing and are counted. There are no contents,
+  running heads, or print or archival forms. No font is bundled beside Typst's
+  own.
+- **Characters and faces (step 7).** After compiling, the build reads the PDF for
+  empty glyphs. Where it finds any, it names the PDF pages, each missing
+  character, and the chapter lines that hold it. It also names any face the PDF
+  uses beside the book's own. These are build notes, not findings, so they do not
+  change the label (a choice to revisit with the font work, FR-37).
+- **Pages.** `trim_size` as above, `6x9in` when absent, with a page number at the
+  foot. A draft carries "UNVERIFIED DRAFT" across every page.
 
 **Technical citation forms (FR-99, FR-106; unverified).** The forms are what
 the pinned style prints for the CSL type and variables below. Stemma defines no
@@ -558,8 +639,8 @@ What `report.md` alone cannot keep is said only in `verification.md`: an empty
 heading row that Markdown requires above a table with none, and further heading
 rows read as ordinary rows. A source file converted by an earlier rules version
 whose text is not held and whose record has no `layout` is printed as running
-text, as before. No build from chapter files exists, so this section is for
-reports only.
+text, as before. A build of chapter files prints a generated quotation as blocks
+by the same rules, sized for its page (G).
 
 `verification.md` lists, for each note, each passage's address, record, printed
 page, how it was checked, and every change from the source text; and, for each
@@ -712,6 +793,7 @@ containing raw HTML, expecting `manuscript_unsupported`.
 | Lists, block quotes, emphasis, language, figures, tables, alternatives, cross-references, index entries, and the tree a renderer reads (E) | Tests over invented text on one macOS system | Any renderer reading the tree; real manuscripts, Linux, Windows; agreement with a CommonMark library beyond the tested cases |
 | Edits | The span edit, tested over invented bytes on one macOS system | Any command that edits a chapter; working out the ranges of a citation or a claim; Linux, Windows |
 | Takeover output | Written for Word files and read back by the reader; tests over invented files and over seeded markup-like text, nested quotes and lists, and formatting, on one macOS system | Real manuscripts; how files saved by real tools mark quotations, lists, and formatting; agreement with another CommonMark library; Linux, Windows |
+| Building chapter files (G) | Tests over invented chapters, one Word file made by the test, and invented records, one macOS system: the Typst source for each block and inline form of E, text from a chapter or a record kept inside string literals, notes in headings, lists, quotations, tables and captions passing the numbering assertion, the PDF's text read back, and a missing character named | Real manuscripts; how the pages look to an author; right-to-left text and other scripts beyond one word; agreement with the style manual; a long book; Linux, Windows |
 | citeproc-js to Typst | A feasibility test with 10 records and a 14-note sequence passed 12 of 14 Chicago rows, byte-identical across runs, one macOS system; expected strings were not checked against the manual | This markup, the output format, note-number agreement |
 | Typst features | Feasibility tests: footnote markers after Arabic or Hebrew quotations needed a direction-mark helper; indexes and per-chapter endnotes worked with the packages in-dexter 0.7.2 and deixis 0.2.0; TIFF and EPS were rejected; bleed wrote no BleedBox; fixed timestamps gave identical bytes | Conversion from this markup; right-to-left quotations at book length |
 | Sentence links | 43 test sentences linked both ways, with hanging punctuation off and nested links flattened | Converter-generated links |

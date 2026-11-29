@@ -1,5 +1,6 @@
 // The stemma.check-report/0 shapes (CONTRACT-002 C and E).
-import type { LeftOutRule } from "./checks/identifier-numbers.ts";
+import type { BuildFacts } from "./checks/build.ts";
+import type { LeftOutRule }from "./checks/identifier-numbers.ts";
 import type { OpenTakeover } from "./intake-groups.ts";
 import type { Coverage } from "./verification.ts";
 
@@ -45,7 +46,9 @@ export interface Summary {
 }
 
 export interface ReportBody {
-  mode: "work";
+  mode: "work" | "draft" | "camera-ready";
+  /** What a build says of itself. Present only in a build's report. */
+  build?: BuildFacts;
   scope: "all";
   changed: string[];
   inputs: { corpus_sha256: string; manuscript: { path: string; sha256: string }[]; research: { path: string; sha256: string }[]; profiles: string[] };

@@ -166,7 +166,7 @@ until it ends, so that what it decided on is still so when it writes. These do:
 `source label`, `source seal`, `source verify`, `source compare`, `review add`,
 `passage capture`, `record add`, `record edit`, `key rename`, `resolve`, `fmt`,
 `retire`, `reviewed`, `annotate`, `takeover`, `rounds choose`, `import`, `support record`,
-`setup`, `log add`, `voice record`, and
+`setup`, `log add`, `voice record`, `build draft`, `build camera-ready`, and
 `build report` without `--check`. `record add`, `record edit`, `setup`,
 `log add`, `voice record`, and `support record` read what `--input` names, standard input for `-`, before they
 take the lock, so that a slow writer of that input, or one that itself runs a
@@ -782,8 +782,8 @@ reviewed or not.
 | `image.credit`, `image.permission` | FR-58 | An image lacks credit or recorded permission | no image record |
 | `image.vector`, `image.font`, `image.placement` | FR-56 | A vector image would rasterize, lose content, or substitute a font; an image cannot be converted or placed | content cannot be inspected |
 | `image.metadata` | SEC-031 (proposed) | A placed image holds location metadata; the file is not changed | image unreadable |
-| `cite.format` | FR-36 | The citation processor cannot format a citation; the output shows it visibly | none |
-| `build.uncommitted` | FR-39 | A build's project has uncommitted changes (a modified, staged, or untracked file that git does not ignore) or no commit | git unavailable |
+| `cite.format` | FR-36, FR-91 | The citation processor cannot format a citation as the records give it (no source for the key, an unbound citation, reserved characters, or a version or number that differs), or a note cannot be given the quotation of the passage its citation names; the output shows what it could. Run by a build | none |
+| `build.uncommitted` | FR-39 | A camera-ready or reviewer build's project has uncommitted changes (a modified, staged, or untracked file that git does not ignore) or no commit | git unavailable |
 | `changelog.missing` | FR-41 | A camera-ready or reviewer build has no dated changelog entry for its version | none |
 | `package.leak` | FR-46 | Source text beyond short excerpts is in a package part Stemma cannot change, and the author did not include source files | a package part cannot be read |
 
@@ -1581,6 +1581,28 @@ the locations on screen and in the unredacted report, which is not packaged.
   visibly (`cite.format`).
 - A build record holds the git commit if any, whether the tree had uncommitted
   changes, tool versions, the label, and the report digest (FR-39).
+- **Chapter builds (as built).** `build draft` and `build camera-ready` take no
+  option of their own, typeset the chapter files (CONTRACT-006 G), and write
+  `book.pdf`, `book.typ`, `report.json` (E), `report.txt`, and `build.json`
+  under `build/<mode>/`, which git must ignore. The output of an earlier build
+  of that mode is removed before anything that can fail. The new files are made
+  in a staging folder and put in place together. A folder holding anything no
+  build wrote is left alone (exit 5, `output_refused`). A chapter file that
+  cannot be read, or no chapter file, stops the build (exit 3). The command
+  prints `coordinate.stray` and `takeover.removal` warnings first, then the
+  label, then what the PDF does not keep, changes, or leaves out, which the
+  report holds as `body.build.notes` beside `body.build.citation_style` and
+  `body.build.style_status`. A build adds three checks to those of `check`:
+  `cite.format`, `image.placement` for each figure, and, for `camera-ready`
+  only (FR-39), `build.uncommitted`; a draft records in its build record what
+  git holds. None stops a build. `build.json` (`stemma.build-record/0`) holds
+  `mode`, `label`, `commit`, `uncommitted` (absent where git could not be
+  asked), `tools`, `citation_style`, `trim_size`, `counts`, `report_sha256`,
+  and the digests of the other outputs. `annotate` and `annotate list` also work
+  out these three checks, as a `camera-ready` build would, so that their
+  findings can be explained. `changelog.missing` is not run by these builds and
+  is not listed as not run, since no changelog version is designed yet (FR-41,
+  P1).
 - `annotate` copies the binding from the current result, never from caller
   input: `sentence` and `source` when the result has a sentence, `item` when
   its subject is a record, otherwise `check` and `finding_key` only
@@ -1775,7 +1797,7 @@ exits 1, and labels the build `open_findings`.
 | `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `support list`, `prepare`, `record`, and `support.current` | Tests over invented records, chapters, and made-up answers, with no model called, on one macOS system | A live agent giving a judge the bundle in a separate context; an author's real project; how often a verdict is wrong (SD-007, evaluation set) |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
-| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
+| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `build draft` and the basic `build camera-ready` with `cite.format`, `image.placement`, and `build.uncommitted` (over invented chapters), `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
 
 | Locations and text not held (B2, C) | Tests with invented sources and faked fetches on one macOS system; the PostgreSQL worked example's text was restored from its recorded addresses on one day | That a web address keeps giving the same bytes; restoring from supplied page maps in real use |
 

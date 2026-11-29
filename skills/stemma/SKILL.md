@@ -57,7 +57,7 @@ imitate the missing commands by editing record or source files in unchecked ways
 | `draft` | Not built: no drafting bundle or activity record. You can still write from captured passages, following the project's voice profile when it has one (`voice show`; [modes/voice.md](modes/voice.md)) |
 | `voice` | Choose a shipped voice profile (neutral academic, history, literary studies or technical writing), add the author's preferences, change it from passages of their own writing, and compare a restyle: [modes/voice.md](modes/voice.md), which you read before changing a profile or restyling. Guidance only: no check judges style |
 | `verify` | Checks, text comparisons and reviews, annotations. Whether a passage supports a claim, judged by a model in a separate context and recorded: [modes/verify.md](modes/verify.md), which you read before running or explaining any support judgment |
-| `build` | Partly built: research reports (`build report`) and browsing. Builds from chapter files are not built |
+| `build` | Partly built: research reports (`build report`), a draft or basic PDF of the chapter files (`build draft`, `build camera-ready`; see Building chapter files), and browsing. No print-ready book and no reviewer package |
 | `audit` | Not built |
 | `review` | Not built: no reviewer package or comment import. `review add`, a review of source text, belongs to `verify` |
 
@@ -132,8 +132,8 @@ by real tools; say so, and ask them to look over the result.
    recorded as yours; their text and pages are copied by `passage capture`.
    Keep what you want to find again (a search write-up, a source inventory, a
    thesis test, open questions) in a research note.
-4. **Assemble** the argument citing those passages. (Footnote and endnote
-   generation and builds from chapter files are not available yet; say so.)
+4. **Assemble** the argument citing those passages, as a report (`build report`)
+   or as chapter files (see Building chapter files).
 
 ## No binary files in the repository
 
@@ -447,6 +447,7 @@ Then run `doctor`. At session start in a project, read its `rules.md` and run
 | `resolve <source id> [--via crossref\|internet_archive --identifier <value>]` | Make and save a catalogue lookup (uses the network) |
 | `cite format --input <absolute file>` | Format notes and a bibliography in Chicago notes-and-bibliography style (18th edition, citeproc-js) from source records: `{"notes": [[{"key": "…", "locator": "…"}], …]}` |
 | `build report [<dir>] [--check] [--pdf]` | Build a report from `<dir>/report.json` (its manuscript file and quotation list) and the passage and source records: Markdown, Typst, a verification table, the evidence ledger, and with `--pdf` a PDF typeset by the pinned Typst, fetched once into the data directory and checked against its digest. `--check` writes nothing and exits 1 if the files are stale. Where a quoted work's text is not held, quotations come from their passage records: pass on how many were not compared with source text, and never call those checked |
+| `build draft` / `build camera-ready` | Typeset the chapter files to `build/<mode>/book.pdf` with its report (`report.txt`, `report.json`) and build record (`build.json`). A draft is marked on every page; camera-ready has no mark. Both are written whatever the findings. Fetches the pinned Typst once. Read Building chapter files first |
 | `check [--format json]` | Check the whole project and explain what is open |
 | `support list` / `support prepare <claim id> --passage <passage id>` / `support record --input <absolute file>` | Find cited claims that need a support judgment; print the bundle for a judge in a separate context; save its answer as a model's judgment. None calls a model. Read [modes/verify.md](modes/verify.md) first |
 | `excerpt --source <id> --pages <printed pages>`, `excerpt --passage <id>` | Print at most 5 pages, or a passage with a little context, marked as quoted data |
@@ -895,6 +896,46 @@ author has a recognition tool, use its output with `--method ocr` and name it;
 otherwise the author types the passages (`--method manual`) or the citation stays
 reported as unchecked.
 
+## Building chapter files
+
+`build draft` and `build camera-ready` make a basic PDF of `manuscript/`. It is
+not a print-ready book: no contents, running heads, index, images, trim marks or
+archival PDF. Say so when you hand it over. Build whenever the author asks,
+whatever is open.
+
+- **Which one.** A draft carries "UNVERIFIED DRAFT" on every page, even with
+  nothing open. Camera-ready pages carry no mark; the label in the report, not
+  the pages, says where things stand. Never call a camera-ready PDF checked
+  unless the label is `checked_clean`, and even then say that this covers the
+  checks only.
+- **Pass on "About this PDF"** from the output, in plain words and before the
+  findings: what is changed, missing or only marked. Always pass on a
+  `MISSING CHARACTERS` note (the PDF shows empty boxes there; the chapter text
+  is unchanged), a face the PDF used beside its own, and any figure with no
+  image.
+- **Citation style.** The one style is Chicago notes and bibliography, labelled
+  unverified. Where citations stand in the running text, as in an author-date
+  manuscript, tell the author plainly that the PDF sets them as footnotes and
+  that this version has no author-date form. If they stated another style, say it
+  was not applied.
+- **A quotation in a note.** A note gets a passage's quotation only when its
+  citation item names a citation record made from that passage and cites the
+  passage's source and locator. For a new citation, run
+  `record add citation --input <file> --actor <kind>:<name>` with `passage` and
+  `sentence` (`{"text": "…"}`), never a typed quotation or locator, and add
+  `id="cit-…"` to that item in the chapter, with the locator the record now
+  holds. Do not replace the `id` a taken-over citation already has: takeover and
+  rounds follow it. A taken-over citation therefore gets no generated quotation
+  in this version.
+- **Build findings.** `cite.format` and `image.placement` come with either build,
+  `build.uncommitted` with camera-ready only. Explain them like any finding.
+  Commit only if the author asks.
+- **Failures.** Exit 3 means a chapter file cannot be read: give the file, line
+  and column, and say that no PDF of that mode is left. Exit 5 `output_refused`
+  means `build/<mode>/` holds something no build wrote, or git would take the
+  output in: never delete the author's files to get past it without their say-so.
+  `note_numbering_mismatch` is a Stemma defect: no PDF is made.
+
 ## Editing a manuscript in a shared doc or Word file
 
 When the author wants to edit or discuss a manuscript file in a Claude Doc, or
@@ -929,8 +970,8 @@ asks, and carry on in the file. Nothing else in Stemma uses it.
   cross-reference `[](#id){.ref form="number"}` or `form="page"`; and the index
   entry `[]{.index term="…"}`. Quotations are attributed within one list item,
   table cell or caption, so cite there. It does not compare a figure with an
-  image file. No command typesets chapter files yet, so do not promise a built
-  book from them. A cross-reference that names no heading, figure, table or
+  image file. `build draft` and `build camera-ready` typeset these files (see
+  Building chapter files). A cross-reference that names no heading, figure, table or
   alternatives ID is reported. A chapter it
   cannot read in Stemma's markup is reported with its line, and `check` exits 3;
   say that nothing in that file was checked. A manuscript kept anywhere else, or

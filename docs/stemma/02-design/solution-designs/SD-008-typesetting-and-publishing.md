@@ -277,7 +277,9 @@ order the record gives them (Ladd and Schlanger); an article with an article
 number prints a page locator without the number in notes. From record data: the
 1842 Darwin title keeps the full stop before "Being" that its record holds;
 changing it would leave the example's four citations to be captured again.
-Feasibility tests on one macOS system used hand-prepared inputs: citeproc-js passed 12 of 14 Chicago rows against strings not checked against the manual; bleed wrote no bleed box; TIFF and EPS were rejected. No converter from this markup exists. Linux and Windows are untested.
+Feasibility tests on one macOS system used hand-prepared inputs: citeproc-js passed 12 of 14 Chicago rows against strings not checked against the manual; bleed wrote no bleed box; TIFF and EPS were rejected. Linux and Windows are untested.
+
+As built, the converter is `packages/publish/src/book.ts`, with the citation-style seam in `citation-style.ts`, and the build orchestration is `packages/cli/src/chapter-build.ts` with the build checks in `packages/core/src/checks/build.ts` (CONTRACT-006 G, CONTRACT-002 F). It differs from this design in these ways. Note numbers are held to by an assertion in the generated Typst. Endnotes are set without a vendored package. Faces are Typst's built-in ones, with no vendored fonts; a missing glyph is found by reading the compiled PDF with the pinned PDF library, since the compiler says nothing of it, and is a build note rather than a finding. BR-805's circulating copy and the reviewer build are not built. It is tested on invented chapters on one macOS system.
 
 ## Schema Basis
 

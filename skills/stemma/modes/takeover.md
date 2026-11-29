@@ -350,7 +350,9 @@ included. Then offer the next item.
 
 `check` reads the Stemma copy under `manuscript/`, not the original file. Later
 edits to that file are not detected, and running takeover again, with or without
-`--again`, does not apply them. No command builds a document from the chapter yet, so say so, and do not
-offer the Stemma copy as a replacement for their formatted file. To share it for
+`--again`, does not apply them. `build draft` and `build camera-ready` make a
+basic PDF of the chapter (SKILL.md, Building chapter files). It keeps none of
+their file's design, and author-date citations become footnotes, so do not offer
+it or the Stemma copy as a replacement for their formatted file. To share it for
 editing, never bind the original with `docsync` (see Editing a manuscript in a
 shared doc or Word file).

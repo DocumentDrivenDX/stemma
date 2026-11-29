@@ -142,6 +142,12 @@ PDFs and page images stay out of the repository.
   project your session is open in. Excerpts they give go to the model, marked as
   quoted data; text that looks like a coordinate is withheld. They do nothing
   until used.
+- Typesets your chapters to a basic PDF, as a marked draft or without a mark,
+  with citations and a bibliography in Chicago notes-and-bibliography style,
+  whatever the checks find, and says what the PDF leaves out or changes. It
+  places no images, has no contents, running heads or index, and is not ready to
+  print. The citation forms are unverified, and citations written in the text
+  are set as notes.
 - Explains every finding: what is wrong, the evidence, why it matters, and what
   to do. Nothing is blocked. A project is called checked clean only when nothing
   is open, and a report lists any applicable check it could not run.
@@ -156,7 +162,7 @@ images and recognizes no characters. While it reads a PDF, the PDF library warns
 that no native drawing module is there; the plugin ships none, and reading text
 draws nothing. When the project has manuscript files in Stemma's marked-up
 Markdown, citations, quotations, pages and figures are checked as written there,
-in footnotes and endnotes alike; no PDF is built from those files yet.
+in footnotes and endnotes alike, and a basic PDF is built from those files.
 Otherwise they are checked from citation records. Word and other manuscript files
 are not read by the checks.
 
