@@ -1,9 +1,9 @@
 // DOCX: paragraph styles give roles, notes are kept apart with their markers,
 // and tracked deletions and field instructions are left out. A DOCX has no fixed
 // pages, so no page number is given.
-import { type Block, encodeText, inline } from "@stemma/records";
+import { type Block, encodeText, escapeCell, inline, pairedCells } from "@stemma/records";
 import { type Element, find, localName, textOf, tree } from "./markup.ts";
-import { type Converted, converterTool, type Identity, PartBuilder, block, cleanText, textBlock, Unconvertible } from "./model.ts";
+import { type Converted, chosenRules, type Identity, PartBuilder, block, cleanText, textBlock, Unconvertible } from "./model.ts";
 import { readZip } from "./zip.ts";
 
 const SKIPPED = new Set(["w:del", "w:deltext", "w:instrtext", "w:movefrom", "w:ppr", "w:rpr"]);
@@ -11,7 +11,11 @@ const SKIPPED = new Set(["w:del", "w:deltext", "w:instrtext", "w:movefrom", "w:p
 const child = (node: Element, name: string): Element | undefined =>
   node.children.find((c): c is Element => typeof c !== "string" && c.name === name);
 
-export function convertDocx(bytes: Uint8Array): Converted {
+/** `version` is the converter version a source file records, when its text is made again. */
+export function convertDocx(bytes: Uint8Array, version?: string): Converted {
+  const rules = chosenRules(version);
+  /** Rules before version 3 escaped a pipe and left a backslash before it as it was. */
+  const cellText = (text: string): string => (rules.exact ? escapeCell(text) : text.replace(/\|/g, "\\|"));
   const zip = readZip(bytes);
   const main = zip.text("word/document.xml");
   if (!main) throw new Unconvertible("The DOCX has no document part.");
@@ -72,8 +76,8 @@ export function convertDocx(bytes: Uint8Array): Converted {
       if (c.name === "w:p") paragraph(c);
       else if (c.name === "w:tbl") {
         const rows = find(c, "tr").map((tr) => `| ${tr.children.filter((x): x is Element => typeof x !== "string" && localName(x.name) === "tc")
-          .map((tc) => find(tc, "p").map(phrase).join(" ").trim().replace(/\n/g, " ").replace(/\|/g, "\\|")).join(" | ")} |`);
-        builder.add(block("table", rows.join("\n"), { basis: "markup" }));
+          .map((tc) => cellText(find(tc, "p").map(phrase).join(" ").trim().replace(/\n/g, " "))).join(" | ")} |`).join("\n");
+        builder.add(block("table", rows, { basis: "markup", ...(rules.exact ? pairedCells(rows) : {}) }));
         for (const note of notes.splice(0)) builder.add(note);
       } else walk(c);
     }
@@ -88,7 +92,7 @@ export function convertDocx(bytes: Uint8Array): Converted {
     ...(title || creator ? { basis: `the DOCX core properties${created ? `; file created ${created}` : ""}` } : {}),
   };
   return {
-    ...builder.build(), coverage: "all", identity, method: "markup", tools: [converterTool],
+    ...builder.build(), coverage: "all", identity, method: "markup", tools: [rules.tool],
     notes: ["A DOCX has no fixed pages, so none are numbered. Tracked deletions and field codes are left out."],
   };
 }

@@ -31,7 +31,7 @@ export function recordedConverter(manifest: JsonObject): string | undefined {
   return typeof found === "string" ? found : undefined;
 }
 
-const BLOCK_ATTRIBUTES = ["role", "level", "label", "continued", "column", "by", "basis", "anchor"] as const;
+const BLOCK_ATTRIBUTES = ["role", "level", "label", "continued", "column", "by", "basis", "anchor", "cells"] as const;
 const INLINE_ATTRIBUTES: Record<string, string[]> = {
   fnref: ["label"], uncertain: ["by", "alt"], corrected: ["was", "by", "basis"],
 };
@@ -46,6 +46,8 @@ export interface Block {
   basis?: string;
   /** A heading's own anchor in the original, which a link can open (CONTRACT-007 I). */
   anchor?: string;
+  /** `paired` on a table whose backslashes before a literal pipe are each written twice (CONTRACT-007 E). */
+  cells?: string;
   /** The lines as written: escaped text with inline annotations. */
   content: string;
 }
@@ -170,10 +172,24 @@ export function serializeManifest(front: unknown, body = ""): string {
 
 export interface Streams { main: string; notes: string; furniture: string }
 
-function tableText(content: string): string {
+/**
+ * A cell's text with each pipe escaped, so that none divides the row. The
+ * backslashes before a pipe are each written twice first, or they would escape
+ * one another and leave the pipe to divide it. A table where that happens says
+ * so (`pairedCells`), because one backslash before a pipe was once the whole
+ * rule and any others before it were text.
+ */
+export const escapeCell = (text: string): string => text.replace(/(\\*)\|/g, "$1$1\\|");
+/** The attribute a table written with `escapeCell` needs: only one where a pipe has more than one backslash before it. */
+export const pairedCells = (content: string): { cells?: string } => (/\\\\\|/.test(content) ? { cells: "paired" } : {});
+
+function tableText(content: string, paired: boolean): string {
+  const literal = paired
+    ? (cell: string) => cell.replace(/(\\*)\\\|/g, (_, pairs: string) => `${pairs.slice(0, pairs.length / 2)}|`)
+    : (cell: string) => cell.replace(/\\\|/g, "|");
   return content.split("\n")
     .filter((line) => !(line.includes("-") && /^[\s|:-]+$/.test(line)))
-    .map((line) => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|")).join(" "))
+    .map((line) => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((c) => literal(c.trim())).join(" "))
     .join("\n");
 }
 
@@ -187,7 +203,7 @@ export function blockText(block: Block, asConverted = false): string {
     if (kind === "corrected" && asConverted) return encodeText(parseAttributes(attrs).was ?? "");
     return inner;
   });
-  return decodeText(block.role === "table" ? tableText(plain) : plain);
+  return decodeText(block.role === "table" ? tableText(plain, block.cells === "paired") : plain);
 }
 
 /**

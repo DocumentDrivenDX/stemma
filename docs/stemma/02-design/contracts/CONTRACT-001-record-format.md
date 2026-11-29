@@ -429,10 +429,14 @@ name  = number | quoted *( " > " quoted )                quoted: “heading word
 
 - `number` is the section number the heading states: after `§`, `Section` or
   `Sec.`; or digits, or a capital letter and digits, set off by a full stop
-  (`4.`, `4.2.`, `E.1.`); or such a number with no full stop (`4.2`) only where
-  another heading of the source file states the number above or below it. A
-  year, a quantity or a version is therefore not read as a section number. A
-  number that two headings state names neither.
+  (`4.`, `4.2.`, `E.1.`); or such a number with no full stop (`4.2`) only in a
+  chain where one heading is set off or marked in one of those ways. A chain is
+  the numbers the source file's headings state that stand directly above or
+  below one another (`4`, `4.2`, `4.2.1`, and `4.3`). Numbers with no full stop
+  never vouch for each other, so that headings such as "16 Released" and "16.1
+  Changes" name no section. A year, a quantity or a version is therefore not
+  read as a section number. A number that two headings state names neither. A
+  locator already stored is not rewritten.
 - Otherwise `name` is the heading's words, on one line, without a `#`, `§` or `¶`
   that a page puts beside it as a link, with any double quotation marks of its
   own made single. A heading that repeats takes as many of the headings directly

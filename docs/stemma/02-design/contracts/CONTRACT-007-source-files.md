@@ -187,7 +187,7 @@ block. Text before the first block line is an error.
 | `blockquote` | A quotation set off by the layout | main |
 | `list-item` | One list item | main |
 | `preformatted` | Text whose layout counts: code, command output, configuration, or any text the source marks as preformatted. Every line, indent, tab and space of the content is the source's own; only blank lines at the block's edges are not content | main |
-| `table` | A table as pipe rows; a delimiter row of `-`, `:`, and pipes is layout, and the rows above the first one are the table's header rows; a literal pipe in a cell is written `\|` | main |
+| `table` | A table as pipe rows; a delimiter row of `-`, `:`, and pipes is layout, and the rows above the first one are the table's header rows; a literal pipe in a cell is written `\|`. Under version 3, where backslashes stand before a literal pipe, each is written twice, so that the pipe stays escaped, and the block carries `cells="paired"`; without it, one backslash before a pipe is the escape and any others are text | main |
 | `caption` | A caption | main |
 | `footnote` | A note body, of a footnote or an endnote; `label` is its marker; `continued="yes"` when it carries over from an earlier page | notes |
 | `running-head` | A running head or foot | furniture |
@@ -201,7 +201,8 @@ and `basis`, which names the rule a role rests on (`markup`, `blank-line`,
 `chapter-line`, `repeated-line`, `printed-label`, `font-size`, `boundary-mark`,
 `site-furniture`, `fixed-pitch`, `structure-tree`, `notes-section`,
 `page-image`, or `author_statement`). A heading may also carry
-`anchor`, the name by which a link opens the original at it (I). A converter MUST assign a role only when a
+`anchor`, the name by which a link opens the original at it (I), and a table
+`cells="paired"` (above). A converter MUST assign a role only when a
 stated rule determines it. Otherwise the text stays `undetermined` and the part
 lists what was not determined. Line-end hyphens are kept as found.
 
@@ -217,7 +218,7 @@ Inline annotations do not nest and close within the block that opens them.
 Attribute values are in double quotes, with `&`, `"`, `<`, and `>` written
 `&amp;`, `&quot;`, `&lt;`, and `&gt;`; they hold no line break. A writer puts
 attributes in the order `role`, `level`, `label`, `continued`, `column`, `by`,
-`basis`, `anchor` on blocks, and `label`, `was`, `by`, `alt`, `basis` inline.
+`basis`, `anchor`, `cells` on blocks, and `label`, `was`, `by`, `alt`, `basis` inline.
 
 **Escaping.** Source text is untrusted data. A `<` in source text MUST be
 written `&lt;`, and an `&` that begins `&lt;` or `&amp;` MUST be written
@@ -514,7 +515,9 @@ preformatted text or tables written as HTML in Markdown.
 `anchor` where the page's markup gives the heading one. The first of these
 applies: the heading's own `id`; the `id`, or the `name` of an `a`, of an element
 inside it; the target of a link inside it to a place in the same page, where the
-link's text is empty or only `#`, `¶`, `§` or a link sign; then, going outwards
+link's text is empty or only `#`, `¶`, `§` or a link sign and the target is such
+a wrapper around the heading as the last case allows, or the element directly
+before the heading or before such a wrapper; then, going outwards
 from the heading, an empty `a` with a name or `id` directly before it or before
 an element around it, or the `id` of a `div`, `section`, `article`, `hgroup` or
 `header` around it, as long as no text stands in that element before the heading.

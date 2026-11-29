@@ -809,8 +809,10 @@ or `version` in a plan); never guess one.
   convert the original again, which writes another source file, only when the
   author asks.
 - A number that opens a heading is taken as a section number only where it is
-  plainly one; a heading such as "16.1 Changes" with no section 16 is cited by
-  its words. Never type a section number the document does not state.
+  plainly one: marked with `§` or `Section`, set off by a full stop, or standing
+  above or below a number that is. Headings such as "16 Released" and "16.1
+  Changes" are cited by their words. Never type a section number the document
+  does not state.
 
 **Image-only and paper sources.** Stemma has no recognition engine. If the
 author has a recognition tool, use its output with `--method ocr` and name it;

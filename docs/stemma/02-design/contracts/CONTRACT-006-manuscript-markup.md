@@ -273,8 +273,9 @@ records, not from the files.
     of one kind and an ordered item's number is the next; otherwise a new list
     starts at the item's own number, so the numbers shown are the file's. Of two
     lists of one kind side by side, one takes the other delimiter. A number
-    written in another form than `1.` or `1)`, and a level that can only be
-    written shallower, are listed as not kept. A list is loose only where its
+    written in another form than `1.` or `1)`, each number that so takes the
+    other mark (`5.` written `5)`), and a level that can only be written
+    shallower, are listed as not kept. A list is loose only where its
     markup needs a blank line.
   - **Captions are not carried as captions.** E has a caption only inside a
     figure or table block, which takeover does not write: images are not read
@@ -283,7 +284,8 @@ records, not from the files.
 - Each other thing not kept is listed in the intake report and in the import
   record's losses with every place it was: underlining, strikethrough,
   superscript, subscript, small and all capitals, highlighting, roman text in an
-  italic style, a link's target, formatting in text kept unconverted, and
+  italic style, text without bold in a bold one, a link's target, formatting in
+  text kept unconverted, and
   formatting inside text that became a citation marker. Formatting inside a
   reference list is not listed, and fonts, sizes, colours, spacing,
   indentation, alignment, and language tags on left-to-right text are not

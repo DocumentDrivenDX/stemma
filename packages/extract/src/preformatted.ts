@@ -1,6 +1,6 @@
 // Text whose layout counts, in HTML: preformatted text and tables, kept as the
 // page shows them under rules version 3 (CONTRACT-007 I; FR-102).
-import { encodeText, inline, trimLines } from "@stemma/records";
+import { encodeText, escapeCell, inline, trimLines } from "@stemma/records";
 import { type Element, elements, textOf } from "./markup.ts";
 import { cleanText } from "./model.ts";
 
@@ -110,7 +110,7 @@ export function pipeRows(table: Element, cellText: (cell: Element) => string, lo
       if (at >= heading && cell.name === "th") lost.add(LOST.headers);
       const lines = cellText(cell).split("\n").map((l) => l.trim()).filter(Boolean);
       if (lines.length > 1) lost.add(LOST.cellLines);
-      return lines.join(" ").replace(/\|/g, "\\|");
+      return escapeCell(lines.join(" "));
     });
     const line = `| ${cells.join(" | ")} |`;
     if (line.includes("-") && /^[\s|:-]+$/.test(line)) lost.add(LOST.dashes);

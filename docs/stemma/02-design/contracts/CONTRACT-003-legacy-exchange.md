@@ -338,7 +338,10 @@ tests on files saved by real tools pass.
     body list are counted with it;
   - what the copy cannot hold, with its place: underlining, strikethrough,
     superscript, subscript, small and all capitals, highlighting, roman text in
-    an italic style, and each link with its target. A target is never fetched.
+    an italic style (set on the text, or made by a character style that sets
+    italic inside an italic paragraph style, which turns it off), text that such
+    a character style takes bold from inside a bold one, and each link with its
+    target. A target is never fetched.
 - **Comments.** Every comment in the comments part is returned with its text,
   any stated author and date, and the place its range or mark gives, with the
   text in that range when it is in one paragraph. A comment with no place, or a

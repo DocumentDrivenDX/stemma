@@ -33,6 +33,20 @@ export function headingAnchors(document: Element): (heading: Element) => string 
     }
     return undefined;
   };
+  /** Whether `parent` wraps `node` as a section's own box does: with no text in it before the node. */
+  const wraps = (parent: Element, node: Element): boolean => WRAPPERS.has(parent.name) &&
+    parent.children.slice(0, parent.children.indexOf(node)).every((c) => (typeof c === "string" ? c.trim() === "" : textOf(c).trim() === ""));
+  /** The places a heading's own link may open: a wrapper of it, and the element just before it or before such a wrapper. */
+  const beside = (heading: Element): Set<Element> => {
+    const near = new Set<Element>();
+    for (let node = heading, parent = parents.get(node); parent; node = parent, parent = parents.get(node)) {
+      const previous = parent.children.slice(0, parent.children.indexOf(node)).filter((c) => !blank(c)).at(-1);
+      if (previous !== undefined && typeof previous !== "string") near.add(previous);
+      if (!wraps(parent, node)) break;
+      near.add(parent);
+    }
+    return near;
+  };
   return (heading) => {
     const mine = own(heading);
     if (mine) return mine;
@@ -40,16 +54,18 @@ export function headingAnchors(document: Element): (heading: Element) => string 
       const name = own(inner);
       if (name) return name;
     }
+    // A link beside a heading may point anywhere, as to the top of the page, so it counts only where it points here.
+    const near = beside(heading);
     for (const link of elements(heading)) {
       const href = link.name === "a" ? (link.attrs.href ?? "") : "";
-      if (href.startsWith("#") && usable(href.slice(1)) && targets.has(href.slice(1)) && PERMALINK.test(textOf(link).trim())) return href.slice(1);
+      const target = href.startsWith("#") && usable(href.slice(1)) ? targets.get(href.slice(1)) : undefined;
+      if (target && near.has(target) && PERMALINK.test(textOf(link).trim())) return href.slice(1);
     }
     // A wrapper's anchor is the heading's where no text stands in it before the heading.
     for (let node = heading, parent = parents.get(node); parent; node = parent, parent = parents.get(node)) {
       const marked = before(node, parent);
       if (marked) return marked;
-      const earlier = parent.children.slice(0, parent.children.indexOf(node));
-      if (!WRAPPERS.has(parent.name) || earlier.some((c) => (typeof c === "string" ? c.trim() !== "" : textOf(c).trim() !== ""))) return undefined;
+      if (!wraps(parent, node)) return undefined;
       const name = own(parent);
       if (name) return name;
     }

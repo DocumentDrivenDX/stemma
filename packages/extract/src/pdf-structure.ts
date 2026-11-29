@@ -7,7 +7,7 @@
 //
 // Rules version 3 adds code, tagged tables, and numbered notes sections. Under
 // versions 1 and 2 none of that is done.
-import { type Block, encodeText, inline } from "@stemma/records";
+import { type Block, encodeText, inline, pairedCells } from "@stemma/records";
 import {
   bodySize, columnSide, columnsOf, edgeLettersOf, edgesOf, lineSize, pairFootnotes, PDF_RULES, recurringHeads,
 } from "../../core/src/pdf-layout.ts";
@@ -63,6 +63,7 @@ function blocksOf(lines: Tagged[]): Block[] {
         ...(key !== undefined ? { key } : {}), role: tagged.role, content: tagged.content ?? lineText(tagged), ...(tagged.label ? { label: tagged.label } : {}),
         ...(tagged.continued ? { continued: "yes" } : {}),
         ...(tagged.column ? { column: tagged.column } : {}), ...(tagged.basis ? { basis: tagged.basis } : {}),
+        ...(tagged.role === "table" && tagged.content !== undefined ? pairedCells(tagged.content) : {}),
       });
     }
   }

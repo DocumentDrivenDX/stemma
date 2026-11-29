@@ -155,6 +155,29 @@ describe("rules version 3 keeps code and tables as the source shows them", () =>
     ]) expect(made.notes.join(" ")).toContain(part);
   });
 
+  test("a backslash before a pipe in a table cell is escaped before the pipe is, under version 3 only", () => {
+    // The cells hold `a\|b`, `c|d`, `e\\|f` and a backslash with no pipe by it.
+    const cells = ["a\\|b", "c|d", "e\\\\|f", "g\\h"];
+    const html = `<html><body><table><tr>${cells.map((c) => `<td>${c}</td>`).join("")}</tr></table></body></html>`;
+    const docx = zip({ "word/document.xml": `<w:document><w:body><w:tbl><w:tr>${cells.map((c) => `<w:tc><w:p><w:r><w:t>${c}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr></w:tbl></w:body></w:document>` });
+    const converters = [(v?: string) => convertHtml(html, v), (v?: string) => convertMarkupOrText(docx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", v)];
+    for (const convert of converters) {
+      const [now] = blocksOf(convert()).filter((b) => b.role === "table");
+      expect([now!.content, now!.cells]).toEqual(["| a\\\\\\|b | c\\|d | e\\\\\\\\\\|f | g\\h |", "paired"]);
+      // Read back from the part file, each cell is the source's own text.
+      const [read] = parseBlocks(serializePart({}, [now!]).split("---\n").at(-1)!).blocks;
+      expect(streamsOf([read!]).main).toBe(cells.join(" "));
+      for (const version of ["1", "2"]) {
+        const [old] = blocksOf(convert(version)).filter((b) => b.role === "table");
+        expect([old!.content, old!.cells]).toEqual(["| a\\\\|b | c\\|d | e\\\\\\|f | g\\h |", undefined]);
+        // And text stored under them reads as it did.
+        expect(streamsOf([old!]).main).toBe(cells.join(" "));
+      }
+    }
+    // A table with no backslash before a pipe carries no mark, so its bytes are as before.
+    expect(blocksOf(convertHtml("<html><body><table><tr><td>c|d</td></tr></table></body></html>"))[0]!.cells).toBeUndefined();
+  });
+
   test("Markdown code, fenced or indented, is kept exactly wherever it stands", () => {
     expect(shown(convertMarkdown(MARKDOWN)).slice(1)).toEqual([
       ["paragraph", "Run this."],

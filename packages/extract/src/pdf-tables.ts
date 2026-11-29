@@ -3,7 +3,7 @@
 // Nothing is worked out from where text stands. A tagged table is made into
 // pipe rows only where its cells account for every character of the lines it
 // replaces; otherwise it stays text, and why is said.
-import { encodeText } from "@stemma/records";
+import { encodeText, escapeCell } from "@stemma/records";
 import type { PdfItem } from "../../core/src/pdf-layout.ts";
 import type { PdfLine } from "./index.ts";
 import { type RawItem, readPageItems } from "./pdf-lines.ts";
@@ -134,7 +134,7 @@ function pipeRows(rows: TaggedRow[], lost: Set<string>): string {
       if (cell.spans) lost.add(LOST.merged);
       if (at >= heading && cell.header) lost.add(LOST.headers);
       if (cell.lines.length > 1) lost.add(LOST.cellLines);
-      return encodeText(cleanText(cell.lines.join(" "))).replace(/\|/g, "\\|");
+      return escapeCell(encodeText(cleanText(cell.lines.join(" "))));
     });
     const line = `| ${cells.join(" | ")} |`;
     if (line.includes("-") && /^[\s|:-]+$/.test(line)) lost.add(LOST.dashes);
