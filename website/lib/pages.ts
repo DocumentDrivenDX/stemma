@@ -326,7 +326,7 @@ const PLAIN_CHECKS: { id: string; question: string; looks: string; limit: string
     limit: "It runs only when a PDF of your chapters is built. It does not show that the citation style's forms are right." },
   { id: "image.placement", question: "Is each figure in the PDF?", looks: "While building a PDF, it lists each figure whose image is not placed. This version places no images, so a labelled box stands for each.",
     limit: "It runs only when a PDF of your chapters is built, and it does not read the image files." },
-  { id: "build.missing_character", question: "Does every character show in the PDF?", looks: "While building a PDF, it lists each character that the typesetter's built-in fonts do not have, with the pages of the PDF where an empty box or a blank stands and the lines of your chapters that hold it.",
+  { id: "build.missing_character", question: "Does every character show in the PDF?", looks: "While building a PDF, it lists each character that none of the fonts used has, whether built into the typesetter or taken from your computer, with the pages of the PDF where an empty box or a blank stands and the lines of your chapters that hold it.",
     limit: "It runs only when a PDF of your chapters is built. It does not show that the characters which do appear are set well, in the right direction or in a suitable font." },
   { id: "build.unconverted", question: "Is any block printed as its raw working form?", looks: "While building a PDF, it lists each block still marked as unconverted, such as a layout that takeover could not turn into your manuscript. The PDF prints it as written.",
     limit: "It reads only that mark. It does not show that other blocks were converted correctly." },

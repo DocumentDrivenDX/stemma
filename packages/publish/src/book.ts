@@ -8,11 +8,27 @@ import { type Cluster, type CiteItem, cslItem, formatCitations, italicRuns, prob
 import { type CiteFormatProblem, type LeftOutChapter, manuscriptOf, runInQuotation, SourceTexts, type UnconvertedBlock, type UnplacedFigure } from "@stemma/core";
 import type { Block, Chapter, Citation, Format, InlineEvent, Node } from "@stemma/manuscript";
 import { type Corpus, isObject, isRetired, type JsonObject, normalizeSentence } from "@stemma/records";
+import { APPARATUS, type ContentsEntry, contentsLines, indexesOf, indexLines, type IndexUse } from "./apparatus.ts";
 import { literal, typstBlock, typstLimits, type Widths } from "./blocks.ts";
 import { citationStyle, type CitationStyle } from "./citation-style.ts";
+import { LEFT_TO_RIGHT_MARK, lastDirection, RIGHT_TO_LEFT_MARK, rightToLeft } from "./direction.ts";
+import { bookFonts, type BookFonts, fixedFamilies, fontRules } from "./fonts.ts";
 import { quotedInNote, type Rendered, render, ReportError } from "./report.ts";
 
 export type BuildMode = "draft" | "camera-ready";
+
+/** The `book_style.style` that asks for contents and running heads. */
+export const BOOK_LAYOUT = "book";
+
+/** What of a book's apparatus a build made. */
+export interface Layout {
+  contents: boolean;
+  running_heads: boolean;
+  /** The contents and the front matter are numbered i, ii, …, and the pages after them from 1. */
+  front_matter_numbering: boolean;
+  /** The heading of each index made, from the chapters' index entries. */
+  indexes: string[];
+}
 
 /** Pages at the trim sizes of CONTRACT-006 G, with the width of their text and of a note's text, in points. */
 export const TRIM_SIZES: Record<string, { page: string; widths: Widths }> = {
@@ -41,9 +57,12 @@ export interface Book {
   fixedWidth: boolean;
   /** What the PDF does not keep, changes, or leaves out, in plain words, the citation style first. */
   notes: string[];
+  layout: Layout;
+  /** The faces the Typst source asks for, which says how it has to be typeset. */
+  fonts: BookFonts;
   counts: {
     chapters: number; footnotes: number; endnotes: number; converted_citations: number; generated_quotations: number;
-    bibliography_entries: number;
+    bibliography_entries: number; contents_entries: number; index_entries: number;
   };
 }
 
@@ -149,9 +168,11 @@ const slotMark = (n: number): string => `\u0001${n}\u0001`;
 interface Anchored { label: string; type: string; number?: number }
 
 interface Tallies {
-  runningCitations: number; narrative: number; authorOnly: number; unconverted: UnconvertedBlock[]; index: number; unmarkedQuotations: number;
+  runningCitations: number; narrative: number; authorOnly: number; unconverted: UnconvertedBlock[]; unmarkedQuotations: number;
   refusedLanguages: Set<string>; references: string[]; rtl: number; uncompared: Set<string>; changes: string[];
   alreadyQuoted: number;
+  /** Note numbers that follow right-to-left words no span marks. */
+  unmarkedRtl: number;
 }
 
 const leaves = (nodes: Node[], each: (node: Node) => void): void => {
@@ -165,7 +186,8 @@ const leaves = (nodes: Node[], each: (node: Node) => void): void => {
 /** Words as two quotations of one passage are compared: spacing, quotation marks' level and a closing stop aside. */
 const same = (text: string): string => normalizeSentence(runInQuotation(text)).replace(/[.,;:]$/, "");
 
-export function buildBook(corpus: Corpus, mode: BuildMode): Book {
+/** `added` names families of this computer to try after the built-in faces, for characters those lack. */
+export function buildBook(corpus: Corpus, mode: BuildMode, added: string[] = []): Book {
   const settings = corpus.settings.data ?? {};
   const style = citationStyle(settings.citation_style);
   const trim = typeof settings.trim_size === "string" && Object.hasOwn(TRIM_SIZES, settings.trim_size) ? settings.trim_size : DEFAULT_TRIM;
@@ -173,9 +195,21 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
   const { chapters, notes: orderNotes, leftOut } = bookOrder(corpus);
   const texts = new SourceTexts(corpus);
 
+  // Contents and running heads are made where the settings ask; an index where the chapters hold index entries; and
+  // front matter is numbered apart where a chapter record says a chapter is front matter (CONTRACT-006 G).
+  const bookStyle = isObject(settings.book_style) ? settings.book_style : {};
+  const fonts = bookFonts(bookStyle.fonts, added);
+  const asked = bookStyle.style === BOOK_LAYOUT;
+  const inFront = (o: Ordered): boolean => o.record?.matter === "front";
+  const firstAfterFront = chapters.findIndex((o) => !inFront(o));
+  const restart = firstAfterFront >= 0 && (asked || chapters.some(inFront));
+  const contents: ContentsEntry[] = [];
+  const indexUses: IndexUse[] = [];
+  const untitled: string[] = [];
+
   const tallies: Tallies = {
-    runningCitations: 0, narrative: 0, authorOnly: 0, unconverted: [], index: 0, unmarkedQuotations: 0, refusedLanguages: new Set(),
-    references: [], rtl: 0, uncompared: new Set(), changes: [], alreadyQuoted: 0,
+    runningCitations: 0, narrative: 0, authorOnly: 0, unconverted: [], unmarkedQuotations: 0, refusedLanguages: new Set(),
+    references: [], rtl: 0, uncompared: new Set(), changes: [], alreadyQuoted: 0, unmarkedRtl: 0,
   };
   const citationProblems: CiteFormatProblem[] = [];
   const figures: UnplacedFigure[] = [];
@@ -232,9 +266,13 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
   const settingsFor = (lang: string | undefined, dir: string | undefined): string[] => {
     const made = textSettings(lang, dir);
     if (made.refused !== undefined) tallies.refusedLanguages.add(made.refused);
-    if (dir === "rtl") tallies.rtl++;
+    if (rightToLeft(lang, dir)) tallies.rtl++;
     return made.settings;
   };
+
+  /** The directions of the quotations and spans around what is being set, the innermost last; `true` is right to left. */
+  const directions: boolean[] = [];
+  const runsRight = (): boolean => directions.at(-1) ?? false;
 
   /** The words a note is given from the passage its citation's record names (FR-91), or why it is given none. */
   function quotationFor(chapter: Chapter, index: number): { quotation?: Rendered; problem?: string } {
@@ -301,7 +339,7 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
         const lost = [...quotation.layoutLost ?? []];
         if (quotation.blocks) {
           codeBlocks += quotation.blocks.filter((b) => b.kind === "code").length;
-          above = quotation.blocks.map((block) => typstBlock(block, "note", (markdown) => lit(markdown), size.widths)).join("\n");
+          above = quotation.blocks.map((block) => typstBlock(block, "note", (markdown) => lit(markdown), size.widths, fixedFamilies(fonts))).join("\n");
           lost.push(...quotation.blocks.flatMap((block) => typstLimits(block, "note", size.widths, "the PDF")));
         } else {
           words = `${quotedInNote(quotation.text)} `;
@@ -330,9 +368,19 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
     return slotMark(slots.length - 1);
   }
 
-  const footnote = (content: (n: number) => string): string => {
+  /** What a note holds starts left to right, whatever stands around its marker. */
+  const apart = (content: () => string): string => {
+    const around = directions.splice(0);
+    const made = content();
+    directions.push(...around);
+    return made;
+  };
+
+  const footnote = (content: () => string): string => {
     const n = ++footnotes;
-    return `#stemma-footnote(${n}, [${content(n)}]);`;
+    // Typst gives a footnote the settings around its marker, which would set an English note right to left.
+    const back = runsRight() ? '#set text(dir: ltr, lang: "en")\n' : "";
+    return `#stemma-footnote(${n}, [${back}${apart(content)}]);`;
   };
 
   interface ChapterState { chapter: Chapter; ends: { n: number; content: string }[] }
@@ -340,7 +388,11 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
   /** Where inside a note a block stands: the note's label and its place in the processor's order. */
   interface InNote { label: string; index: number; endnote: boolean }
 
-  function inline(state: ChapterState, block: Block, inNote: InNote | undefined): string {
+  /**
+   * A block's words as Typst markup. `plain` gives a heading's words a second time, for the contents and the running
+   * head: with no note, citation or index entry, which belong to the one place where the heading stands.
+   */
+  function inline(state: ChapterState, block: Block, inNote: InNote | undefined, plain = false): string {
     const { chapter } = state;
     const { text, inline: events } = block;
     let out = "";
@@ -348,30 +400,61 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
     /** Whether a note marker was the last thing set, so that a second one needs a comma between their numbers. */
     let afterMarker = false;
     const open: Format[] = [];
+    /** The direction of the last letter set, which decides where a note number after it falls. */
+    let last: "ltr" | "rtl" | undefined;
+    const directionOf = (format: Format): boolean | undefined => (format.type === "span" ? rightToLeft(format.lang, format.dir) : undefined);
     const wrapper = (format: Format): string => {
       if (format.type === "emphasis") return "#emph[";
       if (format.type === "strong") return "#strong[";
       const made = settingsFor(format.lang, format.dir);
+      const own = directionOf(format);
+      if (own !== undefined) directions.push(own);
       return made.length > 0 ? `#text(${made.join(", ")})[` : "#[";
     };
-    // A direction mark keeps what follows a right-to-left span, a note number above all, on the right side of it.
-    const closed = (format: Format): string => (format.type === "span" && format.dir === "rtl" ? `];${lit("‎")}` : "];");
+    // A mark of the surrounding direction after a span that runs the other way keeps what follows it, a note number
+    // above all, on the right side of it.
+    const closed = (format: Format): string => {
+      const own = directionOf(format);
+      if (own === undefined) return "];";
+      directions.pop();
+      if (own === runsRight()) return "];";
+      last = runsRight() ? "rtl" : "ltr";
+      return `];${lit(runsRight() ? RIGHT_TO_LEFT_MARK : LEFT_TO_RIGHT_MARK)}`;
+    };
     const write = (words: string) => {
       if (words === "") return;
       out += lit(words.replace(/\n/g, " "));
+      last = lastDirection(words) ?? last;
       afterMarker = false;
     };
     const upTo = (to: number) => {
       if (to > cursor) write(text.slice(cursor, to));
       cursor = Math.max(cursor, to);
     };
+    // After right-to-left words that no span marks, a note number's figures would be set on their left.
     const marker = (made: string) => {
       if (afterMarker) out += '#super[#",";];';
+      else if (!runsRight() && last === "rtl") {
+        out += lit(LEFT_TO_RIGHT_MARK);
+        last = "ltr";
+        tallies.unmarkedRtl++;
+      }
       out += made;
       afterMarker = true;
     };
     for (let i = 0; i < events.length; i++) {
       const event: InlineEvent = events[i]!;
+      if (plain) {
+        if (event.type === "note" || event.type === "index") continue;
+        if (event.type === "citations") {
+          upTo(cursor + text.slice(cursor, event.offset).replace(/\s+$/, "").length);
+          cursor = Math.max(cursor, event.offset);
+          // The names a citation prints in the sentence are words of the heading.
+          write(event.citations.map((index) => chapter.citations[index]!).filter((c) => c.mode === "author-only")
+            .map((c) => authorNames(c.key) ?? `[no source for the key ${c.key}]`).join("; "));
+          continue;
+        }
+      }
       if (event.type === "citations" && !inNote) {
         // Clusters with nothing but spaces between them share one note, as their numbers could not be told apart.
         const clusters = [...event.citations];
@@ -419,7 +502,7 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
           break;
         case "open":
           // A marked quotation is printed as written: a build adds no quotation marks to the writer's words.
-          if (event.format.type === "span" && event.format.mark === "quote" && !block.quoted
+          if (!plain && event.format.type === "span" && event.format.mark === "quote" && !block.quoted
             && !QUOTE_MARK.test(text.charAt(event.offset)) && !QUOTE_MARK.test(text.charAt(event.offset - 1))) tallies.unmarkedQuotations++;
           open.push(event.format);
           out += wrapper(event.format);
@@ -444,7 +527,7 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
           if (event.noteKind === "footnote") marker(footnote(content));
           else {
             const n = ++endnotes;
-            state.ends.push({ n, content: content() });
+            state.ends.push({ n, content: apart(content) });
             marker(`#super[${lit(endnoteShown(n))}];`);
           }
           break;
@@ -452,19 +535,23 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
         case "reference": {
           const target = anchors.get(event.id);
           const unresolved = (why: string, shown: string) => {
-            tallies.references.push(`${chapter.path}, line ${block.line}: ${why}`);
+            if (!plain) tallies.references.push(`${chapter.path}, line ${block.line}: ${why}`);
             out += lit(shown);
           };
           if (!target) unresolved(`no place has the ID ${event.id}, so the PDF shows the ID, marked`, `[unresolved cross-reference: ${event.id}]`);
-          else if (event.form === "page") out += `#context link(label(${literal(target.label)}), str(counter(page).at(label(${literal(target.label)})).first()));`;
+          else if (event.form === "page") out += `#context link(label(${literal(target.label)}), stemma-page(locate(label(${literal(target.label)}))));`;
           else if (target.number !== undefined) out += `#link(label(${literal(target.label)}))[${lit(String(target.number))}];`;
           else unresolved(`${event.id} has no number, since this PDF numbers only figures and tables: it shows the ID, marked`, `[no number for: ${event.id}]`);
           afterMarker = false;
           break;
         }
-        case "index":
-          tallies.index++;
+        case "index": {
+          const { term, sub, sort, index } = event;
+          const mark = `index-${indexUses.length + 1}`;
+          indexUses.push({ term, mark, ...(sub === undefined ? {} : { sub }), ...(sort === undefined ? {} : { sort }), ...(index === undefined ? {} : { index }) });
+          out += `#stemma-mark(${literal(mark)});`;
           break;
+        }
       }
     }
     upTo(text.length);
@@ -496,12 +583,24 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
         const words = inline(state, block, inNote);
         if (block.kind !== "heading") return words;
         const label = labelOfHeading.get(block);
-        return `#heading(level: ${block.level ?? 1})[${words}]${label ? ` #label(${literal(label)});` : ""}`;
+        const level = block.level ?? 1;
+        // The contents list the chapters' own headings of levels 1 and 2, not those in a quotation, a list or a note.
+        let mark = "";
+        if (asked && level <= 2 && !block.quoted && !block.list && block.note === undefined) {
+          const name = `contents-${contents.length + 1}`;
+          contents.push({ level, mark: name, title: inline(state, block, inNote, true) });
+          mark = `#stemma-mark(${literal(name)});`;
+        }
+        return `#heading(level: ${level})[${mark}${words}]${label ? ` #label(${literal(label)});` : ""}`;
       }
       case "quote": {
         const made = node.language ? settingsFor(node.language.lang, node.language.dir) : [];
         const language = made.length > 0 ? `#set text(${made.join(", ")})\n` : "";
-        return `#stemma-quote[\n${language}${nodes(state, node.children, inNote)}\n]`;
+        const own = node.language ? rightToLeft(node.language.lang, node.language.dir) : undefined;
+        if (own !== undefined) directions.push(own);
+        const inside = nodes(state, node.children, inNote);
+        if (own !== undefined) directions.pop();
+        return `#stemma-quote[\n${language}${inside}\n]`;
       }
       case "list": {
         const items = node.items.map((item) => `[${nodes(state, item, inNote)}]`);
@@ -531,11 +630,19 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
 
   const body: string[] = [];
   let title = "";
+  /** Where a running head's words begin: a chapter, the bibliography or an index. Empty without the book layout. */
+  const head = (words: string): string => (asked ? `#stemma-head(${words === "" ? "none" : `[${words}]`})` : "");
   chapters.forEach(({ chapter }, i) => {
     const state: ChapterState = { chapter, ends: [] };
     if (i > 0) body.push("#pagebreak(weak: true)");
+    // The pages after the contents and the front matter are numbered from 1. A new page numbering starts a page.
+    if (restart && i === firstAfterFront) body.push('#set page(numbering: "1")\n#counter(page).update(1)');
     const heading = chapter.blocks.find((b) => b.kind === "heading" && b.level === 1 && b.note === undefined);
     if (title === "" && heading) title = heading.text.replace(/\n/g, " ");
+    if (asked) {
+      if (!heading) untitled.push(chapter.path);
+      body.push(head(heading ? inline(state, heading, undefined, true) : ""));
+    }
     body.push(nodes(state, chapter.body, undefined));
     if (state.ends.length > 0) {
       body.push('#heading(level: 2)[#"Notes";]');
@@ -599,17 +706,36 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
     if (s.runsOn) text = text.replace(/\.(?=[-]*$)/, "");
     return `${s.above ? `\n${s.above}\n` : ""}${formattedTypst(text)}`;
   };
+  /** The start of a part made after the chapters, with its own heading, running head and line in the contents. */
+  const partOpening = (heading: string): string[] => {
+    let mark = "";
+    if (asked) {
+      const name = `contents-${contents.length + 1}`;
+      contents.push({ level: 1, mark: name, title: lit(heading) });
+      mark = `#stemma-mark(${literal(name)});`;
+    }
+    return ["#pagebreak(weak: true)", head(lit(heading)), `#heading(level: 1)[${mark}${lit(heading)}]`];
+  };
   const bibliography = formatted.bibliography.length === 0 ? [] : [
-    "#pagebreak(weak: true)", '#heading(level: 1)[#"Bibliography";]',
+    ...partOpening("Bibliography"),
     ...formatted.bibliography.map((entry) => `#par(first-line-indent: 0pt, hanging-indent: 1.5em)[${formattedTypst(entry)}]`),
   ];
+  const { indexes, disagree } = indexesOf(indexUses);
+  const indexParts = indexes.flatMap((index) => [...partOpening(index.heading), ...indexLines(index)]);
+  const layout: Layout = {
+    contents: asked && chapters.length > 0, running_heads: asked && chapters.length > 0,
+    // Without the contents and without front matter, there is nothing to number apart.
+    front_matter_numbering: restart, indexes: indexes.map((index) => index.heading),
+  };
+  const opening = layout.contents ? ['#heading(level: 1)[#"Contents";]', ...contentsLines(contents), "#pagebreak(weak: true)"] : [];
 
   const preamble = [
     "// Generated by Stemma from the chapter files and records. Do not edit it: a build writes it again.",
     `#set document(title: ${literal(title)}, date: none)`,
-    `#set page(${size.page}, numbering: "1"${mode === "draft"
+    ...APPARATUS,
+    `#set page(${size.page}, numbering: "${restart ? "i" : "1"}"${asked ? ", header: stemma-running-head" : ""}${mode === "draft"
       ? `, foreground: rotate(-52deg, text(size: 34pt, weight: "bold", fill: rgb(150, 0, 0, 48))[${lit(WATERMARK)}])` : ""})`,
-    '#set text(font: ("Libertinus Serif", "New Computer Modern"), size: 10.5pt, lang: "en")',
+    ...fontRules(fonts, "10.5pt"),
     "#set smartquote(enabled: false)",
     "#set par(justify: true, leading: 0.62em, first-line-indent: 1.2em, spacing: 0.62em)",
     "#show heading: set block(above: 1.4em, below: 0.9em)",
@@ -627,7 +753,7 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
     "#let stemma-endnote(number, content) = block(width: 100%)[#set text(size: 9pt)\n#set par(first-line-indent: 0pt)\n#grid(columns: (2.4em, 1fr), number, content)]",
     "#let stemma-unconverted(words) = block(width: 100%, stroke: (left: 2pt + gray), inset: (left: 0.8em))[#text(size: 8pt)[#\"Unconverted content, as written:\";]\n#raw(block: true, words)]",
   ];
-  const typ = `${[...preamble, "", [...body, ...bibliography].filter((s) => s !== "").join("\n\n")].join("\n")}\n`
+  const typ = `${[...preamble, "", [...opening, ...body, ...bibliography, ...indexParts].filter((s) => s !== "").join("\n\n")].join("\n")}\n`
     .replace(SLOT, (_, n: string) => filled(Number(n)));
 
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -649,21 +775,33 @@ export function buildBook(corpus: Corpus, mode: BuildMode): Book {
     ...(figures.length === 0 ? [] : [`${count(figures.length, "figure has", "figures have")} no image in this PDF: this version places no images. A labelled box stands for each, with its caption.`]),
     ...tallies.unconverted.map((u) => `Unconverted content is printed as written, marked: ${u.path}, line ${u.line}${u.id ? ` (${u.id})` : ""}.`),
     ...tallies.references.map((where) => `Cross-reference, ${where}.`),
-    ...(tallies.index === 0 ? [] : [`${count(tallies.index, "index entry is", "index entries are")} marked in the chapters. This version makes no index.`]),
+    ...(layout.contents ? [`The contents list the chapters' headings of levels 1 and 2${bibliography.length > 0 || indexes.length > 0 ? " and the parts made after them" : ""}. They stand first, before any front matter. Running heads give the chapter's title, and none stands on the page that opens it.`] : []),
+    ...untitled.map((path) => `${path} has no level-1 heading, so its pages have no running head.`),
+    ...(layout.front_matter_numbering ? [`${layout.contents ? "The contents and any front matter are" : "The front matter is"} numbered i, ii, …, and the pages after ${layout.contents && !chapters.some(inFront) ? "them" : "it"} from 1.`] : []),
+    ...(indexUses.length === 0 ? [] : [
+      `${layout.indexes.join(", ")}: made from the ${count(indexUses.length, "index entry", "index entries")} marked in the chapters. Each term gives the pages where its entries are printed (for a note, the page that prints it), each page once, with no ranges. Terms are ordered by their letters without accents or case; an entry's sort attribute orders it otherwise, and a letter that is not a base letter with an accent sorts after z. Check the order and the terms.`]),
+    ...(disagree.length === 0 ? [] : [`Index entries of one term give different sort attributes, and the first in the book is used: ${disagree.map((t) => JSON.stringify(t)).join(", ")}.`]),
+    ...(settings.book_style !== undefined && bookStyle.style !== undefined && !asked
+      ? [`stemma.json states a book_style.style this version does not have, so there are no contents or running heads. The one it has is "${BOOK_LAYOUT}".`] : []),
+    ...["bleed", "print_threshold_ppi"].filter((key) => bookStyle[key] !== undefined)
+      .map((key) => `stemma.json states book_style.${key}, which this version does not apply.`),
     ...(tallies.unmarkedQuotations === 0 ? [] : [`${count(tallies.unmarkedQuotations, "marked quotation has", "marked quotations have")} no quotation marks in the chapter's text. The text is printed as written, so a reader may not see that the words are quoted.`]),
-    ...(tallies.rtl === 0 ? [] : ["Right-to-left text is set with the typesetter's built-in fonts. Look at those pages."]),
+    ...(tallies.rtl === 0 && tallies.unmarkedRtl === 0 ? [] : ["The book holds right-to-left words. A direction mark, which shows nothing, is added where it keeps what follows them, a note number above all, on the right side. Right-to-left main text is experimental. Look at those pages."]),
+    ...(tallies.unmarkedRtl === 0 ? [] : [`${count(tallies.unmarkedRtl, "note number follows", "note numbers follow")} right-to-left words that no [words]{lang="…" dir="rtl"} span marks. Mark them, so that the punctuation beside them is set as you mean.`]),
     ...[...tallies.refusedLanguages].map((lang) => `The language tag ${JSON.stringify(lang)} is not one the typesetter takes, so it is not applied. The words are printed.`),
     ...(settings.trim_size === trim ? [] : [settings.trim_size === undefined
       ? `stemma.json states no trim_size, so the pages are ${DEFAULT_TRIM}.`
       : `stemma.json states a trim_size this version does not have, so the pages are ${DEFAULT_TRIM}.`]),
-    "This is a basic PDF, not a print-ready book: it has no contents, running heads, index, or print or archival form.",
+    layout.contents
+      ? "This is not a print-ready book: it has no title or copyright page of its own, and no print or archival form."
+      : `This is a basic PDF, not a print-ready book: it has no contents or running heads (book_style.style "${BOOK_LAYOUT}" in stemma.json asks for them), and no print or archival form.`,
   ];
   return {
-    typ, trim, style, citationProblems, figures, notes, unconverted: tallies.unconverted, leftOut, chapterPaths: chapters.map((c) => c.chapter.path),
+    typ, trim, style, citationProblems, figures, notes, layout, fonts, unconverted: tallies.unconverted, leftOut, chapterPaths: chapters.map((c) => c.chapter.path),
     fixedWidth: tallies.unconverted.length > 0 || codeBlocks > 0,
     counts: {
       chapters: chapters.length, footnotes, endnotes, converted_citations: tallies.runningCitations, generated_quotations: generated,
-      bibliography_entries: formatted.bibliography.length,
+      bibliography_entries: formatted.bibliography.length, contents_entries: contents.length, index_entries: indexUses.length,
     },
   };
 }
