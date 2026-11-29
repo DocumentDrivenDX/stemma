@@ -73,7 +73,12 @@ function originalLines(original: ViewOriginal, held: Record<string, boolean>): s
   const files = original.files.flatMap((f) => [
     `  file${f.index === undefined ? "" : ` for page index ${f.index}`}: ${line(f.media_type)}, ${f.size} bytes, sha256 ${line(f.sha256)}; ${
       held[f.sha256] === undefined ? "whether a copy is held could not be determined" : held[f.sha256] ? "a file with this digest is held in the project or its cache" : "no file with this digest is held in the project or its cache"}.`,
-    ...f.upstreams.map((u) => `    retrieved ${line(u.retrieved_at)} from ${u.url === undefined ? "no recorded web address" : line(u.url)} (${line(u.record)})`),
+    ...f.upstreams.flatMap((u) => [
+      `    retrieved ${line(u.retrieved_at)} from ${u.url === undefined ? "no recorded web address" : line(u.url)} (${line(u.record)})`,
+      ...(u.locations ?? []).map((l) => `      also listed (${line(l.kind)}): ${
+        l.url !== undefined ? line(l.url) : l.label !== undefined ? `a private copy named ${line(l.label)}` : "a value that is withheld"}; ${
+        l.compared === undefined ? "never compared with the original" : `compared ${line(l.compared.at)}, it gave ${l.compared.same ? "the original's bytes" : "other bytes"}`}.`),
+    ]),
   ]);
   return [
     `Original (${line(original.form)}${original.page_count === undefined ? "" : `, ${original.page_count} pages`}), as the source file records it:`,

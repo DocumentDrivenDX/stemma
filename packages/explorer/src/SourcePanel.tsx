@@ -136,7 +136,23 @@ function Original({ original }: { original: ViewOriginal }) {
           <li key={i}>
             {f.index === undefined ? "File" : `Image of page index ${f.index}`}: <Text value={f.media_type} />, {f.size} bytes, SHA-256 <code><Text value={f.sha256} /></code>
             {f.upstreams.map((u) => (
-              <p key={u.record}>Retrieved <Text value={u.retrieved_at} />{u.url === undefined ? ", with no recorded web address." : <> from <Address url={u.url} /></>}</p>
+              <Fragment key={u.record}>
+                <p>Retrieved <Text value={u.retrieved_at} />{u.url === undefined ? ", with no recorded web address." : <> from <Address url={u.url} /></>}</p>
+                {u.locations === undefined ? null : (
+                  <>
+                    <p>Other places listed for this original, as recorded:</p>
+                    <ul className="st:list-disc st:pl-5">
+                      {u.locations.map((l, n) => (
+                        <li key={n}>
+                          <Text value={l.kind.replaceAll("_", " ")} />:{" "}
+                          {l.url !== undefined ? <Address url={l.url} /> : l.label !== undefined ? <>a private copy named <Text value={l.label} /></> : "a value that is withheld"}.{" "}
+                          {l.compared === undefined ? "Never compared with the original." : <>Compared <Text value={l.compared.at} />, it gave {l.compared.same ? "the original’s bytes" : "other bytes"}.</>}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </Fragment>
             ))}
           </li>
         ))}

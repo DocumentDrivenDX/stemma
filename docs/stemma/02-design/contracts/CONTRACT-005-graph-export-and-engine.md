@@ -519,8 +519,13 @@ that page, and then only as flags, with no outcome. None of these is proof.
 **Original.** `form`, `page_count?`, `description?`, `held_at?`,
 `obtained_from?`, `acquired_at?`, `version?`, and `files[]`: `sha256`, `size`,
 `media_type`, `index?` (a page image), and `upstreams[]` (`record`, `url?`,
-`retrieved_at`, `version?`) of the upstream records whose `sha256` equals the
-file's. An upstream's auxiliary addresses are not originals. A file with an
+`retrieved_at`, `version?`, `locations?`) of the upstream records whose
+`sha256` equals the file's. `locations` lists, in the record's order, every
+other place the upstream lists (CONTRACT-001 G): `kind`, `url?` or, for a
+private copy, `label?`, and, where the record holds a comparison, `compared`
+(`at`, and `same`: whether that place gave the original's bytes then). The
+explorer and `excerpt` show each one. Showing a place asks it nothing, and does
+not say it still gives the original. An upstream's auxiliary addresses are not originals. A file with an
 `index` is given only for the pages the passage lies on;
 `other_page_files` counts the rest. Every address and holding statement passes
 the local-path rules of E.
