@@ -481,7 +481,7 @@ export function buildBook(corpus: Corpus, mode: BuildMode, added: string[] = [])
           cursor = Math.max(cursor, event.offset);
           // The names a citation prints in the sentence are words of the heading.
           write(event.citations.map((index) => chapter.citations[index]!).filter((c) => c.mode === "author-only")
-            .map((c) => authorNames(c.key) ?? `[no source for the key ${c.key}]`).join("; "));
+            .map((c) => authorNames(corpus, c.key) ?? `[no source for the key ${c.key}]`).join("; "));
           continue;
         }
       }
