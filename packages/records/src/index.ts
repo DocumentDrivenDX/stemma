@@ -1,4 +1,5 @@
 export * from "./corpus.ts";
+export * from "./comment-file.ts";
 export * from "./geo.ts";
 export * from "./csl-terms.ts";
 export * from "./json.ts";

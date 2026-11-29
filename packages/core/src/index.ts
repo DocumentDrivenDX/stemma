@@ -79,3 +79,8 @@ export { cited, keptHyphensOf, manuscriptOf } from "./checks/cited.ts";
 export { activeRecords } from "./corpus-index.ts";
 export { sentenceClaims, sentenceLoci } from "./sentence-loci.ts";
 export * from "./typeset-pages.ts";
+export * from "./source-guard.ts";
+export * from "./reviewer-scrub.ts";
+export * from "./reviewer-report.ts";
+export { generatedLeakResults, type GeneratedPart, leaked, type PdfPageTexts, pdfLeakResults, type PdfScan } from "./checks/package-leak.ts";
+export { type CommentImport, type ImportedComment, type NotImportedReason, planCommentImport, readCommentFile } from "./review-comments.ts";

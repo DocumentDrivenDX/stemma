@@ -21,7 +21,7 @@ export function Banner({ data, served = false }: { data: BannerData; served?: bo
   return (
     <section aria-label={served ? "About this data" : "About this export"} className="stemma-banner st:border-b st:border-warn st:bg-sunken st:px-4 st:py-2 st:text-sm st:leading-5 st:text-ink">
       <p>
-        <strong>{served ? "Stemma, served from your files on this computer." : "Stemma author export."}</strong>{" "}
+        <strong>{served ? "Stemma, served from your files on this computer." : data.audience === "reviewer" ? "Stemma reviewer export. It holds no source text, and the checks cannot be rerun from it." : "Stemma author export."}</strong>{" "}
         {data.counts.entities} entries and {data.counts.links} links. Left out: {left} items and {dropped} links.
       </p>
       <p>
@@ -56,7 +56,12 @@ export function Banner({ data, served = false }: { data: BannerData; served?: bo
               again. A time that the browser below shows is when Stemma read them. It holds everything an author export holds, with no size
               limit on source text. Only this computer can reach it, and only through the page Stemma opened.
             </p>
-          ) : <p>
+          ) : data.audience === "reviewer" ? <p>
+            This page shows part of the author’s records as they were when exported. It holds no source file and no source text: no
+            passage quotation, note text, source page or manuscript. What is missing was withheld; it is not missing evidence. A
+            restricted site is shown as a broad area its author chose, or not at all. A time that the browser below shows is when this
+            page was opened, not when the data was exported. Anyone who has this file can read everything in it.
+          </p> : <p>
             This page shows the records as they were when exported. It does not update: after an edit, export again and reload. A time
             that the browser below shows is when this page was opened, not when the data was exported. After a rebuild, compare the data
             identity with the one the export printed. Anyone who has this file can read everything in it, passage text and the text of

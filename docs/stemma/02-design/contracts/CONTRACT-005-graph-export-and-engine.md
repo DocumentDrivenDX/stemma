@@ -238,6 +238,63 @@ Filtering happens before any file is written; the page does no filtering.
 An export MAY be scoped to a chapter with `--chapter`: the chapter, its claims, their
 attestations, inferences, evidence chains, constructs, and places.
 
+**The reviewer export (as built).** It writes `stemma.umf.json`,
+`stemma.graph.json`, `arras-static.json`, `stemma.states.json`,
+`stemma.export.json` (`audience` `reviewer`, `scope` `all` or the chapter ID),
+and with `--page` `explorer.html`. It makes no source view, manuscript view,
+map, or sentence file at all, the page's data for them is empty, and writing it
+into a folder removes an earlier export's files of those names. It does not run
+the author projection and filter the result: each record is cut to the allow
+list before the graph, its headings, or its search text are made. This table is
+the list; a kind or field not in it is not exported. Every kept string is
+scrubbed (CONTRACT-002 E1, "Every string"); the fields marked *words* are also
+searched for copies of source text.
+
+| Kind | Fields kept (besides `kind` and the record ID) |
+|---|---|
+| `source` | citation key, type, subtype, title, contributions (role, agent, name as printed), dates, publication fields from a fixed list of bibliography names, identifiers, relations, extents, locator label, intake, admission |
+| `agent` | name, variants, identifiers |
+| `chapter` | title, order, matter |
+| `claim` | text (*words*), role, confidence, reason (*words*), chapters, constructs, methods, `own`, review state |
+| `attestation`, `inference` | what they link, stance or relation, basis or warrant (*words*), review state |
+| `construct`, `method` | label, definition, statement, applies-to (all *words*), what they link, ownership, review state |
+| `note` | type, source, passages, locator, review state. **No body** |
+| `passage` | source, locator, quoted-from source and locator. **No quotation, context, anchor, or region** |
+| `citation` | chapter, key, source, locator, claims, passage, intake. **No quotation or sentence** |
+| `support_record` | claim, passage, model, versions, prompt ID, whether in a separate context, verdict, problems. **No texts or explanation** |
+| `annotation` | effect and check; none for the two coordinate checks. **No reason, author, sentence, or digest** |
+| `place`, `place_name`, `place_location`, `place_assertion` | label, feature type, name, period, relation, polarity, certainty, evidence links, review state; for a location its class and release, and geometry only where it is public or a broad area a person released. No gazetteer match, uncertainty radius, method, or reason |
+
+No other kind is exported, among them `source_text`, `upstream`, `resolution`,
+`search`, `decision`, `plan`, `ai_activity`, `audit_finding`,
+`authorship_mark`, `voice_profile`, `voice_example`, `governing_record`,
+`governing_entry`, `image`, `import_batch`, `intake_item`, `round_choice`, and
+`review_comment`, so one reviewer is never sent another's comments. No record
+stamp is kept, so no actor's name. Omissions are counted by type and reason
+(`not_in_a_reviewer_export`, `field_not_in_a_reviewer_export`,
+`outside_chapter`, and the reasons of E). Warnings name no record or file:
+`reviewer_withheld` says what was withheld, and `can_disclose` is given when a
+check finds `restricted.leak` or `coordinate.stray` in the project's files or
+cannot compare; it says no place. The command prints those findings with their
+places. In place of a separate `scan release` run it uses those two checks over
+the project, and the `package.leak` search over what it wrote. `--chapter`
+takes the chapter, the claims that name it or that its citations name, and from
+each claim its attestations, concluding inferences and their premises,
+constructs, methods, notes, passages, sources and their contributors, places
+asserted of any of these, support records of an included pair, and notes on an
+included record. `--chapter` is built for the reviewer audience only.
+`stemma.export.json` and the graph still carry the corpus digest and data
+identity, which cover every record file.
+
+For SEC-018, then: in the PDF all words are the author's and are **searched,
+not changed**; pictures in it are **unchecked** for words and places, and
+`image.metadata` reads their data. In the report, disclosure, and export, a
+field is **allowed** as in the table and E1 (names, titles, identifiers,
+locators, codes, counts), **searched and redacted** (the fields marked *words*,
+and model names), or **withheld** (everything else). Names, titles, place names,
+and descriptions are **unchecked** for anything beyond paths, keys, email
+addresses, and stored restricted values.
+
 ### E2. Reviewer comment file
 
 A reviewer attaches comments to claims and saves one file, which the author
@@ -258,7 +315,29 @@ markup or instructions, and writes only `review_comment` records. A repeated
 refused. A comment on an unknown claim is reported and not imported. One whose
 `claim_sha256` no longer matches is imported and shown as made on earlier text.
 Saved but unexported comments live only in the page and can be lost; the page
-MUST say so. Saving a file from a page opened locally is untested.
+MUST say so.
+
+**As built.** The limits are 1,000,000 bytes, 500 comments, 5,000 characters of
+text, and 200 of the reviewer's name, which is one line. Text holds no control
+character but a line break and a tab. A file with any other key, a duplicate
+key, or a value that breaks a rule is refused whole, and no refusal repeats what
+it holds; `package.audience` must be `reviewer`. A comment, or a reviewer name,
+holding a local path or a key in an address is not imported, since a project may
+be public. `claim_sha256` matches when it is the digest of the claim's text now,
+or of that text as a reviewer export would show it now, so that a redaction is
+not taken for a change. An imported record is `created` by software `stemma
+review import`, since the file proves no one's identity, with `handled` `open`.
+Only `review import` makes one; `record edit` changes only `handled`. Each is
+printed between marked lines as words from outside, not instructions, and
+nothing reads a comment's words to decide anything. In the offline page of a
+reviewer export, and only there, a claim's record page takes a comment, and
+**Your comments** lists, edits, deletes with undo, and saves them as one
+downloaded file, with the file's text shown to copy where a browser saves
+nothing. The page uses no browser storage and sends no request.
+
+`review comment add` reads the claim's text from the export's graph file,
+checked against the digest in its manifest, and writes the comment file whole.
+It replaces only a file that reads as a comment file of the same export.
 
 ### F. Mapping
 
@@ -1888,6 +1967,7 @@ output, and checks that a coordinate seeded in prose is warned about.
 | MCP server (N) | Local tests on one macOS system (Apple silicon) of the built command: quiet starts with and without a project (no file written, listener, or child process), each tool on the worked example with a stand-in opener, the project unchanged, the code and secret searched for in both outputs, process arguments, the lock, and the kept files, hostile arguments and lines, an invented source whose text gives orders and one that holds a coordinate, one server across two MCP processes and `browse`, endings by closed input, signals, idle time, and a call under way; the shell answers without Bun, and hands over when it appears; the declared command run with unfilled variables from a directory holding planted scripts. In headless Chromium, `open` led to the cited record's page. The install check ran the declared command from the installed copy: Claude Code 2.1.236 connected to it before setup, when it wrote nothing, and after; a test client got status, search, a highlighted source view, and with a stand-in opener an explorer at the record. Once, by hand, a headless Claude Code 2.1.236 session with the installed plugin in a throwaway profile and a stand-in model API connected to the server in 98 ms, offered its five tools to the model as `mcp__plugin_stemma_stemma__<tool>`, and ended it with SIGINT, leaving no process and no change in the data directory | A tool call chosen by a real model; the desktop app; the interactive terminal; the system's real opener from the server; Windows and Linux; a large project through the tools; any outside security review |
 | Marks on originals (M) | Local tests on one macOS system: each refusal over invented one-page PDFs; the memory bound, with the reader's peak measured, on invented files that unpack to gigabytes (images and content streams); boxes compared with the pixels headless Chromium draws, over one invented layout with scaling, character and word spacing, narrowed letters, kerning, leading, and a raised run; the worked example's 125 passage segments, 6 marked and looked at by eye, measured before the refusals for symbol fonts and annotations and the memory bound | The worked example with those refusals and that bound; the bound on Linux (the tests measure it where they run) and Windows, and under memory pressure; legitimate pages that need more than 1.5 GiB; Fonts embedded in the many forms publishers use, beyond the two born-digital originals of the worked example; other browsers and systems; a font whose shapes differ from the letters it names is not detected |
 | MCP: protocol module (spike) | The official SDKs bundle with no unresolved import: `@modelcontextprotocol/sdk` 1.32.2 installs 92 packages and a minimal tools server bundles to 530 KB; `@modelcontextprotocol/server` 2.4.0 installs 3 and bundles to 805 KB; each bundle holds a `new Function`. Stemma's own module is used (ADR-012) | Another host's protocol behaviour |
+| Reviewer export and comments (E, E2) | Tests over invented records on one macOS system (Apple silicon): a marker planted in every free string of every record kind, planted copies, paths, addresses and coordinates, chapter scope, hostile comment files, import with record comparison, and, in headless Chromium from a local file with the network off, a comment added, saved and imported | Other browsers and systems; a real book; whether the allow list's names and titles carry anything an author would withhold |
 | `GraphStore`, offline preview data, engine conformance | Design only; a one-file indexer rebuilt 25,000 synthetic records in about 1 s with a stable dump | All |
 
 ## Schema Basis

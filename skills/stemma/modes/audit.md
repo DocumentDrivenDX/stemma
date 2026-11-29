@@ -107,8 +107,9 @@ recorded. Exit 1 means findings are open.
   session, say so, and offer to record it with `activity record`; then run
   `disclosure` again. Record only work you know was done, with what you know of
   it.
-- It repeats activity summaries and annotation reasons as written. Ask the author
-  to read it before they send it: those words can quote a source or name a person
+- It repeats activity summaries and annotation reasons as written. The copy that
+  `build reviewer` puts in a package withholds those words and people's names;
+  this one does not. Ask the author to read it before they send it: those words can quote a source or name a person
   or place. It does not redact source text, and a restricted position is held
   back only where the restricted store is read.
 - It is not the work's research methodology, and it does not meet any one

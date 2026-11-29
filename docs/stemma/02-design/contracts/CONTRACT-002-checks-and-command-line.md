@@ -117,7 +117,7 @@ absent (exit 4 if it cannot) and then runs
 | `reviewed <id>@<sha256>... --actor person:<name>` | Record that the author said they reviewed the named records, each by the digest that was shown (B1). A model or software actor is refused. Nothing waits for it | M1 |
 | `retire <id…> --reason <text> --actor <kind>:<name> [--replaced-by <id>]` | Set `retired` on records, such as a replaced source file or a record the author rejects. The files stay. It lists the notes, claims, and citations that `source.changed` now flags. `--replaced-by` takes one record of the same kind | M1 |
 | `rounds status` / `rounds choose --action <remove\|repoint\|replace\|bind\|close\|restore_text> [--repeats] …` | List remaining failing references and intake items; apply the author's choice to records and the Stemma copy, recheck, and save a `round_choice`. `remove` takes an occurrence out of the text and retires its record, or, given a listed source, takes it off `bibliography_include`. `repoint` binds the occurrence to a source already in the project, or corrects its locator. `replace` binds it to a source the author newly supplies in its place and records both sources. `bind` settles an intake item by binding its occurrence to one of its candidates. `close` settles an intake item that needs no citation, such as an unclassified note that cites nothing; it changes no finding. `bind` also takes a source the author names for an author-date item that has no suitable candidate, including a `year_parenthesis` item, for which it writes the citation. `restore_text` puts an occurrence that is not a citation back as the text found and retires its record; it causes no `takeover.removal` finding. Binding a reference-list item also moves every citation linked to that entry to the chosen source, and retires a provisional source nothing else uses, taking it off `bibliography_include`. `--repeats` applies one `bind` or `close` to every open item in an exact-repeat group (CONTRACT-003 F7) as one staged write, with one `round_choice` and recheck for each item; if any item cannot take it, nothing is written and that item is named. `rounds status` also counts `year_parenthesis` items and lists them on request. Options, rules and output are B6 | M1 |
-| `review import <comment file>` | Import reviewer comments (CONTRACT-005) | M3 |
+| `review import <comment file>` | Import reviewer comments (CONTRACT-005 E2). Writes only `review_comment` records, under the write lock. It prints each comment as quoted data with its claim and exits 0, 1 when any comment was not imported (unknown claim, a repeated ID with other content, or a path or key in it), and 5, writing nothing, when the file is refused | M3 |
 | `support list` / `support prepare <claim id> --passage <passage id>` / `support record --input <file\|->` | List needed verdicts as claim and passage pairs; emit the input bundle for one pair; validate and save a verdict (H). None calls a model. `list` and `prepare` write nothing and exit 0; `record` exits as `record add` does, whatever the verdict | M1 |
 | `annotate --finding <key> --effect explain\|dismiss --reason <text>` / `annotate list` | Save an annotation (F), or list annotations and whether each applies (B4) | M1 |
 | `import <file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` / `export --kind <…> --out <file> [--batch <import id>] [--policy report\|strict]` | CONTRACT-003; `--again` imports bytes already imported; `--batch` exports one import batch. Without `--actor`, imported records name the software actor `stemma import`. `import` writes all its records in one staged write under the write lock, and saves its report at `.stemma/reports/import-<batch id>.json`; it exits 1 when a key was given to no record, entries look like duplicates, the codec noted something, or a written record has a problem. The same bytes without `--again` are reported with exit 0; `import_parse_error` and `input_limit` exit 5, listing each fault with its line, and write nothing. `export` writes one new file: `--out` is resolved against the project, and an existing file, `stemma.json`, `rules.md`, and anything under `records/`, `sources/`, `manuscript/`, `research/`, `.git/`, or `.stemma/` are refused (`unsafe_path`), judged by where the path leads with every symbolic link followed. A refused `--out` writes nothing, so an earlier loss report stays. Otherwise it saves the loss report at `.stemma/reports/export-<kind>.json` and exits 1 when the report holds an item other than `representation_change`. Under `--policy strict` such an item exits 5 (`strict_loss`) with the report saved and no output. `codec_incompatible`, and output that does not read back as what was to be written (`export_mismatch`), exit 5 and write nothing | M1 |
@@ -164,7 +164,7 @@ record a review, decision, or annotation cannot establish who ran them.
 **The write lock** (as built). A command that writes the project MUST hold the
 project's write lock, `.stemma/write.lock`, from before it reads the project
 until it ends, so that what it decided on is still so when it writes. These do:
-`init`, `ingest`, `source capture`, `source enrich`, `source tag`,
+`init`, `ingest`, `build reviewer`, `review import`, `source capture`, `source enrich`, `source tag`,
 `source admit`, `source reject`, `source locate`, `source convert`,
 `source label`, `source seal`, `source verify`, `source compare`, `review add`,
 `passage capture`, `passage link`, `record add`, `record edit`, `key rename`, `resolve`, `fmt`,
@@ -1315,7 +1315,7 @@ restricted store it gives the same bytes: it holds no time of its own making and
 nothing of the computer. Restricted values the run can compare are withheld. It
 does not redact source text: activity summaries, annotation reasons, rule
 titles, and names are as written and are marked as recorded words. A reviewer
-package must apply E1 to it (M3).
+package applies E1 to it (E1, "The disclosure").
 
 | Field | Content |
 |---|---|
@@ -1460,7 +1460,7 @@ reviewed or not.
 | `build.unconverted` | FR-83 | A block marked unconverted is printed as written, with its file and line. Run by a build | none |
 | `build.chapter_left_out` | FR-83 | A chapter file is not typeset, because its chapter record is retired. Run by a build | none |
 | `changelog.missing` | FR-41 | A camera-ready or reviewer build has no dated changelog entry for its version | none |
-| `package.leak` | FR-46 | Source text beyond short excerpts is in a package part Stemma cannot change, and the author did not include source files | a package part cannot be read |
+| `package.leak` | FR-46 | A long run of source text, or a local path or key, is in the PDF (`source_text_in_part`, `local_path_in_part`), or a part Stemma wrote still holds something that was to be withheld (`left_in_generated_part`, a Stemma defect). One result for each distinct run, with its PDF pages. Run by `build reviewer`; `graph export --audience reviewer` runs the search of what it wrote | the PDF's text cannot be read (`part_unreadable`), or a source file's parts are missing, so nothing was compared with them (`source_not_held`) |
 
 A later feature adds IDs as needed. An ID is never reused. FR-29 lists error
 classes; the table maps each to at least one ID.
@@ -2274,6 +2274,75 @@ outcome, and a count; subject, finding key, sentence, and evidence are withheld,
 so that the warning does not point a reader to the coordinate. The author sees
 the locations on screen and in the unredacted report, which is not packaged.
 
+**Source files and excerpts (as built).** FR-46 speaks of short excerpts and of
+source files the author asks to include. Where they differ, this section
+governs: no excerpt length is set, so none is kept, and this version has **no
+way to include source files** in a package. One constant,
+`EXCERPT_LIMIT` in `core`, unset, is where a length would be set; setting it
+would keep short `source_text` values in the report only, and each other rule
+here would need its own change.
+
+**The package scan (as built).** Text is compared as letters and digits in one
+case (NFKC), so that line breaks, hyphenation, spacing, punctuation, and
+invisible characters do not hide a copy. It is compared with the text of every
+source file's parts that are here, damaged ones included, and with the words
+records copy from sources: passage quotations and context, extract notes, typed
+citation quotations, support-record texts, saved lookup responses, compared
+texts of annotations, and review and comparison readings. A shared run of 40
+letters and digits (16 in writing without spaces) is a copy. Because no excerpt
+is kept in what Stemma writes, there two shorter copies of 12 or more go too:
+words between quotation marks that source text holds, and the whole of a
+quotation that a record captured. In the PDF only long runs count: a short
+quotation is not text beyond short excerpts, and the PDF's quotations, those a
+build puts in notes from passages among them, are the book's. A
+run that lies wholly within a title, a contributor's name, a publication field,
+or a chapter title is not counted, since a bibliography shows those. It does not
+find a paraphrase, a translation, an altered copy, other shorter copies, text in
+a picture, or text of a source whose file is not here.
+
+**Whether a package with a hit is written.** It is written, whatever is found,
+and is not labelled checked clean while a finding is open (FR-46, FR-30,
+ADR-003, US-067-AC3). A hit in a part Stemma writes is removed before writing. A
+second search of those parts follows; a hit it finds is a failed removal, which
+is reported as `package.leak` (`left_in_generated_part`), a Stemma defect, with
+the advice not to send the package. The package is still written, so that the
+author can see what is wrong; only an ordinary tool failure stops output. The
+author may dismiss a `package.leak` finding, such as a quotation printed on
+purpose, with `annotate`, which typesets the book again to find it.
+
+**The packaged report (as built)** is made field by field from an allow list.
+It holds `mode` `reviewer`, `redaction` `reviewer`, the corpus digest, tool
+versions, results, `withheld_results[]` (`check`, `outcome`, `open`, `count`),
+checks not run, source coverage counts, unreviewed items, the count of open
+takeover items, the citation style, the label, the summary, fixed `statements`
+(among them that a reviewer cannot rerun the checks), and `warnings`. It has no
+`run`, no manuscript or research digests, no build notes, no takeover text, and
+no finding key or item digest. A result whose text was withheld for a restricted
+value is counted in `withheld_results` as the two coordinate checks are. Every
+result's sentence is `{"redacted": true}`. An evidence value is shown only where
+its class and name are on a list of IDs, Stemma's own file names, counts, codes,
+and catalogue facts; every other value, all `manuscript` values among them, is
+`{"redacted": true}`, one that a later check adds too. A file whose name Stemma
+did not give, such as one git lists as uncommitted, is said only to be a file of
+the project. An annotation keeps its ID and effect and the kind of actor; its
+reason and the actor's name are redacted. `report.txt` is made from the packaged
+report only.
+
+**The disclosure** in a package keeps its fixed limits, gaps, counts, model
+names and versions, and record IDs. Activity summaries and roles, annotation
+reasons, and standing-rule titles are replaced by a fixed notice; people and
+software are named by kind only; annotations on the two coordinate checks are
+left out; names of unreadable files are withheld; and every other string is
+scrubbed as the report's are.
+
+**Every string** kept in a packaged report, disclosure, or reviewer export loses
+a value that holds a local path or a key or password in an address (the whole
+value), a value that holds part of a restricted position or a string listed in
+the restricted store (the whole value), and email addresses. Restricted values
+are compared with the store where it is here, and always with the geometry that
+restricted records in the project still hold. A coordinate that is not a stored
+value is not removed: it is warned about (`coordinate.stray`).
+
 ### F. Builds and annotations
 
 | Mode | Output |
@@ -2299,6 +2368,23 @@ the locations on screen and in the unredacted report, which is not packaged.
   visibly (`cite.format`).
 - A build record holds the git commit if any, whether the tree had uncommitted
   changes, tool versions, the label, and the report digest (FR-39).
+- **Reviewer builds (as built).** `build reviewer` typesets the chapter files as
+  a camera-ready build does, with no print or archival PDF, and writes
+  `build/reviewer/package/`, the only folder meant to be sent: `book.pdf`,
+  `explorer.html` (the reviewer export of the whole project, CONTRACT-005 E,
+  with its data files and `stemma.export.json`), `report.json` and `report.txt`
+  (E1), `disclosure.json` and `disclosure.txt`, `README.txt`, and
+  `stemma.package.json` (`stemma.reviewer-package/0`: `audience`, `stemma`,
+  `corpus_digest`, `label`, `source_files` `"none"`, `statements`, `warnings`,
+  and the SHA-256 of each other file). Beside it, for the author and not
+  redacted, are `report.json`, `report.txt`, `build.json` (`mode`
+  `reviewer`), and `book.typ`. It runs the checks of `check`; the typesetting
+  checks of a draft; `build.uncommitted`; `image.metadata` on the finished PDF;
+  `package.leak`; and `restricted.leak` and `coordinate.stray` on the PDF's
+  text. It prints those that can disclose something first. A folder holding
+  anything no build wrote is left alone (exit 5). Pictures are not searched for
+  words. `changelog.missing` is not run (F, below). It takes no converter
+  options and no `--chapter`.
 - **Chapter builds (as built).** `build draft` and `build camera-ready` take
   `--tiff-converter <program>` and `--eps-converter <program>` (CONTRACT-006 G,
   "Images"), typeset the chapter files (CONTRACT-006 G), and write

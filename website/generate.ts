@@ -185,6 +185,10 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "Run by a build of the chapter files. Each chapter file left out because its chapter record is retired is reported.",
     limits: "It compares chapter files with their records only. It is not run by `check`.",
   },
+  "package.leak": {
+    summary: "Run by a reviewer build. The text of the package's PDF is searched for long runs of source text and for local paths; the parts Stemma writes are searched again after withholding; and a PDF that cannot be read, or source files with no text to compare, are said.",
+    limits: "It compares letters and digits only. It does not find a paraphrase, a translation, a changed copy, words in a picture, or most copies shorter than about eight words. A quotation printed on purpose is reported too. It is not run by `check`.",
+  },
   "build.uncommitted": {
     summary: "Run by a camera-ready build. The project must have a git commit and no modified, staged or untracked file that git does not ignore.",
     limits: "It asks git only. It shows nothing about files git ignores, source text among them where a project leaves it out. A draft records the same facts in its build record without a finding. It is not run by `check`.",

@@ -75,12 +75,13 @@ export function typstFailure(error: unknown, after: string, corpus: Corpus, stor
 }
 
 /** The characters of a camera-ready PDF that do not show, from a copy typeset in a temporary folder and thrown away. */
-async function typesetNow(corpus: Corpus, root: string, plan: ImagePlan, store: RestrictedRead): Promise<{ images: ImagePlan; glyphs: Glyphs; others: OtherOutputs }> {
+async function typesetNow(corpus: Corpus, root: string, plan: ImagePlan, store: RestrictedRead): Promise<{ images: ImagePlan; glyphs: Glyphs; others: OtherOutputs; pdf: Uint8Array }> {
   const staging = mkdtempSync(join(tmpdir(), "stemma-glyphs-"));
   try {
     const typst = await obtainTypst(dataDirectory(), fetching);
     const typeset = await typesetBook(corpus, plan, "camera-ready", typst, staging);
-    return { ...typeset, others: await otherOutputs(corpus, typeset, commitTime(root), typst, staging) };
+    const pdf = new Uint8Array(readFileSync(join(staging, "book.pdf")));
+    return { ...typeset, others: await otherOutputs(corpus, typeset, commitTime(root), typst, staging), pdf };
   } catch (error) {
     throw typstFailure(error, "No note was written or compared.", corpus, store) ?? error;
   } finally {
@@ -97,6 +98,8 @@ async function typesetNow(corpus: Corpus, root: string, plan: ImagePlan, store: 
 export async function withBuildResults(
   corpus: Corpus, root: string, store: RestrictedRead, checked: Result[], wanted: (checked: Result[]) => boolean,
   characters: (found: Result[]) => boolean,
+  /** Where the findings of a reviewer package's PDF are asked about, and what finds them. */
+  packaged?: { asked: (found: Result[]) => boolean; results: (pdf: Uint8Array) => Promise<Result[]> },
 ): Promise<Result[]> {
   if (!wanted(checked)) return checked;
   // As a build with no converter named would find them: only a build's command names one.
@@ -108,9 +111,13 @@ export async function withBuildResults(
     withholdFindings([...checked, ...annotate(corpus, buildResults(corpus, book, "camera-ready", tree, placed, glyphs, others))], corpus, store);
   const results = added(images);
   // Characters beyond ASCII are the only ones the built-in faces can lack, and only typesetting shows an image it cannot read.
-  if (book.chapterPaths.length === 0 || (!/[^\u0000-\u007f]/.test(book.typ) && images.placed.length === 0) || !characters(results)) return results;
+  const ofPdf = packaged?.asked(results) === true;
+  const ofGlyphs = (/[^\u0000-\u007f]/.test(book.typ) || images.placed.length > 0) && characters(results);
+  if (book.chapterPaths.length === 0 || (!ofGlyphs && !ofPdf)) return results;
   const typeset = await typesetNow(corpus, root, images, store);
-  return added(typeset.images, typeset.glyphs, typeset.others);
+  const full = added(typeset.images, typeset.glyphs, typeset.others);
+  if (!ofPdf) return full;
+  return [...full, ...withholdFindings(annotate(corpus, await packaged!.results(typeset.pdf)), corpus, store)];
 }
 
 const setImages = (images: ImagePlan) => new Map(images.placed.map((p) => [p.key, p]));
@@ -406,7 +413,7 @@ async function sentenceFiles(
 }
 
 /** The pictures of a finished PDF that still tell what the build means to leave out. */
-function carriedMetadata(staging: string, outputs: string[]): { output: string; kinds: string[] }[] {
+export function carriedMetadata(staging: string, outputs: string[]): { output: string; kinds: string[] }[] {
   return outputs.flatMap((output) => {
     const told = embeddedPictureMetadata(new Uint8Array(readFileSync(join(staging, output))), true);
     return metadataReason(told) ? [{ output, kinds: toldKinds(told) }] : [];

@@ -5,9 +5,13 @@ import { join, resolve } from "node:path";
 import {
   type Blocker, dataIdentity, type Export, exportBlockers, exportGraph, ExportMappingError, exportOwnFiles, exportStaleness, FILES, MANIFEST, PAGE,
 } from "@stemma/graph";
+import { InvalidInput, renderFindings, ReviewerScrub, runChecks, withholdFindings } from "@stemma/core";
 import { manuscriptView } from "@stemma/publish";
+import type { Corpus } from "@stemma/records";
 import { checkOutputDirectory, outputExists, readOutputFile, RefusedOutput, removeOutputFile, writeOutputFiles } from "@stemma/workspace";
-import { CommandError, emit, openCorpus, type Options, requireProject, usageError, VERSION } from "./context.ts";
+import { CommandError, emit, openCorpus, type Options, requireProject, tools, usageError, VERSION } from "./context.ts";
+import { canDisclose, exportLeakResults } from "./reviewer.ts";
+import { storeForChecks } from "./restricted-store.ts";
 
 const TEMPLATE = "explorer.template.html";
 
@@ -15,7 +19,7 @@ const TEMPLATE = "explorer.template.html";
  * The page template ships beside the built command line. Only a run from this
  * repository's source, which has no built file beside it, makes one.
  */
-async function pageTemplate(): Promise<string> {
+export async function pageTemplate(): Promise<string> {
   const shipped = join(import.meta.dir, TEMPLATE);
   if (existsSync(shipped)) return readFileSync(shipped, "utf8");
   if (/[\\/]packages[\\/]cli[\\/]src[\\/]graph\.ts$/.test(import.meta.path)) {
@@ -26,14 +30,24 @@ async function pageTemplate(): Promise<string> {
   throw new CommandError(70, "page_template_missing", "This copy of Stemma lacks its explorer page template, so no page was made. Nothing was written. Install Stemma again.", [shipped]);
 }
 
-function audienceOf(options: Options): void {
-  if (options.audience === "reviewer") {
-    throw new CommandError(2, "not_implemented", "`graph export --audience reviewer` is not implemented in this version: a partial filter could disclose withheld text. Nothing was done.");
-  }
-  if (options.audience !== "author") throw usageError("--audience is author. A reviewer export is not implemented yet.");
+function audienceOf(options: Options): "author" | "reviewer" {
+  if (options.audience !== "author" && options.audience !== "reviewer") throw usageError("--audience is author or reviewer.");
+  return options.audience;
 }
 
-const outputOf = (root: string, options: Options): string => resolve(root, options.out ?? "build/graph/author");
+const outputOf = (root: string, options: Options): string => resolve(root, options.out ?? `build/graph/${options.audience ?? "author"}`);
+
+/** What a reviewer export is made with, and the findings that say its files may give a restricted site away. */
+function reviewerRequest(options: Options, root: string, corpus: Corpus) {
+  const store = storeForChecks(options, root, corpus);
+  const checked = runChecks(corpus, tools(), store);
+  const coordinates = checked.body.results.filter((r) => r.open && (r.check === "restricted.leak" || r.check === "coordinate.stray"));
+  const scrub = new ReviewerScrub(corpus, store);
+  return {
+    coordinates: withholdFindings(coordinates, corpus, store),
+    request: { scrub, canDisclose: canDisclose(coordinates), ...(options.chapter === undefined ? {} : { chapter: options.chapter }) },
+  };
+}
 
 const total = (list: { count: number }[]) => list.reduce((n, one) => n + one.count, 0);
 
@@ -58,20 +72,28 @@ export function blockedMessage(blockers: Blocker[]): string {
 }
 
 export async function graphExport(options: Options): Promise<number> {
-  if (options.chapter !== undefined) throw new CommandError(2, "not_implemented", "`graph export --chapter` is not implemented in this version. Nothing was done.");
-  audienceOf(options);
+  const audience = audienceOf(options);
+  if (options.chapter !== undefined && audience !== "reviewer") {
+    throw new CommandError(2, "not_implemented", "`graph export --chapter` is implemented for a reviewer export only. Nothing was done.");
+  }
   const root = requireProject(options);
   const corpus = openCorpus(root);
   const blockers = exportBlockers(corpus);
   if (blockers.length > 0) throw new CommandError(3, "project_unreadable", blockedMessage(blockers), blockers.map((b) => b.path));
+  if (options.chapter !== undefined) {
+    const chapter = corpus.byId.get(options.chapter);
+    if (chapter?.data?.kind !== "chapter" || chapter.data.retired !== undefined) throw new InvalidInput("--chapter names no chapter record in effect.");
+  }
   const template = options.page ? await pageTemplate() : undefined;
+  // A reviewer export leaves the project, so its checks run first, for the warnings it carries and prints.
+  const reviewer = audience === "reviewer" ? reviewerRequest(options, root, corpus) : undefined;
   let made: Export;
   try {
     // `graph` does not import `publish`: the report builder reaches it here.
     const include = corpus.settings.data?.bibliography_include;
     made = exportGraph(corpus, {
       version: VERSION, ...(template === undefined ? {} : { template }),
-      manuscript: (exported) => manuscriptView(corpus, Array.isArray(include) ? include.map(String) : [], exported),
+      ...(reviewer ? { reviewer: reviewer.request } : { manuscript: (exported) => manuscriptView(corpus, Array.isArray(include) ? include.map(String) : [], exported) }),
     });
   } catch (error) {
     if (error instanceof ExportMappingError) {
@@ -79,6 +101,7 @@ export async function graphExport(options: Options): Promise<number> {
     }
     throw error;
   }
+  const left = reviewer ? exportLeakResults(corpus, reviewer.request.scrub, made) : [];
   const out = outputOf(root, options);
   // Every name an export may write or remove.
   const names: string[] = [...Object.values(FILES), PAGE, MANIFEST];
@@ -95,15 +118,32 @@ export async function graphExport(options: Options): Promise<number> {
   if (others.length > 0) {
     throw new CommandError(5, "output_refused", `Nothing was written to ${out}. It already holds ${others.join(", ")}, which no export manifest there lists as an export's own, so Stemma will not overwrite or remove it. Choose another directory with --out, or move what is there.`, [out]);
   }
-  // A page left from an earlier export would show earlier data beside this one.
+  // A file left from an earlier export would show earlier data beside this one, and
+  // one of an author export would send with a reviewer export what it must not hold.
+  const writing = new Set(made.files.map((f) => f.name));
   if (!options.page) removeOutputFile(out, PAGE);
+  for (const name of own) if (!writing.has(name)) removeOutputFile(out, name);
   // The manifest goes first: an export cut short still owns its files, so it can
   // be made again, and never reads as current, since their digests differ.
   writeOutputFiles(out, [...made.files].sort((a, b) => Number(b.name === MANIFEST) - Number(a.name === MANIFEST)));
   const { manifest } = made;
   // Something is open when the graph leaves out, or cannot follow, what it should show,
   // or a warning needs the author's eye. A size limit reached is not.
-  const open = manifest.warnings.some((w) => w.code !== "large_graph" && w.code !== "source_views_cut");
+  const open = manifest.warnings.some((w) => w.code !== "large_graph" && w.code !== "source_views_cut" && w.code !== "reviewer_withheld") || left.length > 0;
+  if (reviewer) {
+    const warned = [...renderFindings([...reviewer.coordinates, ...left])];
+    const lines = [
+      ...(warned.length > 0 ? ["WARNINGS. The files were written; look at these before you pass them on.", ...warned, ""] : []),
+      `Exported the reviewer graph${options.chapter === undefined ? "" : ` of ${options.chapter}`} to ${out}`,
+      `Data identity ${manifest.data_identity.slice(0, 12)}. Entries: ${manifest.counts.entities}. Links: ${manifest.counts.links}. Left out: ${total(manifest.omissions)} items and fields and ${total(manifest.dropped_links)} links, each listed by type and reason in ${MANIFEST}.`,
+      ...manifest.warnings.map((w) => `WARNING ${w.code}: ${w.message}`),
+      "It holds no source file and no source text, not even short excerpts: no excerpt length has been set. The search for copies finds copied letters and digits only, not a paraphrase or a name that gives a site away.",
+      options.page ? `Open ${join(out, PAGE)} in a browser.` : "No page was made; add --page for explorer.html.",
+      "For a package with the PDF, the check report and the AI-use disclosure, use `build reviewer`.",
+    ];
+    emit(options, { out, ...(options.page ? { page: join(out, PAGE) } : {}), manifest, findings: [...reviewer.coordinates, ...left] }, `${lines.join("\n")}\n`);
+    return open || reviewer.coordinates.length > 0 ? 1 : 0;
+  }
   const lines = [
     `Exported the author graph to ${out}`,
     `Data identity ${manifest.data_identity.slice(0, 12)}${options.page ? " (the page shows the same)" : ""}`,
@@ -135,7 +175,7 @@ export function graphStatus(options: Options): number {
   const manifest = readOutputFile(out, MANIFEST);
   if (!manifest) {
     emit(options, { out, state: "missing", data_identity: now.data_identity },
-      `No export at ${out}. Make one with \`graph export --audience author --page\`.\n`);
+      `No export at ${out}. Make one with \`graph export --audience ${options.audience ?? "author"} --page\`.\n`);
     return 1;
   }
   const found = exportStaleness(new TextDecoder().decode(manifest), now, VERSION, (name) => readOutputFile(out, name));

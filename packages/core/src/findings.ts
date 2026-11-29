@@ -243,6 +243,26 @@ export const TEMPLATES = {
     "No print PDF was made: the typesetter could not make the pages with the bleed asked for as it made them without it. book.pdf was written.",
     "A printer that asks for a bleed area has no file with one.",
     ["Report this to Stemma with what the evidence says. Meanwhile ask your printer whether book.pdf will do."]),
+  "package.leak:source_text_in_part": explain(
+    "The PDF in the reviewer package holds a long run of words that a source also holds. Stemma does not change the PDF.",
+    "Whoever is given the package can read those words. You may not mean to send them, or may not be allowed to.",
+    ["Look at the pages named. If this is a quotation you print on purpose, record that with `annotate`. If not, cut or reword it in the chapter file, then build the package again. The package was written either way."]),
+  "package.leak:local_path_in_part": explain(
+    "The PDF in the reviewer package shows text that reads as a path on a computer, or holds a key or password.",
+    "A path can name you or your folders, and a key can let someone else in.",
+    ["Look at the pages named, take the path or key out of the chapter file, and build the package again."]),
+  "package.leak:left_in_generated_part": explain(
+    "A part of the reviewer package that Stemma wrote still holds something that should have been withheld. This is a Stemma defect.",
+    "Whoever is given the package can read it.",
+    ["Do not send the package. Look at the named file, and report the defect without copying what it holds."]),
+  "package.leak:part_unreadable": explain(
+    "The text of the PDF could not be read, so it was not searched for source text, paths or coordinates.",
+    "The package can hold something you do not mean to send, and nothing here would show it.",
+    ["Look through book.pdf yourself before you send the package."]),
+  "package.leak:source_not_held": explain(
+    "Some source files have no usable text in this project, so nothing in the package was compared with them.",
+    "The package can copy text from those sources without any finding saying so.",
+    ["Put the text of those source files back (`source restore`, or `source verify` for what is wrong), then build again; or look through the package yourself."]),
   "build.uncommitted:uncommitted_changes": explain(
     "The project had changes that git does not yet hold when this was built.",
     "Nobody can later get back the exact files this PDF was built from.",
@@ -686,6 +706,7 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   bad_limit_date: "a date limit is a year, written YYYY, or a day that exists, written YYYY-MM-DD",
   limit_dates_reversed: "the date limit ends before it starts",
   decision_not_by_person: "a decision to admit or reject a source names a person who made it, not a model or software",
+  bad_comment: "a reviewer comment keeps the limits of a comment file: a `comment_id` of 16 to 40 letters and digits, plain text of at most 5000 characters, and a one-line name of at most 200",
   choice_not_by_person: "a round choice is the author's, so it names a person who made it, not a model or software",
   choice_digests_differ: "a round choice that gives claim digests gives one for each claim it names",
   support_not_separate: "a claim-support judgment is saved only when it was made in a context separate from the one that drafted the claim",

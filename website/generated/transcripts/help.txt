@@ -54,6 +54,10 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              [--original-sha256 <hex>] [--note <text>]
   review list [<text id>]
   coverage [<text id>]
+  review comment add --export <dir> --claim <id> --input <text file> --file <comment file> [--reviewer <name>]
+  review comment list --file <comment file>
+  review comment edit <comment id> --input <text file> --file <comment file> | review comment remove <comment id> --file <comment file>
+  review import <comment file>
   passage find --source <id> <words>
   passage capture --address <address> [--to <last address>] --actor <kind>:<name>   an address as passage find prints it, or
              <text id>/lines:<first>-<last> for whole lines of a file from a code repository
@@ -63,6 +67,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   cite format --input <file|->
   build draft [--tiff-converter <program>] [--eps-converter <program>]
   build camera-ready [--tiff-converter <program>] [--eps-converter <program>]
+  build reviewer
+             a package for a reviewer: PDF, offline explorer, redacted report and disclosure; no source text
   build report [<dir>] [--check] [--pdf]
   takeover <file.docx|file.pdf> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]
              take one Word or PDF chapter into the project: records, an unverified graph and a Stemma
@@ -119,8 +125,9 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   research admit <id|key> --actor person:<name> [--reason <text>] [--search <id>]   then the corpus checks on it
   research reject <id|key> --actor person:<name> [--reason <text>] [--search <id>]
   research coverage
-  graph export --audience author [--page] [--out <dir>]
-  graph status [--out <dir>]
+  graph export --audience author|reviewer [--chapter <chapter id>] [--page] [--out <dir>]
+             --chapter cuts a reviewer export to one chapter
+  graph status [--audience author|reviewer] [--out <dir>]
   graph neighbors <record id> [--depth <n>] [--limit <n>]
   restricted set <location id> --input <file outside the project|->
   restricted get <location id>

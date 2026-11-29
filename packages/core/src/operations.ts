@@ -65,6 +65,8 @@ export function prepareRecord(request: NewRecord): { id: string; path: string; t
   const { kind } = request;
   if (kind === "plan") throw new InvalidInput("A plan is written by `plan record`, which checks what it names and keeps earlier versions.");
   if (MADE_BY_COMMAND[kind])throw new InvalidInput(`A ${kind} record is made by \`${MADE_BY_COMMAND[kind]}\`, which copies or computes what it holds.`);
+  // Not in MADE_BY_COMMAND: its `handled` field is edited, which `edit.ts` allows.
+  if (kind === "review_comment") throw new InvalidInput("A review_comment record is made by `review import`, which takes a reviewer's comment file as untrusted input.");
   let parsed;
   try {
     parsed = parseJson(request.input);

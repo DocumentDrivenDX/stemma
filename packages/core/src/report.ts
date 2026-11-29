@@ -59,7 +59,7 @@ export interface Summary {
 }
 
 export interface ReportBody {
-  mode: "work" | "draft" | "camera-ready";
+  mode: "work" | "draft" | "camera-ready" | "reviewer";
   /** What a build says of itself. Present only in a build's report. */
   build?: BuildFacts;
   scope: "all";

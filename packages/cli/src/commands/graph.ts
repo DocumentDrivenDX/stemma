@@ -7,8 +7,9 @@ export const group: CommandGroup = {
   name: "graph",
   options: { audience: STRING, page: FLAG, out: STRING, chapter: STRING, depth: STRING, limit: STRING },
   usage: [
-    "  graph export --audience author [--page] [--out <dir>]",
-    "  graph status [--out <dir>]",
+    "  graph export --audience author|reviewer [--chapter <chapter id>] [--page] [--out <dir>]",
+    "             --chapter cuts a reviewer export to one chapter",
+    "  graph status [--audience author|reviewer] [--out <dir>]",
     "  graph neighbors <record id> [--depth <n>] [--limit <n>]",
   ],
   commands: {

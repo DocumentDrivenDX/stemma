@@ -114,7 +114,9 @@ export interface DroppedLink { relationship: string; reason: string; count: numb
 
 export interface Warning {
   code: "restricted_in_project" | "records_left_out" | "broken_references" | "large_graph" | "source_views_cut" | "coordinates_in_views"
-    | "manuscript_unavailable" | "manuscript_incomplete" | "coordinates_in_manuscript";
+    | "manuscript_unavailable" | "manuscript_incomplete" | "coordinates_in_manuscript"
+    /** Reviewer exports only: what was withheld, and that the files can still give a restricted site away. */
+    | "reviewer_withheld" | "can_disclose";
   message: string;
   /** Record IDs; for `records_left_out`, file paths. */
   records: string[];
@@ -365,7 +367,14 @@ function headingOf(entity: Entity, data: JsonObject): string {
 
 export const SUPPORT_NOTICE = "A recorded model judgment, not verification. It says what a model answered, not that the source supports the claim.";
 
-export function project(corpus: Corpus, states: RecordStates, options: { search?: boolean } = {}): Projection {
+/**
+ * What a reviewer export lets through (CONTRACT-005 E). Given a record as it may
+ * otherwise be exported, it gives the part to export with how many of its fields
+ * were left out, or why none of it is.
+ */
+export type RecordFilter = (data: JsonObject) => { data: JsonObject; fields: number } | { omitted: string };
+
+export function project(corpus: Corpus, states: RecordStates, options: { search?: boolean; filter?: RecordFilter } = {}): Projection {
   const walker = new Walker();
   const droppedTally = new Tally();
   const readable = corpus.records.filter((f): f is LoadedFile & { data: JsonObject } => f.state === "ok" && f.data !== undefined && idOf(f) !== undefined);
@@ -389,8 +398,10 @@ export function project(corpus: Corpus, states: RecordStates, options: { search?
   /** `searched` makes the `searchText` property; `words` the search text of every type, when asked for. */
   const exported: { entity: Entity; data: JsonObject; searched: string[] | undefined; words: string[] | undefined }[] = [];
 
+  /** Each record as exported, by ID: nothing else of a record is read for the graph once it is filtered. */
+  const filtered = new Map<string, JsonObject>();
   for (const file of valid) {
-    const data = file.data;
+    let data: JsonObject = file.data;
     const type = KIND_TYPES[String(data.kind)];
     if (!type) throw new ExportMappingError(`No type is declared for the record kind ${String(data.kind)}.`);
     if (isRetired(data)) {
@@ -402,14 +413,23 @@ export function project(corpus: Corpus, states: RecordStates, options: { search?
     }
     const key = idOf(file)!;
     if (!KEY.test(key)) throw new ExportMappingError(`arras does not accept the key of ${file.path}.`);
+    let released = releasable(data, excess, checked, (reason) => walker.omitted.add(type, reason));
+    if (options.filter) {
+      const allowed = options.filter(released);
+      if ("omitted" in allowed) {
+        walker.omitted.add(type, allowed.omitted);
+        continue;
+      }
+      if (allowed.fields > 0) walker.omitted.add(type, "field_not_in_a_reviewer_export", allowed.fields);
+      released = data = allowed.data;
+    }
+    filtered.set(key, data);
     typeOf.set(key, type);
     const entity: Entity = { type, key, properties: {} };
     const listed = SEARCHED_TYPES.includes(type);
     const words = listed || options.search ? [] as string[] : undefined;
-    walker.walk(entity, type, releasable(data, excess, checked, (reason) => walker.omitted.add(type, reason)), {
-      path: [], refPath: String(data.kind), order: [], searched: words, top: true,
-    });
-    if (words && type === "Source") words.push(...citationKeys(data), ...agentWords(corpus, data));
+    walker.walk(entity, type, released, { path: [], refPath: String(data.kind), order: [], searched: words, top: true });
+    if (words && type === "Source") words.push(...citationKeys(data), ...agentWords(corpus, data, options.filter ? filtered : undefined));
     exported.push({ entity, data, searched: listed ? words : undefined, words });
   }
   for (const { entity, searched, words } of walker.entries) exported.push({ entity, data: {}, searched, words });
@@ -417,9 +437,11 @@ export function project(corpus: Corpus, states: RecordStates, options: { search?
   const foldedWords = (heading: string, words: string[]) => searchFold([...new Set([heading, ...words])].join(" "));
   const entryData = new Map<string, JsonObject>();
   for (const file of valid.filter((f) => !isRetired(f.data))) {
-    for (const [field, spec] of Object.entries(TYPES[KIND_TYPES[String(file.data.kind)]!]!)) {
+    const own = filtered.get(idOf(file)!);
+    if (!own) continue;
+    for (const [field, spec] of Object.entries(TYPES[KIND_TYPES[String(own.kind)]!]!)) {
       if (typeof spec.type !== "object" || !ENTRY_TYPES.includes(spec.type.value)) continue;
-      for (const one of (Array.isArray(file.data[field]) ? file.data[field] : []).filter(isObject)) {
+      for (const one of (Array.isArray(own[field]) ? own[field] : []).filter(isObject)) {
         entryData.set(`${spec.type.value}\0${idOf(file)}.${String(one.lid)}`, one);
       }
     }
@@ -514,12 +536,15 @@ export function project(corpus: Corpus, states: RecordStates, options: { search?
 }
 
 /** The names a source's contributors are recorded under, so that a search for one finds the source. */
-function agentWords(corpus: Corpus, source: JsonObject): string[] {
+function agentWords(corpus: Corpus, source: JsonObject, filtered?: Map<string, JsonObject>): string[] {
   return (Array.isArray(source.contributions) ? source.contributions : []).filter(isObject).flatMap((entry) => {
     const file = typeof entry.agent === "string" ? corpus.byId.get(entry.agent) : undefined;
     if (!file?.data || file.data.kind !== "agent" || isRetired(file.data) || file.problems.some((p) => p.reason === "record_invalid")) return [];
-    const variants = (Array.isArray(file.data.variants) ? file.data.variants : []).filter(isObject).map((v) => String(v.value));
-    const name = isObject(file.data.name) ? Object.values(file.data.name).map(String) : [];
+    // Where a filter applies, only what it let through, and nothing of an agent it has not seen yet or left out.
+    const data = filtered ? filtered.get(String(entry.agent)) : file.data;
+    if (!data) return [];
+    const variants = (Array.isArray(data.variants) ? data.variants : []).filter(isObject).map((v) => String(v.value));
+    const name = isObject(data.name) ? Object.values(data.name).map(String) : [];
     return [...name, ...variants].filter((w) => !isLocalPath(w));
   });
 }

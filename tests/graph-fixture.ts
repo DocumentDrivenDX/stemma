@@ -6,7 +6,7 @@ import {
   sha256, type SourceFile, TYPES,
 } from "@stemma/records";
 
-type Value = Record<string, unknown>;
+export type Value = Record<string, unknown>;
 const AT = "2026-01-05T09:00:00Z";
 const file = (path: string, text: string): SourceFile => ({ path, bytes: new TextEncoder().encode(text) });
 export const recordFile = (record: Value): SourceFile => file(recordPath(String(record.kind), String(record.id)), canonical(record));
@@ -78,6 +78,8 @@ function fix(record: Value, n: number): Value {
   if (kind === "chapter") record.manuscript_path = `manuscript/${String(record.id)}.md`;
   if (kind === "governing_entry") record.date = "2026-01-05";
   if (kind === "image") record.figure_id = "fig-fixture";
+  // A reviewer comment's ID and the export it names follow rules.
+  if (kind === "review_comment") Object.assign(record, { comment_id: `commentfixture${String(n).padStart(4, "0")}`, package_corpus_digest: sha256("package") });
   // A search's limits are sites, dates and CSL types, which follow rules.
   if (kind === "search") record.bounds = { sites: ["fixture.invalid"], excluded_sites: ["old.fixture.invalid"], from: "2000", to: "2020", languages: ["en"], source_types: ["book"] };
   // A record of AI work says the model it names did it.

@@ -352,6 +352,8 @@ const PLAIN_CHECKS: { id: string; question: string; looks: string; limit: string
     limit: "It says nothing when the file is written. Stemma writes no crop marks and no separate bleed box, and makes no claim that a printer will accept the file." },
   { id: "build.archival_pdf", question: "Could an archival copy be made?", looks: "A camera-ready build also asks the typesetter for a PDF/A-2b file for keeping, and reports when it could not be made, such as when a figure is itself a PDF or a picture is in CMYK.",
     limit: "It says nothing when the file is written, and a written file is not shown to conform. Check it with a PDF/A validator if conformance matters. No claim is made that any PDF is accessible." },
+  { id: "package.leak", question: "Would your reviewer package send out a source's words?", looks: "While building a package for a reviewer, it searches the PDF for long passages that one of your sources also holds, and for file paths from your computer. It also searches the files Stemma writes for the package a second time, and says when something could not be searched. The package is still built.",
+    limit: "It finds copied letters only. It does not find a paraphrase, a translation, a reworded copy, words inside a picture, or most short copies. It also reports a quotation you print on purpose, which you can record as intended. A clean result does not show that the package is safe to send." },
   { id: "build.uncommitted", question: "Can the files behind the PDF be got back?", looks: "A camera-ready build reports changes to your project that git does not yet hold, or that there is no commit.",
     limit: "It says nothing about whether the committed files are right, or whether source text that git leaves out can still be had." },
 ];
