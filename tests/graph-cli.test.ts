@@ -229,7 +229,7 @@ describe("graph export", () => {
     exportTo(dir, "--page");
     const read = () => Object.fromEntries(readdirSync(out).map((name) => [name, readFileSync(join(out, name), "utf8")]));
     const first = read();
-    expect(Object.keys(first).sort()).toEqual(["arras-static.json", "explorer.html", "stemma.export.json", "stemma.graph.json", "stemma.manuscript.json", "stemma.maps.json", "stemma.sourceviews.json", "stemma.states.json", "stemma.umf.json"]);
+    expect(Object.keys(first).sort()).toEqual(["arras-static.json", "explorer.html", "stemma.export.json", "stemma.graph.json", "stemma.manuscript.json", "stemma.maps.json", "stemma.sentences.json", "stemma.sourceviews.json", "stemma.states.json", "stemma.umf.json"]);
     exportTo(dir, "--page");
     expect(read()).toEqual(first);
     exportTo(dir);

@@ -10,6 +10,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { DRAWN_TYPES, MOST_ORIGINAL_BYTES } from "../../core/src/original-pages.ts";
 import { MAC_HEADER, MAC_SHAPE, NONCE_HEADER, NONCE_SHAPE, PROOF_HEADER } from "../../core/src/browse-proof.ts";
 import { type Highlight, noHighlight, type HighlightTarget } from "../../core/src/highlight.ts";
+import { PAGE_KINDS, type PageKind, type PagesAnswer, unavailablePages } from "../../core/src/typeset-pages.ts";
 import { refusal } from "./answers.ts";
 import type { Highlighter } from "./highlighter.ts";
 import type { Originals } from "./originals.ts";
@@ -64,9 +65,20 @@ const ASSETS: Record<string, ["html" | "js" | "css", string]> = {
 /** The calls a snapshot answers, by path. */
 const SNAPSHOT_CALLS: Record<string, string> = {
   "/api/boot": "boot", "/api/arras": "arras", "/api/query": "query", "/api/source-view": "source-view", "/api/manuscript": "manuscript", "/api/search": "search",
-  "/api/original-page": "original-page",
+  "/api/original-page": "original-page", "/api/sentences": "sentences", "/api/trace": "trace",
 };
-const CALLS = new Set(["/api/session", "/api/status", "/original", "/api/original-highlight", "/pdfjs-data", ...Object.keys(SNAPSHOT_CALLS)]);
+const CALLS = new Set(["/api/session", "/api/status", "/original", "/api/original-highlight", "/api/pages", "/api/pages-pdf", "/pdfjs-data", ...Object.keys(SNAPSHOT_CALLS)]);
+
+/**
+ * Where typeset pages come from (CONTRACT-005 M, "Typeset pages"). A request
+ * chooses only among the fixed kinds; the files read for one are fixed by the
+ * command, which gives this.
+ */
+export interface TypesetPages {
+  pages(kind: PageKind, identity: string): PagesAnswer;
+  /** The PDF of one kind with this digest, when that is the one its map names now. */
+  pdf(kind: PageKind, sha256: string): Uint8Array | undefined;
+}
 
 /** Headers a rule reads. Node keeps only the first of some repeats, so a repeat is refused. */
 const ONCE = ["host", "origin", "content-type", "content-length", "transfer-encoding", REQUEST_HEADER, NONCE_HEADER, MAC_HEADER];
@@ -83,6 +95,8 @@ export interface ListenOptions {
   originalLimits?: Partial<typeof ORIGINAL_LIMITS>;
   /** What reads a page of an original to place a highlight. Without it, none is placed. It is closed with the server. */
   highlighter?: Highlighter;
+  /** Where typeset pages come from. Without it, none is held. */
+  typeset?: TypesetPages;
 }
 
 /** An answer whose body is bytes: only ever a successful one. */
@@ -306,6 +320,36 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     return answered(kept(placed));
   }
 
+  /** What there is of one kind of typeset pages, or the bytes of its PDF (CONTRACT-005 M, "Typeset pages"). */
+  async function typesetPages(url: string, identity: string, body: Record<string, unknown>, response: ServerResponse): Promise<Answer | Bytes> {
+    const { kind, sha256, ...more } = body;
+    const wantsPdf = url === "/api/pages-pdf";
+    if (Object.keys(more).length > 0 || !PAGE_KINDS.includes(kind as PageKind)
+      || (wantsPdf ? typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256) : sha256 !== undefined)) {
+      return refusal(400, "bad_request", "The request body is not what this call takes.");
+    }
+    if (!wantsPdf) {
+      const made = options.typeset ? options.typeset.pages(kind as PageKind, identity)
+        : unavailablePages(kind as PageKind, "not_offered", "This server was started without typeset pages.");
+      return { status: 200, body: JSON.stringify({ data_identity: identity, result: made }) };
+    }
+    // The PDF read for this counts among the originals held at once.
+    const release = await hold();
+    if (response.destroyed) {
+      release();
+      return INTERNAL;
+    }
+    try {
+      const bytes = options.typeset?.pdf(kind as PageKind, sha256 as string);
+      if (bytes) return { bytes, headers: ORIGINAL_HEADERS, sent: release };
+      release();
+      return refusal(404, "pages_not_held", "There is no PDF of these pages with that SHA-256 now.");
+    } catch (error) {
+      release();
+      throw error;
+    }
+  }
+
   /** The answer to a call that was accepted. */
   async function respond(url: string, text: string, response: ServerResponse): Promise<Answer | Bytes> {
     let body: Record<string, unknown>;
@@ -334,6 +378,7 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     }
     try {
       if (url === "/original") return await original(verdict.process, body, response);
+      if (url === "/api/pages" || url === "/api/pages-pdf") return await typesetPages(url, verdict.data_identity, body, response);
       if (url === "/api/original-highlight") return await highlight(verdict, body, response);
       return await verdict.process.ask(SNAPSHOT_CALLS[url]!, body);
     } catch (error) {

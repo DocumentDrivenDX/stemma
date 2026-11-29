@@ -4,7 +4,12 @@
 // without a `hashchange`.
 import { type ExploreLocation, parseExplore } from "@documentdrivendx/arras-ui/browser";
 import { useCallback, useEffect, useState } from "react";
+import { PAGE_KINDS, type PageKind } from "../../core/src/typeset-pages.ts";
 import type { SourceRoute } from "./SourcePanel.tsx";
+
+/** What the Pages view can show, the one it opens on first. */
+export type PageSource = PageKind;
+export const PAGE_SOURCES: readonly PageSource[] = PAGE_KINDS;
 
 const here = (): ExploreLocation | undefined => {
   const parsed = parseExplore(window.location.hash);
@@ -64,6 +69,35 @@ export function manuscriptRouteOf(hash: string, view: "manuscript" | "chapters" 
     return { kind: second, id: decodeURIComponent(third), ...of };
   } catch {
     return text;
+  }
+}
+
+// The served page's typeset pages: of one kind, at a page, at a sentence, or at
+// the sentences that rest on a record.
+export type PagesRoute = { kind: PageSource } & (
+  | { at: "page"; page: number }
+  | { at: "sentence"; locus: string }
+  | { at: "record"; id: string }
+);
+
+export function pagesHref(route: PagesRoute): string {
+  const last = route.at === "page" ? String(route.page) : encodeURIComponent(route.at === "sentence" ? route.locus : route.id);
+  return `#/pages/${route.kind}/${route.at}/${last}`;
+}
+
+/** The pages route a fragment names, or nothing when it is another view's. */
+export function pagesRouteOf(hash: string): PagesRoute | undefined {
+  const [first, kind, at, last, ...more] = hash.replace(/^#\/?/, "").split("/");
+  if (first !== "pages") return undefined;
+  const none: PagesRoute = { kind: PAGE_SOURCES.find((one) => one === kind) ?? PAGE_SOURCES[0]!, at: "page", page: 1 };
+  if (more.length > 0 || !last || kind !== none.kind) return none;
+  if (at === "page") return /^[1-9]\d{0,5}$/.test(last) ? { ...none, page: Number(last) } : none;
+  if (at !== "sentence" && at !== "record") return none;
+  try {
+    const name = decodeURIComponent(last);
+    return at === "sentence" ? { kind: none.kind, at, locus: name } : { kind: none.kind, at, id: name };
+  } catch {
+    return none;
   }
 }
 

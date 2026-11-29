@@ -7,7 +7,10 @@ import { GraphBrowser } from "@documentdrivendx/arras-ui/browser";
 import type { ArrasClient, SchemaApi } from "./arras-types.ts";
 import { Banner } from "./Banner.tsx";
 import { Frame } from "./Frame.tsx";
-import { type ManuscriptRoute, manuscriptRouteOf, type SearchRoute, searchHref, searchRouteOf, sourceRouteOf, useHash, useLocationOfBrowser } from "./route.ts";
+import {
+  type ManuscriptRoute, manuscriptRouteOf, PAGE_SOURCES, pagesHref, type PagesRoute, pagesRouteOf, type SearchRoute, searchHref, searchRouteOf, sourceRouteOf, useHash,
+  useLocationOfBrowser,
+} from "./route.ts";
 import { type GetSourceView, SourcePanel } from "./SourcePanel.tsx";
 
 /**
@@ -22,12 +25,19 @@ export interface BrowserData {
   getView: GetSourceView;
 }
 
+/** The types of record that a sentence on a typeset page can rest on. */
+const TRACED_TYPES = ["Claim", "Attestation", "Note", "Passage", "Source", "Citation"];
+
 /** The record browser, with the open citation's or passage's source beside it, or below it on a narrow screen. */
-function Records({ client, schemaApi, getView }: BrowserData) {
+function Records({ client, schemaApi, getView, typeset }: BrowserData & { typeset: boolean }) {
   const [at, onLocation] = useLocationOfBrowser();
   const route = sourceRouteOf(at, "stemma");
+  const traced = typeset && at && !at.history && at.module === "stemma" && at.key && TRACED_TYPES.includes(at.type ?? "") ? at.key : undefined;
   return (
     <div className="stemma-browser">
+      {traced === undefined ? null : (
+        <p className="stemma-to-pages"><a href={pagesHref({ kind: PAGE_SOURCES[0]!, at: "record", id: traced })}>Sentences on the typeset pages that lead from this record</a></p>
+      )}
       <div className="stemma-records">
         <GraphBrowser brand={BRAND} client={client} schemaApi={schemaApi} onLocation={onLocation} />
       </div>
@@ -47,21 +57,22 @@ export interface Search {
  * the project has a report, or its chapter files when it has any, or the served
  * page's Search view.
  */
-export function Explorer({ banner, served = false, manuscript, chapters, search, ...records }: BrowserData & {
+export function Explorer({ banner, served = false, manuscript, chapters, pages, search, ...records }: BrowserData & {
   banner: BannerData; served?: boolean; manuscript: ((route: ManuscriptRoute) => ReactNode) | undefined;
-  chapters: ((route: ManuscriptRoute) => ReactNode) | undefined; search?: Search;
+  chapters: ((route: ManuscriptRoute) => ReactNode) | undefined; pages?: ((route: PagesRoute) => ReactNode) | undefined; search?: Search;
 }) {
   const hash = useHash();
   const report = manuscript && manuscriptRouteOf(hash);
   const chapter = chapters && manuscriptRouteOf(hash, "chapters");
   const route = report || chapter;
   const searching = search && searchRouteOf(hash);
+  const paged = pages && pagesRouteOf(hash);
   return (
     <>
       <Frame data={banner}>
         {!manuscript && !chapters && !search ? null : (
           <nav aria-label="Views" className="stemma-views">
-            <a href="#/explore" aria-current={route || searching ? undefined : "page"}>Records</a>
+            <a href="#/explore" aria-current={route || searching || paged ? undefined : "page"}>Records</a>
             {search ? (
               <a href="#/search" aria-current={searching ? "page" : undefined} onClick={(event) => {
                 if (searching) return;
@@ -71,11 +82,12 @@ export function Explorer({ banner, served = false, manuscript, chapters, search,
             ) : null}
             {manuscript ? <a href="#/manuscript" aria-current={report ? "page" : undefined}>Manuscript</a> : null}
             {chapters ? <a href="#/chapters" aria-current={chapter ? "page" : undefined}>Chapters</a> : null}
+            {pages ? <a href={pagesHref({ kind: PAGE_SOURCES[0]!, at: "page", page: 1 })} aria-current={paged ? "page" : undefined}>Pages</a> : null}
           </nav>
         )}
       </Frame>
       <Banner data={banner} served={served} />
-      {searching ? search!.view(searching) : report ? manuscript!(report) : chapter ? chapters!(chapter) : <Records {...records} />}
+      {searching ? search!.view(searching) : paged ? pages!(paged) : report ? manuscript!(report) : chapter ? chapters!(chapter) : <Records {...records} typeset={pages !== undefined} />}
     </>
   );
 }

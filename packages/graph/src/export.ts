@@ -9,6 +9,7 @@ import { graphDocument, jsonText, MODULE_NAME, moduleDocument, VIEW_VERSION } fr
 import { type ManuscriptPort, manuscriptFile, manuscriptOf, quotedPassages } from "./manuscript.ts";
 import { fillPage } from "./page.ts";
 import { project, type Projection, type Warning } from "./project.ts";
+import { sentenceMap } from "./trace.ts";
 import { sourceViewsFile, type SourceViewsFile } from "./sourceviews.ts";
 
 export const ARRAS_VERSION = "0.8.1";
@@ -18,6 +19,7 @@ export const PAGE = "explorer.html";
 export const FILES = {
   module: "stemma.umf.json", graph: "stemma.graph.json", config: "arras-static.json", states: "stemma.states.json",
   sourceviews: "stemma.sourceviews.json", manuscript: "stemma.manuscript.json", maps: "stemma.maps.json",
+  sentences: "stemma.sentences.json",
 } as const;
 /** The largest graph arras states support for. Beyond it an export is written with a warning. */
 export const MEASURED = { entities: 1024, bytes: 7_900_000 };
@@ -197,6 +199,7 @@ export function exportGraph(corpus: Corpus, request: ExportRequest): Export {
       name: FILES.maps,
       text: jsonText({ schema: MAPS_SCHEMA, argument: argumentMap(corpus, projection, states), places: placesMap(corpus, projection, states) }),
     },
+    { name: FILES.sentences, text: jsonText(sentenceMap(corpus, exportedKeys)) },
   ];
   if (request.template !== undefined) {
     files.push({ name: PAGE, text: fillPage(request.template, { banner: jsonText(banner()), [MODULE_NAME]: moduleText, graph: graphText, sourceviews: sources.text, manuscript: manuscript.text }) });

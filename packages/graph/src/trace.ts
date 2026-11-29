@@ -4,8 +4,8 @@
 // marks hold, matches no text, and judges nothing: a link says what someone
 // recorded, not that the evidence supports the sentence. Every link it cannot
 // follow is named.
-import { activeRecords, cited, hasManuscript, linksInEffect, manuscriptOf, sourcesByKey } from "@stemma/core";
-import { type Corpus, idOf, isObject, type Json, type JsonObject, type LoadedFile } from "@stemma/records";
+import { activeRecords, cited, hasManuscript, linksInEffect, manuscriptOf, sentenceClaims, sentenceLoci, sourcesByKey } from "@stemma/core";
+import { type Corpus, idOf, isLocalPath, isObject, type Json, type JsonObject, type LoadedFile } from "@stemma/records";
 import { type Inspected, type NotShown, whyNotShown } from "./inspect.ts";
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
@@ -113,28 +113,62 @@ function sentencesOf(corpus: Corpus, citation: Cite): { all: Held[]; read: Trace
   }
   const manuscript = manuscriptOf(corpus);
   const all = manuscript.chapters.flatMap((chapter) => {
-    const claims = new Map<number, string[]>();
-    for (const span of chapter.claims) {
-      for (const n of span.sentences) claims.set(n, [...new Set([...claims.get(n) ?? [], ...span.ids])]);
-    }
-    // A citation may lie in a claim mark that holds no word of its sentence, as one in a note does.
-    const around = new Map<unknown, string[]>();
-    for (const span of chapter.claims) {
-      for (const c of span.citations) around.set(c, [...around.get(c) ?? [], ...span.ids]);
-    }
-    const seen = new Map<string, number>();
+    const loci = sentenceLoci(chapter);
+    const claims = sentenceClaims(chapter);
     return chapter.sentences.map((sentence, n): Held => {
-      const ordinal = seen.get(sentence.sha256) ?? 0;
-      seen.set(sentence.sha256, ordinal + 1);
-      const locus = `${chapter.id}#${sentence.sha256.slice(0, 12)}#${ordinal}`;
-      const held = [...new Set([...claims.get(n) ?? [], ...sentence.citations.flatMap((c) => around.get(c) ?? [])])];
+      const locus = loci[n]!;
       return {
-        locus, chapter: chapter.id, digest: sentence.sha256, ordinal, path: chapter.path, line: sentence.line, column: sentence.column,
-        text: sentence.text, claims: held, citations: sentence.citations.map((c) => citation(c.key, c.locator, c.id, locus)),
+        locus, chapter: chapter.id, digest: sentence.sha256, ordinal: Number(locus.slice(locus.lastIndexOf("#") + 1)),
+        path: chapter.path, line: sentence.line, column: sentence.column,
+        text: sentence.text, claims: claims[n]!, citations: sentence.citations.map((c) => citation(c.key, c.locator, c.id, locus)),
       };
     });
   });
   return { all, read: { state: "read", unread: [...manuscript.problems.map((p) => p.path), ...manuscript.unread].sort() } };
+}
+
+/** A sentence of a chapter file, as the typeset pages list it. */
+export interface ListedSentence {
+  locus: string;
+  chapter: string;
+  path: string;
+  line: number;
+  text: string;
+  /** The claims its marks give it. Empty when none: nothing then shows what supports it. */
+  claims: string[];
+}
+
+/** Every sentence of the chapter files, in the order each chapter holds them. */
+export function listedSentences(corpus: Corpus): ListedSentence[] {
+  return manuscriptOf(corpus).chapters.flatMap((chapter) => {
+    const loci = sentenceLoci(chapter);
+    const claims = sentenceClaims(chapter);
+    return chapter.sentences.map((s, n) => ({ locus: loci[n]!, chapter: chapter.id, path: chapter.path, line: s.line, text: s.text, claims: claims[n]! }));
+  });
+}
+
+export const SENTENCE_MAP_SCHEMA = "stemma.sentences/0";
+
+/**
+ * `stemma.sentences.json` as an export writes it (CONTRACT-005 J): each
+ * sentence's locus with the claims and citations of the exported records. It
+ * holds no sentence's words, and a claim or record the export leaves out is not
+ * named.
+ */
+export function sentenceMap(corpus: Corpus, exported: ReadonlySet<string>) {
+  const loci = manuscriptOf(corpus).chapters.flatMap((chapter) => {
+    const names = sentenceLoci(chapter);
+    const claims = sentenceClaims(chapter);
+    return chapter.sentences.map((sentence, n) => ({
+      locus: names[n]!, chapter: chapter.id, sentence: sentence.sha256, claims: claims[n]!.filter((id) => exported.has(id)),
+      citations: sentence.citations.map((c) => ({
+        key: isLocalPath(c.key) ? "a withheld value" : c.key,
+        ...(c.locator && !isLocalPath(c.locator.value) ? { locator: { label: c.locator.label, value: c.locator.value } } : {}),
+        ...(c.id !== undefined && exported.has(c.id) ? { record: c.id } : {}),
+      })),
+    }));
+  });
+  return { schema: SENTENCE_MAP_SCHEMA, loci };
 }
 
 /**

@@ -212,6 +212,14 @@ partly met.
 - **Requirements Addressed**: GRV-01 to GRV-04.
 - **Interfaces**: arras component. No private fork. Until a release holds it, the explorer has no connected view and FR-64 is incomplete.
 
+### Component: Built pages and sentence trail (`publish`, `cli`, `server`, `explorer`)
+
+- **Purpose**: TPG-01 to TPG-04 in the served explorer.
+- **Responsibilities**: `publish` builds the linked variant of the one book converter. `cli` typesets it beside `book.pdf`, reads its link rectangles and compares its lines with `book.pdf` through pdf.js, and writes the map; for the server it reads a build's two files and answers sentences and traces through `graph`'s `record trace` function. `server` serves them under CONTRACT-005 M, "Typeset pages". `explorer` draws a PDF page with the engine that draws originals, lays links over linked sentences, and gives the reading text and the trail.
+- **Decision**: Pages are a PDF drawn by pdf.js, not SVG images: the server's pdf.js, its limits, and its policy were already there, and PDF link annotations give one rectangle for each stretch of a link.
+- **Requirements Addressed**: TPG-01 to TPG-04.
+- **Not built**: pages in the offline file (BR-1212's `built_pages[]`), the reviewer's page, and a text layer positioned over the drawing.
+
 ### Component: Preview data (`packages/graph` with `publish`)
 
 - **Purpose**: Everything the page needs to compile, produced by a rebuild.

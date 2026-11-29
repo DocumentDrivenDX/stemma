@@ -60,6 +60,7 @@ fact.
 | `stemma.sourceviews.json` | Source views (K) of exported passages and citations, `author` audience only |
 | `stemma.manuscript.json` | The manuscript view (L), `author` audience only: the report, and the chapter files when there are any. Written by every export; it says so when the project has no report |
 | `stemma.maps.json` | The argument and places map data (J), `author` audience only |
+| `stemma.sentences.json` | Each chapter sentence's locus, claims, and citations (J), `author` audience only |
 | `stemma.export.json` | Manifest, schema `stemma.graph-export/0`: `audience`, `scope`, `corpus_digest`, `data_identity` (J), `exporter`, `arras`, `arras_view`, `search_fold`, SHA-256 of each other file (`files`), `counts`, `omissions[]` (type, reason, count), `dropped_links[]` (relationship, reason, count), `states` (computed, not computed, the checks used and those left out with why), `warnings[]` (code, message, records) |
 | `explorer.html` | With `--page`: one self-contained page with the module and graph texts inlined |
 
@@ -451,7 +452,7 @@ with no state is not shown to be clear.
 | File (schema) | Content |
 |---|---|
 | `stemma.preview.json` (`stemma.preview/0`), with `--page` for `author` | `data_identity`, `chapters[]` (id, order, manuscript text), `citations[]` (CSL-JSON items), style and locale digests, `assets[]` (SHA-256, kind; bytes inlined in the page), pinned compiler version, an optional print reference, and optional `built_pages[]` (linked page images from a native build of the same manuscript inputs, with that build's identity and watermark state). Whether the reviewer audience gets preview data is open |
-| `stemma.sentences.json` (`stemma.sentences/0`) | `loci[]`: locus, chapter, sentence digest, `claims[]`, `citations[]` (CONTRACT-006 D, H) |
+| `stemma.sentences.json` (`stemma.sentences/0`) | `loci[]`: locus, chapter, sentence digest, `claims[]`, `citations[]` (CONTRACT-006 D, H). An export lists every sentence of the chapter files, none when there are none, with no words of it; `claims[]` and a citation's `record` name only exported records. A build writes a file of this name and schema with the pages' fields beside them (CONTRACT-006 H). The offline page shows neither |
 | `stemma.states.json` (`stemma.states/0`) | `records{id: states[]}` computed by `core`: `unreviewed`, `retired_link`, `support_missing`, `support_stale`, `support_unsupported`, `annotated`, `open_finding` |
 | `stemma.maps.json` (`stemma.maps/0`) | The data of the two maps, below. Audience filtering (E) applies before writing |
 
@@ -842,6 +843,10 @@ for by a digest the snapshot records, in places the command was given
 | `POST /api/original-page` | `{"text", "index"}`, a source file ID and a part's index | Which page of which original the part is, or why none is established ("Originals") |
 | `POST /original` | `{"sha256"}` | The bytes of the original with that digest, or why they cannot be given ("Originals") |
 | `POST /api/original-highlight` | `{"passage", "index"}`, a passage ID and a part's index, and nothing else | Boxes to draw on that page of the original, as a highlight or as an estimate on a scan, or why none is drawn ("Highlighting on originals") |
+| `POST /api/sentences` | `{}` | Every sentence of the chapter files with its claims ("Typeset pages") |
+| `POST /api/trace` | `{"from"}`, a sentence locus or a record ID of at most 200 characters, and nothing else | What `record trace` gives for it, or none |
+| `POST /api/pages` | `{"kind"}`, one of `draft` and `camera-ready`, and nothing else | Where each sentence lies on those pages, or why there are none ("Typeset pages") |
+| `POST /api/pages-pdf` | `{"kind", "sha256"}` and nothing else | The bytes of those pages' PDF with that digest ("Typeset pages") |
 | `POST /pdfjs-data` | `{"name"}` | A character map or standard font of the pinned pdf.js, looked up by name among those held in memory |
 
 Each answer made from the snapshot is `{"data_identity", "result"}`. The
@@ -926,12 +931,65 @@ are refused in the page as the static profile refuses them.
 13. A request's cost and answer are bounded. A search reads each entry's search
     text once, for at most 16 words of a text of at most 200 code points, and
     lists at most 200 entries (500 in arras's shape). An answer to `query`,
-    `arras`, or `search` is at most 8 MiB; a larger one is not sent, and the call
+    `arras`, `search`, or `trace` is at most 8 MiB; a larger one is not sent, and the call
     is refused with `answer_too_large` (422). arras's own limits bound its other
     queries. A source view and the manuscript view have no size cap: they are as
     large as the records make them, and a request gets at most one. An original
     is at most 256 MiB, at most two are held in memory at once, and others wait;
     an answer with an original that is not taken within 120 seconds is ended.
+
+**Typeset pages.** The served page has a **Pages** view when the project has
+chapter files; the offline file has none and holds no page. It shows the
+pages of a build of the current data, and moves from a sentence on a page to its
+claims and their evidence and back.
+
+- **Sentences and traces.** `/api/sentences` lists every sentence of the chapter
+  files (`locus`, `chapter`, `path`, `line`, `text`, `claims[]`);
+  `/api/trace` answers with `record trace`'s own result (CONTRACT-002 B,
+  "Reading records") for a locus or record ID, which is only looked up. A trace
+  answer is bounded as a search's is (rule 13). The child reads the project
+  again for the first of these calls, and answers only when that read gives the
+  snapshot's data identity; otherwise the call is refused with `index_stale`.
+- **A build's pages.** `/api/pages` reads `build/<kind>/stemma.sentences.json`
+  and `linked.pdf` (CONTRACT-006 H). Those folders and names are fixed in the
+  command; a request chooses only between the two kinds. The command follows no
+  symbolic link, and reads only plain files, of at most 64 MiB for the map and
+  256 MiB for the PDF. They are a project's files, which anything may have
+  written. So the map is taken only when it has the whole shape, with every
+  rectangle on one of its pages; its pages are given only when its data
+  identity and Stemma version are the server's and `linked.pdf` has the digest
+  it names; and otherwise the answer says which of these failed (`no_build`,
+  `stale`, `other_version`, `damaged`) and what to run. The answer holds page
+  sizes, the comparison with `book.pdf`, and each sentence's rectangles, and
+  nothing of the map's claims or citations: what a sentence is linked to comes
+  only from the files as the snapshot reads them. This does not show that a
+  build wrote the folder: whoever can write the project's files can write one
+  that passes, and the page says so. `/api/pages-pdf` gives the bytes of that
+  PDF only when its digest is the one asked for and the one the map names, as
+  originals are given (the same headers and proof, counted among the two held
+  at once), and nothing else (`pages_not_held`). Neither call runs a program,
+  starts a build, or writes anything.
+- **The view.** The page checks the PDF's digest, draws one page with the same
+  pdf.js and limits as an original, with no annotation, and lays a link over
+  each rectangle of each sentence that has a claim. A sentence with no claim is
+  no control there, and is marked "no linked claim" in the reading text. The
+  reading text lists the shown page's sentences in the order their first
+  rectangles stand, as real text with the same links; it is the keyboard and
+  screen-reader route, and the overlays are hidden from both. Sentences with no
+  rectangle are listed apart. The statement over the page says that the pages
+  are a build's linked rendering, how its lines compare with `book.pdf`, and
+  what that comparison does not look at. Where there are no pages, the reason
+  is shown with the sentences, labelled not typeset.
+- **The trail.** For a sentence it shows each linked claim, chosen by none, with
+  its attestations and recorded stance, notes, passages with their locators,
+  sources, and recorded inferences, then the sentence's citations apart, then
+  every link that cannot be followed. A sentence with no claim is said to have
+  nothing showing what supports it. From a claim, and from the record page of a
+  claim, attestation, note, passage, source, or citation, the view lists every
+  sentence the trace gives, each with its pages. Nothing is shown as verified:
+  a link is what was recorded.
+- **Routes.** `#/pages/<kind>/page/<n>`, `#/pages/<kind>/sentence/<locus>`, and
+  `#/pages/<kind>/record/<id>`, in the fragment, which no request carries.
 
 **Search.** The server searches every entry of every type in the served graph.
 An entry of a searched type (F) is searched by its `searchText`; every other

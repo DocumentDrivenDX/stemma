@@ -13,6 +13,8 @@ import { foldingClient } from "./client.ts";
 import { Manuscript } from "./Manuscript.tsx";
 import { Original, originalSource } from "./Original.tsx";
 import { type PdfEngine, startPdfEngine } from "./pdf-engine.ts";
+import { pageData } from "./page-data.ts";
+import { Pages } from "./Pages.tsx";
 import { SearchView } from "./Search.tsx";
 import { CallFailed, isSearch, noSchemaApi, type Read, readsOf, type Redemption, remoteClient, Server, takeCode } from "./remote.ts";
 import type { ManuscriptRoute, SearchRoute } from "./route.ts";
@@ -118,19 +120,24 @@ function Ready({ server, loaded, lost, pdf }: { server: Server; loaded: Loaded; 
       },
     };
     const originals = originalSource(server, read, pdf, (error) => lostNow.current(error));
+    const pages = pageData(server, read, pdf, (error) => lostNow.current(error));
     return {
-      read, getView, client, originals, search: { view: (route: SearchRoute) => <SearchView read={read} route={route} />, last: () => typed },
+      read, getView, client, originals, pages, search: { view: (route: SearchRoute) => <SearchView read={read} route={route} />, last: () => typed },
       showOriginal: (passage: string, text: string, segment: PageSegment) => <Original source={originals} passage={passage} text={text} segment={segment} />,
     };
   }, []);
   // What was held of this data's originals is let go with it.
-  useEffect(() => () => made.originals.close(), []);
+  useEffect(() => () => {
+    made.originals.close();
+    made.pages.close();
+  }, []);
   return (
     <ShowOriginal value={made.showOriginal}>
       <div className="stemma-page">
         <Explorer banner={loaded.banner} served client={made.client} schemaApi={noSchemaApi} getView={made.getView} search={made.search}
           manuscript={loaded.manuscript ? (route) => <ServedManuscript read={made.read} route={route} getView={made.getView} /> : undefined}
-          chapters={loaded.chapters ? (route) => <ServedManuscript read={made.read} route={route} getView={made.getView} /> : undefined} />
+          chapters={loaded.chapters ? (route) => <ServedManuscript read={made.read} route={route} getView={made.getView} /> : undefined}
+          pages={loaded.chapters ? (route) => <Pages data={made.pages} route={route} /> : undefined} />
       </div>
     </ShowOriginal>
   );

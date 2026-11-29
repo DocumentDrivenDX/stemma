@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { inputsChanged, mayShowTheSame, scanInputs } from "@stemma/workspace";
 import {
   type Assets, BuildFailure, type Built, createHighlighter, createOriginals, createSession, type LaunchFile, listen, openInBrowser, originalPlaces, PDF_SCRIPTS, type PdfAssets,
-  pdfData, type SnapshotEvent, Snapshots, spawnSnapshotProcess, writeLaunchFile, type Lock, lockDirectory, takeLock,
+  pdfData, type SnapshotEvent, Snapshots, spawnSnapshotProcess, writeLaunchFile, type Lock, lockDirectory, takeLock, type TypesetPages,
 } from "@stemma/server";
+import { builtPages, builtPdf } from "./built-pages.ts";
 import { CommandError, type Options, requireProject, usageError, VERSION } from "./context.ts";
 import { ISOLATION_FLAGS } from "./runtime.ts";
 
@@ -37,6 +38,12 @@ export async function pageAssets(): Promise<Assets> {
   }
   throw new CommandError(70, "page_template_missing", "This copy of Stemma lacks its served explorer page, so nothing was served. Install Stemma again.", [shipped]);
 }
+
+/** The typeset pages the served explorer shows: those of the project's builds. */
+export const typesetPagesOf = (root: string): TypesetPages => ({
+  pages: (kind, identity) => builtPages(root, kind, identity, VERSION),
+  pdf: (kind, sha256) => builtPdf(root, kind, sha256),
+});
 
 export const highlightCommand = (): string[] => workerCommand("highlight-worker");
 
@@ -129,7 +136,10 @@ export async function browse(options: Options, dependencies: BrowseDependencies 
       const by = lock.by;
       throw new CommandError(5, "already_served", `Another Stemma process${by ? ` (process ${by.pid}${by.address ? `, at ${by.address}` : ""})` : ""} already serves this project on this computer, so nothing is served. Use the page it opened, or stop it first.`);
     }
-    const listening = await listen({ assets, session, check: () => snapshots.check(), used: () => (used = Date.now()), originals: createOriginals(root, originals.places), highlighter: createHighlighter(reader) }).catch((error: unknown) => {
+    const listening = await listen({
+      assets, session, check: () => snapshots.check(), used: () => (used = Date.now()), originals: createOriginals(root, originals.places), highlighter: createHighlighter(reader),
+      typeset: typesetPagesOf(root),
+    }).catch((error: unknown) => {
       throw new CommandError(5, "cannot_listen", `No port on 127.0.0.1 could be opened, so nothing is served. ${error instanceof Error ? error.message : ""}`);
     });
     server = listening;

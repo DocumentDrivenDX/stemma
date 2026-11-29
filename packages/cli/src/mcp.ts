@@ -13,7 +13,7 @@ import {
   ProcessGone, type Session, type SnapshotProcess, Snapshots, spawnSnapshotProcess, takeLock, writeLaunchFile, serveMcp, type ToolResult,
   AGENT_LIMITS, recordRoute, SEARCH_LIMITS,
 } from "@stemma/server";
-import { highlightCommand, pageAssets, workerCommand } from "./browse.ts";
+import { highlightCommand, pageAssets, typesetPagesOf, workerCommand } from "./browse.ts";
 import { type Options, usageError, VERSION } from "./context.ts";
 
 export const MCP_BOUNDS = {
@@ -246,6 +246,7 @@ export function mcpTools(options: { project?: string | undefined; idleMinutes?: 
         used: () => (used = now()),
         originals: createOriginals(project, []),
         highlighter: createHighlighter(highlightCommand()),
+        typeset: typesetPagesOf(project),
       });
       // The host may have ended the server while the listener was being made.
       if (closed) {

@@ -631,8 +631,9 @@ trace; `record show` lists those that refer to a claim or passage. JSON
 `evidence?`, `passages[]`; `inferences[]`), `records` (by ID: `type`, `label`,
 `states[]`, `text?`, `source?`, `locator?`), and `gaps[]`.
 
-Tried on invented projects and the worked examples. Typeset pages and their
-sentence links (FR-65) are not part of this.
+Tried on invented projects and the worked examples. The served explorer's
+typeset pages (FR-65; CONTRACT-005 M, "Typeset pages") show these same answers
+beside each sentence.
 
 ### B6. Starting a project
 
@@ -2281,8 +2282,9 @@ the locations on screen and in the unredacted report, which is not packaged.
 - **Chapter builds (as built).** `build draft` and `build camera-ready` take
   `--tiff-converter <program>` and `--eps-converter <program>` (CONTRACT-006 G,
   "Images"), typeset the chapter files (CONTRACT-006 G), and write
-  `book.pdf`, `book.typ`, `report.json` (E), `report.txt`, and `build.json`
-  under `build/<mode>/`, which git must ignore. The output of an earlier build
+  `book.pdf`, `book.typ`, `report.json` (E), `report.txt`, `build.json`, and,
+  for the served explorer's pages, `linked.pdf` and `stemma.sentences.json`
+  (CONTRACT-006 H) under `build/<mode>/`, which git must ignore. The output of an earlier build
   of that mode is removed before anything that can fail. The new files are made
   in a staging folder and put in place together. A folder holding anything no
   build wrote is left alone (exit 5, `output_refused`). A chapter file that

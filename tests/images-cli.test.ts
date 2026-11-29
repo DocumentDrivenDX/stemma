@@ -200,7 +200,8 @@ describe("the print PDF and the archival PDF", () => {
   const ownResults = (root: string): [string, string][] => (read(root, "build/camera-ready/report.json").body.results as Found[])
     .filter((r) => r.check === "build.print_pdf" || r.check === "build.archival_pdf").map((r) => [r.check, r.reason_code ?? ""]);
   const why = (root: string, check: string): string => JSON.stringify((read(root, "build/camera-ready/report.json").body.results as Found[]).find((r) => r.check === check)!.evidence);
-  const outputs = (root: string, mode = "camera-ready"): string[] => readdirSync(join(root, "build", mode)).filter((n) => n.endsWith(".pdf")).sort();
+  // The linked rendering for the explorer, which every build makes, is not one of the book's PDFs.
+  const outputs = (root: string, mode = "camera-ready"): string[] => readdirSync(join(root, "build", mode)).filter((n) => n.endsWith(".pdf") && n !== "linked.pdf").sort();
 
   test("a camera-ready build writes the print PDF with the bleed set and a PDF/A-2b file, and says what neither is", async () => {
     const root = project([

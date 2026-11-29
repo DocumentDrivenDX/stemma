@@ -745,6 +745,39 @@ prints after its word "version".
   build only. Hanging punctuation is off in both builds so that linking does not
   move text.
 - The print PDF carries no Stemma sentence links.
+
+**The linked build, as built.** `build draft` and `build camera-ready` also
+typeset the same book, with the same images, fonts, and mode, as `linked.pdf`,
+and write where its sentence links lie as `stemma.sentences.json`
+(`stemma.sentences/0`).
+
+- A link goes only around a sentence's own words in the chapter's text, in the
+  body, headings, captions, table cells, and notes. Each stretch between a note,
+  a span, emphasis, a citation, or a line break is linked by itself, so no link
+  holds another link or a note, and every stretch of one sentence leads to one
+  locus. The words a build adds (citations, names a citation prints in a
+  sentence, numbers, the contents, running heads, bibliography, and indexes),
+  the white space between sentences, and unconverted blocks are not linked. A
+  link's address in the PDF is `stemma-sentence:<n>`; it names nothing outside
+  the file's map.
+- The map holds `mode`, the project's `data_identity` (CONTRACT-005 J) as the
+  build read it, the Stemma and Typst versions, the digest of `linked.pdf`, each
+  page's size, `comparison`, and `loci[]` for every sentence of each typeset
+  chapter: `locus` (the form `record trace` takes and gives, CONTRACT-002 B),
+  `chapter`, `sentence` (digest), `claims[]` (CONTRACT-002 B, "From a
+  sentence"), `citations[]` (key and locator), and `regions[]`, one for each
+  stretch of its link: a page number and the rectangle as shares of the page,
+  read from the PDF's link annotations by the pinned pdf.js. A sentence with no
+  region was not found on a page. It holds no sentence's words.
+- `comparison` is `same_lines` when every page of `linked.pdf` holds the same
+  lines of text, white space aside, at the same heights to half a point as that
+  page of `book.pdf`, as pdf.js reads both; otherwise `differs`, with
+  `pages_differing[]`. It compares nothing else: not positions along a line, not
+  pictures, and not appearance. The report and the command output say which,
+  with that limit.
+- Where the linked build or its map cannot be made, the build writes everything
+  else, neither of the two files, and says why. No finding or failure of it
+  stops a build. `build.json` lists both files' digests among its outputs.
 - An edit reaches the preview when the agent rebuilds it and the author reloads
   the page (CONTRACT-005 D). The page compiles the rebuilt text; it does not
   update while open.
