@@ -72,8 +72,16 @@ jobs:
             echo "This version is already published."
             exit 0
           fi
-          git -c user.name="github-actions[bot]" \
-              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit -m "Publish stemma ${GITHUB_REF_NAME#v}" \
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Publish stemma ${GITHUB_REF_NAME#v}" \
               -m "Built from $GITHUB_REPOSITORY@$GITHUB_SHA"
-          git push origin HEAD:main
+          # Other plugins' releases push here too. If one did since the
+          # checkout, put this commit on top of it and push again. A change to
+          # plugins/stemma itself conflicts, which stops the run.
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then exit 0; fi
+            git pull --rebase origin main
+          done
+          echo "::error::The marketplace did not accept the push. Nothing was published; run this job again."
+          exit 1

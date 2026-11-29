@@ -1,8 +1,9 @@
 // The two launchers and the hosted workflows, read as text (SD-010; ADR-007).
 // Nothing here runs PowerShell or a workflow.
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { ISOLATION_FLAGS, PINNED_BUN } from "../packages/cli/src/runtime.ts";
 import { LAUNCHERS } from "../scripts/build.ts";
 import { ROOT } from "./helpers.ts";
@@ -71,6 +72,28 @@ describe("hosted runs are for release tags only, and advisory (ADR-007)", () => 
     for (const job of Object.values(publish.jobs)) expect(job.needs).toBeUndefined();
     // What it does, not what its comments say: it runs no test.
     expect(JSON.stringify(publish)).not.toMatch(/workflow_run|tests\.yml|dev\.sh (?:tests|all|check)/);
+  });
+
+  test("publishing still succeeds when another plugin was published meanwhile, and stops if stemma was", () => {
+    const steps = workflow("publish.yml").jobs.publish!.steps as { name?: string; run?: string }[];
+    const script = steps.find((step) => step.name === "Commit and push")!.run!;
+    for (const [theirs, accepted] of [["plugins/helix/file", true], ["plugins/stemma/file", false]] as const) {
+      const root = mkdtempSync(join(tmpdir(), "stemma-publish-"));
+      const env = { PATH: process.env.PATH!, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GITHUB_REF_NAME: "v9.9.9", GITHUB_REPOSITORY: "example/stemma", GITHUB_SHA: "0".repeat(40) };
+      const sh = (cwd: string, command: string) => Bun.spawnSync(["bash", "-e", "-c", command], { cwd, env, stdout: "pipe", stderr: "pipe" });
+      const commit = (path: string, text: string) =>
+        `mkdir -p ${dirname(path)} && echo ${text} > ${path} && git add -A && git -c user.name=a -c user.email=a@example.invalid commit -qm ${text}`;
+      expect(sh(root, `git init -q --bare -b main market.git && git clone -q market.git other 2>/dev/null && cd other && git checkout -qb main && ${commit("plugins/stemma/file", "old")} && git push -q origin main`).exitCode).toBe(0);
+      // The release's shallow checkout, then someone else's push, then its own change.
+      expect(sh(root, `git clone -q --depth 1 file://${root}/market.git release`).exitCode).toBe(0);
+      expect(sh(join(root, "other"), `${commit(theirs, "theirs")} && git push -q origin main`).exitCode).toBe(0);
+      expect(sh(join(root, "release"), "echo new > plugins/stemma/file").exitCode).toBe(0);
+      expect([theirs, sh(join(root, "release"), script).exitCode === 0]).toEqual([theirs, accepted]);
+      const published = sh(root, "git -C market.git show main:plugins/stemma/file").stdout.toString().trim();
+      expect(published).toBe(accepted ? "new" : "theirs");
+      if (accepted) expect(sh(root, `git -C market.git show main:${theirs}`).stdout.toString().trim()).toBe("theirs");
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test("the test workflow can publish and push nothing, and runs on all three systems", () => {

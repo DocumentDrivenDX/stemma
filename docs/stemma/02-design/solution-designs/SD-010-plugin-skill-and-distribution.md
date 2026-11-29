@@ -77,7 +77,8 @@ commits and pushes nothing. Publishing is the owner's push of a release tag
 `v<version>`: a GitHub Actions workflow (`.github/workflows/publish.yml`) checks
 that the tag names the manifest's version, builds, runs that command, and
 commits and pushes `plugins/stemma` with a short-lived token of a GitHub App
-installed only on the marketplace repository. It runs no tests and no check waits on it.
+installed only on the marketplace repository. Other plugins publish to that
+repository, so a rejected push is retried on top of their commits. It runs no tests and no check waits on it.
 Each release tag has a GitHub release: the workflow creates one when the tag has
 none, even if publishing fails, and publishing a release on GitHub for a new tag
 creates the tag. A release therefore does not show that the version reached the
@@ -87,12 +88,14 @@ installs with `claude plugin marketplace add DocumentDrivenDX/plugins` and
 as a dependency, which that command installs too (ADR-011). The install check
 uses a stand-in `docsync` to show this.
 
-**Observed.** Version 0.0.2 installed from GitHub with the Claude command-line
-tool. The declared MCP server's behaviour in Claude Code and Codex CLI is in
+**Observed.** Versions 0.0.2 and 0.0.23 installed from GitHub with the Claude
+command-line tool. In version 2.1.236 of the tool, an install of 0.0.22 from a
+local copy of the marketplace updated to 0.0.23 after `claude plugin marketplace
+update documentdrivendx` and `claude plugin update stemma@documentdrivendx`. The declared MCP server's behaviour in Claude Code and Codex CLI is in
 CONTRACT-005, Proof Status.
 
-**Not shown.** Any install or run in Claude desktop, an update from one version
-to the next, and operation with the network denied after setup.
+**Not shown.** Any install or run in Claude desktop, an update fetched from
+GitHub, and operation with the network denied after setup.
 
 **Architecture/ADR impact**: None.
 

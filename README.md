@@ -55,6 +55,17 @@ leaves Claude saying that docsync is not installed, install it by name:
 claude plugin install docsync@documentdrivendx
 ```
 
+To update to the latest release, refresh the marketplace, update the plugin, and
+restart Claude:
+
+```sh
+claude plugin marketplace update documentdrivendx
+```
+
+```sh
+claude plugin update stemma@documentdrivendx
+```
+
 On first use Claude fetches a pinned copy of the Bun runtime, checks it against a
 digest shipped in the plugin, and keeps it in the plugin's own data directory. It
 changes no system or shell setting, and Claude's usual permission prompts apply.
