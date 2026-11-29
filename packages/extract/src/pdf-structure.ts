@@ -2,7 +2,7 @@
 // the rule it rests on; everything else stays "undetermined", with its lines as
 // found. Nothing is invented, and the same input gives the same output. The
 // rules that read lines are shared with the manuscript reader (core/pdf-layout);
-// the notes-section rule is the reader's own (intake/pdf-notes, CONTRACT-003 I).
+// the notes-section rule is the converter's own (pdf-notes-v3.ts).
 // A change to any of them that changes a source's text is a new rules version.
 //
 // Rules version 3 adds code, tagged tables, and numbered notes sections. Under

@@ -45,12 +45,28 @@ const decoded = (value: string): string => {
   }
 };
 
+/** The hosts, besides a repository's own, that give its files as they are. A host not listed here is another party's. */
+const RAW_HOSTS: Record<string, string> = {
+  "github.com": "raw.githubusercontent.com",
+  "gist.github.com": "gist.githubusercontent.com",
+};
+
+/** Hosts whose raw addresses name the commit as a step of the path, so that a commit in a query pins nothing there. */
+const PATH_COMMIT_HOSTS = [...Object.keys(RAW_HOSTS), ...Object.values(RAW_HOSTS), "gitlab.com", "bitbucket.org", "codeberg.org"];
+
+const hostOf = (url: URL): string => url.hostname.replace(/^www\./, "");
+
+/** cgit's raw address, the one form that names the commit in a query: `.../plain/<path>?id=<commit>`. */
+const cgitAddress = (url: URL, file: { commit: string; path: string }): boolean =>
+  !PATH_COMMIT_HOSTS.includes(hostOf(url)) && decoded(url.pathname).endsWith(`/plain/${file.path}`)
+  && url.searchParams.getAll("id").join("\n") === file.commit;
+
 /**
- * Why an address is not the raw address of this file at this commit, or
- * undefined when it can be one. Only the words of the address are judged: what
- * it gives is known only once it is asked.
+ * Why an address is not the raw address of this file at this commit in this
+ * repository, or undefined when it can be one. Only the words of the address are
+ * judged: what it gives is known only once it is asked.
  */
-export function rawAddressProblem(address: string, file: { commit: string; path: string }): string | undefined {
+export function rawAddressProblem(address: string, file: { repository: string; commit: string; path: string }): string | undefined {
   let url: URL;
   try {
     url = new URL(address);
@@ -58,11 +74,16 @@ export function rawAddressProblem(address: string, file: { commit: string; path:
     return "That is not a web address.";
   }
   if (url.protocol !== "https:") return "A repository file is fetched only from an https address.";
-  if (!url.pathname.split("/").includes(file.commit) && ![...url.searchParams.values()].includes(file.commit)) {
-    return `The address does not name the full commit ${file.commit}, so what it gives can change. Give the raw address at that commit.`;
+  const own = hostOf(new URL(file.repository));
+  const raw = RAW_HOSTS[own];
+  if (hostOf(url) !== own && hostOf(url) !== raw) {
+    return `The address is on ${hostOf(url)}, not on the recorded repository's host, ${own}${raw ? `, or its raw host, ${raw}` : ""}. Give the raw address there, or supply the file yourself.`;
+  }
+  if (!url.pathname.split("/").includes(file.commit) && !cgitAddress(url, file)) {
+    return `The address does not name the full commit ${file.commit} as a step of its path, so what it gives can change. Give the raw address at that commit.`;
   }
   if (!decoded(url.pathname).endsWith(`/${file.path}`)) return `The address does not end with the file's path, ${file.path}.`;
-  if (url.hostname.replace(/^www\./, "") === "github.com" && url.pathname.split("/")[3] === "blob") {
+  if (hostOf(url) === "github.com" && url.pathname.split("/")[3] === "blob") {
     return "That is the address of GitHub's web page about the file, not of the file. Give the raw address (raw.githubusercontent.com).";
   }
   return undefined;

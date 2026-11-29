@@ -49,6 +49,7 @@ export const FAST: string[] = [
   "pdf-lists",
   "pdf-manuscript",
   "pdf-memory",
+  "pdf-rules-pinned",
   "places",
   "pinned-versions",
   "pdf-takeover",

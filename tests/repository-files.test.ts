@@ -18,7 +18,7 @@ bundleCli();
 
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const NEWER = "89abcdef0123456789abcdef0123456789abcdef";
-const REPOSITORY = "https://git.example.org/invented/reef";
+const REPOSITORY = "https://203.0.113.1/invented/reef";
 const PATH = "src/count.py";
 const RAW = `https://203.0.113.1/invented/reef/-/raw/${COMMIT}/${PATH}`;
 const NAMED = ["--repository", REPOSITORY, "--commit", COMMIT, "--path", PATH];
@@ -158,6 +158,14 @@ describe("a file from a code repository (FR-100)", () => {
     expect(odd.parts[0]!.blocks[0]!.content).toBe("a [0m b\nc\f");
     expect(odd.parts[0]!.first_line).toBe(1);
     expect(odd.notes.join(" ")).toContain("control characters other than tabs and form feeds are written as spaces");
+    expect(odd.notes.join(" ")).toContain("1 carriage return(s) with no line feed after them. Each is written as a space and ends no line");
+    expect(odd.notes.join(" ")).not.toContain("classic Mac");
+    expect(made.notes.join(" ")).not.toContain("carriage return(s)");
+    const old = convertLines(new TextEncoder().encode("first\rsecond\rthird\r"));
+    expect(old.parts[0]!.blocks[0]!.content).toBe("first second third ");
+    expect(old.notes.join(" ")).toContain("3 carriage return(s)");
+    expect(old.notes.join(" ")).toContain("here the whole file, as in a classic Mac file, is one line here");
+    expect(old.notes[0]).toContain("It has 1 line(s)");
     for (const wrong of [new Uint8Array([0xff, 0xfe]), new TextEncoder().encode("a\0b"), new TextEncoder().encode(" \n\n")]) {
       expect(() => convertLines(wrong)).toThrow();
     }
@@ -203,13 +211,60 @@ describe("a file from a code repository (FR-100)", () => {
 
   test("only the raw address at the full commit counts", () => {
     expect(rawAddressProblem(RAW, FILE)).toBeUndefined();
-    expect(rawAddressProblem(`https://raw.githubusercontent.com/invented/reef/${COMMIT}/${PATH}`, FILE)).toBeUndefined();
-    expect(rawAddressProblem(`https://git.example.org/cgit/reef/plain/${PATH}?id=${COMMIT}`, FILE)).toBeUndefined();
-    expect(rawAddressProblem(`https://git.example.org/r/-/raw/${COMMIT}/a%20b.py`, { commit: COMMIT, path: "a b.py" })).toBeUndefined();
+    expect(rawAddressProblem(`https://203.0.113.1/cgit/reef/plain/${PATH}?id=${COMMIT}`, FILE)).toBeUndefined();
+    expect(rawAddressProblem(`https://203.0.113.1/r/-/raw/${COMMIT}/a%20b.py`, { ...FILE, path: "a b.py" })).toBeUndefined();
     for (const wrong of [
       `http://203.0.113.1/invented/reef/-/raw/${COMMIT}/${PATH}`, `https://203.0.113.1/invented/reef/-/raw/main/${PATH}`,
-      `https://203.0.113.1/invented/reef/-/raw/${COMMIT}/other.py`, `https://github.com/invented/reef/blob/${COMMIT}/${PATH}`, "nothing",
+      `https://203.0.113.1/invented/reef/-/raw/${COMMIT}/other.py`, "nothing",
     ]) expect(rawAddressProblem(wrong, FILE)).toBeString();
+  });
+
+  test("the address is on the repository's own host, or on a raw host listed for it", () => {
+    const at = (repository: string, address: string) => rawAddressProblem(address, { ...FILE, repository });
+    const github = "https://github.com/invented/reef";
+    const raw = `https://raw.githubusercontent.com/invented/reef/${COMMIT}/${PATH}`;
+    expect(at(github, raw)).toBeUndefined();
+    expect(at("https://www.github.com/invented/reef", raw)).toBeUndefined();
+    expect(at(github, `https://github.com/invented/reef/raw/${COMMIT}/${PATH}`)).toBeUndefined();
+    expect(at(github, `https://github.com/invented/reef/blob/${COMMIT}/${PATH}`)).toContain("web page about the file");
+    expect(at("https://gist.github.com/invented/abc", `https://gist.githubusercontent.com/invented/abc/raw/${COMMIT}/${PATH}`)).toBeUndefined();
+    // A raw host serves the one site it is listed for, and no host is taken for being named like another.
+    for (const [repository, address] of [
+      [REPOSITORY, raw], ["https://gist.github.com/invented/abc", raw], [github, `https://mirror.example.net/invented/reef/${COMMIT}/${PATH}`],
+      [github, `https://raw.githubusercontent.com.example.net/invented/reef/${COMMIT}/${PATH}`],
+      [github, `https://sub.github.com/invented/reef/raw/${COMMIT}/${PATH}`],
+    ] as const) expect(at(repository, address)).toContain("not on the recorded repository's host");
+  });
+
+  test("a commit in a query counts only in cgit's plain address, and never on a host that names it in the path", () => {
+    for (const wrong of [
+      `https://203.0.113.1/invented/reef/-/raw/main/${PATH}?id=${COMMIT}`, `https://203.0.113.1/invented/reef/plain/${PATH}?ref=${COMMIT}`,
+      `https://203.0.113.1/invented/reef/plain/${PATH}?id=main&at=${COMMIT}`, `https://203.0.113.1/invented/reef/plain/${PATH}?id=${COMMIT}&id=main`,
+    ]) expect(rawAddressProblem(wrong, FILE)).toContain("as a step of its path");
+    expect(rawAddressProblem(`https://raw.githubusercontent.com/invented/reef/plain/${PATH}?id=${COMMIT}`, { ...FILE, repository: "https://github.com/invented/reef" }))
+      .toContain("as a step of its path");
+  });
+
+  test("a fetch led to another host, or to an address that only queries the commit, captures nothing", async () => {
+    const book = new Book();
+    const source = book.source("reefcode", { type: "software", title: { value: "Invented Reef Counter" } });
+    const capture = [{ source, url: RAW, repository_file: FILE }];
+    // The same path and commit on another party's host.
+    const elsewhere = `https://198.51.100.7/invented/reef/-/raw/${COMMIT}/${PATH}`;
+    const queried = `https://203.0.113.1/invented/reef/-/raw/main/${PATH}?id=${COMMIT}`;
+    for (const [to, why] of [[elsewhere, "not on the recorded repository's host"], [queried, "as a step of its path"]] as const) {
+      const led = fakeFetch({ [RAW]: { to }, [to]: { body: CODE } });
+      const done = await runIngest(book, capture, { fetch: true });
+      expect(led).toEqual([RAW, to]);
+      expect(done.out).toContain("The address led to");
+      expect(done.out).toContain(why);
+    }
+    // Asked for in the plan itself, such an address is not even requested.
+    const quiet = fakeFetch({ [elsewhere]: { body: CODE } });
+    const done = await runIngest(book, [{ source, url: elsewhere, repository_file: FILE }], { fetch: true });
+    expect(done.out).toContain("Nothing was asked and nothing was captured.");
+    expect(quiet).toEqual([]);
+    expect(records(book, "upstreams")).toEqual([]);
   });
 
   test("a record whose repository file breaks a rule is reported", () => {

@@ -913,7 +913,7 @@ Windows, desktop apps, and files saved by real tools are untested.
   book have those as endnotes? A footnote is assumed. Product owner with the
   pilot author.
 - [x] How are a PDF source's endnotes marked? Only in a numbered notes section
-  that the PDF manuscript reader's own rule detects; any other endnotes stay in
+  that the converter's copy of the PDF manuscript reader's rule detects; any other endnotes stay in
   the main text, and the conversion says so (CONTRACT-007 I). FR-96 is not met
   for those.
 - [x] Which PDF text-extraction library do the checks use? Answered by the

@@ -2,6 +2,7 @@
 // source converter (packages/extract) and the PDF manuscript reader
 // (packages/intake, CONTRACT-003 I). They are pure, and a change to one changes
 // both readings: a converter rules version and a layout profile version.
+// tests/pdf-rules-pinned.test.ts pins what the converter's current version gives.
 
 /** One piece of text with its place: x and y of its baseline start, its width, and its size. */
 export interface PdfItem { text: string; x: number; y: number; width: number; size: number }

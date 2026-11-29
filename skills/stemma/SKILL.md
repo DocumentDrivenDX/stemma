@@ -187,6 +187,11 @@ holds them, report this; do not delete files or rewrite git history unasked.
   `"passage"` and no `quotation` or `locator`; the script copies both. If you
   must record the author's own existing citation, enter their words exactly as
   written and let the checks compare them.
+- In a chapter taken over from a PDF, one allowance is wider than it looks: a
+  word the takeover listed as keeping a line-end hyphen passes with or without
+  that hyphen anywhere in the chapter, also in a quotation added later. When a
+  result names a removed hyphen (`pdf_line_end_hyphen_removed`), say so and
+  have the author check that word against the original (modes/takeover.md).
 - Never invent a source, quotation, page number, section, or locator. A source
   with no pages is cited by the place the script copies: for a web page or
   Markdown text, a section and a paragraph within it; otherwise chapter or
@@ -727,7 +732,12 @@ or `version` in a plan); never guess one.
   entry with `"repository_file": {"repository": "…", "commit": "…", "path":
   "…"}` and either `file` with `retrieved_at`, or `url` with `--fetch`. That
   `url` must be the raw `https` address at the full commit, never a web page
-  about the file; fetch it only when the author asks. Take the commit and path
+  about the file, on the repository's own host (for `github.com` also
+  `raw.githubusercontent.com`, for `gist.github.com` also
+  `gist.githubusercontent.com`), with the commit as a step of its path (cgit's
+  `/plain/<path>?id=<commit>` is the one query form). A fetch led to any other
+  host captures nothing; then ask the author for the file. Fetch it only when
+  the author asks. Take the commit and path
   from the author or from where they got the file, never from memory, and
   resolve no branch or tag yourself without saying so. Stemma reads no
   repository, calls no git and runs nothing from the file, so it does not check

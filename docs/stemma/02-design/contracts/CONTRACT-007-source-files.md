@@ -375,7 +375,10 @@ holds. Blank lines before and after are not block content (E), so they are not
 kept; every line kept has the file's number. A line ends at a line feed. A
 byte-order mark at the start is left out; CRLF is written as LF, and other
 control characters than tabs and form feeds, a lone carriage return included,
-are written as spaces, which the note says. The method is `born_text`. These
+are written as spaces, which the note says. Where there is a lone carriage
+return, the conversion's note also says how many there are and that they end no
+line, and, where the file has no line feed, as a classic Mac file does not, that
+the whole file is one line. The method is `born_text`. These
 rules are the same under every rules version below, and converting such an
 original again, to restore or compare it, applies them.
 
@@ -391,10 +394,22 @@ only by converting its original again, which writes another source file.
 | Recorded | Rules applied |
 |---|---|
 | `1`, `2` | Version 2. No code for version 1 is kept: version 2 differs from it only in the DocBook and kramdown note rules above, so version 1 text restores wherever those do not change it, and the part digests decide |
-| `3` | Version 3. It differs from version 2 for HTML, XHTML, Markdown and PDF, as below; EPUB, whose documents are XHTML, keeps the version 2 rules. A build that was never released applied version 3 to HTML and Markdown only: PDF text it made may not restore |
+| `3` | Version 3. It differs from version 2 for HTML, XHTML, Markdown and PDF, as below; EPUB, whose documents are XHTML, keeps the version 2 rules. For PDF made by an unreleased build, see below |
 
 A version this build does not know is converted with its newest rules, and the
 part digests decide.
+
+No release contains version 3 before the PDF rules below. Unreleased builds of
+the main branch already recorded `3` for a PDF while applying the version 2 PDF
+rules. A build with these rules converts such a PDF again under version 3, so
+its text does not restore where the version 3 rules give other parts, as where
+the file has code in a fixed-width font, a tagged table, or a numbered notes
+section. The part digests decide, and a part that differs is not written. To get
+text for such a source, convert its original again, which writes another source
+file.
+
+Tests pin the part digests that version 3 gives for invented PDF books. A change
+that alters them is a new rules version.
 
 **Code and tables (version 3).** In HTML and XHTML:
 
@@ -468,9 +483,11 @@ not lines of code or cells. Neither rule applies to text marked as recognized.
 **Endnotes in PDF (version 3).** In a PDF not marked as recognized, a note of a
 **numbered notes section** is a `footnote` block of basis `notes-section`, in
 the notes stream, with its printed number as label. A section and its paired
-markers are exactly those of CONTRACT-003 I, "Endnotes", found over the whole
-file by the same code, with that contract's removed lines and reading order and
-this file's folio lines left out: headed by a `Notes` or `Endnotes` line, or at
+markers are those of CONTRACT-003 I, "Endnotes", as that rule stood when version
+3 was made, found over the whole file with its removed lines and reading order
+and this file's folio lines left out. The converter has its own copy of that
+code, so a later change to the manuscript reader does not change source text.
+A section is headed by a `Notes` or `Endnotes` line, or at
 the end of the file with raised numbers, numbered from 1 without a gap, with at
 least one raised number before it that pairs. A paired number is an `fnref`. A
 note that carries over a page is `continued="yes"` there. The heading line is a

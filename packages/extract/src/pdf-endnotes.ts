@@ -1,12 +1,10 @@
 // Endnotes of a published PDF (CONTRACT-007 I, rules version 3; FR-96), and what
 // a PDF conversion says it did and did not keep. A notes section is found by the
-// PDF manuscript reader's own rule (CONTRACT-003 I, "Endnotes"): a run of notes
-// numbered from 1, under a `Notes` or `Endnotes` line or at the end of the file
-// with raised numbers, that a raised number in the text before it refers to.
-// Notes in any other form stay in the main text, and the conversion says so.
-import { numberStart, readingOrder, removeFurniture, rowOf, type Row } from "../../intake/src/pdf-rows.ts";
-import { readNotes } from "../../intake/src/pdf-notes.ts";
-import type { PdfFactsPage } from "../../core/src/pdf-manuscript.ts";
+// converter's own frozen rule (pdf-notes-v3.ts): a run of notes numbered from
+// 1, under a `Notes` or `Endnotes` line or at the end of the file with raised
+// numbers, that a raised number in the text before it refers to. Notes in any
+// other form stay in the main text, and the conversion says so.
+import { numberStart, readingOrder, readNotes, removeFurniture, rowOf, type Row } from "./pdf-notes-v3.ts";
 import type { PdfLine, PdfText } from "./index.ts";
 import type { CodeRefusal } from "./pdf-code.ts";
 import type { TableRefusal } from "./pdf-tables.ts";
@@ -29,8 +27,7 @@ export interface EndnoteSections {
 /** `body` is the size most text is set in; `folio` says whether the line at a place on a page is its printed number. */
 export function readEndnotes(read: PdfText, body: number, folio: (index: number, at: number) => boolean): EndnoteSections {
   const pages = read.lines.map((lines, index) => lines.flatMap((line, at) => (folio(index, at) ? [] : [rowOf(index + 1, at, line)])));
-  const rows: Row[] = removeFurniture(pages).pages
-    .flatMap((own, index) => readingOrder(own, { width: read.widths[index]!, rotated: false } as PdfFactsPage).rows);
+  const rows: Row[] = removeFurniture(pages).flatMap((own, index) => readingOrder(own, read.widths[index]!));
   const found = readNotes(rows, body);
   const lineOf = (row: Row): PdfLine => read.lines[row.page - 1]![row.at]!;
   const made: EndnoteSections = {

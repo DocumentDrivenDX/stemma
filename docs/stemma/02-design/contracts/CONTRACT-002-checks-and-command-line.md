@@ -1145,6 +1145,13 @@ hyphen only where they are not found as printed. A pass that needs a removal is
 named in a `pdf_line_end_hyphen_removed` entry, such as `mont-|rose`. No other
 quotation is changed.
 
+The list belongs to the chapter, not to a place in it. The allowance applies to
+a listed word wherever it stands in a quotation anywhere in a chapter that a PDF
+takeover made, including a quotation the author adds or rewrites later and one
+the PDF never held, for as long as the batch lists the word. A new quotation
+that keeps a hyphen the source does not have can therefore pass; the
+`pdf_line_end_hyphen_removed` entry is what shows that it did.
+
 `quote-fold/0` as built. The ligatures are U+FB00 to U+FB06 as their own
 letters (U+FB05 is long s and t). Curly marks are U+2018, U+2019, U+201C, and
 U+201D; guillemets, low-9 marks, and primes are not on the list. The join applies

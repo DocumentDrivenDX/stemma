@@ -193,7 +193,11 @@ fill one in yourself. PDF support is **labelled untested**.
 - **Hyphens** at line ends stay in the text as printed. A quotation in the
   chapter passes with such a hyphen kept or removed, and `check` says when it
   removed one (`pdf_line_end_hyphen_removed`). Tell the author to look at the
-  word before they quote it.
+  word before they quote it. This allowance covers a listed word anywhere in a
+  chapter made from the PDF, in every quotation, including ones written or added
+  after the takeover that the PDF never held. A pass there does not show that
+  the quotation's hyphen is the source's: whenever a result names a removed
+  hyphen, tell the author which word it was so they can check the original.
 - **Also listed as items**: comments (which words they mark is not known),
   filled form values, attachments (never opened), pages in doubtful reading
   order, foot text and raised markers that pair with nothing, brackets with no

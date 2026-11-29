@@ -370,12 +370,22 @@ second capture of them for a source adds nothing and says what is recorded.
 Other bytes at a newer commit are another original.
 
 The `url` of such an upstream, when it has one, is the file's raw address at the
-commit: `https`, with the full commit as a step of its path or as a query value,
-its path ending with the file's path, and not GitHub's `blob` page. A capture
-with any other `http` or `https` address is refused. That address is asked only
-on `--fetch`, under the rules for every fetch; the address that answers MUST
-satisfy the same rule, and a web page given for a file whose name is not a web
-page's is not taken for the file. An older version of Stemma reports
+commit: `https`; on the host of `repository`, or on a raw host listed for that
+host; with the full commit as a whole step of its path; its path ending with the
+file's path; and not GitHub's `blob` page. The listed raw hosts are
+`raw.githubusercontent.com` for `github.com` and `gist.githubusercontent.com`
+for `gist.github.com`. A leading `www.` is ignored; no other host counts, a
+subdomain included. One form names the commit in a query: cgit's, whose path
+ends `/plain/` and the file's path and whose one `id` is the commit. It does not
+count on `github.com`, `gist.github.com`, their raw hosts, `gitlab.com`,
+`bitbucket.org`, or `codeberg.org`. Only the host ties the address to the
+repository: which repository on that host the path names is not checked. A
+capture with any other `http` or `https` address is refused. That address is
+asked only on `--fetch`, under the rules for every fetch; the address that
+answers, after any redirects, MUST satisfy the same rule, and a web page given
+for a file whose name is not a web page's is not taken for the file. A
+repository whose raw files come from a host that is not listed is captured from
+a file the author supplies. An older version of Stemma reports
 `repository_file` as an unknown field.
 
 **Saved lookups.** A `resolution` holds the resolver, the identifier looked up,

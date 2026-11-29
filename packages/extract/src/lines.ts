@@ -16,7 +16,8 @@ export function convertLines(bytes: Uint8Array): Converted {
   const changed: string[] = [];
   if (text.includes("\r\n")) changed.push("CRLF line endings are written as LF");
   text = text.replace(/\r\n/g, "\n");
-  // A line ends at a line feed only, as git and editors number lines.
+  // A line ends at a line feed only, as git numbers lines. A file that ends its lines otherwise is said, not left to be found.
+  const lone = text.split("\r").length - 1;
   const plain = text.replace(/[\u0000-\u0008\u000b\u000d-\u001f\u007f﻿]/g, " ");
   if (plain !== text) changed.push("control characters other than tabs and form feeds are written as spaces");
   if (!/\S/u.test(plain)) throw new Unconvertible("There is no machine-readable text: it is empty or only white space.");
@@ -32,6 +33,8 @@ export function convertLines(bytes: Uint8Array): Converted {
     notes: [
       `A file from a code repository, kept line for line. It has ${lines.length} line(s)${first > 0 || last < lines.length - 1 ? `, and the text holds lines ${first + 1} to ${last + 1}: the lines before and after them are blank` : ""}.`,
       ...(changed.length > 0 ? [`Not kept as the file holds it: ${changed.join("; ")}.`] : []),
+      ...(lone > 0 ? [`The file has ${lone} carriage return(s) with no line feed after them. Each is written as a space and ends no line, so what an editor may show as separate lines${
+        text.includes("\n") ? "" : ", here the whole file, as in a classic Mac file,"} is one line here. Check line numbers against this text before citing by line.`] : []),
     ],
     parts: [{
       index: 0, label: { status: "unpaged" }, columns: "1", undetermined: [], first_line: first + 1,
