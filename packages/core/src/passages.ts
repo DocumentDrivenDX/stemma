@@ -135,8 +135,7 @@ function hitsIn(view: TextView, stream: StreamName, words: string, stored: Folde
  * given come first, then the others, each in reading order. Site furniture,
  * running heads and other text that is not the source's own is not searched.
  */
-export function searchPassages(corpus: Corpus, source: string, words: string, most = 20): { found: FoundPassage[]; total: number } {
-  const texts = new SourceTexts(corpus);
+export function searchPassages(corpus: Corpus, source: string, words: string, most = 20, texts = new SourceTexts(corpus)): { found: FoundPassage[]; total: number } {
   const hits = texts.of(source).views.flatMap((view) => (["main", "notes"] as const).flatMap((stream) => hitsIn(view, stream, words, view.folded(stream))));
   const ordered = [...hits.filter((h) => h.match !== "loose"), ...hits.filter((h) => h.match === "loose")];
   const found = ordered.slice(0, most).map(({ view, stream, start, end, match }): FoundPassage => {

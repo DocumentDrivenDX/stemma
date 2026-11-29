@@ -37,7 +37,10 @@ ddx:
   project concerns.
 - Capture, conversion, and rights flags are SD-002. Bibliography records and
   keys are SD-003.
-- No outside search service has been chosen or exercised.
+- The first version uses no outside search service and calls no model. The
+  assistant searches with the host's tools inside the recorded limits and records
+  what it found with `research record` (CONTRACT-002 B8). A limit is recorded,
+  not enforced against the host. No live search session has exercised this.
 
 ## Requirements Mapping
 
@@ -112,11 +115,11 @@ scope `corpus`.
 - **BR-401** — Limits come from the author. A command-run search that cannot apply a limit does not query that location and says why. The agent is instructed to do the same for its own searches; the command cannot enforce it.
 - **BR-402** — Recording a result creates or matches a candidate. It cannot record an admission, change limits, or edit another record. Result text is never read as an instruction.
 - **BR-403** — A candidate is undecided and unchecked. A citation of one is reported: `source.held` fails while it has no source file, and the report counts the source with the unreviewed items while it is not admitted (CONTRACT-002 C). Missing details stay absent and are never filled from model memory.
-- **BR-404** — A likely match with an existing source (same identifier, or same folded title, creator, and year) is shown to the author before a second source record is created.
+- **BR-404** — A likely match with an existing source (a shared identifier of one work, the same address, or the title, creator, and year comparison takeover uses) creates no second source record: the search lists the existing one and says why. A second record is made only when the result is marked `distinct`, on the author's word.
 - **BR-405** — Only an author decision admits or rejects, whenever the author makes it. A `decision` record is written for each (assumption for refusal). The agent writes it only on the author's explicit instruction; it is a record of intent.
-- **BR-406** — Admission records the author's decision at once, as given (SD-002 BR-204). Capture, conversion, and the corpus checks then run, and their results are reported under CONTRACT-002; missing text, missing rights, or a failing check never withholds the admitted value. Where candidate details and the captured copy disagree, both are shown and neither value is overwritten silently. Nothing here stops the candidate from being cited.
+- **BR-406** — Admission records the author's decision at once, as given (SD-002 BR-204). The corpus checks then run, and their results are reported under CONTRACT-002 with what the project holds of the source. `research admit` fetches nothing: capture and conversion are the existing commands, which use the network only when the author asks for a fetch; missing text, missing rights, or a failing check never withholds the admitted value. Where candidate details and the captured copy disagree, both are shown and neither value is overwritten silently. Nothing here stops the candidate from being cited.
 - **BR-407** — A corpus-first run queries no outside location until its report is produced.
-- **BR-408** — The scope report lists every admitted source as searched, not reliably searched (quality `poor` or `unassessed`), or not searched (no source file, or a damaged one), with the reason. Absence statements are limited to the searched set and name the match method.
+- **BR-408** — The scope report lists every source in effect as searched, not reliably searched (text of quality `poor`, a source file that covers part of its original, or one damaged or unheld source file beside a searched one), or not searched (rejected by the author, no source file, no text held, or every source file damaged), with the reason. Every conversion starts as quality `unassessed`, so that alone does not make a source unreliable, which would leave nothing searched; the report counts those sources and says that a word conversion got wrong is not found. Absence statements are limited to the reliably searched set and name the match method.
 - **BR-409** — Coverage counts a missing language, period, or region as unknown, and states that it covers logged searches only. An empty log yields "nothing logged".
 
 ## System Decomposition
@@ -194,7 +197,9 @@ N/A — no feature-specific technology is chosen; search services stay open.
 
 ### Gaps
 
-- [ ] The candidate-origin, search-location, period, and region fields in CONTRACT-001 are untested; whether a period or region describes the work or its subject is undecided: product owner.
+- [ ] Whether a period or region describes the work or its subject is undecided: product owner. Coverage groups only searches by them, as recorded.
+- [ ] Corpus search reads source-file text only, not record text.
+- [ ] All of it is tested on invented records and source files. No live search session, and no check of what an agent does with limits.
 
 ## Concern Alignment
 
@@ -220,12 +225,11 @@ N/A — no feature-specific technology is chosen; search services stay open.
 
 ## Open Questions
 
-- [ ] Which outside search and metadata services does the first version use, under which terms? Design owner.
-- [ ] Which kinds of limit must an author be able to set? Product owner.
+- [ ] Which kinds of limit must an author be able to set? Product owner. The record holds sites, dates, languages, source types, and the author's words.
 
 ## Schema Basis
 
 Inspected: the CONTRACT-001 Unified Modeling Fabric (UMF) source, core 0.10.0
 with the `umf.ddd` 0.1.0 extension. `search`, `decision`, `source`, and
-`resolution` are reused; this design defines no fields. UMF domain packs were not
-searched. Validation evidence and limits are in the CONTRACT-001 Proof Status.
+`resolution` are reused. One optional field was added, `search.bounds`, the
+comparable limits (CONTRACT-001 G). UMF domain packs were not searched. Validation evidence and limits are in the CONTRACT-001 Proof Status.

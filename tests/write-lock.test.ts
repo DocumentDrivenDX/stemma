@@ -44,6 +44,7 @@ const WRITERS = [
   "annotate", "build report", "fmt", "import", "ingest", "key rename", "passage capture", "record add", "record edit", "resolve", "retire",
   "review add", "reviewed", "rounds choose", "source admit", "source capture", "source compare", "source convert", "source enrich", "source label", "source locate",
   "source reject", "source seal", "source tag", "source verify", "support record", "takeover", "setup", "log add", "voice record",
+  "research record", "research admit", "research reject", "research corpus",
 ];
 
 describe("every command that writes takes the lock first", () => {
@@ -70,7 +71,10 @@ describe("every command that writes takes the lock first", () => {
     "setup": ["--input", input, "--actor", "person:A"],
     "voice record": ["--input", input, "--actor", "person:A"],
     "log add": ["--record", "gvr-aaaaaaaaaaaa", "--input", input, "--actor", "person:A"],
+    "research record": ["--input", input, "--actor", "person:A"],
   });
+  /** The options that make a command write, for one that writes only with them. */
+  const toWrite: Record<string, string[]> = { "research corpus": ["--save"] };
 
   test("a command waiting for its input holds no lock", async () => {
     const root = project();
@@ -97,7 +101,7 @@ describe("every command that writes takes the lock first", () => {
     const before = files(root);
     // No arguments: the lock is asked for before anything about the request is looked at, except by those that first read --input.
     const codes = await Promise.all(WRITERS.map(async (name) => {
-      const child = Bun.spawn(argv(root, [...name.split(" "), ...(afterInput(input)[name] ?? []), "--format", "json"]), { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+      const child = Bun.spawn(argv(root, [...name.split(" "), ...(afterInput(input)[name] ?? toWrite[name] ?? []), "--format", "json"]), { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
       const out = await new Response(child.stdout).text();
       return [name, await child.exited, (JSON.parse(out) as { error?: { code?: string } }).error?.code];
     }));

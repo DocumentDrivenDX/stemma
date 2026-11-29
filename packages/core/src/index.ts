@@ -35,6 +35,9 @@ export {
 export { annotate, type AnnotationListing, annotationListing, type AnnotationRequest, type ListedAnnotation, planAnnotation } from "./annotations.ts";
 export { headingMatches, catalogueTitleMatches, imprintYears, misreadRoman } from "./checks/metadata.ts";
 export * from "./research.ts";
+export { CORPUS_METHOD, CORPUS_PLACES, type CorpusReport, planCorpusSearchRecord, searchCorpus } from "./corpus-search.ts";
+export { compareLimits, hostOf, type Likeness, type LimitReport, planResearchRecord, type RecordedCandidate, type ResearchRecordPlan, SEARCH_CANDIDATES, searchesListing } from "./research-record.ts";
+export { type CoverageReport, researchCoverage } from "./research-coverage.ts";
 export * from "./enrich.ts";
 export * from "./locations.ts";
 export * from "./states.ts";

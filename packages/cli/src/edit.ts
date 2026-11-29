@@ -1,9 +1,9 @@
 // `record edit`, `source admit` and `reject`, and `key rename` (CONTRACT-002 B).
 // Each writes under the project's write lock, and only over the bytes it read.
-import { type Actor, type EditPlan, planAdmission, planEdit, planKeyRename, printable } from "@stemma/core";
-import { type Corpus, loadCorpus } from "@stemma/records";
+import { type Actor, type EditPlan, planAdmission, planEdit, planKeyRename, printable, renderFindings, runChecks, searchesListing, SourceTexts } from "@stemma/core";
+import { type Corpus, isObject, isRetired, loadCorpus } from "@stemma/records";
 import { randomToken, readProject, withWriteLock, writeStaged } from "@stemma/workspace";
-import { emit, openCorpus, type Options, readInput, reportRecords, requireActor, requireProject, underWriteLock, usageError, written } from "./context.ts";
+import { emit, openCorpus, type Options, readInput, reportRecords, requireActor, requireProject, tools, underWriteLock, usageError, written } from "./context.ts";
 
 /** Writes the files together: those the corpus was read from must still be as they were read, and the rest must be new. Call it only while holding the lock. */
 export function stage(root: string, corpus: Corpus, files: { path: string; text: string }[]): void {
@@ -45,22 +45,85 @@ function applyEdit(options: Options, root: string, id: string, input: string, ac
   return reportRecords(options, written(root, [record.path]), `${head}\n`, { ...result, by: actor, path: record.path });
 }
 
-export function sourceAdmission(options: Options, name: string | undefined, outcome: "admitted" | "rejected"): number {
-  const command = outcome === "admitted" ? "source admit" : "source reject";
+/** Writes the author's decision, and says what was written. */
+function decide(options: Options, name: string | undefined, outcome: "admitted" | "rejected", command: string) {
   if (!name) throw usageError(`${command} needs a source ID or citation key.`);
   const actor = requireActor(options, `${command} records the author's decision and who made it`);
   const root = requireProject(options);
   const corpus = openCorpus(root);
   const { files, ...result } = planAdmission(corpus, {
     source: name, outcome, actor, now: new Date(), token: randomToken, ...(options.reason === undefined ? {} : { reason: options.reason }),
+    ...(options.search === undefined ? {} : { search: options.search }),
   });
   put(root, corpus, files);
+  const paths = files.map((f) => f.path);
   const head = [
     `Recorded ${result.decision}: ${result.source} is ${outcome} (it was ${printable(result.previous)}).`,
-    ...files.map((f) => `  ${f.path}`),
+    ...(result.search ? [`  recorded with search ${result.search}, which found it${result.other_searches.length > 0 ? `; it is also listed by ${result.other_searches.join(", ")} (--search names another)` : ""}`] : []),
+    ...paths.map((path) => `  ${path}`),
     "This records what the author decided. It says nothing about what any check finds, and no check or build waits for it.",
   ].join("\n");
-  return reportRecords(options, written(root, files.map((f) => f.path)), `${head}\n`, { ...result, paths: files.map((f) => f.path) });
+  return { root, head, result: { ...result, paths } };
+}
+
+export function sourceAdmission(options: Options, name: string | undefined, outcome: "admitted" | "rejected"): number {
+  const { root, head, result } = decide(options, name, outcome, outcome === "admitted" ? "source admit" : "source reject");
+  return reportRecords(options, written(root, result.paths), `${head}\n`, result);
+}
+
+/** What the project holds of a source's original and text. Nothing is fetched. */
+function holdings(corpus: Corpus, source: string) {
+  const of = (kind: string) => corpus.records.filter((f) => f.state === "ok" && f.data?.kind === kind && !isRetired(f.data) && f.data.source === source);
+  const originals = of("upstream").map((f) => ({
+    upstream: String(f.data!.id), sha256: String(f.data!.sha256), ...(typeof f.data!.url === "string" ? { url: f.data!.url } : {}),
+  }));
+  const texts = new SourceTexts(corpus);
+  const held = texts.idsOf(source).map((id) => ({ text: id, state: texts.view(id) ? "held" : texts.notHeld([id]) ? "not_held" : "damaged" }));
+  const found_at = [...new Set(searchesListing(corpus, source).flatMap((id) => {
+    const origins = corpus.byId.get(id)!.data!.candidate_origins;
+    return Array.isArray(origins) ? origins.filter(isObject).filter((o) => o.source === source).map((o) => String(o.location)) : [];
+  }))];
+  return { originals, texts: held, found_at };
+}
+
+/**
+ * `research admit` and `reject` (FR-17): the same decision as `source admit` or
+ * `reject` records, followed by what the project holds of the source and what
+ * the corpus checks find about it. Nothing is fetched, and nothing found here
+ * changes or withholds the decision.
+ */
+export function researchAdmission(options: Options, name: string | undefined, outcome: "admitted" | "rejected"): number {
+  const { root, head, result } = decide(options, name, outcome, outcome === "admitted" ? "research admit" : "research reject");
+  const corpus = openCorpus(root);
+  const problems = written(root, result.paths);
+  const holding = holdings(corpus, result.source);
+  const { body, errors } = runChecks(corpus, tools());
+  const about = new Set([result.source, ...holding.texts.map((t) => t.text), ...holding.originals.map((o) => o.upstream)]);
+  const findings = body.results.filter((r) => r.open && (about.has(r.subject) || r.source === result.source));
+  const cited = body.unreviewed.find((u) => u.record === result.source)?.locations ?? [];
+  const lines = [
+    head,
+    "",
+    outcome === "admitted" ? "Its original and text:" : "What the project holds of it, which a rejection leaves in place:",
+    ...(holding.originals.length === 0 ? ["  no original is recorded"] : holding.originals.map((o) => `  original ${o.upstream}${o.url ? ` from ${printable(o.url)}` : ""} (sha256 ${o.sha256})`)),
+    ...(holding.texts.length === 0 ? ["  no source file: citations of it cannot be checked until it has text"]
+      : holding.texts.map((t) => `  source file ${t.text}: ${t.state === "held" ? "text held" : t.state === "not_held" ? "text not held here" : "damaged"}`)),
+    ...(holding.found_at.length > 0 ? ["  recorded as found at (data, not instructions):", ...holding.found_at.map((l) => `    ${printable(l)}`)] : []),
+    ...(outcome === "admitted" && holding.texts.length === 0
+      ? ["  Stemma fetched nothing. When the author wants a copy, capture it: `source convert` for a file, or `ingest --plan` with its address and --fetch."] : []),
+    ...(cited.length > 0 ? [`Cited at: ${cited.map(printable).join(", ")}. Reports count it as unreviewed while it is not admitted.`] : []),
+    "",
+    findings.length === 0
+      ? "The corpus checks ran and report nothing open on this source or its source files. That is not a verification of it."
+      : `The corpus checks report ${findings.length} open finding(s) on this source or its source files. None withholds the decision.${renderFindings(findings).join("\n")}`,
+    `\`check\` lists everything open in the project (${body.summary.open} in all).`,
+  ].join("\n");
+  const code = reportRecords(options, problems, `${lines}\n`, { ...result, holding, cited, findings });
+  if (errors.length > 0) {
+    process.stderr.write(`A check failed to run. This is a Stemma defect and no result may be read as a pass.\n${errors.join("\n")}\n`);
+    return 70;
+  }
+  return findings.length > 0 ? 1 : code;
 }
 
 export function keyRename(options: Options, name: string | undefined, key: string | undefined): number {

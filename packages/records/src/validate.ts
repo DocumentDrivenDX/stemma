@@ -19,7 +19,7 @@ export type ProblemCode =
   | "number_not_integer" | "bad_size" | "bad_original" | "bad_page_label" | "bad_part" | "model_verification"
   | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
   | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term" | "untraceable_version" | "bad_repository_file"
-  | "decision_not_by_person" | "choice_not_by_person" | "choice_digests_differ" | "admission_differs" | "bad_date" | "bad_path" | "bad_guidance_id" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
+  | "origin_not_candidate" | "bad_site" | "bad_limit_date" | "limit_dates_reversed" | "decision_not_by_person" |"choice_not_by_person" | "choice_digests_differ" | "admission_differs" | "bad_date" | "bad_path" | "bad_guidance_id" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
 
 /** Rules for `inference` and `construct` records, beside those they share with others. */
 export type ArgumentProblemCode = "repeated_entry" | "concludes_on_premise" | "wrong_conclusion_kind" | "relates_to_itself";
@@ -326,9 +326,61 @@ function choiceRules(record: JsonObject, problems: Problem[]): void {
   }
 }
 
+/** A site as a search limit names it: a host name alone, with no scheme, path, port or user. */
+export const isSiteName = (site: string): boolean =>
+  site.length <= 253 && /^([\p{L}\p{N}]([\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+[\p{L}\p{N}-]*\p{L}[\p{L}\p{N}-]*$/u.test(site);
+
+/** A day that exists, or a year alone: what a search's date limit is written as. */
+export const isYearOrDate = (value: string): boolean => /^\d{4}$/.test(value) || isCalendarDate(value);
+
+/**
+ * A search and what it found (CONTRACT-001 G, "Searches"). Text that says where
+ * something is holds no path on anyone's computer and no user name or password.
+ * A search that found nothing, records no limit or ran nowhere is sound.
+ */
+function searchRules(record: JsonObject, problems: Problem[]): void {
+  if (blank(record.query)) problems.push(invalid("empty_value", "/query"));
+  repeated(record.candidates, "/candidates", problems);
+  const place = (value: Json | undefined, field: string) => {
+    if (typeof value !== "string") return;
+    if (blank(value)) problems.push(invalid("empty_value", field));
+    else if (isLocalPath(value, true)) problems.push(invalid("bad_path", field));
+    else if (hasCredentials(value)) problems.push(invalid("bad_location", field));
+  };
+  if (Array.isArray(record.locations)) record.locations.forEach((entry, i) => { if (isObject(entry)) place(entry.name, `/locations/${i}/name`); });
+  const candidates = Array.isArray(record.candidates) ? record.candidates : [];
+  if (Array.isArray(record.candidate_origins)) {
+    record.candidate_origins.forEach((entry, i) => {
+      if (!isObject(entry)) return;
+      place(entry.location, `/candidate_origins/${i}/location`);
+      if (typeof entry.source === "string" && !candidates.includes(entry.source)) {
+        problems.push(invalid("origin_not_candidate", `/candidate_origins/${i}/source`));
+      }
+    });
+  }
+  const { bounds } = record;
+  if (!isObject(bounds)) return;
+  for (const name of ["sites", "excluded_sites"] as const) {
+    const list = bounds[name];
+    if (Array.isArray(list)) list.forEach((site, i) => { if (typeof site === "string" && !isSiteName(site)) problems.push(invalid("bad_site", `/bounds/${name}/${i}`)); });
+  }
+  const { from, to } = bounds;
+  for (const [name, value] of [["from", from], ["to", to]] as const) {
+    if (typeof value === "string" && !isYearOrDate(value)) problems.push(invalid("bad_limit_date", `/bounds/${name}`));
+  }
+  // A year stands for all of it, so a limit from a day of a year to that year is in order.
+  if (typeof from === "string" && typeof to === "string" && isYearOrDate(from) && isYearOrDate(to) && from.slice(0, Math.min(from.length, to.length)) > to.slice(0, Math.min(from.length, to.length))) {
+    problems.push(invalid("limit_dates_reversed", "/bounds/to"));
+  }
+  if (Array.isArray(bounds.source_types)) {
+    bounds.source_types.forEach((type, i) => { if (typeof type === "string" && !CSL_TYPES.has(type)) problems.push(unnamed("unknown_csl_type", `/bounds/source_types/${i}`)); });
+  }
+}
+
 /** Rules the schema cannot express, for the kinds this version covers. */
 function checkRules(record: JsonObject, problems: Problem[]): void {
   governingRules(record, problems);
+  if (record.kind === "search") searchRules(record, problems);
   voiceRules(record, problems);
   if (record.kind === "support_record") supportRules(record, problems);
   if (record.kind === "inference") inferenceRules(record, problems);

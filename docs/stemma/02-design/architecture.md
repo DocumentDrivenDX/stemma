@@ -212,7 +212,7 @@ replacing there.
 | `ManuscriptRepository` | Reads and splices the Stemma copy (CONTRACT-006) without core touching files |
 | `CitationFormatter`, `Typesetter` | The citeproc-js license review and Typst process sit behind them |
 | `Resolver`, `Clock`, `Environment` | Network and time stay out of deterministic results |
-| `CandidateSearch` | Research search services are unchosen; adapters live in `workspace` |
+| `CandidateSearch` | Not built and not planned for the first version: the agent searches with the host's tools and reports through `research record` (SD-004). A later adapter would live in `workspace` |
 
 Signatures are defined in code under `core`; those shared across tools are in
 the contracts.
