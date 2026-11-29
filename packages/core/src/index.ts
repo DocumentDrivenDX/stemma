@@ -77,3 +77,5 @@ export { manuscriptFileResults } from "./checks/manuscript-files.ts";
 export { hasManuscript, sourcesByKey } from "./checks/bibliography.ts";
 export { cited, keptHyphensOf, manuscriptOf } from "./checks/cited.ts";
 export { activeRecords } from "./corpus-index.ts";
+export { sentenceClaims, sentenceLoci } from "./sentence-loci.ts";
+export * from "./typeset-pages.ts";

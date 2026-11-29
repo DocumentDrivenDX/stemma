@@ -8,8 +8,8 @@ import type { ArrasClient, SchemaApi } from "./arras-types.ts";
 import { Banner } from "./Banner.tsx";
 import { Frame } from "./Frame.tsx";
 import {
-  type ManuscriptRoute, manuscriptRouteOf, mapHref, type MapRoute, mapRouteOf, type SearchRoute, searchHref, searchRouteOf, sourceRouteOf,
-  useHash, useLocationOfBrowser,
+  type ManuscriptRoute, manuscriptRouteOf, mapHref, type MapRoute, mapRouteOf, PAGE_SOURCES, pagesHref, type PagesRoute, pagesRouteOf,
+  type SearchRoute, searchHref, searchRouteOf, sourceRouteOf, useHash, useLocationOfBrowser,
 } from "./route.ts";
 import { type GetSourceView, SourcePanel } from "./SourcePanel.tsx";
 
@@ -25,12 +25,19 @@ export interface BrowserData {
   getView: GetSourceView;
 }
 
+/** The types of record that a sentence on a typeset page can rest on. */
+const TRACED_TYPES = ["Claim", "Attestation", "Note", "Passage", "Source", "Citation"];
+
 /** The record browser, with the open citation's or passage's source beside it, or below it on a narrow screen. */
-function Records({ client, schemaApi, getView }: BrowserData) {
+function Records({ client, schemaApi, getView, typeset }: BrowserData & { typeset: boolean }) {
   const [at, onLocation] = useLocationOfBrowser();
   const route = sourceRouteOf(at, "stemma");
+  const traced = typeset && at && !at.history && at.module === "stemma" && at.key && TRACED_TYPES.includes(at.type ?? "") ? at.key : undefined;
   return (
     <div className="stemma-browser">
+      {traced === undefined ? null : (
+        <p className="stemma-to-pages"><a href={pagesHref({ kind: PAGE_SOURCES[0]!, at: "record", id: traced })}>Sentences on the typeset pages that lead from this record</a></p>
+      )}
       <div className="stemma-records">
         <GraphBrowser brand={BRAND} client={client} schemaApi={schemaApi} onLocation={onLocation} />
       </div>
@@ -57,9 +64,9 @@ export interface Maps {
  * the project has a report, or its chapter files when it has any, or a map, or
  * the served page's Search view.
  */
-export function Explorer({ banner, served = false, manuscript, chapters, maps, search, ...records }: BrowserData & {
+export function Explorer({ banner, served = false, manuscript, chapters, maps, pages, search, ...records }: BrowserData & {
   banner: BannerData; served?: boolean; manuscript: ((route: ManuscriptRoute) => ReactNode) | undefined;
-  chapters: ((route: ManuscriptRoute) => ReactNode) | undefined; maps: Maps | undefined; search?: Search;
+  chapters: ((route: ManuscriptRoute) => ReactNode) | undefined; maps: Maps | undefined; pages?: ((route: PagesRoute) => ReactNode) | undefined; search?: Search;
 }) {
   const hash = useHash();
   const report = manuscript && manuscriptRouteOf(hash);
@@ -69,12 +76,13 @@ export function Explorer({ banner, served = false, manuscript, chapters, maps, s
   const mapped = maps && mapRouteOf(hash);
   const argued = maps?.argument === true;
   const placed = maps?.places === true;
+  const paged = pages && pagesRouteOf(hash);
   return (
     <>
       <Frame data={banner}>
         {!manuscript && !chapters && !search && !argued && !placed ? null : (
           <nav aria-label="Views" className="stemma-views">
-            <a href="#/explore" aria-current={route || searching || mapped ? undefined : "page"}>Records</a>
+            <a href="#/explore" aria-current={route || searching || mapped || paged ? undefined : "page"}>Records</a>
             {search ? (
               <a href="#/search" aria-current={searching ? "page" : undefined} onClick={(event) => {
                 if (searching) return;
@@ -86,11 +94,12 @@ export function Explorer({ banner, served = false, manuscript, chapters, maps, s
             {chapters ? <a href="#/chapters" aria-current={chapter ? "page" : undefined}>Chapters</a> : null}
             {argued ? <a href={mapHref({ map: "argument" })} aria-current={mapped?.map === "argument" ? "page" : undefined}>Argument map</a> : null}
             {placed ? <a href={mapHref({ map: "places" })} aria-current={mapped?.map === "places" ? "page" : undefined}>Places</a> : null}
+            {pages ? <a href={pagesHref({ kind: PAGE_SOURCES[0]!, at: "page", page: 1 })} aria-current={paged ? "page" : undefined}>Pages</a> : null}
           </nav>
         )}
       </Frame>
       <Banner data={banner} served={served} />
-      {searching ? search!.view(searching) : mapped ? maps!.view(mapped) : report ? manuscript!(report) : chapter ? chapters!(chapter) : <Records {...records} />}
+      {searching ? search!.view(searching) : mapped ? maps!.view(mapped) : paged ? pages!(paged) : report ? manuscript!(report) : chapter ? chapters!(chapter) : <Records {...records} typeset={pages !== undefined} />}
     </>
   );
 }

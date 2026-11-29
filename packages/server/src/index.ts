@@ -7,6 +7,7 @@ export * from "./lock.ts";
 export * from "./mcp.ts";
 export * from "./originals.ts";
 export * from "./pdf-assets.ts";
+export * from "./previewer.ts";
 export * from "./process.ts";
 export * from "./search.ts";
 export * from "./session.ts";

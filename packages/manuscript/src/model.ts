@@ -37,6 +37,9 @@ export interface Sentence extends Position {
   text: string;
   sha256: string;
   block: number;
+  /** Where it lies in its block's text, for a renderer that marks it (CONTRACT-006 H). */
+  start: number;
+  end: number;
   /** The note's label, for a sentence inside a footnote or an endnote. */
   note?: string;
   noteKind?: NoteKind;

@@ -11,9 +11,11 @@ import {
   annotate, archivalResults, BUILD_CHECKS, buildBody, carriedMetadataResults, type CheckReport, citeFormatResults, embeddedPictureMetadata, figuresOf,
   leftOutResults, manuscriptOf, metadataReason, type MissingCharacter, missingCharacterResults, type NoArchivalPdf, placementResults, printable,
   printResults, renderFindings, renderReport, type RestrictedRead, type Result, runChecks, toldKinds, uncommittedResults, unconvertedResults,
-  vectorResults, withholdFindings, withholdRestricted, withholdValues,
+  vectorResults, withholdFindings, withholdRestricted, withholdValues, comparisonWords, LINKED_PDF, SENTENCES_FILE,
 } from "@stemma/core";
 import { assetDirectory, openPdf } from "@stemma/extract";
+import { dataIdentity } from "@stemma/graph";
+import { linkedPages } from "./linked-pages.ts";
 import {
   type Book, buildBook, builtInFace, type BuildMode, compileTypst, FALLBACK_FAMILIES, familyList, fontRules, installedFamilies, literal, obtainTypst,
   proseFamilies, queryTypst, TypesettingFailed, TYPST_VERSION, TypstUnavailable,
@@ -22,12 +24,14 @@ import {
 } from "@stemma/publish";
 import { canonical, type Corpus, isObject, type Json, type JsonObject, sha256 } from "@stemma/records";
 import { checkOutputDirectory, commitTime, RefusedOutput, type TreeState, treeState } from "@stemma/workspace";
-import { CommandError, emit, openCorpus, type Options, requireProject, tools } from "./context.ts";
+import { CommandError, emit, openCorpus, type Options, requireProject, tools, VERSION } from "./context.ts";
 import { storeForChecks } from "./restricted-store.ts";
 import { type ImagePlan, imageNotes, imageRecords, planImages, quietly } from "./figure-images.ts";
 
 const RECORD_SCHEMA = "stemma.build-record/0";
-const OUTPUTS = ["book.pdf", "book.typ", "report.json", "report.txt", "build.json", PRINT_PDF, ARCHIVAL_PDF];
+const OUTPUTS = ["book.pdf", "book.typ", "report.json", "report.txt", "build.json", PRINT_PDF, ARCHIVAL_PDF, LINKED_PDF, SENTENCES_FILE];
+/** Written only where they could be made. */
+const OPTIONAL = [PRINT_PDF, ARCHIVAL_PDF, LINKED_PDF, SENTENCES_FILE];
 
 /**
  * What the checks say of a build beside those of `check`. A draft's uncommitted
@@ -200,7 +204,7 @@ async function lacksCharacters(book: Book, typst: string, staging: string): Prom
 }
 
 /** The folder under a build's staging folder that holds the copies of the images while it typesets. It is not kept. */
-const ASSETS = "assets";
+export const ASSETS = "assets";
 
 /** Why the typesetter cannot read each image that it cannot read, asked one at a time. */
 function refusedImages(images: ImagePlan, typst: string, staging: string): Map<string, string> {
@@ -226,7 +230,7 @@ function refusedImages(images: ImagePlan, typst: string, staging: string): Map<s
  * Nothing is fetched, and a character no face holds is still named. An image the
  * typesetter cannot read becomes a labelled box, so that it stops no build.
  */
-async function typesetBook(corpus: Corpus, plan: ImagePlan, mode: BuildMode, typst: string, staging: string): Promise<{ book: Book; images: ImagePlan; added: string[]; glyphs: Glyphs }> {
+export async function typesetBook(corpus: Corpus, plan: ImagePlan, mode: BuildMode, typst: string, staging: string): Promise<{ book: Book; images: ImagePlan; added: string[]; glyphs: Glyphs }> {
   let images = plan;
   let added: string[] = [];
   mkdirSync(join(staging, ASSETS), { recursive: true });
@@ -284,7 +288,7 @@ async function pageCount(path: string): Promise<number> {
   });
 }
 
-const reasonGiven = (error: TypesettingFailed, staging: string): string =>
+export const reasonGiven = (error: TypesettingFailed, staging: string): string =>
   /(?:^|: )error: (.*)$/m.exec(error.message)?.[1]?.replaceAll(staging, "") ?? "the typesetter gave no reason";
 
 /**
@@ -372,6 +376,33 @@ async function otherOutputs(
     });
   }
   return out;
+}
+
+/**
+ * The linked rendering and its sentence map for the explorer's pages, written
+ * beside the PDF. Whatever keeps them from being made is said and stops nothing:
+ * the book is built without them.
+ */
+async function sentenceFiles(
+  corpus: Corpus, typeset: { images: ImagePlan; added: string[] }, mode: BuildMode, typst: string, staging: string, store: RestrictedRead,
+): Promise<{ files: string[]; note: string }> {
+  try {
+    const linked = buildBook(corpus, mode, typeset.added, setImages(typeset.images), { linked: true });
+    const made = await linkedPages(corpus, linked, mode, { dataIdentity: dataIdentity(corpus).data_identity, version: VERSION }, typst, staging);
+    writeFileSync(join(staging, SENTENCES_FILE), canonical(made as never));
+    return {
+      files: [LINKED_PDF, SENTENCES_FILE],
+      note: `For the explorer's Pages view: ${LINKED_PDF}, a second rendering of this book with a link around each sentence, and ${SENTENCES_FILE}, where those links lie. It is not for print or for passing on in place of book.pdf. ${comparisonWords(made.comparison)}`,
+    };
+  } catch (error) {
+    rmSync(join(staging, LINKED_PDF), { force: true });
+    rmSync(join(staging, SENTENCES_FILE), { force: true });
+    const why = error instanceof TypesettingFailed ? reasonGiven(error, staging) : error instanceof Error ? error.message : String(error);
+    return {
+      files: [],
+      note: `The explorer's Pages view has no pages from this build: the linked rendering could not be made (${withholdValues(why, corpus, store)}). book.pdf is not affected.`,
+    };
+  }
 }
 
 /** The pictures of a finished PDF that still tell what the build means to leave out. */
@@ -480,13 +511,14 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
     const { book, images, glyphs } = typeset;
     const others: OtherOutputs = mode === "camera-ready" ? await otherOutputs(corpus, typeset, commitTime(root), typst, staging)
       : { files: [], notes: ["The print PDF and the archival PDF are made by `build camera-ready`, not by a draft."] };
+    const pages = await sentenceFiles(corpus, typeset, mode, typst, staging, restricted);
     // The copies were for typesetting: a build's folder holds no picture of its own.
     rmSync(join(staging, ASSETS), { recursive: true, force: true });
     const pdfs = ["book.pdf", ...others.files];
     const carried = carriedMetadata(staging, pdfs);
     const added = [...buildResults(corpus, book, mode, tree, images, glyphs, others), ...carriedMetadataResults(carried)];
     const notes = [
-      ...glyphs.notes, ...imageNotes(images), ...book.notes, ...others.notes,
+      ...glyphs.notes, ...imageNotes(images), ...book.notes, ...others.notes, pages.note,
       ...(mode === "draft"
         ? [`This is a draft: every page carries the mark UNVERIFIED DRAFT.${tree.available && tree.commit !== undefined && tree.changed.length === 0 ? "" : " build.json records what git holds; uncommitted changes are a finding only for camera-ready."}`]
         : ["The pages carry no mark. This report and build.json state the status of what they show."]),
@@ -517,7 +549,7 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
       ...(others.print ? { print_pdf: others.print } : {}),
       ...(others.archival ? { archival_pdf: others.archival } : {}),
       report_sha256: sha256(reportText),
-      outputs: Object.fromEntries([...pdfs, "book.typ", "report.txt"].map((name) => [name, sha256(readFileSync(join(staging!, name)))])),
+      outputs: Object.fromEntries([...pdfs, "book.typ", "report.txt", ...pages.files].map((name) => [name, sha256(readFileSync(join(staging!, name)))])),
     };
     writeFileSync(join(staging, "build.json"), canonical(record as never));
     if (existsSync(join(root, rel))) throw new CommandError(5, "output_refused", `Something else put files in ${rel} while the build ran, so nothing was put there.`, [rel]);
@@ -542,7 +574,7 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
       ...(own.length > 0 ? ["", "Found while building:", ...renderFindings(own)] : []),
       "", `All findings are in ${join(root, rel, "report.txt")} (data: report.json). The build record is build.json.`,
     ];
-    const written = OUTPUTS.filter((name) => (name !== PRINT_PDF && name !== ARCHIVAL_PDF) || others.files.includes(name));
+    const written = OUTPUTS.filter((name) => !OPTIONAL.includes(name) || others.files.includes(name) || pages.files.includes(name));
     emit(options, { mode, label: body.label, summary: body.summary, notes: said, outputs: written.map((name) => `${rel}/${name}`), report, build: record }, `${lines.join("\n")}\n`);
     if (checked.errors.length > 0) {
       process.stderr.write(`A check failed to run. This is a Stemma defect and no result may be read as a pass.\n${checked.errors.join("\n")}\n`);

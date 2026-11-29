@@ -158,7 +158,7 @@ export class Server {
   }
 
   /** A call whose successful answer is bytes: an original, or data of the PDF library. */
-  async bytes(path: "/original" | "/pdfjs-data", body: unknown): Promise<Uint8Array<ArrayBuffer>> {
+  async bytes(path: "/original" | "/api/pages-pdf" | "/pdfjs-data", body: unknown): Promise<Uint8Array<ArrayBuffer>> {
     const { status, bytes } = await this.signedCall(path, body);
     if (status === 200) return bytes;
     throw refused(status, parsed(bytes));

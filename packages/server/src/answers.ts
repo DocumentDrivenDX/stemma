@@ -26,7 +26,22 @@ export interface ServedData {
   originals?: Record<string, TextOriginal>;
   /** Where each highlighted passage's words lie in the text of each of its parts, for marking an original. */
   highlights?: HighlightTargets;
+  /** The chapter files' sentences and the traces from them, for the typeset pages (CONTRACT-005 M, "Typeset pages"). */
+  reading?: Reading;
 }
+
+/**
+ * What the typeset pages read besides the PDF. `undefined` says that the files
+ * are no longer those of this snapshot, so that nothing is answered from them.
+ */
+export interface Reading {
+  sentences(): { sentences: unknown[] } | undefined;
+  /** `null` where the name is of nothing a trace starts from. */
+  trace(from: string): { trace: unknown } | undefined;
+}
+
+/** A locus or a record ID is far shorter. */
+const LONGEST_FROM = 200;
 
 /** What a snapshot says of a passage's place on an original: what to look for, or why nothing is. */
 export type HighlightAsk = { target: HighlightTarget } | { none: NoHighlightReason };
@@ -44,7 +59,7 @@ const WORDS_AROUND = 400;
 
 /** The most an answer to a query or a search may take (rule 13). */
 export const MOST_ANSWER_BYTES = 8 * 1024 * 1024;
-const BOUNDED = new Set(["query", "arras", "search"]);
+const BOUNDED = new Set(["query", "arras", "search", "trace"]);
 const TOO_LARGE = refusal(422, "answer_too_large", "The answer would be larger than the server sends. Ask for less at once; the Search view lists matches a page at a time.");
 const SEARCH_KEYS = new Set(["text", "type", "offset", "limit"]);
 const wholeFrom = (value: unknown, least: number, most: number): value is number => Number.isSafeInteger(value) && (value as number) >= least && (value as number) <= most;
@@ -118,6 +133,14 @@ export async function answersOf(data: ServedData, mostBytes: number = MOST_ANSWE
     }
     if (route === "manuscript") return ok(manuscript);
     if (route === "maps") return ok(data.maps);
+    if (route === "sentences" || route === "trace") {
+      const { from, ...more } = body;
+      const asked = route === "trace" ? typeof from === "string" && from.length <= LONGEST_FROM : from === undefined;
+      if (!asked || Object.keys(more).length > 0) return BAD;
+      if (!data.reading) return ok(null);
+      const made = route === "trace" ? data.reading.trace(from as string) : data.reading.sentences();
+      return made ? ok(made) : refusal(503, "index_stale", "The project's files changed. Stemma is reading them again.");
+    }
     if (route === "original-page") {
       const { text, index } = body;
       if (Object.keys(body).some((key) => key !== "text" && key !== "index") || typeof text !== "string" || !wholeFrom(index, 0, Number.MAX_SAFE_INTEGER)) return BAD;

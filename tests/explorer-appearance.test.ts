@@ -32,7 +32,7 @@ test("Stemma's explorer styles name colors only by role token, except for the or
   // A rule that holds a literal color, by its selector.
   const rules = readFileSync(join(source, "layout.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g);
   const literal = [...rules].filter((r) => /#[0-9a-f]{3,8}\b|rgba?\(/i.test(r[2]!)).map((r) => r[1]!.trim());
-  expect(literal).toEqual([".stemma-sheet canvas", ".stemma-box", ".stemma-estimate", ".stemma-pane"]);
+  expect(literal).toEqual([".stemma-sheet canvas", ".stemma-box", ".stemma-estimate", ".stemma-on-page", "a.stemma-on-page:hover", ".stemma-on-page[data-selected]", ".stemma-pane"]);
 });
 
 test("UX-04: a warning's record opens under its own type, and nothing links to what the page does not hold", () => {

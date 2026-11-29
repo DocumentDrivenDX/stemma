@@ -74,6 +74,8 @@ export interface Book {
   /** What the PDF does not keep, changes, or leaves out, in plain words, the citation style first. */
   notes: string[];
   layout: Layout;
+  /** The sentences a linked rendering links, in the order their numbers are given. Empty in any other. */
+  sentences: LinkedSentence[];
   /** The faces the Typst source asks for, which says how it has to be typeset. */
   fonts: BookFonts;
   counts: {
@@ -280,10 +282,25 @@ const leaves = (nodes: Node[], each: (node: Node) => void): void => {
 /** Words as two quotations of one passage are compared: spacing, quotation marks' level and a closing stop aside. */
 const same = (text: string): string => normalizeSentence(runInQuotation(text)).replace(/[.,;:]$/, "");
 
-/** How a copy of the book differs for another output: a bleed area around each page, or a stated creation date, which PDF/A asks for. */
+/**
+ * How a copy of the book differs for another output: a bleed area around each
+ * page, a stated creation date, which PDF/A asks for, or a link around each
+ * sentence for the explorer's pages (CONTRACT-006 H), which no print file has.
+ */
 export interface Variant {
   bleed?: number;
   dated?: boolean;
+  linked?: boolean;
+}
+
+/** What a linked rendering's link addresses begin with; the sentence's number among `Book.sentences` follows. */
+export const SENTENCE_LINK = "stemma-sentence:";
+
+/** One sentence a linked rendering links: which of which chapter's it is. */
+export interface LinkedSentence {
+  chapter: string;
+  /** Its index among the chapter's sentences. */
+  sentence: number;
 }
 
 /**
@@ -445,6 +462,14 @@ export function buildBook(corpus: Corpus, mode: BuildMode, added: string[] = [],
     return `#stemma-footnote(${n}, [${back}${apart(content)}]);`;
   };
 
+  const sentences: LinkedSentence[] = [];
+  /** Each sentence of a block, where it lies in the block's text, with the number its links carry. */
+  const linkedIn = (chapter: Chapter, block: Block): { start: number; end: number; number: number }[] => {
+    const at = chapter.blocks.indexOf(block);
+    return chapter.sentences.flatMap((s, sentence) => (
+      s.block === at ? [{ start: s.start, end: s.end, number: sentences.push({ chapter: chapter.id, sentence }) - 1 }] : []));
+  };
+
   interface ChapterState { chapter: Chapter; ends: { n: number; content: string }[] }
 
   /** Where inside a note a block stands: the note's label and its place in the processor's order. */
@@ -483,14 +508,27 @@ export function buildBook(corpus: Corpus, mode: BuildMode, added: string[] = [],
       last = runsRight() ? "rtl" : "ltr";
       return `];${lit(runsRight() ? RIGHT_TO_LEFT_MARK : LEFT_TO_RIGHT_MARK)}`;
     };
-    const write = (words: string) => {
+    const write = (words: string, link?: number) => {
       if (words === "") return;
-      out += lit(words.replace(/\n/g, " "));
+      const made = lit(words.replace(/\n/g, " "));
+      out += link === undefined ? made : `#link(${literal(`${SENTENCE_LINK}${link}`)})[${made}];`;
       last = lastDirection(words) ?? last;
       afterMarker = false;
     };
+    // A linked rendering links each piece of a sentence's own words by itself, so that no link
+    // ever holds a note, a span or another link: every piece leads to the same sentence.
+    const own = variant.linked && !plain ? linkedIn(chapter, block) : [];
     const upTo = (to: number) => {
-      if (to > cursor) write(text.slice(cursor, to));
+      let from = cursor;
+      for (const one of own) {
+        const start = Math.max(from, one.start);
+        const end = Math.min(to, one.end);
+        if (end <= start || text.slice(start, end).trim() === "") continue;
+        write(text.slice(from, start));
+        write(text.slice(start, end), one.number);
+        from = end;
+      }
+      if (to > from) write(text.slice(from, to));
       cursor = Math.max(cursor, to);
     };
     // After right-to-left words that no span marks, a note number's figures would be set on their left.
@@ -806,6 +844,8 @@ export function buildBook(corpus: Corpus, mode: BuildMode, added: string[] = [],
     `#set page(${size.page}${variant.bleed === undefined ? "" : `, bleed: ${variant.bleed}pt`}, numbering: "${restart ? "i" : "1"}"${asked ? ", header: stemma-running-head" : ""}${mode === "draft"
       ? `, foreground: rotate(-52deg, text(size: 34pt, weight: "bold", fill: rgb(150, 0, 0, 48))[${lit(WATERMARK)}])` : ""})`,
     ...fontRules(fonts, "10.5pt"),
+    // Off in every rendering, linked or not, so that a link moves no text (CONTRACT-006 H).
+    "#set text(overhang: false)",
     "#set smartquote(enabled: false)",
     "#set par(justify: true, leading: 0.62em, first-line-indent: 1.2em, spacing: 0.62em)",
     "#show heading: set block(above: 1.4em, below: 0.9em)",
@@ -865,7 +905,7 @@ export function buildBook(corpus: Corpus, mode: BuildMode, added: string[] = [],
       : `This is a basic PDF, not a print-ready book: it has no contents or running heads (book_style.style "${BOOK_LAYOUT}" in stemma.json asks for them).`,
   ];
   return {
-    typ, trim, style, citationProblems, figures, placedFigures, notes, layout, fonts, unconverted: tallies.unconverted, leftOut, chapterPaths: chapters.map((c) => c.chapter.path),
+    typ, trim, style, citationProblems, figures, placedFigures, notes, layout, fonts, sentences, unconverted: tallies.unconverted, leftOut, chapterPaths: chapters.map((c) => c.chapter.path),
     fixedWidth: tallies.unconverted.length > 0 || codeBlocks > 0,
     counts: {
       chapters: chapters.length, footnotes, endnotes, converted_citations: tallies.runningCitations, generated_quotations: generated,

@@ -89,7 +89,14 @@ ddx:
 **Cons**: ADR-008 rejects a Stemma-only canvas, and FR-64 requires arras.
 **Evaluation**: Rejected.
 
-**Selected Approach**: Approach 2 on the arras static client.
+### Approach 4: The served explorer's command typesets the preview
+
+**Description**: The page asks the local server, which typesets with the installed pinned Typst; the page draws the PDF.
+**Pros**: No new dependency; the same compiler and converter as print; the page's policy unchanged.
+**Cons**: Not compiled in the browser, so PRV-01 is not met; nothing for the offline file; a request starts a process, which has to be bounded.
+**Evaluation**: Built, since no browser compiler or other new dependency is to be added (ADR-012, "Previews through the local command").
+
+**Selected Approach**: Approach 2 on the arras static client was the design. It is not built; Approach 4 stands in its place for the served explorer, and leaves FR-65's compiling in the browser unmet.
 
 **Architecture/ADR impact**: No module change. CONTRACT-005 J gives provisional
 shapes for preview data, the sentence map, and computed states; this design may
@@ -211,6 +218,23 @@ partly met.
 - **Responsibilities**: BR-1210. Specified and released with arras; Stemma supplies synthetic cases.
 - **Requirements Addressed**: GRV-01 to GRV-04.
 - **Interfaces**: arras component. No private fork. Until a release holds it, the explorer has no connected view and FR-64 is incomplete.
+
+### Component: Built pages and sentence trail (`publish`, `cli`, `server`, `explorer`)
+
+- **Purpose**: TPG-01 to TPG-04 in the served explorer.
+- **Responsibilities**: `publish` builds the linked variant of the one book converter. `cli` typesets it beside `book.pdf`, reads its link rectangles and compares its lines with `book.pdf` through pdf.js, and writes the map; for the server it reads a build's two files and answers sentences and traces through `graph`'s `record trace` function. `server` serves them under CONTRACT-005 M, "Typeset pages". `explorer` draws a PDF page with the engine that draws originals, lays links over linked sentences, and gives the reading text and the trail.
+- **Decision**: Pages are a PDF drawn by pdf.js, not SVG images: the server's pdf.js, its limits, and its policy were already there, and PDF link annotations give one rectangle for each stretch of a link.
+- **Requirements Addressed**: TPG-01 to TPG-04.
+- **Not built**: pages in the offline file (BR-1212's `built_pages[]`), the reviewer's page, and a text layer positioned over the drawing.
+
+### Component: Served preview (`cli`, `server`, `explorer`)
+
+- **Purpose**: Pages of the files as they are now, with no build.
+- **Responsibilities**: `server` decides when one is typeset and bounds it, knowing nothing of records; a worker in `cli` typesets the draft with the build's own steps and no converter, links it, and says what is known to differ from print; `explorer` shows it as a preview, asks until it is ready, and shows no earlier page meanwhile or on failure; BR-1203 to BR-1205, BR-1207.
+- **Bounds**: CONTRACT-005 M, "Preview".
+- **Requirements Addressed**: PRV-02 to PRV-05; PRV-06 for the served page. Not PRV-01.
+- **Not built**: compiling in the browser, cancelling from the page, an offline preview, and any comparison that could show a match (BR-1206 therefore gives only "differs" or "cannot tell").
+- **Parts below that describe the browser compiler** (Preview data, Compile and page view, the compiler row of Technology Rationale, and their test strategies) are design that is not built.
 
 ### Component: Preview data (`packages/graph` with `publish`)
 

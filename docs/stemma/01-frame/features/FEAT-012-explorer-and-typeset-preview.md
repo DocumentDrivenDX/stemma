@@ -178,6 +178,12 @@ says.
 
 #### Live preview (FR-65)
 
+As built, PRV-01 is not met: no Typst compiler for the browser is added, and
+the served explorer's command typesets the preview, which the page draws
+(CONTRACT-005 M, "Preview"). PRV-06 holds only for the served explorer; no
+offline preview is built. PRV-02 to PRV-05 are built for the served preview,
+which never says that it matches print.
+
 - PRV-01. The explorer must compile Typst in the browser to make preview pages,
   using the sentence links and conversion of CONTRACT-006.
 - PRV-06. After the author edits, the agent must rebuild the offline preview and

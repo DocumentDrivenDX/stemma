@@ -6,6 +6,7 @@ import { dataIdentity, exportBlockers, servedData } from "@stemma/graph";
 import { manuscriptView } from "@stemma/publish";
 import { answersOf, serveSnapshot } from "@stemma/server";
 import { CommandError, openCorpus, VERSION } from "./context.ts";
+import { snapshotReading } from "./snapshot-reading.ts";
 import { blockedMessage } from "./graph.ts";
 
 function readable(root: string) {
@@ -24,7 +25,10 @@ serveSnapshot({
       // `graph` does not import `publish`: the report builder reaches it here.
       return servedData(corpus, { version: VERSION, manuscript: (exported) => manuscriptView(corpus, Array.isArray(include) ? include.map(String) : [], exported) });
     })();
-    const answer = await answersOf(data);
+    const answer = await answersOf({
+      ...data,
+      ...(data.manuscript.chapters === undefined ? {} : { reading: snapshotReading(() => readable(root), data.data_identity) }),
+    });
     Bun.gc(true);
     return { built: { data_identity: data.data_identity, entries: data.banner.counts.entities, warnings: data.banner.warnings }, answer };
   },

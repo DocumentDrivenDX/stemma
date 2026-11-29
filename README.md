@@ -145,6 +145,14 @@ PDFs and page images stay out of the repository.
   it, it shows an approximate place, drawn differently and labelled as an
   estimate; it does not check what the page says. Page images, scans with no
   text, and doubtful places are left unmarked, and the page says why.
+- Shows your chapters as typeset pages in that explorer. Select a sentence you
+  marked with a claim to see the claim, the notes and passages recorded for it,
+  and their sources, and go from any of these back to the sentences that use it.
+  A link shows what you recorded, not that it supports the sentence. You see a
+  preview of your files as they are now, which Stemma typesets on your computer
+  when you open it, or the pages of your last build while your files have not
+  changed since. A preview is a marked draft, and the page never says that it
+  matches print. The offline page shows no typeset pages.
 - Lets Claude search your records, read a citation or passage in its source, and
   open your browser at one when you ask to see it. These tools only read the
   project your session is open in. Excerpts they give go to the model, marked as

@@ -51,7 +51,7 @@ describe("build draft and build camera-ready", () => {
     expect([draft.code, draft.err]).toEqual([1, ""]);
     expect(draft.out).toContain("OPEN FINDINGS");
     expect(draft.out).toContain("This PDF has no author-date form");
-    expect(readdirSync(join(root, "build/draft")).sort()).toEqual(["book.pdf", "book.typ", "build.json", "report.json", "report.txt"]);
+    expect(readdirSync(join(root, "build/draft")).sort()).toEqual(["book.pdf", "book.typ", "build.json", "linked.pdf", "report.json", "report.txt", "stemma.sentences.json"]);
     const record = read(root, "build/draft/build.json");
     expect(record).toMatchObject({ schema: "stemma.build-record/0", mode: "draft", label: "open_findings", uncommitted: false, trim_size: "6x9in", tools: { typst: "0.15.1" } });
     expect(record.commit).toMatch(/^[0-9a-f]{40}$/);
