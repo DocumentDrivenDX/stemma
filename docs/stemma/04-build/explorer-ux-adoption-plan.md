@@ -12,7 +12,7 @@ long. The served page, its search view and its originals were not looked at.
 
 ## Closed
 
-Gaps 1 and 2 were fixed on 2026-11-28. `tests/explorer-appearance.test.ts` holds
+All five gaps were fixed on 2026-11-28. `tests/explorer-appearance.test.ts` holds
 their browser tests, on the offline page and the served page.
 
 - **1, UX-10**: arras's record browser went dark while Stemma's notice and view
@@ -24,13 +24,23 @@ their browser tests, on the offline page and the served page.
   record view's heading is on the first screen at 375 by 812 with one long
   warning. Several warnings at once can still push it below.
 
-## Open gaps, in the order to take them
+- **3, UX-03 and UX-04**: warnings led with codes, showed Markdown backticks and
+  ran record names together. A warning now leads with its words, with its code
+  after them; commands are set as code; and a record or quotation it names is a
+  link. Files left out of the graph, and paragraphs, notes and bibliography
+  entries of the report, have no address of their own and stay plain text. The
+  export's warning text is unchanged: only its presentation changed.
+- **4, UX-12**: the current view was a filled button. It is now bold with the
+  accent underline.
+- **5, UX-05**: three bars were stacked, one headed "Arras". Stemma's frame is
+  now the one header. arras 0.8.1 does not let a host remove its own bar, so it
+  stays as the record view's search bar, named "Records" through its `brand`
+  option. No arras change was needed. The frame shows the project ID: a project
+  has no title setting.
 
-| Order | Standard | Seen | Change | Where |
-|---|---|---|---|---|
-| 3 | UX-03, UX-04 | The warning leads with `manuscript_incomplete`, shows `build report report` between literal backticks, and names 20 quotations in one unlinked run. State names such as `support_missing` appear as words of the text | Word each warning and state plainly, with the code after it; list the records as links. Decide whether the export's warning text or only its presentation changes | `src/Banner.tsx`, `packages/graph/src/export.ts` |
-| 4 | UX-12 | The view switcher marks the current view with a filled button | Underline and bold, styled from `aria-current` | `build.ts` styles |
-| 5 | UX-05 | Three bars are stacked: the data notice, Stemma's view switcher, and the arras header, which shows "Arras" and no project title | One frame with title, audience, data ID and views. First find whether arras 0.8.1 lets a host replace or hide its header; if not, propose it upstream (ADR-008) | `src/app.tsx`, arras |
+## Open gaps
+
+None of the five found. What follows has not been looked at.
 
 ## Not yet assessed
 

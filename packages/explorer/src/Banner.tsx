@@ -2,9 +2,18 @@
 // as of which data, what was left out, and what no state on it can tell them.
 // Everything here is a text node.
 import type { BannerData } from "../../graph/src/export.ts";
+import { namedHref } from "./named.ts";
+import { Prose } from "./SourcePanel.tsx";
 
 const total = (list: { count: number }[]) => list.reduce((n, one) => n + one.count, 0);
 const plain = (word: string) => word.replaceAll("_", " ");
+/** What a state not computed would have said, in everyday words. */
+const UNCOMPUTED: Record<string, string> = {
+  support_missing: "that a claim lacks support", support_stale: "that support is out of date", support_unsupported: "that a claim is judged unsupported",
+};
+const listed = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`);
+/** Codes and check IDs, small, after the plain words they stand for. */
+const Codes = ({ of }: { of: string }) => <code className="stemma-code">{of}</code>;
 
 export function Banner({ data, served = false }: { data: BannerData; served?: boolean }) {
   const left = total(data.omissions);
@@ -12,24 +21,26 @@ export function Banner({ data, served = false }: { data: BannerData; served?: bo
   return (
     <section aria-label={served ? "About this data" : "About this export"} className="stemma-banner st:border-b st:border-warn st:bg-sunken st:px-4 st:py-2 st:text-sm st:leading-5 st:text-ink">
       <p>
-        <strong>{served ? "Stemma, served from your files on this computer." : "Stemma author export."}</strong> Project <code>{data.project_id}</code>. Data identity{" "}
-        <code data-testid="data-identity">{data.data_identity.slice(0, 12)}</code>. {data.counts.entities} entries and {data.counts.links} links.
-        Left out: {left} items and {dropped} links.
+        <strong>{served ? "Stemma, served from your files on this computer." : "Stemma author export."}</strong>{" "}
+        {data.counts.entities} entries and {data.counts.links} links. Left out: {left} items and {dropped} links.
       </p>
       <p>
         <strong>Support results are recorded model judgments, not verification.</strong>{" "}
-        {data.states.not_computed.length > 0 ? `States not computed, so not shown: ${data.states.not_computed.join(", ")}. ` : ""}
-        A record with no state has not been shown to be clear.
+        {data.states.not_computed.length === 0 ? null : <>Not computed, so never shown: {listed(data.states.not_computed.map((s) => UNCOMPUTED[s] ?? plain(s)))}. </>}
+        A record with no state has not been shown to be clear.{data.states.not_computed.length === 0 ? null : <> <Codes of={data.states.not_computed.join(", ")} /></>}
       </p>
       {data.warnings.map((warning) => (
         // The whole message stays in view: some end in what the reader must not do.
         <div key={warning.code} role="note">
-          <p><strong>Warning ({warning.code}).</strong> {warning.message}</p>
+          <p><strong>Warning.</strong> <Prose value={warning.message} /> <Codes of={warning.code} /></p>
           {warning.records.length === 0 ? null : (
             <details>
               <summary className="st:cursor-pointer st:underline st:py-0.5">Records named by this warning: {warning.records.length}</summary>
               <ul className="st:list-disc st:pl-5 st:max-h-48 st:overflow-auto" tabIndex={0} aria-label={`Records named by the ${warning.code} warning`}>
-                {warning.records.slice(0, 20).map((record) => <li key={record}>{record}</li>)}
+                {warning.records.slice(0, 20).map((record) => {
+                  const href = namedHref(warning.code, record);
+                  return <li key={record}>{href === undefined ? record : <a className="st:inline-block st:py-0.5 st:underline" href={href}>{record}</a>}</li>;
+                })}
                 {warning.records.length > 20 ? <li>and {warning.records.length - 20} more{served ? "" : ", listed in the export manifest"}</li> : null}
               </ul>
             </details>
@@ -52,8 +63,9 @@ export function Banner({ data, served = false }: { data: BannerData; served?: bo
             the source pages that passages lie on included, and the report’s text when the manuscript is shown.
           </p>}
           <p>
-            States shown where they apply: {data.states.computed.join(", ")}. The states open_finding and annotated come only from these
-            checks: {data.states.checks.join(", ")}. Not from: {data.states.checks_left_out.map((c) => `${c.check} (${c.why})`).join("; ")}.
+            States shown where they apply: {data.states.computed.map(plain).join(", ")}. <Codes of={data.states.computed.join(", ")} /> “Open finding” and
+            “annotated” come only from these checks: <Codes of={data.states.checks.join(", ")} />. Not from:{" "}
+            {data.states.checks_left_out.map((c, i) => <span key={c.check}>{i === 0 ? "" : "; "}<Codes of={c.check} /> ({c.why})</span>)}.
             Run a check for the findings themselves.
           </p>
           {served ? (

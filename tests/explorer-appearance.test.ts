@@ -10,12 +10,13 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { exportGraph } from "@stemma/graph";
 import { manuscriptView } from "@stemma/publish";
-import { loadCorpus } from "@stemma/records";
+import { KIND_TYPES, KINDS, loadCorpus } from "@stemma/records";
 import { readProject } from "@stemma/workspace";
 import { writeExplorer } from "../scripts/build.ts";
+import { LINKED_TYPES, namedHref } from "../packages/explorer/src/named.ts";
 import { colorTokens, contrast } from "../website/lib/contrast.ts";
 import { endRuns } from "./browse-run.ts";
-import { browser, example, unused, watched } from "./browse-page.ts";
+import { browser, example, searchBox, unused, watched } from "./browse-page.ts";
 import { ROOT, temporary } from "./helpers.ts";
 
 afterAll(async () => {
@@ -33,6 +34,38 @@ test("Stemma's explorer styles name colors only by role token, except for the or
   const literal = [...rules].filter((r) => /#[0-9a-f]{3,8}\b|rgba?\(/i.test(r[2]!)).map((r) => r[1]!.trim());
   expect(literal).toEqual([".stemma-sheet canvas", ".stemma-box", ".stemma-estimate", ".stemma-pane"]);
 });
+
+test("UX-04: a warning's record opens under its own type, and nothing links to what the page does not hold", () => {
+  for (const [prefix, type] of Object.entries(LINKED_TYPES)) {
+    const kind = Object.entries(KINDS).find(([, k]) => k.prefix === `${prefix}-`)?.[0];
+    expect([prefix, KIND_TYPES[kind ?? ""]]).toEqual([prefix, type]);
+  }
+  expect(namedHref("broken_references", "psg-abc123")).toBe("#/explore/stemma/Passage/psg-abc123");
+  expect(namedHref("manuscript_incomplete", "quotation wu-delta")).toBe("#/manuscript/quotation/wu-delta");
+  // Files left out of the graph, and places in the report with no address of their own.
+  expect(namedHref("records_left_out", "psg-abc123")).toBeUndefined();
+  expect(namedHref("broken_references", "records/notes/broken.json")).toBeUndefined();
+  for (const place of ["paragraph 3", "note 1", "bibliography entry 2"]) expect(namedHref("manuscript_incomplete", place)).toBeUndefined();
+});
+
+/** One header, with the project, audience and data, and the current view marked by the one cue. */
+async function framed(page: Page, current: string) {
+  expect(await page.getByRole("region", { name: "Stemma", exact: true }).filter({ has: page.getByTestId("data-identity") }).count()).toBe(1);
+  const landmarks = await new AxeBuilder({ page }).withRules(["landmark-no-duplicate-banner", "landmark-unique"]).analyze();
+  expect(landmarks.violations.map((v) => v.id)).toEqual([]);
+  const frame = page.locator(".stemma-frame");
+  for (const words of ["Stemma", "Project", "For the author", "Data ID"]) expect(await frame.innerText()).toContain(words);
+  expect(await page.getByText("Arras", { exact: true }).count()).toBe(0);
+  const views = await page.getByRole("navigation", { name: "Views" }).getByRole("link").evaluateAll((links) => links.map((a) => {
+    const s = getComputedStyle(a);
+    return { name: a.textContent, current: a.getAttribute("aria-current"), weight: s.fontWeight, width: s.borderBottomWidth, line: s.borderBottomColor, fill: s.backgroundColor };
+  }));
+  for (const view of views) {
+    expect([view.name, view.current]).toEqual([view.name, view.name === current ? "page" : null]);
+    expect([view.width, view.fill]).toEqual(["3px", "rgba(0, 0, 0, 0)"]);
+    expect([view.weight, view.line === "rgba(0, 0, 0, 0)"]).toEqual(view.name === current ? ["700", false] : ["400", true]);
+  }
+}
 
 const SCHEMES = ["light", "dark"] as const;
 
@@ -53,7 +86,7 @@ const styleOf = async (page: Page, selector: string, property: "backgroundColor"
 const lightParts = (page: Page) => page.evaluate(() => {
   const context = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true })!;
   return [document.body, ...document.querySelectorAll(".stemma-page, .stemma-page *")].flatMap((e) => {
-    if (e.matches("canvas, [aria-current], [aria-pressed=true], .stemma-views a[aria-current]") || !e.getClientRects().length) return [];
+    if (e.matches("canvas, [aria-current], [aria-pressed=true]") || !e.getClientRects().length) return [];
     // arras draws its own parts; this is about what Stemma styles.
     if (e.closest(".arras-root")) return [];
     context.clearRect(0, 0, 1, 1);
@@ -74,7 +107,7 @@ async function appearances(page: Page) {
     await page.emulateMedia({ colorScheme: scheme });
     expect(await styleOf(page, ".stemma-banner", "backgroundColor")).toBe(value("--arras-color-surface-sunken", scheme));
     expect(await styleOf(page, ".stemma-banner", "color")).toBe(value("--arras-color-text", scheme));
-    for (const part of [".stemma-views", ".stemma-manuscript", ".stemma-pane", ".stemma-pane .stemma-source"]) {
+    for (const part of [".stemma-frame", ".stemma-manuscript", ".stemma-pane", ".stemma-pane .stemma-source"]) {
       expect([part, await styleOf(page, part, "backgroundColor")]).toEqual([part, value("--arras-color-surface", scheme)]);
     }
     const [text, behind] = [await styleOf(page, ".stemma-source-text mark", "color"), await styleOf(page, ".stemma-source-text mark", "backgroundColor")];
@@ -116,7 +149,9 @@ async function onAPhone(page: Page, address: string) {
 }
 
 const RECORDS = Array.from({ length: 25 }, (_, i) => `quotation invented-${i}`);
-const MESSAGE = "25 part(s) of the report are shown as broken or withheld, with nothing highlighted for them; build report may refuse the report as it stands. Open the manuscript in the page to see why for each.";
+const MESSAGE = "25 part(s) of the report are shown as broken or withheld, with nothing highlighted for them; build report may refuse the report as it stands. Open the manuscript in the page to see why for each, or run `build report report`.";
+/** As the page shows it: the command is set as code, with no backticks. */
+const SHOWN = MESSAGE.replaceAll("`", "");
 
 describe.skipIf(!browser)("the offline explorer's appearance", () => {
   let template = "";
@@ -145,7 +180,13 @@ describe.skipIf(!browser)("the offline explorer's appearance", () => {
   test("UX-10: Stemma's parts follow light and dark with the same tokens", async () => {
     const { context, page, seen } = await watched();
     await page.goto(written());
+    await page.getByRole("textbox", { name: /Search/ }).waitFor();
+    await framed(page, "Records");
     await appearances(page);
+    await framed(page, "Manuscript");
+    // UX-03 in a source panel too, where Stemma's reason names a command.
+    await page.locator("a.stemma-quotation.stemma-broken, .stemma-reading a").first().click();
+    expect(await page.locator(".stemma-pane").innerText()).not.toContain("`");
     expect(seen.errors).toEqual([]);
     await context.close();
   }, 60_000);
@@ -156,11 +197,20 @@ describe.skipIf(!browser)("the offline explorer's appearance", () => {
     await page.goto(url);
     await onAPhone(page, url);
     const notice = page.getByRole("region", { name: "About this export" });
-    expect(await notice.getByRole("note").innerText()).toContain(MESSAGE);
+    const warning = await notice.getByRole("note").innerText();
+    expect(warning).toContain(SHOWN);
+    // UX-03: plain words first, the code after them, and no Markdown in view.
+    expect(warning.indexOf("manuscript_incomplete")).toBeGreaterThan(warning.indexOf(SHOWN));
+    expect(await notice.innerText()).not.toContain("`");
+    expect(await notice.getByRole("note").locator("code").allInnerTexts()).toEqual(["build report report", "manuscript_incomplete"]);
     expect(await notice.getByText(RECORDS[0]!, { exact: true }).isVisible()).toBe(false);
     await notice.getByText("Records named by this warning: 25").click();
     for (const record of [RECORDS[0]!, RECORDS[19]!]) expect(await notice.getByText(record, { exact: true }).isVisible()).toBe(true);
     expect(await notice.innerText()).toContain("and 5 more, listed in the export manifest");
+    // UX-04: a quotation it names opens in the manuscript.
+    await notice.getByRole("link", { name: RECORDS[0]!, exact: true }).click();
+    await page.locator('section.stemma-source[data-route="#/manuscript/quotation/invented-0"], .stemma-pane').first().waitFor();
+    expect(await page.evaluate(() => window.location.hash)).toBe("#/manuscript/quotation/invented-0");
     await context.close();
   }, 60_000);
 });
@@ -172,8 +222,12 @@ describe.skipIf(!browser)("the served explorer's appearance", () => {
     try {
       await page.goto(pathToFileURL(info.launch_file).href);
       await page.getByTestId("data-identity").waitFor({ timeout: 60_000 });
+      await searchBox(page).waitFor();
+      await framed(page, "Records");
       await appearances(page);
+      await framed(page, "Manuscript");
       await searching(page, info.address);
+      await framed(page, "Search");
       await onAPhone(page, info.address);
       // No folder of originals was given, so the one thing not found is an original,
       // and the browser logs a line for each time it was asked for.

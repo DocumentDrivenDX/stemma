@@ -16,6 +16,7 @@
   --color-warn: var(--stm-color-warn);
 }
 @source "./Banner.tsx";
+@source "./Frame.tsx";
 @source "./host.tsx";
 @source "./SourcePanel.tsx";
 @source "./Manuscript.tsx";
