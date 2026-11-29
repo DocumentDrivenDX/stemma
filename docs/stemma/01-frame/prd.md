@@ -858,8 +858,6 @@ Windows, desktop apps, and files saved by real tools are untested.
   until answered; product owner.
 - [ ] May an author's own experiment or benchmark, with its code and results, be
   cited as evidence, and how is it recorded? Product owner.
-- [ ] Should a technical-writing voice profile ship beside the neutral academic
-  one and the humanities variants (FR-69)? Product owner.
 - [ ] Who approves the technical citation examples of FR-106? Product owner.
 - [ ] Should Stemma build in a recognition engine for image-only and paper
   originals, and which one runs on all three systems? Until then their text is

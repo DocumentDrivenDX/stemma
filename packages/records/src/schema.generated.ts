@@ -3184,6 +3184,9 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "value": "Review"
    },
    "required": true
+  },
+  "previous": {
+   "type": "string"
   }
  },
  "VoiceExample": {
@@ -5194,6 +5197,9 @@ export const REFERENCES: Record<string, string[]> = {
   "voice_profile"
  ],
  "project.voice_profile": [
+  "voice_profile"
+ ],
+ "voice_profile.previous": [
   "voice_profile"
  ],
  "voice_example.profile": [

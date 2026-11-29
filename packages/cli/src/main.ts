@@ -31,6 +31,7 @@ import { group as source } from "./commands/source.ts";
 import { group as support } from "./commands/support.ts";
 import { group as takeover } from "./commands/takeover.ts";
 import { group as unbuilt } from "./commands/unbuilt.ts";
+import { group as voice } from "./commands/voice.ts";
 import { CommandError, type Options, underWriteLock, usageError, VERSION } from "./context.ts";
 import { runtimeProblem } from "./runtime.ts";
 
@@ -38,6 +39,7 @@ import { runtimeProblem } from "./runtime.ts";
 export const GROUPS: CommandGroup[] = [
   project,
   setup,
+  voice,
   ingest,
   source,
   review,

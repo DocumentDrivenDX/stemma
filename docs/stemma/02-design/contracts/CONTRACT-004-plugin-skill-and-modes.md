@@ -82,7 +82,7 @@ the request's wording. When two modes fit, the agent asks.
 | `note` | Notes, claims, and places, including restriction marks | M1; places M3 | `passage …`, `excerpt`, `check`, `restricted …` |
 | `outline` | Outline and chapter specifications | M2 | `plan record`, `check` |
 | `draft` | Drafting from the ledger with profiles | M2 | `plan bundle`, `excerpt`, `activity record`, `check` |
-| `voice` | Extend or amend profiles | M2 | `voice record`, `voice compare` |
+| `voice` | Choose, extend or amend profiles; compare a restyle | M2 | `voice show`, `voice record`, `voice compare` |
 | `verify` | Scripted checks, comparisons, reviews, claim support, and explaining findings | M1 | `check`, `coverage`, `review …`, `source verify`, `resolve`, `support …`, `annotate`, `unreviewed list`, `reviewed` |
 | `build` | Draft and camera-ready builds, and the explorer and maps | Basic draft and basic camera-ready M1; full camera-ready M2; explorer M3 | `build …`, `disclosure`, `browse`, `graph export`, `graph status` |
 | `audit` | Rival readings, then citation repair | M2 | `audit record`, `check` |

@@ -43,7 +43,7 @@ const files = (root: string, directory = ""): string[] => readdirSync(join(root,
 const WRITERS = [
   "annotate", "build report", "fmt", "import", "ingest", "key rename", "passage capture", "record add", "record edit", "resolve", "retire",
   "review add", "reviewed", "source admit", "source capture", "source compare", "source convert", "source enrich", "source label", "source locate",
-  "source reject", "source seal", "source tag", "source verify", "support record", "takeover", "setup", "log add",
+  "source reject", "source seal", "source tag", "source verify", "support record", "takeover", "setup", "log add", "voice record",
 ];
 
 describe("every command that writes takes the lock first", () => {
@@ -68,6 +68,7 @@ describe("every command that writes takes the lock first", () => {
     "record edit": ["clm-aaaaaaaaaaaa", "--input", input, "--actor", "person:A"],
     "support record": ["--input", input],
     "setup": ["--input", input, "--actor", "person:A"],
+    "voice record": ["--input", input, "--actor", "person:A"],
     "log add": ["--record", "gvr-aaaaaaaaaaaa", "--input", input, "--actor", "person:A"],
   });
 

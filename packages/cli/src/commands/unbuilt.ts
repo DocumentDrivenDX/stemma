@@ -13,7 +13,6 @@ export const group: CommandGroup = {
     "index",
     "activity",
     "plan",
-    "voice",
     "audit",
     "checkpoint",
     "authorship",

@@ -4,6 +4,17 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   version
   doctor
   init --project <dir>
+  setup --input <file|-> --actor <kind>:<name>
+             record the stated thesis, audience, scope, citation style, constructs and methodology, and
+             create the missing changelog, errata and decision log; replaces nothing unless the input names it
+  log add --record <governing record id> --input <file|-> --actor <kind>:<name>
+  voice show [<shipped profile id>]
+             the shipped voice profiles and the one the project has in effect; or one shipped profile
+  voice record --input <file|-> --actor <kind>:<name>
+             choose a profile, or change it, with any examples of the author's own writing behind the
+             change; in effect at once and unreviewed
+  voice compare <before file> <after file>
+             the quotations, citations and claim sentences that differ after a restyle
   ingest --actor <kind>:<name> [--plan <file>] [--originals <dir>]... [--fetch] [--reconvert] [--refresh-lookups]
   source capture <original> --actor <kind>:<name> --acquired-at <time> [--source <id|key>] [--origin <text>]
              [--source-version <text>] [--repository <address> --commit <40 hex> --path <path in it>]

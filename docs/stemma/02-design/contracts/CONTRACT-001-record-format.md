@@ -534,6 +534,17 @@ an entry's `date`, when present, is a calendar day written `YYYY-MM-DD`. The
 `decision_log` is about the work; a `decision` record is the author's admission
 decision on a source.
 
+**Voice profile records.** One `voice_profile` is one choice of a shipped
+profile or one change to it: `base_id` and `base_sha256` name the shipped text
+it was made against, `entries` holds only what it adds or replaces, and
+`previous` names the record that was in use before it. `voice record` writes it
+(CONTRACT-002 B7), which also says how the records make the profile in effect.
+Retiring one takes its change out. A guidance entry's `lid` and `overrides` are
+at most 40 characters, `[a-z0-9]+(-[a-z0-9]+)*`; a record holds no `lid` twice;
+an entry's text and a `voice_example`'s `text` are not empty. A `voice_example`
+names the record made from it. That its text is the author's own writing is the
+author's statement.
+
 **Project settings.** `Project.citation_style` is optional: it is absent until
 the author states a style. `setup` writes the one Stemma formats: `id`
 `chicago-notes-bibliography`, the pinned style file's `sha256` (CONTRACT-006 G),
@@ -811,7 +822,7 @@ expects it to stay reviewed.
 | Element | Evidence | Not shown |
 |---|---|---|
 | Upstream locations | Tests with invented records and faked fetches on one macOS system; the PostgreSQL worked example records real web-archive locations and what each gave on one day | That any location keeps giving what it gave |
-| UMF schema file | UMF SDK 0.10.13 reported it valid, with and without the `umf.ddd` package, on one macOS system, run again after the latest record additions; every diagnostic was a warning (unknown extension, uninterpreted relationship qualifier, unchecked extension semantics). A generation-time check confirmed members, value targets, reference target kinds, and unique relationship names | UMF checks no `umf.ddd` semantics, and in a feasibility test accepted a bad scalar, a field mismatch, and a multi-source relationship that arras rejects. No record has been validated against this schema, and no validator has been generated from it |
+| UMF schema file | UMF SDK 0.10.13 reported it valid, with and without the `umf.ddd` package, on one macOS system, run again after the latest record additions; every diagnostic was a warning (unknown extension, uninterpreted relationship qualifier, unchecked extension semantics). A generation-time check confirmed members, value targets, reference target kinds, and unique relationship names. The optional `voice_profile.previous` field was added after that run, and the SDK has not been run on it | UMF checks no `umf.ddd` semantics, and in a feasibility test accepted a bad scalar, a field mismatch, and a multi-source relationship that arras rejects. No record has been validated against this schema, and no validator has been generated from it |
 | Canonical form | A feasibility test wrote 70 synthetic records canonically on one system. It applied Unicode normalization, which this contract forbids | This exact form, on any system |
 | Digest and applicability rules, links, `LegacyField` mapping | Design only | All |
 | Restricted store | In a feasibility test, structured restricted coordinates did not leak, but typed prose, misclassified records, and place names did | Completeness of any scan |

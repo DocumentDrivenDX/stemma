@@ -77,6 +77,7 @@ export const FAST: string[] = [
   "takeover-layout",
   "technical-checks",
   "tiers",
+  "voice",
   "word",
   "write-lock",
 ].map((name) => `tests/${name}.test.ts`);

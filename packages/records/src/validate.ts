@@ -19,7 +19,7 @@ export type ProblemCode =
   | "number_not_integer" | "bad_size" | "bad_original" | "bad_page_label" | "bad_part" | "model_verification"
   | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
   | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term" | "untraceable_version" | "bad_repository_file"
-  | "decision_not_by_person" | "admission_differs" | "bad_date" | "bad_path" | SupportProblemCode | FormatProblem | PageProblem;
+  | "decision_not_by_person" | "admission_differs" | "bad_date" | "bad_path" | "bad_guidance_id" | SupportProblemCode | FormatProblem | PageProblem;
 
 export type SupportProblemCode =
   | "support_not_separate" | "support_quote_not_in_passage" | "support_problem_on_supported" | "support_not_by_model" | "empty_value";
@@ -217,9 +217,28 @@ function governingRules(record: JsonObject, problems: Problem[]): void {
   }
 }
 
+/** What a voice profile's guidance entry is named by (CONTRACT-002 B7). */
+export const isGuidanceId = (id: string): boolean => id.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(id);
+
+/** A project's extension of a voice profile, and the examples behind a change to it (CONTRACT-001 G). */
+function voiceRules(record: JsonObject, problems: Problem[]): void {
+  if (record.kind === "voice_example" && blank(record.text)) problems.push(invalid("empty_value", "/text"));
+  if (record.kind !== "voice_profile" || !Array.isArray(record.entries)) return;
+  duplicates(record.entries, "lid", "/entries", problems);
+  record.entries.forEach((entry, i) => {
+    if (!isObject(entry)) return;
+    if (blank(entry.text)) problems.push(invalid("empty_value", `/entries/${i}/text`));
+    for (const name of ["lid", "overrides"] as const) {
+      const id = entry[name];
+      if (typeof id === "string" && !isGuidanceId(id)) problems.push(invalid("bad_guidance_id", `/entries/${i}/${name}`));
+    }
+  });
+}
+
 /** Rules the schema cannot express, for the kinds this version covers. */
 function checkRules(record: JsonObject, problems: Problem[]): void {
   governingRules(record, problems);
+  voiceRules(record, problems);
   if (record.kind === "support_record") supportRules(record, problems);
   // Admission is the author's decision, so the record of one names a person (FR-17).
   if (record.kind === "decision" && isObject(record.decided) && isObject(record.decided.by)
