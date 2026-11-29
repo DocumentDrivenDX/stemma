@@ -44,6 +44,7 @@ export const FAST: string[] = [
   "mcp",
   "notes-claims",
   "originals",
+  "page-labels",
   "pdf-code",
   "pdf-facts",
   "pdf-lists",

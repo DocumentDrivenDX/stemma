@@ -1,7 +1,7 @@
 // Turns an original into what a source file holds, the same way for a new
 // capture and for a later comparison with the original.
 import {
-  applyPageMap, autoSegments, type ConvertedInput, InvalidInput, LIMITS, parsePageNumbers, type Proposal, proposePageMap, normalizeText, printable,
+  applyPageMap, autoSegments, type ConvertedInput, InvalidInput, LIMITS, outermostNumbers, parsePageNumbers, type Proposal, proposePageMap, normalizeText, printable,
 } from "@stemma/core";
 import {
   type Converted, convertLines, convertMarkupOrText, convertPdf, converterTool, type Label, type PdfText, type PdfUnreadable, textBlock, Unconvertible, withoutStamps,
@@ -34,17 +34,19 @@ export async function readPdfCopy(bytes: Uint8Array, name: string): Promise<PdfT
   throw new InvalidInput(reply.problem === "too_much_memory" ? tooMuchMemory(name, memory) : PDF_PROBLEMS[reply.problem]);
 }
 
-export function proposalFor(pages: string[], embedded?: string[], pageNumbers?: Uint8Array): Proposal {
+export function proposalFor(pages: string[], embedded?: string[], pageNumbers?: Uint8Array, outermost?: string[][]): Proposal {
   const claimed: { from: string; labels: Map<number, string> }[] = [];
   if (pageNumbers) claimed.push({ from: "the supplied page-number data", labels: parsePageNumbers(pageNumbers) });
   if (embedded) claimed.push({ from: "the labels stated inside the PDF", labels: new Map(embedded.flatMap((l, i) => (l ? [[i, l] as const] : []))) });
-  return proposePageMap(pages, claimed);
+  return proposePageMap(pages, claimed, outermost);
 }
 
 export interface ConversionOptions {
   recognized?: boolean;
   pageMap?: PageSegment[];
   autoPages?: boolean;
+  /** Proposes labels from the text's own order only, as Stemma once did, so that text labelled then can be made again. */
+  textOrderPages?: boolean;
   pageNumbers?: Uint8Array;
   /** Labels already established, as when an original is converted again for comparison. */
   labels?: Map<number, Label>;
@@ -79,7 +81,7 @@ export async function convertOriginal(original: { bytes: Uint8Array; media_type:
       let segments = options.pageMap;
       let notes: string[] = [];
       if (!segments && options.autoPages) {
-        const proposal = proposalFor(read.pages, read.embeddedLabels, options.pageNumbers);
+        const proposal = proposalFor(read.pages, read.embeddedLabels, options.pageNumbers, options.textOrderPages ? undefined : outermostNumbers(read.lines));
         const chosen = autoSegments(proposal);
         segments = chosen.segments;
         notes = autoNotes(proposal, chosen.dropped);

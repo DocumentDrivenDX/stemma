@@ -317,8 +317,12 @@ Fixed:
 Not fixed:
 
 - Piping `ingest` into `head` ends in an `EPIPE` error with a stack trace.
-- A paper's first page got no printed label. Not examined: whether the page
-  prints one.
+- A paper's first page got no printed label. One cause is reproduced on an
+  invented paper and fixed: a foot folio that the file draws between the two
+  columns was missed, because only the first and last lines of the text were
+  read; a number alone, highest or lowest on its page, now counts too. Not
+  examined: whether the real paper's first page prints one, so whether this was
+  its cause. Its text labelled before restores as it was.
 
 ## Not completable by an agent alone
 
