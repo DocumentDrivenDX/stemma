@@ -183,14 +183,34 @@ export const escapeCell = (text: string): string => text.replace(/(\\*)\|/g, "$1
 /** The attribute a table written with `escapeCell` needs: only one where a pipe has more than one backslash before it. */
 export const pairedCells = (content: string): { cells?: string } => (/\\\\\|/.test(content) ? { cells: "paired" } : {});
 
-function tableText(content: string, paired: boolean): string {
+const isDelimiter = (line: string): boolean => line.includes("-") && /^[\s|:-]+$/.test(line);
+
+/** The cells of pipe rows, and how many rows stand above the first delimiter row, which are the header rows. */
+export function pipeCells(content: string, paired = false): { rows: string[][]; header: number } {
   const literal = paired
     ? (cell: string) => cell.replace(/(\\*)\\\|/g, (_, pairs: string) => `${pairs.slice(0, pairs.length / 2)}|`)
     : (cell: string) => cell.replace(/\\\|/g, "|");
-  return content.split("\n")
-    .filter((line) => !(line.includes("-") && /^[\s|:-]+$/.test(line)))
-    .map((line) => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((c) => literal(c.trim())).join(" "))
-    .join("\n");
+  const lines = content.split("\n");
+  const first = lines.findIndex(isDelimiter);
+  return {
+    rows: lines.filter((line) => !isDelimiter(line))
+      .map((line) => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((c) => literal(c.trim()))),
+    header: first < 0 ? 0 : lines.slice(0, first).filter((line) => !isDelimiter(line)).length,
+  };
+}
+
+const tableText = (content: string, paired: boolean): string => pipeCells(content, paired).rows.map((cells) => cells.join(" ")).join("\n");
+
+const withoutAnnotations = (block: Block, asConverted: boolean): string => block.content.replace(INLINE, (_, kind: string, attrs: string, inner: string) => {
+  if (kind === "fnref") return "";
+  if (kind === "corrected" && asConverted) return encodeText(parseAttributes(attrs).was ?? "");
+  return inner;
+});
+
+/** A table block's rows and cells as a quotation is compared with them: each row is a line of `blockText`, its cells set apart by one space. */
+export function tableRows(block: Block): { rows: string[][]; header: number } {
+  const { rows, header } = pipeCells(withoutAnnotations(block, false), block.cells === "paired");
+  return { rows: rows.map((cells) => cells.map(decodeText)), header };
 }
 
 /**
@@ -198,11 +218,7 @@ function tableText(content: string, paired: boolean): string {
  * left out. `asConverted` gives back the reading a person's correction replaced.
  */
 export function blockText(block: Block, asConverted = false): string {
-  const plain = block.content.replace(INLINE, (_, kind: string, attrs: string, inner: string) => {
-    if (kind === "fnref") return "";
-    if (kind === "corrected" && asConverted) return encodeText(parseAttributes(attrs).was ?? "");
-    return inner;
-  });
+  const plain = withoutAnnotations(block, asConverted);
   return decodeText(block.role === "table" ? tableText(plain, block.cells === "paired") : plain);
 }
 

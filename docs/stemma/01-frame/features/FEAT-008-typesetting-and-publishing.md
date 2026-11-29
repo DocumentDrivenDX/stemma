@@ -172,9 +172,13 @@ unverified.
 - **EXQ-01** (FR-108, FR-96, P0, M2). A build must print a quotation of
   preformatted text or of a table as a block, in a note or in the body, with the
   passage's lines, indentation, rows, and cells, and set code in a fixed-width
-  face. It must not reflow or retype it. **Not built.**
+  face. It must not reflow or retype it. **Built, with limits**, for report
+  builds (CONTRACT-006 I, "Quotations as blocks"), tested on invented pages; no
+  build from chapter files exists.
 - **EXQ-02** (FR-108, P0, M2). Where an output cannot keep the layout, the build
-  must say so and must not present the altered text as exact. **Not built.**
+  must say so and must not present the altered text as exact. **Built** for the
+  cases CONTRACT-006 I names. Whether a PDF lacks a character is judged only for
+  East Asian text, and the PDF was not compared with the source by a script.
 
 #### Footnotes and the finished text
 

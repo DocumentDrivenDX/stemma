@@ -141,8 +141,20 @@ class Allowed {
   }
 }
 
-/** `stored` text may split words at line ends; a quotation's own hyphens are never joined. */
-export function fold(original: string, side: "stored" | "quotation"): Folded {
+/** A stretch of the original that holds preformatted text. Stretches do not overlap and come in order. */
+export interface Stretch { start: number; end: number }
+
+/** The stretch that holds `at`, if one does. */
+function stretchAt(stretches: Stretch[], at: number): Stretch | undefined {
+  const found = stretches[firstWhere(stretches.length, (i) => stretches[i]!.end > at)];
+  return found && found.start <= at ? found : undefined;
+}
+
+/**
+ * `stored` text may split words at line ends, though not inside preformatted
+ * text; a quotation's own hyphens are never joined.
+ */
+export function fold(original: string, side: "stored" | "quotation", preformatted: Stretch[] = []): Folded {
   const chunks: string[] = [];
   let out: string[] = [];
   const origins = new Origins();
@@ -168,7 +180,7 @@ export function fold(original: string, side: "stored" | "quotation"): Folded {
 
   for (let i = 0; i < original.length; ) {
     const char = original[i]!;
-    if (side === "stored" && (char === "-" || char === "‐" || char === SOFT_HYPHEN)) {
+    if (side === "stored" && (char === "-" || char === "‐" || char === SOFT_HYPHEN) && !stretchAt(preformatted, i)) {
       const next = joinAfter(original, i);
       if (next !== undefined) {
         allowed.add("line_end_join", length, joinedWord(original, i, next));
@@ -260,10 +272,55 @@ export type Within = (span: Span) => boolean;
 const anywhere: Within = () => true;
 
 /**
- * Every place the folded quotation stands as one unbroken span that starts and
- * ends at word boundaries. A verbatim occurrence is preferred.
+ * The profile for a quotation of preformatted text (FR-107; CONTRACT-002 D):
+ * `quote-fold/0`, but within preformatted text line breaks, indentation and
+ * spacing count, apart from the style of line ending, and no word is joined
+ * across a line break.
  */
-export function findQuotation(stored: Folded, quotation: string, within: Within = anywhere): Found | undefined {
+export const PREFORMATTED_PROFILE = "quote-preformatted/0";
+
+const lineFeeds = (text: string): string => text.replace(/\r\n?/g, "\n");
+/** What follows the last line break of a run of white space: the indent of the next line. */
+const indentAfter = (gap: string): string => gap.slice(gap.lastIndexOf("\n") + 1);
+
+/**
+ * Whether the quotation lays out its words as the preformatted text does, where
+ * its folded form stands at `at` to `after` of the stored folded text.
+ */
+function layoutKept(stored: Folded, needle: Folded, quotation: string, at: number, after: number, preformatted: Stretch[]): boolean {
+  for (let unit = at; unit < after; unit++) {
+    if (stored.text[unit] !== " ") continue;
+    const from = stored.from(unit);
+    const to = stored.to(unit);
+    const gap = lineFeeds(stored.original.slice(from, to));
+    const given = lineFeeds(needle.original.slice(needle.from(unit - at), needle.to(unit - at)));
+    const holder = stretchAt(preformatted, from);
+    if (holder && to <= holder.end) {
+      if (gap !== given) return false;
+      continue;
+    }
+    // Where preformatted text begins or ends, its line break stays, and its first line keeps its indent.
+    const next = stretchAt(preformatted, to);
+    const enters = next !== undefined && next.start > from;
+    if ((enters || holder) && gap.includes("\n") && (!given.includes("\n") || (enters && indentAfter(gap) !== indentAfter(given)))) return false;
+  }
+  // A quotation of several lines that begins at the start of a line gives that line's indent too.
+  const lines = lineFeeds(quotation);
+  if (!lines.trim().includes("\n")) return true;
+  const start = stored.from(at);
+  const holder = stretchAt(preformatted, start);
+  if (!holder) return true;
+  const before = stored.original.slice(Math.max(holder.start, stored.original.lastIndexOf("\n", start - 1) + 1), start);
+  return !/^[ \t]*$/.test(before) || indentAfter(lines.slice(0, lines.search(/\S/u))) === before;
+}
+
+/**
+ * Every place the folded quotation stands as one unbroken span that starts and
+ * ends at word boundaries. A verbatim occurrence is preferred. With
+ * `preformatted`, only places where the quotation also keeps the layout of that
+ * text count.
+ */
+export function findQuotation(stored: Folded, quotation: string, within: Within = anywhere, preformatted: Stretch[] = []): Found | undefined {
   const needle = foldQuotation(quotation);
   if (needle.text.length === 0) return undefined;
   const verbatim = quotation.trim();
@@ -274,11 +331,15 @@ export function findQuotation(stored: Folded, quotation: string, within: Within 
     if (insideWord(stored.text, at) || insideWord(stored.text, after)) continue;
     const span = { start: stored.from(at), end: stored.to(after - 1) };
     if (!within(span)) continue;
+    const kept = preformatted.length === 0 ? undefined : stretchAt(preformatted, span.start);
+    if (preformatted.length > 0 && !layoutKept(stored, needle, quotation, at, after, preformatted)) continue;
     if (stored.original.slice(span.start, span.end) === verbatim) return { ...span, match: "exact", folds: [], joined: [] };
     if (first) continue;
     const here = stored.appliedIn(at, after);
     const folds = new Set<Fold>([...here, ...needle.appliedIn(0, Number.POSITIVE_INFINITY)].map((a) => a.fold));
-    first = { ...span, match: "normalized", folds: [...folds].sort(), joined: here.flatMap((a) => a.joined ?? []) };
+    // Wholly within preformatted text, white space was compared as it stands, so none of it was allowed to differ.
+    if (kept && span.end <= kept.end) folds.delete("white_space");
+    first = { ...span, match: folds.size === 0 ? "exact" : "normalized", folds: [...folds].sort(), joined: here.flatMap((a) => a.joined ?? []) };
   }
   return first;
 }

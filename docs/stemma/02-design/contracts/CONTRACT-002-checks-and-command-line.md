@@ -97,7 +97,7 @@ absent (exit 4 if it cannot) and then runs
 | `review add <text id> --scope <scope> [--pages <indexes>] [--passage <id>] [--fields <list>] --against <text> --outcome <outcome> [--flag <index>\|<reading>\|<suggestion>\|<note>]... [--original-sha256 <hex>] [--note <text>] --actor <kind>:<name>` / `review list [<text id>]` | Record a person's review or a model's flag (CONTRACT-001 G); list reviews and whether each is current | M1 |
 | `coverage [<text id>]` | For each source file, report the method, parts reviewed whole by a person, flags, each current or stale comparison run with per-page agreement, and every disagreement with both readings. It then lists each source file's recorded version with how it was learned, or `not recorded` (FR-99). It emits no finding | M1 |
 | `passage find --source <id> <words>` | List where the words stand in the source's text, main text and notes (headings, lists, quotations, code, tables and captions included; site furniture, running heads and picture descriptions are not source text and are not searched): for each place its address, pages or sections, the locator a capture would copy and, where it has an anchor, the address that opens it. Under `quote-fold/0`, except that a letter's case and word boundaries are ignored: such a match, `loose`, is widened to whole words. Matches of the words as given (`exact`, `normalized`) come first. The first 20 are listed, with the `total`. Exit 1 when there is none | M1 |
-| `passage capture --address <address> [--to <address>] --actor <kind>:<name> [--note <text>]` | Make a `passage` from an address such as `txt-…/105:main:120-240` or a range `txt-…/105:main:900-+106:main:0-80`, or, for a repository file, whole lines as `txt-…/lines:12-18` (CONTRACT-007 H), copying its exact text and locator, and print them with the quotation as the joining rules render it. With `--to`, a later address in the same source file and stream, it copies everything from the start of the first to the end of the second; a second address that starts or ends before the first does is refused (exit 5) | M1 |
+| `passage capture --address <address> [--to <address>] --actor <kind>:<name> [--note <text>]` | Make a `passage` from an address such as `txt-…/105:main:120-240` or a range `txt-…/105:main:900-+106:main:0-80`, or, for a repository file, whole lines as `txt-…/lines:12-18` (CONTRACT-007 H), copying its exact text and locator, and print them with the quotation as the joining rules render it. With `--to`, a later address in the same source file and stream, it copies everything from the start of the first to the end of the second; a second address that starts or ends before the first does is refused (exit 5). A range of several lines that starts at the first word of a line of preformatted text takes in that line's indent, and the record keeps the passage's `layout` (CONTRACT-001 G); its quotation keeps preformatted lines (D) | M1 |
 | `cite format --input <file\|->` | Format notes in order and the bibliography from source records with citeproc-js and the pinned Chicago notes-and-bibliography style and locale (CONTRACT-006 G): input `{"notes": [[{"key", "locator", "label"?}], …]}`. A key that names no source is shown marked and reported as `cite.format` (exit 1); nothing is made up | M1 |
 | `build report [<dir>] [--check] [--pdf]` | Build the report in `<dir>` (default `report`) as CONTRACT-006 I defines: `report.md`, `report.typ`, `verification.md`, the evidence ledger `evidence.json` (CONTRACT-006 J), and with `--pdf` `report.pdf` typeset by the pinned Typst. `--check` writes nothing and exits 1 when a file differs from what the build gives. A quotation that cannot be copied as recorded stops the build and writes nothing (exit 5); text that is not held is not such a case (CONTRACT-006 I). `--pdf` fetches the pinned Typst into the plugin's data directory once and checks its SHA-256 before use; a refused or failed fetch exits 4 after the text files are written | M1 |
 | `source capture <original> [--source <id\|key>] --acquired-at <time> [--origin <text>] [--source-version <text>] [--repository <address> --commit <40 hex> --path <path>] --actor <kind>:<name>` | With the three repository options the original is a repository file (CONTRACT-001 G), and an `http` or `https` `--origin` must be its raw address at that commit (else exit 5). Record an original for a new or named source in an `upstream` record, and keep a copy in `.stemma/originals/`, without converting it. An original already held writes nothing unless another source is named. A later `source convert` of it must name the source (else `already_held`) and takes the time, origin, and version, with how the version was learned, from that record; a conversion identical to one the source holds writes nothing. Without `--source-version`, an `http` or `https` `--origin` is read by the version rules (CONTRACT-001 G, "Versions") | M1 |
@@ -1409,7 +1409,37 @@ joins the pages without running heads, folios, boilerplate, or notes between
 them, and separately in its notes stream. A quotation that spans a page break
 matches and is reported with every page it lies on. The quotation a passage
 yields is its exact text with only the line-end join, soft-hyphen removal, and
-runs of white space made one space.
+runs of white space made one space, except in preformatted text, below.
+
+**Preformatted text (FR-107; TCH-02).** Where a quotation is found in a
+`preformatted` block (CONTRACT-007 E), it is compared by
+`quote-preformatted/0`: `quote-fold/0`, except that within such a block
+
+- each run of white space between two words MUST be the source's own, so that
+  line breaks, indentation, tabs, spacing, trailing spaces, and blank lines
+  count. Only the style of line ending (CRLF or LF) differs harmlessly;
+- no word is joined across a hyphen at a line end;
+- a quotation of several lines that begins with the first word of a line gives
+  that line's indent too;
+- where the block begins or ends within the quotation, a line break there stays
+  a line break, and the block's first line keeps its indent. The number of line
+  breaks between blocks does not count.
+
+The other differences of `quote-fold/0` stay allowed there, straight against
+curly quotation marks among them, and a pass names them. Words of one line
+quoted within a sentence pass. A quotation that holds the words with another
+layout fails with `layout_differs`, shown like a near match with both texts, and
+dismissed like one, by an annotation that holds `compared`. Table text is
+compared by `quote-fold/0`. A chapter file has no code block yet, so only words
+within one line of preformatted text can be quoted in a chapter without this
+finding.
+
+The quotation a passage of preformatted text yields keeps that text's lines,
+indentation, and spacing, with LF line endings and without blank lines at its
+edges; its other words are given as above, each run set apart by a line break. A
+citation made from a passage whose quotation runs the lines together, as an
+earlier version made it, fails with `layout_differs`. `body.inputs.profiles`
+lists `quote-preformatted/0` where a result used it.
 
 **Quotations from a PDF chapter.** In a chapter taken over from a PDF,
 `quote.present` and `quote.page` let a quotation that holds a word of the batch's

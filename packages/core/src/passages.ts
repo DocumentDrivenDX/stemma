@@ -2,8 +2,9 @@
 // who selected it. Its words, its address and its locator are copied from the
 // source file by this code; nothing here accepts typed quotation text.
 import { canonical, type Corpus, isObject, isRetired, type Json, type JsonObject, recordPath, RECORD_SCHEMA, KINDS } from "@stemma/records";
-import { type Folded, foldQuotation, insideWord, renderQuotation } from "./matching/quote-fold.ts";
-import { type Anchor, codePoints, paragraphNumbers, placeOf, slicePoints, SourceTexts, type StreamName, type TextView, unitAt } from "./matching/texts.ts";
+import { type Folded, foldQuotation, insideWord } from "./matching/quote-fold.ts";
+import { type Anchor, codePoints, paragraphNumbers, placeOf, preformatted, slicePoints, SourceTexts, type StreamName, type TextView, unitAt } from "./matching/texts.ts";
+import { keepsLayout, type LayoutPiece, layoutOf, quotationText, recordedLayout } from "./layout.ts";
 import { type Actor, InvalidInput } from "./operations.ts";
 import { sourceBinding } from "./checks/changed.ts";
 import { numberOf } from "./checks/locators.ts";
@@ -145,7 +146,7 @@ export function searchPassages(corpus: Corpus, source: string, words: string, mo
     return {
       text: view.id, address: addressText(view.id, view.address(stream, start, end)), match,
       places: view.partsOf(stream, start, end).map((i) => placeOf(view, i)), ...(locator ? { locator } : {}), ...(link ? { link } : {}),
-      exact, quotation: renderQuotation(exact),
+      exact, quotation: quotationText(exact, layoutOf(view, stream, start, end)),
     };
   });
   return { found, total: hits.length };
@@ -181,6 +182,7 @@ export function capturePassage(corpus: Corpus, request: CaptureRequest) {
     if (to.start < start || to.end < end) throw new InvalidInput("The range ends before it starts: give the earlier place with --address and the later one with --to.");
     end = to.end;
   }
+  if (stream === "main") start = withFirstIndent(view, start, end);
   const exact = view.streams[stream].text.slice(start, end);
   if (!/\S/u.test(exact)) throw new InvalidInput("The address holds only white space.");
   const locator = locatorOf(view, stream, start, end);
@@ -193,14 +195,16 @@ export function capturePassage(corpus: Corpus, request: CaptureRequest) {
   if (source?.data?.kind !== "source") throw new InvalidInput("The source file names no readable source record.");
   const id = `${KINDS.passage!.prefix}${request.token()}`;
   const anchor = view.address(stream, start, end);
+  const layout = layoutOf(view, stream, start, end);
   const record = {
     schema: RECORD_SCHEMA, id, kind: "passage", created: { at: request.now.toISOString().replace(/\.\d+Z$/, "Z"), by: { ...request.actor } },
     source: view.source, text: view.id, anchor: anchor as unknown as Json, quote: { exact }, locator: { ...locator },
+    ...(layout.length > 0 || keepsLayout(view.loaded.manifest.data!) ? { layout: layout as unknown as Json } : {}),
     source_record_sha256: sourceBinding(source.data),
   };
   return {
     record: { id, path: recordPath("passage", id), text: canonical(record) },
-    passage: id, text: view.id, address: addressText(view.id, anchor), exact, quotation: renderQuotation(exact), locator,
+    passage: id, text: view.id, address: addressText(view.id, anchor), exact, quotation: quotationText(exact, layout), locator,
     places: view.partsOf(stream, start, end).map((i) => placeOf(view, i)), method: view.method,
     ...(placeLink(corpus, view.id, locator) ? { link: placeLink(corpus, view.id, locator)! } : {}),
   };
@@ -225,6 +229,39 @@ export function textAt(texts: SourceTexts, passage: JsonObject):
   return { state: "ok", view, stream: anchor[0]!.stream, text: pieces.join("\n"), indexes: anchor.map((a) => a.index) };
 }
 
+/**
+ * A range of several lines that starts at the first word of a line of
+ * preformatted text takes in that line's indent, which is part of what the lines
+ * say.
+ */
+function withFirstIndent(view: TextView, start: number, end: number): number {
+  const text = view.streams.main.text;
+  const holder = preformatted(view).find((r) => r.start <= start && start < r.end);
+  if (!holder || !text.slice(start, end).trim().includes("\n")) return start;
+  const lineStart = Math.max(holder.start, text.lastIndexOf("\n", start - 1) + 1);
+  return /^[ \t]*$/.test(text.slice(lineStart, start)) ? lineStart : start;
+}
+
+/** The preformatted text and tables of the words at a passage's address, which `textAt` found there. */
+export function layoutAt(view: TextView, passage: JsonObject): LayoutPiece[] {
+  const anchor = anchorsOf(passage);
+  const stream = anchor[0]!.stream;
+  const place = (index: number, offset: number) => view.streams[stream].spans.find((s) => s.index === index)!.start
+    + unitAt(view.part(index)!.streams[stream], offset);
+  const last = anchor.at(-1)!;
+  return layoutOf(view, stream, place(anchor[0]!.index, anchor[0]!.start), place(last.index, last.end));
+}
+
+/**
+ * The quotation a passage record yields (CONTRACT-002 D): with the layout its
+ * text shows, or where the text is not held, with the layout the record keeps.
+ */
+export function passageQuotation(texts: SourceTexts, passage: JsonObject): string {
+  const exact = isObject(passage.quote) ? String(passage.quote.exact) : "";
+  const at = textAt(texts, passage);
+  return quotationText(exact, at.state === "ok" && at.text === exact ? layoutAt(at.view, passage) : recordedLayout(passage) ?? []);
+}
+
 /** A citation made from a passage takes its quotation and locator from it (CONTRACT-001 G). */
 export function citationFromPassage(corpus: Corpus, record: JsonObject): void {
   const passage = corpus.byId.get(String(record.passage))?.data;
@@ -236,7 +273,7 @@ export function citationFromPassage(corpus: Corpus, record: JsonObject): void {
   if (at.state !== "ok" || !isObject(passage.quote) || at.text !== passage.quote.exact) {
     throw new InvalidInput("The text at the passage's address is no longer what the passage copied. Capture it again.");
   }
-  record.quotation = renderQuotation(at.text);
+  record.quotation = quotationText(at.text, layoutAt(at.view, passage));
   record.locator = { ...(passage.locator as JsonObject) };
   const source = corpus.byId.get(String(passage.source))?.data;
   if (record.key === undefined && record.source === undefined && source) {

@@ -2,7 +2,7 @@
 // by citeproc-js with the pinned Chicago style, and typeset by the pinned Typst.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { CITEPROC_VERSION, type CiteItem, formatCitations, LOCALE, STYLE } from "@stemma/cite";
+import { CITEPROC_VERSION, type CiteItem, formatCitations, LOCALE, problemWords, STYLE, technicalWords } from "@stemma/cite";
 import { InvalidInput, runChecks } from "@stemma/core";
 import { buildReport, compileTypst, evidenceLedger, ledgerWords, obtainTypst, ReportError, type ReportSpec, TYPST_VERSION, TypstUnavailable } from "@stemma/publish";
 import { isObject, sha256 } from "@stemma/records";
@@ -31,7 +31,8 @@ export function citeFormat(options: Options): number {
   const made = formatCitations(openCorpus(root), clusters.map((items, i) => ({ note: i + 1, items })));
   const text = [
     ...made.citations.map((n, i) => `${i + 1}. ${n}`), "", "Bibliography", ...made.bibliography, "",
-    ...made.problems.map((p) => `cite.format: note ${p.note}: ${p.problem === "no_source" ? `no source has the key ${p.key}; the note shows it marked` : `${p.key} holds reserved characters`}`),
+    ...made.problems.map((p) => `cite.format: note ${p.note}: ${problemWords(p)}${p.problem === "no_source" ? "; the note shows it marked" : ""}`),
+    ...(Object.keys(made.technical).length > 0 ? [technicalWords(Object.keys(made.technical).length)] : []),
     `Formatted by citeproc-js ${CITEPROC_VERSION} with ${STYLE.title} (${STYLE.file}, ${STYLE.commit.slice(0, 12)}) and ${LOCALE.file}.`,
   ].join("\n");
   emit(options, { notes: made.citations, bibliography: made.bibliography, problems: made.problems, citeproc: CITEPROC_VERSION, style: STYLE, locale: LOCALE }, `${text}\n`);
@@ -63,7 +64,7 @@ export async function buildReportCommand(options: Options, dir: string | undefin
     }
     throw error;
   }
-  const problems = built.problems.map((p) => `cite.format: ${p}`);
+  const problems = [...built.problems.map((p) => `cite.format: ${p}`), ...built.layout.map((p) => `quotation layout: ${p}`)];
   const ledger = evidenceLedger({
     corpus, spec, assembly: built.assembly, quotations: built.quotations,
     outputs: { "report.md": built.files["report.md"]!, "report.typ": built.files["report.typ"]! },
@@ -92,7 +93,8 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   for (const [name, text] of Object.entries(built.files)) writeFileSync(join(base, name), text);
   mkdirSync(join(base, "build"), { recursive: true });
   writeFileSync(join(base, "build/notes.json"), `${JSON.stringify({ notes: built.notes }, null, 1)}\n`);
-  const lines = [`Wrote ${Object.keys(built.files).map((n) => `${rel}/${n}`).join(", ")}: ${built.notes.length} notes, about ${built.words} words before the notes.`, ledgerWords(ledger), ...notCompared, ...problems];
+  const unverified = built.technical > 0 ? [`${technicalWords(built.technical)} ${rel}/verification.md lists them.`] : [];
+  const lines = [`Wrote ${Object.keys(built.files).map((n) => `${rel}/${n}`).join(", ")}: ${built.notes.length} notes, about ${built.words} words before the notes.`, ledgerWords(ledger), ...unverified, ...notCompared, ...problems];
   if (options.pdf) {
     const data = process.env.STEMMA_DATA;
     if (!data) throw new CommandError(4, "no_data_directory", "The plugin's data directory is not known, so the pinned Typst cannot be found or fetched. Run Stemma through its launcher.");

@@ -86,6 +86,29 @@ export function blockSpans(part: LoadedPart, main: string): { block: LoadedPart[
   return spans;
 }
 
+/** A preformatted block or a table of the main stream, with where its text lies in the joined stream. */
+export interface Region { start: number; end: number; block: LoadedPart["blocks"][number] }
+
+const regions = new WeakMap<TextView, Region[]>();
+
+/** The blocks of a source file whose layout counts, in reading order. */
+export function layoutRegions(view: TextView): Region[] {
+  let known = regions.get(view);
+  if (!known) {
+    regions.set(view, known = view.streams.main.spans.flatMap((span) => {
+      const part = view.part(span.index)!;
+      // Most parts hold no such block, and finding where every block lies takes time.
+      if (!part.part.blocks.some((b) => b.role === "preformatted" || b.role === "table")) return [];
+      return blockSpans(part.part, part.streams.main).flatMap(({ block, start, end }) => (
+        block.role === "preformatted" || block.role === "table" ? [{ block, start: span.start + start, end: span.start + end }] : []));
+    }));
+  }
+  return known;
+}
+
+/** Where the preformatted text of the main stream lies. */
+export const preformatted = (view: TextView): { start: number; end: number }[] => layoutRegions(view).filter((r) => r.block.role === "preformatted");
+
 const paragraphsOf = (part: LoadedPart, main: string): { start: number; end: number }[] =>
   blockSpans(part, main).flatMap(({ block, start, end }) => (PARAGRAPH_ROLES.includes(block.role) ? [{ start, end }] : []));
 
@@ -123,12 +146,13 @@ export function viewOf(loaded: LoadedText): TextView {
   const streams = { main: join("main"), notes: join("notes") };
   const folded: Partial<Record<StreamName, Folded>> = {};
   const byIndex = new Map(parts.map((p) => [p.index, p]));
-  return {
+  const view: TextView = {
     id: idOf(loaded.manifest)!, source: String(data.source), loaded, paged: data.paged === true,
     ...(isObject(data.original) && isObject(data.original.repository_file) && data.paged !== true
       ? { firstLine: Number(loaded.parts[0]?.front.first_line ?? 1) } : {}),
     method: String(conversion.method), level: String(conversion.level), parts, streams,
-    folded: (name) => (folded[name] ??= fold(streams[name].text, "stored")),
+    // No word is joined across a line break of preformatted text, where the break counts.
+    folded: (name) => (folded[name] ??= fold(streams[name].text, "stored", name === "main" ? preformatted(view) : [])),
     part: (index) => byIndex.get(index),
     partsOf: (name, start, end) => streams[name].spans.filter((s) => s.start < end && s.end > start).map((s) => s.index),
     address: (name, start, end) => streams[name].spans.filter((s) => s.start < end && s.end > start).map((s) => {
@@ -141,6 +165,7 @@ export function viewOf(loaded: LoadedText): TextView {
       };
     }),
   };
+  return view;
 }
 
 /** Reads each source file once in a run. A damaged one yields no view. */

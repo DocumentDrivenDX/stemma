@@ -767,9 +767,28 @@ or `version` in a plan); never guess one.
   That is coverage, not a problem to clear. A newer version is a new original:
   capture it beside the old one, and move a passage to it only when the author
   asks. `coverage` lists each source file's version. A rule shows what an
-  address says, not that the bytes are that release. Built citations may not
-  show the version; check the built notes, and tell the author where it is
-  missing.
+  address says, not that the bytes are that release.
+- **Citing it.** `build report` puts into each citation the version of the text
+  the passage was copied from: a version, `commit <full hash>` for a file of a
+  repository, or the number of a request for comments. It does so only where the
+  record says how the version was learned. Never type a version into a note. A
+  version recorded with no `version_basis` appears in no citation; the report's
+  `verification.md` says which. Where a source record states another version,
+  the note shows the one that was read and the build says so: ask the author
+  which is right before changing the record. Where the style has no place for a
+  version (as for a journal article or blog post), the note adds it in
+  parentheses and the bibliography does not show it. `cite format` takes no
+  passage, so it shows only what the source record states.
+- **Forms for technical sources.** Give each record the CSL type and variables
+  of its kind: software and a file of code, `software` (`version`, `publisher`);
+  data, `dataset` (`version`, `publisher`, `DOI`); a specification or standard,
+  `standard` (`authority`, `number`); a request for comments, `standard` or
+  `report` (`number` such as `RFC 3339`); a preprint, `article` with `genre`
+  `Preprint` (`publisher`, `number`); documentation for a release or another web
+  page, `webpage` (`container-title`, `URL`, and an organization as a `literal`
+  author). Take every value from the source or the author. These forms are
+  **unverified**: say so whenever you hand the author a built report that cites
+  one, and never call them correct Chicago style.
 - **Files from a code repository.** Capture the file itself with its
   repository, full commit and path: `source convert <file> --source <id>
   --repository <https address> --commit <40 hex> --path <path in it>
@@ -790,19 +809,30 @@ or `version` in a plan); never guess one.
   the author can compare with `git rev-parse <commit>:<path>`. Say that. Every
   line keeps its number (blank lines at the very start and end are not kept).
   Take a passage by lines, `passage capture --address <text id>/lines:12-18`;
-  its text and `line` locator are copied. A built quotation still joins the
-  lines, so show the passage's own text for code.
+  its text and `line` locator are copied. A built report prints it as a block,
+  line for line.
 
 - **Code and tables.** HTML and Markdown conversions by converter version 3
   keep preformatted text and code line for line (`preformatted` blocks) and
   tables as rows, with header rows marked. Read the conversion's notes: they say
-  what was not kept. The quotation rules and built reports do not yet treat or
-  print line breaks and spacing as part of a quotation, so never present a built
-  quotation as an exact code listing, command output or configuration file; show
-  the passage's own text. A source file whose manifest records `stemma-convert`
+  what was not kept. A source file whose manifest records `stemma-convert`
   1 or 2 has preformatted text collapsed into ordinary paragraphs (a PDF's code
-  has lost its indents), and other formats keep no code layout: tell the author,
-  who can check the original, or convert it again.
+  has lost its indents), and other formats keep no code layout: a quotation of
+  it is not an exact listing, so tell the author, who can check the original, or
+  convert it again.
+- **Quoting code, output and tables.** Capture the passage and cite it: its
+  quotation keeps the source's lines, indents and spacing, and `build report`
+  prints it as a block, with whole table rows as a table. To keep a table's
+  cells, capture from the start of a row to the end of a row, and include the
+  heading row if the reader needs it; none is added. `quote.present` reports
+  `layout_differs` where a quotation of preformatted text has the words with
+  other line breaks, indents or spacing: capture the lines again, and never
+  retype them. A chapter file has no code block, so quote there only words
+  within one line, spaced as the source spaces them. `build report` prints
+  `quotation layout: …` where an output cannot keep the layout (a line too long
+  for the PDF, part of a table row, or a source whose text is not held and whose
+  passage record does not say what it is). Pass each on in those words, and
+  never present that block as exact.
 - **PDF code and tables.** A PDF holds places, not lines of code or cells.
   Version 3 keeps code only where it is set in a fixed-width font on one
   character grid, and a table only where the file's own tags state its rows and

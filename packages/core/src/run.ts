@@ -29,7 +29,7 @@ import { fileResults, rulesResults } from "./checks/records.ts";
 import { result, sortResults } from "./findings.ts";
 import { claimReach, isReviewed } from "./review.ts";
 import type { NotRun, ReportBody, Result, Summary, Unreviewed } from "./report.ts";
-import { QUOTE_PROFILE } from "./matching/quote-fold.ts";
+import { PREFORMATTED_PROFILE, QUOTE_PROFILE } from "./matching/quote-fold.ts";
 
 export function recordResults(corpus: Corpus): Result[] {
   return [corpus.settings, ...corpus.records, ...corpus.partFiles].flatMap(fileResults).concat(rulesResults(corpus));
@@ -161,6 +161,7 @@ export function runChecks(corpus: Corpus, tools: Record<string, string>): { body
         .sort((a, b) => compareCodePoints(a.path, b.path)),
       profiles: [
         ...(results.some((r) => r.check === "quote.present" || r.check === "quote.self") ? [QUOTE_PROFILE] : []),
+        ...(results.some((r) => r.evidence.some((e) => e.name === "profile" && e.value === PREFORMATTED_PROFILE)) ? [PREFORMATTED_PROFILE] : []),
         ...(hasManuscript(corpus) && manuscriptOf(corpus).chapters.length > 0 ? [SENTENCE_PROFILE] : []),
       ],
     },

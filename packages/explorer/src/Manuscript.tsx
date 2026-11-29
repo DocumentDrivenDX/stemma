@@ -34,7 +34,10 @@ function QuotationLink({ view, id, open, inNote }: { view: ManuscriptView; id: s
     <a href={href} className={highlighted ? "stemma-quotation" : "stemma-quotation stemma-broken"} data-quotation={id} aria-current={open === href ? "true" : undefined}>
       {quotation?.text === undefined
         ? <>[Broken quotation <Text value={id} />: {quotation ? STATES[quotation.view.state] : "not in the view"}]</>
-        : <>“<Runs runs={quotationRuns(quotation.text, quotation.italic)} links={false} />{period}”{highlighted ? null : <> [not highlighted: {STATES[quotation.view.state]}]</>}</>}
+        // Preformatted text and tables keep their lines and take no quotation marks, as the report prints them.
+        : quotation.block
+          ? <><span className="st:block st:whitespace-pre-wrap st:font-mono"><Runs runs={quotationRuns(quotation.text, quotation.italic)} links={false} /></span>{highlighted ? null : <> [not highlighted: {STATES[quotation.view.state]}]</>}</>
+          : <>“<Runs runs={quotationRuns(quotation.text, quotation.italic)} links={false} />{period}”{highlighted ? null : <> [not highlighted: {STATES[quotation.view.state]}]</>}</>}
     </a>
   );
 }
@@ -151,7 +154,7 @@ function QuotationSource({ view, id, getView }: { view: ManuscriptView; id: stri
     <div ref={box} className="stemma-quoted" data-quotation={id} data-state={found?.view?.state}>
       <h3 className="st:mt-3 st:font-semibold">Quotation <Text value={id} /></h3>
       {quotation?.text === undefined ? null : (
-        <blockquote className="st:my-1 st:border-l-4 st:border-line st:pl-2">“<Runs runs={quotationRuns(quotation.text, quotation.italic)} links={false} />”</blockquote>
+        <blockquote className={`st:my-1 st:border-l-4 st:border-line st:pl-2${quotation.block ? " st:whitespace-pre-wrap st:font-mono" : ""}`}>{quotation.block ? null : "“"}<Runs runs={quotationRuns(quotation.text, quotation.italic)} links={false} />{quotation.block ? null : "”"}</blockquote>
       )}
       {!quotation || quotation.changes.length === 0 ? null : (
         <>

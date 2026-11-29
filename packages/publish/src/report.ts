@@ -4,9 +4,10 @@
 // formatted by citeproc-js; the outputs are Markdown, Typst source, and a
 // verification table kept apart from the publication. The same inputs give the
 // same bytes.
-import { type Cluster, containerOf, formatCitations, sourceByKey } from "@stemma/cite";
-import { placeLink, SourceTexts, textAt } from "@stemma/core";
-import { type Corpus, isObject, isRetired, joinPlaces, type JsonObject } from "@stemma/records";
+import { type Captured, type Cluster, containerOf, formatCitations, type Formatted, problemWords, sourceByKey, type TextVersion, versionOfText } from "@stemma/cite";
+import { keepsLayout, layoutAt, type LayoutPiece, placeLink, preformatted, recordedLayout, SourceTexts, textAt, type TextView, unitAt } from "@stemma/core";
+import { type Corpus, isObject, isRetired, joinPlaces, type JsonObject, versionWords } from "@stemma/records";
+import { blockPlain, mapBlock, markdownBlock, markdownLimits, type QuoteBlock, quoteBlocks, type Segment as QuotedSegment, typstBlock, typstLimits } from "./blocks.ts";
 
 export class ReportError extends Error {}
 
@@ -40,6 +41,32 @@ export interface Rendered {
   links?: string[];
   /** Copied from a passage record, because the source text is not held here to compare it with. */
   uncompared?: true;
+  /** The version of the text quoted, as its records give it, which the citation shows. */
+  captured?: Captured;
+  /** Versions recorded for the texts quoted with no record of how they were learned, which no citation shows. */
+  untraced?: string[];
+  /** The versions of passages that do not come from one version, so that the citation shows none. */
+  versionsDiffer?: string[];
+  /** For a quotation of preformatted text or a table, what it prints as, instead of in quotation marks (FR-108). */
+  blocks?: QuoteBlock[];
+  /** Of the layout, what the build could not keep or could not tell. */
+  layoutLost?: string[];
+}
+
+const INDENT_NOT_KEPT = "the passage starts after the indent of its first line, so that indent is missing from the block: capture the lines again";
+const LAYOUT_UNKNOWN = "its source text is not held here and its passage record does not say whether the words are preformatted text or a table, so they are printed as running text, which may not be their layout";
+const ITALIC_NOT_SET = "italics are not set within preformatted text or a table";
+
+/** Whether a passage of several lines begins just after the indent of a line of preformatted text. */
+function indentLeftOut(view: TextView, passage: JsonObject, layout: LayoutPiece[], exact: string): boolean {
+  const first = (passage.anchor as JsonObject[])[0]!;
+  if (layout[0]?.role !== "preformatted" || layout[0].start !== 0 || first.stream !== "main" || !exact.trim().includes("\n")) return false;
+  const span = view.streams.main.spans.find((s) => s.index === Number(first.index))!;
+  const at = span.start + unitAt(view.part(Number(first.index))!.streams.main, Number(first.start));
+  const holder = preformatted(view).find((r) => r.start <= at && at < r.end);
+  if (!holder) return false;
+  const before = view.streams.main.text.slice(Math.max(holder.start, view.streams.main.text.lastIndexOf("\n", at - 1) + 1), at);
+  return /^[ \t]+$/.test(before);
 }
 export interface Note { number: number; clusters: Cluster[]; passages: string[]; inline: string[]; comment?: string; text: string }
 
@@ -82,6 +109,9 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
   const locators: string[] = [];
   const labels = new Set<string>();
   const links = new Set<string>();
+  const versions: TextVersion[] = [];
+  const segments: QuotedSegment[] = [];
+  const layoutLost = new Set<string>();
   const provenance: Rendered["provenance"] = [];
   spec.passages.forEach((segment, n) => {
     const passage = corpus.byId.get(segment.passage)?.data;
@@ -116,15 +146,32 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
     });
     if (n > 0) pieces.push(segment.join ?? " ");
     pieces.push(recorded);
+    // Which of the words are preformatted text or a table: read from the source
+    // text, or where it is not held, from what the passage record keeps.
+    const manifest = corpus.texts.get(String(passage.text))?.manifest.data;
+    let layout: LayoutPiece[];
+    if (at.state === "ok") {
+      layout = layoutAt(at.view, passage);
+      if (indentLeftOut(at.view, passage, layout, recorded)) layoutLost.add(INDENT_NOT_KEPT);
+    } else if (manifest && isObject(manifest.original) && isObject(manifest.original.repository_file)) {
+      // A file of a repository is kept line for line throughout.
+      layout = [{ role: "preformatted", start: 0, end: [...recorded].length }];
+    } else {
+      const kept = recordedLayout(passage);
+      layout = kept ?? [];
+      if (!kept && manifest && recorded.includes("\n") && keepsLayout(manifest)) layoutLost.add(LAYOUT_UNKNOWN);
+    }
+    segments.push({ exact: recorded, pieces: layout, ...(segment.join === undefined ? {} : { join: segment.join }) });
+    versions.push(versionOfText(corpus, String(passage.text)));
     const link = placeLink(corpus, String(passage.text), passage.locator);
     if (link) links.add(link);
     locators.push(String((passage.locator as JsonObject).value));
     labels.add(String((passage.locator as JsonObject).label));
   });
-  let text = pieces.join("");
   const keep = new Set(spec.keep_hyphens ?? []);
   const joined: string[] = [];
-  text = text.replace(new RegExp(`(${WORD}+)-\\n(${WORD}+)`, "gu"), (_, a: string, b: string) => {
+  /** Words as a quotation in running text gives them: line-end hyphens joined unless kept, and line breaks made spaces. */
+  const asProse = (words: string): string => words.replace(new RegExp(`(${WORD}+)-\\n(${WORD}+)`, "gu"), (_, a: string, b: string) => {
     const word = `${a}-${b}`;
     if (keep.has(word)) {
       joined.push(`${a}-|${b} kept as ${word}`);
@@ -132,16 +179,27 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
     }
     joined.push(`${a}-|${b} joined as ${a}${b}`);
     return a + b;
-  });
-  text = text.replaceAll("\n", " ");
+  }).replaceAll("\n", " ");
+  const made = segments.some((s) => s.pieces.length > 0) ? quoteBlocks(segments, asProse) : undefined;
+  let blocks = made?.blocks;
+  for (const lost of made?.lost ?? []) layoutLost.add(lost);
+  let text = blocks ? "" : asProse(pieces.join(""));
+  const everything = () => (blocks ? blocks.map(blockPlain).join("\n") : text);
   for (const c of spec.corrections ?? []) {
-    if (text.split(c.was).length !== 2) throw new ReportError(`${spec.id}: the correction ${JSON.stringify(c.was)} does not match exactly once`);
-    text = text.replace(c.was, c.now);
+    if (everything().split(c.was).length !== 2) throw new ReportError(`${spec.id}: the correction ${JSON.stringify(c.was)} does not match exactly once`);
+    if (blocks) {
+      blocks = blocks.map((block) => mapBlock(block, (words) => words.replace(c.was, c.now)));
+      if (everything().includes(c.was) && !c.now.includes(c.was)) throw new ReportError(`${spec.id}: the correction ${JSON.stringify(c.was)} runs across table cells, which keep their own words`);
+    } else text = text.replace(c.was, c.now);
   }
   for (const word of spec.italic ?? []) {
-    if (!text.includes(word)) throw new ReportError(`${spec.id}: the italic ${JSON.stringify(word)} is not in the quotation`);
-    text = text.replaceAll(word, `*${word}*`);
+    if (!everything().includes(word)) throw new ReportError(`${spec.id}: the italic ${JSON.stringify(word)} is not in the quotation`);
+    if (blocks) {
+      if (blocks.some((block) => block.kind !== "prose" && blockPlain(block).includes(word))) layoutLost.add(ITALIC_NOT_SET);
+      blocks = blocks.map((block) => (block.kind === "prose" ? mapBlock(block, (words) => words.replaceAll(word, `*${word}*`)) : block));
+    } else text = text.replaceAll(word, `*${word}*`);
   }
+  if (blocks) text = blocks.map(blockPlain).join("\n");
   const seen = [...new Set(locators)];
   const [label = "page", ...others] = [...labels];
   if (others.length > 0) throw new ReportError(`${spec.id}: its passages are located by ${[label, ...others].join(" and ")}, which one citation cannot give`);
@@ -149,8 +207,15 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
   // Places named by section are listed, not run into a range as page numbers are.
   let locator = seen.length === 1 ? seen[0]! : label === "section" ? joinPlaces(seen) ?? seen.join("; ") : pageRange(seen[0]!, seen.at(-1)!);
   if (spec.note) locator += /\d$/.test(locator) ? "n" : " n";
+  // One citation gives one version: passages that do not agree on it are given none.
+  const traced = [...new Map(versions.map((v) => [JSON.stringify(v.captured ?? null), v.captured])).values()];
+  const untraced = [...new Set(versions.flatMap((v) => (v.untraced === undefined ? [] : [v.untraced])))];
   return {
     id: spec.id, cites: spec.cites, text, locator, label, joined, spec, provenance, ...(links.size > 0 ? { links: [...links] } : {}),
+    ...(blocks ? { blocks } : {}), ...(layoutLost.size > 0 ? { layoutLost: [...layoutLost] } : {}),
+    ...(traced.length === 1 && traced[0] ? { captured: traced[0] } : {}),
+    ...(traced.length > 1 ? { versionsDiffer: traced.map((c) => c?.version ?? c?.commit ?? "none recorded") } : {}),
+    ...(untraced.length > 0 ? { untraced } : {}),
     ...(uncompared ? { uncompared: true as const } : {}),
   };
 }
@@ -163,7 +228,9 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
 export const quotedInNote = (text: string): string => `“${text}${/[.?!]$/.test(text) ? "" : "."}”`;
 
 /** What a note's citation is made from: one quotation, with no locator and no text when it cannot be built. A locator with no label is a page. */
-export interface Member { id: string; locator?: string; label?: string; text?: string }
+export interface Member { id: string; locator?: string; label?: string; text?: string; captured?: Captured; block?: boolean }
+
+const sameVersion = (a: Captured | undefined, b: Captured | undefined) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
  * The citations of one note. Each run of consecutive quotations from the same
@@ -174,21 +241,24 @@ export interface Member { id: string; locator?: string; label?: string; text?: s
  */
 function noteCitations(note: number, groups: { cites: string; members: Member[] }[]): { cluster: Cluster; quotations: string[] }[] {
   const citations: { cluster: Cluster; quotations: string[] }[] = [];
+  // A block stands above a citation of its own, which no other quotation shares.
+  let alone = false;
   for (const { cites, members } of groups) {
     for (const p of members) {
-      const before = p.text === undefined ? "" : `${quotedInNote(p.text)} `;
+      const before = p.block ? undefined : p.text === undefined ? "" : `${quotedInNote(p.text)} `;
       const last = citations.at(-1);
       const item = last?.cluster.items[0];
       const label = p.label ?? "page";
-      if (last && item && p.locator !== undefined && item.key === cites && item.locator === p.locator && item.label === label && last.cluster.items.length === 1) {
+      if (!p.block && !alone && last && item && p.locator !== undefined && item.key === cites && item.locator === p.locator && item.label === label && sameVersion(item.captured, p.captured) && last.cluster.items.length === 1) {
         item.before = `${item.before}${before}`;
         last.quotations.push(p.id);
       } else {
         citations.push({
-          cluster: { note, items: [{ key: cites, ...(p.locator === undefined ? {} : { label, locator: p.locator }), before }] },
+          cluster: { note, items: [{ key: cites, ...(p.locator === undefined ? {} : { label, locator: p.locator }), ...(before === undefined ? {} : { before }), ...(p.captured ? { captured: p.captured } : {}) }] },
           quotations: [p.id],
         });
       }
+      alone = p.block === true;
     }
   }
   return citations;
@@ -214,7 +284,7 @@ export interface AssembledNote {
 export interface Assembly { paragraphs: Paragraph[]; notes: AssembledNote[] }
 
 /** What the assembly needs of a quotation: the work it is cited to and, when it can be built, its page and words. */
-export type Resolve = (id: string, where: string) => { cites?: string; locator?: string; label?: string; text?: string };
+export type Resolve = (id: string, where: string) => { cites?: string; locator?: string; label?: string; text?: string; captured?: Captured; blocks?: QuoteBlock[] };
 
 /** The manuscript template as segments: the one reading of it, behind both `report.md` and the manuscript view. */
 export function assemble(manuscript: string, resolve: Resolve): Assembly {
@@ -278,7 +348,8 @@ export function assemble(manuscript: string, resolve: Resolve): Assembly {
         if (groups.at(-1)?.cites !== found.cites) groups.push({ cites: found.cites, members: [] });
         groups.at(-1)!.members.push({
           id, ...(found.locator === undefined ? {} : { locator: found.locator }), ...(found.label === undefined ? {} : { label: found.label }),
-          ...(found.text === undefined ? {} : { text: found.text }),
+          ...(found.text === undefined ? {} : { text: found.text }), ...(found.captured ? { captured: found.captured } : {}),
+          ...(found.blocks ? { block: true } : {}),
         });
       }
       close();
@@ -300,6 +371,10 @@ export const clustersOf = (notes: AssembledNote[]): Cluster[] => notes.flatMap((
 
 export interface Built {
   files: Record<string, string>; notes: Note[]; words: number; problems: string[];
+  /** What the outputs could not keep, or could not tell, of the layout of block quotations. */
+  layout: string[];
+  /** How many works are cited in a technical form, all of which are unverified. */
+  technical: number;
   /** What the outputs were assembled from, which the evidence ledger reads. */
   assembly: Assembly; quotations: Map<string, Rendered>;
 }
@@ -320,8 +395,9 @@ export function buildReport(corpus: Corpus, spec: ReportSpec, manuscript: string
     return p;
   };
   const assembly = assemble(manuscript, get);
+  const quotationAsWritten = (id: string) => (passages.get(id)!.blocks ? `\u0000${id}\u0000` : `“${passages.get(id)!.text}”`);
   const written = (segments: Segment[]) => segments.map((s) => (
-    s.kind === "text" ? s.text : s.kind === "note" ? `[^${s.number}]` : `“${passages.get(s.id)!.text}”`)).join("");
+    s.kind === "text" ? s.text : s.kind === "note" ? `[^${s.number}]` : quotationAsWritten(s.id))).join("");
   const notes: Note[] = assembly.notes.map((n) => {
     const comment = n.comment ? written(n.comment) : undefined;
     return {
@@ -330,21 +406,102 @@ export function buildReport(corpus: Corpus, spec: ReportSpec, manuscript: string
   });
   const paragraphs = assembly.paragraphs.map((p) => (p.kind === "bibliography" ? "{{bibliography}}" : written(p.segments)));
   const formatted = formatCitations(corpus, clustersOf(assembly.notes), include);
-  const problems = formatted.problems.map((p) => `note ${p.note}: ${p.problem === "no_source" ? `no source has the key ${p.key}` : `the record of ${p.key} holds characters the formatter reserves`}`);
+  /** Where each block quotation stands, for what `report.pdf` cannot keep of it there. */
+  const places = new Map<string, Set<"body" | "note">>();
+  const partsOf = (text: string, place: "body" | "note"): Part[] => text.split(BLOCK_MARK).flatMap((piece, i): Part[] => {
+    if (i % 2 === 0) return piece === "" ? [] : [piece];
+    places.set(piece, (places.get(piece) ?? new Set()).add(place));
+    return [passages.get(piece)!];
+  });
+  const noteParts = new Map<number, Part[]>();
+  const problems = [
+    // One work cited twice has one difference to report.
+    ...new Set(formatted.problems.map((p) => (p.problem === "version_differs" || p.problem === "number_differs"
+      ? problemWords(p) : `note ${p.note}: ${problemWords(p)}`))),
+    ...[...passages.values()].flatMap((q) => (q.versionsDiffer
+      ? [`the quotation ${q.id} joins passages of texts that record different versions (${q.versionsDiffer.join("; ")}), so its note shows no version; quote each version separately`] : [])),
+  ];
   let at = 0;
-  for (const n of notes) {
-    const cited = formatted.citations.slice(at, at + n.clusters.length).join(" ");
-    at += n.clusters.length;
-    n.text = [cited, n.comment].filter(Boolean).join("\n\n    ");
+  for (const [index, n] of notes.entries()) {
+    // Citations run on after one another; a block quotation stands above its own.
+    const parts: Part[] = [];
+    let running = "";
+    const close = () => {
+      if (running !== "") parts.push(running);
+      running = "";
+    };
+    for (const citation of assembly.notes[index]!.citations) {
+      if (!citation.cluster) continue;
+      const cited = formatted.citations[at++]!;
+      const blocks = citation.quotations.filter((id) => passages.get(id)?.blocks);
+      if (blocks.length > 0) {
+        close();
+        parts.push(...blocks.flatMap((id) => partsOf(`\u0000${id}\u0000`, "note")));
+      }
+      running = [running, cited].filter(Boolean).join(" ");
+    }
+    close();
+    if (n.comment) parts.push(...partsOf(n.comment, "note"));
+    noteParts.set(n.number, parts);
+    const first = parts[0];
+    n.text = `${typeof first === "object" ? "\n\n    " : ""}${parts.map((p) => (typeof p === "string" ? p.trim() : markdownOf(p).replaceAll("\n", "\n    "))).join("\n\n    ")}`;
+    if (n.comment) n.comment = partsOf(n.comment, "note").map((p) => (typeof p === "string" ? p : markdownOf(p))).join("\n\n");
   }
-  const body = paragraphs.flatMap((p) => (p === "{{bibliography}}" ? ["## Bibliography", ...formatted.bibliography] : [p]));
-  const md = `${body.join("\n\n")}\n\n${notes.map((n) => `[^${n.number}]: ${n.text}`).join("\n")}\n`;
-  const prose = body.join("\n\n").split("## Bibliography")[0]!.replace(/\[\^\d+\]/g, "");
+  const body: Part[] = paragraphs.flatMap((p): Part[] => (
+    p === "{{bibliography}}" ? ["## Bibliography", ...formatted.bibliography] : withBlocksApart(partsOf(p, "body"))));
+  const layout: string[] = [];
+  for (const [id, where] of places) {
+    const quotation = passages.get(id)!;
+    const limits = [...where].flatMap((place) => quotation.blocks!.flatMap((block) => typstLimits(block, place)));
+    if (limits.length > 0) quotation.layoutLost = [...new Set([...quotation.layoutLost ?? [], ...limits])];
+  }
+  for (const quotation of passages.values()) layout.push(...(quotation.layoutLost ?? []).map((lost) => `the quotation ${quotation.id}: ${lost}`));
+  const printed = body.map((p) => (typeof p === "string" ? p : markdownOf(p)));
+  const md = `${printed.join("\n\n")}\n\n${notes.map((n) => `[^${n.number}]:${n.text.startsWith("\n") ? "" : " "}${n.text}`).join("\n")}\n`;
+  const prose = body.filter((p) => typeof p === "string").join("\n\n").split("## Bibliography")[0]!.replace(/\[\^\d+\]/g, "");
   const words = (prose.match(/[A-Za-z’'-]+/g) ?? []).length;
   return {
-    files: { "report.md": md, "report.typ": toTypst(body, notes), "verification.md": verification(corpus, spec, notes, passages, formatted.items) },
-    notes, words, problems, assembly, quotations: passages,
+    files: { "report.md": md, "report.typ": toTypst(body, noteParts), "verification.md": verification(corpus, spec, notes, passages, formatted) },
+    notes, words, problems, layout, assembly, quotations: passages, technical: Object.keys(formatted.technical).length,
   };
+}
+
+/** A piece of the report as it is printed: words in Markdown, or a quotation that prints as a block. */
+type Part = string | Rendered;
+
+/** Stands where a block quotation goes, between null characters, which no record or template text holds. */
+const BLOCK_MARK = /\u0000([A-Za-z0-9-]+)\u0000/;
+
+const markdownOf = (quotation: Rendered): string => quotation.blocks!.map(markdownBlock).join("\n\n");
+
+/** Punctuation and note markers and nothing else, which cannot make a paragraph of their own. */
+const LEFTOVER = /^(?:[\s.,;:!?)\]”’"']|\[\^\d+\])*$/;
+
+/**
+ * A paragraph that quotes a block is split around it. Where only punctuation and
+ * note markers follow the block, the markers move to the words that lead into
+ * it and the punctuation is left out, since neither can stand alone.
+ */
+function withBlocksApart(parts: Part[]): Part[] {
+  const out: Part[] = [];
+  parts.forEach((part, i) => {
+    if (typeof part !== "string") {
+      out.push(part);
+      return;
+    }
+    const text = parts.length === 1 ? part : part.trim();
+    if (text === "") return;
+    if (i > 0 && typeof parts[i - 1] !== "string" && LEFTOVER.test(text)) {
+      const markers = (text.match(/\[\^\d+\]/g) ?? []).join("");
+      if (markers === "") return;
+      const lead = out.at(-2);
+      if (typeof lead === "string") out[out.length - 2] = `${lead}${markers}`;
+      else out.push(markers);
+      return;
+    }
+    out.push(text);
+  });
+  return out;
 }
 
 // ---------- Typst ----------
@@ -365,9 +522,8 @@ export function typstText(s: string): string {
   return out.join("");
 }
 
-function toTypst(body: string[], notes: Note[]): string {
-  const byNumber = new Map(notes.map((n) => [n.number, n.text]));
-  const title = body.find((p) => p.startsWith("# "))?.slice(2) ?? "";
+function toTypst(body: Part[], notes: Map<number, Part[]>): string {
+  const title = body.find((p): p is string => typeof p === "string" && p.startsWith("# "))?.slice(2) ?? "";
   const lines = [
     `#set document(title: "${title.replace(/["\\]/g, "\\$&")}", date: none)`,
     '#set page(paper: "a4", margin: (x: 2.6cm, y: 2.8cm), numbering: "1")',
@@ -381,11 +537,17 @@ function toTypst(body: string[], notes: Note[]): string {
     "#show footnote.entry: set text(size: 8.6pt)",
     "",
   ];
-  const note = (text: string) => text.split("\n\n    ").map(typstText).join("\n\n");
+  const blocks = (quotation: Rendered, place: "body" | "note") => quotation.blocks!.map((block) => typstBlock(block, place, typstText)).join("\n");
+  const note = (parts: Part[]) => parts.map((p) => (typeof p === "string" ? p.trim().split("\n\n    ").map(typstText).join("\n\n") : blocks(p, "note"))).join("\n\n");
   let inBibliography = false;
   let previous = "";
   for (const para of body) {
     const after = previous;
+    if (typeof para !== "string") {
+      lines.push(blocks(para, "body"), "");
+      previous = "";
+      continue;
+    }
     previous = para;
     if (para.startsWith("# ")) {
       lines.push(`#align(center, text(size: 20pt, weight: "bold")[${typstText(para.slice(2))}])`);
@@ -414,7 +576,7 @@ function toTypst(body: string[], notes: Note[]): string {
     let pos = 0;
     for (const m of para.matchAll(/\[\^(\d+)\]/g)) {
       pieces.push(typstText(para.slice(pos, m.index)));
-      pieces.push(`#footnote[${note(byNumber.get(Number(m[1]))!)}]`);
+      pieces.push(`#footnote[${note(notes.get(Number(m[1]))!)}]`);
       pos = m.index! + m[0].length;
     }
     pieces.push(typstText(para.slice(pos)));
@@ -432,9 +594,46 @@ export const changesOf = (p: Rendered): string[] => [
   ...p.joined, ...(p.spec.italic ?? []).map((w) => `italic: ${w} (as on the page)`),
   ...p.spec.passages.flatMap((s) => (s.join_note ? [s.join_note] : [])),
   ...p.provenance.flatMap((pr) => pr.labelBasis.map((b) => `locator: ${b}`)),
+  ...(p.blocks ? ["printed as a block, with the lines, indents, rows and cells of the passage", ...p.blocks.flatMap(markdownLimits)] : []),
+  ...p.layoutLost ?? [],
 ];
 
-function verification(corpus: Corpus, spec: ReportSpec, notes: Note[], passages: Map<string, Rendered>, items: Record<string, unknown>): string {
+/** The works cited in a technical form: the form, the version its citations show, and that none of this is verified. */
+function technicalRows(corpus: Corpus, passages: Map<string, Rendered>, formatted: Formatted): string[] {
+  const works = Object.entries(formatted.technical).sort(([a], [b]) => keyOf(corpus, a).localeCompare(keyOf(corpus, b)));
+  if (works.length === 0) return [];
+  const cell = (text: string) => text.replace(/\|/g, "\\|");
+  const rows = works.map(([id, technical]) => {
+    const quoted = [...passages.values()].filter((p) => {
+      const source = sourceByKey(corpus, p.cites);
+      return source !== undefined && (source.id === id || containerOf(corpus, source)?.id === id);
+    });
+    const read = [...new Set(quoted.flatMap((p) => (p.captured ? [capturedWords(p.captured)] : [])))];
+    const untraced = [...new Set(quoted.flatMap((p) => p.untraced ?? []))];
+    const record = corpus.byId.get(id)?.data;
+    const stated = (Array.isArray(record?.bib) ? record.bib.filter(isObject) : []).find((b) => b.name === "version");
+    const version = [
+      ...read,
+      ...untraced.map((v) => `the quoted text records “${v}” with no record of how that was learned, so no citation shows it as the version read`),
+      ...(read.length === 0 && isObject(stated?.value) ? [`the source record states ${String(stated.value.value)}`] : []),
+    ];
+    const added = technical.added.length > 0
+      ? `The style has no place for ${technical.added.join(", ")} in this form: a note adds it in parentheses after the citation, and the bibliography does not show it.` : "";
+    return `| ${keyOf(corpus, id)} | ${technical.form} | ${cell(version.join("; ") || "none recorded")} | ${cell(added)} |`;
+  });
+  return ["", "## Technical citation forms (unverified)", "",
+    "citeproc-js formats the notes and bibliography entries of these works with the pinned style. These forms have not been compared with a style manual or approved by anyone, so treat them as unverified. A version the table shows as not recorded is a gap in the records, not a finding.", "",
+    "| Work | Form | Version of the text quoted | Not placed by the style |",
+    "|---|---|---|---|", ...rows];
+}
+
+const capturedWords = (c: Captured): string => [
+  ...(c.commit !== undefined && c.commit !== c.version ? [`commit ${c.commit}`] : []),
+  ...(c.version !== undefined ? [versionWords(c.version, c.basis)] : []),
+].join(", ");
+
+function verification(corpus: Corpus, spec: ReportSpec, notes: Note[], passages: Map<string, Rendered>, formatted: Formatted): string {
+  const { items } = formatted;
   const allPages = [...passages.values()].every((p) => p.label === "page");
   const rows = [
     "# Verification of the report’s notes", "",
@@ -459,6 +658,7 @@ function verification(corpus: Corpus, spec: ReportSpec, notes: Note[], passages:
       "| Passage | Place | Opens at |", "|---|---|---|",
       ...linked.map((p) => `| ${p.id} | ${`${p.label} ${p.locator}`.replace(/\|/g, "\\|")} | ${p.links!.map((link) => `<${link}>`).join("<br>")} |`));
   }
+  rows.push(...technicalRows(corpus, passages, formatted));
   rows.push("", "## Bibliographic details", "",
     "Where each detail of the cited works was read, as each source record's change log states it. Details recorded when a record was made are listed as recorded at intake.", "",
     "| Work | Recorded by | Where the details were read |", "|---|---|---|");

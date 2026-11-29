@@ -87,9 +87,9 @@ BIB-03 (FR-15, P0, M1). The corpus may hold sources the book does not cite; they
 
 #### Technical citation forms
 
-FRM-01 (FR-106, P0, M2). Software, source code at a commit, datasets, specifications and standards (requests for comments among them), preprints at a version, documentation for a named release, and web pages, those by an organization included, must each have a note and bibliography form, with a record that holds what the form needs. **Not built** as stated: records of many types exist and the formatter accepts them; the set of forms is not defined.
+FRM-01 (FR-106, P0, M2). Software, source code at a commit, datasets, specifications and standards (requests for comments among them), preprints at a version, documentation for a named release, and web pages, those by an organization included, must each have a note and bibliography form, with a record that holds what the form needs. **Built, with limits** (CONTRACT-006 G, "Technical citation forms"), tested on invented records: the forms are what the pinned style prints, and a version that was read is added in parentheses where the style has no place for it.
 
-FRM-02 (FR-106, FR-38, P0, M2). citeproc-js must format these forms in the project's style, and they must be labelled unverified until examples are approved. **Not built**: none has been compared with a style manual.
+FRM-02 (FR-106, FR-38, P0, M2). citeproc-js must format these forms in the project's style, and they must be labelled unverified until examples are approved. **Built** for report builds and `cite format`, which say the forms are unverified. None has been compared with a style manual or approved.
 
 ### Non-Functional Requirements
 

@@ -374,6 +374,68 @@ No output is claimed to conform to PDF/A or to be accessible unless verified.
 The build checks that Typst's note numbers equal those given to citeproc-js; a
 mismatch is a tool failure, because the citations would be wrong.
 
+**Technical citation forms (FR-99, FR-106; unverified).** The forms are what
+the pinned style prints for the CSL type and variables below. Stemma defines no
+form of its own except the two noted. **None has been compared with a style
+manual or approved by anyone.** Every build that cites one says so: `cite
+format` and `build report` in what they print, and a report's `verification.md`
+in a table that lists each such work, its form, and the version its citations
+show. They may change after examples are approved (FR-38).
+
+| Form | CSL `type` | What the record holds |
+|---|---|---|
+| Software | `software` | author or `publisher`, `version`, `issued`, `URL` or `DOI` |
+| Source code at a commit | `software` | author or `publisher`, title (the file's path or name, or the project's), `URL`; the commit comes from the text quoted |
+| Dataset | `dataset` | author, `publisher`, `version`, `issued`, `DOI` or `URL` |
+| Specification or standard | `standard` | `authority`, `number`, `issued`, `status` where the document states one, `URL` |
+| Request for comments | `standard` or `report` | author, `publisher`, `number` ("RFC 3339"), `issued`, `URL` |
+| Preprint at a version | `article`, `genre` "Preprint" | author, `publisher` (the repository), `number` (its identifier), `version`, `issued`, `URL` |
+| Documentation for a release | `webpage` | author, `container-title`, `version`, `URL` |
+| Web page, of an organization or not | `webpage` | author (an organization as a `literal` name), `issued` or the date variable `accessed`, `URL` |
+
+**The version read.** A citation made from a passage (I) shows the version that
+the record of the text it was copied from gives (CONTRACT-001 G, "Versions"):
+the text's own `original`, or the upstream record of the same original. A
+version is put into a citation only where the record says how it was learned. A
+version recorded with no `version_basis` is in no citation, and the table of
+`verification.md` quotes it and says why; a version not recorded is not guessed
+from an address. The value goes into a variable the style prints, in a copy of
+the CSL item, never into the record:
+
+- a repository file's commit, or a commit read from an address, is `number`,
+  `commit <40 digits>`. A different stated version of the same file is also
+  `version`;
+- a version read from a request for comments' address is `number`;
+- any other version is `version`;
+- where the record already says the same (`version` equal apart from case and a
+  leading `v` or `version`; a `number` that holds the commit or the number of the
+  request for comments; for arXiv, a `number` ending in the version), the
+  record's own writing is kept;
+- where the record states another `version`, the citation shows the version read,
+  and `cite.format` reports the difference. Where the record's `number` is
+  another number, it is kept and the version read is added as below, and
+  `cite.format` reports a differing request-for-comments number;
+- a title equal to a repository file's path or name keeps its letters: the style
+  does not capitalize it.
+
+**Stemma's own addition.** Where the style prints no such variable for the item's
+type (it prints no `version` for a journal article, a blog post, or a conference
+paper, for example), or the record's `number` is already taken by something
+else, each note that cites the passage ends the citation with the detail in
+parentheses, such as `(version 2.1)`, and the bibliography does not show it. The
+table of `verification.md` says so. A shortened note otherwise carries what the
+style gives it.
+
+**Several versions of one work.** Texts that give different citation details are
+formatted as separate items, so the bibliography lists each and the style
+shortens them apart (**Stemma's choice**: two versions of one source in one
+report). A source listed in `bibliography_include` and cited is not listed a
+second time without a version. Quotations whose citations differ in version share
+no citation. A quotation that joins passages of texts that give different
+versions shows none, and the build says so. A version read from a Project
+Gutenberg header is the header's own release and update line, which the style
+prints after its word "version".
+
 ### H. Browser preview and sentence links (M3)
 
 - The preview uses the same reader, projection, citeproc-js version, output
@@ -417,7 +479,8 @@ A quotation is copied from each passage's address, which must still give the
 passage's `quote.exact`, and the passage must belong to the cited source or the
 work it is `part_of`. Line-end hyphens are joined unless listed in
 `keep_hyphens`; line breaks become spaces; `corrections` and `italic` apply.
-Template text is never changed.
+Preformatted text and tables are the exception, below. Template text is never
+changed, but for the one case under "Quotations as blocks".
 
 Where a passage's text is not held (CONTRACT-007 H), the quotation is copied from
 the record's `quote.exact` instead, and its locator from the record. The command
@@ -440,6 +503,50 @@ the letter (author to recipient, date), so that a shortened note still names the
 volume and page. The order follows the practice that secondary guides attribute
 to the Chicago Manual of Style, 17th edition, 14.38; neither that text nor the
 18th edition's wording has been checked against the manual.
+
+**Quotations as blocks (FR-108; Stemma's choice of form, not checked against
+the manual).** A quotation with a passage that has a layout piece (CONTRACT-001
+G) is printed as blocks, with no quotation marks: preformatted words as they
+stand, each line, indent, and space, with LF line endings and without blank
+lines at their edges; rows of a table as a table, with the header rows among
+them marked and no header row added that was not quoted; other words of the
+passage as running text, given as above. The layout is read from the source
+text, or where it is not held from the passage record, and a file of a
+repository is preformatted throughout. `corrections` apply to the blocks'
+words; `italic` applies to running text only. Line-end hyphens are never joined
+within a block, and no line is rejoined, wrapped, or retyped on purpose.
+
+- In a note, each block stands above a citation of its own, which no other
+  quotation shares, followed by the author's comment; a block quoted within the
+  comment stands where the comment quotes it.
+- In the body, the paragraph is split around the block. Where only punctuation
+  and note markers follow it in the paragraph, the markers move to the end of the
+  words before the block, or to a line of their own where there are none, and the
+  punctuation is left out. This is the one change a build makes to template text.
+- `report.md` gives preformatted text as a fenced block, with a fence longer
+  than any run of backticks in it, and a table as a pipe table with its cells'
+  Markdown characters escaped.
+- `report.typ` gives preformatted text to Typst as a string, in DejaVu Sans
+  Mono, which Typst holds; nothing in it is read as markup. A tab is set as
+  spaces to the next stop of eight, since a PDF holds no tab. The type is made
+  smaller, to no less than 5.5 points, so that the longest line stays one line.
+  A table is a Typst table.
+
+**What an output cannot keep** is named by quotation ID, in what `build report`
+prints (`quotation layout: …`, exit 1) and in the changes column of
+`verification.md`, and the files are still written: a line too long to stay one
+line in `report.pdf`; part of a row, printed as lines with its cells not marked;
+rows with different numbers of cells; East Asian characters in a block, which
+the pinned faces may lack; italics asked for within a block; a passage of several
+lines that starts after its first line's indent; and, where the text is not held
+and the record has no `layout`, a quotation of several lines from a rules
+version 3 conversion, which is then printed as running text and said to be so.
+What `report.md` alone cannot keep is said only in `verification.md`: an empty
+heading row that Markdown requires above a table with none, and further heading
+rows read as ordinary rows. A source file converted by an earlier rules version
+whose text is not held and whose record has no `layout` is printed as running
+text, as before. No build from chapter files exists, so this section is for
+reports only.
 
 `verification.md` lists, for each note, each passage's address, record, printed
 page, how it was checked, and every change from the source text; and, for each

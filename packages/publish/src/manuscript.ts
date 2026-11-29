@@ -8,7 +8,7 @@
 // formatter gives for each bibliography entry. Nothing is found by matching
 // text. A link or a highlight that could be wrong is the worst failure, so every
 // doubt takes the text, the highlight or the link away.
-import { containerOf, cslItem, formatCitations, sourceByKey } from "@stemma/cite";
+import { containerOf, cslItem, formatCitations, problemWords, sourceByKey } from "@stemma/cite";
 import {
   emptyManuscript, MANUSCRIPT_SCHEMA, type ManuscriptBlock, type ManuscriptCitation, type ManuscriptEntry, type ManuscriptPart,
   type ManuscriptQuotation, type ManuscriptView, SOURCE_VIEW_SCHEMA, type SourceView, type SourceViewState, SourceTexts, SourceViews, InvalidInput,
@@ -196,6 +196,7 @@ function read(corpus: Corpus, spec: ReportSpec, template: string, include: strin
       if (holdsPath(inserted)) shown.view = { ...cleaned, state: "not_exported", why: WITHHELD_PATH, passages: [] };
       else {
         shown.text = built.text;
+        if (built.blocks) shown.block = true;
         if (italics.length > 0) shown.italic = italics;
         // A change is a sentence made of the list's values, so one path among them withholds them all.
         shown.changes = secret ? [WITHHELD_PATH] : changesOf(built).map((change) => (isLocalPath(change) ? WITHHELD_PATH : change));
@@ -211,6 +212,9 @@ function read(corpus: Corpus, spec: ReportSpec, template: string, include: strin
     return {
       ...(one.cites === undefined ? {} : { cites: one.cites }),
       ...(one.built ? { locator: one.built.locator, label: one.built.label, text: one.built.text } : {}),
+      ...(one.built?.blocks ? { blocks: one.built.blocks } : {}),
+      // A recorded version that looks like a path on someone's machine is kept out of the view.
+      ...(one.built?.captured && !holdsPath(one.built.captured.version ?? "") ? { captured: one.built.captured } : {}),
     };
   });
   const clusters = clustersOf(assembly.notes);
@@ -317,7 +321,8 @@ function read(corpus: Corpus, spec: ReportSpec, template: string, include: strin
   const problems = formatted.problems.map((p) => {
     const key = releasable(p.key) ?? "a withheld value";
     const where = p.note === 0 ? "bibliography_include" : `note ${p.note}`;
-    return p.problem === "no_source" ? `${where}: no source has the key ${key}` : `${where}: the record of ${key} holds characters the formatter reserves`;
+    const words = problemWords({ ...p, key, ...("record" in p ? { record: releasable(p.record) ?? "a withheld value", read: releasable(p.read) ?? "a withheld value" } : {}) });
+    return `${where}: ${words}`;
   });
   return { schema: MANUSCRIPT_SCHEMA, state: "read", blocks, notes, quotations, bibliography, works, problems };
 }

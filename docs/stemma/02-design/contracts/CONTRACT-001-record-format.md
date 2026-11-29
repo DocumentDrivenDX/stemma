@@ -407,6 +407,22 @@ the locator `title page`. A writer copies
 selected. A `locator.label` is a CSL locator term; `value` is the printed
 string (`xii`, `12r`, `88-89`). A passage is never re-anchored silently.
 
+**Layout of a passage (FR-108).** `layout` says which of the passage's words are
+preformatted text or rows of a table, so that a copy without the text can print
+them as the text lays them out. It is copied by script from the blocks at the
+address, in order. Each piece (`LayoutPiece`) holds `role` (`preformatted` or
+`table`), `start` and `end` (offsets in `quote.exact`, in code points), and for
+a table whose touched rows are all quoted whole, `table`: those rows as pipe
+rows (CONTRACT-007 E), with a delimiter row after the header rows among them.
+A table piece without `table` is part of a row, whose cells are not kept. Words
+within one cell, and notes, have no piece. A writer records the field where there
+is a piece, and also, empty, for a main-text passage of a source file converted
+by rules version 3 from HTML, Markdown, or PDF, where there is none. A record made
+before the field has none, and is read from the text. `quote.present` fails a
+record whose `layout` differs from what the text at its address gives
+(`passage_differs`). An older version of Stemma reports `layout` as an unknown
+field.
+
 **Places by section (FR-101).** A passage copied from the main text of a source
 file of a web page or Markdown original (`text/html`, `application/xhtml+xml`,
 `text/markdown`) with no pages, whose recorded converter version has rules

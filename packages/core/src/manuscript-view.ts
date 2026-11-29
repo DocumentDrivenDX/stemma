@@ -40,6 +40,8 @@ export interface ManuscriptQuotation {
   text?: string;
   /** The words the report's list sets in italics, each marked `*word*` in the text. */
   italic?: string[];
+  /** Preformatted text or a table, which the report prints as a block: the lines of `text` count. */
+  block?: boolean;
   /** How the report's text differs from the source text. */
   changes: string[];
   view: SourceView;
