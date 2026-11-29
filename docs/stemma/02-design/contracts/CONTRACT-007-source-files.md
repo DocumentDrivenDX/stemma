@@ -196,7 +196,8 @@ block. Text before the first block line is an error.
 A block may carry `level`, `label`, `continued`, `column` (`1` or `2`), `by`,
 and `basis`, which names the rule a role rests on (`markup`, `blank-line`,
 `chapter-line`, `repeated-line`, `printed-label`, `font-size`, `boundary-mark`,
-`site-furniture`, `page-image`, or `author_statement`). A converter MUST assign a role only when a
+`site-furniture`, `page-image`, or `author_statement`). A heading may also carry
+`anchor`, the name by which a link opens the original at it (I). A converter MUST assign a role only when a
 stated rule determines it. Otherwise the text stays `undetermined` and the part
 lists what was not determined. Line-end hyphens are kept as found.
 
@@ -212,7 +213,7 @@ Inline annotations do not nest and close within the block that opens them.
 Attribute values are in double quotes, with `&`, `"`, `<`, and `>` written
 `&amp;`, `&quot;`, `&lt;`, and `&gt;`; they hold no line break. A writer puts
 attributes in the order `role`, `level`, `label`, `continued`, `column`, `by`,
-`basis` on blocks, and `label`, `was`, `by`, `alt`, `basis` inline.
+`basis`, `anchor` on blocks, and `label`, `was`, `by`, `alt`, `basis` inline.
 
 **Escaping.** Source text is untrusted data. A `<` in source text MUST be
 written `&lt;`, and an `&` that begins `&lt;` or `&amp;` MUST be written
@@ -402,6 +403,22 @@ or colons (which reads as layout), a one-row table read as its cells, a fence
 never closed, indented text read as a list item's or note's text, and
 preformatted text or tables written as HTML in Markdown.
 
+**Headings' anchors (version 3).** In HTML and XHTML a heading block carries
+`anchor` where the page's markup gives the heading one. The first of these
+applies: the heading's own `id`; the `id`, or the `name` of an `a`, of an element
+inside it; the target of a link inside it to a place in the same page, where the
+link's text is empty or only `#`, `¶`, `§` or a link sign; then, going outwards
+from the heading, an empty `a` with a name or `id` directly before it or before
+an element around it, or the `id` of a `div`, `section`, `article`, `hgroup` or
+`header` around it, as long as no text stands in that element before the heading.
+A name counts only on the first element of the page that has it, since that is
+the one a link opens; a name with white space or more than 200 characters does
+not count. No anchor is made from a heading's words. Markdown headings carry
+none: the file states no address for them, and what a site that shows the file
+makes is not the original's. An anchor is outside the text streams (G), so it
+changes no passage's text digest. Passages are located by section from these
+parts as CONTRACT-001 G says.
+
 **A web page's own content (version 3).** HTML and XHTML pages, EPUB excluded,
 tell their own content from the rest of the site by what the markup states.
 Class names and IDs never count.
@@ -549,6 +566,7 @@ note is in the notes stream, and the running head in the furniture stream.
 |---|---|---|
 | Format, round trip, escaping, streams | Tests over synthetic sources on one macOS system | Right-to-left and complex scripts; very large works; other systems |
 | Converters | Tests over synthetic PDF, DOCX, HTML, EPUB, Markdown, and Gutenberg-style text; the worked example converts real PDFs on one system | Real Gutenberg, EPUB, and DOCX files from the range of tools |
+| Headings' anchors and places by section | Tests over an invented specification page and Markdown file | Real documentation sites and specifications, whose markup may state anchors or section numbers in other ways; DOCX, EPUB and plain text are not located by section |
 | Rules versions, code and tables, site furniture | Tests over invented pages: pinned version 2 output, restores under each recorded version, version 3 code and tables, and two renderings of a page whose site changed | Real pages and Markdown files from the range of tools; PDF code and tables, which no rule keeps; a passage taken as lines or rows by name |
 | Download stamps | Tests over invented stamps in each of the four forms; one real `annual_reviews` stamp | The other three forms in real files; any other form, which is left in place |
 | Determinism | Repeat conversions compared byte for byte on one system | Across systems and runtime versions |

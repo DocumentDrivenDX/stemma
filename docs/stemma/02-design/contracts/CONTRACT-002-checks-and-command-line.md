@@ -96,8 +96,8 @@ absent (exit 4 if it cannot) and then runs
 | `source compare <text id> --with <text file> --against <text> [--independent] --actor <kind>:<name>` | Compare another text of the same pages (form feeds between them) and save a `supplied_text` `comparison_run` | M1 |
 | `review add <text id> --scope <scope> [--pages <indexes>] [--passage <id>] [--fields <list>] --against <text> --outcome <outcome> [--flag <index>\|<reading>\|<suggestion>\|<note>]... [--original-sha256 <hex>] [--note <text>] --actor <kind>:<name>` / `review list [<text id>]` | Record a person's review or a model's flag (CONTRACT-001 G); list reviews and whether each is current | M1 |
 | `coverage [<text id>]` | For each source file, report the method, parts reviewed whole by a person, flags, each current or stale comparison run with per-page agreement, and every disagreement with both readings. It emits no finding | M1 |
-| `passage find --source <id> <words>` | List the passage addresses where words occur under the quotation rules, with page or chapter | M1 |
-| `passage capture --address <address> --actor <kind>:<name> [--note <text>]` | Make a `passage` from an address such as `txt-…/105:main:120-240` or a range `txt-…/105:main:900-+106:main:0-80`, copying its exact text and locator, and print them with the quotation as the joining rules render it | M1 |
+| `passage find --source <id> <words>` | List where the words stand in the source's text, main text and notes (headings, lists, quotations, code, tables and captions included; site furniture, running heads and picture descriptions are not source text and are not searched): for each place its address, pages or sections, the locator a capture would copy and, where it has an anchor, the address that opens it. Under `quote-fold/0`, except that a letter's case and word boundaries are ignored: such a match, `loose`, is widened to whole words. Matches of the words as given (`exact`, `normalized`) come first. The first 20 are listed, with the `total`. Exit 1 when there is none | M1 |
+| `passage capture --address <address> [--to <address>] --actor <kind>:<name> [--note <text>]` | Make a `passage` from an address such as `txt-…/105:main:120-240` or a range `txt-…/105:main:900-+106:main:0-80`, copying its exact text and locator, and print them with the quotation as the joining rules render it. With `--to`, a later address in the same source file and stream, it copies everything from the start of the first to the end of the second; a second address that starts or ends before the first does is refused (exit 5) | M1 |
 | `cite format --input <file\|->` | Format notes in order and the bibliography from source records with citeproc-js and the pinned Chicago notes-and-bibliography style and locale (CONTRACT-006 G): input `{"notes": [[{"key", "locator", "label"?}], …]}`. A key that names no source is shown marked and reported as `cite.format` (exit 1); nothing is made up | M1 |
 | `build report [<dir>] [--check] [--pdf]` | Build the report in `<dir>` (default `report`) as CONTRACT-006 I defines: `report.md`, `report.typ`, `verification.md`, the evidence ledger `evidence.json` (CONTRACT-006 J), and with `--pdf` `report.pdf` typeset by the pinned Typst. `--check` writes nothing and exits 1 when a file differs from what the build gives. A quotation that cannot be copied as recorded stops the build and writes nothing (exit 5); text that is not held is not such a case (CONTRACT-006 I). `--pdf` fetches the pinned Typst into the plugin's data directory once and checks its SHA-256 before use; a refused or failed fetch exits 4 after the text files are written | M1 |
 | `source capture <original> [--source <id\|key>] --acquired-at <time> [--origin <text>] [--source-version <text>] --actor <kind>:<name>` | Record an original for a new or named source in an `upstream` record, and keep a copy in `.stemma/originals/`, without converting it. An original already held writes nothing unless another source is named. A later `source convert` of it must name the source (else `already_held`) and takes the time, origin, and version from that record; a conversion identical to one the source holds writes nothing | M1 |
@@ -548,7 +548,7 @@ reviewed or not.
 | `cite.key` | FR-29 | A citation key matches no source | a source record is unreadable |
 | `bib.uncited` | FR-29, FR-15 | A source in `bibliography_include` is cited nowhere. Cited sources enter the built bibliography automatically, so no other entry can be uncited | no manuscript to read |
 | `quote.present` | FR-29, FR-20, FR-90 | A quotation or note extract is absent from the source text; a passage's `quote.exact` is not the text at its address; or a citation made from a passage has a quotation or locator that differs from it | no usable text, only `poor` text without a pass, or a note anchor that cannot be found |
-| `quote.page` | FR-29, FR-87 | The quoted words are not on the cited page or in the cited chapter or paragraph, or only partly on the cited pages | the pages they lie on have no label, or the source has no such locator |
+| `quote.page` | FR-29, FR-87, FR-101 | The quoted words are not on the cited page or in the cited chapter, section or paragraph, or only partly on the cited pages | the pages they lie on have no label, or the source has no such locator |
 | `quote.self` | FR-29 | A quotation of eight or more words attributed to a source duplicates a claim marked as the book's own | none duplicates one, and a claim record cannot be read |
 | `locator.extent` | FR-29 | A locator is outside the recorded extent for its term, or else outside the printed pages, chapters, or paragraphs of the source file | no extent or map in the locator's numbering, a source with no pages for a page locator, a page between mapped pages with no label, or a locator that cannot be read |
 | `meta.source` | FR-29, FR-86 | Title, authors, year, or venue disagree with what the copy states | the value cannot be found in the copy's stated identity or title page text, or its source file is damaged |
@@ -814,7 +814,22 @@ the chapters stated by the source file's sections and the paragraphs counted
 within them. A page locator for a source file with no pages, or any locator with
 no matching extent or map, is `no_extent`. A range that runs backwards, mixes
 styles, or abbreviates its end, and forms such as `41ff.`, are
-`unparsable_locator`. A partial source file's labels cover only its pages, and
+`unparsable_locator`. A `section` locator with no recorded extent is compared
+with the headings of the source's files that have no pages, whatever converter
+version made them; where there are none, it is `no_extent` as before. It may be
+written as CONTRACT-001 G writes it, or typed as a number, `§ 4.2`, or a
+heading's words, each with an optional `, para. N` or `paras. N-M`; case and the
+kind of quotation mark are ignored, and a number is also looked for at the start
+of a heading. A section that is not there, or a paragraph beyond the section's
+last, fails (`section_not_found`). It is `unverifiable` (`no_extent`) where a
+number is cited and no heading is numbered, or where the place is not found and
+another source file of the source has pages or no headings; a range of sections
+(`4-4.2`, `4ff.`, an `end`) is `unparsable_locator`. For such a locator,
+`quote.page` takes a cited section with no paragraph to include the sections
+under it, and counts a cited paragraph within the named section only; words in a
+note, or in a source file with pages or no headings, cannot be placed. A
+`paragraph` locator is compared as before, with the paragraphs counted within
+their chapter. A partial source file's labels cover only its pages, and
 the finding says so. `quote.present`, `quote.page`, and `locator.extent` emit
 nothing for a citation whose key names no single source (`cite.key` reports it).
 

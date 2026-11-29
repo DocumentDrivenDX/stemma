@@ -8,6 +8,7 @@ import { manifestsUnread } from "./held.ts";
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
 import { cited } from "./cited.ts";
+import { judgeSections, sectionedViews, sectionsOf } from "../sections.ts";
 
 type Style = "arabic" | "roman_lower" | "roman_upper";
 export interface Numbered { style: Style; value: number }
@@ -132,7 +133,7 @@ function runs(labels: Set<string>): { style: Style; first: number; last: number 
   return out;
 }
 
-type Reason = "outside_extent" | "outside_page_map" | "unparsable_locator" | "no_extent" | "page_not_mapped" | "record_unreadable" | "text_not_held";
+type Reason = "outside_extent" | "outside_page_map" | "section_not_found" |"unparsable_locator" | "no_extent" | "page_not_mapped" | "record_unreadable" | "text_not_held";
 interface Verdict { outcome: "pass" | "fail" | "unverifiable"; reason?: Reason; evidence: Evidence[] }
 
 const meta = (name: string, value: string): Evidence => ({ name, class: "metadata", value });
@@ -171,6 +172,19 @@ export function judgeLocator(texts: SourceTexts, source: JsonObject, locator: Js
   const unused = ids.filter((id) => !texts.view(id));
   if (manifestsUnread(texts.corpus)) return unverifiable("record_unreadable");
   if (unused.length > 0) return unverifiable(texts.notHeld(unused) ? "text_not_held" : "record_unreadable");
+  const { views } = texts.of(String(source.id));
+  const sectioned = term === "section" ? sectionedViews(views) : [];
+  if (sectioned.length > 0) {
+    const { outcome, reason, problems } = judgeSections(sectioned, sectioned.length < views.length, locator);
+    return {
+      outcome, ...(reason ? { reason } : {}),
+      evidence: [
+        meta("extent", `${sectioned.reduce((n, v) => n + sectionsOf(v).length, 0)} section heading(s) (in your source files)`),
+        ...sectioned.map((v): Evidence => ({ name: "source_text", class: "location", value: v.loaded.manifest.path })),
+        ...problems.map((p) => meta("problem", p)),
+      ],
+    };
+  }
   const mapped = TERMS.has(term) ? mappedPlaces(texts, String(source.id), term) : undefined;
   if (!mapped || mapped.labels.size === 0) {
     const unpaged = (term === "page" || term === "folio") && ids.length > 0 && ids.every((id) => !texts.view(id)!.paged);

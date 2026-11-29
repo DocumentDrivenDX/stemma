@@ -6,7 +6,7 @@
 // after formatting, so the processor cannot change a character of it. Output is
 // Markdown with *italic*.
 import CSL from "citeproc";
-import type { Corpus, JsonObject } from "@stemma/records";
+import { type Corpus, type JsonObject, printedPlaces } from "@stemma/records";
 import { cslItem, type CslItem, containerOf, sourceByKey } from "./csl.ts";
 import style from "../vendor/chicago-notes-bibliography.csl" with { type: "text" };
 import localeText from "../vendor/locales-en-US.xml" with { type: "text" };
@@ -186,6 +186,8 @@ export function formatCitations(corpus: Corpus, clusters: Cluster[], include: st
     const holds: string[] = [];
     const hold = (text: string) => `${HOLD_OPEN}${holds.push(text) - 1}${HOLD_CLOSE}`;
     const befores = new Set<number>();
+    /** The held places, which end in a heading's quotation marks when no paragraph follows. */
+    const closing = new Set<number>();
     const named: Formatted["cited"][number] = [];
     const citationItems: object[] = [];
     const missing: string[] = [];
@@ -211,8 +213,12 @@ export function formatCitations(corpus: Corpus, clusters: Cluster[], include: st
         items[target] ??= cslItem(corpus, container);
       }
       named.push({ source: id, listed: target });
+      // A section that Stemma names is printed as the place itself, "§ 4.2, para. 3": the
+      // processor is given a stand-in under the label it puts no term before.
+      const placed = item.locator && item.label === "section" ? printedPlaces(item.locator) : undefined;
+      if (placed !== undefined) closing.add(holds.length);
       citationItems.push({
-        id: target, ...(item.locator ? { locator: item.locator, label: item.label ?? "page" } : {}),
+        id: target, ...(item.locator ? (placed !== undefined ? { locator: hold(placed), label: "page" } :{ locator: item.locator, label: item.label ?? "page" }) : {}),
         ...(prefix ? { prefix } : {}), ...(item.after ? { suffix: hold(item.after) } : {}),
       });
     }
@@ -223,7 +229,11 @@ export function formatCitations(corpus: Corpus, clusters: Cluster[], include: st
       const [, changed] = engine.processCitationCluster({ citationID: id, citationItems, properties: { noteIndex: cluster.note } }, pre, []) as [unknown, [number, string, string][]];
       pre.push([id, cluster.note]);
       const made = markdown(changed.find((c) => c[2] === id)?.[1] ?? "");
-      const fill = (put: (i: number) => string) => made.replace(new RegExp(`${HOLD_OPEN}(\\d+)${HOLD_CLOSE}`, "g"), (_, i: string) => put(Number(i)));
+      // The style's comma or full stop goes inside the marks that end a heading held here.
+      const fill = (put: (i: number) => string) => made.replace(new RegExp(`${HOLD_OPEN}(\\d+)${HOLD_CLOSE}([,.]?)`, "g"), (_, i: string, stop: string) => {
+        const held = put(Number(i));
+        return stop !== "" && closing.has(Number(i)) && held.endsWith("”") ? `${held.slice(0, -1)}${stop}”` : `${held}${stop}`;
+      });
       text = fill((i) => holds[i]!);
       without = fill((i) => (befores.has(i) ? "" : holds[i]!));
     }

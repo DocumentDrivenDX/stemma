@@ -1730,6 +1730,10 @@
       {
        "module": "stemma_record",
        "element": "Locator.page_index"
+      },
+      {
+       "module": "stemma_record",
+       "element": "Locator.anchor"
       }
      ],
      "extensions": {
@@ -1761,6 +1765,13 @@
          "type": {
           "kind": "scalar",
           "name": "integer"
+         },
+         "cardinality": "optional"
+        },
+        "anchor": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
          },
          "cardinality": "optional"
         }
@@ -1811,6 +1822,15 @@
      "extensions": {},
      "cardinality": "one",
      "scalarType": "integer"
+    },
+    {
+     "id": "Locator.anchor",
+     "kind": "field",
+     "name": "anchor",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "cardinality": "one",
+     "scalarType": "string"
     },
     {
      "id": "IndirectQuote",

@@ -398,6 +398,19 @@ page, how it was checked, and every change from the source text; and, for each
 cited work, where its details were read, from the source record's change log. It
 is not part of the publication. `report.typ` escapes all text (G5).
 
+**Places by section.** A `section` locator in the form of CONTRACT-001 G that
+names headings, or a number with paragraphs, is printed as the place itself, with
+no term of the style's before it: `§ 4.2, para. 3`; `“Isolation levels,” para. 2`;
+for a repeated heading `“Example” under “Waiting,” para. 1`; several places
+separated by semicolons, with an en dash in a range of paragraphs. Any other
+value of a `section` locator, a bare number included, is given to the style,
+which prints its own term. Several passages of one quotation that are located by
+section are listed, the paragraphs of one section together, and never run into a
+range as page numbers are. Where a passage's locator has an `anchor` and its
+original's retrieval address is recorded, `verification.md` lists the address
+that opens the section; the report's notes are unchanged by it. These forms are
+Stemma's choice: neither was checked against the manual.
+
 ### J. Evidence ledger
 
 `build report` also writes `evidence.json` in the report's directory (FR-97). It

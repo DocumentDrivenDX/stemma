@@ -4,13 +4,13 @@ import { type CommandGroup, STRING } from "./command.ts";
 
 export const group: CommandGroup = {
   name: "passage",
-  options: { source: STRING, actor: STRING, address: STRING },
+  options: { source: STRING, actor: STRING, address: STRING, to: STRING },
   usage: [
     "  passage find --source <id> <words>",
-    "  passage capture --address <address> --actor <kind>:<name>",
+    "  passage capture --address <address> [--to <last address>] --actor <kind>:<name>",
   ],
   commands: {
     "passage find": { options: ["source"], args: 1, run: (options, rest) => passageFind(options, rest[0]) },
-    "passage capture": { options: ["actor", "address"], args: 0, writes: true, run: passageCapture },
+    "passage capture": { options: ["actor", "address", "to"], args: 0, writes: true, run: passageCapture },
   },
 };

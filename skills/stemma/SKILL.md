@@ -187,8 +187,10 @@ holds them, report this; do not delete files or rewrite git history unasked.
   `"passage"` and no `quotation` or `locator`; the script copies both. If you
   must record the author's own existing citation, enter their words exactly as
   written and let the checks compare them.
-- Never invent a source, quotation, page number, or locator. A source with no
-  pages is cited by chapter or paragraph.
+- Never invent a source, quotation, page number, section, or locator. A source
+  with no pages is cited by the place the script copies: for a web page or
+  Markdown text, a section and a paragraph within it; otherwise chapter or
+  paragraph (see "Places in a source with no pages").
 
 ## Research notes
 
@@ -388,7 +390,7 @@ Then run `doctor`. At session start in a project, read its `rules.md` and run
 | `source verify <text id> --original <file>` / `source compare <text id> --with <file> --against <what>` | Record a comparison with the original, or with another text of the same pages |
 | `source seal <text id> --actor person:<name>` | Record edits a person made to page files |
 | `review add …` / `review list` / `coverage [<text id>]` | Track reviews and flags; show verification coverage and disagreements |
-| `passage find --source <id> <words>` / `passage capture --address <address>` | Find words; copy a passage and its locator |
+| `passage find --source <id> <words>` / `passage capture --address <address> [--to <later address>]` | Find words in any kind of block, whatever their case and inside longer words; copy a passage, or everything from one place to a later one, with its locator |
 | `resolve <source id> [--via crossref\|internet_archive --identifier <value>]` | Make and save a catalogue lookup (uses the network) |
 | `cite format --input <absolute file>` | Format notes and a bibliography in Chicago notes-and-bibliography style (18th edition, citeproc-js) from source records: `{"notes": [[{"key": "…", "locator": "…"}], …]}` |
 | `build report [<dir>] [--check] [--pdf]` | Build a report from `<dir>/report.json` (its manuscript file and quotation list) and the passage and source records: Markdown, Typst, a verification table, the evidence ledger, and with `--pdf` a PDF typeset by the pinned Typst, fetched once into the data directory and checked against its digest. `--check` writes nothing and exits 1 if the files are stale. Where a quoted work's text is not held, quotations come from their passage records: pass on how many were not compared with source text, and never call those checked |
@@ -720,12 +722,33 @@ or `version` in a plan); never guess one.
   notes, and tell the author when they say the page did not show where its
   content is, so that parts of the site may remain source text, or when
   something of the page's own was marked.
-- **Paragraph numbers on a web page.** A page with no pages or numbered chapters
-  is cited by a paragraph number counted over the whole captured page: its
-  content only where converter version 3 marked the rest, and menus, sidebars
-  and footers too in earlier conversions or where nothing marks them. It is not
-  printed on the page, and another capture may count differently. Say so, and
-  help a reader find the place by the quoted words.
+- **Places in a source with no pages.** A passage copied from an HTML or Markdown
+  source file made by converter version 3 is located by `section`: the number a
+  heading states (`4.2, para. 3`), else the heading's words
+  (`“Isolation levels”, para. 2`; a repeated heading under the one above it, as
+  `“Waiting” > “Example”, para. 1`), with the paragraph counted from that
+  heading, list items, code blocks and tables included. Builds print these as
+  `§ 4.2, para. 3` and `“Isolation levels,” para. 2`. Where the page gives the
+  heading an anchor, `passage find` and `passage capture` print the address that
+  opens it, and a built report's `verification.md` lists it; it has not been
+  checked against the live page. The paragraph number is Stemma's own count: a
+  reader finds it by counting under that heading. To copy a longer stretch, find
+  its first and last words and run `passage capture --address <first> --to
+  <last>`. A `loose` match differs in case or is part of a word: the address
+  covers whole words, so read what it holds before capturing it.
+- **Where there is no section.** Words before the first heading, under headings
+  that repeat with nothing above to tell them apart, in a note, or in a source
+  file of another format or an earlier converter version keep a chapter or a
+  paragraph number counted over the whole captured page (menus and footers too
+  in earlier conversions or where nothing marks them). It is not printed on the
+  page, and another capture may count differently. Say so, and help a reader
+  find the place by the quoted words. Stored locators are never rewritten. For a
+  section locator, a passage has to be captured from a version 3 source file:
+  convert the original again, which writes another source file, only when the
+  author asks.
+- A number that opens a heading is taken as a section number only where it is
+  plainly one; a heading such as "16.1 Changes" with no section 16 is cited by
+  its words. Never type a section number the document does not state.
 
 **Image-only and paper sources.** Stemma has no recognition engine. If the
 author has a recognition tool, use its output with `--method ocr` and name it;

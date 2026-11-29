@@ -5,8 +5,8 @@
 // verification table kept apart from the publication. The same inputs give the
 // same bytes.
 import { type Cluster, containerOf, formatCitations, sourceByKey } from "@stemma/cite";
-import { SourceTexts, textAt } from "@stemma/core";
-import { type Corpus, isObject, isRetired, type JsonObject } from "@stemma/records";
+import { placeLink, SourceTexts, textAt } from "@stemma/core";
+import { type Corpus, isObject, isRetired, joinPlaces, type JsonObject } from "@stemma/records";
 
 export class ReportError extends Error {}
 
@@ -36,6 +36,8 @@ export interface Rendered {
   /** The kind of place the passages give, such as page or paragraph (CONTRACT-006 G). */
   label: string; joined: string[]; spec: QuotationSpec;
   provenance: { passage: string; address: string; labelBasis: string[] }[];
+  /** Addresses that open the cited sections in the originals, where the passages keep their anchors. */
+  links?: string[];
   /** Copied from a passage record, because the source text is not held here to compare it with. */
   uncompared?: true;
 }
@@ -79,6 +81,7 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
   const pieces: string[] = [];
   const locators: string[] = [];
   const labels = new Set<string>();
+  const links = new Set<string>();
   const provenance: Rendered["provenance"] = [];
   spec.passages.forEach((segment, n) => {
     const passage = corpus.byId.get(segment.passage)?.data;
@@ -113,6 +116,8 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
     });
     if (n > 0) pieces.push(segment.join ?? " ");
     pieces.push(recorded);
+    const link = placeLink(corpus, String(passage.text), passage.locator);
+    if (link) links.add(link);
     locators.push(String((passage.locator as JsonObject).value));
     labels.add(String((passage.locator as JsonObject).label));
   });
@@ -141,9 +146,13 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
   const [label = "page", ...others] = [...labels];
   if (others.length > 0) throw new ReportError(`${spec.id}: its passages are located by ${[label, ...others].join(" and ")}, which one citation cannot give`);
   if (spec.note && label !== "page") throw new ReportError(`${spec.id}: "note" marks a note on a page, and this passage is located by ${label}`);
-  let locator = seen.length === 1 ? seen[0]! : pageRange(seen[0]!, seen.at(-1)!);
+  // Places named by section are listed, not run into a range as page numbers are.
+  let locator = seen.length === 1 ? seen[0]! : label === "section" ? joinPlaces(seen) ?? seen.join("; ") : pageRange(seen[0]!, seen.at(-1)!);
   if (spec.note) locator += /\d$/.test(locator) ? "n" : " n";
-  return { id: spec.id, cites: spec.cites, text, locator, label, joined, spec, provenance, ...(uncompared ? { uncompared: true as const } : {}) };
+  return {
+    id: spec.id, cites: spec.cites, text, locator, label, joined, spec, provenance, ...(links.size > 0 ? { links: [...links] } : {}),
+    ...(uncompared ? { uncompared: true as const } : {}),
+  };
 }
 
 /**
@@ -442,6 +451,13 @@ function verification(corpus: Corpus, spec: ReportSpec, notes: Note[], passages:
       const changes = changesOf(p);
       rows.push(`| ${n.number} | ${id}${n.inline.includes(id) ? " (quoted in the text)" : ""} | ${address} | ${p.label === "page" ? p.locator : `${p.label} ${p.locator}`} | ${p.spec.checked ?? "not recorded"} | ${changes.join("; ") || "none"} |`);
     }
+  }
+  const linked = [...passages.values()].filter((p) => p.links);
+  if (linked.length > 0) {
+    rows.push("", "## Cited places in the originals", "",
+      "Each address is the one the original was retrieved from, with the anchor the original gives the cited section. Whether the page there still holds the cited words was not checked.", "",
+      "| Passage | Place | Opens at |", "|---|---|---|",
+      ...linked.map((p) => `| ${p.id} | ${`${p.label} ${p.locator}`.replace(/\|/g, "\\|")} | ${p.links!.map((link) => `<${link}>`).join("<br>")} |`));
   }
   rows.push("", "## Bibliographic details", "",
     "Where each detail of the cited works was read, as each source record's change log states it. Details recorded when a record was made are listed as recorded at intake.", "",

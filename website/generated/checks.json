@@ -289,7 +289,7 @@
   },
   {
     "id": "locator.extent",
-    "summary": "A citation's page or other locator must fall inside the extent recorded on the source or, for pages, folios, chapters and paragraphs, inside what the source files hold.",
+    "summary": "A citation's page or other locator must fall inside the extent recorded on the source or, for pages, folios, chapters, paragraphs and the sections of a source with no pages, inside what the source files hold.",
     "limits": "It tests range only, not that anything is on that page. Source files made from part of a work cover only that part.",
     "findings": [
       {
@@ -306,6 +306,14 @@
         "why": "A page or other locator that is not in the work sends a reader nowhere, and is a common sign of an invented or mistyped citation.",
         "suggestions": [
           "Check the number against the source and correct it. If it is right, your source file holds only part of the work or leaves that page without a label."
+        ]
+      },
+      {
+        "reason": "section_not_found",
+        "message": "A citation names a section, or a paragraph within one, that is not among the headings and paragraphs in your source files.",
+        "why": "A page or other locator that is not in the work sends a reader nowhere, and is a common sign of an invented or mistyped citation.",
+        "suggestions": [
+          "Find the words with `passage find`, capture them, and cite the passage, so that the section and paragraph are copied. If the locator is right, your source file may hold only part of the work."
         ]
       },
       {
@@ -517,7 +525,7 @@
   },
   {
     "id": "quote.page",
-    "summary": "Where a citation gives a quotation and a locator, the quoted words must be on that page, or in that chapter or paragraph.",
+    "summary": "Where a citation gives a quotation and a locator, the quoted words must be on that page, or in that chapter, section or paragraph.",
     "limits": "It relies on the page labels in the source files. Where a part has no label, it reports that it could not check.",
     "findings": [
       {
@@ -538,7 +546,7 @@
       },
       {
         "reason": "place_unknown",
-        "message": "Where the quoted words lie could not be compared with the locator: that part of the text has no such page label, chapter or paragraph.",
+        "message": "Where the quoted words lie could not be compared with the locator: that part of the text has no such page label, chapter, section or paragraph.",
         "why": "A reader who turns to the cited place and does not find the words cannot check them.",
         "suggestions": [
           "Establish the page labels (`source pages`, `source label`) from what shows them, or cite a locator the source's text has."
