@@ -1064,6 +1064,61 @@
     ]
   },
   {
+    "id": "restricted.leak",
+    "summary": "Searches the project's files for the exact positions of restricted sites that are stored outside the project, and reports a restricted record that still holds geometry. A finding gives the file and position, never the value.",
+    "limits": "Finds a position written as decimal numbers or as degrees with N, S, E and W, and strings the author listed. It cannot find a place name, a description, a picture or its location data, other grids, or what git history holds. Where the store is not present, it reports that nothing was compared. A pass is not proof that no file gives a site away.",
+    "findings": [
+      {
+        "reason": "value_found",
+        "message": "A stored value of a restricted location is written in a file. The value is not repeated here.",
+        "why": "This output can disclose a restricted site's position: whoever is given the file, or a copy, build, or export of it, can read where the site is.",
+        "suggestions": [
+          "Open the file at the position in the evidence and take the value out. Git history, earlier exports and builds, and anything already sent to a model may still hold it. Writing can carry on meanwhile."
+        ]
+      },
+      {
+        "reason": "record_holds_value",
+        "message": "A location record marked restricted holds geometry that only the store outside the project may hold. No output includes it.",
+        "why": "This output can disclose a restricted site's position: whoever is given the file, or a copy, build, or export of it, can read where the site is.",
+        "suggestions": [
+          "Run `restricted mark <location id> --class restricted --release withhold`, with the record's ID from the file name: it moves the geometry to the restricted store. Git history may still hold it."
+        ]
+      },
+      {
+        "reason": "store_absent",
+        "message": "The project has restricted locations and the restricted store is not here, so no file was compared with their values.",
+        "why": "A restricted value written in a file or an output would go unnoticed here, and this output can disclose a restricted site's position.",
+        "suggestions": [
+          "On the computer that holds the store, run `check` or `scan release` again, or name it with --restricted-dir. Where the store is not meant to be, as on a build server, nothing needs doing; this stays reported. A site restricted with no exact value recorded anywhere has nothing to store."
+        ]
+      },
+      {
+        "reason": "store_unreadable",
+        "message": "An entry of the restricted store cannot be read, so its value was not looked for.",
+        "why": "This output can disclose a restricted site's position: whoever is given the file, or a copy, build, or export of it, can read where the site is.",
+        "suggestions": [
+          "Repair the entry, or write it again with `restricted set <location id> --input -`."
+        ]
+      },
+      {
+        "reason": "file_unreadable",
+        "message": "A project file could not be read, so it was not compared with restricted values.",
+        "why": "This output can disclose a restricted site's position: whoever is given the file, or a copy, build, or export of it, can read where the site is.",
+        "suggestions": [
+          "Make the file a readable UTF-8 file inside the project, then run `check` again."
+        ]
+      },
+      {
+        "reason": "check_error",
+        "message": "The check itself failed while running, so this was not checked.",
+        "why": "This is a defect in Stemma, not a pass.",
+        "suggestions": [
+          "Report the defect together with the Stemma version."
+        ]
+      }
+    ]
+  },
+  {
     "id": "source.changed",
     "summary": "Lists the passages, notes, claims and citations that rest on a source file or source since retired, on page text that has changed since a passage was captured, or on a passage captured before the source's details changed.",
     "limits": "A citation that names no passage is taken to rest on its source's files retired after the citation was recorded; a citation written in a manuscript with no record is not compared with retired files, and the report says so. Stemma cannot yet record that you have looked, so a finding stays listed. Damaged source files are reported by source.pages and source.held.",

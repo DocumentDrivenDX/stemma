@@ -115,6 +115,12 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   graph export --audience author [--page] [--out <dir>]
   graph status [--out <dir>]
   graph neighbors <record id> [--depth <n>] [--limit <n>]
+  restricted set <location id> --input <file outside the project|->
+  restricted get <location id>
+  restricted mark <location id> --class public|restricted --release exact|area|withhold [--reason <text>] --actor <kind>:<name>
+  scan release [<path>...]
+  map argument [--chapter <id> | --branch <claim id>] [--audience author]
+  map places [--audience author]
   browse [--no-open] [--idle-minutes <n>] [--originals <path>]...
              serves the explorer to a browser on this computer until stopped;
              originals are shown from .stemma/originals/ and the named places
@@ -122,7 +128,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              read-only tools for an agent over standard input and output (MCP);
              the plugin declares it, and the host starts it
 
-Options: --project <dir> (default: nearest ancestor holding stemma.json), --format text|json
+Options: --project <dir> (default: nearest ancestor holding stemma.json), --format text|json,
+--restricted-dir <dir> (the restricted store; outside the project)
 Only ingest --fetch, ingest --refresh-lookups, source locate --fetch and resolve use the network, and build draft, build camera-ready or build report --pdf once, to fetch the pinned Typst.
 Exit codes: 0 done, nothing open; 1 done, findings open; 2 usage or not implemented;
 3 project unreadable; 4 wrong runtime; 5 request not valid; 70 internal error.
