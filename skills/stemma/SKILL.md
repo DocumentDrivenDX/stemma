@@ -676,12 +676,16 @@ What to tell them, once:
   are positions from the PDF's text layer. A scanned page with invisible
   recognition text gets no highlight but, where it can be placed, an
   **approximate** one: dashed boxes the page labels as estimated. Nothing checks
-  that they lie on the printed words or that the page says them. Page images,
-  scans with no text layer, weak or ambiguous places, and, on a page that is not
-  a scan, words split by a hyphen at a line end, ligatures, rotated or
-  right-to-left text, or anything covered or unclear get no mark. This is
-  expected: pass on the reason the page gives. Do not edit or reconvert source
-  text, move a passage's address, or change a quotation to get a mark.
+  that they lie on the printed words or that the page says them. On a page that
+  is not a scan, a word split by a hyphen at a line end is marked only where the
+  quotation holds the whole word, neither half has a number, and the next line is
+  plainly the one below on that page; a ligature (ff, fi, fl, ffi, ffl, st) only
+  where all its letters are quoted. Page images, scans with no text layer, weak
+  or ambiguous places, and, on a page that is not a scan, other split words and
+  ligatures, rotated or right-to-left text, or anything covered or unclear get no
+  mark. This is expected: pass on the reason the page gives. Do not edit or
+  reconvert source text, move a passage's address, or change a quotation to get a
+  mark.
 
 ### The chapters in the browser
 

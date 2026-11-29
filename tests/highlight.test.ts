@@ -122,11 +122,11 @@ describe("US-123-AC3 geometry that is not plain gives no box", () => {
     };
     const read = await pageText(rawPdf(ligature));
     expect(read).toContain("ﬁeld");
-    expect(await reason(ligature, "ﬁeld of")).toBe("ligature");
+    expect(await reason(ligature, "ﬁeld of")).toBe("boxes");
     expect(await reason(ligature, "of reeds")).toBe("boxes");
   });
 
-  test("a quotation that joins, begins, or ends at a word split by a hyphen, across a page too", () => {
+  test("a quotation that meets a split word it does not hold whole, or a break in doubt, across a page too", () => {
     const pages = [
       { blocks: [{ role: "paragraph", content: "The first ha-\nlf of the word, and a la-" }] },
       { blocks: [{ role: "paragraph", content: "goon beyond it, well-\nkept." }] },
@@ -139,13 +139,155 @@ describe("US-123-AC3 geometry that is not plain gives no box", () => {
       const made = targetRanges(view, index, "main", start, start + quote.length);
       return "refused" in made ? made.refused : "ranges";
     };
-    // Joins; ends with a first half in a line; begins with a second half; ends a page with one; begins a page with a second half.
-    for (const [index, quote] of [[0, "first ha-\nlf of"], [0, "first ha-"], [0, "lf of the"], [0, "and a la-"], [1, "goon beyond"], [1, "kept"]] as const) {
+    // Takes in a first half alone, with or without its hyphen; a second half alone; a part of either; a word going on to the
+    // next page; and one begun on the page before.
+    for (const [index, quote] of [[0, "first ha-"], [0, "first ha"], [0, "lf of the"], [0, "f of the"], [0, "ha-\nl"], [0, "a-\nlf of"], [0, "and a la-"], [0, "and a la"], [1, "goon beyond"], [1, "oon"], [1, "kept"], [1, "well-"]] as const) {
       expect([quote, at(index, quote)]).toEqual([quote, "hyphen_split"]);
     }
-    for (const [index, quote] of [[0, "The first"], [0, "of the word"], [1, "beyond it"], [1, "it, well"]] as const) {
+    // "well" alone is half of "well-kept" too.
+    expect(at(1, "it, well")).toBe("hyphen_split");
+    for (const [index, quote] of [[0, "The first"], [0, "of the word"], [0, "first ha-\nlf of"], [0, "ha-\nlf"], [1, "beyond it"], [1, "it, well-\nkept."], [1, "well-\nkept"]] as const) {
       expect([quote, at(index, quote)]).toEqual([quote, "ranges"]);
     }
+  });
+});
+
+/** One part's source text, and what a quotation of it is held to: as the server makes it from a passage. */
+function targetOf(text: string, quote: string, blocks = [{ role: "undetermined", content: text }]) {
+  const view = viewOf([...corpusOf({ pages: [{ blocks }] as never, records: [] }).texts.values()][0]!);
+  const words = view.part(0)!.streams.main;
+  const start = words.indexOf(quote);
+  expect(start).toBeGreaterThanOrEqual(0);
+  return targetRanges(view, 0, "main", start, start + quote.length);
+}
+
+/** Courier, in which every character is 600 thousandths wide: at 20 units, 12 each. */
+const COURIER = { fonts: "/C 6 0 R", objects: ["<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>"] };
+const set = (text: string, y: number, x = 40, size = 20, font = "C"): string => `BT /${font} ${size} Tf ${x} ${y} Td (${text}) Tj ET`;
+const typed = (...lines: string[]): Raw => ({ ...COURIER, content: lines.map((l, i) => set(l, 700 - i * 24)).join("\n") });
+
+/** The answer to a quotation, from the offsets a passage would record to the reading of the page. */
+async function marked(raw: Raw, quote: string): Promise<string | [number, number, number][]> {
+  const bytes = rawPdf(raw);
+  const text = await pageText(bytes);
+  const found = targetOf(text, quote);
+  if ("refused" in found) return found.refused;
+  const made = await locateOnPage(bytes, { sha256: sha256(bytes), size: bytes.length, page: 1, page_count: 1, ...found });
+  if (made.state !== "boxes") return made.state === "none" ? made.reason : made.state;
+  // Each box as its left and right edges and the baseline it lies about, in the page's units.
+  return made.boxes.map((b) => [Math.round(b.left * 600), Math.round((b.left + b.width) * 600), Math.round((800 - (b.top + b.height) * 800 + 4.4) / 4) * 4]);
+}
+
+/** The box of the characters from `from` up to `to` of a Courier line that begins at `x`. */
+const cells = (from: number, to: number, y: number, x = 40): [number, number, number] => [x + from * 12, x + to * 12, y];
+
+describe("US-123-AC10 a word split at a line end, held whole", () => {
+  test("the boxes lie on exactly the quoted letters: the first half and its hyphen, then the rest", async () => {
+    const page = typed("It can-", "not be done yet.");
+    expect(await marked(page, "can-\nnot be")).toEqual([cells(3, 7, 700), cells(0, 6, 676)]);
+    expect(await marked(page, "It can-\nnot")).toEqual([cells(0, 7, 700), cells(0, 3, 676)]);
+    // The words around are not taken in, and a word split twice is held whole.
+    expect(await marked(typed("an in-", "ter-", "national pact"), "in-\nter-\nnational")).toEqual([cells(3, 6, 700), cells(0, 4, 676), cells(0, 8, 652)]);
+    // Punctuation around the split word may be left out.
+    expect(await marked(typed("the \\(not-", "able\\), said"), "not-\nable")).toEqual([cells(5, 9, 700), cells(0, 4, 676)]);
+  });
+
+  test("a quotation that holds only a part of the split word is never marked: not “can” of “can-not”, nor “not” alone", async () => {
+    const page = typed("It can-", "not be done yet.");
+    for (const quote of ["It can", "It can-", "can", "not be done", "not", "can-\nno", "an-\nnot be", "-\nnot", "ot be"]) {
+      expect([quote, await marked(page, quote)]).toEqual([quote, "hyphen_split"]);
+    }
+    expect(await marked(typed("an in-", "ter-", "national pact"), "in-\nter-")).toBe("hyphen_split");
+    expect(await marked(typed("an in-", "ter-", "national pact"), "ter-\nnational")).toBe("hyphen_split");
+  });
+
+  test("a break at a number or a dash is not marked, since joining it could change what is said", async () => {
+    for (const [first, second, quote] of [
+      ["pages 10-", "20 of it", "10-\n20"], ["an F-", "16 flew", "F-\n16"], ["the 20-", "year plan", "20-\nyear"],
+      ["mid-", "1990s now", "mid-\n1990s"], ["it fell -", "not far", "fell -\nnot"], ["it fell -", "not far", "not far"], ["a \\(-", "x\\) term", "(-\nx)"],
+    ] as const) {
+      expect([quote, await marked(typed(first, second), quote)]).toEqual([quote, "hyphen_split"]);
+    }
+  });
+
+  test("the next line must plainly be the one below: columns set row by row or out of order, a gap, another size, or a line between", async () => {
+    const QUOTED = "ha-\nlf";
+    const page = (...parts: string[]): Raw => ({ ...COURIER, content: parts.join("\n") });
+    expect(await marked(page(set("the ha-", 700), set("lf done", 676)), QUOTED)).toEqual([cells(4, 7, 700), cells(0, 2, 676)]);
+    const cases: [string, Raw][] = [
+      ["the next row's left column, after a right column", page(set("the ha-", 700, 340), set("lf done", 676, 40))],
+      ["the top of the next column", page(set("the ha-", 300), set("lf done", 700, 340))],
+      ["a line above", page(set("the ha-", 700), set("lf done", 724))],
+      ["three lines down", page(set("the ha-", 700), set("lf done", 628))],
+      ["smaller type, as a note's", page(set("the ha-", 700), set("lf done", 676, 40, 14))],
+      ["a line to the right that begins past the hyphen", page(set("the ha-", 700), set("lf done", 676, 130))],
+      ["a line between them, drawn later", page(set("the ha-", 700), set("lf done", 660), set("another line", 680))],
+    ];
+    for (const [name, raw] of cases) expect([name, await marked(raw, QUOTED)]).toEqual([name, "hyphen_split"]);
+  });
+
+  test("halves with other words of the page between them, and code, are not marked", async () => {
+    const raw = typed("the ha-", "1 a note", "lf done");
+    const bytes = rawPdf(raw);
+    const blocks = [{ role: "paragraph", content: "the ha-" }, { role: "footnote", label: "1", content: "1 a note" }, { role: "paragraph", content: "lf done" }];
+    const found = targetOf("", "ha-\nlf", blocks);
+    if ("refused" in found) throw new Error(found.refused);
+    expect(await pageText(bytes)).toBe("the ha-\n1 a note\nlf done");
+    const made = await locateOnPage(bytes, { sha256: sha256(bytes), size: bytes.length, page: 1, page_count: 1, ...found });
+    expect(made.state === "none" && made.reason).toBe("hyphen_split");
+    const code = [{ role: "preformatted", basis: "fixed-pitch", content: "run --dry-\nrun now" }];
+    expect(targetOf("", "dry-\nrun", code)).toMatchObject({ refused: "hyphen_split" });
+  });
+
+  test("every other doubt still refuses a split quotation: covered, another word's glyphs, and invisible text", async () => {
+    const raw = typed("It can-", "not be done yet.");
+    expect(await marked({ ...raw, content: `${raw.content}\n40 670 30 20 re f` }, "can-\nnot")).toBe("covered");
+    expect(await marked({ ...raw, content: `3 Tr ${raw.content}` }, "can-\nnot")).toBe("invisible_text");
+    expect(await marked({ ...raw, content: `${raw.content}\n${set("may", 676, 41)}` }, "can-\nnot")).not.toBeArray();
+  });
+});
+
+describe("US-123-AC11 a ligature wholly inside the quotation", () => {
+  /** Courier whose code 1 draws its `fi` shape, and what the file's own map calls it, if it says. */
+  const ligature = (text: string, map?: string): Raw => {
+    const cmap = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T def 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <01> <${[...(map ?? "")].map((c) => c.charCodeAt(0).toString(16).padStart(4, "0")).join("")}> endbfchar endcmap end end`;
+    return {
+      content: set(text, 700, 40, 20, "L"), fonts: "/L 6 0 R",
+      objects: [
+        `<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [1 /fi] >>${map === undefined ? "" : " /ToUnicode 7 0 R"} >>`,
+        ...(map === undefined ? [] : [stream("", cmap)]),
+      ],
+    };
+  };
+
+  test("as one character, or spelled out by the file's map: the boxes lie on exactly the quoted glyphs, the ligature as one", async () => {
+    // Twelve units a glyph: "A " is two glyphs, the ligature one, then "eld".
+    for (const [map, word] of [[undefined, "ﬁeld"], ["ﬁ", "ﬁeld"], ["fi", "field"]] as const) {
+      const raw = ligature("A \\001eld of reeds", map);
+      expect(await pageText(rawPdf(raw))).toBe(`A ${word} of reeds`);
+      expect([word, await marked(raw, word)]).toEqual([word, [cells(2, 6, 700)]]);
+      expect([word, await marked(raw, `A ${word} of`)]).toEqual([word, [cells(0, 9, 700)]]);
+      expect([word, await marked(raw, "of reeds")]).toEqual([word, [cells(7, 15, 700)]]);
+    }
+  });
+
+  test("a quotation that begins or ends inside a spelled-out ligature is not marked", async () => {
+    const raw = ligature("A \\001eld of reeds", "fi");
+    for (const quote of ["ield of", "ield", "A f", "f"]) expect([quote, await marked(raw, quote)]).toEqual([quote, "ligature"]);
+  });
+
+  test("one shape for anything but a Latin ligature is not marked: a word, a denial, digits, other letters", async () => {
+    for (const map of ["not", "no", "10", "st", "Th", "fin", "f1"]) {
+      const raw = ligature("A \\001eld of reeds", map);
+      expect([map, await marked(raw, `${map}eld of`)]).toEqual([map, "ligature"]);
+    }
+  });
+
+  test("with a split word beside it", async () => {
+    const made = ligature("the \\001ne-", "fi");
+    const raw: Raw = { ...made, content: `${made.content}\n${set("ness of it", 676, 40, 20, "L")}` };
+    expect(await marked(raw, "fine-\nness")).toEqual([cells(4, 8, 700), cells(0, 4, 676)]);
+    expect(await marked(raw, "ine-\nness")).toBe("hyphen_split");
   });
 });
 
