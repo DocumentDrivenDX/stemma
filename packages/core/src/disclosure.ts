@@ -11,6 +11,7 @@ import {
   sha256, showControls,
 } from "@stemma/records";
 import type { AnnotationListing, ListedAnnotation } from "./annotations.ts";
+import { CONFIRMED_WHAT } from "./audit.ts";
 import { hasManuscript } from "./checks/bibliography.ts";
 import { BUILD_CHECKS } from "./checks/build.ts";
 import { manuscriptOf } from "./checks/cited.ts";
@@ -67,6 +68,8 @@ export interface Disclosure {
     rival_readings: number;
     rival_stage_notes: number;
     confirmed: number;
+    /** What each of those has confirmed. */
+    confirmed_means: typeof CONFIRMED_WHAT;
     /** Of the confirmed, those whose named result the checks still report as a failure. */
     confirmed_still_reported: number;
     suspected_with_evidence: number;
@@ -203,6 +206,7 @@ function auditOf(files: LoadedFile[], checks: ReportBody): Disclosure["audit"] {
     rival_readings: rival.filter((f) => typeof f.data!.rival === "string").length,
     rival_stage_notes: rival.filter((f) => typeof f.data!.rival !== "string").length,
     confirmed: confirmed.length,
+    confirmed_means: CONFIRMED_WHAT,
     confirmed_still_reported: confirmed.filter((f) => isObject(f.data!.result) && failing.has(String(f.data!.result.finding_key))).length,
     suspected_with_evidence: suspected.filter(evidenced).length,
     suspected: suspected.filter((f) => !evidenced(f)).length,
@@ -297,7 +301,7 @@ export function renderDisclosure(d: Disclosure): string {
     ]),
     ...section("Chapter audits", [
       `Rival readings recorded: ${audit.rival_readings}. Other notes of the rival-reading stage: ${audit.rival_stage_notes}.`,
-      `Citation-stage findings: ${audit.confirmed} confirmed, ${audit.suspected_with_evidence} suspected with evidence, ${audit.suspected} suspected. Retired findings: ${audit.retired}.`,
+      `Citation-stage findings: ${audit.confirmed} confirmed (${CONFIRMED_WHAT}), ${audit.suspected_with_evidence} suspected with evidence, ${audit.suspected} suspected. Retired findings: ${audit.retired}.`,
       `Confirmed means only that the finding was recorded naming a failing result of a scripted check; its words are a model's. Of the ${audit.confirmed} confirmed, the checks still report ${audit.confirmed_still_reported} of those results as failing. A suspected finding, with evidence or without, is a model's judgment.`,
       ...(audit.unexamined_sources.length === 0 ? [] : [`Sources an audit records it did not examine: ${audit.unexamined_sources.map(line).join(", ")}.`]),
       ...(audit.not_counted.length === 0 ? [] : [`Audit records that break a record rule and are not counted: ${audit.not_counted.map(line).join(", ")}.`]),

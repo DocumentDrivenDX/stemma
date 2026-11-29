@@ -1,6 +1,6 @@
 // `audit record` and `disclosure` (CONTRACT-002 B14). Neither calls a model,
 // and nothing waits for an audit or a disclosure.
-import { annotationListing, type AuditEntry, type AuditPlan, disclosureOf, planAuditRecord, renderDisclosure, runChecks, withholdValues } from "@stemma/core";
+import { annotationListing, type AuditEntry, type AuditPlan, CONFIRMED_WHAT, disclosureOf, planAuditRecord,renderDisclosure, runChecks, withholdValues } from "@stemma/core";
 import { showControls } from "@stemma/records";
 import { randomToken, writeStaged } from "@stemma/workspace";
 import { actorOf, emit, openCorpus, type Options, readInput, reportRecords, requireProject, tools, underWriteLock, usageError, VERSION, written } from "../context.ts";
@@ -11,11 +11,12 @@ const line = (value: string): string => showControls(value).replace(/[\n\t]+/g, 
 
 function entryLine(e: AuditEntry): string {
   const result = e.result;
-  const said = result ? `${line(result.check)} gave ${result.outcome}${result.reason_code ? ` (${line(result.reason_code)})` : ""}: ${line(result.message)}${result.open || result.outcome === "pass" ? "" : " (a person dismissed it; the result is unchanged)"}` : "";
+  const gave = result ? `${line(result.check)} gave ${result.outcome}${result.reason_code ? ` (${line(result.reason_code)})` : ""}: ${line(result.message)}${result.open || result.outcome === "pass" ? "" : " (a person dismissed it; the result is unchanged)"}` : "";
+  const said = e.unrelated === undefined ? gave : `${gave} (that failure is not about ${e.unrelated === "chapter" ? "this chapter" : "the claim this finding names"}, so it confirms nothing here)`;
   const chosen = e.passages.length > 0 ? `passage(s) ${e.passages.map(line).join(", ")}, chosen by the model; that they show the problem is its judgment` : "";
   const and = chosen ? `; also ${chosen}` : "";
   const state = e.rival !== undefined ? `suspected, a rival reading: claim ${line(e.rival)} (unreviewed), which attacks ${line(e.claim!)} through ${line(e.relation!)}${and}`
-    : e.basis === "failed_check" ? `confirmed, by the scripted result only: ${said}. The finding's own words are the model's${and}`
+    : e.basis === "failed_check" ? `confirmed (${CONFIRMED_WHAT}): ${said}. The finding's own words are the model's${and}`
     : e.basis === "evidence" ? `suspected, with evidence: ${[said, chosen].filter(Boolean).join("; ")}`
     : e.stage === "rival_reading" ? "a note of the rival-reading stage, with no rival reading"
     : "suspected";

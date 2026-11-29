@@ -58,10 +58,13 @@ stage 1 is saved for the chapter.
 You never give a finding's status. The command works it out:
 
 - **confirmed**: only where `finding_key` names a result that the checks, run
-  again by the command, give as a failure. It confirms what that check found, not
-  the rest of your words, so say in the report to the author which is which.
-- **suspected, with evidence**: it names passages, or a result that is not a
-  failure. A passage you chose that you say shows the problem is still your
+  again by the command, give as a failure, and that failure is about this
+  chapter (its file, or one of its citations or claims) and, where your finding
+  names a `claim`, about that claim or a citation linked to it. It confirms the
+  script's result, not your finding's words, so say in the report to the author
+  which is which.
+- **suspected, with evidence**: it names passages, a result that is not a
+  failure, or a failure that is about another chapter or claim. A passage you chose that you say shows the problem is still your
   judgment. Never call it confirmed, proven or verified.
 - **suspected**: anything else, however sure you are.
 

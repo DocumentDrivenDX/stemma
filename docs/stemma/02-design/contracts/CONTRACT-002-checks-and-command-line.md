@@ -1253,13 +1253,28 @@ or software actor is refused (exit 5). One run is one stage:
 
 **Status.** The input gives none, and an input that does is refused. A finding
 is `confirmed` only at the citation stage, when its `finding_key` names a result
-with outcome `fail` in a run of the checks that the command makes; the record
-keeps `result` (`check`, `finding_key`, `outcome`). That confirms the script's
-result, not the finding's words, and the command does not judge whether the one
-bears on the other. A dismissed failure is still a failure and is said to be
+with outcome `fail` in a run of the checks that the command makes, and that
+result is about the audit:
+
+- it is about the audited chapter: its `subject` is the chapter file, or one of
+  the chapter's citations or claims, by record ID or record file. The chapter's
+  citations are those its file holds; its claims are those whose `chapters` name
+  it, those marked in its file, and those its citations name;
+- and, where the finding names a `claim`, it is about that claim: its `subject`
+  is that claim, or a citation of the chapter linked to it by a claim mark
+  around it or by its record's `claims`.
+
+A result whose subject is the whole project, a source, or another file is about
+neither. The record keeps `result` (`check`, `finding_key`, `outcome`). What is
+confirmed is the script's result, not the finding's words, and the command does
+not judge whether the words follow from the result; every output that says
+`confirmed` says so. A dismissed failure is still a failure and is said to be
 dismissed. Everything else is `suspected`. With passages, or a result that is
-not a failure, it is shown as **suspected, with evidence**: a passage a model
-chose that it says shows the problem is a model's judgment. A `finding_key` that
+not a failure or is not about the audit, it is shown as **suspected, with
+evidence**; for a failure not about the audit, `unrelated` is `chapter` or
+`claim` and the words say so. A passage a model chose that it says shows the
+problem is a model's judgment. This is worked out when the finding is recorded,
+and is not worked out again later. A `finding_key` that
 names no result, a record that is not in effect, or an unknown field is refused
 (exit 5). All of a run is written in one staged write, or nothing. No
 manuscript file, existing record, result, or annotation changes. `record add`
@@ -1267,7 +1282,8 @@ and `record edit` refuse an `audit_finding`; `retire` drops one. A record file
 edited by hand can still claim `confirmed`: one without a failing result breaks
 a record rule (CONTRACT-001 G). JSON: `chapter`, `stage`, `findings[]`
 (`record`, `stage`, `status`, `basis` of `failed_check`, `evidence`, or `none`,
-`result?`, `passages[]`, `claim?`, `rival?`, `relation?`),
+`result?`, `confirms?` (with `confirmed`: what is confirmed, in those words),
+`unrelated?`, `passages[]`, `claim?`, `rival?`, `relation?`),
 `unexamined_sources[]`, `written[]`, `results[]`. Exit as `record add`.
 
 **`disclosure`** runs every check and prints one `stemma.disclosure/0` document,
@@ -1289,7 +1305,7 @@ package must apply E1 to it (M3).
 | `activities[]` | Every `ai_activity` record, retired ones marked, with unknown values `null` |
 | `records_by_models` | Counts by kind of records whose `created`, or `changed`, stamp names a model |
 | `support_judgments` | Verdicts in effect by value, and retired ones |
-| `audit` | `rival_readings`, `rival_stage_notes`, `confirmed`, `confirmed_still_reported` (this run still gives that result as `fail`), `suspected_with_evidence`, `suspected`, `retired`, `not_counted[]` (files that break a record rule), `unexamined_sources[]` |
+| `audit` | `rival_readings`, `rival_stage_notes`, `confirmed`, `confirmed_means`, `confirmed_still_reported` (this run still gives that result as `fail`), `suspected_with_evidence`, `suspected`, `retired`, `not_counted[]` (files that break a record rule), `unexamined_sources[]` |
 | `authorship_marks[]`, `authorship_marks_not_applying` | Marks that hold their text, counted by version, declared value, and declaring actor |
 | `review` | Records in effect with, and without, a review mark that applies, by kind; and the report's reached unreviewed records and cited sources not admitted (E) |
 | `findings` | This run's label, open, dismissed, could-not-check, and not-implemented counts, and open counts by check |

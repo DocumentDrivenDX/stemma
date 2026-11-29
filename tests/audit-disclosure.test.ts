@@ -24,7 +24,7 @@ const PASSAGE = "psg-onepage00001";
 const CHAPTER = "chp-first0000001";
 const RECORDS: Rec[] = [
   made("chapter", CHAPTER, { title: "The first reef", order: 1, matter: "body", manuscript_path: `manuscript/${CHAPTER}.md` }),
-  reviewable("claim", HELD, { text: "A claim a passage is offered for.", role: "claim" }),
+  reviewable("claim", HELD, { text: "A claim a passage is offered for.", role: "claim", chapters: [CHAPTER] }),
 ];
 
 const RULES = "# Rules\n\n## RULE-001 Cite the page\n\nText.\n\n## RULE-003 Say what is unsure\n\nText.\n";
@@ -92,7 +92,7 @@ describe("audit record", () => {
     const root = onDisk();
     audit(root, RIVAL);
     const before = checksNow(root);
-    const failing = before.find((r) => r.outcome === "fail" && r.open)!;
+    const failing = before.find((r) => r.outcome === "fail" && r.open && r.subject === HELD)!;
     const passing = before.find((r) => r.outcome === "pass")!;
     const manuscript = load(root).manuscript.length;
     const done = audit(root, {
@@ -114,6 +114,41 @@ describe("audit record", () => {
     expect(load(root).manuscript.length).toBe(manuscript);
     expect(invalid(root)).toEqual([]);
     expect(disclose(root).audit).toMatchObject({ rival_readings: 1, confirmed: 1, confirmed_still_reported: 1, suspected_with_evidence: 2, suspected: 1, unexamined_sources: ["src-other0000001"] });
+  });
+
+  test("a failure confirms only where it is about this chapter, and about the claim the finding names", () => {
+    const OTHER = "chp-other0000001";
+    const SECOND = "clm-second000001";
+    const ELSEWHERE = "clm-elsewhere001";
+    const root = onDisk([
+      ...RECORDS,
+      made("chapter", OTHER, { title: "Another chapter", order: 2, matter: "body", manuscript_path: `manuscript/${OTHER}.md` }),
+      reviewable("claim", SECOND, { text: "A second claim of the chapter.", role: "claim", chapters: [CHAPTER] }),
+      reviewable("claim", ELSEWHERE, { text: "A claim of another chapter.", role: "claim", chapters: [OTHER] }),
+    ]);
+    put(root, `manuscript/${CHAPTER}.md`, `# The first reef\n\n[The reef was old.[@volume1850 page="2" id="cit-marked000001"]]{.claim ids="${HELD}"} It grew.[@volume1850 page="3" id="cit-loose0000001"]\n`);
+    put(root, `manuscript/${OTHER}.md`, `# Another\n\nIt sank.[@volume1850 page="2" id="cit-other0000001"]\n`);
+    audit(root, RIVAL);
+    const claimFile = fileOfRecord(root, HELD).path;
+    const real = checksNow(root)[0]!;
+    // Each of these is a failure, about what its name says.
+    const about = [`manuscript/${CHAPTER}.md`, "cit-marked000001", "cit-loose0000001", HELD, claimFile, SECOND,
+      `manuscript/${OTHER}.md`, "cit-other0000001", ELSEWHERE, "project", "src-volume1850aa"];
+    const results = () => about.map((subject, i): Result => ({ ...real, outcome: "fail", subject, finding_key: String(i).padStart(64, "0") }));
+    const recorded = (subject: string, claim?: string) => planAuditRecord({
+      corpus: load(root), actor: MODEL, now: new Date("2026-02-01T10:00:00Z"), token: randomToken, results,
+      input: JSON.stringify({ chapter: CHAPTER, stage: "citation_repair", findings: [{ text: "x", finding_key: results()[about.indexOf(subject)]!.finding_key, ...(claim ? { claim } : {}) }] }),
+    }).findings[0]!;
+    const judged = (claim?: string) => about.map((subject) => {
+      const e = recorded(subject, claim);
+      return e.status === "confirmed" ? "confirmed" : `${e.basis}: ${e.unrelated}`;
+    });
+    const no = "evidence: chapter";
+    expect(judged()).toEqual([...Array(6).fill("confirmed"), no, no, no, no, no]);
+    const not = "evidence: claim";
+    expect(judged(HELD)).toEqual([not, "confirmed", not, "confirmed", "confirmed", not, no, no, no, no, no]);
+    expect(recorded(HELD).confirms).toBe("the script's result, not the finding's words");
+    expect(recorded("project").confirms).toBeUndefined();
   });
 
   test("a status is never given, a person is never the auditor, and a refusal writes nothing", () => {

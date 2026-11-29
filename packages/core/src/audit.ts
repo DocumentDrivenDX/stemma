@@ -4,11 +4,14 @@
 // manuscript, claim, result or note, and nothing waits for an audit.
 //
 // A finding is confirmed only where it names a failing result of a scripted
-// check, worked out here and never taken from the input. A passage the model
-// chose that it says shows the problem is still the model's judgment, so that
-// finding is suspected, with evidence.
-import { canonical, type Corpus, isObject, isRetired, type JsonObject, KINDS, RECORD_SCHEMA, recordPath } from "@stemma/records";
+// check that is about the audited chapter, and about its claim where it names
+// one, worked out here and never taken from the input. What is confirmed is the
+// script's result, not the finding's words. A passage the model chose that it
+// says shows the problem is still the model's judgment, so that finding is
+// suspected, with evidence.
+import { canonical, type Corpus, idOf, isObject, isRetired, type JsonObject, KINDS, RECORD_SCHEMA, recordPath } from "@stemma/records";
 import { assertValid, type FileWrite } from "./capture.ts";
+import { cited, manuscriptOf } from "./checks/cited.ts";
 import { activeRecords } from "./corpus-index.ts";
 import { type Actor, InvalidInput, prepareRecord, refuseUnsafe, stampTime } from "./operations.ts";
 import { inputObject, statedText } from "./project-start.ts";
@@ -27,6 +30,9 @@ const ENTRY_FIELDS: Record<AuditStage, string[]> = {
 /** What stands behind a finding. Only the first confirms anything, and only the check's own result. */
 export type AuditBasis = "failed_check" | "evidence" | "none";
 
+/** What a `confirmed` finding has confirmed, in the words every output of it uses. */
+export const CONFIRMED_WHAT = "the script's result, not the finding's words";
+
 export interface AuditEntry {
   record: string;
   stage: AuditStage;
@@ -34,6 +40,10 @@ export interface AuditEntry {
   basis: AuditBasis;
   /** The result it names, as the script gave it in this run. */
   result?: { check: string; finding_key: string; outcome: string; reason_code?: string; message: string; open: boolean };
+  /** What is confirmed, where the status is `confirmed`. */
+  confirms?: typeof CONFIRMED_WHAT;
+  /** Why a failing result it names confirms nothing: it is not about this chapter, or not about this claim. */
+  unrelated?: "chapter" | "claim";
   passages: string[];
   /** The claim it is raised about: for a rival reading, the claim it answers. */
   claim?: string;
@@ -83,6 +93,39 @@ function heldList(corpus: Corpus, kind: string, value: unknown, what: string): s
   return [...new Set(value.map((one) => held(corpus, kind, one, what)))];
 }
 
+/**
+ * Whether a result is about this chapter, and about the claim where one is
+ * named. A result is about the chapter when its subject is the chapter file, or
+ * one of the chapter's citations or claims, by ID or by record file. It is
+ * about a claim when its subject is that claim, or a citation of the chapter
+ * linked to it. Otherwise this says which of the two it misses.
+ */
+function unrelatedTo(corpus: Corpus, chapter: string, claim: string | undefined, result: Result): AuditEntry["unrelated"] {
+  const path = String(corpus.byId.get(chapter)!.data!.manuscript_path ?? "");
+  const named = (id: string): string[] => {
+    const file = corpus.byId.get(id);
+    return file ? [id, file.path] : [id];
+  };
+  const uses = cited(corpus).uses.filter((use) => use.path === path);
+  const linked = uses.map((use) => {
+    const stated = use.record?.data?.claims;
+    return {
+      subjects: [...(use.subject === path ? [] : named(use.subject)), ...(use.record ? named(idOf(use.record) ?? use.record.path) : [])],
+      claims: [...use.claims, ...(Array.isArray(stated) ? stated.map(String) : [])],
+    };
+  });
+  const claims = [
+    ...activeRecords(corpus, "claim").filter((f) => Array.isArray(f.data!.chapters) && f.data!.chapters.includes(chapter)).flatMap((f) => idOf(f) ?? []),
+    ...(manuscriptOf(corpus).chapters.find((c) => c.path === path)?.claims.flatMap((span) => span.ids) ?? []),
+    ...linked.flatMap((use) => use.claims),
+  ];
+  const ofChapter = new Set([path, ...linked.flatMap((use) => use.subjects), ...claims.flatMap(named)]);
+  if (!ofChapter.has(result.subject)) return "chapter";
+  if (claim === undefined) return undefined;
+  const ofClaim = new Set([...named(claim), ...linked.filter((use) => use.claims.includes(claim)).flatMap((use) => use.subjects)]);
+  return ofClaim.has(result.subject) ? undefined : "claim";
+}
+
 /** Whether the rival stage of this chapter's audit has been saved. */
 export const rivalStageSaved = (corpus: Corpus, chapter: string): boolean => activeRecords(corpus, "audit_finding")
   .some((f) => takesPart(f) && f.data!.chapter === chapter && f.data!.stage === "rival_reading");
@@ -130,6 +173,7 @@ export function planAuditRecord(request: AuditRequest): AuditPlan {
     let rival: string | undefined;
     let relation: string | undefined;
     let found: AuditEntry["result"];
+    let unrelated: AuditEntry["unrelated"];
     if (stage === "rival_reading") {
       if ((raw.answers === undefined) !== (raw.reading === undefined)) {
         throw new InvalidInput(`${what}: a rival reading gives both \`reading\`, its own wording, and \`answers\`, the claim it answers.`);
@@ -161,9 +205,10 @@ export function planAuditRecord(request: AuditRequest): AuditPlan {
           check: result.check, finding_key: key, outcome: result.outcome,
           ...(result.reason_code === undefined ? {} : { reason_code: result.reason_code }), message: result.message, open: result.open,
         };
+        if (result.outcome === "fail") unrelated = unrelatedTo(corpus, chapter, claim, result);
       }
     }
-    const status = found?.outcome === "fail" ? "confirmed" : "suspected";
+    const status = found?.outcome === "fail" && unrelated === undefined ? "confirmed" : "suspected";
     const id = `${KINDS.audit_finding!.prefix}${token()}`;
     const record = {
       schema: RECORD_SCHEMA, id, kind: "audit_finding", created: stamp, chapter, stage, status, text, found: stamp,
@@ -176,7 +221,8 @@ export function planAuditRecord(request: AuditRequest): AuditPlan {
     files.push({ path: recordPath("audit_finding", id), text: written });
     entries.push({
       record: id, stage, status, basis: status === "confirmed" ? "failed_check" : found || passages.length > 0 ? "evidence" : "none",
-      ...(found === undefined ? {} : { result: found }), passages,
+      ...(found === undefined ? {} : { result: found }), ...(status === "confirmed" ? { confirms: CONFIRMED_WHAT } : {}),
+      ...(unrelated === undefined ? {} : { unrelated }), passages,
       ...(claim === undefined ? {} : { claim }), ...(rival === undefined ? {} : { rival, relation: relation! }),
     });
   });
