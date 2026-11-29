@@ -28,6 +28,7 @@ const PART_LISTS = new Set(["SourceText.pages"]);
  */
 const LOCATION_FIELDS = new Set([
   "Original.held_at", "Original.obtained_from", "Upstream.url", "Upstream.note", "UpstreamLocation.url", "UpstreamLocation.label", "AuxiliaryFile.url", "Resolution.url",
+  "RepositoryFile.repository",
   "CandidateOrigin.location", "InputDigest.input", "GoverningRecord.identity", "SourceChange.value", "SourceChange.previous", "SourceChange.from",
 ]);
 /** Bibliography fields that name a file. */

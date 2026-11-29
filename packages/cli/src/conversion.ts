@@ -4,7 +4,7 @@ import {
   applyPageMap, autoSegments, type ConvertedInput, InvalidInput, LIMITS, parsePageNumbers, type Proposal, proposePageMap, normalizeText, printable,
 } from "@stemma/core";
 import {
-  type Converted, convertMarkupOrText, convertPdf, converterTool, type Label, type PdfText, type PdfUnreadable, textBlock, Unconvertible, withoutStamps,
+  type Converted, convertLines, convertMarkupOrText, convertPdf, converterTool, type Label, type PdfText, type PdfUnreadable, textBlock, Unconvertible, withoutStamps,
 } from "@stemma/extract";
 import type { PageSegment } from "@stemma/records";
 import { workerCommand } from "./browse.ts";
@@ -50,6 +50,8 @@ export interface ConversionOptions {
   labels?: Map<number, Label>;
   /** The converter version a source file records, when its text is made again. */
   version?: string;
+  /** The original is a file from a code repository, kept line for line whatever kind of file it is. */
+  lines?: boolean;
 }
 
 export interface Conversion { converted: Converted & ConvertedInput; notes: string[] }
@@ -68,6 +70,10 @@ function autoNotes(proposal: Proposal, dropped: PageSegment[]): string[] {
 
 export async function convertOriginal(original: { bytes: Uint8Array; media_type: string; name: string }, options: ConversionOptions): Promise<Conversion> {
   try {
+    if (options.lines) {
+      if (options.pageMap || options.autoPages) throw new InvalidInput("A repository file has lines, not pages, so there are no pages to label.");
+      return { converted: convertLines(original.bytes), notes: [] };
+    }
     if (original.media_type === "application/pdf") {
       const read = await readPdfCopy(original.bytes, original.name);
       let segments = options.pageMap;

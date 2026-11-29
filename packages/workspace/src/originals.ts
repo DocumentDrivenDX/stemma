@@ -68,7 +68,25 @@ export function mediaType(bytes: Uint8Array, name: string): string | undefined {
   return /^\.(md|markdown)$/i.test(extname(name)) ? "text/markdown" : "text/plain";
 }
 
-export function readOriginal(path: string, limit: number): Original {
+/**
+ * The bytes of a file from a code repository: any UTF-8 text without a null
+ * character. It is recorded as plain text whatever it holds, so that no
+ * converter reads it as a page or as markup; it is kept line for line.
+ */
+export function repositoryOriginal(bytes: Uint8Array): Original {
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    text = "\0";
+  }
+  if (bytes.length === 0) throw new UnsupportedFile("The file is empty.");
+  if (text.includes("\0")) throw new UnsupportedFile("A repository file is captured only when it is UTF-8 text; this one is not. Nothing was written.");
+  return { bytes, sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length, media_type: "text/plain" };
+}
+
+/** `textFile`: the file is one from a code repository (`repositoryOriginal`). */
+export function readOriginal(path: string, limit: number, textFile = false): Original {
   let stat;
   try {
     stat = statSync(path);
@@ -79,6 +97,7 @@ export function readOriginal(path: string, limit: number): Original {
   if (stat.size > limit) throw new UnsupportedFile(`The file is larger than the limit of ${limit / 1024 / 1024} MiB.`);
   if (stat.size === 0) throw new UnsupportedFile("The file is empty.");
   const bytes = new Uint8Array(readFileSync(path));
+  if (textFile) return repositoryOriginal(bytes);
   const type = mediaType(bytes, path);
   if (!type) {
     throw new UnsupportedFile("This version reads PDF, EPUB, DOCX, HTML, Markdown, plain UTF-8 text, and PNG, JPEG or TIFF page images; this file is none of them. Nothing was written.");

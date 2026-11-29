@@ -345,6 +345,39 @@ the `url` path. An older version of Stemma reports `version_basis` as an unknown
 field. A rule shows what an address or a header says, not that the bytes are
 that release.
 
+**Repository files (FR-100).** An `upstream` and a `source_text`'s `original`
+MAY hold `repository_file` (`RepositoryFile`), which says the original is a
+file of a code repository:
+
+| Field | Holds |
+|---|---|
+| `repository` | The repository's `http` or `https` address, with no user name, password, query, or fragment, as the author gives it. Any host. Never a path on a machine |
+| `commit` | The full commit, 40 lowercase hexadecimal digits. A branch, a tag, and a shortened commit are refused. Repositories that use SHA-256 object names are not supported |
+| `path` | The file's path in the repository: relative, with `/` between its steps, no step empty, `.`, or `..`, and no backslash or control character |
+| `blob` | The git blob id of the original's bytes: the SHA-1 of `blob <size>`, a null byte, and the bytes. A script computes it |
+
+A value that breaks one of these rules is `record_invalid`
+(`bad_repository_file`). The author supplies the file and names the repository,
+commit, and path. Stemma reads no repository, calls no git, and runs nothing
+from one, so it MUST NOT say that the repository holds these bytes at that
+commit and path: the blob id lets someone with the repository compare it
+(`git rev-parse <commit>:<path>`), and each capture says so. The original's
+`sha256` and `size` are recorded as for any original; its `media_type` is
+`text/plain` whatever the file holds. The commit is the version unless another
+is stated, with `version_basis` `author` or `plan` according to who named the
+commit. Bytes that are the same at two commits are one original (FR-98): a
+second capture of them for a source adds nothing and says what is recorded.
+Other bytes at a newer commit are another original.
+
+The `url` of such an upstream, when it has one, is the file's raw address at the
+commit: `https`, with the full commit as a step of its path or as a query value,
+its path ending with the file's path, and not GitHub's `blob` page. A capture
+with any other `http` or `https` address is refused. That address is asked only
+on `--fetch`, under the rules for every fetch; the address that answers MUST
+satisfy the same rule, and a web page given for a file whose name is not a web
+page's is not taken for the file. An older version of Stemma reports
+`repository_file` as an unknown field.
+
 **Saved lookups.** A `resolution` holds the resolver, the identifier looked up,
 the address queried and when, the outcome, the response as received or reduced
 as it states, its digest, and `found`, the title, contributors, issue date,
@@ -354,7 +387,8 @@ publisher, and venue read from the response, each only when present.
 source file), `anchor` (the passage address of CONTRACT-007 H), `quote.exact`
 (the stream text at that address, joined across parts by a line feed, copied by
 script), and `locator`, derived from the printed labels of the pages it lies on,
-or, for a source with no pages, from its chapter and paragraph. A passage wholly
+or, for a source with no pages, from its chapter and paragraph, or, for a
+repository file, from its line numbers (`line`, such as `12` or `12-18`). A passage wholly
 on an unnumbered page that the source file's identity names as a title page has
 the locator `title page`. A writer copies
 `quote.exact` and `locator` from the source file; they are never typed.

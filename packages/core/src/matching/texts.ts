@@ -39,6 +39,8 @@ export interface TextView {
   source: string;
   loaded: LoadedText;
   paged: boolean;
+  /** For text kept line for line, as a repository file is: the file's number for the text's first line. */
+  firstLine?: number;
   method: string;
   level: string;
   parts: PartView[];
@@ -119,6 +121,8 @@ export function viewOf(loaded: LoadedText): TextView {
   const byIndex = new Map(parts.map((p) => [p.index, p]));
   return {
     id: idOf(loaded.manifest)!, source: String(data.source), loaded, paged: data.paged === true,
+    ...(isObject(data.original) && isObject(data.original.repository_file) && data.paged !== true
+      ? { firstLine: Number(loaded.parts[0]?.front.first_line ?? 1) } : {}),
     method: String(conversion.method), level: String(conversion.level), parts, streams,
     folded: (name) => (folded[name] ??= fold(streams[name].text, "stored")),
     part: (index) => byIndex.get(index),

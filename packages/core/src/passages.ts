@@ -7,6 +7,7 @@ import { type Anchor, codePoints, paragraphNumbers, placeOf, slicePoints, Source
 import { type Actor, InvalidInput } from "./operations.ts";
 import { sourceBinding } from "./checks/changed.ts";
 import { numberOf } from "./checks/locators.ts";
+import { lineSpan, linesOf, parseLineAddress } from "./lines.ts";
 
 export interface Locator { label: string; value: string }
 
@@ -58,6 +59,12 @@ export function locatorOf(view: TextView, stream: StreamName, start: number, end
   const indexes = view.partsOf(stream, start, end);
   const parts = indexes.map((i) => view.part(i)!);
   if (parts.length === 0) return undefined;
+  // Text kept line for line is cited by its lines; its notes stream is empty.
+  if (view.firstLine !== undefined) {
+    if (stream !== "main") return undefined;
+    const { first, last } = linesOf(view, start, end);
+    return { label: "line", value: rangeOf(first === last ? [String(first)] : [String(first), String(last)]) };
+  }
   if (view.paged) {
     if (parts.every((p) => p.label !== undefined)) return { label: "page", value: rangeOf(parts.map((p) => p.label!)) };
     // An unnumbered title page that the source file's identity names is cited as such.
@@ -110,19 +117,24 @@ export function findPassages(corpus: Corpus, source: string, words: string, most
 export interface CaptureRequest { address: string; locator?: never; note?: string; actor: Actor; now: Date; token: () => string }
 
 export function capturePassage(corpus: Corpus, request: CaptureRequest) {
-  const address = parseAddress(request.address);
+  // An address may name whole lines of a text kept line for line; the record holds the same anchor either way.
+  const lines = parseLineAddress(request.address);
+  const address = lines ? undefined : parseAddress(request.address);
+  const named = (lines ?? address!).text;
   const texts = new SourceTexts(corpus);
-  if (!corpus.texts.has(address.text)) throw new InvalidInput(`No source file has the ID ${address.text}.`);
-  if (isRetired(corpus.texts.get(address.text)!.manifest.data!)) throw new InvalidInput(`The source file ${address.text} is retired.`);
-  const view = texts.view(address.text);
+  if (!corpus.texts.has(named)) throw new InvalidInput(`No source file has the ID ${named}.`);
+  if (isRetired(corpus.texts.get(named)!.manifest.data!)) throw new InvalidInput(`The source file ${named} is retired.`);
+  const view = texts.view(named);
   if (!view) {
-    throw new InvalidInput(texts.notHeld([address.text]) ? "That source file's text is not held here, so nothing can be copied from it. `check` explains how to fetch it again."
+    throw new InvalidInput(texts.notHeld([named]) ?"That source file's text is not held here, so nothing can be copied from it. `check` explains how to fetch it again."
       : "That source file is damaged, so nothing is copied from it. `check` explains why.");
   }
-  const { start, end } = resolveSpan(view, address);
-  const exact = view.streams[address.stream].text.slice(start, end);
+  if (lines && view.firstLine === undefined) throw new InvalidInput("That source file was not kept line for line, so no passage of it is addressed by line. Give an address in characters, as `passage find` prints it.");
+  const stream: StreamName = address?.stream ?? "main";
+  const { start, end } = lines ? lineSpan(view, lines.first, lines.last) : resolveSpan(view, address!);
+  const exact = view.streams[stream].text.slice(start, end);
   if (!/\S/u.test(exact)) throw new InvalidInput("The address holds only white space.");
-  const locator = locatorOf(view, address.stream, start, end);
+  const locator = locatorOf(view, stream, start, end);
   if (!locator) {
     throw new InvalidInput(view.paged
       ? "A page this passage lies on has no established printed label, so no locator can be copied. Label the page first (`source pages`, `source label`)."
@@ -131,7 +143,7 @@ export function capturePassage(corpus: Corpus, request: CaptureRequest) {
   const source = corpus.byId.get(view.source);
   if (source?.data?.kind !== "source") throw new InvalidInput("The source file names no readable source record.");
   const id = `${KINDS.passage!.prefix}${request.token()}`;
-  const anchor = view.address(address.stream, start, end);
+  const anchor = view.address(stream, start, end);
   const record = {
     schema: RECORD_SCHEMA, id, kind: "passage", created: { at: request.now.toISOString().replace(/\.\d+Z$/, "Z"), by: { ...request.actor } },
     source: view.source, text: view.id, anchor: anchor as unknown as Json, quote: { exact }, locator: { ...locator },
@@ -140,7 +152,7 @@ export function capturePassage(corpus: Corpus, request: CaptureRequest) {
   return {
     record: { id, path: recordPath("passage", id), text: canonical(record) },
     passage: id, text: view.id, address: addressText(view.id, anchor), exact, quotation: renderQuotation(exact), locator,
-    places: view.partsOf(address.stream, start, end).map((i) => placeOf(view, i)), method: view.method,
+    places: view.partsOf(stream, start, end).map((i) => placeOf(view, i)), method: view.method,
   };
 }
 

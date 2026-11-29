@@ -718,6 +718,23 @@ or `version` in a plan); never guess one.
   address says, not that the bytes are that release. Built citations may not
   show the version; check the built notes, and tell the author where it is
   missing.
+- **Files from a code repository.** Capture the file itself with its
+  repository, full commit and path: `source convert <file> --source <id>
+  --repository <https address> --commit <40 hex> --path <path in it>
+  --acquired-at <time>` (the same three options on `source capture`), or a plan
+  entry with `"repository_file": {"repository": "…", "commit": "…", "path":
+  "…"}` and either `file` with `retrieved_at`, or `url` with `--fetch`. That
+  `url` must be the raw `https` address at the full commit, never a web page
+  about the file; fetch it only when the author asks. Take the commit and path
+  from the author or from where they got the file, never from memory, and
+  resolve no branch or tag yourself without saying so. Stemma reads no
+  repository, calls no git and runs nothing from the file, so it does not check
+  that the repository holds those bytes there: it prints the git blob id, which
+  the author can compare with `git rev-parse <commit>:<path>`. Say that. Every
+  line keeps its number (blank lines at the very start and end are not kept).
+  Take a passage by lines, `passage capture --address <text id>/lines:12-18`;
+  its text and `line` locator are copied. A built quotation still joins the
+  lines, so show the passage's own text for code.
 
 - **Code and tables.** HTML and Markdown conversions by converter version 3
   keep preformatted text and code line for line (`preformatted` blocks) and

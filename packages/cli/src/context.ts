@@ -32,6 +32,7 @@ export interface Options {
   separate?: boolean; again?: boolean; library?: string[]; batch?: string; policy?: string;
   check?: boolean; pdf?: boolean; "no-open"?: boolean; "idle-minutes"?: string; opener?: string;
   limit?: string; offset?: string; depth?: string;
+  repository?: string; commit?: string; path?: string;
 }
 
 export const sqliteVersion = (): string => {

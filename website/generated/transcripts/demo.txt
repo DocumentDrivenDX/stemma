@@ -149,6 +149,7 @@ Wrote the source file txt-random0001 to sources/ledger1911/
   original: sha256 78f8c3acc88b6c528519b03d4a51a37d01659b902477ea035ce10984ea902f11 (439 bytes, application/pdf); it is not kept in the project
   4 page file(s); method ocr, quality unassessed
   pages with a printed label: 3 of 4
+  version: not recorded
   note: The text was supplied; Stemma did not make it and did not compare it with the original.
 The text was not compared with the original beyond this conversion.
 Stemma holds back no source: any source in this project may be sent to a hosted model.

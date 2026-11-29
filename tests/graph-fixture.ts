@@ -96,6 +96,10 @@ function fix(record: Value, n: number): Value {
   if (kind === "passage") record.anchor = [{ index: 0, page_sha256: sha256("page"), stream: (TYPES.PageAnchor!.stream!.values ?? ["main"])[0], start: 0, end: 4 }];
   if (kind === "text_review") (record.reviewed as Value).by = { kind: "person", name: "A Person" };
   if (kind === "source_text") record.original = { ...(record.original as Value), form: "file" };
+  // A repository file's repository, commit, path and blob id each follow a rule.
+  const repository = { repository: "https://fixture.invalid/repository", commit: "0".repeat(40), path: "src/fixture.txt", blob: "1".repeat(40) };
+  if (kind === "upstream") record.repository_file = repository;
+  if (kind === "source_text") (record.original as Value).repository_file = repository;
   if (kind === "annotation") {
     // A note binds one record or one sentence, never both.
     if (n % 2 === 0) { delete record.sentence; delete record.source; } else delete record.item;

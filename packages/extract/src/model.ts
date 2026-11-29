@@ -21,6 +21,8 @@ export interface ConvertedPart {
   note?: string;
   /** What a rule removed from this part, never the words removed. */
   removed?: Removal[];
+  /** For a file kept line for line: the number, in the file, of the first line of this part's text. */
+  first_line?: number;
 }
 
 export interface Converted {

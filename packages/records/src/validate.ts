@@ -5,6 +5,7 @@ import { type Json, type JsonObject, normalizeSentence, sha256 } from "./json.ts
 import { isRecordId, KINDS, recordPath } from "./kinds.ts";
 import { badLocations, hasCredentials } from "./locations.ts";
 import { untraceableVersion } from "./versions.ts";
+import { badRepositoryFields } from "./repository.ts";
 import type { PageProblem } from "./pages.ts";
 import type { FormatProblem } from "./sourcefile.ts";
 import { type FieldSpec, KIND_TYPES, REFERENCES, TYPES } from "./schema.generated.ts";
@@ -16,7 +17,7 @@ export type ProblemCode =
   | "wrong_location" | "stray_file" | "reference_missing" | "reference_wrong_kind" | "null_value"
   | "number_not_integer" | "bad_size" | "bad_original" | "bad_page_label" | "bad_part" | "model_verification"
   | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
-  | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term" | "untraceable_version"
+  | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term" | "untraceable_version" | "bad_repository_file"
   | "decision_not_by_person" | "admission_differs" | SupportProblemCode | FormatProblem | PageProblem;
 
 export type SupportProblemCode =
@@ -230,6 +231,7 @@ function checkRules(record: JsonObject, problems: Problem[]): void {
   if (record.kind === "upstream") {
     size(record.size, "/size");
     if (untraceableVersion(record.version, record.version_basis, record.url)) problems.push(invalid("untraceable_version", "/version_basis"));
+    for (const name of badRepositoryFields(record.repository_file)) problems.push(invalid("bad_repository_file", `/repository_file/${name}`));
     if (Array.isArray(record.locations)) for (const i of badLocations(record.locations)) problems.push(invalid("bad_location", `/locations/${i}`));
     // The retrieval address and an auxiliary file's address are asked like a location, so they hold no user name or password either.
     if (typeof record.url === "string" && hasCredentials(record.url)) problems.push(invalid("bad_location", "/url"));
@@ -247,6 +249,7 @@ function checkRules(record: JsonObject, problems: Problem[]): void {
     if (record.original.version_basis !== undefined && typeof record.original.version !== "string") {
       problems.push(invalid("untraceable_version", "/original/version_basis"));
     }
+    for (const name of badRepositoryFields(record.original.repository_file)) problems.push(invalid("bad_repository_file", `/original/repository_file/${name}`));
     // A digital original is tied by its digest; a physical one by what it is and where it is held.
     if (form === "physical" ? list.length > 0 || typeof description !== "string" || typeof held !== "string" : list.length === 0) {
       problems.push(invalid("bad_original", "/original"));
@@ -325,6 +328,9 @@ export function validatePart(front: Json, paged: boolean): Problem[] {
   if ((status === "labelled") !== (typeof label === "string" && label !== "")) bad("/label");
   if ((status === "unpaged") === paged) bad("/label_status");
   if ((status === "labelled" || status === "none" || status === "unreadable") !== (basis !== undefined)) bad("/label_basis");
+  // A line number counts from 1, and only text with no pages is cited by line (CONTRACT-007 D).
+  const line = front.first_line;
+  if (line !== undefined && (paged || !(typeof line === "number" && line >= 1))) problems.push(invalid("bad_part", "/first_line"));
   return problems;
 }
 

@@ -4,19 +4,20 @@
 // again at any time; it adds only what is missing or out of date.
 import { dirname, resolve } from "node:path";
 import {
-  assertValid, currentRun, InvalidInput, LIMITS, printable, reconversions, type Resolver, RESOLVERS, resolverFor,
+  assertValid, checkRepositoryName, currentRun, InvalidInput, LIMITS, printable, reconversions, repositoryFile, type RepositoryName, type Resolver, RESOLVERS,
+  resolverFor, sameRepositoryFile,
 } from "@stemma/core";
 import {
-  canonical, type Corpus, isObject, isRetired, isVersionPath, type JsonObject, KINDS, parseJson, readVersion, RECORD_SCHEMA, recordPath, versionWords,
+  canonical, type Corpus, isObject, isRetired, isVersionPath, type JsonObject, KINDS, parseJson, rawAddressProblem, readVersion, RECORD_SCHEMA, recordPath, versionWords,
 } from "@stemma/records";
 import {
-  cacheOriginal, FetchRefused, fetchBytes, findOriginal, mediaType, type Original, randomToken, readOriginal, writeProjectFile,
+  cacheOriginal, FetchRefused, fetchBytes, findOriginal, mediaType, type Original, randomToken, readOriginal, repositoryOriginal, writeProjectFile,
 } from "@stemma/workspace";
 import { createHash } from "node:crypto";
 import { CommandError, namedFile, openCorpus, type Options, requireActor, requireProject, tools, usageError, USER_AGENT } from "./context.ts";
 import { fetchOriginal, type Other, privateLabels } from "./locate.ts";
 import { restoreText } from "./restore.ts";
-import { convertAndWrite, lookUp, reconvert, type SourceVersion } from "./sources.ts";
+import { convertAndWrite, heldAs, lookUp, reconvert, repositoryLines, repositoryOf, type SourceVersion } from "./sources.ts";
 
 const list = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isObject) : []);
 const text = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
@@ -41,6 +42,33 @@ const asOriginal = (bytes: Uint8Array, name: string): Original => {
   if (!type) throw new InvalidInput(`What was fetched from ${name} is not a kind of file Stemma reads.`);
   return { bytes, sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length, media_type: type };
 };
+
+/** A plan entry's `repository_file`: which file of which repository the author says it is. */
+function planRepository(entry: JsonObject, label: string): RepositoryName | undefined {
+  if (entry.repository_file === undefined) return undefined;
+  const held = isObject(entry.repository_file) ? entry.repository_file : {};
+  const [repository, commit, path] = [text(held.repository), text(held.commit), text(held.path)];
+  if (repository === undefined || commit === undefined || path === undefined) {
+    throw usageError(`Plan entry ${label}: repository_file is an object with "repository", "commit" and "path".`);
+  }
+  try {
+    checkRepositoryName({ repository, commit, path });
+  } catch (error) {
+    if (!(error instanceof InvalidInput)) throw error;
+    throw new CommandError(5, "invalid_input", `Plan entry ${label}: ${error.message} Nothing was written for it; what ingest wrote before it stays.`);
+  }
+  return { repository, commit, path };
+}
+
+/** What a raw address gave is taken for the file only if it was not led elsewhere, and is not a page about it. */
+function refuseUnlessRaw(response: { bytes: Uint8Array; url: string }, file: RepositoryName): void {
+  const problem = rawAddressProblem(response.url, file);
+  if (problem) throw new FetchRefused(`The address led to ${printable(response.url)}. ${problem}`);
+  const type = mediaType(response.bytes, file.path);
+  if ((type === "text/html" || type === "application/xhtml+xml") && !/\.(x?html?|svg)$/i.test(file.path)) {
+    throw new FetchRefused("The address gave a web page, and the file's name is not that of one, so it was not taken for the file.");
+  }
+}
 
 /** A file that cannot be converted stops ingest. What it finished before that file is whole, and stays. */
 const during = <T>(work: Promise<T>): Promise<T> => work.catch((error) => {
@@ -78,14 +106,22 @@ export async function ingest(options: Options, check: (options: Options) => numb
     const file = text(entry.file);
     // The addresses the original came from: the one asked and, where it was fetched, the one that answered.
     const cameFrom = url ? [url] : [];
+    const repository = planRepository(entry, label);
+    // A repository file's address is fetched again later, so only its raw address at the commit is ever recorded.
+    const wrongAddress = repository && url ? rawAddressProblem(url, repository) : undefined;
+    if (wrongAddress) {
+      say(`  ${label}: ${printable(wrongAddress)} Nothing was asked and nothing was captured.`);
+      continue;
+    }
     if (file) {
-      original = readOriginal(resolve(base, file), LIMITS.input_bytes);
+      original = readOriginal(resolve(base, file), LIMITS.input_bytes, repository !== undefined);
       if (!retrieved) throw usageError(`Plan entry ${label} gives a file, so it must say when it was retrieved (retrieved_at); that is never guessed.`);
     } else if (url && options.fetch) {
       try {
         const response = await fetchBytes(url, USER_AGENT);
         if (response.status !== 200) throw new FetchRefused(`The address answered ${response.status}.`);
-        original = asOriginal(response.bytes, new URL(url).pathname);
+        if (repository) refuseUnlessRaw(response, repository);
+        original = repository ? repositoryOriginal(response.bytes) : asOriginal(response.bytes, new URL(url).pathname);
         cameFrom.push(response.url);
         retrieved = new Date().toISOString().replace(/\.\d+Z$/, "Z");
       } catch (error) {
@@ -97,7 +133,13 @@ export async function ingest(options: Options, check: (options: Options) => numb
       say(`  ${label}: no file is named, and fetching was not asked for (--fetch).`);
       continue;
     }
-    if (upstreams.some((u) => u.data!.sha256 === original.sha256)) continue;
+    const same = upstreams.find((u) => u.data!.sha256 === original.sha256);
+    if (same) {
+      const held = repositoryOf(same.data);
+      if (repository && held && !sameRepositoryFile(repository, held)) say(`  ${label}: ${printable(heldAs(held))} Nothing was added.`);
+      continue;
+    }
+    const repositoryHeld = repository ? repositoryFile(repository, original.bytes) : undefined;
     const auxiliary: JsonObject[] = [];
     let pageNumbers: string | undefined;
     for (const aux of list(entry.auxiliary)) {
@@ -110,13 +152,15 @@ export async function ingest(options: Options, check: (options: Options) => numb
     // Stated, or read by a rule; never guessed (FR-99).
     const stated = text(entry.version);
     const read = readVersion(cameFrom, versionPath);
-    const version: SourceVersion | undefined = stated ? { version: stated, version_basis: "plan" } : read;
+    // A repository file's commit, which the plan gives, is its version unless the plan states another.
+    const planned = stated ?? repository?.commit;
+    const version: SourceVersion | undefined = planned ? { version: planned, version_basis: "plan" } : read;
     const id = `${KINDS.upstream!.prefix}${randomToken()}`;
     const now = new Date().toISOString().replace(/\.\d+Z$/, "Z");
     const upstream = {
       schema: RECORD_SCHEMA, id, kind: "upstream", created: { at: now, by: { ...actor } }, source,
       ...(url ? { url } : {}), retrieved_at: retrieved!, retrieved_by: { ...actor }, sha256: original.sha256, size: original.size,
-      media_type: original.media_type, ...version,
+      media_type: original.media_type, ...version, ...(repositoryHeld ? { repository_file: { ...repositoryHeld } } : {}),
       ...(Array.isArray(entry.identifiers) ? { identifiers: entry.identifiers } : {}),
       ...(auxiliary.length > 0 ? { auxiliary } : {}), ...(Array.isArray(entry.lookups) ? { lookups: entry.lookups } : {}),
       ...(text(entry.note) ? { note: text(entry.note)! } : {}),
@@ -129,7 +173,7 @@ export async function ingest(options: Options, check: (options: Options) => numb
       const convert = isObject(entry.convert) ? entry.convert : {};
       const done = await during(convertAndWrite({
         root, corpus, originals: [original], named: file ?? url!, actor,
-        ...(isObject(convert.identity) ? { identity: convert.identity } : {}), ...(version ? { version } : {}),
+        ...(isObject(convert.identity) ? { identity: convert.identity } : {}), ...(version ? { version } : {}), ...(repository ? { repository } : {}),
         options: {
           format: "json", source, "acquired-at": retrieved!, origin: url ?? text(convert.obtained_from) ?? "supplied by the author",
           ...(text(convert.method) ? { method: text(convert.method)! } : {}),
@@ -143,6 +187,7 @@ export async function ingest(options: Options, check: (options: Options) => numb
       say(`  ${label}: ${done.plan.parts} ${done.plan.paged ? "pages" : "sections"} written to ${done.plan.directory}/ (${done.converted.method}${done.plan.paged ? `, ${done.labelled} labelled` : ""})`);
     }
     writeProjectFile(root, recordPath("upstream", id), canonical(upstream));
+    if (repositoryHeld) for (const line of repositoryLines(repositoryHeld)) say(line);
     if (version) say(`  ${label}: version ${printable(versionWords(version.version, version.version_basis))}`);
     else if (url) say(`  ${label}: no version is recorded: the plan states none, and no rule reads one from the address${cameFrom.some((a) => a !== url) ? " asked and the address that answered, taken together" : ""}. This is coverage, not a problem.`);
     if (stated && read && read.version !== stated) say(`  ${label}: the address reads as version ${printable(read.version)}; the plan's ${printable(stated)} is what was recorded.`);
@@ -167,7 +212,8 @@ export async function ingest(options: Options, check: (options: Options) => numb
     if (!path && options.fetch) path = await fetchOriginal(root, data, label, say, absent.length > 0 ? others : undefined);
     else if (path && absent.length > 0 && Array.isArray(data.locations)) say(`  ${label}: the recorded original is in .stemma/originals/ or a place given with --originals, so no address was asked.`);
     // The digest was matched when the file was found; it is read as that kind of original.
-    const original = path ? { ...readOriginal(path, LIMITS.input_bytes), media_type: String(data.media_type), name: path } : undefined;
+    const fromRepository = isObject(data.repository_file);
+    const original = path ? { ...readOriginal(path, LIMITS.input_bytes, fromRepository), media_type: String(data.media_type), name: path } : undefined;
     // Text that is not here is written again first, so that it can then be compared like any other.
     for (const [, loaded] of absent) {
       const entry = entries.find((e) => e.source === data.source && text(e.url) === text(data.url));
@@ -178,7 +224,8 @@ export async function ingest(options: Options, check: (options: Options) => numb
       // Bytes that are not the original may still hold the same text. Only the manifest's digests can say so.
       let restored = false;
       for (const other of others) {
-        if (mediaType(other.bytes, new URL(other.url).pathname) !== data.media_type) continue;
+        // A repository file is read as lines whatever its content looks like.
+        if (!fromRepository && mediaType(other.bytes, new URL(other.url).pathname) !== data.media_type) continue;
         const done = await restoreText(root, loaded, { ...other, size: other.bytes.length, media_type: String(data.media_type), name: other.url }, entry, base, other.url);
         say(`  ${label}: ${done.said}`);
         if ((restored = done.restored)) break;

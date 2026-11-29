@@ -7,6 +7,7 @@ export { guarded, IMPLEMENTED_CHECKS, label, recordResults, runChecks } from "./
 export * from "./operations.ts";
 export * from "./capture.ts";
 export * from "./passages.ts";
+export * from "./repository.ts";
 export * from "./verification.ts";
 export { activeTexts } from "./checks/structure.ts";
 export * from "./lookups.ts";

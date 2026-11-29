@@ -4,6 +4,7 @@
 // It tests range only: quote.page tests where quoted words are.
 import { type Corpus, fromRoman, idOf, isObject, type Json, type JsonObject, type LoadedFile, toRoman } from "@stemma/records";
 import { SourceTexts } from "../matching/texts.ts";
+import { lastLine } from "../lines.ts";
 import { manifestsUnread } from "./held.ts";
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
@@ -76,6 +77,7 @@ function readPlaces(texts: SourceTexts, source: string, term: string): Mapped {
   for (const view of texts.of(source).views) {
     const found = term === "chapter" ? view.parts.flatMap((p) => p.chapter ?? [])
       : term === "paragraph" ? (view.paged ? [] : view.parts.flatMap((p) => p.paragraphs.map((_, i) => String(p.firstParagraph + i))))
+      : term === "line" ? (view.firstLine === undefined ? [] : Array.from({ length: lastLine(view) - view.firstLine + 1 }, (_, i) => String(view.firstLine! + i)))
       : view.paged ? view.parts.flatMap((p) => p.label ?? []) : [];
     if (found.length === 0) continue;
     for (const label of found) out.labels.add(label);
@@ -147,7 +149,7 @@ function overall(wheres: Where[], outside: Reason): { outcome: Verdict["outcome"
   return { outcome: "pass" };
 }
 
-const TERMS = new Set(["page", "folio", "chapter", "paragraph"]);
+const TERMS = new Set(["page", "folio", "chapter", "paragraph", "line"]);
 
 export function judgeLocator(texts: SourceTexts, source: JsonObject, locator: JsonObject): Verdict {
   const term = String(locator.label);
@@ -176,7 +178,7 @@ export function judgeLocator(texts: SourceTexts, source: JsonObject, locator: Js
     const unpaged = (term === "page" || term === "folio") && ids.length > 0 && ids.every((id) => !texts.view(id)!.paged);
     return unverifiable("no_extent", ...(unpaged ? [meta("problem", "the source's text here has no pages, so a page number cannot be checked against it")] : []));
   }
-  const name = term === "chapter" ? "chapters" : term === "paragraph" ? "paragraphs" : "printed pages";
+  const name = term === "chapter" ? "chapters" : term === "paragraph" ? "paragraphs" : term === "line" ? "lines" : "printed pages";
   const evidence = [
     meta("extent", `${name} ${describeLabels(mapped.labels)} (in your source files)`),
     ...mapped.from.map((e): Evidence => ({ name: "source_text", class: "location", value: e.path })),
