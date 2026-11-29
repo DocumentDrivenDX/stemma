@@ -11,6 +11,31 @@ import { itemOf, subjectOf } from "./records.ts";
 
 export const manuscriptOf = (corpus: Corpus): Manuscript => once(corpus, "manuscript", () => readManuscript(corpus.manuscript));
 
+/** Names that say a file holds manuscript text. Others, such as pictures, are not part of what is cited. */
+const TEXT_FILE = /\.(?:md|markdown|mdown|mkd|mdx|qmd|rmd|txt|text|tex|docx|doc|odt|rtf|html|htm)$/i;
+export const holdsText = (path: string): boolean => TEXT_FILE.test(path);
+
+/** The files under manuscript/ whose text, citations included, no check read. */
+export function unreadManuscript(corpus: Corpus): string[] {
+  const { problems, unread } = manuscriptOf(corpus);
+  return [...problems.map((p) => p.path), ...unread.filter(holdsText)];
+}
+
+/** What the project is known to cite: while a manuscript file is unread, a record standing in for a chapter does not show it. */
+export function citedForCertain(corpus: Corpus): Use[] {
+  const { uses } = cited(corpus);
+  return hasManuscript(corpus) && unreadManuscript(corpus).length > 0 ? uses.filter((use) => use.written) : uses;
+}
+
+/** The chapter a citation record says it was written in. */
+function chapterOf(data: JsonObject): string | undefined {
+  for (const field of [data.chapter, data.document_position]) {
+    const found = typeof field === "string" ? /\bchp-[0-9a-z]+/.exec(field)?.[0] : undefined;
+    if (found) return found;
+  }
+  return undefined;
+}
+
 /** One citation: an item in a chapter file, or without a manuscript a citation record. */
 export interface Use {
   subject: string;
@@ -79,11 +104,11 @@ export const positionOf = (path: string, place: Position): Evidence =>
 const sentenceIn = (data: JsonObject) => isObject(data.sentence) && typeof data.sentence.text === "string" && typeof data.sentence.sha256 === "string"
   ? { text: data.sentence.text, sha256: data.sentence.sha256 } : undefined;
 
-/** Adds what the citation records say to `out`, apart from those in `read`, which a chapter file that was read names. */
-function fromRecords(corpus: Corpus, out: Cited, read: Set<string> = new Set()): Cited {
+/** Adds to `out` what the citation records say, those `skip` holds apart. */
+function fromRecords(corpus: Corpus, out: Cited, skip: (citation: LoadedFile) => boolean = () => false): Cited {
   const uses: Use[] = [];
   for (const { citation, key, matches } of resolveCitations(corpus)) {
-    if (read.has(idOf(citation)!)) continue;
+    if (skip(citation)) continue;
     const data = citation.data!;
     const sentence = sentenceIn(data);
     const claims = Array.isArray(data.claims) ? data.claims.map(String) : [];
@@ -210,10 +235,15 @@ export const cited = (corpus: Corpus): Cited => once(corpus, "cited", () => {
   const out: Cited = { uses: [], quoted: [], unattributed: [], sentences: [] };
   if (!hasManuscript(corpus)) return fromRecords(corpus, out);
   const byKey = sourcesByKey(corpus);
-  const { chapters, problems } = manuscriptOf(corpus);
+  const { chapters } = manuscriptOf(corpus);
   for (const chapter of chapters) fromChapter(corpus, chapter, (key) => byKey.get(key) ?? [], out);
-  // A chapter file that cannot be read must not take its citations out of every check. While there is one,
-  // each citation record that no chapter read here names is checked as it was recorded.
-  if (problems.length > 0) fromRecords(corpus, out, new Set(chapters.flatMap((c) => c.citations.flatMap((x) => (x.id === undefined ? [] : [x.id])))));
+  // A file that cannot be read must not take its citations out of every check. While there is one, a citation
+  // record is checked as recorded where no chapter read here names it and it does not say it was written in
+  // one of them: a record of a chapter that was read, which its text no longer names, is history.
+  if (unreadManuscript(corpus).length > 0) {
+    const named = new Set(chapters.flatMap((c) => c.citations.flatMap((x) => (x.id === undefined ? [] : [x.id]))));
+    const read = new Set(chapters.map((c) => c.id));
+    fromRecords(corpus, out, (citation) => named.has(idOf(citation)!) || read.has(chapterOf(citation.data!) ?? ""));
+  }
   return out;
 });

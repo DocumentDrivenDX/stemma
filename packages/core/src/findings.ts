@@ -67,6 +67,10 @@ export const TEMPLATES = {
     "A file under manuscript/ is not a chapter file, so nothing in it was read.",
     "A citation or quotation written only in that file is not checked.",
     ["Nothing needs doing if it is not part of the manuscript. A chapter is a file named manuscript/<chapter ID>.md."]),
+  "record.valid:manuscript_text_unread": explain(
+    "A file under manuscript/ that may hold manuscript text is not a chapter file, so nothing in it was read.",
+    "A citation or quotation written only in that file is not checked, so the project is not called checked clean.",
+    ["If it is part of the manuscript, make it a chapter file named manuscript/<chapter ID>.md, or take it over from Word or PDF. If it is not, keep it outside manuscript/."]),
   "record.valid:reference_dangling": explain(
     "A record or a chapter file names a record that is missing or is of the wrong kind.",
     "The link between your evidence and its source is broken, so anything relying on it cannot be traced.",
@@ -306,9 +310,9 @@ export const TEMPLATES = {
     "An unused bibliography entry would go unnoticed.",
     ["Add citation records for the citations in your manuscript, or run this again once the manuscript is in the project."]),
   "bib.uncited:manuscript_unreadable": explain(
-    "Whether a listed source is cited could not be checked: no readable chapter cites it, and at least one chapter file cannot be read.",
+    "Whether a listed source is cited could not be checked: no chapter read here cites it, and at least one manuscript file was not read.",
     "The unreadable file may be where this source is cited.",
-    ["Repair the chapter file named in the record.valid finding, then run `check` again."]),
+    ["Deal with the file named in the record.valid finding, then run `check` again."]),
   "bib.uncited:citation_unreadable": explain(
     "Whether a listed source is cited could not be checked: at least one citation record cannot be read.",
     "The unreadable file may be the citation of this source.",
@@ -436,7 +440,7 @@ export const TEMPLATES = {
     ["Cite a source for it inside its claim mark in the chapter file, reword the claim (`record edit`), or retire it. If it needs no citation, dismiss this finding and say why (`annotate`). Never add a source you have not read to clear this. Writing and builds can carry on meanwhile."],
     ["add_citation"]),
   "takeover.removal:manuscript_unreadable": explain(
-    "Whether a claim you removed a citation from is cited again could not be checked: a chapter file cannot be read.",
+    "Whether a claim you removed a citation from is cited again could not be checked: a manuscript file was not read.",
     "The unreadable file may be where the claim stands, with or without a citation.",
     ["Repair the chapter file named in the record.valid finding, then run `check` again."]),
   "takeover.removal:check_error": CHECK_FAILED,

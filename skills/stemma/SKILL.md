@@ -284,7 +284,8 @@ Research notes are working prose in the project, kept in Git with it.
   source's ID, key and captured files. Where a record is replaced instead, the
   replacement may keep the same citation key: add it, then run `retire` on the
   old one with `--replaced-by`. Between the two, `check` reports the key as held
-  twice.
+  twice. Captured files and passages stay with the old record, so capture them
+  again for the replacement.
 
 ## Recording what is behind a report
 
@@ -1274,9 +1275,11 @@ asks, and carry on in the file. Nothing else in Stemma uses it.
   Building chapter files). A cross-reference that names no heading, figure, table or
   alternatives ID is reported. A chapter it
   cannot read in Stemma's markup, a plain Markdown file under another name
-  included, is listed as not read, and `check` exits 3; say that nothing written
-  in that file was checked. While one is listed, citation records that no chapter
-  file read names are checked as they were recorded; say that too. A manuscript kept anywhere else, or
+  included, is listed as not read, as is any other text or word processor file
+  under `manuscript/`, and `check` exits 3; say that nothing written in that file
+  was checked. While one is listed, a citation record is checked as it was
+  recorded where no chapter file read names it and it does not say it was written
+  in one of those chapters; say that too. A manuscript kept anywhere else, or
   as a Word file, is not read: update the records, and say that a change made only
   there is not detected.
 

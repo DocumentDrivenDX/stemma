@@ -226,7 +226,9 @@ describe("citations in a chapter file", () => {
     const records = [one, citation("cit-onepage00001", one)];
     const bare = run(corpus(undefined, { records }));
     const beside = run(corpus(undefined, { records, files: { "manuscript/notes.txt": `"never said".[@nobody]` } }));
-    expect(beside.results.filter((r) => r.check !== "coordinate.stray")).toEqual(bare.results.filter((r) => r.check !== "coordinate.stray"));
+    const rest = (results: Result[]) => results.filter((r) => r.check !== "coordinate.stray" && r.reason_code !== "manuscript_text_unread");
+    expect(rest(beside.results)).toEqual(rest(bare.results));
+    expect(beside.results.filter((r) => r.reason_code === "manuscript_text_unread").map((r) => r.subject)).toEqual(["manuscript/notes.txt"]);
     expect(beside.inputs.profiles).not.toContain("sentence-split/0");
   });
 });
@@ -305,6 +307,34 @@ describe("chapter files and identity", () => {
     expect(shown).not.toContain("Secret");
   });
 
+  test("while a file is unread, records of a chapter that was read stay history, and none shows a source as cited", () => {
+    const { one } = standard();
+    const orphan = citation("cit-orphanrecord1", one, { key: "oldkey1850", document_position: `${CHAPTER}:9:1` });
+    const only = citation("cit-onlyrecord001", one, { key: "other1850", document_position: `${CHAPTER}:10:1` });
+    const elsewhere = citation("cit-elsewhere0001", one, { key: "other1850", document_position: "chapter-two:1:1" });
+    const read = "# A chapter\n\nOne.[@volume1850]\n";
+    const files = { "manuscript/chapter-two.md": "# Two\n" };
+    const body = run(corpus(read, { records: [one, orphan, only], files, listed: [OTHER] }));
+    expect(of(body.results, "cite.key").map((r) => r.outcome)).toEqual(["pass"]);
+    expect(verdicts(body.results, "bib.uncited")).toEqual([["unverifiable", "manuscript_unreadable"]]);
+    // A record of another file is checked, and still does not show its source as cited.
+    const stood = run(corpus(read, { records: [one, elsewhere], files, listed: [OTHER] }));
+    expect(of(stood.results, "cite.key")).toHaveLength(2);
+    expect(verdicts(stood.results, "bib.uncited")).toEqual([["unverifiable", "manuscript_unreadable"]]);
+  });
+
+  test("an unread text or word processor file keeps the project from being checked clean; a picture does not", () => {
+    for (const [name, open] of [["notes.txt", true], ["chapter.docx", true], ["chapter.markdown", true], ["reef.png", false]] as const) {
+      for (const chapter of [undefined, "# A chapter\n\nOne.[@volume1850]\n"]) {
+        const body = run(corpus(chapter, { files: { [`manuscript/${name}`]: "invented" } }));
+        const found = body.results.find((r) => r.check === "record.valid" && r.subject === `manuscript/${name}`)!;
+        expect([name, found.open]).toEqual([name, open]);
+        if (open) expect(body.label).toBe("open_findings");
+        expect(renderReport(body)).toContain(`manuscript/${name}`);
+      }
+    }
+  });
+
   test("with every chapter file read, a record no chapter names stays history", () => {
     const { one } = standard();
     const old = citation("cit-historyonly01", one, { key: "nobody1850" });
@@ -322,7 +352,7 @@ describe("chapter files and identity", () => {
     const refused = results.find((r) => r.reason_code === "manuscript_unsupported")!;
     expect([refused.check, refused.outcome, refused.open]).toEqual(["record.valid", "unverifiable", true]);
     expect(JSON.stringify(refused)).not.toContain("Secret");
-    expect(results.find((r) => r.reason_code === "manuscript_file_unread")).toMatchObject({ coverage_only: true, open: false });
+    expect(results.find((r) => r.reason_code === "manuscript_text_unread")).toMatchObject({ subject: "manuscript/draft.txt", open: true });
     expect(verdicts(results, "cite.key")).toEqual([["fail", "key_unknown"]]);
     expect(verdicts(results, "bib.uncited")).toEqual([["unverifiable", "manuscript_unreadable"]]);
   });

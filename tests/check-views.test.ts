@@ -1,6 +1,6 @@
 // The text forms of a check report: in full, by check, and one check alone.
 import { describe, expect, test } from "bun:test";
-import { renderReport, runChecks } from "@stemma/core";
+import { renderReport, type Result, runChecks } from "@stemma/core";
 import { loadCorpus } from "@stemma/records";
 import { citation, content, project, standard } from "./source-view-fixture.ts";
 
@@ -22,6 +22,16 @@ describe("a long report", () => {
     expect(short).toContain("check --full");
     expect(short.split("\n").length * 4).toBeLessThan(full.split("\n").length);
     expect(short.split("\n")[0]).toBe(full.split("\n")[0]!);
+  });
+
+  test("the summary keeps apart advice that differs, as the full report does", () => {
+    const made = body();
+    const uncited = (subject: string, advice: string): Result => ({
+      ...made.results.find((r) => r.open)!, check: "bib.uncited", reason_code: "not_cited", subject, suggestions: [advice], evidence: [],
+    });
+    const short = renderReport({ ...made, results: [uncited("src-plain", "Cite it or remove it."), uncited("src-left", "Do not remove these yet.")] }, { summary: true });
+    expect(short).toContain("Cite it or remove it.");
+    expect(short).toContain("Do not remove these yet.");
   });
 
   test("one check alone shows each of its findings", () => {

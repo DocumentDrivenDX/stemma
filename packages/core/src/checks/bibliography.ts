@@ -5,7 +5,7 @@ import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
 import { sourceBinding } from "./changed.ts";
 import { activeRecords, grouped, once } from "../corpus-index.ts";
-import { cited, manuscriptOf } from "./cited.ts";
+import { cited, citedForCertain, unreadManuscript } from "./cited.ts";
 import { subjectOf } from "./records.ts";
 
 export const hasManuscript = (corpus: Corpus): boolean => corpus.manuscript.some((f) => f.path.endsWith(".md"));
@@ -112,7 +112,8 @@ const LEFT_AS_TEXT = "Do not remove these yet: takeover left text unlinked that 
 
 export function uncitedResults(corpus: Corpus): Result[] {
   const written = hasManuscript(corpus);
-  const named = new Set(cited(corpus).uses.flatMap((u) => (u.matches.length === 1 ? [idOf(u.matches[0]!)] : [])));
+  const gap = unreadManuscript(corpus).length > 0;
+  const named = new Set(citedForCertain(corpus).flatMap((u) => (u.matches.length === 1 ? [idOf(u.matches[0]!)] : [])));
   const leftAsText = new Map<string, string[]>();
   // A round that settles a bracket ends the hint, and one that binds its entry to another source takes the hint along.
   const settled = new Set(active(corpus, "round_choice").map((c) => c.data!.item));
@@ -132,7 +133,8 @@ export function uncitedResults(corpus: Corpus): Result[] {
       item: { record: id, content_sha256: binding },
     };
     const cannot = named.has(id) ? undefined
-      : written ? (manuscriptOf(corpus).problems.length > 0 ? "manuscript_unreadable" : undefined)
+      : gap ? "manuscript_unreadable"
+      : written ? undefined
       : unreadableIn(corpus, "citations") ? "citation_unreadable"
       : active(corpus, "citation").length === 0 ? "no_manuscript" : undefined;
     if (cannot) return result({ ...common, outcome: "unverifiable", reason: cannot });

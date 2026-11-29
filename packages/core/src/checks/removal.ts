@@ -5,8 +5,8 @@
 import { type Corpus, idOf, isObject, type LoadedFile, sha256 } from "@stemma/records";
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
-import { active, hasManuscript } from "./bibliography.ts";
-import { cited, manuscriptOf } from "./cited.ts";
+import { active } from "./bibliography.ts";
+import { citedForCertain, unreadManuscript } from "./cited.ts";
 import { itemOf } from "./records.ts";
 
 const chosenAt = (choice: LoadedFile): number => {
@@ -31,8 +31,8 @@ export function removalResults(corpus: Corpus): Result[] {
   const removals = latestByCitation(corpus).filter((c) => c.data!.action === "remove");
   if (removals.length === 0) return [];
   const claims = new Map(active(corpus, "claim").map((c) => [idOf(c)!, c]));
-  const citedClaims = new Set(cited(corpus).uses.flatMap((use) => use.claims));
-  const unread = hasManuscript(corpus) && manuscriptOf(corpus).problems.length > 0;
+  const citedClaims = new Set(citedForCertain(corpus).flatMap((use) => use.claims));
+  const unread = unreadManuscript(corpus).length > 0;
   return removals.flatMap((choice) => {
     const data = choice.data!;
     const named = Array.isArray(data.claims) ? data.claims.map(String) : [];

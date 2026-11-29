@@ -1995,15 +1995,20 @@ The rules below fill what CONTRACT-006 leaves open (assumptions).
   reader refuses as `unverifiable` with the reader's code
   (`manuscript_unsupported`, `manuscript_syntax`, or `manuscript_duplicate_id`),
   its line and column, and no manuscript text. No other check reads that file;
-  the other files are still checked. While a file is refused, each citation record
-  in effect that no chapter file read names is checked as recorded, with its
-  `key` or `source`, `locator`, `quotation`, and `sentence`, as in a project
-  with no manuscript, so that one file never takes recorded citations out of the
-  checks. Such a record may be history that the manuscript has since changed. The
-  finding says how many there are (`checked_instead`), and the text report lists
+  the other files are still checked. A file whose name says it holds text
+  (`.md`, `.markdown`, `.txt`, `.tex`, `.docx`, `.odt`, `.rtf`, `.html` and the
+  like) is unread manuscript text. While there is any, a citation record in effect
+  is checked as recorded, with its `key` or `source`, `locator`, `quotation`, and
+  `sentence`, unless a chapter file read names it, or its `chapter` or
+  `document_position` names a chapter that was read. Such a record may be history
+  that the manuscript has since changed, so beside a chapter file it shows nothing
+  as cited: `bib.uncited` and `takeover.removal` stay `unverifiable` for what only
+  such records name. The finding says how many there are (`checked_instead`), and the text report lists
   the files not read before its findings. `check` writes its report and exits 3
-  (CONTRACT-006, Error Semantics). A file under `manuscript/` that is not a
-  `.md` file is a coverage result (`manuscript_file_unread`).
+  (CONTRACT-006, Error Semantics). Unread manuscript text that is not a `.md`
+  file is open `unverifiable` (`manuscript_text_unread`), so the project is never
+  called checked clean over it, and `check` exits 3. Any other file under
+  `manuscript/` is a coverage result (`manuscript_file_unread`).
 - **References.** `record.valid` fails (`reference_dangling`) for a citation `id`
   or claim span ID that names no record of that kind. A record that cannot be
   read has its own finding.

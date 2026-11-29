@@ -132,7 +132,7 @@ function notRead(results: Result[]): string[] {
   const instead = results.flatMap((r) => r.evidence.filter((e) => e.name === "checked_instead").map((e) => e.value))[0];
   return ["", `MANUSCRIPT FILES NOT READ: ${files.size}. Nothing written in them was checked.`,
     ...[...files].sort(([a], [b]) => compareCodePoints(a, b)).map(([path, why]) => `   - ${printable(path)}: ${printable(why)}`),
-    ...(instead ? [`   Instead: ${instead}. Every other check of the project ran.`] : [])];
+    ...(instead ? [`   Instead: ${instead}. These files stop no other check.`] : [])];
 }
 
 /** How many works or places a line of the summary names. */
@@ -146,7 +146,9 @@ export function renderByCheck(results: Result[]): string[] {
   const checks = new Map<string, Map<string, Result[]>>();
   for (const result of results.filter((r) => r.open)) {
     const reasons = checks.get(result.check) ?? new Map<string, Result[]>();
-    const reason = `${result.outcome}\u0000${result.reason_code ?? ""}`;
+    // Listed and never cited takes other advice where takeover left a mention as text, as in `groupResults`.
+    const advice = result.check === "bib.uncited" ? result.suggestions.join(" ") : "";
+    const reason = `${result.outcome}\u0000${result.reason_code ?? ""}\u0000${advice}`;
     const held = reasons.get(reason);
     if (held) held.push(result);
     else reasons.set(reason, [result]);
@@ -215,6 +217,8 @@ export function renderReport(body: ReportBody, view: ReportView = {}): string {
   }
   if (view.summary) {
     lines.push(...renderByCheck(body.results), ...retiredVerdicts(body.results));
+    // What takeover could not read is in no finding, and some of its advice depends on it.
+    if (body.takeover) lines.push(...renderOpenTakeover(body.takeover));
     if (body.not_run.length > 0) {
       lines.push("", `NOT CHECKED: this version does not run these, so the project is not called checked clean: ${body.not_run.map((e) => e.check).join(", ")}.`);
     }

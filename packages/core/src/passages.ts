@@ -279,7 +279,7 @@ export function copiedFrom(texts: SourceTexts, passage: JsonObject): { quotation
 /** A citation made from a passage takes its quotation and locator from it (CONTRACT-001 G). */
 export function citationFromPassage(corpus: Corpus, record: JsonObject, texts = new SourceTexts(corpus)): void {
   const passage = corpus.byId.get(String(record.passage))?.data;
-  if (passage?.kind !== "passage" || isRetired(passage)) throw new InvalidInput(`No passage record in effect has the ID ${String(record.passage)}.`);
+  if (passage?.kind !== "passage" || isRetired(passage)) throw new InvalidInput(`No passage record in effect has the ID ${String(record.passage).replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, "?")}.`);
   if (record.quotation !== undefined || record.locator !== undefined) {
     throw new InvalidInput("A citation made from a passage takes its quotation and locator from the passage. Leave both out; they are never typed.");
   }

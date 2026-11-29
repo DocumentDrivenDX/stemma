@@ -6,8 +6,7 @@ import { compareCodePoints, type Corpus } from "@stemma/records";
 import type { Chapter, Position } from "@stemma/manuscript";
 import { result } from "../findings.ts";
 import type { Result } from "../report.ts";
-import { hasManuscript } from "./bibliography.ts";
-import { cited, manuscriptOf, positionOf } from "./cited.ts";
+import { cited, holdsText, manuscriptOf, positionOf } from "./cited.ts";
 
 const CHECK = "record.valid";
 
@@ -44,7 +43,7 @@ function crossReferenceResults(chapters: Chapter[], someUnread: boolean): Result
 }
 
 export function manuscriptFileResults(corpus: Corpus): Result[] {
-  if (!hasManuscript(corpus)) return [];
+  if (corpus.manuscript.length === 0) return [];
   const { chapters, problems, unread } = manuscriptOf(corpus);
   const standIn = problems.length > 0 ? cited(corpus).uses.filter((use) => !use.written).length : 0;
   const out: Result[] = problems.map((problem) => result({
@@ -54,8 +53,11 @@ export function manuscriptFileResults(corpus: Corpus): Result[] {
         ? "no citation record stands in for what this file cites"
         : `${standIn} citation record(s) that no chapter file read here names are checked as recorded` }],
   }));
+  // A file that may hold manuscript text stays open, so that the project is not called checked clean. Another
+  // file, such as a picture, is only said to be left out.
   out.push(...unread.map((path) => result({
-    check: CHECK, outcome: "unverifiable", reason: "manuscript_file_unread", subject: path, locus: path, coverage: true,
+    check: CHECK, outcome: "unverifiable", subject: path, locus: path,
+    ...(holdsText(path) ? { reason: "manuscript_text_unread" } : { reason: "manuscript_file_unread", coverage: true }),
     evidence: [{ name: "file", class: "location", value: path },
       { name: "coverage", class: "metadata", value: "files under manuscript/ that are not .md chapter files were not read" }],
   })));

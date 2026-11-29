@@ -137,7 +137,7 @@ export interface NewRecords extends Omit<NewRecord, "input" | "texts"> {
  */
 export function prepareRecords(request: NewRecords): { id: string; path: string; text: string }[] {
   const { entries, corpus, ...each } = request;
-  if (entries.length === 0) throw new InvalidInput("The list holds no record. Nothing was written.");
+  if (entries.length === 0) throw new InvalidInput("The list holds no record.");
   const texts = corpus ? new SourceTexts(corpus) : undefined;
   const held = new Set(corpus?.records.map((f) => f.path));
   const made: { id: string; path: string; text: string }[] = [];
@@ -150,12 +150,12 @@ export function prepareRecords(request: NewRecords): { id: string; path: string;
       made.push(one);
     } catch (error) {
       if (!(error instanceof InvalidInput)) throw error;
-      refused.push(`entry ${i + 1}: ${error.message}`);
+      refused.push(`entry ${i + 1}: ${error.message.replace(/ Nothing was written\.$/, "")}`);
     }
   });
   if (refused.length > 0) {
     const more = refused.length - REFUSALS_SHOWN;
-    throw new InvalidInput([`Nothing was written: ${refused.length} of ${entries.length} entries cannot be added.`,
+    throw new InvalidInput([`${refused.length} of ${entries.length} entries cannot be added, so none was.`,
       ...refused.slice(0, REFUSALS_SHOWN), ...(more > 0 ? [`and ${more} more.`] : [])].join("\n"));
   }
   return made;
