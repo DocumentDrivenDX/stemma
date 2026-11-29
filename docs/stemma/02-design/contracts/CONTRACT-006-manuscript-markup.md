@@ -421,9 +421,14 @@ mismatch is a tool failure, because the citations would be wrong.
   as this citation's quotation. Otherwise no quotation is made, and
   `cite.format` says why. Nothing is typed in its place, and no passage address
   is printed. The build names each change to the words, such as a joined line-end
-  hyphen, and each quotation not compared with source text. A citation record
-  that a chapter already names cannot be given a passage by `record edit`, so a
-  taken-over citation has no generated quotation.
+  hyphen, and each quotation not compared with source text. A citation taken
+  over from the author's own file (its record names an import batch) keeps their
+  notes: where the cited place fits the passage (CONTRACT-005 L) and the chapter
+  already quotes the whole of the passage's words and attributes them to the
+  item, in running text, a block quote, or a note, no quotation is made and
+  nothing is reported. So linking such a citation to a passage
+  (`passage link`, CONTRACT-002 B14) does not print the author's quotation a
+  second time. Otherwise the rules above apply to it as to any other.
 - **Notes.** Footnotes and endnotes are two series, each numbered through the
   book in the order their markers stand. Where a book has both, an endnote's
   number is in square brackets. A chapter's endnotes follow it under the heading

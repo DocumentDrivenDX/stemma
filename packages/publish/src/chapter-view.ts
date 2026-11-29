@@ -120,7 +120,7 @@ export function chaptersView(corpus: Corpus, include: string[], exported: Export
     } else if (isLocalPath(view.why)) view = { ...view, why: WITHHELD_PATH };
 
     // The words the build puts in the note, shown only where this view highlights them.
-    const made = key === "?" || !source || passageOut ? {} : noteQuotation(corpus, texts, cited);
+    const made = key === "?" || !source || passageOut ? {} : noteQuotation(corpus, texts, chapter, cited);
     const quotation = made.quotation;
     const shown = quotation && view.state === "highlighted" && !quotedAlready(chapter, cited, written, quotation.text) && !holdsPath(quotation.text)
       ? { text: quotation.text, ...(quotation.blocks ? { block: true as const } : {}) } : undefined;

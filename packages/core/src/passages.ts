@@ -153,14 +153,20 @@ export function searchPassages(corpus: Corpus, source: string, words: string, mo
 
 export const findPassages = (corpus: Corpus, source: string, words: string, most = 20): FoundPassage[] => searchPassages(corpus, source, words, most).found;
 
-export interface CaptureRequest { address: string; /** A later address: what is copied runs from the first to the end of this one. */ to?: string; locator?: never; note?: string; actor: Actor; now: Date; token: () => string }
+export interface CaptureRequest {
+  address: string;
+  /** A later address: what is copied runs from the first to the end of this one. */
+  to?: string; locator?: never; note?: string; actor: Actor; now: Date; token: () => string;
+  /** The source files already read in this run, so that capturing many passages reads each once. */
+  texts?: SourceTexts;
+}
 
 export function capturePassage(corpus: Corpus, request: CaptureRequest) {
   // An address may name whole lines of a text kept line for line; the record holds the same anchor either way.
   const lines = parseLineAddress(request.address);
   const address = lines ? undefined : parseAddress(request.address);
   const named = (lines ?? address!).text;
-  const texts = new SourceTexts(corpus);
+  const texts = request.texts ?? new SourceTexts(corpus);
   if (!corpus.texts.has(named)) throw new InvalidInput(`No source file has the ID ${named}.`);
   if (isRetired(corpus.texts.get(named)!.manifest.data!)) throw new InvalidInput(`The source file ${named} is retired.`);
   const view = texts.view(named);

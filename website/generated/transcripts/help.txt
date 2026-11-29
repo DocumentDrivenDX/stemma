@@ -57,6 +57,9 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   passage find --source <id> <words>
   passage capture --address <address> [--to <last address>] --actor <kind>:<name>   an address as passage find prints it, or
              <text id>/lines:<first>-<last> for whole lines of a file from a code repository
+  passage link [--actor <kind>:<name>]   find the words each chapter citation quotes in its source's text, copy them
+             into a passage and name it in the citation record, so the manuscript browser highlights them.
+             Only where the words stand in one place that fits the cited page; every other citation is listed
   cite format --input <file|->
   build draft
   build camera-ready

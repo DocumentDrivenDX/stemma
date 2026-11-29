@@ -472,6 +472,9 @@ name  = number | quoted *( " > " quoted )                quoted: “heading word
 **Citations from passages.** A citation made from a passage names it in
 `passage`; its `quotation` is the passage's quotation under the approved joining
 rules (CONTRACT-002 D) and its `locator` is the passage's, both copied by script.
+A citation that a chapter file names is different: it already keeps what was
+found. `passage link` (CONTRACT-002 B14) adds only `passage` to it, so its
+`quotation` and `locator` can differ from the passage's.
 
 **Text reviews and comparison runs.** A `text_review` names the source file, a
 `scope` (`whole_page`, `passage`, `quotations`, `page_number`, or

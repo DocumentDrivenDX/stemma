@@ -747,14 +747,18 @@ record's own key, locator, quotation, and sentence history, and none of them is
 read. The record that the item's `id` names says only which passage it is. The
 view is `highlighted` only when that record is in effect and names a passage
 that is `highlighted`; the chapter's key names exactly one source that is the
-passage's source or a part of it; the chapter cites the passage's place (the
-same locator label and value, a hyphen and an en dash read as one mark, as the
-build reads them); and every quotation the chapter attributes to the item stands
-in the passage's words under `quote-fold/0` (CONTRACT-002 D). Otherwise it is
+passage's source or a part of it; the cited place fits the passage, being the
+passage's own (the same locator label and value, a hyphen and an en dash read as
+one mark, as the build reads them) or one, such as a range of pages, that the
+passage's address lies wholly within by the rules of `quote.page`
+(CONTRACT-002 C), in which case `why` gives both places; and every quotation the
+chapter attributes to the item stands in the passage's words under
+`quote-fold/0` (CONTRACT-002 D). Otherwise it is
 `no_passage` or `citation_differs`, or the passage's own state, says why, and
 highlights nothing. `takeover` captures no passage, so each of its citations is
-`no_passage` until one is captured and named. A highlight shows which words the
-citation rests on; it does not show that they support the sentence.
+`no_passage` until `passage link` (CONTRACT-002 B14) names one, which it can
+once the cited source's text is held. A highlight shows which words the citation
+rests on; it does not show that they support the sentence.
 
 **The place in the original.** `original` holds what records say of the file
 that was taken over: `file` (the batch's `original_name`), `citation` (the

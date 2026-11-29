@@ -5,7 +5,10 @@
 // it stands: no input is ever read as Typst markup or code. The same inputs give
 // the same bytes.
 import { type Cluster, type CiteItem, cslItem, formatCitations, italicRuns, problemWords, sourceByKey } from "@stemma/cite";
-import { type CiteFormatProblem, type LeftOutChapter, manuscriptOf, runInQuotation, SourceTexts, type UnconvertedBlock, type UnplacedFigure } from "@stemma/core";
+import {
+  type CiteFormatProblem, keptHyphensOf, type LeftOutChapter, liesWithin, manuscriptOf, quotesWhole, runInQuotation, samePlace, SourceTexts,
+  type UnconvertedBlock, type UnplacedFigure,
+} from "@stemma/core";
 import type { Block, Chapter, Citation, Format, InlineEvent, Node } from "@stemma/manuscript";
 import { type Corpus, isObject, isRetired, type JsonObject, normalizeSentence } from "@stemma/records";
 import { APPARATUS, type ContentsEntry, contentsLines, indexesOf, indexLines, type IndexUse } from "./apparatus.ts";
@@ -143,15 +146,22 @@ function textSettings(lang: string | undefined, dir: string | undefined): { sett
 }
 
 /** The words a note is given from the passage its citation's record names (FR-91), or why it is given none. */
-export function noteQuotation(corpus: Corpus, texts: SourceTexts, citation: Citation): { quotation?: Rendered; problem?: string } {
+export function noteQuotation(corpus: Corpus, texts: SourceTexts, chapter: Chapter, citation: Citation): { quotation?: Rendered; problem?: string } {
   const record = citation.id === undefined ? undefined : corpus.byId.get(citation.id)?.data;
   if (record?.kind !== "citation" || isRetired(record) || typeof record.passage !== "string") return {};
   const passage = corpus.byId.get(record.passage)?.data;
   if (passage?.kind !== "passage" || isRetired(passage)) return { problem: `the citation record names the passage ${record.passage}, and no passage in effect has that ID` };
   // The chapter file says what is cited now; the record says which passage it was made from.
   const stored = isObject(passage.locator) ? passage.locator : {};
-  const plain = (value: string) => value.replace(/-/g, "–").trim();
-  if (!citation.locator || citation.locator.label !== stored.label || plain(citation.locator.value) !== plain(String(stored.value))) {
+  const same = citation.locator !== undefined && samePlace(citation.locator, stored);
+  // A citation taken over from the author's own file keeps their notes: where the chapter
+  // already quotes the passage's words, wherever it does, no note repeats them.
+  const taken = isObject(record.created) && typeof record.created.import === "string";
+  const exact = isObject(passage.quote) ? String(passage.quote.exact) : "";
+  const hyphens = keptHyphensOf(corpus, chapter.id);
+  if (taken && citation.locator && (same || liesWithin(texts, passage, citation.locator))
+    && chapter.quotations.some((q) => q.citation === citation && quotesWhole(exact, q.text, hyphens))) return {};
+  if (!same) {
     return { problem: `the chapter does not cite the place the passage ${record.passage} was copied from, which is ${String(stored.label)} ${String(stored.value)}` };
   }
   try {
@@ -357,7 +367,7 @@ export function buildBook(corpus: Corpus, mode: BuildMode, added: string[] = [])
     const source = sourceByKey(corpus, key);
     // With no source the formatter prints a mark, and the place and the writer's words stay with it.
     if (!source) return { pending: { ...base, item: { key, before, after: `${where}${after}` } }, above: "" };
-    const { quotation, problem } = noteQuotation(corpus, texts, citation);
+    const { quotation, problem } = noteQuotation(corpus, texts, chapter, citation);
     if (problem !== undefined) citationProblems.push({ reason: "quotation_not_generated", at: { path: chapter.path, citation: index }, key, problem, source: String(source.id) });
     let words = "";
     let above = "";

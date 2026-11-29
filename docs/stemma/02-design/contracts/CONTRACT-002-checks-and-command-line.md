@@ -99,6 +99,7 @@ absent (exit 4 if it cannot) and then runs
 | `coverage [<text id>]` | For each source file, report the method, parts reviewed whole by a person, flags, each current or stale comparison run with per-page agreement, and every disagreement with both readings. It then lists each source file's recorded version with how it was learned, or `not recorded` (FR-99). It emits no finding | M1 |
 | `passage find --source <id> <words>` | List where the words stand in the source's text, main text and notes (headings, lists, quotations, code, tables and captions included; site furniture, running heads and picture descriptions are not source text and are not searched): for each place its address, pages or sections, the locator a capture would copy and, where it has an anchor, the address that opens it. Under `quote-fold/0`, except that a letter's case and word boundaries are ignored: such a match, `loose`, is widened to whole words. Matches of the words as given (`exact`, `normalized`) come first. The first 20 are listed, with the `total`. Exit 1 when there is none | M1 |
 | `passage capture --address <address> [--to <address>] --actor <kind>:<name> [--note <text>]` | Make a `passage` from an address such as `txt-…/105:main:120-240` or a range `txt-…/105:main:900-+106:main:0-80`, or, for a repository file, whole lines as `txt-…/lines:12-18` (CONTRACT-007 H), copying its exact text and locator, and print them with the quotation as the joining rules render it. With `--to`, a later address in the same source file and stream, it copies everything from the start of the first to the end of the second; a second address that starts or ends before the first does is refused (exit 5). A range of several lines that starts at the first word of a line of preformatted text takes in that line's indent, and the record keeps the passage's `layout` (CONTRACT-001 G); its quotation keeps preformatted lines (D) | M1 |
+| `passage link [--actor <kind>:<name>]` | For every citation of every chapter file, find the words the chapter quotes and attributes to it in the cited source's text, copy them into a `passage`, and name it in the citation record, only where the quotation stands in exactly one place that fits the cited place; list every other citation with why (B14). One staged write; chapter files are only read. Without `--actor`, the records name the software actor `stemma passage link`. Exit 1 when a quotation is left unlinked, a link no longer fits, or a chapter file cannot be read | M3 |
 | `cite format --input <file\|->` | Format notes in order and the bibliography from source records with citeproc-js and the pinned Chicago notes-and-bibliography style and locale (CONTRACT-006 G): input `{"notes": [[{"key", "locator", "label"?}], …]}`. A key that names no source is shown marked and reported as `cite.format` (exit 1); nothing is made up | M1 |
 | `build report [<dir>] [--check] [--pdf]` | Build the report in `<dir>` (default `report`) as CONTRACT-006 I defines: `report.md`, `report.typ`, `verification.md`, the evidence ledger `evidence.json` (CONTRACT-006 J), and with `--pdf` `report.pdf` typeset by the pinned Typst. `--check` writes nothing and exits 1 when a file differs from what the build gives. A quotation that cannot be copied as recorded stops the build and writes nothing (exit 5); text that is not held is not such a case (CONTRACT-006 I). `--pdf` fetches the pinned Typst into the plugin's data directory once and checks its SHA-256 before use; a refused or failed fetch exits 4 after the text files are written | M1 |
 | `source capture <original> [--source <id\|key>] --acquired-at <time> [--origin <text>] [--source-version <text>] [--repository <address> --commit <40 hex> --path <path>] --actor <kind>:<name>` | With the three repository options the original is a repository file (CONTRACT-001 G), and an `http` or `https` `--origin` must be its raw address at that commit (else exit 5). Record an original for a new or named source in an `upstream` record, and keep a copy in `.stemma/originals/`, without converting it. An original already held writes nothing unless another source is named. A later `source convert` of it must name the source (else `already_held`) and takes the time, origin, and version, with how the version was learned, from that record; a conversion identical to one the source holds writes nothing. Without `--source-version`, an `http` or `https` `--origin` is read by the version rules (CONTRACT-001 G, "Versions") | M1 |
@@ -166,7 +167,7 @@ until it ends, so that what it decided on is still so when it writes. These do:
 `init`, `ingest`, `source capture`, `source enrich`, `source tag`,
 `source admit`, `source reject`, `source locate`, `source convert`,
 `source label`, `source seal`, `source verify`, `source compare`, `review add`,
-`passage capture`, `record add`, `record edit`, `key rename`, `resolve`, `fmt`,
+`passage capture`, `passage link`, `record add`, `record edit`, `key rename`, `resolve`, `fmt`,
 `retire`, `reviewed`, `annotate`, `takeover`, `rounds choose`, `import`, `support record`,
 `setup`, `log add`, `voice record`, `build draft`, `build camera-ready`,
 `research record`, `research admit`, `research reject`, `research corpus` when it saves,
@@ -370,7 +371,9 @@ Exit 5, with nothing written, when:
   (`source locate`);
 - it is a citation that a chapter file names, and a named field is `key`,
   `locator`, `quotation`, `sentence`, `claims`, or `passage`: the chapter file
-  is authoritative and the record keeps what was found (CONTRACT-001 G);
+  is authoritative and the record keeps what was found (CONTRACT-001 G).
+  `unset` of `passage` is allowed, since it overwrites nothing found or
+  written: it takes a wrong link out, and `passage link` (B14) adds links;
 - `set` gives `quotation` or `locator` to a citation that names a passage.
 
 Naming another passage in a citation's `passage` copies the quotation and locator
@@ -1215,6 +1218,79 @@ away. A restricted location is listed as `Restricted: not shown` or drawn as
 `Restricted: broad area`. The command warns where the graph leaves records out,
 where a restricted record holds geometry, and where a label looks like a
 coordinate.
+
+### B14. Linking quoted words to passages
+
+**`passage link [--actor <kind>:<name>]`** runs once cited sources' text is
+held, after `takeover` and after text is added or restored. It takes every
+citation of every chapter file in one run, with no limit on their number. It
+calls no model and uses no network. The chapter says what is cited (CONTRACT-005
+L): the key, the cited place, and every quotation the chapter attributes to the
+citation, quoted in double marks, marked `.quote` (with or without `cite`), or
+set as a block quote, in running text or a note. The record's own quotation and
+locator are not read.
+
+**Where it looks.** In every usable source file of the cited source and of the
+work it is part of, main text and notes, with the matching of `quote.present`
+(D): `quote-fold/0` at word boundaries, `quote-preformatted/0` in preformatted
+text, and, in a chapter from a PDF, a kept line-end hyphen read as removed only
+where the words are nowhere as printed. Whether a place fits the cited place is
+judged by the rules of `quote.page` (C).
+
+**When it links.** All of these hold, for the longest of the citation's
+quotations:
+
+- the chapter cites a place;
+- exactly one place the words stand lies wholly within the cited place;
+- no place the words stand is one that cannot be judged against it;
+
+and every other quotation of the citation is among the words copied from that
+place. The passage is then copied as `passage capture` copies one, and is
+tried as the browser tries it (CONTRACT-005 L) over the files as they would be
+written; one that would not be highlighted is not written. A passage record in
+effect that holds the same words of the same source file, at the same address
+and with the same locator, is named instead of a second one being made, whoever
+captured it. Nothing is guessed: no choice among places, files, or quotations
+is made, and no near match is linked.
+
+**What it writes.** New `passage` records and, in each linked `citation` record,
+`passage` and `changed`, all in one staged write under the write lock, over only
+the bytes read (`stale_input` otherwise). No other field of a citation record
+changes: `quotation`, `locator`, `sentence`, `as_found`, and the rest keep what
+was first found. No chapter file, source file, or other record is written. A
+citation or passage record carries no review mark; no one has reviewed a link,
+and a link does not show that a source supports anything. A record that names a
+passage is never given another, so a second run writes nothing new.
+
+**What it leaves, with why** (`reason`): `no_quotation` (nothing is attributed
+to the citation), `tied_to_no_source`, `unknown_source`, `no_record`,
+`unusable_record`, `names_another_passage` (the record's passage would not be
+highlighted; it is left), `no_source_file`, `text_not_held`, `unusable_text`,
+`not_found`, `no_cited_place`, `other_place`, `place_unknown`,
+`several_places`, `quotations_apart`, `no_locator`, and `would_not_highlight`.
+Each reason is printed once with its count, why it matters, and what to do; the
+places found are listed, the first five of each citation. The text form shows
+the first eight citations of each reason. Where some source file of the cited
+works could not be searched, a row says how many (`not_searched`): a link is
+then made on what could be searched.
+
+**Differences.** A linked row's `differs[]` says where the passage differs from
+what is written: the cited place is wider than the passage's, the chapter's
+words differ from the source's in a way the quotation rules allow or are part of
+the passage, the record's first quotation or place is not the passage's, or the
+words are in the containing work's text. `excerpt --citation` and a record's own
+source view compare the record's fields with the passage (CONTRACT-005 K), so
+for such a citation they report `citation_differs`; the chapter's view is the
+one that says what is cited now.
+
+**Output.** JSON is `stemma.passage-link/0`: `schema`, `content_is`, and `body`
+with `counts` (`chapters`, `citations`, `quoted`, `linked`, `passages_made`,
+`already_linked`, `quoted_unlinked`, `unquoted`,
+`quotations_tied_to_no_citation`), `linked[]`, `already_linked[]`,
+`unlinked[]`, and `unread[]` (chapter files that could not be read). It is also
+saved, whole, at `.stemma/reports/passage-link.json`. Exit 1 when an unlinked
+row has a reason other than `no_quotation`, or `unread` is not empty, and 0
+otherwise. No result blocks anything.
 
 ### C. Outcomes and check identifiers
 
@@ -2290,6 +2366,7 @@ exits 1, and labels the build `open_findings`.
 | `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `support list`, `prepare`, `record`, and `support.current` | Tests over invented records, chapters, and made-up answers, with no model called, on one macOS system | A live agent giving a judge the bundle in a separate context; an author's real project; how often a verdict is wrong (SD-007, evaluation set) |
 | `plan record`, `plan bundle`, `activity record` (B9) | Tests over invented ledgers on one macOS system: versions, review marks, refusals, left-out records, and the reach of an unreviewed plan | A live agent deriving a plan or drafting; whether a model keeps to the bundle or marks what needs a source |
+| `passage link` (B14) | Tests over an invented chapter taken over from an invented Word file, with invented page-numbered text: each link highlighted in headless Chromium from a local file, the reasons for leaving a citation, a second run, a reused passage, and the write lock, on one macOS system. One timing over synthetic records on one macOS system: 3,000 citations and 2,000 sources in about 10 s and 3.9 GB, where `check` of the same project took about 21 s and 4.3 GB | A chapter of an author's own: how many of its quotations link, above all where punctuation stands inside the closing mark; chapters from a PDF; a real source library |
 | `suggestion record` (B10) | Tests over an invented chapter taken over by the same agent's code, with made-up suggestions and no model called | A live model's suggestions: whether they are useful, or their passages support them |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
 | This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `report record` (B11, on invented records), `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `research record`, `research corpus`, `research admit`, `research reject`, `research coverage` (B8, on invented records and source files; no live search session, and admission fetches nothing), `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `build draft` and the basic `build camera-ready` with `cite.format`, `image.placement`, and `build.uncommitted` (over invented chapters), `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |

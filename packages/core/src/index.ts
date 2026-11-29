@@ -53,6 +53,7 @@ export * from "./enrich.ts";
 export * from "./locations.ts";
 export * from "./states.ts";
 export * from "./source-view.ts";
+export * from "./passage-link.ts";
 export * from "./original-pages.ts";
 export * from "./highlight.ts";
 export * from "./highlight-target.ts";

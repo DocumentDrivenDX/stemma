@@ -140,8 +140,12 @@ export function planEdit(request: EditRequest): EditPlan {
 
   if (kind === "citation") {
     if (manuscriptOf(corpus).chapters.some((chapter) => chapter.citations.some((c) => c.id === id))) {
-      const held = named.find((name) => IN_THE_MANUSCRIPT.includes(name));
-      if (held !== undefined) throw new InvalidInput(`A chapter file names ${id}, so what is written there is what is cited, and the record keeps what was first found. Change ${held} in the chapter file.`);
+      // Taking out which passage the record names overwrites nothing that was found or written.
+      const held = named.find((name) => IN_THE_MANUSCRIPT.includes(name) && !(name === "passage" && unset.includes(name)));
+      if (held !== undefined) {
+        throw new InvalidInput(`A chapter file names ${id}, so what is written there is what is cited, and the record keeps what was first found. ${held === "passage"
+          ? "`passage link` names the passage where the quoted words stand; `unset` takes a wrong one out." : `Change ${held} in the chapter file.`}`);
+      }
     }
     const typed = ["quotation", "locator"].filter((name) => Object.hasOwn(set, name));
     if (typeof next.passage === "string") {
