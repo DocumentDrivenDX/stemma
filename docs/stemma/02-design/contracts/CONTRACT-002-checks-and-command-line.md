@@ -1872,8 +1872,8 @@ the locations on screen and in the unredacted report, which is not packaged.
   that its configuration, the repository's own included, defines for a file. `build.json` (`stemma.build-record/0`) holds
   `mode`, `label`, `commit`, `uncommitted` (absent where git could not be
   asked), `tools`, `citation_style`, `trim_size`, `layout` (CONTRACT-006 G,
-  "Book layout"), `counts`, `report_sha256`, and the digests of the other
-  outputs. `annotate` and `annotate list` also work
+  "Book layout"), `fonts` (G, "Right-to-left text and fonts"), `counts`,
+  `report_sha256`, and the digests of the other outputs. `annotate` and `annotate list` also work
   out these checks, as a `camera-ready` build would, so that their findings can
   be explained. Missing characters are known only from a typeset PDF, so where
   the finding named, or a saved note, is one of those, they typeset a copy in a

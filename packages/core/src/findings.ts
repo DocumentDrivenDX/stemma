@@ -128,9 +128,9 @@ export const TEMPLATES = {
     "The note would have let a reader compare the words cited with your sentence. Nothing was typed in their place.",
     ["Do what the evidence says: make the citation and the passage agree, or capture the passage again, then build again."]),
   "build.missing_character:no_glyph": explain(
-    "A character does not show in the PDF: none of the typesetter's built-in fonts has it, so an empty box or nothing stands in its place. The chapter files are unchanged.",
+    "A character does not show in the PDF: no font the build used has it, neither the typesetter's own nor one of this computer's, so an empty box or nothing stands in its place. The chapter files are unchanged.",
     "A reader sees a gap or a box where a word, name or sign should be, and may not notice that anything is gone.",
-    ["Look at the PDF pages in the evidence. Use another character or spelling if one says what you mean; otherwise set those pages by other means before you share the PDF as complete, since this version bundles no further fonts. Writing can carry on meanwhile."]),
+    ["Look at the PDF pages in the evidence. Install a font that has the character, name its family in book_style.fonts in stemma.json, and build again; Stemma bundles and fetches no fonts. Or use another character or spelling if one says what you mean. Writing can carry on meanwhile."]),
   "build.missing_character:not_identified": explain(
     "The PDF has an empty box or a blank where a character should be, and which character it is could not be told.",
     "A reader sees a gap or a box where a word, name or sign should be, and may not notice that anything is gone.",

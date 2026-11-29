@@ -70,6 +70,7 @@ export const FAST: string[] = [
   "repository-files",
   "research",
   "research-admission",
+  "right-to-left",
   "runtime",
   "search-fold",
   "site-furniture",

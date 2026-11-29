@@ -97,14 +97,53 @@ describe("build draft and build camera-ready", () => {
   }, 120_000);
 
   test("a character no built-in face holds is named, with the line that has it", () => {
-    const root = project({ chapters: { [FIRST]: "# A\n\nA plain line.\n\nA harbour \u{6E2F} in the text.\n" } });
+    // No family Stemma looks for holds cuneiform, so it is missing whatever this computer has installed.
+    const root = project({ chapters: { [FIRST]: "# A\n\nA plain line.\n\nA sign \u{12000} in the text.\n" } });
     const done = run(root, "build", "draft");
     expect(done.out).toContain("MISSING CHARACTERS");
     const found = openOf(root, "build/draft");
     expect(found.map((r) => [r.check, r.reason_code])).toContainEqual(["build.missing_character", "no_glyph"]);
     expect(found.find((r) => r.check === "build.missing_character")!.evidence.map((e) => [e.name, e.value])).toEqual([
-      ["character", "U+6E2F (\u{6E2F})"], ["pdf_page", "1"], ["manuscript_position", `manuscript/${FIRST}.md, line 5`],
+      ["character", "U+12000 (\u{12000})"], ["pdf_page", "1"], ["manuscript_position", `manuscript/${FIRST}.md, line 5`],
     ]);
+  }, 120_000);
+
+  test("quotations in other scripts are set in fonts of this computer, which are named, or their characters are reported missing", async () => {
+    const chapter = [
+      "# Scripts", "",
+      'An Arabic quotation: [مَرْحَبًا بِالْعَالَمِ]{lang="ar" dir="rtl"}.[^a] Hebrew [שָׁלוֹם]{lang="he"}, Greek Ἀθῆναι, and Ṭabarī.', "",
+      '> مرحبا بالعالم.[^b]', '{lang="ar" dir="rtl"}', "",
+      "[^a]: First note, in English.", "", "[^b]: Second note, in English (see page 2).", "",
+    ].join("\n");
+    const root = project({ chapters: { [FIRST]: chapter } });
+    const done = run(root, "build", "draft");
+    expect(done.err).toBe("");
+    const record = read(root, "build/draft/build.json").fonts as { faces: string[]; from_this_computer: string[]; named: string[]; not_found: string[] };
+    expect([record.named, record.not_found]).toEqual([[], []]);
+    // Which fonts a computer has is its own. Each face beyond Typst's is named where one is used, and a character none holds is a finding.
+    if (record.from_this_computer.length > 0) {
+      expect(done.out).toContain(`FONTS FROM THIS COMPUTER: the PDF uses ${record.from_this_computer.join(", ")}`);
+      expect(record.faces).toEqual(expect.arrayContaining(record.from_this_computer));
+    } else {
+      expect(done.out).not.toContain("FONTS FROM THIS COMPUTER");
+      expect(done.out.includes("MISSING CHARACTERS") || done.out.includes("DejaVuSansMono")).toBe(true);
+    }
+    expect(openOf(root, "build/draft").filter((r) => r.reason_code === "not_identified")).toEqual([]);
+    // The notes typed in English read left to right, the one marked inside the Arabic quotation too.
+    // The reader of the PDF puts invisible direction characters into text of mixed direction.
+    const shown = squeezed(await pdfText(join(root, "build/draft/book.pdf"))).replace(/\p{Cf}/gu, "");
+    for (const words of ["Firstnote,inEnglish.", "Secondnote,inEnglish(seepage2).", "Ἀθῆναι"]) expect([words, shown.includes(words)]).toEqual([words, true]);
+  }, 120_000);
+
+  test("a family named in the settings is used where installed, and said where it is not; text the built-in faces hold needs no other", () => {
+    const root = project({ chapters: { [FIRST]: "# A\n\nPlain text.\n" }, settings: { book_style: { fonts: ["No Such Face 5150"] } } });
+    const done = run(root, "build", "draft");
+    expect(done.err).toBe("");
+    expect(done.out).toContain('Not installed on this computer, so not used: "No Such Face 5150"');
+    expect(read(root, "build/draft/build.json").fonts).toMatchObject({ named: ["No Such Face 5150"], not_found: ["No Such Face 5150"], from_this_computer: [] });
+    const plain = project({ chapters: { [FIRST]: "# A\n\nPlain text.\n" } });
+    expect(run(plain, "build", "draft").out).not.toContain("this computer");
+    expect(read(plain, "build/draft/build.json").fonts.from_this_computer).toEqual([]);
   }, 120_000);
 
   test("a missing character, or an unconverted block, keeps either mode from checked clean until a person dismisses it", () => {
@@ -113,8 +152,8 @@ describe("build draft and build camera-ready", () => {
     expect(run(root, "init").code).toBe(0);
     // Two characters on two pages, one of them also in a note, and a block takeover left as it was.
     writeFileSync(join(root, `manuscript/${FIRST}.md`),
-      `# A harbour\n\nAn emoji \u{1F600} here.\n\n::: unconverted {id="itm-aaaaaaaaaaaa"}\n| a | b |\n:::\n`);
-    writeFileSync(join(root, `manuscript/chp-bbbbbbbbbbbb.md`), "# Another\n\nAn old letter \u{A66E} here.[^a]\n\n[^a]: Again \u{1F600} in a note.\n");
+      `# A harbour\n\nA sign \u{12000} here.\n\n::: unconverted {id="itm-aaaaaaaaaaaa"}\n| a | b |\n:::\n`);
+    writeFileSync(join(root, `manuscript/chp-bbbbbbbbbbbb.md`), "# Another\n\nAn old sign \u{13000} here.[^a]\n\n[^a]: Again \u{12000} in a note.\n");
     git(root, "init", "-q");
     git(root, "add", ".");
     git(root, "commit", "-qm", "book");
@@ -126,8 +165,8 @@ describe("build draft and build camera-ready", () => {
       expect(own.map((r) => r.check).sort()).toEqual(["build.missing_character", "build.missing_character", "build.unconverted"]);
       const said = own.map((r) => r.evidence.map((e) => `${e.name}=${e.value}`).join("; ")).sort();
       expect(said).toEqual([
-        `character=U+1F600 (\u{1F600}); pdf_page=1; pdf_page=2; manuscript_position=manuscript/${FIRST}.md, line 3; manuscript_position=manuscript/chp-bbbbbbbbbbbb.md, line 5`,
-        `character=U+A66E (\u{A66E}); pdf_page=2; manuscript_position=manuscript/chp-bbbbbbbbbbbb.md, line 3`,
+        `character=U+12000 (\u{12000}); pdf_page=1; pdf_page=2; manuscript_position=manuscript/${FIRST}.md, line 3; manuscript_position=manuscript/chp-bbbbbbbbbbbb.md, line 5`,
+        `character=U+13000 (\u{13000}); pdf_page=2; manuscript_position=manuscript/chp-bbbbbbbbbbbb.md, line 3`,
         `manuscript_position=manuscript/${FIRST}.md, line 5; block=itm-aaaaaaaaaaaa`,
       ]);
     }
@@ -141,7 +180,7 @@ describe("build draft and build camera-ready", () => {
     const after = run(root, "build", "camera-ready");
     expect([after.code, after.err]).toEqual([0, ""]);
     // A dismissal is of the lines it was written on: the character in a new line is open again.
-    writeFileSync(join(root, `manuscript/${FIRST}.md`), "# A harbour\n\nAnother \u{1F600} line.\n");
+    writeFileSync(join(root, `manuscript/${FIRST}.md`), "# A harbour\n\nAnother \u{12000} line.\n");
     expect(run(root, "build", "camera-ready").code).toBe(1);
     expect(openOf(root, "build/camera-ready").map((r) => r.check)).toContain("build.missing_character");
   }, 180_000);

@@ -78,17 +78,38 @@ export async function obtainTypst(data: string, say: (line: string) => void): Pr
   return path;
 }
 
-/** Compiles one file with no network, no system fonts and a fixed creation time, so the same source gives the same PDF. */
-export function compileTypst(typst: string, root: string, input: string, output: string): void {
-  const done = Bun.spawnSync([typst, "compile", "--root", root, "--ignore-system-fonts", "--creation-timestamp", "0", input, output],
-    { stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH ?? "" } });
+/**
+ * What Typst is run with: PATH, and for the fonts installed on this computer the
+ * variables that say where a person's own fonts and the system's are. Nothing
+ * else, so that no variable can add a font folder or change the output.
+ */
+const FONT_VARIABLES = ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SystemRoot", "WINDIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME"];
+const environment = (systemFonts: boolean): Record<string, string> => Object.fromEntries(["PATH", ...(systemFonts ? FONT_VARIABLES : [])]
+  .flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]!]])));
+const fontFlags = (systemFonts: boolean): string[] => (systemFonts ? [] : ["--ignore-system-fonts"]);
+
+/** The font families Typst finds: its own, and those installed on this computer. */
+export function installedFamilies(typst: string): string[] {
+  const done = Bun.spawnSync([typst, "fonts"], { stdout: "pipe", stderr: "pipe", env: environment(true) });
+  if (done.exitCode !== 0) throw new TypesettingFailed(`Typst could not list the fonts on this computer: ${done.stderr.toString().trim()}`);
+  return done.stdout.toString().split(/\r?\n/).filter((line) => line !== "");
+}
+
+/**
+ * Compiles one file with no network and a fixed creation time, so the same
+ * source with the same fonts gives the same PDF. Typst sees the fonts installed
+ * on this computer only where `systemFonts` says so.
+ */
+export function compileTypst(typst: string, root: string, input: string, output: string, systemFonts = false): void {
+  const done = Bun.spawnSync([typst, "compile", "--root", root, ...fontFlags(systemFonts), "--creation-timestamp", "0", input, output],
+    { stdout: "pipe", stderr: "pipe", env: environment(systemFonts) });
   if (done.exitCode !== 0) throw new TypesettingFailed(`Typst could not typeset ${input}: ${done.stderr.toString().trim()}`);
 }
 
 /** The values one file puts under a label, which Typst gives after laying the file out; compiled as `compileTypst` does. */
-export function queryTypst(typst: string, root: string, input: string, label: string): unknown[] {
-  const done = Bun.spawnSync([typst, "query", "--root", root, "--ignore-system-fonts", "--creation-timestamp", "0", input, label, "--field", "value"],
-    { stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH ?? "" } });
+export function queryTypst(typst: string, root: string, input: string, label: string, systemFonts = false): unknown[] {
+  const done = Bun.spawnSync([typst, "query", "--root", root, ...fontFlags(systemFonts), "--creation-timestamp", "0", input, label, "--field", "value"],
+    { stdout: "pipe", stderr: "pipe", env: environment(systemFonts) });
   if (done.exitCode !== 0) throw new TypesettingFailed(`Typst could not read ${input}: ${done.stderr.toString().trim()}`);
   return JSON.parse(done.stdout.toString()) as unknown[];
 }

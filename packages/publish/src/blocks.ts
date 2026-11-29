@@ -160,7 +160,11 @@ export function typstLimits(block: QuoteBlock, place: "body" | "note", widths: W
 export const literal = (text: string): string => `"${text.replace(/\\/g, "\\\\").replace(/"/g, "\\\"").replace(/\n/g, "\\n").replace(/\t/g, "\\t").replace(/\r/g, "\\r")
   .replace(/[\u0000-\u001f\u007f]/g, (c) => `\\u{${c.charCodeAt(0).toString(16)}}`)}"`;
 
-export function typstBlock(block: QuoteBlock, place: "body" | "note", text: (markdown: string) => string, widths: Widths = TEXT_WIDTH): string {
+export function typstBlock(
+  block: QuoteBlock, place: "body" | "note", text: (markdown: string) => string, widths: Widths = TEXT_WIDTH,
+  /** The font of fixed-width text, as Typst takes it. */
+  fixed = '"DejaVu Sans Mono"',
+): string {
   const open = "#block(width: 100%, above: 0.8em, below: 0.8em)[\n#set par(justify: false, first-line-indent: 0pt, leading: 0.5em, spacing: 0.5em)";
   if (block.kind === "prose") return `${open}\n#pad(x: 1.5em)[${text(block.text)}]\n]`;
   if (block.kind === "code") {
@@ -169,7 +173,7 @@ export function typstBlock(block: QuoteBlock, place: "body" | "note", text: (mar
     const size = Math.max(SMALLEST, Math.floor(Math.min(SIZE[place], fits) * 10) / 10);
     // A PDF holds no tab, and Typst gives one in such a string less than its stop, so the stops are set here.
     const shown = block.text.split("\n").map((line) => atTabStops(line).shown).join("\n");
-    return `${open}\n#show raw: set text(font: "DejaVu Sans Mono", size: ${size}pt)\n#raw(block: true, ${literal(shown)})\n]`;
+    return `${open}\n#show raw: set text(font: ${fixed}, size: ${size}pt)\n#raw(block: true, ${literal(shown)})\n]`;
   }
   const width = Math.max(...[...block.head, ...block.rows].map((row) => row.length));
   const cells = (row: string[]) => Array.from({ length: width }, (_, i) => `[#${literal(row[i] ?? "")}]`).join(", ");

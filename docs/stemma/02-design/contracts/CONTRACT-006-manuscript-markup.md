@@ -361,9 +361,11 @@ records, not from the files.
    manuscript, record, and processor text is escaped; no input becomes Typst
    code.
 6. Generate `.typ` files under `build/`. They are never edited or read back.
-7. Compile with the pinned Typst version, vendored pinned fonts and packages,
-   file access limited to the build directory, no network, and a fixed creation
-   timestamp. A missing glyph or substituted font is reported, never silent.
+7. Compile with the pinned Typst version, file access limited to the build
+   directory, no network, and a fixed creation timestamp. No font or package is
+   bundled or fetched beside what Typst holds; fonts installed on the author's
+   computer are used only as "Right-to-left text and fonts" below says, and
+   recorded. A missing glyph or another face is reported, never silent.
 
 Trim size is `trim_size` in `stemma.json`: `6x9in`, `5.5x8.5in`, or `a5`. A
 draft carries the unverified watermark; a `camera-ready` build carries none
@@ -441,9 +443,8 @@ mismatch is a tool failure, because the citations would be wrong.
   added, and the build counts those with none. Claim and other marks print
   nothing.
 - **Blocks.** Paragraphs, headings to level 4, emphasis, strong emphasis, hard
-  breaks, language and right-to-left spans and block quotes (with a
-  left-to-right mark after a right-to-left span), lists, tables with their
-  captions, and alternatives blocks are typeset. Tables and figures are numbered
+  breaks, language and right-to-left spans and block quotes (see "Right-to-left
+  text and fonts"), lists, tables with their captions, and alternatives blocks are typeset. Tables and figures are numbered
   through the book, their captions begin "Table 1." and "Figure 1.", and a
   caption stands below. An unconverted block is printed line for line in a
   fixed-width face, under the words "Unconverted content, as written".
@@ -453,8 +454,51 @@ mismatch is a tool failure, because the citations would be wrong.
   number, or any target's page, written as that page prints it; a number asked
   of a heading or an alternatives section, or a target that does not exist, is
   printed as a bracketed mark and named. There are no print or archival forms,
-  and no title, half-title, or copyright page is generated. No font is bundled
-  beside Typst's own.
+  and no title, half-title, or copyright page is generated.
+- **Right-to-left text and fonts (as built, FR-37; chapter builds only).** The
+  book's main text is left to right; right-to-left main text is experimental.
+  - **Direction.** A span or block quote runs right to left where `dir="rtl"`
+    says so, or, with no `dir`, where its `lang` is `ar`, `dv`, `fa`, `he`,
+    `ks`, `ps`, `sd`, `ug`, `ur`, or `yi`. After a span that runs the other way
+    from its surroundings, the build adds the surroundings' direction mark
+    (U+200E or U+200F), so that punctuation and a note number after it stand on
+    the right side. In left-to-right surroundings, a note number that follows
+    right-to-left letters no span marks gets U+200E too, and the build counts
+    those and asks for them to be marked. The marks show nothing and are in no
+    chapter file.
+  - **Notes.** A footnote whose number stands inside right-to-left text is set
+    back to left to right and English, so that a note is not turned around; its
+    own spans and quotations set their own direction. Words in such a note that
+    are right to left need their own span.
+  - **Faces.** Stemma bundles and fetches no font. A book whose characters
+    Typst's text faces (Libertinus Serif, New Computer Modern, and its math
+    face) hold is typeset with Typst's own faces only, and Typst does not see
+    the computer's fonts. The computer's fonts are used where
+    `book_style.fonts` names families, or where those text faces lack a
+    character. Typst's fixed-width face is not counted among them, since it
+    holds some Arabic that it would set in running text without a word.
+  - **Order.** With the computer's fonts, the families asked for each character,
+    in order, are those of `book_style.fonts`; Libertinus Serif and New
+    Computer Modern; where a character is lacking, whichever of a fixed list of
+    families for Arabic, Hebrew, Syriac, Devanagari, Thai, Armenian, Georgian,
+    Ethiopic, Chinese, Japanese, and Korean, then Times New Roman and Arial
+    Unicode MS, are installed (`FALLBACK_FAMILIES` in
+    `packages/publish/src/fonts.ts`); then Typst's math and fixed-width faces.
+    Typst's own search for a stand-in is turned off. With it on, Typst can take
+    the macOS "LastResort" font, whose placeholder glyphs would hide that a
+    character is missing, even where another installed font holds it (observed
+    with Typst 0.15.1). Only the listed families are tried: a character that
+    only another installed font holds is reported missing until that family is
+    named. A Chinese character is shaped differently for Chinese, Japanese, and
+    Korean; the list tries a Chinese family first, and a project names its own.
+  - **Record.** `build.json` (`fonts`) holds the faces the PDF names, those
+    among them that are not Typst's own, the families `book_style.fonts` names,
+    and those of them not installed. The build prints the last two kinds. A face
+    is told apart by its name in the PDF, so an installed copy of a family Typst
+    also holds is not told from Typst's own. Font files are not identified by
+    digest, so the same files can give different pages on another computer. The
+    build asks the author to check that each font's licence allows embedding it;
+    it checks no licence.
 - **Book layout (as built, FR-36 in part; chapter builds only).** A part appears
   only when the manuscript or the settings ask for it. An assembled report (I)
   has none of this.
@@ -496,7 +540,7 @@ mismatch is a tool failure, because the citations would be wrong.
     contents lines and index entries.
 - **Characters and faces (step 7).** After compiling, the build reads the PDF for
   empty glyphs. Where it finds any, it identifies each missing character by
-  typesetting each character beyond ASCII alone, finds its PDF pages by having
+  typesetting each character beyond ASCII alone with the book's faces, finds its PDF pages by having
   Typst lay the book out again with an invisible mark beside it, and finds the
   lines of the typeset chapter files that hold it. Each missing character is a
   `build.missing_character` finding in both modes, with those pages and lines;
@@ -507,7 +551,7 @@ mismatch is a tool failure, because the citations would be wrong.
   dismissal applies only while the lines that hold the character are as they
   were. A build note also says that characters are missing. A face the PDF uses
   beside the book's own, which holds the characters it sets, is only a build
-  note. No further font is bundled (FR-37).
+  note.
 - **Unconverted blocks and chapters left out.** Each unconverted block that is
   printed as written is a `build.unconverted` finding with its file and line. A
   chapter file left out because its chapter record is retired is a
@@ -856,6 +900,7 @@ containing raw HTML, expecting `manuscript_unsupported`.
 | Takeover output | Written for Word files and read back by the reader; tests over invented files and over seeded markup-like text, nested quotes and lists, and formatting, on one macOS system | Real manuscripts; how files saved by real tools mark quotations, lists, and formatting; agreement with another CommonMark library; Linux, Windows |
 | Building chapter files (G) | Tests over invented chapters, one Word file made by the test, and invented records, one macOS system: the Typst source for each block and inline form of E, text from a chapter or a record kept inside string literals, notes in headings, lists, quotations, tables and captions passing the numbering assertion, the PDF's text read back, and a missing character named | Real manuscripts; how the pages look to an author; right-to-left text and other scripts beyond one word; agreement with the style manual; a long book; Linux, Windows |
 | Book layout (G): contents, running heads, front-matter numbering, indexes | Tests over invented chapters, one macOS system: the Typst source, the index order, input kept inside string literals, and page numbers read back from the PDF in the contents, cross-references, and indexes | Real books, a long index, how the pages look to an author, agreement with a style manual, Linux, Windows |
+| Right-to-left text and fonts (G) | Tests over invented words, one macOS system: the direction marks and note settings in the Typst source; fonts named, absent, and recorded through the command line; invented pages with Arabic and Hebrew quotations and notes looked at once by a model | Review by a reader of those scripts; long right-to-left quotations that break over lines or pages; the family list on Linux and Windows; real manuscripts |
 | citeproc-js to Typst | A feasibility test with 10 records and a 14-note sequence passed 12 of 14 Chicago rows, byte-identical across runs, one macOS system; expected strings were not checked against the manual | This markup, the output format, note-number agreement |
 | Typst features | Feasibility tests: footnote markers after Arabic or Hebrew quotations needed a direction-mark helper; indexes and per-chapter endnotes worked with the packages in-dexter 0.7.2 and deixis 0.2.0; TIFF and EPS were rejected; bleed wrote no BleedBox; fixed timestamps gave identical bytes | Conversion from this markup; right-to-left quotations at book length |
 | Sentence links | 43 test sentences linked both ways, with hanging punctuation off and nested links flattened | Converter-generated links |

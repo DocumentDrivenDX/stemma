@@ -68,10 +68,10 @@
     "findings": [
       {
         "reason": "no_glyph",
-        "message": "A character does not show in the PDF: none of the typesetter's built-in fonts has it, so an empty box or nothing stands in its place. The chapter files are unchanged.",
+        "message": "A character does not show in the PDF: no font the build used has it, neither the typesetter's own nor one of this computer's, so an empty box or nothing stands in its place. The chapter files are unchanged.",
         "why": "A reader sees a gap or a box where a word, name or sign should be, and may not notice that anything is gone.",
         "suggestions": [
-          "Look at the PDF pages in the evidence. Use another character or spelling if one says what you mean; otherwise set those pages by other means before you share the PDF as complete, since this version bundles no further fonts. Writing can carry on meanwhile."
+          "Look at the PDF pages in the evidence. Install a font that has the character, name its family in book_style.fonts in stemma.json, and build again; Stemma bundles and fetches no fonts. Or use another character or spelling if one says what you mean. Writing can carry on meanwhile."
         ]
       },
       {

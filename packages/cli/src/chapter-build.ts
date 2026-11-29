@@ -13,7 +13,8 @@ import {
 } from "@stemma/core";
 import { assetDirectory, openPdf } from "@stemma/extract";
 import {
-  type Book, buildBook, type BuildMode, compileTypst, literal, obtainTypst, queryTypst, TypesettingFailed, TYPST_VERSION, TypstUnavailable,
+  type Book, buildBook, builtInFace, type BuildMode, compileTypst, FALLBACK_FAMILIES, familyList, fontRules, installedFamilies, literal, obtainTypst,
+  proseFamilies, queryTypst, TypesettingFailed, TYPST_VERSION, TypstUnavailable,
 } from "@stemma/publish";
 import { canonical, type Corpus, isObject, type Json, type JsonObject, sha256 } from "@stemma/records";
 import { checkOutputDirectory, RefusedOutput, type TreeState, treeState } from "@stemma/workspace";
@@ -59,9 +60,7 @@ async function glyphsNow(corpus: Corpus, book: Book): Promise<Glyphs> {
   const staging = mkdtempSync(join(tmpdir(), "stemma-glyphs-"));
   try {
     const typst = await obtainTypst(dataDirectory(), fetching);
-    writeFileSync(join(staging, "book.typ"), book.typ);
-    compileTypst(typst, staging, join(staging, "book.typ"), join(staging, "book.pdf"));
-    return await readGlyphs(corpus, book, typst, staging);
+    return (await typesetBook(corpus, book, "camera-ready", typst, staging)).glyphs;
   } catch (error) {
     throw typstFailure(error, "No note was written or compared.") ?? error;
   } finally {
@@ -157,6 +156,51 @@ interface Glyphs {
   unnamed: number[];
   /** What is only said, since nothing is lost: the faces used beside the book's own. And a summary of what is. */
   notes: string[];
+  /** The faces the PDF names, which of them are not Typst's own, and the families asked for that are not installed. */
+  fonts: { faces: string[]; from_this_computer: string[]; named: string[]; not_found: string[] };
+}
+
+/** The characters of the Typst source that could be missing from a face: those beyond ASCII that show. */
+const beyondAscii = (typ: string): string[] => [...new Set(typ)].filter((c) => c.codePointAt(0)! > 126 && !/[\s\p{Cc}\p{Cf}]/u.test(c));
+
+/** The characters that come out empty when each is set alone on a page under these rules. */
+async function absentCharacters(characters: string[], rules: string[], system: boolean, typst: string, staging: string): Promise<string[]> {
+  if (characters.length === 0) return [];
+  writeFileSync(join(staging, "glyphs.typ"), [
+    '#set page(width: 80pt, height: 80pt, margin: 10pt)', ...rules,
+    ...characters.map((c, i) => `${i > 0 ? "#pagebreak()\n" : ""}#${literal(c)};`),
+  ].join("\n"));
+  compileTypst(typst, staging, join(staging, "glyphs.typ"), join(staging, "glyphs.pdf"), system);
+  const absent = (await emptyGlyphPages(new Uint8Array(readFileSync(join(staging, "glyphs.pdf"))))).map((page) => characters[page - 1]!);
+  rmSync(join(staging, "glyphs.typ"));
+  rmSync(join(staging, "glyphs.pdf"));
+  return absent;
+}
+
+/** Whether the book's text faces, asked alone and with no stand-in, lack a character of the book. */
+async function lacksCharacters(book: Book, typst: string, staging: string): Promise<boolean> {
+  const rules = [`#set text(font: ${familyList(proseFamilies(book.fonts))}, fallback: false)`];
+  return (await absentCharacters(beyondAscii(book.typ), rules, book.fonts.system, typst, staging)).length > 0;
+}
+
+/**
+ * Typesets a book into `staging`. Where its text faces lack a character, it is
+ * built again with the families this computer has among those Stemma looks for.
+ * Nothing is fetched, and a character no face holds is still named.
+ */
+async function typesetBook(corpus: Corpus, first: Book, mode: BuildMode, typst: string, staging: string): Promise<{ book: Book; glyphs: Glyphs }> {
+  let book = first;
+  // Asked once, and only where fonts of this computer are in question.
+  let installed: Set<string> | undefined;
+  const held = (family: string) => (installed ??= new Set(installedFamilies(typst).map((f) => f.toLowerCase()))).has(family.toLowerCase());
+  if (await lacksCharacters(book, typst, staging)) {
+    const added = FALLBACK_FAMILIES.filter(held);
+    if (added.length > 0) book = buildBook(corpus, mode, added);
+  }
+  writeFileSync(join(staging, "book.typ"), book.typ);
+  compileTypst(typst, staging, join(staging, "book.typ"), join(staging, "book.pdf"), book.fonts.system);
+  const notFound = book.fonts.named.filter((family) => !held(family));
+  return { book, glyphs: await readGlyphs(corpus, book, notFound, typst, staging) };
 }
 
 const PAGE_LABEL = "<stemma-glyph>";
@@ -168,7 +212,7 @@ function pagesOf(typst: string, book: Book, characters: string[], staging: strin
   writeFileSync(input, `#show regex(${set}): it => it + context [#metadata((it.text, here().page()))${PAGE_LABEL}]\n${book.typ}`);
   const pages = new Map<string, Set<number>>();
   try {
-    for (const found of queryTypst(typst, staging, input, PAGE_LABEL)) {
+    for (const found of queryTypst(typst, staging, input, PAGE_LABEL, book.fonts.system)) {
       const [character, page] = found as [string, number];
       if (!pages.has(character)) pages.set(character, new Set());
       pages.get(character)!.add(page);
@@ -194,33 +238,34 @@ function placesOf(corpus: Corpus, book: Book, character: string): MissingCharact
   });
 }
 
-async function readGlyphs(corpus: Corpus, book: Book, typst: string, staging: string): Promise<Glyphs> {
+async function readGlyphs(corpus: Corpus, book: Book, notFound: string[], typst: string, staging: string): Promise<Glyphs> {
   const pdf = readFileSync(join(staging, "book.pdf"));
   const notes: string[] = [];
-  const faces = [...new Set([...pdf.toString("latin1").matchAll(/\/BaseFont\s*\/(?:[A-Z]{6}\+)?([A-Za-z0-9-]+)/g)].map((m) => m[1]!.replace(/-Identity-H$/, "")))].sort();
-  const others = faces.filter((face) => !face.startsWith("LibertinusSerif") && !(book.fixedWidth && face.startsWith("DejaVuSansMono")));
-  if (others.length > 0) {
-    notes.push(`The PDF also uses the face(s) ${others.join(", ")}: the typesetter took them for characters that the book's own face lacks. Look at how those characters are set.`);
+  const faces = [...new Set([...pdf.toString("latin1").matchAll(/\/BaseFont\s*\/(?:[A-Z]{6}\+)?([^\s/<>[\]()]+)/g)].map((m) => m[1]!.replace(/-Identity-H$/, "")))].sort();
+  // Without this computer's fonts every face is one of Typst's own.
+  const fromThisComputer = book.fonts.system ? faces.filter((face) => !builtInFace(face)) : [];
+  const others = faces.filter((face) => !fromThisComputer.includes(face) && !face.startsWith("LibertinusSerif") && !(book.fixedWidth && face.startsWith("DejaVuSansMono")));
+  if (fromThisComputer.length > 0) {
+    notes.push(`FONTS FROM THIS COMPUTER: the PDF uses ${fromThisComputer.join(", ")}, installed here and not part of Stemma or its typesetter. Another computer may lack them or hold other versions, so the same files can give different pages there. Check how those characters are set, and that each font's licence lets you embed it in a PDF you pass on. To choose the fonts, list family names in book_style.fonts in stemma.json: for each character, the first listed family that has it sets it, ahead of the built-in faces.`);
   }
+  if (notFound.length > 0) {
+    notes.push(`Not installed on this computer, so not used: ${notFound.map((family) => JSON.stringify(family)).join(", ")}, named in book_style.fonts in stemma.json. Other fonts set that text.`);
+  }
+  if (others.length > 0) {
+    notes.push(`The PDF also uses the face(s) ${others.join(", ")}: the typesetter's own, taken for characters that the faces before them lack. Look at how those characters are set.`);
+  }
+  const fonts = { faces, from_this_computer: fromThisComputer, named: book.fonts.named, not_found: notFound };
   const empty = await emptyGlyphPages(new Uint8Array(pdf));
-  if (empty.length === 0) return { missing: [], unnamed: [], notes };
-  // Each character beyond ASCII is set alone on a page, to learn which of them come out empty.
-  const characters = [...new Set(book.typ)].filter((c) => c.codePointAt(0)! > 126 && !/[\s\p{Cc}\p{Cf}]/u.test(c));
-  writeFileSync(join(staging, "glyphs.typ"), [
-    '#set page(width: 80pt, height: 80pt, margin: 10pt)', '#set text(font: ("Libertinus Serif", "New Computer Modern"))',
-    ...characters.map((c, i) => `${i > 0 ? "#pagebreak()\n" : ""}#${literal(c)};`),
-  ].join("\n"));
-  compileTypst(typst, staging, join(staging, "glyphs.typ"), join(staging, "glyphs.pdf"));
-  const absent = (await emptyGlyphPages(new Uint8Array(readFileSync(join(staging, "glyphs.pdf"))))).map((page) => characters[page - 1]!);
-  rmSync(join(staging, "glyphs.typ"));
-  rmSync(join(staging, "glyphs.pdf"));
+  if (empty.length === 0) return { missing: [], unnamed: [], notes, fonts };
+  // Each character beyond ASCII is set alone on a page, with the book's faces, to learn which of them come out empty.
+  const absent = await absentCharacters(beyondAscii(book.typ), fontRules(book.fonts, "10.5pt"), book.fonts.system, typst, staging);
   const pages = absent.length > 0 ? pagesOf(typst, book, absent, staging) : new Map<string, number[]>();
   const missing = absent.map((character) => ({ character, pages: pages.get(character) ?? [], places: placesOf(corpus, book, character) }));
   const named = new Set(missing.flatMap((m) => m.pages));
   // An empty glyph on a page no identified character accounts for is not left unsaid.
   const unnamed = missing.some((m) => m.pages.length === 0) ? [] : empty.filter((page) => !named.has(page));
-  notes.push(`MISSING CHARACTERS: the built-in faces do not hold some characters of this book, so the PDF shows an empty box or nothing in their place, on PDF page(s) ${empty.join(", ")}. The text is unchanged in the chapter files. This version bundles no further fonts. Each missing character is a build.missing_character finding, with its pages and chapter lines.`);
-  return { missing, unnamed, notes };
+  notes.push(`MISSING CHARACTERS: no font this build used holds some characters of this book, so the PDF shows an empty box or nothing in their place, on PDF page(s) ${empty.join(", ")}. The text is unchanged in the chapter files. Stemma bundles and fetches no font: install one that has them and name its family in book_style.fonts in stemma.json. Each missing character is a build.missing_character finding, with its pages and chapter lines.`);
+  return { missing, unnamed, notes, fonts };
 }
 
 export async function buildChapters(options: Options, mode: BuildMode): Promise<number> {
@@ -240,7 +285,7 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
   if (manuscript.chapters.length === 0) {
     throw new CommandError(3, "no_chapters", "Nothing was built: there is no chapter file under manuscript/. A chapter is manuscript/<chapter ID>.md.");
   }
-  const book = buildBook(corpus, mode);
+  const first = buildBook(corpus, mode);
   const checked = runChecks(corpus, tools());
 
   let staging: string | undefined;
@@ -248,9 +293,7 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
     const typst = await obtainTypst(data, fetching);
     mkdirSync(join(root, "build"), { recursive: true });
     staging = mkdtempSync(join(root, "build", `.${mode}-`));
-    writeFileSync(join(staging, "book.typ"), book.typ);
-    compileTypst(typst, staging, join(staging, "book.typ"), join(staging, "book.pdf"));
-    const glyphs = await readGlyphs(corpus, book, typst, staging);
+    const { book, glyphs } = await typesetBook(corpus, first, mode, typst, staging);
     const added = buildResults(corpus, book, mode, tree, glyphs);
     const notes = [
       ...glyphs.notes, ...book.notes,
@@ -276,7 +319,7 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
       ...(tree.available ? { uncommitted: tree.commit === undefined || tree.changed.length > 0 } : {}),
       tools: { ...tools(), typst: TYPST_VERSION, "citeproc-js": CITEPROC_VERSION },
       citation_style: { id: book.style.id, file: STYLE.file, sha256: STYLE.sha256, locale: LOCALE.file, status: "unverified" },
-      trim_size: book.trim, layout: book.layout, counts: book.counts,
+      trim_size: book.trim, layout: book.layout, fonts: glyphs.fonts, counts: book.counts,
       report_sha256: sha256(reportText),
       outputs: Object.fromEntries(["book.pdf", "book.typ", "report.txt"].map((name) => [name, sha256(readFileSync(join(staging!, name)))])),
     };

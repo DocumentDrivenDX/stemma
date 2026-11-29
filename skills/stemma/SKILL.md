@@ -936,6 +936,23 @@ whatever is open.
     no "see" entries; `sort` fixes a term that is in the wrong place.
   - **Trim size:** `trim_size` is `6x9in` (the default), `5.5x8.5in` or `a5`.
 
+- **Right-to-left quotations and other scripts.** Mark each run of Arabic,
+  Hebrew or other right-to-left words as `[words]{lang="ar" dir="rtl"}`, or give
+  its block quote that attribute line, only where the author agrees to the edit;
+  never retype or "fix" the words. The book's main text stays left to right;
+  say that right-to-left main text is experimental. Stemma bundles and downloads
+  no fonts. Where its typesetter's own fonts lack a character, the build uses
+  fonts installed on the author's computer, from a fixed list of common
+  families. Pass on `FONTS FROM THIS COMPUTER` (which fonts, that another
+  computer may give other pages, and that the author should check each licence
+  allows embedding) and any font named but not installed. To choose a font, or
+  to use one the list does not hold, add its family name to
+  `"book_style": {"fonts": ["…"]}` in `stemma.json`; for each character the
+  first listed family that has it sets it, so list `"Libertinus Serif"` first to
+  keep the usual face for Latin text. For Japanese or Korean, name a font made
+  for that language. Installing a font is the author's step: never download or
+  install one for them. Ask them to have a reader of the script look at the
+  pages.
 - **Which one.** A draft carries "UNVERIFIED DRAFT" on every page, even with
   nothing open. Camera-ready pages carry no mark; the label in the report, not
   the pages, says where things stand. Never call a camera-ready PDF checked
