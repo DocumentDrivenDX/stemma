@@ -17,7 +17,8 @@ const NOTE_WHY = "A marker without its note, or a note without its marker, sugge
 const ORIGINAL_WHY = "The chain from the original to your citation rests on the source file being what the original gives.";
 const META_WHY = "A reference with the wrong author, title or year points readers to the wrong work, and is a common sign of an invented or confused citation.";
 const ID_WHY = "An identifier that resolves nowhere, or to another work, sends a reader to the wrong thing.";
-const NUMBER_WHY = "A figure attributed to a source that does not hold it misreports the source.";
+const PLACED_WHY = "A reader cannot see what the text says the figure shows.";
+const NUMBER_WHY ="A figure attributed to a source that does not hold it misreports the source.";
 const CHAPTER_WHY = "The citations, quotations and figures in that file are unchecked, so a mistake in any of them would go unnoticed.";
 const FORMAT_WHY = "A note a reader cannot follow, or that gives other details than you mean, is no use as a citation.";
 const KEY_WHY ="A reader or a build cannot tell which source this citation means, so it cannot be checked or put in the bibliography.";
@@ -144,10 +145,88 @@ export const TEMPLATES = {
     "A chapter file is not in the PDF, because its chapter record is retired. None of its text was typeset.",
     "The PDF may be missing a chapter you expect it to hold.",
     ["If the chapter is gone for good, move its file out of manuscript/. If it belongs in the book, restore the chapter record from git or record the chapter again, then build again."]),
-  "image.placement:not_placed": explain(
-    "A figure's image is not in the PDF. This version places no images, so a labelled box stands where the figure goes, with its caption.",
-    "A reader cannot see what the text says the figure shows.",
-    ["Add the image to the pages by other means before you share the PDF as complete. Writing can carry on meanwhile."]),
+  "image.placement:no_image_record": explain(
+    "A figure's image is not in the PDF: no image record says where its file is. A labelled box stands where the figure goes, with its caption.",
+    PLACED_WHY,
+    ["Add an image record whose file_sha256 is the figure's sha256 and whose file_path is the file's path inside the project, then build again. Writing can carry on meanwhile."]),
+  "image.placement:file_not_read": explain(
+    "A figure's image is not in the PDF: its file was not read. A labelled box stands where the figure goes.", PLACED_WHY,
+    ["Do what the evidence says: put the file at the record's file_path as a plain file inside the project, or correct the path. Stemma reads nothing outside the project and follows no link."]),
+  "image.placement:file_differs": explain(
+    "A figure's image is not in the PDF: the file at the record's path is not the one the figure names. A labelled box stands where the figure goes.",
+    "The picture there may be another version, or another picture altogether, so it was not placed without you.",
+    ["Look at the file. If it is the picture you mean, write its SHA-256 in the figure block and in the image record; if not, put the right file back."]),
+  "image.placement:format_not_placed": explain(
+    "A figure's image is not in the PDF: the file cannot be placed as it is. A labelled box stands where the figure goes.", PLACED_WHY,
+    ["Supply the picture as a PNG, JPEG, GIF, WebP, SVG or PDF file that does what the evidence asks. Your file was not changed."]),
+  "image.placement:no_converter": explain(
+    "A figure's image is not in the PDF: it is a TIFF or EPS file, which the typesetter does not read, and no converter was named. A labelled box stands where the figure goes.",
+    "Stemma bundles and fetches no converter, so it runs only one you name.",
+    ["Build with --tiff-converter or --eps-converter and the name of a program already installed here, such as sips or ImageMagick (magick) for TIFF and Ghostscript (gs) for EPS. Or supply the picture as PNG, JPEG, SVG or PDF."]),
+  "image.placement:conversion_failed": explain(
+    "A figure's image is not in the PDF: the converter you named did not give a file that could be placed without changing the picture's size in pixels. A labelled box stands where the figure goes.",
+    PLACED_WHY,
+    ["Look at what the evidence says. Name another converter, or convert the file yourself and give the result to the figure. Your file was not changed."]),
+  "image.placement:typesetter_refused": explain(
+    "A figure's image is not in the PDF: the typesetter could not read it. A labelled box stands where the figure goes.", PLACED_WHY,
+    ["Look at what the evidence says. Save the picture again in a program that made it, or in another format, and give the new file to the figure."]),
+  "image.vector:content_changes": explain(
+    "Part of a vector figure does not stay a drawing in the PDF: it becomes pixels or is left out.",
+    "Lines and text that become pixels can print soft or jagged, and what is left out is not in your book.",
+    ["Look at the figure in the PDF. Change the drawing so that it does not use what the evidence names, and build again."]),
+  "image.vector:not_inspected": explain(
+    "What a vector figure keeps in the PDF could not be told.", "A part of the drawing may be pixels, or gone, without anyone having looked.",
+    ["Look at the figure in the PDF at high magnification and compare it with the file."]),
+  "image.font:font_may_differ": explain(
+    "A drawing holds text, which the typesetter sets with a font it chooses. Where it lacks the font the drawing names, another face is used or the text does not show, with no warning from the typesetter.",
+    "Labels in a figure can move, overlap, lose characters or disappear.",
+    ["Compare the figure in the PDF with the drawing. To keep the letters exactly, turn the text into outlines (paths) in your drawing program and build again."]),
+  "image.font:font_not_embedded": explain(
+    "A PDF figure uses a font it does not hold, so whatever shows or prints the book picks a stand-in.",
+    "The figure's text can look different, or lose characters, on another computer or in print.",
+    ["Export the figure again with its fonts embedded, or its text turned into outlines, and build again."]),
+  "image.font:not_inspected": explain(
+    "Whether a PDF figure holds its fonts could not be told.", "A missing font would only show on another computer or in print.",
+    ["Check the figure's fonts in a PDF viewer's document properties."]),
+  "image.alt:no_alt": explain(
+    "A figure has no alternative text.", "A reader who cannot see the figure learns nothing of what it shows.",
+    ["Add alt=\"…\" to the figure block, saying what the figure shows."]),
+  "image.credit:no_credit": explain(
+    "A figure's image record states no credit.", "Readers and rights holders cannot tell whose picture it is, and a publisher usually asks.",
+    ["Write the credit in the image record, if one is owed. If none is, record why in an explanation."]),
+  "image.credit:no_image_record": explain(
+    "A figure has no image record, so no credit is recorded for it.", "Nothing says whose picture it is.",
+    ["Add an image record for the figure's file with its file_sha256, file_path, credit and permission."]),
+  "image.permission:no_permission": explain(
+    "A figure's image record states no permission, permission note or licence.",
+    "A picture printed without permission can have to be removed. Stemma does not judge whether a stated permission covers your use.",
+    ["Record the permission, a note on it, or the licence in the image record. If none is needed, record why in an explanation."]),
+  "image.permission:no_image_record": explain(
+    "A figure has no image record, so no permission is recorded for it.", "Nothing says that the picture may be used.",
+    ["Add an image record for the figure's file with its file_sha256, file_path, credit and permission."]),
+  "image.resolution:below_threshold": explain(
+    "A picture has fewer pixels for each inch, at the size it is placed, than the print threshold. It is placed as it is, never enlarged by adding pixels.",
+    "It may print soft or blocky.",
+    ["Use a file with more pixels, or place it smaller with width=\"…%\". If it looks right in proof, or the book is not printed, you need do nothing. book_style.print_threshold_ppi in stemma.json sets the threshold."]),
+  "image.resolution:image_unreadable": explain(
+    "A picture's resolution could not be worked out, because its file was not read as a picture with a size.",
+    "A picture too small to print well would not be reported.",
+    ["Do what the evidence says, then run `check` again. On a copy that does not hold the image files, such as a build server, nothing needs doing; this stays reported."]),
+  "image.metadata:location_metadata": explain(
+    "A picture's file holds data about a place: a GPS position or place names. The values are not repeated. A build places a copy without it, as far as the build says; your file is not changed and still holds it.",
+    "Anyone you give the file itself to, in a repository, a package or an upload, gets the place with it. It can give away a home, or a site that should not be located.",
+    ["Before the file leaves your hands, make a copy without its metadata and share that. Keep your original. `scan release` looks for this in the files you name."]),
+  "image.metadata:personal_metadata": explain(
+    "A picture's file holds data that can identify someone or show more than the picture does, of the kinds the evidence names. A build places a copy without it, as far as the build says; your file is not changed.",
+    "Anyone you give the file itself to gets this data too.",
+    ["Look at the file's information in a picture viewer. Before sharing the file, make a copy without the data you do not want to give. Keep your original."]),
+  "image.metadata:carried_into_pdf": explain(
+    "A picture inside the built PDF still holds metadata, of the kinds the evidence names. Stemma leaves it out where it can, and could not here.",
+    "Everyone who gets the PDF gets this data.",
+    ["Do not pass this PDF on until you have looked. Replace the figure's file with a copy that has no metadata and build again, and report this to Stemma."]),
+  "image.metadata:image_unreadable": explain(
+    "A picture's metadata was not looked at, because its file was not read.", "A position or a name inside it would go unnoticed.",
+    ["Do what the evidence says, then run `check` again. On a copy that does not hold the image files, nothing needs doing; this stays reported."]),
   "build.uncommitted:uncommitted_changes": explain(
     "The project had changes that git does not yet hold when this was built.",
     "Nobody can later get back the exact files this PDF was built from.",
@@ -556,6 +635,7 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   duplicate_citation_key: "another source holds the same citation key (keys differ by more than letter case)",
   duplicate_id: "another record has the same ID",
   bad_link_id: "expected 1 to 32 lowercase letters or digits",
+  bad_figure_id: "a figure's ID begins `fig-`, as its figure block in the manuscript writes it",
   duplicate_name: "the same name appears twice in this list",
   sentence_digest_mismatch: "the sentence digest does not match the sentence text",
   text_digest_mismatch: "the text digest does not match the text",

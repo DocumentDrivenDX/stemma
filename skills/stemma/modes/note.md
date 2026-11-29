@@ -92,9 +92,13 @@ the restricted store.
 ## Before something leaves the project
 
 Run `scan release <output folder>`: it searches the project's files and what you
-name for stored values and written coordinates, and gives positions only. Pass on
-what it says it did not check, which includes pictures and their location data,
-Word and EPUB files, git history and place names. **A clean scan is not proof.**
+name for stored values and written coordinates, and gives positions only. It also
+reads what picture files tell about themselves, and reports by kind, never by
+value, a position or a person's name found there (`image.metadata`), comparing
+positions with the stored ones. Pass on what it says it did not check, which
+includes what pictures show, Word and EPUB files, git history and place names.
+**A clean scan is not proof.** Never strip or rewrite a picture file yourself
+unasked.
 Where the store is not there, it says the stored values were not compared. No
 finding stops a build or an export; say that the output can disclose the site and
 let the author decide.

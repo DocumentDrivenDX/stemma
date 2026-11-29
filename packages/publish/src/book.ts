@@ -5,7 +5,10 @@
 // it stands: no input is ever read as Typst markup or code. The same inputs give
 // the same bytes.
 import { type Cluster, type CiteItem, cslItem, formatCitations, italicRuns, problemWords, sourceByKey } from "@stemma/cite";
-import { type CiteFormatProblem, type LeftOutChapter, manuscriptOf, runInQuotation, SourceTexts, type UnconvertedBlock, type UnplacedFigure } from "@stemma/core";
+import {
+  type CiteFormatProblem, DEFAULT_TRIM, type Figure, type LeftOutChapter, manuscriptOf, type PlacedSize, runInQuotation, SourceTexts, TEXT_AREA, trimOf,
+  type UnconvertedBlock,
+} from "@stemma/core";
 import type { Block, Chapter, Citation, Format, InlineEvent, Node } from "@stemma/manuscript";
 import { type Corpus, isObject, isRetired, type JsonObject, normalizeSentence } from "@stemma/records";
 import { APPARATUS, type ContentsEntry, contentsLines, indexesOf, indexLines, type IndexUse } from "./apparatus.ts";
@@ -30,13 +33,23 @@ export interface Layout {
   indexes: string[];
 }
 
+const widths = (trim: string): Widths => ({ body: TEXT_AREA[trim]!.width, note: TEXT_AREA[trim]!.width - 12 });
+
 /** Pages at the trim sizes of CONTRACT-006 G, with the width of their text and of a note's text, in points. */
 export const TRIM_SIZES: Record<string, { page: string; widths: Widths }> = {
-  "6x9in": { page: "width: 6in, height: 9in, margin: (x: 0.75in, y: 0.8in)", widths: { body: 322, note: 310 } },
-  "5.5x8.5in": { page: "width: 5.5in, height: 8.5in, margin: (x: 0.7in, y: 0.75in)", widths: { body: 293, note: 281 } },
-  a5: { page: 'paper: "a5", margin: (x: 18mm, y: 20mm)', widths: { body: 315, note: 303 } },
+  "6x9in": { page: "width: 6in, height: 9in, margin: (x: 0.75in, y: 0.8in)", widths: widths("6x9in") },
+  "5.5x8.5in": { page: "width: 5.5in, height: 8.5in, margin: (x: 0.7in, y: 0.75in)", widths: widths("5.5x8.5in") },
+  a5: { page: 'paper: "a5", margin: (x: 18mm, y: 20mm)', widths: widths("a5") },
 };
-export const DEFAULT_TRIM = "6x9in";
+
+/** One figure's image as the Typst source places it: a file the build writes under its staging folder. */
+export interface SetImage {
+  asset: string;
+  size: PlacedSize;
+}
+
+/** What names one figure of the book among those placed. */
+export const figureKey = (path: string, line: number, column: number): string => `${path}:${line}:${column}`;
 
 export const WATERMARK = "UNVERIFIED DRAFT";
 
@@ -46,7 +59,10 @@ export interface Book {
   style: CitationStyle;
   /** What the citation processor, or a generated quotation, could not do: `cite.format`. */
   citationProblems: CiteFormatProblem[];
-  figures: UnplacedFigure[];
+  /** The figures set as a labelled box, since no image was given for them. */
+  figures: Pick<Figure, "path" | "line" | "column" | "chapter" | "id">[];
+  /** How many figures' images are placed. */
+  placedFigures: number;
   /** Blocks printed as written, because they are marked unconverted. */
   unconverted: UnconvertedBlock[];
   /** Chapter files not typeset, because their chapter records are retired. */
@@ -258,11 +274,14 @@ const leaves = (nodes: Node[], each: (node: Node) => void): void => {
 /** Words as two quotations of one passage are compared: spacing, quotation marks' level and a closing stop aside. */
 const same = (text: string): string => normalizeSentence(runInQuotation(text)).replace(/[.,;:]$/, "");
 
-/** `added` names families of this computer to try after the built-in faces, for characters those lack. */
-export function buildBook(corpus: Corpus, mode: BuildMode, added: string[] = []): Book {
+/**
+ * `added` names families of this computer to try after the built-in faces, for characters those lack. `images` are the
+ * figures' images by `figureKey`: a figure not among them is set as a labelled box.
+ */
+export function buildBook(corpus: Corpus, mode: BuildMode, added: string[] = [], images: ReadonlyMap<string, SetImage> = new Map()): Book {
   const settings = corpus.settings.data ?? {};
   const style = citationStyle(settings.citation_style);
-  const trim = typeof settings.trim_size === "string" && Object.hasOwn(TRIM_SIZES, settings.trim_size) ? settings.trim_size : DEFAULT_TRIM;
+  const trim = trimOf(corpus);
   const size = TRIM_SIZES[trim]!;
   const { chapters, notes: orderNotes, leftOut } = bookOrder(corpus);
   const texts = new SourceTexts(corpus);
@@ -284,7 +303,8 @@ export function buildBook(corpus: Corpus, mode: BuildMode, added: string[] = [])
     references: [], rtl: 0, uncompared: new Set(), changes: [], alreadyQuoted: 0, unmarkedRtl: 0,
   };
   const citationProblems: CiteFormatProblem[] = [];
-  const figures: UnplacedFigure[] = [];
+  const figures: Book["figures"] = [];
+  let placedFigures = 0;
   const slots: Slot[] = [];
   let footnotes = 0;
   let endnotes = 0;
@@ -634,10 +654,23 @@ export function buildBook(corpus: Corpus, mode: BuildMode, added: string[] = [])
           : `#list(${tight}, ${items.join(", ")});`;
       }
       case "figure": {
-        figures.push({ path: chapter.path, line: node.line, column: node.column, chapter: chapter.id, id: node.id });
-        const alt = node.alt === undefined ? "" : `\n\n${lit(`Alternative text: ${node.alt}`)}`;
-        const box = `#block(width: 100%, stroke: 0.6pt, inset: 1em)[\n#set par(first-line-indent: 0pt)\n${lit(`Figure ${numberOfNode.get(node)!} is not in this PDF: its image was not placed.`)}${alt}\n]`;
-        return labelled(`#block(width: 100%, above: 1em, below: 1em)[\n${box}\n${caption(node.caption, "Figure")}\n]`);
+        const image = images.get(figureKey(chapter.path, node.line, node.column));
+        let set: string;
+        if (image) {
+          placedFigures++;
+          const settings = [
+            `width: ${image.size.width.toFixed(3)}pt`,
+            ...(image.size.height === undefined ? [] : [`height: ${image.size.height.toFixed(3)}pt`, 'fit: "contain"']),
+            ...(node.alt === undefined || node.alt.trim() === "" ? [] : [`alt: ${literal(node.alt)}`]),
+          ];
+          // The caption stays on the picture's page.
+          set = `#block(width: 100%, below: 0.6em, sticky: true)[#align(center)[#image(${literal(image.asset)}, ${settings.join(", ")})]]`;
+        } else {
+          figures.push({ path: chapter.path, line: node.line, column: node.column, chapter: chapter.id, id: node.id });
+          const alt = node.alt === undefined ? "" : `\n\n${lit(`Alternative text: ${node.alt}`)}`;
+          set = `#block(width: 100%, stroke: 0.6pt, inset: 1em)[\n#set par(first-line-indent: 0pt)\n${lit(`Figure ${numberOfNode.get(node)!} is not in this PDF: its image was not placed.`)}${alt}\n]`;
+        }
+        return labelled(`#block(width: 100%, above: 1em, below: 1em)[\n${set}\n${caption(node.caption, "Figure")}\n]`);
       }
       case "table": {
         const align = node.columns.map((c) => (c === "default" ? "start" : c));
@@ -796,7 +829,7 @@ export function buildBook(corpus: Corpus, mode: BuildMode, added: string[] = [])
     ...tallies.changes.map((change) => `Quotation in a note, ${change}.`),
     ...(technical === 0 ? [] : [`Unverified: the citation forms of ${technical} technical source(s) have not been compared with a style manual or approved.`]),
     ...orderNotes,
-    ...(figures.length === 0 ? [] : [`${count(figures.length, "figure has", "figures have")} no image in this PDF: this version places no images. A labelled box stands for each, with its caption.`]),
+    ...(figures.length === 0 ? [] : [`${count(figures.length, "figure has", "figures have")} no image in this PDF. A labelled box stands for each, with its caption; image.placement says why.`]),
     ...tallies.unconverted.map((u) => `Unconverted content is printed as written, marked: ${u.path}, line ${u.line}${u.id ? ` (${u.id})` : ""}.`),
     ...tallies.references.map((where) => `Cross-reference, ${where}.`),
     ...(layout.contents ? [`The contents list the chapters' headings of levels 1 and 2${bibliography.length > 0 || indexes.length > 0 ? " and the parts made after them" : ""}. They stand first, before any front matter. Running heads give the chapter's title, and none stands on the page that opens it.`] : []),
@@ -807,7 +840,7 @@ export function buildBook(corpus: Corpus, mode: BuildMode, added: string[] = [])
     ...(disagree.length === 0 ? [] : [`Index entries of one term give different sort attributes, and the first in the book is used: ${disagree.map((t) => JSON.stringify(t)).join(", ")}.`]),
     ...(settings.book_style !== undefined && bookStyle.style !== undefined && !asked
       ? [`stemma.json states a book_style.style this version does not have, so there are no contents or running heads. The one it has is "${BOOK_LAYOUT}".`] : []),
-    ...["bleed", "print_threshold_ppi"].filter((key) => bookStyle[key] !== undefined)
+    ...["bleed"].filter((key) => bookStyle[key] !== undefined)
       .map((key) => `stemma.json states book_style.${key}, which this version does not apply.`),
     ...(tallies.unmarkedQuotations === 0 ? [] : [`${count(tallies.unmarkedQuotations, "marked quotation has", "marked quotations have")} no quotation marks in the chapter's text. The text is printed as written, so a reader may not see that the words are quoted.`]),
     ...(tallies.rtl === 0 && tallies.unmarkedRtl === 0 ? [] : ["The book holds right-to-left words. A direction mark, which shows nothing, is added where it keeps what follows them, a note number above all, on the right side. Right-to-left main text is experimental. Look at those pages."]),
@@ -821,7 +854,7 @@ export function buildBook(corpus: Corpus, mode: BuildMode, added: string[] = [])
       : `This is a basic PDF, not a print-ready book: it has no contents or running heads (book_style.style "${BOOK_LAYOUT}" in stemma.json asks for them), and no print or archival form.`,
   ];
   return {
-    typ, trim, style, citationProblems, figures, notes, layout, fonts, unconverted: tallies.unconverted, leftOut, chapterPaths: chapters.map((c) => c.chapter.path),
+    typ, trim, style, citationProblems, figures, placedFigures, notes, layout, fonts, unconverted: tallies.unconverted, leftOut, chapterPaths: chapters.map((c) => c.chapter.path),
     fixedWidth: tallies.unconverted.length > 0 || codeBlocks > 0,
     counts: {
       chapters: chapters.length, footnotes, endnotes, converted_citations: tallies.runningCitations, generated_quotations: generated,

@@ -11,6 +11,7 @@ import { coordinateResults } from "./checks/coordinates.ts";
 import { changedResults } from "./checks/changed.ts";
 import { claimResults } from "./checks/claims.ts";
 import { heldResults } from "./checks/held.ts";
+import { altResults, creditResults, metadataResults, permissionResults, resolutionResults } from "./checks/images.ts";
 import { inactiveClaimResults, markedPassageResults, unlinkedCitationResults } from "./checks/marks.ts";
 import { ownClaimResults } from "./checks/own-claims.ts";
 import { supportResults } from "./checks/support.ts";
@@ -144,6 +145,11 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "takeover.removal": removalResults,
   "restricted.leak": (c, x) => guardedRestricted(c, x.restricted ?? NO_STORE),
   "coordinate.stray": coordinateResults,
+  "image.alt": altResults,
+  "image.credit": creditResults,
+  "image.metadata": metadataResults,
+  "image.permission": permissionResults,
+  "image.resolution": resolutionResults,
 };
 
 export function runChecks(corpus: Corpus, tools: Record<string, string>, restricted: RestrictedRead = NO_STORE): { body: ReportBody; errors: string[] } {

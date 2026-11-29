@@ -2,6 +2,7 @@ export { type IndexUse, indexesOf, sortKey } from "./apparatus.ts";
 export { literal, type QuoteBlock } from "./blocks.ts";
 export * from "./book.ts";
 export * from "./citation-style.ts";
+export * from "./converter.ts";
 export { lastDirection, rightToLeft } from "./direction.ts";
 export * from "./fonts.ts";
 export * from "./evidence.ts";

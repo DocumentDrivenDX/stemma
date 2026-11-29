@@ -228,7 +228,8 @@ below fill what the table leaves open (assumptions).
 - **What carries no text.** A cross-reference and an index entry add nothing to
   a block's text, as a citation does not. `alt`, `width`, `lang`, and an index
   entry's values are attributes: no citation, quotation, or figure is read from
-  them. No check compares a figure's `sha256` or `media` with an image file.
+  them. The image checks and a build read the file a figure's `sha256` names
+  (G, "Images").
 
 **Parsed model.** Besides what D lists, each chapter gives a renderer its tree of
 quotes, lists, figures, tables, and alternatives over the text blocks, a table
@@ -448,9 +449,73 @@ mismatch is a tool failure, because the citations would be wrong.
   through the book, their captions begin "Table 1." and "Figure 1.", and a
   caption stands below. An unconverted block is printed line for line in a
   fixed-width face, under the words "Unconverted content, as written".
-- **Not in this version.** A figure's image is not placed: a box says so, with
-  the figure's number and alternative text, above the caption, and each figure is
-  an `image.placement` finding. A cross-reference gives a figure's or table's
+- **Images (as built, FR-55, FR-56; the files and records are CONTRACT-001 G,
+  "Image records").**
+  - **The file.** A figure names its image file by `sha256`. The file is the
+    `file_path` of an image record in effect with that `file_sha256` (a record
+    whose `figure_id` is the figure's comes first). The path is inside the
+    project; a step that is a symbolic link, or that leads out of the project, is
+    not followed, and no other file is looked for. The format is read from the
+    file's bytes, not its name; a `media` that differs is named in the build
+    notes. Files over 500 MiB, and raster pictures with a side over 20,000
+    pixels, are not placed (assumptions).
+  - **What is placed.** PNG, JPEG, GIF, WebP, SVG and PDF files, which the
+    pinned Typst reads, are placed with no conversion; of a PDF, its first page.
+    No picture is resampled. The figure is set at the `width` asked for, as a
+    percentage of the text's width (all of it where none is asked), made narrower
+    where it would take more than four fifths of the text's height, with its
+    manuscript `alt` as the PDF's alternative text.
+  - **The copy and its metadata.** Each is set from a copy made in the build's
+    staging folder; the author's file is only read, and no copy is left in
+    `build/`. The typesetter carries a JPEG file whole into the PDF, wherever it
+    stands, so the copy of a JPEG keeps the coded picture byte for byte and
+    drops its application and comment segments (Exif, XMP, IPTC and others) and
+    anything after the picture's end, keeping JFIF, a colour profile, Adobe's
+    colour transform and, where the picture is turned, an Exif block that holds
+    the orientation alone. The copy of a PNG keeps the chunks that say how it is
+    drawn and the orientation. The JPEG and PNG pictures an SVG holds as base64
+    `data:` addresses are treated the same. In a PDF figure, the metadata
+    segments of JPEG pictures stored as they are get zeros in place, so that no
+    offset moves. The typesetter takes no metadata from a GIF, a WebP, or an
+    SVG's own elements. After typesetting, the PDF is searched, unpacked streams
+    included, for JPEG pictures that still hold metadata naming a place or a
+    person, and each is an `image.metadata` finding. Other data a PDF figure
+    holds is not read or removed, and the build says so.
+  - **SVG.** A drawing whose `image`, `feImage` or `use` element loads anything
+    but a fragment of itself or a base64 picture, or that declares XML entities,
+    is not placed. The typesetter's root is the staging folder, so that no
+    drawing can make it read a file outside it whatever this reading misses.
+  - **TIFF and EPS.** The typesetter reads neither. Stemma bundles and fetches
+    no converter and adds no image library. A converter runs only where the
+    build's command names an installed one, `--tiff-converter <program>` or
+    `--eps-converter <program>`; no setting or file of the project names one, and
+    a program inside the project is refused. `sips` and `magick` (TIFF) and
+    Ghostscript (`gs`, with `-dSAFER`, EPS) are called in their own forms; any
+    other program as `<program> <input> <output>`, where the output is a PNG for
+    a TIFF and a PDF for an EPS. It is given a copy of the file in a new folder,
+    a short environment and 120 seconds. **Stemma does not contain it**: it runs
+    with the author's rights, and nothing limits its network or file access, so
+    SEC-012 is not met. A TIFF's result must be a PNG or JPEG of the same pixel
+    size, or it is not placed. The build records the program's name, the version
+    it states, and the input and output digests in `build.json`
+    (`images[].conversion`; no `conversion` record is written), and names what a
+    conversion from TIFF did not keep, as both files state it: CMYK, colour depth,
+    channels, and pictures after the first. Colours are not compared. An EPS that
+    comes back as pixels is an `image.vector` finding. Without a converter, or
+    where it fails, the figure is a labelled box.
+  - **A figure not placed** is a box that says so, with the figure's number and
+    alternative text, above the caption, and an `image.placement` finding that
+    says why. An image the typesetter refuses is asked for alone, replaced by the
+    box, and the book is typeset again, so that no image stops a build.
+  - **Vector figures.** `image.vector` reports, of an SVG: filter effects (which
+    the typesetter draws as pixels), foreign content, scripts and animation
+    (left out), and pictures it holds; of a PDF page: only that it paints nothing
+    but pictures. `image.font` reports an SVG that holds text, unless every
+    family it names is one the typesetter holds, since the typesetter sets such
+    text in a stand-in or leaves it out without a warning, and a PDF figure that
+    uses a font it does not hold. These are the cases looked for, not a proof
+    that a drawing is kept.
+- **Not in this version.** A cross-reference gives a figure's or table's
   number, or any target's page, written as that page prints it; a number asked
   of a heading or an alternatives section, or a target that does not exist, is
   printed as a bracketed mark and named. There are no print or archival forms,

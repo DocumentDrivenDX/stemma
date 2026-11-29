@@ -119,8 +119,8 @@ A snapshot and an asset are build-time concepts, not records. Report and build r
 - **BR-810** — Style label: output is labelled unverified in the build output and build record for any style other than Chicago notes and bibliography, and for Chicago until the approved example set passes.
 - **BR-811** — Nothing dropped silently: unconverted blocks are typeset marked and listed; an unsupported or unresolved structure is reported with its location. A parse error stops the build.
 - **BR-812** — Fonts: a missing glyph or substituted font is reported with the text location. Only a layout that cannot complete is a tool failure (assumption).
-- **BR-813** — Images: every resolution, alternative text, credit, permission, vector, and location-metadata finding is reported. An image that cannot be placed (no converter, missing file, rejected format) appears as a labelled placeholder with a finding; nothing is substituted silently (assumption). Location metadata in placed raster images, such as EXIF position data, is reported by `image.metadata`; originals are not changed, and whether the compiled PDF carries it is unverified.
-- **BR-814** — Conversion of TIFF and EPS is a recorded step with tool, version, input digest, and output digest. Originals are unchanged; loss of color or depth is reported.
+- **BR-813** — Images: every resolution, alternative text, credit, permission, vector, and metadata finding is reported. An image that cannot be placed (no converter, missing file, rejected format) appears as a labelled placeholder with a finding; nothing is substituted silently (assumption). Location and personal metadata is reported by `image.metadata`; originals are not changed. The pinned Typst carries a JPEG file whole into the PDF, so pictures are placed from copies without it, and the finished PDF is looked through (CONTRACT-006 G, "Images"). The print threshold is 300 pixels per inch unless the project sets one.
+- **BR-814** — Conversion of TIFF and EPS is a recorded step with tool, version, input digest, and output digest. Originals are unchanged; loss of color or depth is reported. No converter is bundled and none is a library dependency: one that is installed runs only where the build's command names it.
 - **BR-815** — Tool limits: when Typst cannot produce the PDF/A, the build says it is a tool limit, names the cause, and still produces the other outputs. No output is claimed to conform to PDF/A, to be accessible, or to be PDF/X unless verified, and no bleed box or crop marks are promised.
 - **BR-816** — Provenance: the build record states the commit if any, uncommitted changes, tools, label, and report digest. Uncommitted changes are reported by `build.uncommitted` and keep the build from being labelled checked clean.
 
@@ -169,7 +169,7 @@ BR numbers for this feature start at 801 so that designs written in parallel can
 - **Requirements Addressed**: IMG-01 to IMG-09.
 - **Interfaces**: Image check IDs of CONTRACT-002; `image` and `conversion` records (CONTRACT-001); image files named by path and hash.
 
-**Hostile image input.** TIFF and EPS (which is executable code) are converted only by a pinned converter with no network and no file access beyond its input and output, under starting caps (design assumptions to test): 500 MiB and 20,000 by 20,000 pixels per image, and 120 s per conversion. A hostile EPS fixture tests the containment. Without a converter that can be contained, EPS is not converted and the image is reported.
+**Hostile image input.** Starting caps (design assumptions to test): 500 MiB and 20,000 by 20,000 pixels per image, and 120 s per conversion. Paths come from image records, so nothing is read outside the project or through a link, and the typesetter's root is the build's staging folder. TIFF and EPS (which is executable code) have no pinned, contained converter. FR-55 is therefore met in part: a converter the author names on the command line runs with the author's rights, recorded and said, and otherwise the figure is a labelled box with a finding. Bundling and containing a converter, which SEC-012 asks, is not designed.
 
 ### Component Interactions
 
@@ -198,7 +198,7 @@ graph TD
 | Endnotes (M1) and indexes (M2) | Vendored Typst packages `in-dexter` 0.7.2 and `deixis` 0.2.0, candidates | Worked in feasibility tests | Writing both now; fetching packages at build time |
 | Sort order for index | Stemma-computed keys | Native sorting misplaced diacritic initials in a test | Typst native sort |
 
-TIFF and EPS converters are not chosen. Any converter must be pinned, run natively on three systems, and pass a license review.
+No TIFF or EPS converter is chosen or bundled, and no image library is added: file formats, sizes, and metadata are read by Stemma's own code (`packages/core/src/images.ts`). A converter to bundle would have to be pinned, run natively on three systems, and pass a license review.
 
 ## Traceability
 
@@ -236,7 +236,7 @@ N/A: FEAT-008 user stories name the tasks.
 
 ### Gaps
 
-- [ ] Open (owner): default print threshold; Chicago edition and who reviews the examples. Until a threshold exists, resolution is reported and no image is flagged as below it. The PDF/A part and conformance level is a design question.
+- [ ] Open (owner): Chicago edition and who reviews the examples. The default print threshold is 300 pixels per inch, set by `book_style.print_threshold_ppi`.
 - [ ] How Typst reaches a non-technical author is undecided.
 
 ## Concern Alignment

@@ -149,6 +149,14 @@ unverified.
 - **IMG-08** (FR-58, P1). A check must report when an image lacks credit or
   recorded permission.
 
+**Images, as built** (CONTRACT-006 G, "Images"), for chapter builds, tested on
+invented pictures: IMG-01, IMG-02, IMG-07 to IMG-09. IMG-03 and FR-55 are met
+in part: no converter is bundled, so a TIFF or EPS is converted only by an
+installed program the author names, and is otherwise a labelled box with a
+finding. IMG-04 to IMG-06 are met for what the pinned typesetter does and for
+the cases `image.vector` and `image.font` look for; fonts in drawings were not
+compared by eye or script.
+
 #### Outputs
 
 - **OUT-01** (FR-57). The build must produce an ordinary print PDF with the
@@ -290,7 +298,8 @@ unverified.
 
 ## Open Questions
 
-- [ ] What is the default print resolution threshold? Product owner.
+- [x] The default print resolution threshold is 300 pixels per inch at the
+  placed size; `book_style.print_threshold_ppi` sets another.
 - [ ] Which PDF/A part and conformance level does the second PDF target? Design
   owner.
 - [ ] Which Chicago edition is guaranteed, and who approves the examples?

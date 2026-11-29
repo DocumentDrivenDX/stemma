@@ -135,7 +135,35 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
   },
   "image.placement": {
     summary: "Run by a build of the chapter files. Each figure's image must be placed in the PDF.",
-    limits: "This version places no images, so it reports every figure. It does not open or inspect an image file. It is not run by `check`.",
+    limits: "It does not show that a placed picture is the right one or looks right. It is not run by `check`.",
+  },
+  "image.resolution": {
+    summary: "A figure's picture made of pixels must have at least the print threshold of pixels for each inch at the size it is placed, 300 unless the project sets another.",
+    limits: "It counts pixels only. Drawings, and pictures inside a drawing or a PDF, are not measured. A file that is not here is reported as not read.",
+  },
+  "image.alt": {
+    summary: "Each figure in the chapter files must have alternative text.",
+    limits: "It does not read the words, and does not show that a PDF is accessible.",
+  },
+  "image.credit": {
+    summary: "Each figure's picture must have an image record that states a credit.",
+    limits: "It does not show that the credit is right.",
+  },
+  "image.permission": {
+    summary: "Each figure's picture must have an image record that states a permission, a note on one, or a licence.",
+    limits: "It does not judge whether what is stated covers the use.",
+  },
+  "image.metadata": {
+    summary: "A figure's image file must not hold data that names a place or can name a person or show more than the picture. Kinds are reported, never values. `scan release` runs it on picture files.",
+    limits: "It reads Exif, XMP, IPTC, comments and PNG text of the common formats, and the JPEG pictures stored in a PDF. It does not look at what a picture shows, and changes no file.",
+  },
+  "image.vector": {
+    summary: "Run by a build of the chapter files. A vector figure must stay a drawing in the PDF.",
+    limits: "It looks for filter effects, foreign content, scripts, animation and embedded pictures in an SVG, a PDF page that paints only pictures, and a conversion that gave pixels. Other losses are not looked for.",
+  },
+  "image.font": {
+    summary: "Run by a build of the chapter files. Text in a drawing must be set in a face the typesetter holds, and a PDF figure must hold its fonts.",
+    limits: "It does not compare how the text looks.",
   },
   "build.missing_character": {
     summary: "Run by a build of the chapter files. Every character set must show in the PDF: each one that no built-in face of the typesetter has is reported with its PDF pages and chapter lines.",

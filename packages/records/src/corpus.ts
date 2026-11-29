@@ -1,5 +1,6 @@
 // Loading a whole project from file bytes, and the rules that span records.
-import { canonical, compareCodePoints, decodeUtf8, digest, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
+import type { AssetRead } from "./image-path.ts";
+import {canonical, compareCodePoints, decodeUtf8, digest, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
 import { PROJECT_FORMAT, PROJECT_SCHEMA, RECORD_SCHEMA } from "./kinds.ts";
 import {
   type Block, fileDigest, parseBlocks, partFile, readBlocks, serializeManifest, serializePart, SOURCE_DIRECTORY_NAME, splitFrontMatter,
@@ -92,6 +93,11 @@ export interface ProjectContent {
   report?: ReportInput;
   /** Paths of the binary files that the project's repository holds or would take in. Finding them reads every file, so only a check asks. */
   binaries?: () => string[];
+  /**
+   * Reads one file of the project that a record names, such as a figure's image, without following a link or leaving the
+   * project. Only what looks at figures asks. Not part of the corpus digest.
+   */
+  asset?: (path: string) => AssetRead;
 }
 
 /** One part of a source file: a page, or a section of a source with no pages. */
@@ -140,6 +146,8 @@ export interface Corpus {
   research: SourceFile[];
   /** Binary files in the repository, by path. A project holds none. */
   binaries: () => string[];
+  /** A file of the project that a record names (`ProjectContent.asset`). A corpus made from bytes alone has none. */
+  asset: (path: string) => AssetRead;
 }
 
 export const idOf = (file: LoadedFile): string | undefined =>
@@ -378,7 +386,7 @@ export function loadCorpus(content: ProjectContent): Corpus {
   for (const file of [settings, ...records]) checkReferences(file, byId, unreadableIds);
   checkAdmissions(records, byId);
   const texts = new Map(found.texts.flatMap((t) => (idOf(t.manifest) ? [[idOf(t.manifest)!, t] as const] : [])));
-  const corpus: Corpus = { settings, records, partFiles: found.partFiles, texts, sources: content.sources, byId, manuscript: content.manuscript, research: content.research, binaries: content.binaries ?? (() => []) };
+  const corpus: Corpus = { settings, records, partFiles: found.partFiles, texts, sources: content.sources, byId, manuscript: content.manuscript, research: content.research, binaries: content.binaries ?? (() => []), asset: content.asset ?? (() => ({ problem: "not_here" })) };
   if (content.rules) corpus.rules = content.rules;
   if (content.report) corpus.report = content.report;
   return corpus;

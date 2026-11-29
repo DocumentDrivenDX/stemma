@@ -149,8 +149,13 @@ PDFs and page images stay out of the repository.
   makes an index from the entries you mark. It sets right-to-left quotations
   and other scripts with fonts installed on your computer where the built-in ones
   lack them, names those it used, and reports each character that none of them
-  has; it downloads no fonts. It places no images and is not ready to print. The citation forms are unverified, and citations written in the text
-  are set as notes.
+  has; it downloads no fonts. It places your figures' pictures without
+  resampling them, and reports any under your print resolution, without a
+  credit, a permission or alternative text, or whose file tells where it was
+  taken or by whom; the PDF is built without that data, and your files are not
+  changed. TIFF and EPS pictures are converted only by a program you name that
+  is already installed. It is not ready to print. The citation forms are
+  unverified, and citations written in the text are set as notes.
 - Explains every finding: what is wrong, the evidence, why it matters, and what
   to do. Nothing is blocked. A project is called checked clean only when nothing
   is open, and a report lists any applicable check it could not run.

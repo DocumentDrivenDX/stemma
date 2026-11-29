@@ -83,8 +83,10 @@ and what is read or cited is converted to source files. `init` adds ignore
 entries, in any letter case, for the document, ebook, slide, spreadsheet, and
 archive formats `pdf`, `doc`, `docx`, `odt`, `rtf`, `pages`, `epub`, `mobi`,
 `ppt`, `pptx`, `key`, `xls`, `xlsx`, `numbers`, and `zip`. `project.binary`
-(CONTRACT-002 C) reports a binary file that git tracks or would add. How figures
-for a typeset book are held is not decided yet (FEAT-008).
+(CONTRACT-002 C) reports a binary file that git tracks or would add. A book's
+image files are the author's, kept in the project folder and named by their
+image records (G, "Image records"); `project.binary` reports one git holds, as
+any binary.
 
 Takeover and later fixes write only to `manuscript/` and records. Original
 files are never changed.
@@ -594,6 +596,20 @@ a `path` is inside the project, written with `/`, and is no path on a computer;
 an entry's `date`, when present, is a calendar day written `YYYY-MM-DD`. The
 `decision_log` is about the work; a `decision` record is the author's admission
 decision on a source.
+
+**Image records (FR-58).** An `image` record describes one image file of the
+book, named by `file_sha256`. `file_path`, when present, is where the file is:
+a path inside the project written with `/`, with no step that is empty, `.`,
+`..`, or begins with a dot, and no drive, share, home folder, or `file:` address
+(`bad_path`). `figure_id`, when present, begins `fig-` (`bad_figure_id`).
+`credit`, `permission`, `rights`, `source`, `caption`, and `alt` are optional;
+`image.credit` and `image.permission` (CONTRACT-002 C) report their absence,
+and a build uses the figure block's own caption and `alt`. Image files stay
+where the author keeps them in the project folder; Stemma copies none into
+`records/` or `sources/` and never changes one. Whether git holds them is the
+author's choice: `project.binary` reports one that git tracks or would add, so
+the usual place is a folder git ignores. A copy of the project without them
+reports their checks as unverifiable.
 
 **Voice profile records.** One `voice_profile` is one choice of a shipped
 profile or one change to it: `base_id` and `base_sha256` name the shipped text
