@@ -131,7 +131,7 @@ Project settings, claims, constructs, and methods have shapes in the schema. `GO
 - **Purpose**: Capture inputs and create governing records.
 - **Responsibilities**: Ask for thesis, audience, scope, citation style, then optional constructs and methodology; write only stated values; create missing governing records; report the gaps. Setup of a taken-over project is the same use case. Takeover's construct suggestions belong to SD-015.
 - **Requirements Addressed**: SET-01 to SET-07.
-- **Interfaces**: Audience, scope, and citation style are project settings; constructs and methods are records (CONTRACT-001). The thesis is a claim with the thesis role. `setup --input` writes them (CONTRACT-002 B).
+- **Interfaces**: Audience, scope, and citation style are project settings; constructs and methods are records (CONTRACT-001). The thesis is a claim with the thesis role. `setup --input` writes them and `log add` adds a log entry (CONTRACT-002 B6).
 - **Owned by TDs**: US-001, US-002.
 
 ### Component: Governance checks and role record (P1)
@@ -175,7 +175,8 @@ N/A: this feature adds no technology.
 
 ### Gaps
 
-- [ ] SET-02: which registers setup creates is open (FEAT-001). Persona variation waits for FR-51.
+- [ ] SET-02: setup makes no register record; the claim and construct registers are views of those records (CONTRACT-001 G). Persona variation waits for FR-51.
+- [ ] SET-05 to SET-07: constructs have no record rules or checks yet, and no step reads the methodology. `check` lists construct checks as not run once a construct exists.
 - [ ] SET-02, ROL-01, DOC-02: the governing-record and role shapes in CONTRACT-001 are minimal and untested.
 - [ ] SET-01: the thesis is a claim, and a claim that reaches no note is reported by `claim.complete`. A book's own thesis may have no supporting note, so it stays open or dismissed. Whether the thesis is exempt is an open product-owner question (PRD).
 - [ ] DOC-01: what counts as a change and an update is open.

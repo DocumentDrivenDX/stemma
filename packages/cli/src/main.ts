@@ -24,18 +24,22 @@ import { group as record } from "./commands/record.ts";
 import { group as research } from "./commands/research.ts";
 import { group as resolve } from "./commands/resolve.ts";
 import { group as retire } from "./commands/retire.ts";
+import { group as setup } from "./commands/setup.ts";
 import { group as review } from "./commands/review.ts";
 import { group as reviewed } from "./commands/reviewed.ts";
 import { group as source } from "./commands/source.ts";
 import { group as support } from "./commands/support.ts";
 import { group as takeover } from "./commands/takeover.ts";
 import { group as unbuilt } from "./commands/unbuilt.ts";
+import { group as voice } from "./commands/voice.ts";
 import { CommandError, type Options, underWriteLock, usageError, VERSION } from "./context.ts";
 import { runtimeProblem } from "./runtime.ts";
 
 /** Every command group, in the order --help lists them. */
 export const GROUPS: CommandGroup[] = [
   project,
+  setup,
+  voice,
   ingest,
   source,
   review,

@@ -4,6 +4,7 @@ import { CSL_TYPES, isBibVariable, isDateVariable, LOCATOR_TERMS } from "./csl-t
 import { type Json, type JsonObject, normalizeSentence, sha256 } from "./json.ts";
 import { isRecordId, KINDS, recordPath } from "./kinds.ts";
 import { badLocations, hasCredentials } from "./locations.ts";
+import { isLocalPath } from "./local-path.ts";
 import { untraceableVersion } from "./versions.ts";
 import { badRepositoryFields } from "./repository.ts";
 import type { PageProblem } from "./pages.ts";
@@ -18,7 +19,7 @@ export type ProblemCode =
   | "number_not_integer" | "bad_size" | "bad_original" | "bad_page_label" | "bad_part" | "model_verification"
   | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
   | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term" | "untraceable_version" | "bad_repository_file"
-  | "decision_not_by_person" | "admission_differs" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
+  | "decision_not_by_person" | "admission_differs" | "bad_date" | "bad_path" | "bad_guidance_id" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
 
 /** Rules for `inference` and `construct` records, beside those they share with others. */
 export type ArgumentProblemCode = "repeated_entry" | "concludes_on_premise" | "wrong_conclusion_kind" | "relates_to_itself";
@@ -255,8 +256,54 @@ function constructRules(record: JsonObject, problems: Problem[]): void {
   });
 }
 
+/** A day that exists, written YYYY-MM-DD. */
+export function isCalendarDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+    && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
+}
+
+
+/**
+ * The changelog, errata, decision log and registers, and their entries
+ * (CONTRACT-001 G, "Governing records"). A record with no entry is sound, and so
+ * is an entry with no date.
+ */
+function governingRules(record: JsonObject, problems: Problem[]): void {
+  if (record.kind === "governing_record") {
+    if (blank(record.name)) problems.push(invalid("empty_value", "/name"));
+    const { path } = record;
+    if (typeof path === "string" && (path === "" || path.includes("\\") || path.startsWith("/") || path.split("/").includes("..") || isLocalPath(path, true))) {
+      problems.push(invalid("bad_path", "/path"));
+    }
+  }
+  if (record.kind === "governing_entry") {
+    if (blank(record.text)) problems.push(invalid("empty_value", "/text"));
+    if (typeof record.date === "string" && !isCalendarDate(record.date)) problems.push(invalid("bad_date", "/date"));
+  }
+}
+
+/** What a voice profile's guidance entry is named by (CONTRACT-002 B7). */
+export const isGuidanceId = (id: string): boolean => id.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(id);
+
+/** A project's extension of a voice profile, and the examples behind a change to it (CONTRACT-001 G). */
+function voiceRules(record: JsonObject, problems: Problem[]): void {
+  if (record.kind === "voice_example" && blank(record.text)) problems.push(invalid("empty_value", "/text"));
+  if (record.kind !== "voice_profile" || !Array.isArray(record.entries)) return;
+  duplicates(record.entries, "lid", "/entries", problems);
+  record.entries.forEach((entry, i) => {
+    if (!isObject(entry)) return;
+    if (blank(entry.text)) problems.push(invalid("empty_value", `/entries/${i}/text`));
+    for (const name of ["lid", "overrides"] as const) {
+      const id = entry[name];
+      if (typeof id === "string" && !isGuidanceId(id)) problems.push(invalid("bad_guidance_id", `/entries/${i}/${name}`));
+    }
+  });
+}
+
 /** Rules the schema cannot express, for the kinds this version covers. */
 function checkRules(record: JsonObject, problems: Problem[]): void {
+  governingRules(record, problems);
+  voiceRules(record, problems);
   if (record.kind === "support_record") supportRules(record, problems);
   if (record.kind === "inference") inferenceRules(record, problems);
   if (record.kind === "construct") constructRules(record, problems);

@@ -76,13 +76,13 @@ the request's wording. When two modes fit, the agent asks.
 
 | Mode | Covers | Step | Main commands |
 |---|---|---|---|
-| `start` | New project inputs; constructs and methodology asked, optional | M2 (standing rules M1) | `init`, `setup` |
+| `start` | New project inputs, for a new or taken-over project; constructs and methodology asked, optional | M2 (standing rules M1) | `init`, `setup`, `log add` |
 | `takeover` | Intake, optional review, and remove, repoint, or replace rounds | M1 | `takeover`, `import`, `source …`, `unreviewed list`, `reviewed`, `retire`, `rounds …`, `check` |
 | `research` | Capture and reverify sources; research questions, theses, and passage selection; corpus-first search; admission | Capture M1; the rest M2 | `ingest`, `source …`, `resolve`, `research …`, `passage …` |
 | `note` | Notes, claims, and places, including restriction marks | M1; places M3 | `passage …`, `excerpt`, `check`, `restricted …` |
 | `outline` | Outline and chapter specifications | M2 | `plan record`, `check` |
 | `draft` | Drafting from the ledger with profiles | M2 | `plan bundle`, `excerpt`, `activity record`, `check` |
-| `voice` | Extend or amend profiles | M2 | `voice record`, `voice compare` |
+| `voice` | Choose, extend or amend profiles; compare a restyle | M2 | `voice show`, `voice record`, `voice compare` |
 | `verify` | Scripted checks, comparisons, reviews, claim support, and explaining findings | M1 | `check`, `coverage`, `review …`, `source verify`, `resolve`, `support …`, `annotate`, `unreviewed list`, `reviewed` |
 | `build` | Draft and camera-ready builds, and the explorer and maps | Basic draft and basic camera-ready M1; full camera-ready M2; explorer M3 | `build …`, `disclosure`, `browse`, `graph export`, `graph status` |
 | `audit` | Rival readings, then citation repair | M2 | `audit record`, `check` |
@@ -192,7 +192,9 @@ The MCP server is declared as a `sh` command (A), so it does not start there.
 This launcher has not been run.
 
 The launcher uses the plugin root as the working directory and passes all three
-isolation flags (CONTRACT-002 A). It MUST obtain the pinned Bun only from its
+isolation flags (CONTRACT-002 A). `setup` is the launcher's own unless
+`--input` is among the arguments, which makes it the command line's
+(CONTRACT-002 B6). It MUST obtain the pinned Bun only from its
 fixed address, MUST verify the pinned digest before unpacking, MUST write only
 inside the data directory, and MUST NOT change a system or shell setting. Before
 the first command in a session the skill runs `setup`, telling the author what

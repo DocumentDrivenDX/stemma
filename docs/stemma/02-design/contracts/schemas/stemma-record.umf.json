@@ -13462,6 +13462,10 @@
       {
        "module": "stemma_record",
        "element": "VoiceProfile.review"
+      },
+      {
+       "module": "stemma_record",
+       "element": "VoiceProfile.previous"
       }
      ],
      "extensions": {
@@ -13576,6 +13580,13 @@
           }
          },
          "cardinality": "one"
+        },
+        "previous": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "optional"
         }
        },
        "identity": {
@@ -13718,6 +13729,15 @@
      "nullability": "required",
      "extensions": {},
      "cardinality": "one"
+    },
+    {
+     "id": "VoiceProfile.previous",
+     "kind": "field",
+     "name": "previous",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "cardinality": "one",
+     "scalarType": "string"
     },
     {
      "id": "VoiceExample",
@@ -20913,6 +20933,34 @@
       {
        "module": "stemma_record",
        "element": "Project"
+      }
+     ],
+     "target": [
+      {
+       "module": "stemma_record",
+       "element": "VoiceProfile",
+       "key": "identity"
+      }
+     ],
+     "sourceMultiplicity": {
+      "min": 0,
+      "max": "*"
+     },
+     "targetMultiplicity": {
+      "min": 0,
+      "max": 1
+     },
+     "targetLifecycle": "independent",
+     "directed": true,
+     "extensions": {}
+    },
+    {
+     "id": "r-voice_profile-previous",
+     "name": "voice_profile.previous",
+     "source": [
+      {
+       "module": "stemma_record",
+       "element": "VoiceProfile"
       }
      ],
      "target": [

@@ -15,7 +15,8 @@ description: |
   judgment, whether cited passages support claims; compare or review source text; show what a
   source says on a page; browse and search the records, served on the author's
   own computer or as an offline page; find out which sources are missing,
-  damaged, or changed; or take over a Word or PDF chapter.
+  damaged, or changed; take over a Word or PDF chapter; or choose, extend, or
+  learn a voice profile for drafts from the author's own writing.
 argument-hint: "[mode] [intent or scope]"
 ---
 
@@ -49,12 +50,12 @@ imitate the missing commands by editing record or source files in unchecked ways
 | Mode | What this version does |
 |---|---|
 | `takeover` | Takes over a Word or PDF chapter, with any reference libraries: [modes/takeover.md](modes/takeover.md). `import` and `export` move reference libraries in and out (see Reference libraries). Resolution rounds are not built |
-| `start` | Partly built: `init`. Recording a project's thesis, audience, scope and style is not built |
+| `start` | `init`, then `setup`: the thesis, audience, scope and citation style as the author states them, optional constructs and methodology, and the changelog, errata and decision log, for a new project or a taken-over one: [modes/start.md](modes/start.md), which you read before asking the author anything about a new project |
 | `research` | Partly built: capturing, finding and quoting sources, research notes, and recording the author's decision to admit or reject a source. Search records are not built |
 | `note` | Partly built: passages, notes, claims, relations between claims, constructs and methods (see Relations between claims and the construct register), and excerpts. Places and restriction marks are not built |
 | `outline` | Not built |
-| `draft` | Not built: no drafting bundle, voice profile or activity record. You can still write from captured passages |
-| `voice` | Not built |
+| `draft` | Not built: no drafting bundle or activity record. You can still write from captured passages, following the project's voice profile when it has one (`voice show`; [modes/voice.md](modes/voice.md)) |
+| `voice` | Choose a shipped voice profile (neutral academic, history, literary studies or technical writing), add the author's preferences, change it from passages of their own writing, and compare a restyle: [modes/voice.md](modes/voice.md), which you read before changing a profile or restyling. Guidance only: no check judges style |
 | `verify` | Checks, text comparisons and reviews, annotations. Whether a passage supports a claim, judged by a model in a separate context and recorded: [modes/verify.md](modes/verify.md), which you read before running or explaining any support judgment |
 | `build` | Partly built: research reports (`build report`) and browsing. Builds from chapter files are not built |
 | `audit` | Not built |
@@ -402,7 +403,7 @@ without Git Bash use the commands.
 **First use.** The launcher needs Bun 1.4.5. If its data directory has none, it
 fetches that version from the npm registry, checks it against a pinned SHA-512
 digest, and keeps it in the plugin's data directory. It changes nothing else.
-Run `setup` in place of a command before the first command, and tell the author
+Run `setup`, with no option, in place of a command before the first command, and tell the author
 in one sentence what it is doing. The host may ask the author to allow it. If
 they decline, or setup fails, say that nothing was checked and give the reason.
 Do not fetch Bun another way, do not change a permission setting, and do not run
@@ -414,6 +415,10 @@ Then run `doctor`. At session start in a project, read its `rules.md` and run
 | Command | Use |
 |---|---|
 | `init` | Create a project in the `--project` directory; overwrites nothing |
+| `setup --input <absolute file> --actor <kind>:<name>` | Record what the author stated about the project and create the missing changelog, errata and decision log; replaces nothing unless the input names it. Read [modes/start.md](modes/start.md). Without `--input`, `setup` is the launcher's one-time setup below |
+| `log add --record <governing record id> --input <absolute file> --actor <kind>:<name>` | Add an entry to the changelog, errata or decision log |
+| `voice show [<profile id>]` / `voice record --input <absolute file> --actor <kind>:<name>` | Show the shipped voice profiles and the one in effect; choose or change it. Read [modes/voice.md](modes/voice.md) first |
+| `voice compare <before file> <after file>` | List the quotations, citations and claim sentences a restyle changed; writes nothing |
 | `takeover <file.docx\|file.pdf> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]` | Take one Word or PDF chapter into the project; the originals are only read. Read [modes/takeover.md](modes/takeover.md) first |
 | `import <absolute file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` | Bring a reference library in as candidate sources; the file is only read. The same bytes again write nothing without `--again`. A fault names its line and nothing is written (see Reference libraries) |
 | `export --kind <csl-json\|biblatex\|ris> --out <new file> [--batch <import id>] [--policy report\|strict]` | Write sources as one library, with a report of what the file cannot hold. `--out` is taken from the project directory and never overwrites |

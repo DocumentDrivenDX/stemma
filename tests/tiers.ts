@@ -53,6 +53,7 @@ export const FAST: string[] = [
   "pdf-rules-pinned",
   "places",
   "pinned-versions",
+  "project-start",
   "pdf-takeover",
   "postgres-example",
   "quote-fold",
@@ -77,6 +78,7 @@ export const FAST: string[] = [
   "takeover-layout",
   "technical-checks",
   "tiers",
+  "voice",
   "word",
   "write-lock",
 ].map((name) => `tests/${name}.test.ts`);

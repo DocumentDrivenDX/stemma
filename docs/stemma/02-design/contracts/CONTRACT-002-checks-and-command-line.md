@@ -123,11 +123,11 @@ absent (exit 4 if it cannot) and then runs
 | `index rebuild` / `index status` / `index dump` | Manage the derived index | M1 |
 | `research list` | List the Markdown files under `research/` by path (code-point order), each with the date its name starts with and its first level-one heading outside fenced code, both when present; a heading is cut at 200 characters, and one matching a coordinate form is not shown. Writes nothing and reports no finding; exit 0. JSON: `content_is` and `notes[]` (`path`, `date?`, `title?`, `problem?`: `cannot_read` or `title_withheld`) | M1 |
 | `research record --input <file>` / `research corpus <query>` / `research admit <id>` / `research reject <id>` / `research coverage` | Save a search and its candidates; search source files offline; record the author's decision, as `source admit` or `reject` does; coverage is P1 | M2 |
-| `setup --input <file>` | Write the stated thesis, audience, scope, style, constructs, methodology, and missing governing records; never overwrites without a named choice | M2 |
-| `log add --record <governing record id> --input <file>` | Add a changelog, errata, decision-log, or register entry | M2 |
+| `setup --input <file\|-> --actor <kind>:<name>` | Write the stated thesis, audience, scope, style, constructs, methodology, and missing governing records; never overwrites without a named choice (B6) | M2 |
+| `log add --record <governing record id> --input <file\|-> --actor <kind>:<name>` | Add a changelog, errata, decision-log, or register entry (B6) | M2 |
 | `activity record --input <file>` | Save an `ai_activity` record | M2 |
 | `plan record --input <file>` / `plan bundle <chapter>` | Save an outline or chapter specification, in effect and unreviewed; return the drafting inputs for one chapter with the review state of each | M2 |
-| `voice record --input <file>` / `voice compare <before> <after>` | Save a profile change, in effect and unreviewed, with its examples as `voice_example` records; list changed quotations, citations, and claim sentences | M2 |
+| `voice show [<profile id>]` / `voice record --input <file\|-> --actor <kind>:<name>` / `voice compare <before> <after>` | Show the shipped profiles and the one in effect; save a profile choice or change, in effect and unreviewed, with its examples as `voice_example` records; list changed quotations, citations, and claim sentences (B7) | M2 |
 | `audit record --input <file>` | Save audit findings and rival-reading claims; rival readings are saved before repair findings | M2 |
 | `checkpoint record --input <file>` / `authorship mark --input <file>` | Save a checkpoint answer or an authorship mark | P1 |
 | `review baseline` / `review needed` | Save input digests; list what needs re-review since that baseline | P1 |
@@ -165,9 +165,10 @@ until it ends, so that what it decided on is still so when it writes. These do:
 `source admit`, `source reject`, `source locate`, `source convert`,
 `source label`, `source seal`, `source verify`, `source compare`, `review add`,
 `passage capture`, `record add`, `record edit`, `key rename`, `resolve`, `fmt`,
-`retire`, `reviewed`, `annotate`, `takeover`, `import`, `support record`, and
-`build report` without `--check`. `record add`, `record edit`, and
-`support record` read what `--input` names, standard input for `-`, before they
+`retire`, `reviewed`, `annotate`, `takeover`, `import`, `support record`,
+`setup`, `log add`, `voice record`, and
+`build report` without `--check`. `record add`, `record edit`, `setup`,
+`log add`, `voice record`, and `support record` read what `--input` names, standard input for `-`, before they
 take the lock, so that a slow writer of that input, or one that itself runs a
 command, is not kept waiting by them or keeps others waiting; each reads the
 project only under the lock. While one holds it, another of them in the same
@@ -526,6 +527,126 @@ trace; `record show` lists those that refer to a claim or passage. JSON
 
 Tried on invented projects and the worked examples. Typeset pages and their
 sentence links (FR-65) are not part of this.
+
+### B6. Starting a project
+
+`setup` and `log add` (FR-1, FR-60; SD-001). Both need an initialized project,
+new or taken over. The launcher (CONTRACT-004 D) has a `setup` of its own,
+which takes no option and sets up the pinned Bun; it passes `setup` to the
+command line only when `--input` is given.
+
+**`setup` input** is one JSON object, every field optional: `thesis`,
+`audience`, `scope`, `citation_style`, `methodology` (texts), `constructs`
+(each `label`, and optionally `definition`, `ownership` `author` or
+`borrowed`, and `origin_source`), and `replace` (names). An empty text, an
+unknown field, two constructs with one label, or a name in `replace` for which
+the input states nothing is refused (exit 5), and nothing is written. The only
+`citation_style` is `chicago-notes-bibliography`, the pinned style of
+CONTRACT-006 G; it is stored in `stemma.json` with the style file's digest and
+its locale. Any other is refused with the reason.
+
+- Each governing record of type `changelog`, `errata`, and `decision_log` with
+  none in effect is created, and `rules.md` is created when absent (the starter
+  of `init`). An existing one is left as it is. No register record is created:
+  the claim and construct registers are views of those records.
+- The thesis is a `claim` with role `thesis`; the methodology a `method`; each
+  construct a `construct`, matched by its exact label. New ones start
+  unreviewed. Audience, scope, and citation style are project settings. Nothing
+  the input does not state is written (SET-04).
+- A stated value that differs from what is recorded is not written unless
+  `replace` names it (`thesis`, `audience`, `scope`, `citation_style`,
+  `methodology`, or `construct:<label>`). Both values are shown, the rest of the
+  input is written, and the command exits 1. A replacement edits the record that
+  holds the value, with the review mark of `record edit` (B3); for a construct
+  only the fields stated change. Where several records in effect hold the
+  thesis, the methodology, or one label, none is changed, `replace` or not.
+- All files are written as one staged write.
+- The output lists each governing record as created or already there, and each
+  input as `added`, `unchanged`, `kept` (recorded earlier, not restated),
+  `revised`, `differs`, or `missing`. It says that with no construct or no
+  methodology the steps that depend on it do not run, which is not a pass
+  (FR-60), that a style not stated is Stemma's default and not the author's
+  statement, and which record files cannot be read. A missing input is no
+  finding and changes no exit code. JSON: `rules`, `governing[]` (`record_type`,
+  `record`, `state`), `inputs[]` (`name`, `state`, `value?`, `record?`,
+  `stated?`, `why?`), `written[]`, `unreadable[]`, and `results[]`.
+
+**`log add`** writes one `governing_entry` for the governing record named, which
+must be in effect. Input: `text`, and optionally `date` (`YYYY-MM-DD`),
+`version`, `cause`, `fix`, and `chapter` (a chapter record). No field is filled
+for the author, the date included. An unknown record is refused, naming those
+the project has.
+
+Both exit as `record add` does, apart from `setup`'s exit 1 for a value not
+written. No check or build waits for any input or entry.
+
+### B7. Voice and style profiles
+
+`voice show`, `voice record`, and `voice compare` (FR-69, FR-70; SD-014). A
+profile is guidance. No check reads one, none judges prose, and nothing waits
+for one. Every output about a profile says that it never changes a quotation or
+what a claim asserts; that is an instruction, and no script proves a rewrite
+kept a meaning.
+
+**Shipped profile files** (`skills/stemma/voices/<id>/<version>.md`,
+CONTRACT-004 A) are `academic` (neutral), `history`, `literary-studies`, and
+`technical`. A file is `# <title>`, a summary, then one or more entries, each
+`## <entry id>` and its text. An entry ID is at most 40 characters,
+`[a-z0-9]+(-[a-z0-9]+)*`, unique in the file. A profile's digest is the SHA-256
+of its text with LF line ends. A released version is never edited; a change is
+a new version. The command line holds every version, and the newest of each ID
+is applied. A profile holds guidance only, no citation-style setting.
+
+**The profile in effect** is read from `Project.voice_profile`, which names a
+`voice_profile` record, and the records its `previous` links reach. Walking
+back from it: a retired record, or one that breaks a record rule, is skipped
+(the second with a notice); the first one left gives the base; the walk stops at
+the first one left of another base. The effective guidance is the newest shipped
+version of the base, then, oldest first, each entry of those records. An entry
+with `overrides` replaces the entry of that name where it stands; one without
+adds to the end. An entry whose override target is absent, or whose name is
+already held by another entry, is left out and listed with the reason. With no
+`Project.voice_profile`, or no record left, no profile is in use. When the
+latest record's `base_sha256` is not the applied version's digest, the output
+says the shipped profile changed, naming the recorded version where it is still
+shipped. No command or update rewrites a project's records for that.
+
+**`voice show`** prints the shipped profiles and, in a project, the one in
+effect with each entry's origin, the notices, the entries left out, and each
+record with its review mark, entries, and examples. With a profile ID it prints
+that shipped profile and needs no project. It writes nothing; exit 0.
+
+**`voice record` input:** `base` (a shipped ID; the one in use when absent,
+required when none is), `entries[]` (`lid`, `text`, `overrides?`),
+`examples[]` (texts), `provided_by` (who the examples are by), `model`, and
+`prompt_version`. It is refused whole (exit 5) when the base is not shipped, an
+entry cannot be applied as given, or examples come without an entry. It writes,
+in one staged write, a `voice_profile` record (`base_id`, the applied version's
+`base_sha256`, the entries given, `previous` when a record was already in
+use, `model` from the input or a model actor's name, `prompt_version` when
+given, review state `unreviewed` whoever the actor is), one `voice_example`
+record for each example, its text exactly as given, with `provided` naming the
+`provided_by` person or else the actor, and `Project.voice_profile`. The same
+base with no entry writes nothing unless the shipped digest has changed since.
+The output shows each change entry by entry (a replacement with the old and the
+new text), says the examples are saved with the project for anyone who can read
+it, and names the quoted words in each example (double quotation marks and
+Markdown block quotes; other quoting is not detected), from which no style is to
+be learned. `retire` takes a change out; `record edit` revises one (B3). Exit
+as `record add`.
+
+**`voice compare <before> <after>`** reads two files (relative to the project)
+with the CONTRACT-006 reader and writes nothing. It lists the quotations (with
+the citation each is attributed to) and citation items (key, citation ID,
+locator, prefix, suffix, mode) that one side holds and the other does not,
+counted as often as they occur, and for each set of claim IDs, an anchor gone,
+an anchor new, or the sentences inside its anchors (or the marked words) that
+differ. It reports unpaired double quotation marks on either side as not
+compared. It says what it does not read and that it judges neither meaning nor
+style. Exit 0 with no difference and nothing unread, else 1. A text the reader
+refuses is exit 5, with the line, and nothing is compared. JSON: `compared`,
+`quotations` and `citations` (`removed[]`, `added[]`), `claims[]` (`claims[]`,
+`change`, `before[]`, `after[]`), `unpaired_quote_marks`, `differs`.
 
 ### C. Outcomes and check identifiers
 

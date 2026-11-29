@@ -25,7 +25,12 @@ export * from "./matching/quote-fold.ts";
 export * from "./page-proposal.ts";
 export * from "./retire.ts";
 export * from "./edit.ts";
+export { CITATION_STYLE_NAME, GOVERNING_RECORDS, type InputState, planLogEntry, planSetup, type SetupPlan, type StatedInput } from "./project-start.ts";
 export * from "./review.ts";
+export {
+  type ClaimDifference, compareRestyle, type Difference, type EffectiveVoice, latestProfiles, parseShippedProfile, planVoiceRecord, quotedIn, resolveVoice,
+  type RestyleComparison, type ShippedProfile, VOICE_PRECEDENCE, type VoiceRecordPlan,
+} from "./voice.ts";
 export { annotate, type AnnotationListing, annotationListing, type AnnotationRequest, type ListedAnnotation, planAnnotation } from "./annotations.ts";
 export { headingMatches, catalogueTitleMatches, imprintYears, misreadRoman } from "./checks/metadata.ts";
 export * from "./research.ts";
