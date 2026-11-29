@@ -698,7 +698,7 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   wrong_conclusion_kind: "a relation that undercuts concludes on another relation (an inference record), and one that supports or attacks concludes on a claim",
   relates_to_itself: "a construct cannot be related to itself",
   bad_date: "a date is a day that exists, written YYYY-MM-DD; leave it out where the day is not known",
-  bad_path: "a path is inside the project, written with `/`, and is no path on someone's computer",
+  bad_path: "a path is inside the project, written with `/`, and is no path on someone's computer; an image's file is not under `sources/` or `records/`",
   secret_in_address: "an address carries a parameter that commonly holds a key, token, signature or password; record the address without it, and replace the secret if the project was shared",
   activity_not_by_model: "a record of AI work says the model it names did the work; `performed.by` is that model, and a person's own work is recorded elsewhere",
   finding_not_by_model: "an audit finding is a model's, so `found.by` names a model",

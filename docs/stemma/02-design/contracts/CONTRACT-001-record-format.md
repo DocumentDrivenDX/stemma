@@ -616,8 +616,9 @@ decision on a source.
 **Image records (FR-58).** An `image` record describes one image file of the
 book, named by `file_sha256`. `file_path`, when present, is where the file is:
 a path inside the project written with `/`, with no step that is empty, `.`,
-`..`, or begins with a dot, and no drive, share, home folder, or `file:` address
-(`bad_path`). `figure_id`, when present, begins `fig-` (`bad_figure_id`).
+`..`, or begins with a dot, no drive, share, home folder, or `file:` address,
+and not under the project's `sources/` or `records/` folder, whatever the case
+of the folder's name (`bad_path`). `figure_id`, when present, begins `fig-` (`bad_figure_id`).
 `credit`, `permission`, `rights`, `source`, `caption`, and `alt` are optional;
 `image.credit` and `image.permission` (CONTRACT-002 C) report their absence,
 and a build uses the figure block's own caption and `alt`. Image files stay

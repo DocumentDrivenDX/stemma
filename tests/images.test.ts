@@ -186,8 +186,9 @@ describe("the bleed a project asks for", () => {
 
 describe("the files a record may name", () => {
   test("a path is inside the project, with no step that leaves it or is hidden", () => {
-    for (const path of ["images/a.png", "a b/é.jpg"]) expect([path, isImagePath(path)]).toEqual([path, true]);
-    for (const path of ["/etc/hosts", "../a.png", "images/../../a.png", "~/a.png", "C:/a.png", "images\\a.png", ".git/config", "images/.hidden", "file:a.png", "a//b.png", ""]) {
+    for (const path of ["images/a.png", "a b/é.jpg", "images/sources/a.png", "my sources/a.png"]) expect([path, isImagePath(path)]).toEqual([path, true]);
+    for (const path of ["sources/a/original.png", "records/a.png", "Sources/a.png", "RECORDS/a.png", "sources./a.png", "records /a.png",
+      "/etc/hosts","../a.png", "images/../../a.png", "~/a.png", "C:/a.png", "images\\a.png", ".git/config", "images/.hidden", "file:a.png", "a//b.png", ""]) {
       expect([path, isImagePath(path)]).toEqual([path, false]);
     }
   });

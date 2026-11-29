@@ -462,7 +462,7 @@ mismatch is a tool failure, because the citations would be wrong.
   - **The file.** A figure names its image file by `sha256`. The file is the
     `file_path` of an image record in effect with that `file_sha256` (a record
     whose `figure_id` is the figure's comes first). The path is inside the
-    project; a step that is a symbolic link, or that leads out of the project, is
+    project and not under its `sources/` or `records/` folder; a step that is a symbolic link, or that leads out of the project, is
     not followed, and no other file is looked for. The format is read from the
     file's bytes, not its name; a `media` that differs is named in the build
     notes. Files over 500 MiB, and raster pictures with a side over 20,000

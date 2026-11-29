@@ -53,7 +53,7 @@ export const IMAGE_PROBLEMS: Record<ImageProblem, string> = {
   no_image_record: "no image record in effect has the file's SHA-256, so nothing says where the file is",
   record_differs: "the image record for this figure's ID states another SHA-256 than the figure block does",
   no_file_path: "the image record states no file_path",
-  refused_path: "the record's file_path is not a path inside the project, so nothing was read",
+  refused_path: "the record's file_path is not a path inside the project, or is under sources/ or records/, so nothing was read",
   not_here: "no files can be read from this copy of the project",
   missing: "there is no file at the record's file_path",
   link: "the path leads through a symbolic link or out of the project, which is not followed",
