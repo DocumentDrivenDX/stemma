@@ -1,6 +1,7 @@
 // The stemma command line (CONTRACT-002). Findings never stop a command: exit 1
 // only says that something is open. Each command group is a file in commands/.
 import { parseArgs } from "node:util";
+import "./collector.ts";
 import { ActorNeeded, DuplicateOriginal, InvalidInput } from "@stemma/core";
 import { Unconvertible } from "@stemma/extract";
 import { canonical } from "@stemma/records";

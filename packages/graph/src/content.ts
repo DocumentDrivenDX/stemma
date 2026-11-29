@@ -1,8 +1,7 @@
 // What an export file holds: its bytes in pieces of UTF-8. A large export's
 // files are never held as strings, each of which would be copied again to fill
 // the page, to take its digest and to write it.
-import { createHash } from "node:crypto";
-import { canonicalPieces, collectGarbage } from "@stemma/records";
+import { canonicalPieces, collectGarbage, sha256OfPieces } from "@stemma/records";
 
 export type Content = Uint8Array[];
 
@@ -34,11 +33,7 @@ export function jsonContent(value: unknown): Content {
   return out;
 }
 
-export function contentDigest(content: Content): string {
-  const hash = createHash("sha256");
-  for (const piece of content) hash.update(piece);
-  return hash.digest("hex");
-}
+export const contentDigest = (content: Content): string => sha256OfPieces(content);
 
 export const contentSize = (content: Content): number => content.reduce((n, piece) => n + piece.length, 0);
 

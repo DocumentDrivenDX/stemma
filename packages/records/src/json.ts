@@ -146,6 +146,13 @@ export function sha256(data: string | Uint8Array): string {
   return createHash("sha256").update(data).digest("hex");
 }
 
+/** The SHA-256 of bytes held in pieces, as of the pieces joined. */
+export function sha256OfPieces(pieces: Uint8Array[]): string {
+  const hash = createHash("sha256");
+  for (const piece of pieces) hash.update(piece);
+  return hash.digest("hex");
+}
+
 export function digest(value: unknown): string {
   return sha256(canonical(value));
 }

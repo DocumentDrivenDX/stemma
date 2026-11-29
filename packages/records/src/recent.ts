@@ -10,26 +10,30 @@
  */
 export const SOURCE_TEXT_KEPT = { partBytes: 48_000_000, viewCharacters: 40_000_000 };
 
-/**
- * When to collect: each time this much more has been let go, once the process
- * holds more than `floor` bytes of resident memory.
- */
-const COLLECT = { every: 64_000_000, floor: 2_000_000_000 };
+/** How much more has to be let go before the collector is asked again. */
+const COLLECT_EVERY = 64_000_000;
 let letGo = 0;
+let collector: (() => void) | undefined;
 
 /**
- * Frees what has been let go, in a run that has grown large; `size` is about how
- * many bytes or characters were. The runtime puts off collecting for longer on a
- * computer with more memory, so without this the text a large run has finished
- * with piles up. It changes no result, and a run that stays small is never
- * slowed by it.
+ * Whoever runs a command says how to free memory: this package reaches no
+ * runtime. The collector decides whether the run has grown large enough.
+ */
+export function setCollector(collect: () => void): void {
+  collector = collect;
+}
+
+/**
+ * Asks for what has been let go to be freed; `size` is about how many bytes or
+ * characters were. The runtime puts off collecting for longer on a computer with
+ * more memory, so without this the text a large run has finished with piles up.
+ * It changes no result.
  */
 export function collectGarbage(size: number): void {
   letGo += size;
-  if (letGo < COLLECT.every) return;
+  if (letGo < COLLECT_EVERY) return;
   letGo = 0;
-  const runtime = (globalThis as { Bun?: { gc(synchronous: boolean): void } }).Bun;
-  if (runtime && process.memoryUsage.rss() > COLLECT.floor) runtime.gc(true);
+  collector?.();
 }
 
 /**

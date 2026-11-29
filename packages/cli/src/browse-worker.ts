@@ -2,6 +2,7 @@
 // the export from the record files, loads it into arras's static client, and
 // answers the calls the command passes to it. The command starts it and it ends
 // with the command. It opens no listener and gets no secret.
+import "./collector.ts";
 import { dataIdentity, exportBlockers, servedData } from "@stemma/graph";
 import { manuscriptView } from "@stemma/publish";
 import { answersOf, serveSnapshot } from "@stemma/server";
