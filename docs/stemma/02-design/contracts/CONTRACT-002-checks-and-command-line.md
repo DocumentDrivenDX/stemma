@@ -82,6 +82,7 @@ absent (exit 4 if it cannot) and then runs
 | `version` | Report the Stemma version and the pinned Bun version | M1 |
 | `init` | Create `stemma.json`, `rules.md`, directories, `.gitattributes`, ignore entries (including the original formats of CONTRACT-001 B). Requires `--project`, because the documented working directory is the plugin root; overwrites nothing, and exits 5 if `stemma.json` exists | M1 |
 | `record add <kind> --input <file\|-> [--actor <kind>:<name>]` | Add one record from a JSON object of its fields. A citation that names a `passage` gets its `quotation` and `locator` copied from it, and a quotation or locator typed beside `passage` is refused. Fills an absent `id`, `schema`, `kind`, `created` (then `--actor` is required), `admission` (`candidate`), `intake` (`parsed`, assumption), and a citation's sentence digest (normalizing that text). For an `authorship_mark` it also fills an absent `marked` from `created` and an absent `text_sha256` from `text` (CONTRACT-001 G). It never overwrites. For a kind that carries a review mark (CONTRACT-001 G), an absent `review` is written as unreviewed. A `review` whose state is `reviewed` is accepted only when `--actor` is a person; the input's own `created.by` or `review.decided.by` does not stand in for it. If `--actor` is absent or names a model or software, or the `by.kind` of `created` or of a `review.decided` that is present is not exactly `person`, it exits 5 and writes nothing; otherwise an absent `content_sha256` and `decided` are filled. A record that breaks a rule is still written, with its findings; input that is not usable JSON, an unsafe ID, or a number the canonical form would change exits 5. A kind that only a command makes is refused (exit 5), `decision` among them (`source admit`, `source reject`), and so is a source whose `admission` is anything but `candidate`, whoever the actor is: a decision is recorded by those two commands | M1 |
+| `report record --input <file\|-> --actor <kind>:<name>` | Add, in one run, the notes, claims, attestations, citations, and cited report sentences a file lists; write the valid ones unreviewed and say which are not written and why (B11) | M1 |
 | `record edit <id> --input <file\|-> --actor <kind>:<name>` | Change fields of one record: `{"set": {…}, "unset": […]}`. A person's edit keeps a review mark that applied; a model's or software's ends it (B3) | M1 |
 | `doctor` | Report Bun, SQLite, and external tool versions, paths, and platform test status | M1 |
 | `validate [paths]` / `fmt [paths]` | Check records against CONTRACT-001; `fmt` rewrites to canonical form without changing values | M1 |
@@ -169,10 +170,10 @@ until it ends, so that what it decided on is still so when it writes. These do:
 `retire`, `reviewed`, `annotate`, `takeover`, `rounds choose`, `import`, `support record`,
 `setup`, `log add`, `voice record`, `build draft`, `build camera-ready`,
 `research record`, `research admit`, `research reject`, `research corpus` when it saves,
-`plan record`, `activity record`, `suggestion record`, and
+`plan record`, `activity record`, `suggestion record`, `report record`, and
 `build report` without `--check`. `record add`, `record edit`, `setup`,
 `log add`, `voice record`, `research record`, `plan record`, `activity record`,
-`suggestion record`, and `support record` read what `--input` names, standard input for `-`, before they
+`suggestion record`, `report record`, and `support record` read what `--input` names, standard input for `-`, before they
 take the lock, so that a slow writer of that input, or one that itself runs a
 command, is not kept waiting by them or keeps others waiting; each reads the
 project only under the lock. While one holds it, another of them in the same
@@ -1002,6 +1003,59 @@ held, the passages saved, and those not found. Passage text is data. JSON:
 `passages[]` (`chapter`, `document_position`, `text`), `passages_not_found[]`
 (`chapter`, `text`, `why`)), `written[]`, `results[]`. Exit as `record add`; a
 suggestion not saved changes no exit code.
+
+### B11. Records behind a report (FR-105)
+
+`report record --input <file|-> --actor <kind>:<name>` makes, in one run, the
+records one file lists. `--actor` is required: every record's `created` names
+it, and every record that carries a review mark is written `unreviewed`,
+whoever the actor is. Nothing waits for review.
+
+**Input:** one JSON object with any of the lists `notes`, `claims`,
+`attestations`, `citations`, and `sentences`. Another member, a list that is
+not one, no entry at all, input that is not usable JSON, or a number that is
+not an integer refuses the whole file (exit 5), and nothing is written.
+
+- An entry of `notes`, `claims`, `attestations`, or `citations` is the fields
+  of that record, as `record add` takes them, with an optional `ref`: a name of
+  the file's own, which does not begin as a record ID does. An attestation's
+  `claim` and `evidence`, and a citation's `claims`, may name another entry of
+  the file by its `ref`; any value that is no `ref` of the file names a record
+  the project holds. A `ref` given to several entries names none of them, and
+  none of those entries is written.
+- An entry of `sentences` is one sentence of the report: `text`, `cites[]`,
+  and optionally `claims` and `chapter`. Each member of `cites` is a passage ID,
+  or `{passage, key?, source?}` to name the work cited. It makes one `citation`
+  record for each, with the sentence bound as CONTRACT-001 E says. A sentence
+  with no text or no cited passage makes no record. A sentence takes no `ref`.
+- An entry gives no `id`, `schema`, `kind`, `created`, `changed`, `retired`,
+  `review`, or `legacy`, and no sentence digest.
+
+**Copied by script (FR-90).** No entry gives a `quotation` or a `locator`. A
+citation that names a `passage` takes both from it, as `record add` does, and
+its key from the passage's source where it names none; a citation with no
+passage has neither. A note of type `extract` names exactly one passage and
+gives no `body`: its body is that passage's quotation. An extract, and a
+paraphrase of exactly one passage, takes the passage's locator, and its source
+where the entry gives none; another source is refused. A passage that is
+retired, or whose address no longer gives its words, copies nothing.
+
+**What is written.** Each entry is made as `record add` makes a record, and the
+record rules (`record.valid`) are applied to the project as it would be with
+every new record in it. Unlike `record add`, an entry that cannot be made or
+breaks a rule is **not written**, and neither is an entry that names it by
+`ref`: its link is not dropped to save it. The rules are applied again until no
+remaining entry breaks one. The rest are written in one staged write, as new
+files. The run adds no confidence, reason, stance, role, or link that the file
+does not give: a claim with none of the first two is written and reported by
+`claim.complete` at the next `check`. The command runs no other check and
+fetches nothing. It does not look for records the project already holds: an
+entry run again is added again.
+
+Output lists each entry written (`entry`, such as `sentences[0].cites[1]`,
+`ref?`, `kind`, `id`, `path`) and each not written (`entry`, `ref?`, `why`).
+JSON: `written[]`, `not_written[]`, `by`. Exit 0 when every entry was written,
+1 when any was not. There is no set limit on the number of entries.
 
 ### C. Outcomes and check identifiers
 
@@ -2076,7 +2130,7 @@ exits 1, and labels the build `open_findings`.
 | `plan record`, `plan bundle`, `activity record` (B9) | Tests over invented ledgers on one macOS system: versions, review marks, refusals, left-out records, and the reach of an unreviewed plan | A live agent deriving a plan or drafting; whether a model keeps to the bundle or marks what needs a source |
 | `suggestion record` (B10) | Tests over an invented chapter taken over by the same agent's code, with made-up suggestions and no model called | A live model's suggestions: whether they are useful, or their passages support them |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
-| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `research record`, `research corpus`, `research admit`, `research reject`, `research coverage` (B8, on invented records and source files; no live search session, and admission fetches nothing), `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `build draft` and the basic `build camera-ready` with `cite.format`, `image.placement`, and `build.uncommitted` (over invented chapters), `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
+| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `report record` (B11, on invented records), `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `research record`, `research corpus`, `research admit`, `research reject`, `research coverage` (B8, on invented records and source files; no live search session, and admission fetches nothing), `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `build draft` and the basic `build camera-ready` with `cite.format`, `image.placement`, and `build.uncommitted` (over invented chapters), `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
 
 | Locations and text not held (B2, C) | Tests with invented sources and faked fetches on one macOS system; the PostgreSQL worked example's text was restored from its recorded addresses on one day | That a web address keeps giving the same bytes; restoring from supplied page maps in real use |
 

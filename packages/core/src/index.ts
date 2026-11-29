@@ -9,6 +9,7 @@ export {
   type MissingCharacter, missingCharacterResults, placementResults, uncommittedResults, type UnconvertedBlock, unconvertedResults, type UnplacedFigure,
 } from "./checks/build.ts";
 export * from "./operations.ts";
+export * from "./report-records.ts";
 export * from "./capture.ts";
 export * from "./passages.ts";
 export { citedPlaces, citesBySection, placeLink, sectionLocator, type SectionLocator, sectionsOf, type Section } from "./sections.ts";

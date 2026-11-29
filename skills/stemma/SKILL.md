@@ -276,6 +276,39 @@ Research notes are working prose in the project, kept in Git with it.
   passage, or the quotation of a citation that names one), and, for a citation a
   chapter file names, what the chapter file says: change that in the file.
 
+## Recording what is behind a report
+
+When a report is written and the author wants what is behind it in records, add
+them in one run: `report record --input <absolute file> --actor
+model:<your model name>`, with a JSON file in the scratch or temporary folder,
+not in the project, such as:
+
+```json
+{
+  "notes": [{"ref": "n1", "type": "extract", "passages": ["psg-…"]},
+            {"ref": "n2", "type": "paraphrase", "passages": ["psg-…"], "body": "<your words>"}],
+  "claims": [{"ref": "c1", "text": "…", "role": "claim", "confidence": "medium", "reason": "…"}],
+  "attestations": [{"claim": "c1", "evidence": "n1", "stance": "supports"}],
+  "sentences": [{"text": "<a sentence of the report>", "cites": ["psg-…", {"passage": "psg-…", "key": "<key of the work cited>"}], "claims": ["c1"]}]
+}
+```
+
+`citations` also takes single citation records. Capture each passage first with
+`passage capture`; the run copies quotations and places from them, so give no
+`quotation`, `locator`, `id`, `created`, or `review`, and no `body` for an
+extract. Each `sentences` entry makes one citation for each passage it cites.
+
+- Everything written is unreviewed and in effect. Nothing waits for review.
+- Entries that cannot be made or break a record rule are not written, nor is
+  anything that names one by `ref`. Tell the author which and why. Correct them
+  and run a file with **only those entries**, naming written records by ID: the
+  run does not notice duplicates, so never rerun the whole file.
+- Leave out what you do not have. A claim with no confidence or reason is
+  written and shows as incomplete in `check`; never invent one, a stance, or a
+  link to fill it or to get an entry accepted.
+- Run `check` afterwards. It compares quotations and places; it does not show
+  that a passage supports a sentence.
+
 ## Relations between claims and the construct register
 
 Add these with `record add`, change them with `record edit`, as your own
@@ -443,6 +476,7 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `import <absolute file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` | Bring a reference library in as candidate sources; the file is only read. The same bytes again write nothing without `--again`. A fault names its line and nothing is written (see Reference libraries) |
 | `export --kind <csl-json\|biblatex\|ris> --out <new file> [--batch <import id>] [--policy report\|strict]` | Write sources as one library, with a report of what the file cannot hold. `--out` is taken from the project directory and never overwrites |
 | `record add <kind> --input <absolute file> --actor <person\|model\|software>:<name>` | Add a record, such as a `source`, `citation`, `claim`, or `note` |
+| `report record --input <absolute file> --actor <person\|model\|software>:<name>` | Add many notes, claims, attestations, citations, and cited report sentences in one run; see Recording what is behind a report |
 | `record edit <id> --input <absolute file> --actor <kind>:<name>` | Change fields of one record (see Notes, claims and review) |
 | `source admit <id\|key> --actor person:<name> [--reason <text>]` / `source reject …` | Record the author's decision on a source, only when they make it |
 | `key rename <id\|key> <new key> --actor <kind>:<name>` | Change a citation key, keeping the old one as an alias |

@@ -261,19 +261,25 @@ export function passageQuotation(texts: SourceTexts, passage: JsonObject): strin
   return quotationText(exact, at.state === "ok" && at.text === exact ? layoutAt(at.view, passage) : recordedLayout(passage) ?? []);
 }
 
+/** A passage's quotation and locator, to be copied into a record, only while its address still gives its words. */
+export function copiedFrom(texts: SourceTexts, passage: JsonObject): { quotation: string; locator: JsonObject } {
+  const at = textAt(texts, passage);
+  if (at.state !== "ok" || !isObject(passage.quote) || at.text !== passage.quote.exact) {
+    throw new InvalidInput("The text at the passage's address is no longer what the passage copied. Capture it again.");
+  }
+  return { quotation: quotationText(at.text, layoutAt(at.view, passage)), locator: { ...(passage.locator as JsonObject) } };
+}
+
 /** A citation made from a passage takes its quotation and locator from it (CONTRACT-001 G). */
-export function citationFromPassage(corpus: Corpus, record: JsonObject): void {
+export function citationFromPassage(corpus: Corpus, record: JsonObject, texts = new SourceTexts(corpus)): void {
   const passage = corpus.byId.get(String(record.passage))?.data;
   if (passage?.kind !== "passage" || isRetired(passage)) throw new InvalidInput(`No passage record in effect has the ID ${String(record.passage)}.`);
   if (record.quotation !== undefined || record.locator !== undefined) {
     throw new InvalidInput("A citation made from a passage takes its quotation and locator from the passage. Leave both out; they are never typed.");
   }
-  const at = textAt(new SourceTexts(corpus), passage);
-  if (at.state !== "ok" || !isObject(passage.quote) || at.text !== passage.quote.exact) {
-    throw new InvalidInput("The text at the passage's address is no longer what the passage copied. Capture it again.");
-  }
-  record.quotation = quotationText(at.text, layoutAt(at.view, passage));
-  record.locator = { ...(passage.locator as JsonObject) };
+  const copied = copiedFrom(texts, passage);
+  record.quotation = copied.quotation;
+  record.locator = copied.locator;
   const source = corpus.byId.get(String(passage.source))?.data;
   if (record.key === undefined && record.source === undefined && source) {
     if (typeof source.citation_key === "string") record.key = source.citation_key;

@@ -45,7 +45,7 @@ const WRITERS = [
   "review add", "reviewed", "rounds choose", "source admit", "source capture", "source compare", "source convert", "source enrich", "source label", "source locate",
   "source reject", "source seal", "source tag", "source verify", "support record", "takeover", "setup", "log add", "voice record",
   "research record", "research admit", "research reject", "research corpus",
-  "plan record", "activity record", "suggestion record",
+  "plan record", "activity record", "suggestion record", "report record",
 ];
 
 describe("every command that writes takes the lock first", () => {
@@ -76,6 +76,7 @@ describe("every command that writes takes the lock first", () => {
     "suggestion record": ["--input", input, "--actor", "model:m"],
     "log add": ["--record", "gvr-aaaaaaaaaaaa", "--input", input, "--actor", "person:A"],
     "research record": ["--input", input, "--actor", "person:A"],
+    "report record": ["--input", input, "--actor", "person:A"],
   });
   /** The options that make a command write, for one that writes only with them. */
   const toWrite: Record<string, string[]> = { "research corpus": ["--save"] };

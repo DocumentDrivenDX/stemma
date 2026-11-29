@@ -36,7 +36,7 @@ work in progress elsewhere and wait until it reaches `main`.
 | 28 | Several locations for an original | FR-98 | — | Built, with limits: a private copy is found locally by hash before any address is asked, not in the listed order; a supplied original counts only by hash; fall-through after a real refusal exercised against local servers through a substituted fetch only; explorer and excerpt views show every listed location |
 | 29 | Source text not held: report it, fetch and convert it again | FR-104 | 28 | Built, with limits: supplied, typed, hand-corrected text, or text from other converter versions, may not be reproducible; a changed web page may not restore |
 | 30 | Technical sources: versions, repository files, findable places, exact code and tables, a page's own content, technical checks and citation forms, quoted code in builds | FR-99 to 103, 106 to 108 | 28 | Built, with limits, on invented files: citation forms are unverified; code blocks print in report builds only; a chapter file has no code block; code layout comes only from converter rules 3 and repository files |
-| 31 | Records behind a report in one run | FR-105 (P1) | 2 | Not built |
+| 31 | Records behind a report in one run | FR-105 (P1) | 2 | `report record` built (CONTRACT-002 B11), on invented records only. It makes notes, claims, attestations, citations, and cited sentences; other record kinds are added one at a time |
 
 ## Iteration 24: see a citation inline with its source
 

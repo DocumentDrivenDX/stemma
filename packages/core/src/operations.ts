@@ -6,6 +6,7 @@ import {
   type UnsafeText, unsafeText,
 } from "@stemma/records";
 import { itemOf } from "./checks/records.ts";
+import type { SourceTexts } from "./matching/texts.ts";
 import { carriesReview } from "./review.ts";
 import { PROBLEMS } from "./findings.ts";
 import { citationFromPassage } from "./passages.ts";
@@ -44,7 +45,11 @@ export function refuseUnsafe(value: unknown, what: string, location = false): vo
 /** A time as a record stamp writes it. */
 export const stampTime = (now: Date): string => now.toISOString().replace(/\.\d+Z$/, "Z");
 
-export interface NewRecord { kind: string; input: string; actor?: Actor; now: Date; token: () => string; corpus?: Corpus }
+export interface NewRecord {
+  kind: string; input: string; actor?: Actor; now: Date; token: () => string; corpus?: Corpus;
+  /** The corpus's source texts, where one run makes many records and each file is to be read once. */
+  texts?: SourceTexts;
+}
 
 /** Kinds a command makes itself, so that their contents are copied or computed rather than typed. */
 export const MADE_BY_COMMAND: Record<string, string> = {
@@ -84,7 +89,7 @@ export function prepareRecord(request: NewRecord): { id: string; path: string; t
   }
   if (kind === "citation" && record.passage !== undefined) {
     if (!request.corpus) throw new InvalidInput("A citation made from a passage needs the project to copy from.");
-    citationFromPassage(request.corpus, record);
+    citationFromPassage(request.corpus, record, request.texts);
   }
   if (kind === "source") {
     record.admission ??= "candidate";
