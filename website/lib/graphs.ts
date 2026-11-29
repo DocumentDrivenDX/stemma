@@ -113,7 +113,7 @@ export const locators = (): Diagram => pairs("locators", "What Stemma reads, and
     { left: "PDF paper or manual", right: "Printed page number",
       says: "One file for each page. Page numbers are taken from those printed on the pages, where they support them. A passage on a page with no established number gets no page." },
     { left: "Web page you saved", right: "Paragraph or chapter",
-      says: "Documentation, release notes and articles usually have no pages: a passage is cited by paragraph number, or by chapter where the headings number chapters. A page that marks its own page numbers keeps them." },
+      says: "Documentation, release notes and articles usually have no pages: a passage is cited by section and paragraph, or by chapter where the headings number chapters. Where no section can be named, it is cited by paragraph number. A page that marks its own page numbers keeps them." },
     { left: "EPUB book", right: "Page where it is marked",
       says: "Cited by page where the book marks its page numbers, and otherwise by chapter or paragraph." },
     { left: "Word document", right: "Never a page number",
