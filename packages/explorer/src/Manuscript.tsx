@@ -5,7 +5,7 @@
 // the source is shown with the record panel's own parts and rules.
 import { Fragment, type ReactNode, useContext, useEffect, useRef } from "react";
 import {
-  inlineRuns, type ManuscriptCitation, type ManuscriptEntry, type ManuscriptPart, type ManuscriptView, quotationRuns, type Run,
+  inlineRuns, type ManuscriptCitation, type ManuscriptEntry, type ManuscriptPart, type ManuscriptView, quotationRuns, type Run, runInQuotation,
 } from "../../core/src/manuscript-view.ts";
 import { Address, type GetSourceView, load, type Loaded, Served, STATES, Text, useLoaded, ViewBody, ViewsFailed } from "./SourcePanel.tsx";
 import { manuscriptHref, type ManuscriptRoute } from "./route.ts";
@@ -29,12 +29,12 @@ function QuotationLink({ view, id, open, inNote }: { view: ManuscriptView; id: s
   const href = manuscriptHref({ kind: "quotation", id });
   const highlighted = quotation?.view.state === "highlighted";
   // The printed note ends each quotation with a period unless it already ends a sentence (`quotedInNote`).
-  const period = inNote && !/[.?!]$/.test(quotation?.text ?? "") ? "." : "";
+  const period = inNote && !/[.?!][”’]?$/.test(quotation?.text ?? "") ? "." : "";
   return (
     <a href={href} className={highlighted ? "stemma-quotation" : "stemma-quotation stemma-broken"} data-quotation={id} aria-current={open === href ? "true" : undefined}>
       {quotation?.text === undefined
         ? <>[Broken quotation <Text value={id} />: {quotation ? STATES[quotation.view.state] : "not in the view"}]</>
-        : <>“<Runs runs={quotationRuns(quotation.text, quotation.italic)} links={false} />{period}”{highlighted ? null : <> [not highlighted: {STATES[quotation.view.state]}]</>}</>}
+        : <>“<Runs runs={quotationRuns(runInQuotation(quotation.text), quotation.italic?.map(runInQuotation))} links={false} />{period}”{highlighted ? null : <> [not highlighted: {STATES[quotation.view.state]}]</>}</>}
     </a>
   );
 }

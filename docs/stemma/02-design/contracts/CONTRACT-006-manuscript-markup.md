@@ -411,7 +411,14 @@ A quotation is copied from each passage's address, which must still give the
 passage's `quote.exact`, and the passage must belong to the cited source or the
 work it is `part_of`. Line-end hyphens are joined unless listed in
 `keep_hyphens`; line breaks become spaces; `corrections` and `italic` apply.
-Template text is never changed.
+Template text is never changed. Where the report sets a quotation inside its own
+double quotation marks, in the body, a note, or a note's comment, each curly
+double mark inside the quotation (`“` or `”`) is printed as the single mark
+(`‘` or `’`), and `verification.md` lists the change. No word changes, and the
+passage record and source text keep their marks. Straight double marks (`"`)
+are printed as they are, since in quoted commands and names they are part of
+what is quoted. Marks already single are not turned into double ones. A block
+quotation would keep the source's marks; an assembled report has none.
 
 Where a passage's text is not held (CONTRACT-007 H), the quotation is copied from
 the record's `quote.exact` instead, and its locator from the record. The command

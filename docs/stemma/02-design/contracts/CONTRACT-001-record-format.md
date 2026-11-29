@@ -247,7 +247,10 @@ source that is not `admitted` is counted with the unreviewed items in reports.
 `intake` says how far intake got: `raw` (found text only), `parsed`, `resolved`
 (matched by a saved lookup), or `confirmed` (details confirmed by a person).
 `rights` is optional metadata the author states; no field gates model use,
-checks, or outputs. `bib[].name` and `dates[].variable` use CSL (Citation Style
+checks, or outputs. `rights.license_source` says where the statement in
+`rights.license` was read, such as an address or a page of the original, in the
+words of whoever recorded it; Stemma does not read that place or compare the
+statement with it. `bib[].name` and `dates[].variable` use CSL (Citation Style
 Language) 1.0.2 variable names and MUST be unique in their list. Names are in
 `contributions`, in order. `type` is a CSL item type. A `bib[].name` is a CSL
 standard or number variable, an identifier variable (`DOI`, `ISBN`, `ISSN`,

@@ -89,6 +89,14 @@ export function inlineRuns(text: string): Run[] {
 }
 
 /**
+ * A quotation's words as they go inside Stemma's own double quotation marks:
+ * curly double marks of its own are printed single. Straight double marks stay,
+ * since in quoted commands and names they are part of what is quoted
+ * (CONTRACT-006 I). Only these marks change, and the length stays the same.
+ */
+export const runInQuotation = (text: string): string => text.replaceAll("“", "‘").replaceAll("”", "’");
+
+/**
  * A quotation's words. Only the italics the report's list names are applied:
  * any other asterisk is one of the source's own characters.
  */

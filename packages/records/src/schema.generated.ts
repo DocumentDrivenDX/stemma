@@ -308,6 +308,9 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "permission_note": {
    "type": "string"
+  },
+  "license_source": {
+   "type": "string"
   }
  },
  "Locator": {

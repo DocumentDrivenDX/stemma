@@ -305,13 +305,18 @@ Fixed:
   general HTML title. It now also reads the part whose level-1 heading holds the
   record's title.
 
+- Quotation marks inside a quotation stayed double in the report. A rendering
+  rule alone: curly double marks inside a quotation the report sets in double
+  marks are printed single, in the body and in notes, and `verification.md`
+  says so (CONTRACT-006 I). Straight double marks stay, since quoted code uses
+  them.
+- A rights field had no place to say where a licence statement was read. It has
+  the optional `license_source` (CONTRACT-001 G). Rights fields stay optional
+  and gate nothing (FR-7).
+
 Not fixed:
 
 - Piping `ingest` into `head` ends in an `EPIPE` error with a stack trace.
-- Quotation marks inside a quotation stay double in notes. Not examined: whether
-  the fix is a rendering rule alone.
-- A rights field has no place to say where a licence statement was read. Rights
-  fields stay optional and gate nothing (FR-7).
 - A paper's first page got no printed label. Not examined: whether the page
   prints one.
 

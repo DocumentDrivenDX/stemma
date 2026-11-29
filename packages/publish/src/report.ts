@@ -5,7 +5,7 @@
 // verification table kept apart from the publication. The same inputs give the
 // same bytes.
 import { type Cluster, containerOf, formatCitations, sourceByKey } from "@stemma/cite";
-import { placeLink, SourceTexts, textAt } from "@stemma/core";
+import { placeLink, runInQuotation, SourceTexts, textAt } from "@stemma/core";
 import { type Corpus, isObject, isRetired, joinPlaces, type JsonObject } from "@stemma/records";
 
 export class ReportError extends Error {}
@@ -155,12 +155,16 @@ export function render(corpus: Corpus, texts: SourceTexts, spec: QuotationSpec, 
   };
 }
 
+/** A quotation run into the report's own text: in double quotation marks, its inner ones single. */
+export const quoted = (text: string): string => `“${runInQuotation(text)}”`;
+
 /**
  * A quotation as a note gives it, before the citation that supports it
  * (quotation, then source): in quotation marks, with a full stop inside them
- * unless it already ends with one, a question mark or an exclamation mark.
+ * unless it already ends with one, a question mark or an exclamation mark,
+ * which may be inside an inner quotation that ends it.
  */
-export const quotedInNote = (text: string): string => `“${text}${/[.?!]$/.test(text) ? "" : "."}”`;
+export const quotedInNote = (text: string): string => quoted(`${text}${/[.?!][”’]?$/.test(text) ? "" : "."}`);
 
 /** What a note's citation is made from: one quotation, with no locator and no text when it cannot be built. A locator with no label is a page. */
 export interface Member { id: string; locator?: string; label?: string; text?: string }
@@ -321,7 +325,7 @@ export function buildReport(corpus: Corpus, spec: ReportSpec, manuscript: string
   };
   const assembly = assemble(manuscript, get);
   const written = (segments: Segment[]) => segments.map((s) => (
-    s.kind === "text" ? s.text : s.kind === "note" ? `[^${s.number}]` : `“${passages.get(s.id)!.text}”`)).join("");
+    s.kind === "text" ? s.text : s.kind === "note" ? `[^${s.number}]` : quoted(passages.get(s.id)!.text))).join("");
   const notes: Note[] = assembly.notes.map((n) => {
     const comment = n.comment ? written(n.comment) : undefined;
     return {
@@ -432,6 +436,7 @@ export const changesOf = (p: Rendered): string[] => [
   ...p.joined, ...(p.spec.italic ?? []).map((w) => `italic: ${w} (as on the page)`),
   ...p.spec.passages.flatMap((s) => (s.join_note ? [s.join_note] : [])),
   ...p.provenance.flatMap((pr) => pr.labelBasis.map((b) => `locator: ${b}`)),
+  ...(runInQuotation(p.text) === p.text ? [] : ["inner double quotation marks printed as single"]),
 ];
 
 function verification(corpus: Corpus, spec: ReportSpec, notes: Note[], passages: Map<string, Rendered>, items: Record<string, unknown>): string {

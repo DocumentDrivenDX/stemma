@@ -4,7 +4,7 @@
 import { activeTexts, byPerson, currentReview, judgedWordings, type ReportBody, SourceTexts, type Verdict, weakestVerdict } from "@stemma/core";
 import { doubleQuotes, type Range, SENTENCE_PROFILE, splitSentences } from "@stemma/manuscript";
 import { type Corpus, isObject, isRetired, type JsonObject, type LoadedText, normalizeSentence, sha256 } from "@stemma/records";
-import type { Assembly, Rendered, ReportSpec, Segment } from "./report.ts";
+import { type Assembly, quoted as inMarks, type Rendered, type ReportSpec, type Segment } from "./report.ts";
 
 export const EVIDENCE_SCHEMA = "stemma.evidence/0";
 /** The tool-neutral shape of subjects, units, and totals. */
@@ -140,7 +140,7 @@ function flatten(segments: Segment[], quotations: Map<string, Rendered>) {
     else if (s.kind === "note") notes.push({ at: text.length, number: s.number });
     else {
       const start = text.length;
-      text += `“${quotations.get(s.id)!.text}”`;
+      text += inMarks(quotations.get(s.id)!.text);
       quoted.push({ id: s.id, start, end: text.length });
     }
   }
