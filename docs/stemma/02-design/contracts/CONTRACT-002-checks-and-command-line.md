@@ -2121,6 +2121,32 @@ the PDF never held, for as long as the batch lists the word. A new quotation
 that keeps a hyphen the source does not have can therefore pass; the
 `pdf_line_end_hyphen_removed` entry is what shows that it did.
 
+**Whole words and whole numbers.** A match starts and ends between words, and
+never inside a number. Under every quotation profile a place is refused where
+the quotation would begin or end
+
+- between a digit and one of `.` `,` `:` `/`, a hyphen, a dash (U+2010 to
+  U+2015) or a minus sign that has a digit on its other side. So `1,000` is not
+  found in `1,000,000`, `$10` in `$10.50`, `3` in `3/4`, `5` in `5:30`, or
+  `1914` in `1914–1918`, and `version 17` is not found in `version 17.2`. A
+  decimal point with no digit before it counts too: `5 percent` is not found in
+  `.5 percent`;
+- at a no-break, figure, thin, or narrow no-break space that the stored text
+  puts between a digit and a group of three digits, as thousands are grouped;
+- after the dash of a range that the stored text breaks across a line.
+
+Sentence punctuation after a number is unaffected where no digit follows it:
+`in 1914` is found in `in 1914.` and in `1914, when`. A footnote number set as a
+superscript digit or in brackets does not stop a match at `1914.`. The rule
+cannot read meaning, so it also refuses some right quotations: where the stored
+text runs a footnote number against a figure's punctuation, as in `in 1914.3`;
+where a dash used as punctuation joins two numbers, as in `1914—300 men`; and
+one page of a range or one part of a list such as `12-14` or `1,2`. Quoting the
+whole number or range passes. An ordinary space between digits stays a word
+boundary, since two numbers side by side read the same as one grouped with
+plain spaces: `1 000` is found in `1 000 000` set that way. So does a spaced
+dash. A refused place is offered as closest text, widened to the whole number.
+
 `quote-fold/0` as built. The ligatures are U+FB00 to U+FB06 as their own
 letters (U+FB05 is long s and t). Curly marks are U+2018, U+2019, U+201C, and
 U+201D; guillemets, low-9 marks, and primes are not on the list. The join applies

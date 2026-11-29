@@ -255,6 +255,49 @@ export function insideWord(text: string, at: number): boolean {
   return WORDISH.test(left) && WORDISH.test(right) && !UNSPACED.test(left) && !UNSPACED.test(right);
 }
 
+const DIGIT = /\p{Nd}/u;
+/** Between two digits, each of these makes them one number or one range: . , : / and the dashes and minus sign. */
+const IN_NUMBER = /^[.,:/‐-―−-]$/;
+const DASH = /^[‐-―−-]$/;
+/** What a decimal point with no digit before it follows, as in ".5". */
+const BEFORE_POINT = /^[\s([$£€¥+−-]?$/;
+/** The spaces that group a number's thousands: no-break, figure, thin, and narrow no-break. */
+const GROUPING_SPACE = /^[    ]$/;
+const THREE_DIGITS = /^\p{Nd}{3}(?!\p{Nd})/u;
+
+/**
+ * Whether `at` falls inside a number or a range of numbers: between a digit and
+ * one of those marks with a digit on its other side.
+ */
+function insideNumber(text: string, at: number): boolean {
+  const left = codeBefore(text, at);
+  const right = codeAt(text, at);
+  if (IN_NUMBER.test(right)) return DIGIT.test(left) && DIGIT.test(codeAt(text, at + 1));
+  if (!IN_NUMBER.test(left) || !DIGIT.test(right)) return false;
+  const before = codeBefore(text, at - 1);
+  return DIGIT.test(before) || (left === "." && BEFORE_POINT.test(before));
+}
+
+/**
+ * Whether the folded space at `at` stands inside a number: a grouping space
+ * before a group of three digits, or a line break after the dash of a range.
+ */
+function spaceInNumber(stored: Folded, at: number): boolean {
+  const { text } = stored;
+  if (text[at] !== " " || !DIGIT.test(codeAt(text, at + 1))) return false;
+  const gap = () => stored.original.slice(stored.from(at), stored.to(at));
+  const left = codeBefore(text, at);
+  if (DIGIT.test(left)) return THREE_DIGITS.test(text.slice(at + 1, at + 9)) && GROUPING_SPACE.test(gap());
+  return DASH.test(left) && DIGIT.test(codeBefore(text, at - 1)) && gap().includes("\n");
+}
+
+/** Whether a span of the folded text that begins or ends at `at` would cut a word or a number in two. */
+export function cutsToken(stored: Folded, at: number): boolean {
+  // The last case is just before a range's dash that ends a line.
+  return insideWord(stored.text, at) || insideNumber(stored.text, at) || spaceInNumber(stored, at) || spaceInNumber(stored, at - 1) ||
+    (DASH.test(codeAt(stored.text, at)) && spaceInNumber(stored, at + 1));
+}
+
 export interface Span {
   /** Offsets in the original stored text (UTF-16 units). */
   start: number;
@@ -327,7 +370,7 @@ export function* quotationPlaces(
   for (let at = stored.text.indexOf(needle.text); at !== -1; at = stored.text.indexOf(needle.text, at + 1)) {
     const after = at + needle.text.length;
     if (!stored.starts(at) || (after < stored.text.length && !stored.starts(after))) continue;
-    if (insideWord(stored.text, at) || insideWord(stored.text, after)) continue;
+    if (cutsToken(stored, at) || cutsToken(stored, after)) continue;
     if (preformatted.length > 0 && !layoutKept(stored, needle, quotation, at, after, preformatted)) continue;
     yield { start: stored.from(at), end: stored.to(after - 1), at, after };
   }
@@ -533,8 +576,8 @@ export function findClosest(stored: Folded, quotation: string, within: Within = 
     let { start, end } = candidate;
     while (start < end && hay[start] === " ") start++;
     while (end > start && hay[end - 1] === " ") end--;
-    while (start > 0 && (insideWord(hay, start) || !stored.starts(start))) start--;
-    while (end < hay.length && (insideWord(hay, end) || !stored.starts(end))) end++;
+    while (start > 0 && (cutsToken(stored, start) || !stored.starts(start))) start--;
+    while (end < hay.length && (cutsToken(stored, end) || !stored.starts(end))) end++;
     const key = `${start} ${end}`;
     if (end <= start || tried.has(key)) continue;
     const span = { start: stored.from(start), end: stored.to(end - 1) };

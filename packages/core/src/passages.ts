@@ -2,7 +2,7 @@
 // who selected it. Its words, its address and its locator are copied from the
 // source file by this code; nothing here accepts typed quotation text.
 import { canonical, type Corpus, isObject, isRetired, type Json, type JsonObject, recordPath, RECORD_SCHEMA, KINDS } from "@stemma/records";
-import { type Folded, foldQuotation, insideWord } from "./matching/quote-fold.ts";
+import { cutsToken, type Folded, foldQuotation } from "./matching/quote-fold.ts";
 import { type Anchor, codePoints, paragraphNumbers, placeOf, preformatted, slicePoints, SourceTexts, type StreamName, type TextView, unitAt } from "./matching/texts.ts";
 import { keepsLayout, type LayoutPiece, layoutOf, quotationText, recordedLayout } from "./layout.ts";
 import { type Actor, InvalidInput } from "./operations.ts";
@@ -116,8 +116,8 @@ function hitsIn(view: TextView, stream: StreamName, words: string, stored: Folde
   for (let at = hay.indexOf(sought); at !== -1; at = hay.indexOf(sought, at + 1)) {
     let start = at;
     let end = at + sought.length;
-    while (start > 0 && (insideWord(stored.text, start) || !stored.starts(start))) start--;
-    while (end < stored.text.length && (insideWord(stored.text, end) || !stored.starts(end))) end++;
+    while (start > 0 && (cutsToken(stored, start) || !stored.starts(start))) start--;
+    while (end < stored.text.length && (cutsToken(stored, end) || !stored.starts(end))) end++;
     const span = { start: stored.from(start), end: stored.to(end - 1) };
     const quoted = start === at && end === at + sought.length && stored.text.slice(start, end) === needle;
     const match = !quoted ? "loose" : view.streams[stream].text.slice(span.start, span.end) === words.trim() ? "exact" : "normalized";
