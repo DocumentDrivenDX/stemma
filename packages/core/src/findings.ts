@@ -233,6 +233,28 @@ export const TEMPLATES = {
     "Whether a note lies behind this claim could not be checked: a record that could link it to one cannot be read. Any other missing part is named in the evidence.", CLAIM_WHY,
     ["Repair the files named in the evidence (see the record.valid findings), then run `check` again. Add whatever else the evidence names as missing."]),
   "claim.complete:check_error": CHECK_FAILED,
+  "construct.complete:construct_incomplete": explain(
+    "An entry in the construct register is incomplete: the evidence names what is missing of ownership (the author's own, or borrowed), a definition and, for a borrowed one, the source it is taken from.",
+    "Without them nobody can tell later what the concept means in this work, whose it is, or where it came from, and its meaning can drift or its credit move without notice.",
+    ["Add what is missing with `record edit`: `ownership` is author or borrowed, `definition` says what the term means in this work, and a borrowed construct names its source in `origin_source`. Never write a definition, an owner or a source nobody has given you: ask the author, or leave the finding open. If you no longer use the concept, retire the entry. Writing can carry on meanwhile."]),
+  "construct.complete:record_unreadable": explain(
+    "Whether a borrowed construct names its source could not be checked: that source's record cannot be read.",
+    "The link from the concept to where it came from cannot be followed.",
+    ["Repair the file named in the evidence (see the record.valid findings), then run `check` again."]),
+  "construct.complete:check_error": CHECK_FAILED,
+  "construct.credit:other_party": explain(
+    "The text credits a construct to someone who is not its registered originator. The evidence shows the words, whom they name, and who is registered.",
+    "A reader takes the concept to be that person's, so the wrong person gets the credit and its originator gets none.",
+    ["Look at the words. If the credit is wrong, correct the name. If this person is an originator too, add their agent record to the construct's `originators`; only the author or a source can say so. This check reads only a possessive or a parenthetical citation directly beside the label, so the words may mean something else, such as that person's own use or case of the concept: then reword, or explain or dismiss the finding. Writing can carry on meanwhile."]),
+  "construct.credit:record_unreadable": explain(
+    "Whom the text credits a construct to could not be checked: a registered originator's record cannot be read.",
+    "The person named may be that originator.",
+    ["Repair or point at the originator's agent record named in the evidence (see the record.valid findings), then run `check` again."]),
+  "construct.credit:attribution_not_read": explain(
+    "A registered construct stands beside a name or a citation in a way this check does not judge. It is listed for information.",
+    "Credit given in these words was not compared with the register, so a wrong one would not be reported.",
+    ["Nothing needs doing. The check reads only a possessive or a parenthetical citation directly beside a construct's label, against the people the project records."]),
+  "construct.credit:check_error": CHECK_FAILED,
   "claim.inactive:claim_retired": explain(
     "A passage in the manuscript is marked as asserting a claim that has been retired. The mark now links the text to nothing.",
     "A retired claim is one that is no longer held. Text still marked with it may argue something you gave up, and nothing now records what that text rests on.",
@@ -490,6 +512,10 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   support_problem_on_supported: "a verdict of supported names no problem; a claim that goes beyond, overstates or reverses its passage is partly supported or unsupported",
   support_not_by_model: "a claim-support verdict is a model's judgment, so the stamp of who checked names a model",
   empty_value: "the value is empty",
+  repeated_entry: "the same record is listed twice",
+  concludes_on_premise: "a relation between claims cannot conclude on one of its own premises, or on or from itself",
+  wrong_conclusion_kind: "a relation that undercuts concludes on another relation (an inference record), and one that supports or attacks concludes on a claim",
+  relates_to_itself: "a construct cannot be related to itself",
   admission_differs: "differs from the outcome of the latest decision record on this source",
   note_without_passage: "an extract or paraphrase note names no passage, so nothing shows where in its source it comes from; capture the passage (`passage capture`) and name it in `passages`, or make the note a comment if it is a remark of your own",
   front_matter_missing: "the file does not begin with a front matter block",

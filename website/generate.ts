@@ -89,6 +89,14 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "Each claim record must have a confidence level, a reason, and a note behind it, linked through an attestation.",
     limits: "It counts what is there. It does not show that the note supports the claim, that the reason is good or that the confidence is right, and the note's stance does not matter. It reads claim records only, not manuscript files.",
   },
+  "construct.complete": {
+    summary: "Each entry in the construct register must say whether the concept is the author's own or borrowed, and define it; a borrowed one must also name the source it is taken from.",
+    limits: "It counts what is there. It does not show that the definition is right, that the concept is used consistently, or that the named source is where it comes from.",
+  },
+  "construct.credit": {
+    summary: "A possessive, such as a name followed by 's, or a parenthetical citation directly beside a registered construct's label must name one of its registered originators. It judges only names the project records.",
+    limits: "It reads those two forms only. Credit in other wording, such as a verb saying who coined a term, is not judged, nor is a citation that ends a clause or a name the project does not record; those it notices are listed as not judged. A possessive can mean something other than credit.",
+  },
   "claim.inactive": {
     summary: "Text in the manuscript files that a claim mark links to a claim must not be linked to a retired one.",
     limits: "It reads the marks. It does not show that the marked words say what the claim says, and a changed sentence under a claim still in effect passes.",

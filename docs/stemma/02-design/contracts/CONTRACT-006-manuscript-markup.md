@@ -154,7 +154,8 @@ equal ones in that sentence. Edits elsewhere do not change it. CONTRACT-002 C,
 | `quote.page` | Quotations with an attributed item and its locator |
 | `quote.present`, `quote.self` | Quotations and their attributed item |
 | `draft.marked` | `.needs-source` spans |
-| `number.present`, `construct.credit` | Sentences with citation items |
+| `number.present` | Sentences with citation items |
+| `construct.credit` | The text of every block but block quotes and unconverted blocks, with the citation clusters that directly follow a construct's label (CONTRACT-002 C) |
 | `support.current` | Claim spans containing citations: each claim in effect there is a cited claim |
 | `claim.inactive` | Claim spans whose claim is retired |
 | `cite.unlinked` | Citations in no claim span |
