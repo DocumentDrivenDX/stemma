@@ -110,6 +110,7 @@ object with no digital file).
 | `obtained_from` | Where the author got it; `unknown` when not stated |
 | `acquired_at` | When it was acquired or consulted, as stated; never guessed |
 | `version` | Edition, release, or item version of what was acquired |
+| `version_basis` | How that version was learned (CONTRACT-001 G, "Versions"). A converter that reads a version from the content, as from a Project Gutenberg header, records `gutenberg_header`; a version the caller gives takes its place |
 
 For a paged source with `coverage` `all` and a `page_count`, the part list MUST
 hold exactly the indexes `0` to `page_count - 1`. A part list always runs from

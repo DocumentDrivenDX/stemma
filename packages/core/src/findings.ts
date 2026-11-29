@@ -472,6 +472,7 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   bad_part: "the part is not in the source file format",
   model_verification: "a model's review can only flag; it is never a person's verification",
   response_digest_mismatch: "the saved response does not match its digest",
+  untraceable_version: "how a version was learned is recorded with no version, or it says a rule read the version from the address and the rule does not read that version from the address recorded; give `version_basis` as author for a version you state yourself",
   bad_location: "a location is an http or https address with no user name or password, or, for a private copy, a name that is no path or address; none is listed twice",
   bad_address: "a passage address needs, for each part, a start before its end",
   bad_binding: "an annotation binds a sentence and its source, or one record, never both",

@@ -9,7 +9,9 @@ import {
   PROPOSAL, type Proposal, readLookup, renderCoverage, type Resolver, RESOLVERS, resolverFor, type ReviewRequest, normalizeText, SourceTexts,
 } from "@stemma/core";
 import { PDFJS_VERSION, CONVERTER_VERSION, parseTranscription, removeStamps, Unconvertible, withoutStamps } from "@stemma/extract";
-import { canonical, fileDigest, type Corpus, idOf, isObject, isRetired, type JsonObject, parseJson, recordedConverter, rulesFor } from "@stemma/records";
+import {
+  canonical, fileDigest, type Corpus, idOf, isObject, isRetired, type JsonObject, parseJson, readVersion, recordedConverter, rulesFor, type VersionBasis, versionWords,
+} from "@stemma/records";
 import {
   FetchRefused, fetchBytes, IMAGE_TYPES, type Original, randomToken, readOriginal, writeProjectFile, writeSourceDirectory,
 } from "@stemma/workspace";
@@ -107,7 +109,15 @@ export interface ConvertRequest {
   options: Options;
   actor: { kind: "person" | "model" | "software"; name: string };
   identity?: JsonObject;
+  /** The version of what was acquired and how it was learned; the caller settles both. */
+  version?: SourceVersion;
 }
+
+/** A record made before Stemma kept the basis has a version and none. */
+export interface SourceVersion { version: string; version_basis?: VersionBasis }
+
+/** The line that says which version a new record holds. */
+export const versionLine = (held: SourceVersion | undefined): string => `  version: ${versionWords(held?.version, held?.version_basis)}`;
 
 function sameText(corpus: Corpus, plan: SourceTextPlan) {
   const digests = plan.files.filter((f) => !f.path.endsWith("/source.md")).map((f) => fileDigest(f.text)).join();
@@ -183,7 +193,7 @@ export async function convertAndWrite(request: ConvertRequest) {
     ...(options["held-at"] ? { held_at: options["held-at"] } : {}),
     ...(options.origin ? { obtained_from: options.origin } : {}),
     acquired_at: options["acquired-at"]!,
-    ...(options["source-version"] ? { version: options["source-version"] } : {}),
+    ...request.version,
   };
   const plan = planSourceText(corpus, {
     converted, original: tie, actor, now: new Date(), token: randomToken,
@@ -200,7 +210,7 @@ export async function convertAndWrite(request: ConvertRequest) {
 }
 
 /** What `source capture` already recorded about these originals, so that it is not typed again. */
-function asCaptured(corpus: Corpus, options: Options, originals: Original[]): Options {
+function asCaptured(corpus: Corpus, options: Options, originals: Original[]): { options: Options; upstream?: JsonObject } {
   const held = originals.flatMap((o) => holdersOf(corpus, o.sha256));
   if (options.source === undefined) {
     // One that a source file already holds is refused where the conversion is planned.
@@ -209,17 +219,32 @@ function asCaptured(corpus: Corpus, options: Options, originals: Original[]): Op
     if (held.length > 0 && !mapped) {
       throw new CommandError(5, "already_held", `This original is already held for source ${[...new Set(held)].join(", ")}. Nothing was written. Name the source with --source.`, [...new Set(held)]);
     }
-    return options;
+    return { options };
   }
   const source = String(findSource(corpus, options.source).data!.id);
   const upstream = originals[0] ? upstreamOf(corpus, source, originals[0].sha256) : undefined;
   const origin = upstream && (typeof upstream.url === "string" ? upstream.url : /^Obtained from: (.*)$/s.exec(String(upstream.note ?? ""))?.[1]);
   return {
-    ...options, source,
-    ...(upstream && !options["acquired-at"] ? { "acquired-at": String(upstream.retrieved_at) } : {}),
-    ...(origin && !options.origin ? { origin } : {}),
-    ...(typeof upstream?.version === "string" && !options["source-version"] ? { "source-version": upstream.version } : {}),
+    options: {
+      ...options, source,
+      ...(upstream && !options["acquired-at"] ? { "acquired-at": String(upstream.retrieved_at) } : {}),
+      ...(origin && !options.origin ? { origin } : {}),
+    },
+    ...(upstream ? { upstream } : {}),
   };
+}
+
+/**
+ * What the author states, or else what the capture recorded, which is nothing
+ * where it recorded nothing. Only where no capture is recorded is the address
+ * the author names read by the rules.
+ */
+function convertedVersion(given: Options, upstream: JsonObject | undefined, origin: string | undefined): SourceVersion | undefined {
+  if (given["source-version"]) return { version: given["source-version"], version_basis: "author" };
+  if (!upstream) return origin ? readVersion([origin]) : undefined;
+  return typeof upstream.version === "string"
+    ? { version: upstream.version, ...(typeof upstream.version_basis === "string" ? { version_basis: upstream.version_basis as VersionBasis } : {}) }
+    : undefined;
 }
 
 export async function sourceConvert(given: Options, files: string[]): Promise<number> {
@@ -228,11 +253,14 @@ export async function sourceConvert(given: Options, files: string[]): Promise<nu
   const root = requireProject(given);
   const corpus = openCorpus(root);
   const originals = [...files, ...(given.image ?? [])].map((f) => readOriginal(resolve(root, f), LIMITS.input_bytes));
-  const options = asCaptured(corpus, given, originals);
+  const { options, upstream } = asCaptured(corpus, given, originals);
   if (!options["acquired-at"] || !TIME.test(options["acquired-at"])) {
     throw usageError("source convert records when you got the original and does not guess it: give --acquired-at, for example 2026-01-05T09:58:00Z.");
   }
-  const { plan, converted, labelled, repeated } = await convertAndWrite({ root, corpus, originals, named: files[0] ?? given.image?.[0] ?? "", options, actor });
+  const version = convertedVersion(given, upstream, options.origin);
+  const { plan, converted, labelled, repeated } = await convertAndWrite({
+    root, corpus, originals, named: files[0] ?? given.image?.[0] ?? "", options, actor, ...(version ? { version } : {}),
+  });
   if (repeated) {
     emit(options, { source: plan.source, text: plan.text, directory: plan.directory, written: false }, `This conversion is already held as ${plan.text} in ${plan.directory}/. Nothing was written.\n`);
     return 0;
@@ -245,6 +273,7 @@ export async function sourceConvert(given: Options, files: string[]): Promise<nu
     ...(originals.length === 0 ? ["  original: physical, described in the manifest"] : []),
     `  ${plan.parts} ${unit} file(s); method ${converted.method}, quality unassessed`,
     ...(plan.paged ? [`  pages with a printed label: ${labelled} of ${plan.parts}`] : ["  this text has no pages; cite it by chapter or paragraph. No page number is given to it."]),
+    printable(versionLine(version ?? (converted.version ? { version: converted.version, version_basis: "gutenberg_header" } : undefined))),
     ...converted.notes.map((n) => `  note: ${printable(n)}`),
     "The text was not compared with the original beyond this conversion.",
     MODEL_NOTICE,
@@ -431,13 +460,23 @@ export function coverage(options: Options, id: string | undefined): number {
   const texts = [...corpus.texts].filter(([t, v]) => (!id || t === id) && !isRetired(v.manifest.data!));
   if (id && texts.length === 0) throw new InvalidInput(`No source file in effect has the ID ${id}.`);
   const verification = texts.map(([, text]) => coverageOf(corpus, text, tools()));
+  // Which version each was converted from (FR-99). One that records none is coverage, never a finding.
+  const versions = texts.map(([text, loaded]) => {
+    const tie = loaded.manifest.data!.original as JsonObject;
+    return {
+      text, directory: loaded.directory,
+      ...(typeof tie.version === "string" ? { version: tie.version, ...(typeof tie.version_basis === "string" ? { version_basis: tie.version_basis } : {}) } : {}),
+    };
+  });
   const lines = [
     "What has been compared with and reviewed for each source file. These are figures, not findings.",
     ...renderCoverage({ verification }, id ? 1000 : 3),
+    ...(versions.length > 0 ? ["Version of what each was converted from:",
+      ...versions.map((v) => printable(`   - ${v.directory}: ${versionWords(v.version, v.version_basis)}`))] : []),
     ...(id ? reviewsOf(corpus, id).map((r) => `   review ${r.review}: ${r.scope} at index ${shortRanges(r.pages)}, ${r.outcome} by ${r.by}${r.current ? "" : " (stale)"}`) : []),
     verification.length === 0 ? "   no source files" : `${verification.length} source file(s).`,
   ];
-  emit(options, { verification, reviews: reviewsOf(corpus, id) }, `${lines.join("\n")}\n`);
+  emit(options, { verification, versions, reviews: reviewsOf(corpus, id) }, `${lines.join("\n")}\n`);
   return 0;
 }
 

@@ -39,7 +39,8 @@ async function checkAddress(url: URL): Promise<void> {
   if (addresses.some(privateAddress)) throw new FetchRefused(`${host} is a local or private address, which is not fetched.`);
 }
 
-export async function fetchBytes(address: string, userAgent: string, limit = FETCH_LIMITS.bytes): Promise<{ bytes: Uint8Array; status: number }> {
+/** `url` is the address that answered, after any redirects. */
+export async function fetchBytes(address: string, userAgent: string, limit = FETCH_LIMITS.bytes): Promise<{ bytes: Uint8Array; status: number; url: string }> {
   let url: URL;
   try {
     url = new URL(address);
@@ -60,7 +61,7 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
       url = new URL(next, url);
       continue;
     }
-    if (response.status === 404) return { bytes: new Uint8Array(await response.arrayBuffer()).slice(0, 4096), status: 404 };
+    if (response.status === 404) return { bytes: new Uint8Array(await response.arrayBuffer()).slice(0, 4096), status: 404, url: url.href };
     if (!response.ok) throw new FetchRefused(`${url.host} answered ${response.status}, so nothing was fetched.`);
     const chunks: Uint8Array[] = [];
     let size = 0;
@@ -69,7 +70,7 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
       if (size > limit) throw new FetchRefused(`The response passed the limit of ${Math.round(limit / 1048576)} MiB.`);
       chunks.push(chunk);
     }
-    return { bytes: new Uint8Array(Buffer.concat(chunks)), status: response.status };
+    return { bytes: new Uint8Array(Buffer.concat(chunks)), status: response.status, url: url.href };
   }
   throw new FetchRefused("Too many redirects.");
 }

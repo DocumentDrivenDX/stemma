@@ -110,9 +110,9 @@ HLD-04 (FR-104, P0, M1). Where fetched bytes differ from the recorded original a
 
 #### Technical sources
 
-VSN-01 (FR-99, P0, M2). A source that changes must keep which version was read (a documented release, a revision or version, or a commit), stated by the author or a capture plan or read by a stated rule, with which of these. It must never be guessed, and a moving address must pin no version by itself. **Not built**, apart from recording a version stated at capture.
+VSN-01 (FR-99, P0, M2). A source that changes must keep which version was read (a documented release, a revision or version, or a commit), stated by the author or a capture plan or read by a stated rule, with which of these. It must never be guessed, and a moving address must pin no version by itself. **Built, with limits** (CONTRACT-001 G, "Versions"): the rules read only the stated address forms and a Project Gutenberg header; no other content is read, and a rule shows what an address says, not that the bytes are that release.
 
-VSN-02 (FR-99, FR-10, P0, M2). A newer version must be another original: it must replace nothing and move no passage unless the author makes the change. A version not recorded must be coverage, not a finding. **Not built** as a rule about versions.
+VSN-02 (FR-99, FR-10, P0, M2). A newer version must be another original: it must replace nothing and move no passage unless the author makes the change. A version not recorded must be coverage, not a finding. **Built**: `coverage` lists each source file's version or says none is recorded. A plan entry whose address is already recorded for the source is skipped, so a newer copy of a moving address is captured with `source capture` and `source convert --source`.
 
 REP-01 (FR-100, P0, M2). A file captured from a repository must record the repository, commit, path, and hash. Nothing from the repository may be run. **Not built.**
 

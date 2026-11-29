@@ -6,7 +6,8 @@ import {
   type Detail, findSource, HAS, type Has, InvalidInput, LIMITS, listSources, planCapture, planEnrich, planTags, printable, sourceHistory,
   STAGES, type Stage,
 } from "@stemma/core";
-import { loadCorpus } from "@stemma/records";
+import { loadCorpus, readVersion } from "@stemma/records";
+import { type SourceVersion, versionLine } from "./sources.ts";
 import { cacheOriginal, randomToken, readOriginal, readProject, withWriteLock, writeProjectFile } from "@stemma/workspace";
 import { stage } from "./edit.ts";
 import { emit, openCorpus, type Options, reportRecords, requireActor, requireProject, usageError, written } from "./context.ts";
@@ -21,10 +22,12 @@ export function sourceCapture(options: Options, file: string | undefined): numbe
   }
   const root = requireProject(options);
   const original = readOriginal(resolve(root, file), LIMITS.input_bytes);
+  const version: SourceVersion | undefined = options["source-version"] ? { version: options["source-version"], version_basis: "author" }
+    : options.origin ? readVersion([options.origin]) : undefined;
   const plan = planCapture(openCorpus(root), {
     original, retrieved_at: options["acquired-at"], actor, now: new Date(), token: randomToken,
     ...(options.source !== undefined ? { source: options.source } : {}), ...(options.origin ? { origin: options.origin } : {}),
-    ...(options["source-version"] ? { version: options["source-version"] } : {}),
+    ...version,
   });
   cacheOriginal(root, original.bytes, original.sha256);
   const { records, ...result } = plan;
@@ -36,6 +39,7 @@ export function sourceCapture(options: Options, file: string | undefined): numbe
   const head = [
     `Captured the original for source ${plan.source}${plan.new_source ? " (new, a candidate)" : ""}.`,
     `  sha256 ${original.sha256} (${original.size} bytes, ${original.media_type}); a copy is in .stemma/originals/, which git ignores`,
+    printable(versionLine(version)),
     "It has no text yet. When you want it: source convert <original> --source " + plan.source + " --actor <kind>:<name>",
   ].join("\n");
   return reportRecords(options, written(root, records.map((r) => r.path)), `${head}\n`, { ...result, sha256: original.sha256 });

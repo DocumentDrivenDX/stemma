@@ -3,7 +3,7 @@
 // made each change, when, and from where. No source file is ever written, so
 // text, digests and passage addresses stay as they were. A recorded value is
 // never replaced unless the author asks for it.
-import { canonical, citationKeys, type Corpus, idOf, isCitationKey, isObject, isRetired,type JsonObject, KINDS, type LoadedFile, RECORD_SCHEMA, recordPath } from "@stemma/records";
+import { canonical, citationKeys, type Corpus, idOf, isCitationKey, isObject, isRetired,type JsonObject, KINDS, type LoadedFile, RECORD_SCHEMA, recordPath, type VersionBasis } from "@stemma/records";
 import { compareLookup, describe, foldName } from "./checks/metadata.ts";
 import { assertValid } from "./capture.ts";
 import { type Actor, InvalidInput } from "./operations.ts";
@@ -340,6 +340,7 @@ export interface OriginalRequest {
   retrieved_at: string;
   origin?: string;
   version?: string;
+  version_basis?: VersionBasis;
   actor: Actor;
   now: Date;
   token: () => string;
@@ -378,7 +379,7 @@ export function planCapture(corpus: Corpus, request: OriginalRequest): { source:
   make("upstream", "Upstream", {
     schema: RECORD_SCHEMA, id: upstream, kind: "upstream", created, source, retrieved_at: request.retrieved_at, retrieved_by: { ...request.actor },
     sha256, size, media_type, ...(url ? { url } : {}), ...(request.origin && !url ? { note: `Obtained from: ${request.origin}` } : {}),
-    ...(request.version ? { version: request.version } : {}),
+    ...(request.version ? { version: request.version, ...(request.version_basis ? { version_basis: request.version_basis } : {}) } : {}),
   });
   return { source, new_source: !named, upstream, records };
 }

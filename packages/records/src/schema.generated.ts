@@ -3797,6 +3797,19 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "version": {
    "type": "string"
+  },
+  "version_basis": {
+   "type": "string",
+   "values": [
+    "author",
+    "plan",
+    "postgresql_docs_address",
+    "arxiv_address",
+    "rfc_address",
+    "commit_address",
+    "plan_path_address",
+    "gutenberg_header"
+   ]
   }
  },
  "TextConversion": {
@@ -4204,6 +4217,19 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "version": {
    "type": "string"
+  },
+  "version_basis": {
+   "type": "string",
+   "values": [
+    "author",
+    "plan",
+    "postgresql_docs_address",
+    "arxiv_address",
+    "rfc_address",
+    "commit_address",
+    "plan_path_address",
+    "gutenberg_header"
+   ]
   },
   "identifiers": {
    "type": {

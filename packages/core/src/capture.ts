@@ -5,7 +5,7 @@
 import {
   type Block, canonical, type Corpus, fileDigest, idOf, isObject, isRecordId, isRetired, type Json, type JsonObject, JsonUnreadable,
   KINDS, checkPageSegments, pageLabels, type PageSegment, parseJson, partFile, RECORD_SCHEMA, recordPath, serializeManifest,
-  serializePart, slugOf, splitFrontMatter, textDigest, checkShape, type Problem,
+  serializePart, slugOf, splitFrontMatter, textDigest, checkShape, type Problem, type VersionBasis,
 } from "@stemma/records";
 import { type Actor, InvalidInput } from "./operations.ts";
 import { viewOf } from "./matching/texts.ts";
@@ -106,6 +106,7 @@ export interface OriginalTie {
   obtained_from?: string;
   acquired_at: string;
   version?: string;
+  version_basis?: VersionBasis;
 }
 
 export interface NewSourceText {
@@ -217,7 +218,11 @@ export function planSourceText(corpus: Corpus, request: NewSourceText): SourceTe
       ...(original.description !== undefined ? { description: original.description } : {}),
       ...(original.held_at !== undefined ? { held_at: original.held_at } : {}),
       obtained_from: original.obtained_from ?? "unknown", acquired_at: original.acquired_at,
-      ...(original.version ?? converted.version ? { version: original.version ?? converted.version } : {}),
+      // Which version, and how it was learned. A converter states a version only
+      // where the content does, in a Project Gutenberg header (FR-99).
+      ...(original.version !== undefined
+        ? { version: original.version, ...(original.version_basis !== undefined ? { version_basis: original.version_basis } : {}) }
+        : converted.version ? { version: converted.version, version_basis: "gutenberg_header" } : {}),
     },
     conversion: {
       method: converted.method, tools: converted.tools, level: "unassessed",

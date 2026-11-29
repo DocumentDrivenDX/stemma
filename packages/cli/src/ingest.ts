@@ -4,9 +4,11 @@
 // again at any time; it adds only what is missing or out of date.
 import { dirname, resolve } from "node:path";
 import {
-  assertValid, currentRun, InvalidInput, LIMITS, reconversions, type Resolver, RESOLVERS, resolverFor,
+  assertValid, currentRun, InvalidInput, LIMITS, printable, reconversions, type Resolver, RESOLVERS, resolverFor,
 } from "@stemma/core";
-import { canonical, type Corpus, isObject, isRetired, type JsonObject, KINDS, parseJson, RECORD_SCHEMA, recordPath } from "@stemma/records";
+import {
+  canonical, type Corpus, isObject, isRetired, isVersionPath, type JsonObject, KINDS, parseJson, readVersion, RECORD_SCHEMA, recordPath, versionWords,
+} from "@stemma/records";
 import {
   cacheOriginal, FetchRefused, fetchBytes, findOriginal, mediaType, type Original, randomToken, readOriginal, writeProjectFile,
 } from "@stemma/workspace";
@@ -14,7 +16,7 @@ import { createHash } from "node:crypto";
 import { CommandError, namedFile, openCorpus, type Options, requireActor, requireProject, tools, usageError, USER_AGENT } from "./context.ts";
 import { fetchOriginal, type Other, privateLabels } from "./locate.ts";
 import { restoreText } from "./restore.ts";
-import { convertAndWrite, lookUp, reconvert } from "./sources.ts";
+import { convertAndWrite, lookUp, reconvert, type SourceVersion } from "./sources.ts";
 
 const list = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isObject) : []);
 const text = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
@@ -67,9 +69,15 @@ export async function ingest(options: Options, check: (options: Options) => numb
     const url = text(entry.url);
     const upstreams = active(corpus, "upstream").filter((u) => u.data!.source === source);
     if (url && upstreams.some((u) => u.data!.url === url)) continue;
+    const versionPath = text(entry.version_path);
+    if (versionPath !== undefined && !isVersionPath(versionPath)) {
+      throw usageError(`Plan entry ${label}: version_path is an address with {version} standing for one whole step of its path, such as https://docs.example.org/engine/{version}/.`);
+    }
     let original: Original;
     let retrieved = text(entry.retrieved_at);
     const file = text(entry.file);
+    // The addresses the original came from: the one asked and, where it was fetched, the one that answered.
+    const cameFrom = url ? [url] : [];
     if (file) {
       original = readOriginal(resolve(base, file), LIMITS.input_bytes);
       if (!retrieved) throw usageError(`Plan entry ${label} gives a file, so it must say when it was retrieved (retrieved_at); that is never guessed.`);
@@ -78,6 +86,7 @@ export async function ingest(options: Options, check: (options: Options) => numb
         const response = await fetchBytes(url, USER_AGENT);
         if (response.status !== 200) throw new FetchRefused(`The address answered ${response.status}.`);
         original = asOriginal(response.bytes, new URL(url).pathname);
+        cameFrom.push(response.url);
         retrieved = new Date().toISOString().replace(/\.\d+Z$/, "Z");
       } catch (error) {
         if (!(error instanceof FetchRefused)) throw error;
@@ -98,12 +107,16 @@ export async function ingest(options: Options, check: (options: Options) => numb
       auxiliary.push({ role: String(aux.role), url: String(aux.url), sha256: createHash("sha256").update(found).digest("hex"), size: found.length });
       if (aux.role === "page_numbers") pageNumbers = resolve(base, path);
     }
+    // Stated, or read by a rule; never guessed (FR-99).
+    const stated = text(entry.version);
+    const read = readVersion(cameFrom, versionPath);
+    const version: SourceVersion | undefined = stated ? { version: stated, version_basis: "plan" } : read;
     const id = `${KINDS.upstream!.prefix}${randomToken()}`;
     const now = new Date().toISOString().replace(/\.\d+Z$/, "Z");
     const upstream = {
       schema: RECORD_SCHEMA, id, kind: "upstream", created: { at: now, by: { ...actor } }, source,
       ...(url ? { url } : {}), retrieved_at: retrieved!, retrieved_by: { ...actor }, sha256: original.sha256, size: original.size,
-      media_type: original.media_type, ...(text(entry.version) ? { version: text(entry.version)! } : {}),
+      media_type: original.media_type, ...version,
       ...(Array.isArray(entry.identifiers) ? { identifiers: entry.identifiers } : {}),
       ...(auxiliary.length > 0 ? { auxiliary } : {}), ...(Array.isArray(entry.lookups) ? { lookups: entry.lookups } : {}),
       ...(text(entry.note) ? { note: text(entry.note)! } : {}),
@@ -116,10 +129,9 @@ export async function ingest(options: Options, check: (options: Options) => numb
       const convert = isObject(entry.convert) ? entry.convert : {};
       const done = await during(convertAndWrite({
         root, corpus, originals: [original], named: file ?? url!, actor,
-        ...(isObject(convert.identity) ? { identity: convert.identity } : {}),
+        ...(isObject(convert.identity) ? { identity: convert.identity } : {}), ...(version ? { version } : {}),
         options: {
           format: "json", source, "acquired-at": retrieved!, origin: url ?? text(convert.obtained_from) ?? "supplied by the author",
-          ...(text(entry.version) ? { "source-version": text(entry.version)! } : {}),
           ...(text(convert.method) ? { method: text(convert.method)! } : {}),
           ...(text(convert.recognition) ? { recognition: text(convert.recognition)! } : {}),
           ...(text(convert.name) ? { name: text(convert.name)! } : {}),
@@ -131,6 +143,9 @@ export async function ingest(options: Options, check: (options: Options) => numb
       say(`  ${label}: ${done.plan.parts} ${done.plan.paged ? "pages" : "sections"} written to ${done.plan.directory}/ (${done.converted.method}${done.plan.paged ? `, ${done.labelled} labelled` : ""})`);
     }
     writeProjectFile(root, recordPath("upstream", id), canonical(upstream));
+    if (version) say(`  ${label}: version ${printable(versionWords(version.version, version.version_basis))}`);
+    else if (url) say(`  ${label}: no version is recorded: the plan states none, and no rule reads one from the address${cameFrom.some((a) => a !== url) ? " asked and the address that answered, taken together" : ""}. This is coverage, not a problem.`);
+    if (stated && read && read.version !== stated) say(`  ${label}: the address reads as version ${printable(read.version)}; the plan's ${printable(stated)} is what was recorded.`);
   }
 
   say("== 2. Reverify against originals");

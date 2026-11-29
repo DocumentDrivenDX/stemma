@@ -307,6 +307,44 @@ recorded originals; for others it gave a different capture of the page. Stemma
 rewrites no address; the author records the one to use, and the comparison says
 what it gave.
 
+**Versions (FR-99).** An `upstream` and a `source_text`'s `original` MAY hold
+`version`, which version of a changing source was read, and `version_basis`,
+how that was learned. A writer that records a version MUST record its basis. A
+record made before the field has a version and no basis, which readers report
+as "how it was learned is not recorded"; no basis is added to it later. A
+version is stated, or read by one of these rules, and is never guessed:
+
+| `version_basis` | Version recorded, and the rule |
+|---|---|
+| `author` | What the author gives with `--source-version` |
+| `plan` | The `version` of a capture plan's entry |
+| `postgresql_docs_address` | `<n>` of `postgresql.org/docs/<n>/…` (with or without `www.`), where `<n>` is a release number: 10 to 99, or one of the form 9.6. `current` and `devel` give nothing |
+| `arxiv_address` | `v<n>` of an arXiv identifier that ends in it, in an `abs`, `pdf`, `html`, `src`, `e-print` or `format` address on `arxiv.org` or `export.arxiv.org`. An identifier with no `vN` gives nothing |
+| `rfc_address` | `RFC <n>` of a request for comments at `rfc-editor.org/rfc/rfc<n>`, `ietf.org/rfc/rfc<n>`, `datatracker.ietf.org/doc/rfc<n>` (also under `html/` or `pdf/`), or `tools.ietf.org/html/rfc<n>` (also `pdf/`), with or without a file ending. Information and errata pages give nothing |
+| `commit_address` | A full commit of 40 lowercase hexadecimal digits where a repository address names one: `github.com/<owner>/<name>/blob\|raw\|tree/<commit>`, `raw.githubusercontent.com/<owner>/<name>/<commit>`, `bitbucket.org/<owner>/<name>/src\|raw/<commit>`, and on any host `…/-/blob\|raw\|tree/<commit>` or `/<owner>/<name>/src\|raw/commit/<commit>`. A branch, a tag and a shortened commit give nothing |
+| `plan_path_address` | A semantic version (MAJOR.MINOR.PATCH, with an optional `v`, pre-release and build) standing in the address where the plan entry's `version_path` has `{version}`: an `http` or `https` address in which `{version}` is one whole step of the path, such as `https://docs.example.org/engine/{version}/`. The address must begin with what is before it and go on with what is after it |
+| `gutenberg_header` | The release and update dates a Project Gutenberg header in the original states (CONTRACT-007 I) |
+
+An address no rule reads gives nothing: `current`, `latest`, `stable` and
+branch addresses so pin no version. The address a rule reads is the one the
+original was retrieved from, never a listed location. Where `ingest --fetch` was
+redirected, the address asked and the address that answered MUST give the same
+version, or none is recorded. A stated version is recorded as stated even where
+the address reads differently, and the command says so. A source text takes the
+version and basis of its original's `upstream` record; only where there is none
+is the address named at conversion read. A newer version is another original,
+with its own upstream record and source file: it replaces nothing, and no
+passage moves. A version not recorded is coverage, shown by `coverage`, and
+never a finding.
+
+`record.valid` reports, as `record_invalid` (`untraceable_version`), a basis
+with no version, and, on an upstream record, an address rule that does not give
+the recorded version from `url`. For `plan_path_address`, whose plan is not in
+the record, it asks only that the version is a semantic version and one step of
+the `url` path. An older version of Stemma reports `version_basis` as an unknown
+field. A rule shows what an address or a header says, not that the bytes are
+that release.
+
 **Saved lookups.** A `resolution` holds the resolver, the identifier looked up,
 the address queried and when, the outcome, the response as received or reduced
 as it states, its digest, and `found`, the title, contributors, issue date,
