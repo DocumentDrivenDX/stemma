@@ -57,6 +57,7 @@ export const MADE_BY_COMMAND: Record<string, string> = {
   source_text: "source convert", passage: "passage capture", comparison_run: "source verify or source compare",
   text_review: "review add", resolution: "resolve", annotation: "annotate", decision: "source admit or source reject",
   support_record: "support record", round_choice: "rounds choose", search: "research record or research corpus --save",
+  audit_finding: "audit record",
 };
 
 /** Turns a record's fields into the file `record add` writes (CONTRACT-002 B). */

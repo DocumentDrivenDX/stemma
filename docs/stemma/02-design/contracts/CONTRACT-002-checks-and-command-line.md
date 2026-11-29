@@ -130,7 +130,7 @@ absent (exit 4 if it cannot) and then runs
 | `suggestion record --input <file\|-> --actor model:<name>` | Save the constructs and method a model suggests for a taken-over chapter, each with passages copied from it, in effect and unreviewed (B10) | M2 |
 | `plan record --input <file\|-> --actor <kind>:<name>` / `plan bundle [<chapter>] [--claim <id>]...` | Save an outline or chapter specification, in effect and unreviewed; return the drafting inputs for one chapter with the review state of each, or with no chapter the planning inputs (B9) | M2 |
 | `voice show [<profile id>]` / `voice record --input <file\|-> --actor <kind>:<name>` / `voice compare <before> <after>` | Show the shipped profiles and the one in effect; save a profile choice or change, in effect and unreviewed, with its examples as `voice_example` records; list changed quotations, citations, and claim sentences (B7) | M2 |
-| `audit record --input <file>` | Save audit findings and rival-reading claims; rival readings are saved before repair findings | M2 |
+| `audit record --input <file\|-> --actor model:<name>` | Save one stage of a chapter audit: findings and rival-reading claims; the rival stage is saved before citation repair (B14) | M2 |
 | `checkpoint record --input <file>` / `authorship mark --input <file>` | Save a checkpoint answer or an authorship mark | P1 |
 | `review baseline` / `review needed` | Save input digests; list what needs re-review since that baseline | P1 |
 | `restricted set <location id> --input <file\|->` / `restricted get <location id>` / `restricted mark <location id> --class restricted\|public --release exact\|area\|withhold [--reason <text>] --actor <kind>:<name>` | Write or read an exact value in the restricted store (`get` sends it to whatever reads the output, including a model); set a location's mark and release, moving an exact position out of its record, with `public` and `area` for a person only and `exact` for `public` only (B12) | M3 |
@@ -142,7 +142,7 @@ absent (exit 4 if it cannot) and then runs
 | `graph neighbors <record id> [--depth <n>] [--limit <n>]` | List the records and links connected to one record, and say what was left out (B5) | M1 |
 | `map argument [--chapter <id> \| --branch <claim id>]` / `map places` | Print the argument-map or places-map data of CONTRACT-005 J, including states and what cannot be drawn (B13). Only the `author` audience is built | M3 |
 | `review comment add --export <dir> --claim <id> --input <text file> --file <comment file> [--reviewer <name>]` / `review comment list --file <comment file>` / `review comment edit\|remove <comment id> --file <comment file>` | Create or change a reviewer comment file (CONTRACT-005 E2) against a reviewer export, with no project; `edit` takes `--input`. Writes only that file | M3 |
-| `disclosure` | Generate the AI-use disclosure from records | M2 |
+| `disclosure` | Generate the AI-use disclosure from records; writes nothing (B14) | M2 |
 | `scan release [<path>…]` | Search the project's files and the named outputs for restricted values and coordinate-shaped text, and report what is found and what was not checked (B12). Looking in outputs for source text beyond short excerpts is not built | M3 |
 | `graph export --audience <author\|reviewer> [--chapter <chapter id>] [--page] [--out <dir>]` / `graph status` | CONTRACT-005; `--chapter` scopes the export as CONTRACT-005 E states. `graph export` exits 0 when written with nothing open, 1 when written with `restricted_in_project`, `records_left_out`, `broken_references`, a coordinate warning, `manuscript_unavailable`, or `manuscript_incomplete` (no finding blocks it), 3 only when project settings or a records or sources directory cannot be read, and 5 for a refused output directory, including one holding a file of an export's name that is not an export's own. `graph status` takes `--audience` and `--out`, and exits 0 when current and 1 when stale or when there is no export | M3 |
 
@@ -170,10 +170,11 @@ until it ends, so that what it decided on is still so when it writes. These do:
 `retire`, `reviewed`, `annotate`, `takeover`, `rounds choose`, `import`, `support record`,
 `setup`, `log add`, `voice record`, `build draft`, `build camera-ready`,
 `research record`, `research admit`, `research reject`, `research corpus` when it saves,
-`plan record`, `activity record`, `suggestion record`, `report record`, `restricted mark`, and
+`plan record`, `activity record`, `suggestion record`, `report record`, `restricted mark`,
+`audit record`, and
 `build report` without `--check`. `record add`, `record edit`, `setup`,
 `log add`, `voice record`, `research record`, `plan record`, `activity record`,
-`suggestion record`, `report record`, and `support record` read what `--input` names, standard input for `-`, before they
+`suggestion record`, `report record`, `audit record`, and `support record` read what `--input` names, standard input for `-`, before they
 take the lock, so that a slow writer of that input, or one that itself runs a
 command, is not kept waiting by them or keeps others waiting; each reads the
 project only under the lock. While one holds it, another of them in the same
@@ -1215,6 +1216,75 @@ away. A restricted location is listed as `Restricted: not shown` or drawn as
 `Restricted: broad area`. The command warns where the graph leaves records out,
 where a restricted record holds geometry, and where a label looks like a
 coordinate.
+
+### B14. Chapter audit and disclosure
+
+`audit record` and `disclosure` (FR-43, FR-45; SD-009 BR-901 to BR-907).
+Neither calls a model. An audit finding is not a check result: it opens no
+finding, changes no label, and nothing waits for it or for a disclosure.
+
+**`audit record` input:** `chapter` (a chapter record in effect), `stage`
+(`rival_reading` or `citation_repair`), `findings[]`, and optionally
+`unexamined_sources[]` (sources the audit could not examine, saved on each
+finding), `model_version`, and `prompt_version`. `--actor` is a model; a person
+or software actor is refused (exit 5). One run is one stage:
+
+- **`rival_reading`** takes at least one finding: `text`, optionally
+  `passages[]`, and, for a rival reading, `reading` and `answers` (a claim in
+  effect), with optional `warrant`, `confidence`, and `reason`. A finding with
+  neither says that the stage found no rival reading. Each rival reading writes a
+  `claim` with role `rival_reading`, naming the chapter, and an `inference` from
+  it that `attacks` the answered claim, both unreviewed and in effect (FR-23,
+  FR-80). Nothing not stated is filled in.
+- **`citation_repair`** is refused (exit 5) until a rival-stage finding in
+  effect names the chapter. A finding takes `text`, and optionally `claim`,
+  `finding_key`, and `passages[]`. An empty list writes nothing. That check is of
+  what is recorded, not of the order in which a model read anything.
+
+**Status.** The input gives none, and an input that does is refused. A finding
+is `confirmed` only at the citation stage, when its `finding_key` names a result
+with outcome `fail` in a run of the checks that the command makes; the record
+keeps `result` (`check`, `finding_key`, `outcome`). That confirms the script's
+result, not the finding's words, and the command does not judge whether the one
+bears on the other. A dismissed failure is still a failure and is said to be
+dismissed. Everything else is `suspected`. With passages, or a result that is
+not a failure, it is shown as **suspected, with evidence**: a passage a model
+chose that it says shows the problem is a model's judgment. A `finding_key` that
+names no result, a record that is not in effect, or an unknown field is refused
+(exit 5). All of a run is written in one staged write, or nothing. No
+manuscript file, existing record, result, or annotation changes. `record add`
+and `record edit` refuse an `audit_finding`; `retire` drops one. A record file
+edited by hand can still claim `confirmed`: one without a failing result breaks
+a record rule (CONTRACT-001 G). JSON: `chapter`, `stage`, `findings[]`
+(`record`, `stage`, `status`, `basis` of `failed_check`, `evidence`, or `none`,
+`result?`, `passages[]`, `claim?`, `rival?`, `relation?`),
+`unexamined_sources[]`, `written[]`, `results[]`. Exit as `record add`.
+
+**`disclosure`** runs every check and prints one `stemma.disclosure/0` document,
+in words or with `--format json`. It writes nothing. Build-only checks are not
+run. Exit 0 when the label is `checked_clean`, 1 when findings are open, 70
+with no document when a check fails to run. For unchanged records, tools, and
+restricted store it gives the same bytes: it holds no time of its own making and
+nothing of the computer. Restricted values the run can compare are withheld. It
+does not redact source text: activity summaries, annotation reasons, rule
+titles, and names are as written and are marked as recorded words. A reviewer
+package must apply E1 to it (M3).
+
+| Field | Content |
+|---|---|
+| `limits[]` | Fixed statements: it is only what the records hold and cannot see unrecorded work; an absent record shows nothing, neither that no AI was used nor that a person wrote or reviewed anything; support verdicts are model judgments, not rerun at build or for this statement; review marks, authorship marks, annotations, and actor names are not forgery-proof; it is not the research methodology, which it does not repeat |
+| `ai_use_recorded`, `no_ai_use?` | Where nothing records AI use: that none is recorded, and that this does not show that none occurred |
+| `models[]` | Each model name in any record's stamp, in `stemma.json`'s, or in a `model` field, retired records included and `x` and `legacy` left out: `versions[]`, `prompt_versions[]`, `records`, `records_without_version` |
+| `rules` | The `RULE-` headings of `rules.md` as it is now, with the statement that no record shows any AI work followed them |
+| `activities[]` | Every `ai_activity` record, retired ones marked, with unknown values `null` |
+| `records_by_models` | Counts by kind of records whose `created`, or `changed`, stamp names a model |
+| `support_judgments` | Verdicts in effect by value, and retired ones |
+| `audit` | `rival_readings`, `rival_stage_notes`, `confirmed`, `confirmed_still_reported` (this run still gives that result as `fail`), `suspected_with_evidence`, `suspected`, `retired`, `not_counted[]` (files that break a record rule), `unexamined_sources[]` |
+| `authorship_marks[]`, `authorship_marks_not_applying` | Marks that hold their text, counted by version, declared value, and declaring actor |
+| `review` | Records in effect with, and without, a review mark that applies, by kind; and the report's reached unreviewed records and cited sources not admitted (E) |
+| `findings` | This run's label, open, dismissed, could-not-check, and not-implemented counts, and open counts by check |
+| `annotations` | `applying[]` (B4), each with effect, check, writer, reason, and whether the finding is open; ended and retired notes are not listed. `on_build_checks[]`: unretired notes on build-only checks, whose application is not worked out. `not_listed[]` |
+| `not_recorded[]` | The gaps that bear on this project: unknown model and prompt versions; for each chapter file, how many activity records name it and whether takeover made it; that authorship is known only from marks, which are not matched with the manuscript here; that no record shows review of the manuscript or this statement; that a person or software named as writer does not show no AI helped; that the rules followed and what was sent to a model are not recorded; recognized source text; research notes; unreadable record files |
 
 ### C. Outcomes and check identifiers
 
@@ -2290,6 +2360,7 @@ exits 1, and labels the build `open_findings`.
 | `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `support list`, `prepare`, `record`, and `support.current` | Tests over invented records, chapters, and made-up answers, with no model called, on one macOS system | A live agent giving a judge the bundle in a separate context; an author's real project; how often a verdict is wrong (SD-007, evaluation set) |
 | `plan record`, `plan bundle`, `activity record` (B9) | Tests over invented ledgers on one macOS system: versions, review marks, refusals, left-out records, and the reach of an unreviewed plan | A live agent deriving a plan or drafting; whether a model keeps to the bundle or marks what needs a source |
+| `audit record`, `disclosure` (B14) | Tests over invented chapters and records with made-up findings and no model called, on one macOS system: stage order, rival claims and relations, derived status, refusals, the stated limits and gaps, and repeat runs | A live agent auditing: whether it saves rival readings before reading citations, or its findings are right; a publisher's use of a disclosure |
 | `suggestion record` (B10) | Tests over an invented chapter taken over by the same agent's code, with made-up suggestions and no model called | A live model's suggestions: whether they are useful, or their passages support them |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
 | This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `report record` (B11, on invented records), `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `research record`, `research corpus`, `research admit`, `research reject`, `research coverage` (B8, on invented records and source files; no live search session, and admission fetches nothing), `graph export` for the `author` audience without `--chapter`, `graph status`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `build draft` and the basic `build camera-ready` with `cite.format`, `image.placement`, and `build.uncommitted` (over invented chapters), `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; nothing is redacted. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |

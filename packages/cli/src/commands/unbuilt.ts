@@ -10,9 +10,7 @@ export const group: CommandGroup = {
   notYet: [
     "migrate",
     "index",
-    "audit",
     "checkpoint",
     "authorship",
-    "disclosure",
   ],
 };

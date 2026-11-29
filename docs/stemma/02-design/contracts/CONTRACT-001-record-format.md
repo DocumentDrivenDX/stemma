@@ -565,6 +565,19 @@ earlier one is retired with `replaced_by` (CONTRACT-002 B9). Each breaks a rule
 | `ai_activity` | `mode`, `model`, and `summary` are not blank; `records` holds no ID twice | `empty_value`, `repeated_entry` |
 | `ai_activity` | A `performed.by`, when present, is of kind `model` and its `name` is `model`: the record is of that model's work | `activity_not_by_model` |
 
+**Audit findings: record rules.** Only `audit record` makes an
+`audit_finding`, and none is edited (CONTRACT-002 B14). `claim` is the claim it
+is raised about; for a rival reading, `claim` is the claim answered and `rival`
+the new rival-reading claim. `result` names a check result the finding gave as
+evidence, and `passages` the passages its model chose. Each breaks a rule
+(`record_invalid`):
+
+| Rule | Code |
+|---|---|
+| `text` is not blank; `passages` and `unexamined_sources` hold no ID twice | `empty_value`, `repeated_entry` |
+| `found.by`, when it has a kind, is a model | `finding_not_by_model` |
+| `confirmed` only with stage `citation_repair` and a `result` whose `outcome` is `fail`; passages never confirm | `confirmed_without_result` |
+
 **Other feature records.** `plan` and `voice_profile` carry `review` as above.
 `checkpoint_input` records an author's answer at a checkpoint; an unanswered
 checkpoint stops nothing. `given.by.kind` MUST be `person`. An

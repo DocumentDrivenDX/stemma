@@ -21,7 +21,7 @@ export type ProblemCode =
   | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
   | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term" | "untraceable_version" | "bad_repository_file"
   | PlaceProblem
-  | "origin_not_candidate" | "bad_site" | "bad_limit_date" | "limit_dates_reversed" | "decision_not_by_person" |"choice_not_by_person" | "choice_digests_differ" | "admission_differs" | "bad_date" | "bad_path" | "secret_in_address" | "activity_not_by_model" | "bad_guidance_id" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
+  | "origin_not_candidate" | "bad_site" | "bad_limit_date" | "limit_dates_reversed" | "decision_not_by_person" |"choice_not_by_person" | "choice_digests_differ" | "admission_differs" | "bad_date" | "bad_path" | "secret_in_address" | "activity_not_by_model" | "finding_not_by_model" | "confirmed_without_result" | "bad_guidance_id" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
 
 /** Rules for `inference` and `construct` records, beside those they share with others. */
 export type ArgumentProblemCode = "repeated_entry" | "concludes_on_premise" | "wrong_conclusion_kind" | "relates_to_itself";
@@ -410,6 +410,22 @@ function compositionRules(record: JsonObject, problems: Problem[]): void {
 }
 
 /**
+ * A finding of a chapter audit is a model's (CONTRACT-001 G, "Audit findings").
+ * It is confirmed only by a failing result of a scripted check. A passage the
+ * model chose is the model's judgment, so it confirms nothing.
+ */
+function auditRules(record: JsonObject, problems: Problem[]): void {
+  if (blank(record.text)) problems.push(invalid("empty_value", "/text"));
+  repeated(record.passages, "/passages", problems);
+  repeated(record.unexamined_sources, "/unexamined_sources", problems);
+  const by = isObject(record.found) && isObject(record.found.by) ? record.found.by : undefined;
+  if (by && by.kind !== "model") problems.push(invalid("finding_not_by_model", "/found/by/kind"));
+  if (record.status === "confirmed" && !(record.stage === "citation_repair" && isObject(record.result) && record.result.outcome === "fail")) {
+    problems.push(invalid("confirmed_without_result", "/status"));
+  }
+}
+
+/**
  * Places (CONTRACT-001 H). A location with no evidence breaks no rule: the
  * places map lists it as untraced and never draws it.
  */
@@ -427,6 +443,7 @@ function checkRules(record: JsonObject, problems: Problem[]): void {
   governingRules(record, problems);
   if (record.kind === "search") searchRules(record, problems);
   compositionRules(record, problems);
+  if (record.kind === "audit_finding") auditRules(record, problems);
   voiceRules(record, problems);
   if (record.kind === "support_record") supportRules(record, problems);
   if (record.kind === "inference") inferenceRules(record, problems);

@@ -81,6 +81,12 @@ function fix(record: Value, n: number): Value {
   if (kind === "search") record.bounds = { sites: ["fixture.invalid"], excluded_sites: ["old.fixture.invalid"], from: "2000", to: "2020", languages: ["en"], source_types: ["book"] };
   // A record of AI work says the model it names did it.
   if (kind === "ai_activity") Object.assign((record.performed as Value).by as Value, { kind: "model", name: record.model });
+  // An audit finding is a model's, and one is confirmed only by a failing result at the citation stage.
+  if (kind === "audit_finding") {
+    Object.assign((record.found as Value).by as Value, { kind: "model" });
+    Object.assign(record.result as Value, { outcome: "fail" });
+    record.stage = "citation_repair";
+  }
   // Only a chapter specification names a chapter.
   if (kind === "plan") record.plan_type = "chapter_spec";
   if (kind === "voice_profile") for (const [i, entry] of (record.entries as Value[]).entries()) Object.assign(entry, { lid: `entry-${i}`, overrides: "earlier-entry" });

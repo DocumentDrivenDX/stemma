@@ -58,7 +58,7 @@ function askedPassages(value: unknown): Asked[] {
 }
 
 /** The takeover batch that made a chapter, where takeover did. */
-function takeoverOf(corpus: Corpus, chapter: LoadedFile | undefined): string | undefined {
+export function takeoverOf(corpus: Corpus, chapter: LoadedFile | undefined): string | undefined {
   const created = chapter?.data?.kind === "chapter" && !isRetired(chapter.data) ? chapter.data.created : undefined;
   const batch = isObject(created) && typeof created.import === "string" ? created.import : undefined;
   return batch !== undefined && corpus.byId.get(batch)?.data?.kind === "import_batch" ? batch : undefined;

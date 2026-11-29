@@ -85,7 +85,7 @@ the request's wording. When two modes fit, the agent asks.
 | `voice` | Choose, extend or amend profiles; compare a restyle | M2 | `voice show`, `voice record`, `voice compare` |
 | `verify` | Scripted checks, comparisons, reviews, claim support, and explaining findings | M1 | `check`, `coverage`, `review …`, `source verify`, `resolve`, `support …`, `annotate`, `unreviewed list`, `reviewed` |
 | `build` | Draft and camera-ready builds, and the explorer and maps | Basic draft and basic camera-ready M1; full camera-ready M2; explorer M3 | `build …`, `disclosure`, `browse`, `graph export`, `graph status` |
-| `audit` | Rival readings, then citation repair | M2 | `audit record`, `check` |
+| `audit` | Rival readings, then citation repair; the AI-use disclosure | M2 | `plan bundle`, `audit record`, `check`, `activity record`, `disclosure` |
 | `review` | Reviewer package and imported reviewer comments | M3 | `build reviewer`, `scan release`, `review import` |
 
 `outline` refines the drafting group of FR-48. A mode that is not implemented

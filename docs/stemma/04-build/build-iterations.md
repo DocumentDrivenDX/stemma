@@ -23,7 +23,7 @@ work in progress elsewhere and wait until it reaches `main`.
 | 15 | Outline and drafting | FR-24, 25 | 12, 13 | Open |
 | 16 | Voice profiles | FR-69, 70 | 12 | Open |
 | 17 | Full typesetting (contents, images, right-to-left, PDF/A, footnotes) | FR-36 to 38, 55 to 57, 91 | 5 | Partly built, for chapter manuscripts only and only where asked: contents and running heads, front-matter numbering, folios and indexes (CONTRACT-006 G, "Book layout"), and right-to-left quotations with the computer's installed fonts, recorded ("Right-to-left text and fonts"). Reports keep `build report`. Invented chapters only. No images, print or archival PDF |
-| 18 | Audit and AI-use disclosure | FR-43, 45 | 9, 13, 17 | Held |
+| 18 | Audit and AI-use disclosure | FR-43, 45 | 9, 13, 17 | `audit record`, `disclosure` and the audit mode built (CONTRACT-002 B14), on invented records; no live audit by a model. Chapter records only, so a report with no chapters cannot be audited |
 | 19 | Takeover suggestions | FR-82 | 8, 13 | Held |
 | 20 | Typeset pages and preview in the explorer | FR-65, 76 | 5, 11 | Held |
 | 21 | Connected-graph view | FR-64 (ADR-008) | upstream arras | Needs an arras contribution |

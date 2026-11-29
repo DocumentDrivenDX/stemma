@@ -605,6 +605,8 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   bad_path: "a path is inside the project, written with `/`, and is no path on someone's computer",
   secret_in_address: "an address carries a parameter that commonly holds a key, token, signature or password; record the address without it, and replace the secret if the project was shared",
   activity_not_by_model: "a record of AI work says the model it names did the work; `performed.by` is that model, and a person's own work is recorded elsewhere",
+  finding_not_by_model: "an audit finding is a model's, so `found.by` names a model",
+  confirmed_without_result: "an audit finding is confirmed only by a failing result of a scripted check, named in `result`, at the citation stage; otherwise it is suspected, whatever passages it names",
   bad_guidance_id: "a voice guidance entry is named by at most 40 lowercase letters, digits and single hyphens",
   bad_position: "a position is a longitude from -180 to 180 and a latitude from -90 to 90, each a decimal written as text",
   bad_geometry: "a Point has one position; a Polygon is one closed ring, its last position the same as its first, with at least three different corners",
