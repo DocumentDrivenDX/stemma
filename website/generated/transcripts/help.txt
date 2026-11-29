@@ -58,8 +58,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   passage capture --address <address> [--to <last address>] --actor <kind>:<name>   an address as passage find prints it, or
              <text id>/lines:<first>-<last> for whole lines of a file from a code repository
   cite format --input <file|->
-  build draft
-  build camera-ready
+  build draft [--tiff-converter <program>] [--eps-converter <program>]
+  build camera-ready [--tiff-converter <program>] [--eps-converter <program>]
   build report [<dir>] [--check] [--pdf]
   takeover <file.docx|file.pdf> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]
              take one Word or PDF chapter into the project: records, an unverified graph and a Stemma

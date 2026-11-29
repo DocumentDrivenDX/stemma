@@ -134,7 +134,7 @@ absent (exit 4 if it cannot) and then runs
 | `checkpoint record --input <file>` / `authorship mark --input <file>` | Save a checkpoint answer or an authorship mark | P1 |
 | `review baseline` / `review needed` | Save input digests; list what needs re-review since that baseline | P1 |
 | `restricted set <location id> --input <file\|->` / `restricted get <location id>` / `restricted mark <location id> --class restricted\|public --release exact\|area\|withhold [--reason <text>] --actor <kind>:<name>` | Write or read an exact value in the restricted store (`get` sends it to whatever reads the output, including a model); set a location's mark and release, moving an exact position out of its record, with `public` and `area` for a person only and `exact` for `public` only (B12) | M3 |
-| `build draft` / `build camera-ready` / `build reviewer` | Typeset under the rules in F | Basic `draft` M1; `camera-ready` M2; `reviewer` M3 |
+| `build draft` / `build camera-ready` `[--tiff-converter <program>] [--eps-converter <program>]` / `build reviewer` | Typeset under the rules in F | Basic `draft` M1; `camera-ready` M2; `reviewer` M3 |
 | `browse [--no-open] [--idle-minutes <n>] [--originals <path>]...` | Serve the explorer for the `author` audience to a browser on this computer under CONTRACT-005 M, from the record files, writing nothing in the project. To show originals it looks only in `.stemma/originals/` and in the files and folders named with `--originals` (relative to the project, as for `ingest`); it fetches nothing. It says where it will look, and warns of a named path that is missing, is a symbolic link, or is neither a file nor a folder; such a path is not looked in, and nothing stops. It opens the browser through a private one-time launch file, or with `--no-open` prints that file's path. It prints the address without code or secret, then the data identity, build time, and warnings; `--format json` prints one object with `address`, `data_identity`, `launch_file`, `opened`, `build_ms`, `warnings`, and `originals` (the named places looked in). When the one-time code is redeemed it prints that the link was opened, with the time and never the code or secret (CONTRACT-005 M, rule 7), on standard error with `--format json`. It runs until interrupted or until `--idle-minutes` (default 60) pass without use, then exits 0; 3 when the project cannot be read at the start, and 5 when the port cannot be opened, or another live server holds the project's lock (`already_served`, with its address and process number; CONTRACT-005 N). No finding stops it | M3 |
 | `mcp [--project <dir>] [--idle-minutes <n>] [--opener <absolute program>]` | Serve CONTRACT-005 N's tools to an agent host over standard input and output until the input closes. The plugin manifest declares it with no option, and the host starts it; the project is `CLAUDE_PROJECT_DIR`, or `--project`. `--opener` names a program that is given the launch file's path, and nothing else, in place of the system's opener (for tests and unusual desktops); no tool argument can set it. Standard output carries protocol messages only; `--format` has no effect. Exits 0 when the input closes or it is signaled | M3 |
 | `record show <id>` / `record search <text> [--kind <kind>] [--limit <n>] [--offset <n>]` | Print one record with its forward and reverse links and its states (CONTRACT-005 J), a support result being a recorded model judgment; search records under the `search-fold` profile (B5) | M1 |
@@ -1184,16 +1184,23 @@ included; links are not followed. It reads UTF-8 text and the text layer of PDF
 files, and reports `restricted.leak` and `coordinate.stray` for each file with
 positions, never values, with the record and store results above. A path that
 itself holds a coordinate or a stored value is not printed. Every run states
-what is checked and what is not (pictures and their metadata, so `image.metadata`
-is not looked at here; archives and Word and EPUB files; other binary or encoded
+what is checked and what is not (what pictures show, and text drawn in them;
+picture metadata in forms it does not read, HEIC, AVIF, BMP, PSD, and JPEG 2000
+files included; archives and Word and EPUB files; other binary or encoded
 data; git history; ignored files not named; decimal commas; scientific notation; positions given to only one or two decimals; other grids; numbers
 broken by lines or PDF layout; place names and other words; PDF annotations,
-attachments, and metadata; and long source text, which is `package.leak`'s),
+attachments, and properties; and long source text, which is `package.leak`'s),
 and lists each file not read with why. A clean result is stated not to be proof.
+It also reads what picture files tell about themselves (C, "Image checks"): of
+a JPEG, PNG, GIF, WebP, TIFF, EPS, or SVG file, and of the JPEG pictures in a
+PDF. It reports `image.metadata` for each file, naming kinds and no value, and
+compares the position and words found there with stored restricted values,
+reporting `restricted.leak` "in the data a picture tells about itself".
 It writes nothing and uses no network. Exit 0 with nothing open, else 1; 5 for a
 named path that does not exist. A text or PDF file that cannot be read is
-`unverifiable`. JSON is `stemma.release-scan/0`: `files_read`, `listed_by_git`,
-`not_read[]`, `results[]`, `checked[]`, `not_checked[]`.
+`unverifiable`, and so is a picture file that cannot be read or whose format it
+does not read (`image.metadata`). JSON is `stemma.release-scan/0`: `files_read`,
+`listed_by_git`, `not_read[]`, `results[]`, `checked[]`, `not_checked[]`.
 
 ### B13. Maps
 
@@ -1254,11 +1261,13 @@ reviewed or not.
 | `support.current` | FR-52 to FR-54 | A cited claim (a claim in effect, in a claim span that contains a citation) lacks a current support record for each supporting passage, reaches no source passage (`no_source_passage`: reported as unsupported), or has a `partly_supported` or `unsupported` verdict | whether a record is current cannot be told: the passage or its text cannot be read, or a record that could hold the answer cannot |
 | `restricted.leak` | FR-68 | A restricted value appears in a tracked file or output, or a restricted record holds geometry (B12) | restricted store absent or an entry unreadable, or a file cannot be read |
 | `coordinate.stray` | FR-68 | Text in a tracked file or output matches a coordinate form the scan lists, whether or not the site is restricted; a warning that names the file and position, never the value | file cannot be read |
-| `image.resolution`, `image.alt` | FR-55, FR-57 | Effective resolution is below the set threshold; a figure lacks alternative text | image unreadable |
-| `image.credit`, `image.permission` | FR-58 | An image lacks credit or recorded permission | no image record |
-| `image.vector`, `image.font`, `image.placement` | FR-56 | A vector image would rasterize, lose content, or substitute a font; an image cannot be converted or placed | content cannot be inspected |
-| `image.metadata` | SEC-031 (proposed) | A placed image holds location metadata; the file is not changed | image unreadable |
+| `image.resolution`, `image.alt` | FR-55, FR-57 | A raster figure's pixels for each inch at its placed size are below the threshold; a figure lacks alternative text | image unreadable |
+| `image.credit`, `image.permission` | FR-58 | An image record states no credit, or no `permission`, `rights.permission_note`, or `rights.license`. Whether it covers the use is not judged | no image record |
+| `image.vector`, `image.font`, `image.placement` | FR-56 | A vector figure holds something that becomes pixels or is left out, or a converted EPS came back as pixels; its text may be set in another face, or it uses a font it does not hold; a figure's image is not placed. Run by a build | content cannot be inspected |
+| `image.metadata` | SEC-031 | A figure's image file holds metadata that names a place (`location_metadata`) or can name a person or show more than the picture (`personal_metadata`); the finding names kinds, never values, and no file is changed. A built PDF that still holds such data is `carried_into_pdf`. `scan release` runs it on picture files | image unreadable |
 | `cite.format` | FR-36, FR-91 | The citation processor cannot format a citation as the records give it (no source for the key, an unbound citation, reserved characters, or a version or number that differs), or a note cannot be given the quotation of the passage its citation names; the output shows what it could. Run by a build | none |
+| `build.print_pdf` | FR-57 | A bleed is set and no print PDF was made with it (`bleed_not_understood`, `tool_limit`). Run by a camera-ready build; no pass is given | none |
+| `build.archival_pdf` | FR-57 | A camera-ready build made no PDF/A-2b file (`tool_limit`, `cmyk_picture`). No pass is given: a written file is not shown to conform | none |
 | `build.uncommitted` | FR-39 | A camera-ready or reviewer build's project has uncommitted changes (a modified, staged, or untracked file that git does not ignore) or no commit | git unavailable |
 | `build.missing_character` | FR-37, FR-83 | A character of a built PDF shows as an empty box or as nothing: one result for each, with its PDF pages and chapter lines (CONTRACT-006 G). Run by a build | none |
 | `build.unconverted` | FR-83 | A block marked unconverted is printed as written, with its file and line. Run by a build | none |
@@ -1267,8 +1276,21 @@ reviewed or not.
 | `package.leak` | FR-46 | Source text beyond short excerpts is in a package part Stemma cannot change, and the author did not include source files | a package part cannot be read |
 
 A later feature adds IDs as needed. An ID is never reused. FR-29 lists error
-classes; the table maps each to at least one ID. Without a print threshold,
-`image.resolution` reports the effective resolution and emits no result.
+classes; the table maps each to at least one ID.
+
+**Image checks.** `check` runs `image.alt`, `image.credit`,
+`image.permission`, `image.metadata`, and `image.resolution` on each figure of
+the chapter files, reading the file its image record names (CONTRACT-006 G,
+"Images"). `image.resolution` takes the threshold from
+`book_style.print_threshold_ppi`, or 300 where none is set, compares the
+rounded number it shows, emits nothing for a vector file, and states pixels,
+placed size, and threshold. A file that is not here is `image_unreadable`: on a
+copy without the image files, such as a build server, these stay reported and
+nothing needs setting up. `image.placement`, `image.vector`, and `image.font`
+run in a build only. `image.metadata` reads the Exif, XMP, IPTC, comment, and
+text data of JPEG, PNG, GIF, WebP, TIFF, EPS, and SVG files, and of the JPEG
+pictures stored in a PDF; a date or a camera or program name alone is listed
+and opens nothing. No result, note, or build record holds a metadata value.
 
 `support.current` tests records only. Its `pass` MUST be described as "a current
 support record is present and resolved", never as verification of support.
@@ -2064,8 +2086,9 @@ the locations on screen and in the unredacted report, which is not packaged.
   visibly (`cite.format`).
 - A build record holds the git commit if any, whether the tree had uncommitted
   changes, tool versions, the label, and the report digest (FR-39).
-- **Chapter builds (as built).** `build draft` and `build camera-ready` take no
-  option of their own, typeset the chapter files (CONTRACT-006 G), and write
+- **Chapter builds (as built).** `build draft` and `build camera-ready` take
+  `--tiff-converter <program>` and `--eps-converter <program>` (CONTRACT-006 G,
+  "Images"), typeset the chapter files (CONTRACT-006 G), and write
   `book.pdf`, `book.typ`, `report.json` (E), `report.txt`, and `build.json`
   under `build/<mode>/`, which git must ignore. The output of an earlier build
   of that mode is removed before anything that can fail. The new files are made
@@ -2075,8 +2098,15 @@ the locations on screen and in the unredacted report, which is not packaged.
   prints `coordinate.stray` and `takeover.removal` warnings first, then the
   label, then what the PDF does not keep, changes, or leaves out, which the
   report holds as `body.build.notes` beside `body.build.citation_style` and
-  `body.build.style_status`. A build adds six checks to those of `check`:
-  `cite.format`; `image.placement` for each figure; `build.missing_character`
+  `body.build.style_status`. A camera-ready build also writes `print.pdf` where a
+  bleed is set and `archival-a2b.pdf` where Typst can make it (CONTRACT-006 G,
+  "Print and archival PDF"). A build adds ten checks to those of `check`:
+  `build.print_pdf` and `build.archival_pdf`, only where a camera-ready build
+  did not make the file asked of it;
+  `cite.format`; `image.placement` for each figure not placed; `image.vector` and
+  `image.font` for the vector figures (and `image.metadata` with
+  `carried_into_pdf` where the finished PDF still holds picture data);
+  `build.missing_character`
   for each character that does not show in the PDF; `build.unconverted` for each
   block printed as written; `build.chapter_left_out` for each chapter file left
   out because its record is retired; and, for `camera-ready` only (FR-39),
@@ -2087,10 +2117,15 @@ the locations on screen and in the unredacted report, which is not packaged.
   that its configuration, the repository's own included, defines for a file. `build.json` (`stemma.build-record/0`) holds
   `mode`, `label`, `commit`, `uncommitted` (absent where git could not be
   asked), `tools`, `citation_style`, `trim_size`, `layout` (CONTRACT-006 G,
-  "Book layout"), `fonts` (G, "Right-to-left text and fonts"), `counts`,
+  "Book layout"), `fonts` (G, "Right-to-left text and fonts"), `images` (for
+  each figure placed: its ID, chapter, file, input and placed digests, format,
+  size in points, effective pixels per inch, and any conversion), `counts`,
+  `print_pdf` (the bleed and page boxes) and `archival_pdf` (the level asked,
+  `validated: false`, and the document date) where those were made,
   `report_sha256`, and the digests of the other outputs. `annotate` and `annotate list` also work
-  out these checks, as a `camera-ready` build would, so that their findings can
-  be explained. Missing characters are known only from a typeset PDF, so where
+  out these checks, as a `camera-ready` build with no converter named would, so
+  that their findings can be explained; a finding that exists only where a
+  converter ran cannot yet be explained. Missing characters are known only from a typeset PDF, so where
   the finding named, or a saved note, is one of those, they typeset a copy in a
   temporary folder, keep none of it, and need the pinned Typst. `changelog.missing` is not run by these builds and
   is not listed as not run, since no changelog version is designed yet (FR-41,

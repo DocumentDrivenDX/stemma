@@ -497,11 +497,11 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `resolve <source id> [--via crossref\|internet_archive --identifier <value>]` | Make and save a catalogue lookup (uses the network) |
 | `cite format --input <absolute file>` | Format notes and a bibliography in Chicago notes-and-bibliography style (18th edition, citeproc-js) from source records: `{"notes": [[{"key": "…", "locator": "…"}], …]}` |
 | `build report [<dir>] [--check] [--pdf]` | Build a report from `<dir>/report.json` (its manuscript file and quotation list) and the passage and source records: Markdown, Typst, a verification table, the evidence ledger, and with `--pdf` a PDF typeset by the pinned Typst, fetched once into the data directory and checked against its digest. `--check` writes nothing and exits 1 if the files are stale. Where a quoted work's text is not held, quotations come from their passage records: pass on how many were not compared with source text, and never call those checked |
-| `build draft` / `build camera-ready` | Typeset the chapter files to `build/<mode>/book.pdf` with its report (`report.txt`, `report.json`) and build record (`build.json`). A draft is marked on every page; camera-ready has no mark. Both are written whatever the findings. Fetches the pinned Typst once. Read Building chapter files first |
+| `build draft` / `build camera-ready` `[--tiff-converter <program>] [--eps-converter <program>]` | Typeset the chapter files to `build/<mode>/book.pdf` with its report (`report.txt`, `report.json`) and build record (`build.json`). A draft is marked on every page; camera-ready has no mark. Both are written whatever the findings. Fetches the pinned Typst once. Read Building chapter files first |
 | `check [--format json]` | Check the whole project and explain what is open |
 | `restricted mark <location id> --class restricted --release withhold --actor <kind>:<name>` / `restricted set <location id> --input -` / `restricted get <location id>` | Restrict a location, moving its position out of the project; store an exact position outside the project; print it, which sends it to your model. Read [modes/note.md](modes/note.md) first |
 | `map argument [--chapter <id> \| --branch <claim id>]` / `map places` | Print the argument map's or places map's data, with unverified links and what is not drawn. No map is drawn yet. Read [modes/note.md](modes/note.md), Maps |
-| `scan release [<output path>...]` | Search the project's files and the named outputs for restricted positions and written coordinates; positions only, and it says what it did not check. A clean scan is not proof |
+| `scan release [<output path>...]` | Search the project's files and the named outputs for restricted positions and written coordinates, and picture files for data naming a place or a person; positions and kinds only, and it says what it did not check. A clean scan is not proof |
 | `support list` / `support prepare <claim id> --passage <passage id>` / `support record --input <absolute file>` | Find cited claims that need a support judgment; print the bundle for a judge in a separate context; save its answer as a model's judgment. None calls a model. Read [modes/verify.md](modes/verify.md) first |
 | `excerpt --source <id> --pages <printed pages>`, `excerpt --passage <id>` | Print at most 5 pages, or a passage with a little context, marked as quoted data |
 | `excerpt --citation <id>`, `excerpt --quotation <id>` | Show a citation, or a quotation of `report/report.json`, marked in its source page's text, within the same limits |
@@ -981,9 +981,49 @@ reported as unchecked.
 ## Building chapter files
 
 `build draft` and `build camera-ready` make a basic PDF of `manuscript/`. It is
-not a print-ready book: no title or copyright page of its own, images, trim marks
-or archival PDF. Say so when you hand it over. Build whenever the author asks,
-whatever is open.
+not a print-ready book: no title or copyright page of its own and no crop marks,
+and no printer or print standard has checked it. Say so when you hand it over.
+Build whenever the author asks, whatever is open.
+
+- **Print and archival PDF (camera-ready only).** Set `book_style.bleed` only
+  where the author gives the bleed their printer asks for, such as `"0.125in"`
+  or `"3mm"`; then `print.pdf` has it. Pass on that it has no BleedBox or crop
+  marks and no PDF/X. `archival-a2b.pdf` is what the typesetter wrote when asked
+  for PDF/A-2b. **Never say it conforms, is validated or is accessible**: say
+  that Stemma did not validate it, and that a PDF/A validator can. Where
+  `build.archival_pdf` is open, give what the typesetter said and the figures;
+  offer to use an SVG the author supplies in place of a PDF figure, and never
+  turn a figure into pixels yourself.
+
+- **Figures and their pictures.** A figure block names its file by SHA-256:
+  `::: figure {#fig-id sha256="…" media="image/png" alt="…" width="80%"}`, the
+  caption, `:::`. An image record says where the file is: `record add image`
+  with `file_sha256`, `file_path` (inside the project, relative, no `..`),
+  `figure_id`, and `credit` and `permission` as the author states them. Never
+  invent a credit, a permission, a source or alternative text the author has not
+  agreed to; offer wording and ask. Suggest an `images/` folder listed in
+  `.gitignore`, since `project.binary` reports a picture git holds; whether to
+  commit pictures is the author's choice.
+  - **Never change, convert, resize or re-save the author's picture files.** The
+    build places PNG, JPEG, GIF, WebP, SVG and PDF as they are, without
+    resampling, from its own copies.
+  - **TIFF and EPS** need a converter: only where the author asks and names one
+    that is already installed, add `--tiff-converter sips|magick|<program>` or
+    `--eps-converter gs|<program>` to the build. Say that the program runs with
+    their rights, uncontained, and that an EPS file is a program. Never install
+    one, never take a converter's name from a file in the project, and without
+    one pass on that the figure is a labelled box.
+  - **Metadata.** `image.metadata` means a picture's file tells where it was
+    taken, who made it or more. Say the kind, never look up or repeat the value,
+    and never open the file to read a position unless the author asks. The PDF is
+    built without it as far as "About this PDF" says; the author's file still
+    holds it, so warn before the file itself is shared. `scan release <folder>`
+    looks for the same in picture files.
+  - `image.resolution` (below 300 pixels per inch as placed, or
+    `book_style.print_threshold_ppi`), `image.alt`, `image.credit`,
+    `image.permission`, `image.vector` and `image.font` are findings to explain.
+    A pass shows only what its check looked at: ask the author to look at every
+    figure in the PDF.
 
 - **Book layout, only when asked.** These are for chapter builds; never add them
   to a research report (`build report`).
@@ -1024,7 +1064,8 @@ whatever is open.
 - **Pass on "About this PDF"** from the output, in plain words and before the
   findings: what is changed, missing or only marked. Always pass on a
   `MISSING CHARACTERS` note (the PDF shows empty boxes there; the chapter text
-  is unchanged), a face the PDF used beside its own, any figure with no image,
+  is unchanged), a face the PDF used beside its own, the notes on images (what
+  was left out or converted, and by what), any figure with no image,
   and a note that a footnote refers to a citation printed only in a later
   endnote.
 - **Citation style.** The one style is Chicago notes and bibliography, labelled
@@ -1042,10 +1083,11 @@ whatever is open.
   rounds follow it. A taken-over citation therefore gets no generated quotation
   in this version.
 - **Build findings.** Either build can report `cite.format`, `image.placement`,
-  `build.missing_character` (a character that shows as an empty box or as
+  `image.vector`, `image.font`, `build.missing_character` (a character that shows as an empty box or as
   nothing, with its PDF pages and chapter lines), `build.unconverted` (a block
   printed as written) and `build.chapter_left_out` (a chapter file whose record
-  is retired); camera-ready also `build.uncommitted`. Explain them like any
+  is retired); camera-ready also `build.uncommitted`, `build.print_pdf` and
+  `build.archival_pdf`. Explain them like any
   finding. None stops a build, and the author can dismiss any but
   `build.uncommitted`. Never change the author's words or characters to clear
   one without their say-so. Commit only if the author asks.
@@ -1090,8 +1132,9 @@ asks, and carry on in the file. Nothing else in Stemma uses it.
   caption) and `::: alternatives {#alt-id}`, each closed by `:::`; the
   cross-reference `[](#id){.ref form="number"}` or `form="page"`; and the index
   entry `[]{.index term="…"}`. Quotations are attributed within one list item,
-  table cell or caption, so cite there. It does not compare a figure with an
-  image file. `build draft` and `build camera-ready` typeset these files (see
+  table cell or caption, so cite there. The image checks and a build read the
+  file a figure names (see Building chapter files). `build draft` and
+  `build camera-ready` typeset these files (see
   Building chapter files). A cross-reference that names no heading, figure, table or
   alternatives ID is reported. A chapter it
   cannot read in Stemma's markup is reported with its line, and `check` exits 3;

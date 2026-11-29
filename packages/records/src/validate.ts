@@ -6,6 +6,7 @@ import { type Json, type JsonObject, normalizeSentence, sha256 } from "./json.ts
 import { isRecordId, KINDS, recordPath } from "./kinds.ts";
 import { badLocations, hasCredentials } from "./locations.ts";
 import { isLocalPath, unsafeText } from "./local-path.ts";
+import { isImagePath } from "./image-path.ts";
 import { untraceableVersion } from "./versions.ts";
 import { badRepositoryFields } from "./repository.ts";
 import type { PageProblem } from "./pages.ts";
@@ -15,7 +16,7 @@ import { type FieldSpec, KIND_TYPES, REFERENCES, TYPES } from "./schema.generate
 export type ProblemCode =
   | "not_an_object" | "missing_field" | "wrong_type" | "not_a_list" | "value_not_allowed" | "bad_time"
   | "bad_digest" | "bad_id" | "unknown_kind" | "bad_citation_key" | "duplicate_citation_key" | "duplicate_id"
-  | "bad_link_id" | "duplicate_name" | "sentence_digest_mismatch" | "text_digest_mismatch" | "sentence_not_normalized" | "unknown_field"
+  | "bad_link_id" | "bad_figure_id" | "duplicate_name" | "sentence_digest_mismatch" | "text_digest_mismatch" | "sentence_not_normalized" | "unknown_field"
   | "wrong_location" | "stray_file" | "reference_missing" | "reference_wrong_kind" | "null_value"
   | "number_not_integer" | "bad_size" | "bad_original" | "bad_page_label" | "bad_part" | "model_verification"
   | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
@@ -425,6 +426,11 @@ function placeRules(record: JsonObject, problems: Problem[]): void {
 function checkRules(record: JsonObject, problems: Problem[]): void {
   placeRules(record, problems);
   governingRules(record, problems);
+  if (record.kind === "image") {
+    // A build reads the file named here, so a path that leaves the project breaks the record.
+    if (typeof record.file_path === "string" && !isImagePath(record.file_path)) problems.push(invalid("bad_path", "/file_path"));
+    if (typeof record.figure_id === "string" && !/^fig-[^\s{}"]+$/.test(record.figure_id)) problems.push(invalid("bad_figure_id", "/figure_id"));
+  }
   if (record.kind === "search") searchRules(record, problems);
   compositionRules(record, problems);
   voiceRules(record, problems);

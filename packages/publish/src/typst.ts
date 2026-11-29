@@ -95,13 +95,20 @@ export function installedFamilies(typst: string): string[] {
   return done.stdout.toString().split(/\r?\n/).filter((line) => line !== "");
 }
 
+/** What a compile asks beyond the ordinary: a PDF standard Typst enforces, and the creation time a document that states its date carries. */
+export interface CompileExtra {
+  standard?: "a-2b";
+  timestamp?: number;
+}
+
 /**
  * Compiles one file with no network and a fixed creation time, so the same
  * source with the same fonts gives the same PDF. Typst sees the fonts installed
  * on this computer only where `systemFonts` says so.
  */
-export function compileTypst(typst: string, root: string, input: string, output: string, systemFonts = false): void {
-  const done = Bun.spawnSync([typst, "compile", "--root", root, ...fontFlags(systemFonts), "--creation-timestamp", "0", input, output],
+export function compileTypst(typst: string, root: string, input: string, output: string, systemFonts = false, extra: CompileExtra = {}): void {
+  const done = Bun.spawnSync([typst, "compile", "--root", root, ...fontFlags(systemFonts), "--creation-timestamp", String(extra.timestamp ?? 0),
+    ...(extra.standard ? ["--pdf-standard", extra.standard] : []), input, output],
     { stdout: "pipe", stderr: "pipe", env: environment(systemFonts) });
   if (done.exitCode !== 0) throw new TypesettingFailed(`Typst could not typeset ${input}: ${done.stderr.toString().trim()}`);
 }

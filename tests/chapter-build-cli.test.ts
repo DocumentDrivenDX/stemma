@@ -170,11 +170,15 @@ describe("build draft and build camera-ready", () => {
         `manuscript_position=manuscript/${FIRST}.md, line 5; block=itm-aaaaaaaaaaaa`,
       ]);
     }
-    for (const finding of openOf(root, "build/camera-ready")) {
+    // The typesetter writes no PDF/A with a character no face holds, which is a finding of its own.
+    const archival = (read(root, "build/camera-ready/report.json").body.results as Found[]).filter((r) => r.open && r.check === "build.archival_pdf");
+    expect(archival.map((r) => r.reason_code)).toEqual(["tool_limit"]);
+    expect(existsSync(join(root, "build/camera-ready/archival-a2b.pdf"))).toBe(false);
+    for (const finding of [...openOf(root, "build/camera-ready"), ...archival]) {
       const noted = run(root, "annotate", "--finding", finding.finding_key, "--effect", "dismiss", "--reason", "set by hand", "--actor", "person:Author");
       expect([noted.code, noted.err]).toEqual([0, ""]);
     }
-    expect(run(root, "annotate", "list").out).toContain("3 annotation(s), 3 applying");
+    expect(run(root, "annotate", "list").out).toContain("4 annotation(s), 4 applying");
     git(root, "add", ".");
     git(root, "commit", "-qm", "notes");
     const after = run(root, "build", "camera-ready");

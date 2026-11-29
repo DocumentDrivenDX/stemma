@@ -4,8 +4,12 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-/** With `quiet`, the library prints errors only, so that nothing of its own reaches a command's output. */
-export async function openPdf(bytes: Uint8Array, assets: string, quiet = false) {
+/**
+ * With `quiet`, the library prints errors only, so that nothing of its own reaches a command's output. With `asHeld`,
+ * it is given no stand-in for a standard font and says what each font is, so that a font the file does not hold is
+ * seen to be missing.
+ */
+export async function openPdf(bytes: Uint8Array, assets: string, quiet = false, asHeld = false) {
   for (const name of ["cmaps", "standard_fonts"]) {
     if (!existsSync(join(assets, name))) throw new Error(`the PDF library's ${name} data is missing from ${assets}`);
   }
@@ -19,7 +23,7 @@ export async function openPdf(bytes: Uint8Array, assets: string, quiet = false) 
     data: new Uint8Array(bytes),
     cMapUrl: `${join(assets, "cmaps")}/`,
     cMapPacked: true,
-    standardFontDataUrl: `${join(assets, "standard_fonts")}/`,
+    ...(asHeld ? { fontExtraProperties: true } : { standardFontDataUrl: `${join(assets, "standard_fonts")}/` }),
     useSystemFonts: false,
     disableFontFace: true,
     enableXfa: false,

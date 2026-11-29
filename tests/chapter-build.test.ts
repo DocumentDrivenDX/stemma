@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   annotate, buildBody, citeFormatResults, leftOutResults, manuscriptOf,placementResults, planAnnotation, renderReport, runChecks, uncommittedResults,
-  unconvertedResults, NO_STORE, WITHHELD_VALUE,
+  unconvertedResults, NO_STORE, WITHHELD_VALUE, figuresOf,
 } from "@stemma/core";
 import { type Book, buildBook, citationStyle, TypesettingFailed, TypstUnavailable, WATERMARK } from "@stemma/publish";
 import { typstFailure } from "../packages/cli/src/chapter-build.ts";
@@ -17,6 +17,8 @@ import { bookCorpus, CHAPTER_ONE, chapterRecord, FIRST, SECOND } from "./chapter
 import { temporary } from "./helpers.ts";
 import { AT, source } from "./source-view-fixture.ts";
 
+/** The figures as a build places them where no image record names a file. */
+const unrecorded = (corpus: Parameters<typeof figuresOf>[0]) => figuresOf(corpus).map((figure) => ({ figure, reason: "no_image_record" as const, why: "no record" }));
 const LITERAL = /"(?:[^"\\\n]|\\.)*"/g;
 /** The Typst source with every string literal emptied: what Typst reads as markup and code. */
 const code = (typ: string): string => typ.split("\n").filter((line) => !line.startsWith("//")).join("\n").replace(LITERAL, '""');
@@ -81,7 +83,7 @@ describe("what the book holds", () => {
   test("a figure is a labelled box with its caption, and is reported", () => {
     expect(words(book.typ)).toContain("Figure 1 is not in this PDF: its image was not placed.");
     expect(book.figures).toEqual([expect.objectContaining({ chapter: FIRST, id: "fig-map" })]);
-    expect(placementResults(book.figures)[0]).toMatchObject({ check: "image.placement", outcome: "fail", reason_code: "not_placed", open: true });
+    expect(placementResults(unrecorded(corpus))[0]).toMatchObject({ check: "image.placement", outcome: "fail", reason_code: "no_image_record", open: true });
   });
 
   test("what it cannot do is said: index entries, unconverted content, the citation style", () => {
@@ -307,7 +309,7 @@ describe("a build's report", () => {
   const corpus = bookCorpus({ chapters: { [FIRST]: CHAPTER_ONE } });
   const checked = runChecks(corpus, {}).body;
   const book = buildBook(corpus, "camera-ready");
-  const added = [...citeFormatResults(corpus, book.citationProblems), ...placementResults(book.figures), ...uncommittedResults({ available: true, commit: "a".repeat(40), changed: ["notes.md"] })];
+  const added = [...citeFormatResults(corpus, book.citationProblems), ...placementResults(unrecorded(corpus)), ...uncommittedResults({ available: true, commit: "a".repeat(40), changed: ["notes.md"] })];
   const made = buildBody(corpus, checked, "camera-ready", added, { citation_style: { id: book.style.id, placement: "notes" }, style_status: "unverified", notes: book.notes });
 
   test("holds every check with the build's own, under one label", () => {

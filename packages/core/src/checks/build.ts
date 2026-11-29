@@ -1,6 +1,6 @@
 // The checks that only a build can run (CONTRACT-002 C and F): whether the
 // citation processor could format every citation as the records give it, whether
-// every figure was placed, whether every character shows in the PDF, whether
+// every figure was placed and what its drawing keeps, whether every character shows in the PDF, whether
 // every chapter and block is typeset as what it is, and whether what was built is
 // what git holds. None of them stops a build.
 import { type Corpus, digest } from "@stemma/records";
@@ -9,11 +9,35 @@ import type { Evidence, ReportBody, Result } from "../report.ts";
 import { label } from "../run.ts";
 import { annotate } from "../annotations.ts";
 import { cited } from "./cited.ts";
+import { figureEvidence, figureLocus } from "./images.ts";
+import type { Figure } from "../figures.ts";
 
 /** The check IDs a build adds to those of `check`. */
 export const BUILD_CHECKS = [
-  "build.chapter_left_out", "build.missing_character", "build.uncommitted", "build.unconverted", "cite.format", "image.placement",
+  "build.archival_pdf", "build.chapter_left_out", "build.missing_character", "build.print_pdf", "build.uncommitted", "build.unconverted", "cite.format",
+  "image.font", "image.placement", "image.vector",
 ] as const;
+
+/** Why a camera-ready build made no archival PDF. */
+export interface NoArchivalPdf { reason: "tool_limit" | "cmyk_picture"; why: string; figures: string[] }
+
+/**
+ * `build.archival_pdf`, only where the PDF/A was not made. No pass is given: that the typesetter wrote the file is no
+ * proof that it meets the standard.
+ */
+export const archivalResults = (missing: NoArchivalPdf | undefined): Result[] => (!missing ? [] : [result({
+  check: "build.archival_pdf", outcome: "fail", reason: missing.reason, subject: "project", locus: "archival-pdf",
+  evidence: [
+    { name: "problem", class: "metadata", value: missing.why },
+    ...listed("figure", missing.figures),
+  ],
+})]);
+
+/** `build.print_pdf`, only where a bleed is set and no print PDF was made with it. */
+export const printResults = (missing: { reason: "bleed_not_understood" | "tool_limit"; why: string } | undefined): Result[] => (!missing ? [] : [result({
+  check: "build.print_pdf", outcome: "fail", reason: missing.reason, subject: "project", locus: "print-pdf",
+  evidence: [{ name: "problem", class: "metadata", value: missing.why }],
+})]);
 
 /** How many pages or lines one finding lists before it counts the rest. */
 const LISTED = 20;
@@ -129,14 +153,48 @@ export function citeFormatResults(corpus: Corpus, problems: CiteFormatProblem[])
   return [...new Map(results.map((r) => [r.finding_key, r])).values()];
 }
 
-export interface UnplacedFigure { path: string; line: number; column: number; chapter: string; id: string }
+/** Why a build did not place a figure's image, by what the author can do about it. */
+export type PlacementReason =
+  | "no_image_record" | "file_not_read" | "file_differs" | "format_not_placed" | "no_converter" | "conversion_failed" | "typesetter_refused";
 
-/** `image.placement`: each figure a build could not place. This version places none. */
-export const placementResults = (figures: UnplacedFigure[]): Result[] => figures.map((figure) => result({
-  check: "image.placement", outcome: "fail", reason: "not_placed", subject: figure.path, locus: `${figure.chapter}#${figure.id}`,
+export interface UnplacedFigure { figure: Figure; reason: PlacementReason; why: string; file?: string }
+
+/** `image.placement`: each figure whose image a build did not place, where a labelled box stands instead. */
+export const placementResults = (unplaced: UnplacedFigure[]): Result[] => unplaced.map(({ figure, reason, why, file }) => result({
+  check: "image.placement", outcome: "fail", reason, subject: figure.path, locus: figureLocus(figure),
   evidence: [
-    { name: "manuscript_position", class: "location", value: `${figure.path}, line ${figure.line}, column ${figure.column}` },
-    { name: "figure", class: "location", value: figure.id },
+    ...figureEvidence(figure),
+    ...(file === undefined ? [] : [{ name: "image_file", class: "location" as const, value: file }]),
+    { name: "problem", class: "metadata", value: why },
+  ],
+}));
+
+/** What a build found of one placed or converted vector figure. */
+export interface VectorFinding {
+  figure: Figure;
+  file?: string;
+  check: "image.vector" | "image.font";
+  outcome: "pass" | "fail" | "unverifiable";
+  reason?: "content_changes" | "font_may_differ" | "font_not_embedded" | "not_inspected";
+  detail?: string;
+}
+
+/** `image.vector` and `image.font`: what of a vector figure becomes pixels, is dropped, or may be set in another face. */
+export const vectorResults = (found: VectorFinding[]): Result[] => found.map(({ figure, file, check, outcome, reason, detail }) => result({
+  check, outcome, ...(reason ? { reason } : {}), subject: figure.path, locus: figureLocus(figure),
+  evidence: [
+    ...figureEvidence(figure),
+    ...(file === undefined ? [] : [{ name: "image_file", class: "location" as const, value: file }]),
+    ...(detail === undefined ? [] : [{ name: "found", class: "metadata" as const, value: detail }]),
+  ],
+}));
+
+/** `image.metadata` on a built PDF: metadata of the kinds looked for that a picture in the PDF still holds. */
+export const carriedMetadataResults = (carried: { output: string; kinds: string[] }[]): Result[] => carried.map(({ output, kinds }) => result({
+  check: "image.metadata", outcome: "fail", reason: "carried_into_pdf", subject: "project", locus: `built#${output}`,
+  evidence: [
+    { name: "output", class: "location", value: output },
+    { name: "metadata_found", class: "metadata", value: `${kinds.join("; ")}. The values are not repeated.` },
   ],
 }));
 

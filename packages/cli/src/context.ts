@@ -30,7 +30,7 @@ export interface Options {
   replace?: boolean; from?: string; url?: string; kind?: string; private?: string; add?: string[]; remove?: string[]; tag?: string[]; stage?: string; has?: string[];
   audience?: string; page?: boolean; chapter?: string; citation?: string; quotation?: string;
   separate?: boolean; again?: boolean; library?: string[]; batch?: string; policy?: string;
-  check?: boolean; pdf?: boolean; "no-open"?: boolean; "idle-minutes"?: string; opener?: string;
+  check?: boolean; pdf?: boolean; "tiff-converter"?: string; "eps-converter"?: string; "no-open"?: boolean; "idle-minutes"?: string; opener?: string;
   limit?: string; offset?: string; depth?: string; record?: string;
   repository?: string; commit?: string; path?: string; claim?: string[];
   "restricted-dir"?: string; class?: string; release?: string; branch?: string;

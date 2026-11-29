@@ -55,7 +55,7 @@ async function annotateList(options: Options): Promise<number> {
   const corpus = openCorpus(root);
   const noteOn = (...checks: readonly string[]) => () => corpus.records.some((f) => f.data?.kind === "annotation" && checks.includes(String(f.data.check)));
   const store = storeForChecks(options, root, corpus);
-  const found = await withBuildResults(corpus, root, store, runChecks(corpus, tools(), store).body.results, noteOn(...BUILD_CHECKS), noteOn("build.missing_character"));
+  const found = await withBuildResults(corpus, root, store, runChecks(corpus, tools(), store).body.results, noteOn(...BUILD_CHECKS), noteOn("build.missing_character", "image.placement", "build.archival_pdf"));
   const listing = annotationListing(corpus, found);
   // A note written before a value was stored can hold it in its reason.
   const { items, not_listed } = withholdValues(listing, corpus, store);

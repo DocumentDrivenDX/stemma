@@ -228,7 +228,8 @@ below fill what the table leaves open (assumptions).
 - **What carries no text.** A cross-reference and an index entry add nothing to
   a block's text, as a citation does not. `alt`, `width`, `lang`, and an index
   entry's values are attributes: no citation, quotation, or figure is read from
-  them. No check compares a figure's `sha256` or `media` with an image file.
+  them. The image checks and a build read the file a figure's `sha256` names
+  (G, "Images").
 
 **Parsed model.** Besides what D lists, each chapter gives a renderer its tree of
 quotes, lists, figures, tables, and alternatives over the text blocks, a table
@@ -370,10 +371,11 @@ records, not from the files.
 Trim size is `trim_size` in `stemma.json`: `6x9in`, `5.5x8.5in`, or `a5`. A
 draft carries the unverified watermark; a `camera-ready` build carries none
 (CONTRACT-002 F). Both are written whatever the findings. The first special PDF
-standard is PDF/A, for black-and-white or RGB books. If the pinned Typst cannot
-produce it, for example from a placed figure or without alternative text
-(unverified), the build reports a tool limit and still writes the other outputs.
-No output is claimed to conform to PDF/A or to be accessible unless verified.
+standard is PDF/A, for black-and-white or RGB books, at the level PDF/A-2b
+("Print and archival PDF" below). If the pinned Typst cannot produce it, for
+example from a placed PDF figure, the build reports a tool limit and still
+writes the other outputs. No output is claimed to conform to PDF/A or to be
+accessible unless verified.
 The build checks that Typst's note numbers equal those given to citeproc-js; a
 mismatch is a tool failure, because the citations would be wrong.
 
@@ -448,13 +450,102 @@ mismatch is a tool failure, because the citations would be wrong.
   through the book, their captions begin "Table 1." and "Figure 1.", and a
   caption stands below. An unconverted block is printed line for line in a
   fixed-width face, under the words "Unconverted content, as written".
-- **Not in this version.** A figure's image is not placed: a box says so, with
-  the figure's number and alternative text, above the caption, and each figure is
-  an `image.placement` finding. A cross-reference gives a figure's or table's
+- **Images (as built, FR-55, FR-56; the files and records are CONTRACT-001 G,
+  "Image records").**
+  - **The file.** A figure names its image file by `sha256`. The file is the
+    `file_path` of an image record in effect with that `file_sha256` (a record
+    whose `figure_id` is the figure's comes first). The path is inside the
+    project; a step that is a symbolic link, or that leads out of the project, is
+    not followed, and no other file is looked for. The format is read from the
+    file's bytes, not its name; a `media` that differs is named in the build
+    notes. Files over 500 MiB, and raster pictures with a side over 20,000
+    pixels, are not placed (assumptions).
+  - **What is placed.** PNG, JPEG, GIF, WebP, SVG and PDF files, which the
+    pinned Typst reads, are placed with no conversion; of a PDF, its first page.
+    No picture is resampled. The figure is set at the `width` asked for, as a
+    percentage of the text's width (all of it where none is asked), made narrower
+    where it would take more than four fifths of the text's height, with its
+    manuscript `alt` as the PDF's alternative text.
+  - **The copy and its metadata.** Each is set from a copy made in the build's
+    staging folder; the author's file is only read, and no copy is left in
+    `build/`. The typesetter carries a JPEG file whole into the PDF, wherever it
+    stands, so the copy of a JPEG keeps the coded picture byte for byte and
+    drops its application and comment segments (Exif, XMP, IPTC and others) and
+    anything after the picture's end, keeping JFIF, a colour profile, Adobe's
+    colour transform and, where the picture is turned, an Exif block that holds
+    the orientation alone. The copy of a PNG keeps the chunks that say how it is
+    drawn and the orientation. The JPEG and PNG pictures an SVG holds as base64
+    `data:` addresses are treated the same. In a PDF figure, the metadata
+    segments of JPEG pictures stored as they are get zeros in place, so that no
+    offset moves. The typesetter takes no metadata from a GIF, a WebP, or an
+    SVG's own elements. After typesetting, the PDF is searched, unpacked streams
+    included, for JPEG pictures that still hold metadata naming a place or a
+    person, and each is an `image.metadata` finding. Other data a PDF figure
+    holds is not read or removed, and the build says so.
+  - **SVG.** A drawing whose `image`, `feImage` or `use` element loads anything
+    but a fragment of itself or a base64 picture, or that declares XML entities,
+    is not placed. The typesetter's root is the staging folder, so that no
+    drawing can make it read a file outside it whatever this reading misses.
+  - **TIFF and EPS.** The typesetter reads neither. Stemma bundles and fetches
+    no converter and adds no image library. A converter runs only where the
+    build's command names an installed one, `--tiff-converter <program>` or
+    `--eps-converter <program>`; no setting or file of the project names one, and
+    a program inside the project is refused. `sips` and `magick` (TIFF) and
+    Ghostscript (`gs`, with `-dSAFER`, EPS) are called in their own forms; any
+    other program as `<program> <input> <output>`, where the output is a PNG for
+    a TIFF and a PDF for an EPS. It is given a copy of the file in a new folder,
+    a short environment and 120 seconds. **Stemma does not contain it**: it runs
+    with the author's rights, and nothing limits its network or file access, so
+    SEC-012 is not met. A TIFF's result must be a PNG or JPEG of the same pixel
+    size, or it is not placed. The build records the program's name, the version
+    it states, and the input and output digests in `build.json`
+    (`images[].conversion`; no `conversion` record is written), and names what a
+    conversion from TIFF did not keep, as both files state it: CMYK, colour depth,
+    channels, and pictures after the first. Colours are not compared. An EPS that
+    comes back as pixels is an `image.vector` finding. Without a converter, or
+    where it fails, the figure is a labelled box.
+  - **A figure not placed** is a box that says so, with the figure's number and
+    alternative text, above the caption, and an `image.placement` finding that
+    says why. An image the typesetter refuses is asked for alone, replaced by the
+    box, and the book is typeset again, so that no image stops a build.
+  - **Vector figures.** `image.vector` reports, of an SVG: filter effects (which
+    the typesetter draws as pixels), foreign content, scripts and animation
+    (left out), and pictures it holds; of a PDF page: only that it paints nothing
+    but pictures. `image.font` reports an SVG that holds text, unless every
+    family it names is one the typesetter holds, since the typesetter sets such
+    text in a stand-in or leaves it out without a warning, and a PDF figure that
+    uses a font it does not hold. These are the cases looked for, not a proof
+    that a drawing is kept.
+- **Print and archival PDF (as built, FR-57; `build camera-ready` only).** Both
+  are typeset from the same book, with the same images and fonts as `book.pdf`,
+  and listed in `build.json` with their digests. A draft makes neither.
+  - **Print PDF, `print.pdf`,** only where `book_style.bleed` sets a bleed: a
+    length in `in`, `mm`, or `pt`, above none and at most one inch. Without
+    one, the build says that `book.pdf` has pages at the trim size and no bleed
+    area. The pages are those of `book.pdf` with that bleed on every side; the
+    build reads the file back and keeps it only where it has as many pages and
+    each page's MediaBox is its TrimBox grown by the bleed. **Tool limit:** the
+    pinned Typst writes no BleedBox and no crop marks, and the build says so.
+    Chapter markup cannot run a picture into the bleed. No PDF/X and no colour
+    separation is made or claimed.
+  - **Archival PDF, `archival-a2b.pdf`,** named for the level asked, PDF/A-2b,
+    which the pinned Typst is told to enforce. The PDF/A has a creation date,
+    which the standard asks for: when the commit checked out was made, or, with
+    no commit, 1 January 1970, said as a placeholder; the same commit gives the
+    same bytes. The file is kept only where its own metadata states part 2,
+    conformance B. The build says the file states that level, that Stemma did
+    not validate it, and that neither conformance nor accessibility is claimed.
+    Figures with no alternative text are named. Where Typst refuses it, as with
+    a placed PDF figure (or an EPS converted to PDF) or a character no face
+    holds, `build.archival_pdf` reports a tool limit with what Typst said, and
+    nothing is rasterized to get round it. Where a placed JPEG has four colour
+    channels, which may be CMYK, none is attempted. The other outputs are
+    written in every case.
+- **Not in this version.** A cross-reference gives a figure's or table's
   number, or any target's page, written as that page prints it; a number asked
   of a heading or an alternatives section, or a target that does not exist, is
-  printed as a bracketed mark and named. There are no print or archival forms,
-  and no title, half-title, or copyright page is generated.
+  printed as a bracketed mark and named. No title, half-title, or copyright
+  page is generated.
 - **Right-to-left text and fonts (as built, FR-37; chapter builds only).** The
   book's main text is left to right; right-to-left main text is experimental.
   - **Direction.** A span or block quote runs right to left where `dir="rtl"`
@@ -895,6 +986,7 @@ containing raw HTML, expecting `manuscript_unsupported`.
 | Element | Evidence | Not shown |
 |---|---|---|
 | Reader, sentence and quotation rules, and the checks that read them, over footnotes and endnotes | Tests over invented text on one macOS system | Real manuscripts, Linux, Windows, whether authors tolerate the syntax |
+| Images, the print PDF, and the archival PDF (G) | Tests over pictures the tests make, with the pinned Typst, on one macOS system: placement, pixel sizes, metadata left out of PDFs, converter scripts, page boxes, and the PDF/A level a file states; `sips` tried once by hand on a made TIFF | Real photographs and drawings, ImageMagick, Ghostscript and a hostile EPS, a PDF/A validator, a printer, and how any PDF looks; Linux, Windows |
 | Lists, block quotes, emphasis, language, figures, tables, alternatives, cross-references, index entries, and the tree a renderer reads (E) | Tests over invented text on one macOS system | Any renderer reading the tree; real manuscripts, Linux, Windows; agreement with a CommonMark library beyond the tested cases |
 | Edits | The span edit, tested over invented bytes on one macOS system | Any command that edits a chapter; working out the ranges of a citation or a claim; Linux, Windows |
 | Takeover output | Written for Word files and read back by the reader; tests over invented files and over seeded markup-like text, nested quotes and lists, and formatting, on one macOS system | Real manuscripts; how files saved by real tools mark quotations, lists, and formatting; agreement with another CommonMark library; Linux, Windows |

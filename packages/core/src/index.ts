@@ -7,7 +7,11 @@ export { guarded, IMPLEMENTED_CHECKS, label, recordResults, runChecks } from "./
 export {
   BUILD_CHECKS, buildBody, type BuildFacts, type CiteFormatProblem, type CiteFormatReason, citeFormatResults, type LeftOutChapter, leftOutResults,
   type MissingCharacter, missingCharacterResults, placementResults, uncommittedResults, type UnconvertedBlock, unconvertedResults, type UnplacedFigure,
+  archivalResults, carriedMetadataResults, type NoArchivalPdf, type PlacementReason, printResults, type VectorFinding, vectorResults,
 } from "./checks/build.ts";
+export * from "./images.ts";
+export * from "./figures.ts";
+export { metadataReason, PDF_METADATA_COVERAGE, permissionField } from "./checks/images.ts";
 export * from "./operations.ts";
 export * from "./report-records.ts";
 export * from "./capture.ts";

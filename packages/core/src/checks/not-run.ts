@@ -3,7 +3,6 @@
 // not apply to the project is not listed at all. When in doubt it applies.
 import { type Corpus, FULLY_CHECKED_KINDS } from "@stemma/records";
 import type { NotRun } from "../report.ts";
-import { active } from "./bibliography.ts";
 
 /** What each check would tell the author, in plain words. */
 export const CHECK_DESCRIPTIONS: Record<string, string> = {
@@ -37,23 +36,20 @@ export const CHECK_DESCRIPTIONS: Record<string, string> = {
   "coordinate.stray": "coordinates written in project files",
   "image.resolution": "image resolution", "image.alt": "image alternative text", "image.credit": "image credits",
   "image.permission": "image permissions", "image.vector": "vector images", "image.font": "image fonts",
-  "image.placement": "image placement", "image.metadata": "location data inside images",
+  "image.placement": "image placement (checked during a build)", "image.metadata": "location and personal data inside images",
   "cite.format": "citation formatting (checked during a build)",
   "build.uncommitted": "uncommitted changes (checked during a build)",
   "build.missing_character": "characters that do not show in the PDF (checked during a build)",
   "build.unconverted": "unconverted blocks printed as written (checked during a build)",
   "build.chapter_left_out": "chapter files left out of the PDF (checked during a build)",
+  "build.archival_pdf": "whether an archival PDF could be made (checked during a camera-ready build)",
+  "build.print_pdf": "whether a print PDF with bleed could be made (checked during a camera-ready build)",
   "changelog.missing": "the changelog entry (checked during a build)",
   "package.leak": "protected text in a reviewer package (checked during a build)",
 };
 
 export function notRun(corpus: Corpus): NotRun[] {
-  const has = (...kinds: string[]) => kinds.some((k) => active(corpus, k).length > 0);
-  const applies: Record<string, boolean> = {
-    ...Object.fromEntries(
-      ["resolution", "alt", "credit", "permission", "vector", "font", "placement", "metadata"].map((n) => [`image.${n}`, has("image")])),
-  };
-  const missing = new Set(Object.entries(applies).filter(([, yes]) => yes).map(([check]) => check));
-  if (corpus.records.some((f) => f.state === "ok" && !FULLY_CHECKED_KINDS.has(String(f.data?.kind)))) missing.add("record.valid");
-  return [...missing].sort().map((check) => ({ check, reason: "not_implemented" }));
+  const missing: NotRun[] = [];
+  if (corpus.records.some((f) => f.state === "ok" && !FULLY_CHECKED_KINDS.has(String(f.data?.kind)))) missing.push({ check: "record.valid", reason: "not_implemented" });
+  return missing;
 }

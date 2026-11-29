@@ -77,6 +77,7 @@ function fix(record: Value, n: number): Value {
   }
   if (kind === "chapter") record.manuscript_path = `manuscript/${String(record.id)}.md`;
   if (kind === "governing_entry") record.date = "2026-01-05";
+  if (kind === "image") record.figure_id = "fig-fixture";
   // A search's limits are sites, dates and CSL types, which follow rules.
   if (kind === "search") record.bounds = { sites: ["fixture.invalid"], excluded_sites: ["old.fixture.invalid"], from: "2000", to: "2020", languages: ["en"], source_types: ["book"] };
   // A record of AI work says the model it names did it.

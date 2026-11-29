@@ -162,7 +162,9 @@ controls cover only its instructions and its own commands.
   its own loopback server only.
 - **SEC-031**: A seeded image with embedded location metadata (EXIF position data), placed in a
   build, produces a finding that names the file, and
-  changes no original.
+  changes no original. **Built** on invented pictures: `image.metadata`, which
+  also runs in `check` and `scan release`, names kinds and no value, and the
+  build leaves the data out of the copies it places (CONTRACT-006 G, "Images").
 
 ### Input Validation
 
@@ -196,7 +198,11 @@ controls cover only its instructions and its own commands.
   The policy is the P part.
 - **SEC-012**: TIFF and EPS (Encapsulated PostScript, which is executable code)
   conversion uses a pinned converter with no network and no file access beyond
-  its input and output. A hostile EPS fixture shows it.
+  its input and output. A hostile EPS fixture shows it. **Not met.** Stemma
+  bundles no converter (CONTRACT-006 G, "Images"). As built, one runs only
+  where the author's own build command names an installed program, nothing in a
+  project can name it, and a program inside the project is refused; it runs with
+  the author's rights, uncontained, and the build says so.
 - **SEC-013**: A fetch by `ingest`, `resolve`, or `source locate --fetch`
   accepts only HTTPS. It caps size
   and time, refuses loopback, link-local, and private addresses after each
