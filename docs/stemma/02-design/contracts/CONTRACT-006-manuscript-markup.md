@@ -415,9 +415,11 @@ mismatch is a tool failure, because the citations would be wrong.
   every mode and reported by `cite.format`. In a cluster that also holds items
   with sources, these marks follow the formatted items.
 - **Generated quotations (FR-91, in part).** Where an item's `id` names a
-  citation record in effect that names a passage, and the item's key and locator
-  are that passage's source (or a part of it) and locator, the note gives the
-  passage's quotation before the citation, copied and rendered as in I (quotation,
+  citation record in effect that names a passage, the item's key is that
+  passage's source (or a part of it), and the place it cites fits the passage,
+  as the manuscript browser judges it (CONTRACT-005 L: the passage's own
+  locator, or a wider place that the passage lies wholly within, such as a range
+  of pages), the note gives the passage's quotation before the citation, copied and rendered as in I (quotation,
   then source; blocks for preformatted text and tables), with the version that
   was read. It is not repeated where the same note already quotes the same words
   as this citation's quotation. Otherwise no quotation is made, and
@@ -425,7 +427,7 @@ mismatch is a tool failure, because the citations would be wrong.
   is printed. The build names each change to the words, such as a joined line-end
   hyphen, and each quotation not compared with source text. A citation taken
   over from the author's own file (its record names an import batch) keeps their
-  notes: where the cited place fits the passage (CONTRACT-005 L) and the chapter
+  notes: where the cited place fits the passage and the chapter
   already quotes the whole of the passage's words and attributes them to the
   item, in running text, a block quote, or a note, no quotation is made and
   nothing is reported. So linking such a citation to a passage

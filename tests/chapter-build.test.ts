@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   annotate, buildBody, citeFormatResults, leftOutResults, manuscriptOf,placementResults, planAnnotation, renderReport, runChecks, uncommittedResults,
-  unconvertedResults, NO_STORE, WITHHELD_VALUE, figuresOf,
+  unconvertedResults, NO_STORE, WITHHELD_VALUE, figuresOf, SourceViews,
 } from "@stemma/core";
 import { type Book, buildBook, citationStyle, TypesettingFailed, TypstUnavailable, WATERMARK } from "@stemma/publish";
 import { typstFailure } from "../packages/cli/src/chapter-build.ts";
@@ -273,6 +273,15 @@ describe("a note's quotation comes from the passage its citation's record names 
     const made = one('# A\n\nSo it is.[@volume1850 page="2" id="cit-onepage00001"]\n');
     expect(footnotes(made)[0]!.words.startsWith("“nothing more is known.” ")).toBe(true);
     expect(made.counts.generated_quotations).toBe(1);
+  });
+
+  test("a wider cited place that holds the whole passage gets it too, as the browser highlights it", () => {
+    const corpus = bookCorpus({ chapters: { [FIRST]: '# A\n\nSo it is.[@volume1850 page="1-3" id="cit-onepage00001"]\n' } });
+    const made = buildBook(corpus, "draft");
+    expect([made.counts.generated_quotations, made.citationProblems]).toEqual([1, []]);
+    expect(footnotes(made)[0]!.words.startsWith("“nothing more is known.” ")).toBe(true);
+    const cited = { id: "cit-onepage00001", record: "cit-onepage00001", key: "volume1850", quoted: [], locator: { label: "page", value: "1-3" } };
+    expect(new SourceViews(corpus).chapterCitation(cited).state).toBe("highlighted");
   });
 
   test("it is not repeated where the writer's note already quotes the words", () => {

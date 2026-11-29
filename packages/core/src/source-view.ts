@@ -204,6 +204,18 @@ export function liesWithin(texts: SourceTexts, passage: JsonObject, cited: Cited
   return judge?.({ view: now.view, stream: now.stream, start: unit(anchor[0]!.index, anchor[0]!.start), end: unit(last.index, last.end) }) === "covered";
 }
 
+/**
+ * Whether the place a chapter cites fits a passage's (CONTRACT-005 L): it is
+ * the passage's own, or it is wider and the passage lies wholly `within` it, as
+ * a range of pages may. The manuscript browser and a build's notes both go by
+ * this.
+ */
+export function citedPlaceFits(texts: SourceTexts, passage: JsonObject, cited: CitedPlace | undefined): "same" | "within" | undefined {
+  if (!cited) return undefined;
+  if (samePlace(cited, isObject(passage.locator) ? passage.locator : {})) return "same";
+  return liesWithin(texts, passage, cited) ? "within" : undefined;
+}
+
 type Failure = { state: Exclude<SourceViewState, "highlighted">; why: string };
 const differs = (why: string): Failure => ({ state: "citation_differs", why });
 
@@ -550,11 +562,10 @@ export class SourceViews {
     if (!named || "problem" in named) found.push(`the chapter's key ${said(cited.key)} ${named && "problem" in named ? named.problem : "names no source"}`);
     else if (!this.supports(named.id, String(passage.source))) found.push(`the chapter's key ${said(cited.key)} names neither the passage's source nor a part of it`);
     const stored = isObject(passage.locator) ? passage.locator : {};
-    const same = cited.locator !== undefined && samePlace(cited.locator, stored);
-    // A cited place wider than the passage's own, such as a range of pages, agrees while the passage lies wholly within it.
-    const within = !same && cited.locator !== undefined && liesWithin(this.texts, passage, cited.locator);
+    const fits = citedPlaceFits(this.texts, passage, cited.locator);
+    const within = fits === "within";
     if (!cited.locator) found.push("the chapter cites no place");
-    else if (!same && !within) found.push("the place the chapter cites is not the passage's");
+    else if (!fits) found.push("the place the chapter cites is not the passage's");
     const away = quotationsAway(String((passage.quote as JsonObject).exact), cited.quoted, cited.keptHyphens);
     if (away.length > 0) found.push(`${away.length === 1 ? "words the chapter quotes from it are" : `${away.length} quotations the chapter takes from it are`} not in the passage's words (mark words that quote no source \`.not-quote\`)`);
     if (found.length > 0) return give(differs(`The chapter's citation disagrees with its passage: ${found.join("; ")}. Nothing is highlighted. \`check\` says more.`));

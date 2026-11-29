@@ -6,8 +6,8 @@
 // the same bytes.
 import { type Cluster, type CiteItem, cslItem, formatCitations, italicRuns, problemWords, sourceByKey } from "@stemma/cite";
 import {
-  type CiteFormatProblem, DEFAULT_TRIM, type Figure, keptHyphensOf, type LeftOutChapter, liesWithin, manuscriptOf, type PlacedSize, quotesWhole,
-  runInQuotation, samePlace, SourceTexts, TEXT_AREA, trimOf, type UnconvertedBlock,
+  citedPlaceFits, type CiteFormatProblem, DEFAULT_TRIM, type Figure, keptHyphensOf, type LeftOutChapter, manuscriptOf, type PlacedSize, quotesWhole,
+  runInQuotation, SourceTexts, TEXT_AREA, trimOf, type UnconvertedBlock,
 } from "@stemma/core";
 import type { Block, Chapter, Citation, Format, InlineEvent, Node } from "@stemma/manuscript";
 import { type Corpus, isObject, isRetired, type JsonObject, normalizeSentence } from "@stemma/records";
@@ -166,16 +166,15 @@ export function noteQuotation(corpus: Corpus, texts: SourceTexts, chapter: Chapt
   if (passage?.kind !== "passage" || isRetired(passage)) return { problem: `the citation record names the passage ${record.passage}, and no passage in effect has that ID` };
   // The chapter file says what is cited now; the record says which passage it was made from.
   const stored = isObject(passage.locator) ? passage.locator : {};
-  const same = citation.locator !== undefined && samePlace(citation.locator, stored);
+  const fits = citedPlaceFits(texts, passage, citation.locator);
   // A citation taken over from the author's own file keeps their notes: where the chapter
   // already quotes the passage's words, wherever it does, no note repeats them.
   const taken = isObject(record.created) && typeof record.created.import === "string";
   const exact = isObject(passage.quote) ? String(passage.quote.exact) : "";
   const hyphens = keptHyphensOf(corpus, chapter.id);
-  if (taken && citation.locator && (same || liesWithin(texts, passage, citation.locator))
-    && chapter.quotations.some((q) => q.citation === citation && quotesWhole(exact, q.text, hyphens))) return {};
-  if (!same) {
-    return { problem: `the chapter does not cite the place the passage ${record.passage} was copied from, which is ${String(stored.label)} ${String(stored.value)}` };
+  if (taken && fits && chapter.quotations.some((q) => q.citation === citation && quotesWhole(exact, q.text, hyphens))) return {};
+  if (!fits) {
+    return { problem: `the chapter cites neither the place the passage ${record.passage} was copied from, which is ${String(stored.label)} ${String(stored.value)}, nor a wider one that holds the whole passage` };
   }
   try {
     return { quotation: render(corpus, texts, { id: citation.id!, cites: citation.key, passages: [{ passage: record.passage }] }, { fromRecords: true }) };
