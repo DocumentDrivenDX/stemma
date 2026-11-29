@@ -15,6 +15,7 @@ import { join, relative } from "node:path";
 export const FAST: string[] = [
   "annotate-list",
   "arras",
+  "audit-disclosure",
   "author-date-report",
   "binaries",
   "book-layout",

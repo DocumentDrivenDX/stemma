@@ -113,7 +113,7 @@ are CONTRACT-001 kinds. Builds and packages are outputs, not records.
 ### Business Rules
 
 - **BR-901** — An audit finishes and saves its rival readings before it starts citation repair. Each rival reading becomes a `rival_reading` claim with an inference to the claim it answers; both are in effect at once, unreviewed.
-- **BR-902** — Each finding is saved with its model and prompt version and marked confirmed or suspected. Until the product owner decides, confirmed means reproduced by a scripted check or confirmed by the author (assumption). A finding is never a check result.
+- **BR-902** — Each finding is saved with its model and prompt version, as far as the host gives them, and marked confirmed or suspected. Confirmed means that the finding names a failing result of a scripted check, worked out when it is saved, and confirms that result only (design decision; the author may change it). A passage a model chose that it says shows the problem is a model's judgment: such a finding is suspected, with evidence (ADR-003). A finding is never a check result.
 - **BR-903** — An audit changes no manuscript or result, and records no annotation, without the author's choice. It lists sources it could not examine; no findings does not certify a chapter.
 - **BR-904** — A fresh-eyes review runs in a context that did not draft the chapter. When the host has none, nothing is reported as a fresh-eyes review. The separation is a declaration that Stemma cannot verify.
 - **BR-905** — The disclosure is generated from `ai_activity` records, model stamps, review states, support records, the standing rules, open-finding counts and the label from the current report, annotations that currently apply, and authorship marks when present. It states both fixed limits of REL-02. It stays apart from the research methodology.
@@ -158,7 +158,7 @@ are CONTRACT-001 kinds. Builds and packages are outputs, not records.
 - **Purpose**: Repeatable account of recorded AI use.
 - **Responsibilities**: BR-905 to BR-907.
 - **Requirements Addressed**: REL-01 to REL-03.
-- **Interfaces**: `disclosure` (CONTRACT-002). Its content shape needs a contract section before the package depends on it.
+- **Interfaces**: `disclosure` (CONTRACT-002 B14, which gives its content shape).
 
 ### Component: Packager (`packages/publish`)
 
@@ -223,7 +223,7 @@ N/A — uses the Architecture's choices.
 
 ### Gaps
 
-- [ ] "What the AI did" is only as complete as `ai_activity` records, which depend on the agent writing them (CONTRACT-004 C). "Version" is undefined, and the disclosure's content has no contract section yet.
+- [ ] "What the AI did" is only as complete as `ai_activity` records, which depend on the agent writing them (CONTRACT-004 C). The disclosure does not match authorship marks with manuscript sentences, since "version" is undefined for chapter files; it counts marks by version. An audit needs a chapter record, so a report without chapters cannot be audited.
 - [ ] Quotations the author prints stay in the PDF (assumption). The scan must tell those apart from leaked source text.
 - [ ] Claims have no recorded link to the thesis unless inferences connect them, so a thesis change may list little.
 - [ ] No command lists comments or sets a comment's `handled` value; no requirement says who does.
@@ -255,7 +255,7 @@ N/A — uses the Architecture's choices.
 
 ## Open Questions
 
-- [ ] What makes an audit finding confirmed? Product owner.
+- [x] What makes an audit finding confirmed? A failing scripted result only (BR-902).
 - [ ] How long may a short matching excerpt of a copyrighted source be? Until set, none is kept. Product owner.
 
 ## Schema Basis

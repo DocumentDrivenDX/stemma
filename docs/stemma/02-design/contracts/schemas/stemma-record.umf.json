@@ -15159,6 +15159,18 @@
       {
        "module": "stemma_record",
        "element": "AuditFinding.found"
+      },
+      {
+       "module": "stemma_record",
+       "element": "AuditFinding.rival"
+      },
+      {
+       "module": "stemma_record",
+       "element": "AuditFinding.result"
+      },
+      {
+       "module": "stemma_record",
+       "element": "AuditFinding.passages"
       }
      ],
      "extensions": {
@@ -15277,6 +15289,30 @@
           }
          },
          "cardinality": "one"
+        },
+        "rival": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "optional"
+        },
+        "result": {
+         "type": {
+          "kind": "concept",
+          "target": {
+           "module": "stemma_record",
+           "element": "AuditResult"
+          }
+         },
+         "cardinality": "optional"
+        },
+        "passages": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
         }
        },
        "identity": {
@@ -15446,6 +15482,13 @@
      "extensions": {},
      "cardinality": "one"
     },
+    {"id": "AuditFinding.rival", "kind": "field", "name": "rival", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+    {"id": "AuditFinding.result", "kind": "field", "name": "result", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one"},
+    {"id": "AuditFinding.passages", "kind": "field", "name": "passages", "nullability": "absent-allowed", "extensions": {}, "scalarType": "string"},
+    {"id": "AuditResult", "kind": "record", "name": "AuditResult", "members": [{"module": "stemma_record", "element": "AuditResult.check"}, {"module": "stemma_record", "element": "AuditResult.finding_key"}, {"module": "stemma_record", "element": "AuditResult.outcome"}], "extensions": {"umf.ddd": {"kind": "value", "fields": {"check": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "finding_key": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "outcome": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}}, "equality": {"fields": ["check", "finding_key", "outcome"]}}}},
+    {"id": "AuditResult.check", "kind": "field", "name": "check", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+    {"id": "AuditResult.finding_key", "kind": "field", "name": "finding_key", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+    {"id": "AuditResult.outcome", "kind": "field", "name": "outcome", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string", "allowedValues": [{"string": "pass"}, {"string": "fail"}, {"string": "unverifiable"}]},
     {
      "id": "InputDigest",
      "kind": "record",
@@ -21302,6 +21345,8 @@
      "directed": true,
      "extensions": {}
     },
+    {"id": "r-audit_finding-rival", "name": "audit_finding.rival", "source": [{"module": "stemma_record", "element": "AuditFinding"}], "target": [{"module": "stemma_record", "element": "Claim", "key": "identity"}], "sourceMultiplicity": {"min": 0, "max": "*"}, "targetMultiplicity": {"min": 0, "max": 1}, "targetLifecycle": "independent", "directed": true, "extensions": {}},
+    {"id": "r-audit_finding-passages", "name": "audit_finding.passages", "source": [{"module": "stemma_record", "element": "AuditFinding"}], "target": [{"module": "stemma_record", "element": "Passage", "key": "identity"}], "sourceMultiplicity": {"min": 0, "max": "*"}, "targetMultiplicity": {"min": 0, "max": "*"}, "targetLifecycle": "independent", "directed": true, "extensions": {}},
     {
      "id": "r-audit_finding-chapter",
      "name": "audit_finding.chapter",

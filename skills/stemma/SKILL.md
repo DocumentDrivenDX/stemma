@@ -15,8 +15,9 @@ description: |
   judgment, whether cited passages support claims; compare or review source text; show what a
   source says on a page; browse and search the records, served on the author's
   own computer or as an offline page; find out which sources are missing,
-  damaged, or changed; take over a Word or PDF chapter; or choose, extend, or
-  learn a voice profile for drafts from the author's own writing.
+  damaged, or changed; take over a Word or PDF chapter; audit a chapter's
+  argument and citations; say from the records how AI was used; or choose,
+  extend, or learn a voice profile for drafts from the author's own writing.
 argument-hint: "[mode] [intent or scope]"
 ---
 
@@ -58,7 +59,7 @@ imitate the missing commands by editing record or source files in unchecked ways
 | `voice` | Choose a shipped voice profile (neutral academic, history, literary studies or technical writing), add the author's preferences, change it from passages of their own writing, and compare a restyle: [modes/voice.md](modes/voice.md), which you read before changing a profile or restyling. Guidance only: no check judges style |
 | `verify` | Checks, text comparisons and reviews, annotations. Whether a passage supports a claim, judged by a model in a separate context and recorded: [modes/verify.md](modes/verify.md), which you read before running or explaining any support judgment |
 | `build` | Partly built: research reports (`build report`), a draft or basic PDF of the chapter files (`build draft`, `build camera-ready`; see Building chapter files), and browsing. No print-ready book and no reviewer package |
-| `audit` | Not built |
+| `audit` | Rival readings first, then citation repair, saved as findings marked confirmed (a failing check result only) or suspected; and the AI-use disclosure made from the records: [modes/audit.md](modes/audit.md), which you read before an audit or a disclosure. A fresh-eyes review is not built |
 | `review` | Not built: no reviewer package or comment import. `review add`, a review of source text, belongs to `verify` |
 
 ## Capture iteratively
@@ -470,6 +471,8 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `plan record --input <absolute file> --actor <kind>:<name>` | Save an outline or a chapter specification; the earlier version is retired and kept. Read [modes/outline.md](modes/outline.md) first |
 | `plan bundle [<chapter id>] [--claim <claim id>]...` | What a chapter is drafted from, with each item's review state; with no chapter, what an outline is derived from. Writes nothing. Read [modes/draft.md](modes/draft.md) first |
 | `activity record --input <absolute file>` | Record drafting or other AI work, for a disclosure |
+| `audit record --input <absolute file> --actor model:<name>` | Save one stage of a chapter audit: rival readings first, then citation repair. Read [modes/audit.md](modes/audit.md) first |
+| `disclosure` | State what the records show of AI use and what they do not; writes nothing. Read [modes/audit.md](modes/audit.md), AI-use disclosure, first |
 | `takeover <file.docx\|file.pdf> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]` | Take one Word or PDF chapter into the project; the originals are only read. Read [modes/takeover.md](modes/takeover.md) first |
 | `rounds status [--unlinked] [--limit <n>] [--offset <n>]` | List the failing references and open takeover items, each cause once, with the choices that fit, and the claims a removal left uncited. Writes nothing |
 | `rounds choose --action <remove\|repoint\|replace\|bind\|close\|restore_text> --actor person:<name> [--citation <id>] [--item <id>] [--finding <key>] [--source <id\|key>] [--locator <term>=<value>\|none] [--prefix <text>] [--suffix <text>] [--occurrence <n>] [--repeats]` | Apply **one choice the author made** to the records and the Stemma copy, recheck, and save it. Never choose for them. Read [modes/takeover.md](modes/takeover.md), Resolution rounds, first |

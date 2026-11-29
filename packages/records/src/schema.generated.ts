@@ -3574,6 +3574,37 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "value": "Stamp"
    },
    "required": true
+  },
+  "rival": {
+   "type": "string"
+  },
+  "result": {
+   "type": {
+    "value": "AuditResult"
+   }
+  },
+  "passages": {
+   "type": "string",
+   "many": true
+  }
+ },
+ "AuditResult": {
+  "check": {
+   "type": "string",
+   "required": true
+  },
+  "finding_key": {
+   "type": "string",
+   "required": true
+  },
+  "outcome": {
+   "type": "string",
+   "required": true,
+   "values": [
+    "pass",
+    "fail",
+    "unverifiable"
+   ]
   }
  },
  "InputDigest": {
@@ -5276,6 +5307,12 @@ export const REFERENCES: Record<string, string[]> = {
  ],
  "governing_entry.chapter": [
   "chapter"
+ ],
+ "audit_finding.rival": [
+  "claim"
+ ],
+ "audit_finding.passages": [
+  "passage"
  ],
  "audit_finding.chapter": [
   "chapter"

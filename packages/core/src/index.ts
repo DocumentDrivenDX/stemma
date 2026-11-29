@@ -40,6 +40,10 @@ export * from "./restricted-match.ts";
 export { guardedEntries, needsStore, restrictedResults, WITHHELD_VALUE, withholdFindings, withholdRestricted, withholdValues } from "./checks/restricted.ts";
 export { result, sortResults } from "./findings.ts";
 export * from "./composition.ts";
+export { AUDIT_STAGES, type AuditBasis, type AuditEntry, type AuditPlan, type AuditRequest, type AuditStage, planAuditRecord, rivalStageSaved } from "./audit.ts";
+export {
+  type Disclosure, DISCLOSURE_LIMITS, DISCLOSURE_SCHEMA, disclosureOf, type DisclosureRequest, NO_AI_RECORDED, renderDisclosure,
+} from "./disclosure.ts";
 export * from "./suggestions.ts";
 export { CITATION_STYLE_NAME, GOVERNING_RECORDS, type InputState, planLogEntry, planSetup, type SetupPlan, type StatedInput } from "./project-start.ts";
 export * from "./review.ts";

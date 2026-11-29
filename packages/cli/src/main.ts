@@ -6,6 +6,7 @@ import { Unconvertible } from "@stemma/extract";
 import { canonical } from "@stemma/records";
 import { AlreadyInitialized, ProjectBusy, StaleInput, UnsafePath, UnsupportedFile } from "@stemma/workspace";
 import { group as annotate } from "./commands/annotate.ts";
+import { group as audit } from "./commands/audit.ts";
 import { group as browse } from "./commands/browse.ts";
 import { group as build } from "./commands/build.ts";
 import { group as check } from "./commands/check.ts";
@@ -68,6 +69,7 @@ export const GROUPS: CommandGroup[] = [
   reviewed,
   annotate,
   support,
+  audit,
   research,
   graph,
   restricted,
