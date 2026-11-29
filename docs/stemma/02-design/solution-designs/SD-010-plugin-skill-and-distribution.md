@@ -91,11 +91,11 @@ uses a stand-in `docsync` to show this.
 **Observed.** Versions 0.0.2 and 0.0.23 installed from GitHub with the Claude
 command-line tool. In version 2.1.236 of the tool, an install of 0.0.22 from a
 local copy of the marketplace updated to 0.0.23 after `claude plugin marketplace
-update documentdrivendx` and `claude plugin update stemma@documentdrivendx`. The declared MCP server's behaviour in Claude Code and Codex CLI is in
+update documentdrivendx` and `claude plugin update stemma@documentdrivendx`. The same two commands updated an install from
+GitHub of 0.0.23 to 0.0.24. The declared MCP server's behaviour in Claude Code and Codex CLI is in
 CONTRACT-005, Proof Status.
 
-**Not shown.** Any install or run in Claude desktop, an update fetched from
-GitHub, and operation with the network denied after setup.
+**Not shown.** Any install or run in Claude desktop, and operation with the network denied after setup.
 
 **Architecture/ADR impact**: None.
 
