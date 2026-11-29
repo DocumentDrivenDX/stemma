@@ -37,10 +37,11 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   passage capture --address <address> --actor <kind>:<name>
   cite format --input <file|->
   build report [<dir>] [--check] [--pdf]
-  takeover <file.docx> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]
-             take one Word chapter into the project: records, an unverified graph and a Stemma copy;
-             the originals are only read. Run once for each file. --library reads a .bib, .json, or
-             .ris library with it; --again reads the same file once more and changes nothing you did
+  takeover <file.docx|file.pdf> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]
+             take one Word or PDF chapter into the project: records, an unverified graph and a Stemma
+             copy; the originals are only read. Run once for each file. --library reads a .bib, .json,
+             or .ris library with it; --again reads the same file once more and changes nothing you did.
+             A PDF shows less than a Word file does, and its report says what could not be told
   import <file> --kind <csl-json|biblatex|ris> [--again] [--actor <kind>:<name>]
              bring a reference library in as candidate sources, keeping every field; the file is only read
   export --kind <csl-json|biblatex|ris> --out <new file> [--batch <import id>] [--policy report|strict]

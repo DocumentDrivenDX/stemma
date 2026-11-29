@@ -30,6 +30,8 @@ export interface Paragraph {
 /** One printed line of a paragraph: its page, counted from 1, its rectangle, and where its text lies in the paragraph's. */
 export interface LinePlace {
   page: number;
+  /** Its place among the page's lines in the order the file gives them, counted from 1, download stamps left out. */
+  line: number;
   box: { x0: number; y0: number; x1: number; y1: number };
   start: number;
   end: number;

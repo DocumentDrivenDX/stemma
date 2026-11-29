@@ -3,18 +3,18 @@
 // makes is written together or not at all.
 import { statSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
-import { type Actor, renderTakeover, renderTakeoverAgain } from "@stemma/core";
+import { type Actor, PDF_MANUSCRIPT_LIMITS, PdfRefused, renderTakeover, renderTakeoverAgain } from "@stemma/core";
 import {
   type AgainReport, type IntakeReport, LEGACY_LIMITS, type LegacyFormat, type LibraryFile, LibraryFailed, NotTakenOver, planTakeover,
-  RepeatedChapter, TakeoverDefect, TakeoverRefused, WORD_LIMITS, WordError,
+  type PdfReading, PdfReadingDefect, readPdfManuscript, RepeatedChapter, TakeoverDefect, TakeoverRefused, WORD_LIMITS, WordError,
 } from "@stemma/intake";
 import { canonical, sha256 } from "@stemma/records";
 import { randomToken, readProject, withWriteLock, writeProjectFile, writeStaged } from "@stemma/workspace";
+import { workerCommand } from "./browse.ts";
 import { actorOf, CommandError, emit, namedFile, openCorpus, type Options, requireProject, usageError, VERSION } from "./context.ts";
+import { pdfFactsPort } from "./pdf-reading.ts";
 
 const SOFTWARE: Actor = { kind: "software", name: "stemma takeover" };
-
-const notYet = (what: string) => new CommandError(2, "not_implemented", `${what} is not implemented in this version. Nothing was done.`);
 
 /** A library's format, by the end of its name, as reference tools write them. */
 const LIBRARY_FORMATS: Record<string, LegacyFormat> = { ".bib": "biblatex", ".biblatex": "biblatex", ".json": "csl_json", ".ris": "ris" };
@@ -39,26 +39,48 @@ function libraryOf(root: string, file: string): LibraryFile {
   return { name: basename(file), bytes: readNamed(root, file, LEGACY_LIMITS.fileBytes), format };
 }
 
-export function takeover(options: Options, named: string[]): number {
+/** Whether a file is read as a PDF: by what it starts with, or by its name where it is no archive, as a Word file is. */
+function isPdf(name: string, bytes: Uint8Array): boolean {
+  const start = Buffer.from(bytes.subarray(0, 5)).toString("latin1");
+  return start === "%PDF-" || (extname(name).toLowerCase() === ".pdf" && !start.startsWith("PK"));
+}
+
+/** The manuscript's PDF read in a process of its own, under its bounds (CONTRACT-003 I, "Limits and damage"). */
+async function readPdfFile(name: string, bytes: Uint8Array, file: string): Promise<PdfReading> {
+  try {
+    return await readPdfManuscript(pdfFactsPort(workerCommand("highlight-worker")), { name, bytes });
+  } catch (error) {
+    if (error instanceof PdfRefused) {
+      throw new CommandError(error.code === "input_limit" ? 5 : 3, error.code, `${error.message} Nothing was written.`, [file]);
+    }
+    if (error instanceof PdfReadingDefect) {
+      throw new CommandError(70, "takeover_defect", `Takeover could not read this PDF soundly, so nothing was written. This is a Stemma defect: ${error.message}`, [file]);
+    }
+    throw error;
+  }
+}
+
+export async function takeover(options: Options, named: string[]): Promise<number> {
   const [file] = named;
-  if (!file || named.length > 1) throw usageError("takeover needs one Word file: takeover <file.docx>. Run it once for each file of a manuscript.");
+  if (!file || named.length > 1) throw usageError("takeover needs one Word or PDF file: takeover <file.docx|file.pdf>. Run it once for each file of a manuscript.");
   const root = requireProject(options);
   openCorpus(root);
   const path = resolve(root, file);
-  const bytes = readNamed(root, file, WORD_LIMITS.file_bytes);
-  if (Buffer.from(bytes.subarray(0, 5)).toString("latin1") === "%PDF-") throw notYet("Takeover of a PDF manuscript");
+  const limit = Math.max(WORD_LIMITS.file_bytes, PDF_MANUSCRIPT_LIMITS.file_bytes);
+  const bytes = readNamed(root, file, limit);
   const libraryFiles = options.library ?? [];
   const libraries = libraryFiles.map((library) => libraryOf(root, library));
   const actor = actorOf(options) ?? SOFTWARE;
-  const digests = [[file, sha256(bytes), WORD_LIMITS.file_bytes] as const,
+  const digests = [[file, sha256(bytes), limit] as const,
     ...libraryFiles.map((library, i) => [library, sha256(libraries[i]!.bytes), LEGACY_LIMITS.fileBytes] as const)];
   const name = basename(path);
+  const pdf = isPdf(name, bytes) ? await readPdfFile(name, bytes, file) : undefined;
 
   const plan = withWriteLock(root, () => {
     const content = readProject(root);
     try {
       const made = planTakeover({
-        content, file: { name, bytes }, libraries, actor, now: new Date(), token: randomToken, version: VERSION,
+        content, file: { name, bytes }, ...(pdf ? { pdf } : {}), libraries, actor, now: new Date(), token: randomToken, version: VERSION,
         ...(options.separate ? { separate: true } : {}), ...(options.again ? { again: true } : {}),
       });
       if ("files" in made && made.files.length > 0) {

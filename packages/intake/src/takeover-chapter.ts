@@ -28,14 +28,20 @@ export interface Layout {
   detached: Set<NoteIn>;
   /** Referred to, with no text of their own. */
   empty: number;
+  /** The paragraphs of notes that nothing refers to, which only a PDF reading keeps (CONTRACT-003 I, "Endnotes"). */
+  unreferenced: Set<number>;
 }
 
 export const labelOf = (note: Pick<NoteIn, "kind" | "number">): string => (note.kind === "endnote" ? `en-${note.number}` : note.number);
 
-/** Sorts a document into its body flow and its notes. Each note's paragraphs follow the paragraph that refers to it. */
-export function layout(document: Document, lists: ReferenceList[]): Layout {
+/**
+ * Sorts a document into its body flow and its notes. Each note's paragraphs
+ * follow the paragraph that refers to it. With `unreferenced`, a note that
+ * nothing refers to is kept, as one that no marker can stand for.
+ */
+export function layout(document: Document, lists: ReferenceList[], unreferenced = false): Layout {
   const { paragraphs } = document;
-  const out: Layout = { flow: [], notes: [], listed: new Set(), detached: new Set(), empty: 0 };
+  const out: Layout = { flow: [], notes: [], listed: new Set(), detached: new Set(), empty: 0, unreferenced: new Set() };
   let waiting: { kind: NoteKind; number: string; referrer: number }[] = [];
   let open: NoteIn | undefined;
   for (const [index, paragraph] of paragraphs.entries()) {
@@ -45,7 +51,8 @@ export function layout(document: Document, lists: ReferenceList[]): Layout {
       waiting = (paragraph.noteRefs ?? []).map((r) => ({ kind: r.location, number: r.note, referrer: index }));
       out.flow.push(index);
       // A list's start and entries leave the copy; its subheadings, tables, and captions stay.
-      if (paragraph.location === "body" && lists.some((l) => index >= l.start && index < l.end && (index === l.start || !l.subheadings.includes(index)))) {
+      // A list whose entries could not be separated carries none, so its title stays in the copy.
+      if (paragraph.location === "body" && lists.some((l) => l.unseparatedTo === undefined && index >= l.start && index < l.end && (index === l.start || !l.subheadings.includes(index)))) {
         out.listed.add(index);
       }
       continue;
@@ -54,17 +61,25 @@ export function layout(document: Document, lists: ReferenceList[]): Layout {
     const fits = (n: { kind: NoteKind; number: string }) => n.number === paragraph.note && (paragraph.location === n.kind || paragraph.location === "table" || paragraph.location === "caption");
     if (!open || !fits(open)) {
       const next = waiting.findIndex(fits);
-      if (next < 0) throw new Error(`paragraph ${index} is in a note that nothing before it refers to`);
-      out.empty += next;
-      const [found] = waiting.splice(0, next + 1).slice(-1);
-      open = { ...found!, paragraphs: [] };
+      if (next < 0) {
+        if (!unreferenced || (paragraph.location !== "footnote" && paragraph.location !== "endnote")) {
+          throw new Error(`paragraph ${index} is in a note that nothing before it refers to`);
+        }
+        open = { kind: paragraph.location, number: paragraph.note, referrer: -1, paragraphs: [] };
+        out.detached.add(open);
+      } else {
+        out.empty += next;
+        const [found] = waiting.splice(0, next + 1).slice(-1);
+        open = { ...found!, paragraphs: [] };
+      }
       out.notes.push(open);
     }
     open.paragraphs.push(index);
+    if (open.referrer < 0) out.unreferenced.add(index);
   }
   out.empty += waiting.length;
   for (const note of out.notes) {
-    if (out.listed.has(note.referrer) || paragraphs[note.referrer]!.location === "table") out.detached.add(note);
+    if (note.referrer >= 0 && (out.listed.has(note.referrer) || paragraphs[note.referrer]!.location === "table")) out.detached.add(note);
   }
   return out;
 }

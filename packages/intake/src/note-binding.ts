@@ -176,7 +176,9 @@ export interface BoundPart {
   locator?: string;
 }
 
-export type NoteProblem = "note_reference_several" | "note_reference_words" | "note_reference_part" | "note_ibid" | "note_no_citation_key";
+export type NoteProblem = "note_reference_several" | "note_reference_words" | "note_reference_part" | "note_ibid" | "note_no_citation_key"
+  /** Only under a reader's marks: the layout of the note, or of its hyphens, is in doubt. */
+  | "note_uncertain_layout";
 
 export type NoteBinding =
   /** Every part binds, so the note is written as its citations. */

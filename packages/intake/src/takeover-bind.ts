@@ -6,9 +6,10 @@
 import type { CitationItem as Marked } from "@stemma/manuscript";
 import { isObject, type JsonObject } from "@stemma/records";
 import type { Paragraph } from "./document.ts";
-import { bindNote, type BindingRule, fullReference, leadIn, segments } from "./note-binding.ts";
+import { bindNote, type BindingRule, fullReference, leadIn, type NoteBinding, type NoteContext, segments } from "./note-binding.ts";
 import type { AuthorDateResult, Bracket, CitationItem } from "./match.ts";
 import type { Layout, Marking, NoteIn } from "./takeover-chapter.ts";
+import { type NoteDoubts, withoutHyphens } from "./takeover-pdf.ts";
 import { decodeField, type FieldData, type FieldItem, type FieldTool } from "./word-field-data.ts";
 import type { WordField, WordReading } from "./word-reading.ts";
 import type { WordLimits } from "./word-zip.ts";
@@ -69,7 +70,7 @@ const differs = (a: Description, b: Description): boolean =>
  * from the data, shared by every field that names it.
  */
 export function bindFieldData(request: {
-  reading: WordReading;
+  reading: Pick<WordReading, "fields">;
   works: Work[];
   limits: WordLimits;
   /** Makes the record of a provisional source from a field's data, and returns it. */
@@ -208,7 +209,9 @@ export type EntryBinding =
   | { several: string[] };
 
 export interface Placing {
-  reading: WordReading;
+  reading: Pick<WordReading, "document" | "fields">;
+  /** For a reading whose layout may be in doubt, as a PDF's: what typed notes have to respect. */
+  doubts?: NoteDoubts;
   found: Layout;
   result: AuthorDateResult;
   works: Work[];
@@ -237,6 +240,25 @@ export interface Placed {
 
 const hasWords = (text: string): boolean => /[\p{L}\p{N}]/u.test(text);
 
+/**
+ * What stands of a typed note's binding where the reading may be in doubt
+ * (CONTRACT-003 I; BR-1529 and BR-1530): a note is rewritten only where nothing
+ * divides it and, with a hyphen kept at a line end, both readings of the text
+ * bind it alike. Doubt only withholds.
+ */
+function underDoubt(binding: NoteBinding, doubts: NoteDoubts | undefined, note: NoteIn, paragraph: Paragraph, context: NoteContext): NoteBinding {
+  if (!doubts) return binding;
+  const other = withoutHyphens(paragraph);
+  const second = other === undefined ? undefined : bindNote(other.trim(), context);
+  const said = (b: NoteBinding) => JSON.stringify(b.state === "bound" ? b.parts.map((x) => [x.work.id, x.locator ?? "", x.rule]) : b.state);
+  const agrees = second === undefined || said(second) === said(binding);
+  if (binding.state !== "bound" && agrees) return binding;
+  if (binding.state === "bound" && agrees && !doubts.divided(note)) return binding;
+  const candidates = [...new Set([binding, ...(second ? [second] : [])].flatMap((b) =>
+    (b.state === "bound" ? b.parts.map((x) => x.work.id) : b.state === "ambiguous" ? b.candidates : [])))];
+  return candidates.length > 0 ? { state: "ambiguous", reason: "note_uncertain_layout", candidates } : { state: "unclassified" };
+}
+
 interface NoteState { single?: string; candidates: string[] }
 
 export function placeReferences(p: Placing): Placed {
@@ -249,7 +271,7 @@ export function placeReferences(p: Placing): Placed {
   const cited = new Set<string>();
   const notes = new Map<string, NoteState>();
   /** Whether a note read so far was left as typed, with nothing in it linked. */
-  let earlierUnbound = false;
+  let earlierUnbound = p.doubts?.earlierUnbound ?? false;
   const detached = new Set([...p.found.detached].flatMap((n) => n.paragraphs));
   const brackets = new Map<number, Bracket[]>();
   for (const bracket of p.result.brackets) brackets.set(bracket.paragraph, [...brackets.get(bracket.paragraph) ?? [], bracket]);
@@ -333,7 +355,7 @@ export function placeReferences(p: Placing): Placed {
       }))),
     ];
     const candidates = [...new Set(sources)];
-    if (note.paragraphs.length !== 1 || p.found.detached.has(note)) return { candidates };
+    if (note.paragraphs.length !== 1 || p.found.detached.has(note) || p.doubts?.divided(note)) return { candidates };
     const text = paragraphs[note.paragraphs[0]!]!.text;
     const alone = (start: number, end: number) => !hasWords(text.slice(0, start) + text.slice(end));
     const [first] = written;
@@ -372,11 +394,13 @@ export function placeReferences(p: Placing): Placed {
       !own.some((b) => b.state !== "unlinked" && b.items.some((i) => i.state === "linked"));
     let asked: string[] = [];
     if (typed) {
-      const previous = notes.get(`${note.kind} ${Number(note.number) - 1}`);
-      const binding = bindNote(text, {
+      const before = p.doubts ? p.doubts.previous(note) : undefined;
+      const previous = notes.get(p.doubts ? `${note.kind} ${before?.note.number}` : `${note.kind} ${Number(note.number) - 1}`);
+      const context = {
         works: p.works, cited, earlierUnbound, previousCandidates: previous?.candidates ?? [],
-        ...(previous?.single !== undefined ? { previous: previous.single } : {}),
-      });
+        ...(previous?.single !== undefined && (!p.doubts || before!.shown) ? { previous: previous.single } : {}),
+      };
+      const binding = underDoubt(bindNote(text, context), p.doubts, note, paragraph, context);
       if (binding.state === "bound") {
         const position = p.position(index!, 0, paragraph.text.length);
         mark(index!, 0, paragraph.text.length, binding.parts.map((part) => {

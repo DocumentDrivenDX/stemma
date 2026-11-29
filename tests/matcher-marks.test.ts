@@ -114,7 +114,7 @@ describe("citations (CONTRACT-003 I, Citations)", () => {
 
 describe("incomplete lists (CONTRACT-003 I, Incomplete lists)", () => {
   const pages = (d: Document, of: number[]): Document => ({
-    ...d, paragraphs: d.paragraphs.map((p, i) => ({ ...p, lines: [{ page: of[i]!, box: { x0: 0, y0: 0, x1: 1, y1: 1 }, start: 0, end: p.text.length }] })),
+    ...d, paragraphs: d.paragraphs.map((p, i) => ({ ...p, lines: [{ page: of[i]!, line: 1, box: { x0: 0, y0: 0, x1: 1, y1: 1 }, start: 0, end: p.text.length }] })),
   });
 
   test.each([[1, false], [2, true], [3, true], [5, true], [6, false]])("an unread page %i, for text on page 2 and a list that ends on page 4", (unread, incomplete) => {

@@ -1,7 +1,7 @@
 // `version`, `doctor` and `init`.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { LIMITS } from "@stemma/core";
+import { LIMITS, PDF_MANUSCRIPT_LIMITS } from "@stemma/core";
 import { WORD_LIMITS } from "@stemma/intake";
 import { initProject } from "@stemma/workspace";
 import { emit, type Options, tools, usageError, VERSION } from "../context.ts";
@@ -32,6 +32,7 @@ function doctor(options: Options): number {
     platform_status: "Development tests have run on macOS (Apple silicon) only. No release has been observed in a desktop app; other systems are untested.",
     source_limits: LIMITS,
     word_limits: WORD_LIMITS,
+    pdf_manuscript_limits: PDF_MANUSCRIPT_LIMITS,
     originals_cache: project ? existsSync(join(project, ".stemma/originals")) : false,
   };
   const missing = ISOLATION_FLAGS.filter((f) => !flags[f]);
@@ -46,6 +47,7 @@ function doctor(options: Options): number {
     `Platform: ${info.platform}. ${info.platform_status}`,
     `Limits on originals: ${LIMITS.input_bytes / 1048576} MiB a file, ${LIMITS.text_bytes / 1048576} MiB of text and ${LIMITS.parts} pages or sections. Reading a PDF is stopped past ${LIMITS.pdf_memory_bytes / 1073741824} GiB of memory.`,
     `Limits on a Word manuscript: ${WORD_LIMITS.file_bytes / 1048576} MiB a file, ${WORD_LIMITS.total_bytes / 1048576} MiB expanded, ${WORD_LIMITS.entries} archive entries. No Word file saved by a real tool has been tested.`,
+    `Limits on a PDF manuscript: ${PDF_MANUSCRIPT_LIMITS.file_bytes / 1048576} MiB a file, ${PDF_MANUSCRIPT_LIMITS.pages} pages, ${PDF_MANUSCRIPT_LIMITS.text_bytes / 1048576} MiB of text, ${PDF_MANUSCRIPT_LIMITS.pieces} pieces of text, ${PDF_MANUSCRIPT_LIMITS.annotations} annotations and ${PDF_MANUSCRIPT_LIMITS.milliseconds / 1000} seconds. Reading it is stopped past ${PDF_MANUSCRIPT_LIMITS.memory_bytes / 1073741824} GiB of memory. No PDF saved by a real tool has been tested.`,
     missing.length === 0
       ? "Start flags: no run-time downloads, and no .env or bunfig.toml is loaded."
       : `WARNING: started without ${missing.join(" ")}. A .env or bunfig.toml in the working directory could run code or change settings.`,

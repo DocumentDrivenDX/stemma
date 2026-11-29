@@ -256,6 +256,12 @@ records, not from the files.
 - As built, a run of table paragraphs is one `unconverted` block with a line for
   each row. Character formatting, lists, block quotations, and captions' role
   are not carried; headings below level 4 are written as level 4.
+- A PDF is written the same way (CONTRACT-003 I): one PDF file is one chapter,
+  and the reader assigns no table or caption, so layout it cannot tell is
+  ordinary paragraphs. An endnote that no number in the text refers to is not
+  written as a definition: its text goes into an `unconverted` block with an
+  `intake_item`. A reference list whose entries cannot be separated carries no
+  entry, so its title and lines stay in the chapter.
 - It converts only features in E available at its step. Other content that
   carries text goes into an `unconverted` block holding the extracted text, with
   an `intake_item`; content without text is reported with its position. Nothing

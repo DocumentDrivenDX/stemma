@@ -6,6 +6,7 @@
 // paragraph. A match against recognized text shows agreement with that text only.
 import { canonical, type Corpus, idOf, isObject, type JsonObject, type LoadedFile, sha256 } from "@stemma/records";
 import { result } from "../findings.ts";
+import { keptHyphensIn, readingsWithout } from "../matching/kept-hyphens.ts";
 import { type Closest, findClosest, findQuotation, FOLD_WORDS, type Found, QUOTE_PROFILE, renderQuotation, type Span, type Within } from "../matching/quote-fold.ts";
 import { paragraphNumbers, placeOf, SourceTexts, type StreamName, type TextView } from "../matching/texts.ts";
 import { addressText, textAt } from "../passages.ts";
@@ -16,6 +17,8 @@ import { citedPages, locatorParts, numberOf } from "./locators.ts";
 import { itemOf, subjectOf } from "./records.ts";
 
 const CHECK = "quote.present";
+
+const HYPHEN_REMOVED = "a hyphen that the chapter's PDF kept at a line end, removed from the quotation";
 
 const at = (name: string, value: string): Evidence => ({ name, class: "location", value });
 const meta = (name: string, value: string): Evidence => ({ name, class: "metadata", value });
@@ -44,21 +47,32 @@ function place(search: Search, start: number, end: number): Evidence[] {
  * One quotation against the streams that may hold it. A pass names how it was
  * compared; anything else shows the closest source text where one is close.
  */
-export function compareQuotation(quotation: string, searches: Search[], skipped: number): Verdict {
+export function compareQuotation(quotation: string, searches: Search[], skipped: number, keptHyphens: string[] = []): Verdict {
   const profile = meta("profile", QUOTE_PROFILE);
-  let found: { search: Search; match: Found } | undefined;
+  let found: { search: Search; match: Found; removed: string[] } | undefined;
   for (const search of searches) {
     const match = findQuotation(search.view.folded(search.stream), quotation, search.within);
-    if (match && (!found || (found.match.match === "normalized" && match.match === "exact"))) found = { search, match };
+    if (match && (!found || (found.match.match === "normalized" && match.match === "exact"))) found = { search, match, removed: [] };
+  }
+  // Only where the words are nowhere as printed is a PDF's line-end hyphen read as no part of its word (BR-1535).
+  const hyphens = found || keptHyphens.length === 0 ? [] : keptHyphensIn(quotation, keptHyphens);
+  for (const search of hyphens.length > 0 ? searches : []) {
+    const stored = search.view.folded(search.stream);
+    for (const reading of readingsWithout(stored, quotation, hyphens)) {
+      const match = findQuotation(stored, reading.quotation, search.within);
+      if (match) found ??= { search, match: { ...match, match: "normalized" }, removed: reading.removed };
+    }
   }
   if (found) {
-    const { search, match } = found;
+    const { search, match, removed } = found;
+    const allowed = [...match.folds.map((f) => FOLD_WORDS[f]), ...(removed.length > 0 ? [HYPHEN_REMOVED] : [])];
     return {
       outcome: "pass",
       evidence: [
         meta("match", match.match), profile,
-        ...(match.folds.length > 0 ? [meta("differences_allowed", match.folds.map((f) => FOLD_WORDS[f]).join("; "))] : []),
+        ...(allowed.length > 0 ? [meta("differences_allowed", allowed.join("; "))] : []),
         ...match.joined.map((word) => sourceText("joined_at_line_end", word)),
+        ...removed.map((word): Evidence => ({ name: "pdf_line_end_hyphen_removed", class: "manuscript", value: word })),
         ...(match.match === "normalized" ? [sourceText("source_passage", search.view.streams[search.stream].text.slice(match.start, match.end))] : []),
         ...place(search, match.start, match.end),
       ],
@@ -163,7 +177,7 @@ function unpairedResults(corpus: Corpus): Result[] {
 export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
   const results: Result[] = [];
 
-  for (const { use, text: quotation, locus } of cited(corpus).quoted) {
+  for (const { use, text: quotation, locus, keptHyphens } of cited(corpus).quoted) {
     const { key, matches } = use;
     // A key that names no single source is cite.key's finding.
     if (matches.length !== 1) continue;
@@ -173,7 +187,7 @@ export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): R
     const departed = use.written ? undefined : departures(corpus, use.record!.data!);
     const verdict: Verdict = departed
       ? { outcome: "fail", reason: "citation_differs", evidence: departed }
-      : compareQuotation(quotation, searchesOf(views), unusable);
+      : compareQuotation(quotation, searchesOf(views), unusable, keptHyphens);
     results.push(result({
       check: CHECK, outcome: verdict.outcome, ...("reason" in verdict ? { reason: verdict.reason } : {}),
       subject: use.subject, locus: `${locus}#quotation`, source,
@@ -216,16 +230,20 @@ export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): R
 
 interface Occurrence { view: TextView; stream: StreamName; start: number; end: number }
 
-function occurrences(views: TextView[], quotation: string, most = 50): Occurrence[] {
+function occurrences(views: TextView[], quotation: string, keptHyphens: string[] = [], most = 50): Occurrence[] {
   const out: Occurrence[] = [];
+  const hyphens = keptHyphens.length === 0 ? [] : keptHyphensIn(quotation, keptHyphens);
   for (const { view, stream } of searchesOf(views)) {
-    let after = -1;
-    while (out.length < most) {
-      let found = findQuotation(view.folded(stream), quotation, (s) => s.start > after);
-      if (!found) break;
-      for (let earlier; (earlier = findQuotation(view.folded(stream), quotation, (s) => s.start > after && s.start < found!.start)); ) found = earlier;
-      after = found.start;
-      out.push({ view, stream, start: found.start, end: found.end });
+    // As printed, and as read without a hyphen that a PDF kept at a line end.
+    for (const words of [quotation, ...readingsWithout(view.folded(stream), quotation, hyphens).map((r) => r.quotation)]) {
+      let after = -1;
+      while (out.length < most) {
+        let found = findQuotation(view.folded(stream), words, (s) => s.start > after);
+        if (!found) break;
+        for (let earlier; (earlier = findQuotation(view.folded(stream), words, (s) => s.start > after && s.start < found!.start)); ) found = earlier;
+        after = found.start;
+        out.push({ view, stream, start: found.start, end: found.end });
+      }
     }
   }
   return out;
@@ -280,13 +298,13 @@ const pageQuotations = (corpus: Corpus): QuotedUse[] =>
   cited(corpus).quoted.filter(({ use }) => PAGE_TERMS.includes(String(use.locator?.label)));
 
 export function quotePageResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
-  return pageQuotations(corpus).flatMap(({ use, text, locus }) => {
+  return pageQuotations(corpus).flatMap(({ use, text, locus, keptHyphens }) => {
     const { key, matches } = use;
     if (matches.length !== 1) return [];
     const source = idOf(matches[0]!)!;
     const locator = use.locator!;
     const named = citedLabels(locator);
-    const found = occurrences(texts.of(source).views, text);
+    const found = occurrences(texts.of(source).views, text, keptHyphens);
     // Words that are not found are quote.present's finding; an unreadable locator is locator.extent's.
     if (!named || found.length === 0) return [];
     const judged = found.map((o) => ({ o, where: whereIs(o, String(locator.label), named) }));
