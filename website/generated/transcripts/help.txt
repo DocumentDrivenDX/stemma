@@ -109,6 +109,10 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              print the bundle a judge in a separate context is given; calls no model
   support record --input <file|->
              save the judge's answer; it is a model's judgment, not verification
+  audit record --input <file|-> --actor model:<name>
+             save one stage of a chapter audit: rival readings first, then citation repair
+  disclosure
+             what the records show of AI use, and what they do not; writes nothing
   research list
   research record --input <file|-> --actor <kind>:<name>   a search that was run elsewhere and its candidates; Stemma runs none
   research corpus <query>... [--save --actor <kind>:<name>]   the project's own sources, offline, with what was not searched
