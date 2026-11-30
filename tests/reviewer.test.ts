@@ -297,7 +297,8 @@ describe("a catalogue title, which a source states too", () => {
       const made = exportGraph(held, { version: "t", template: TEMPLATE, reviewer: { scrub: used, canDisclose: false } });
       expect({ example, left: exportLeakResults(held, used, made) }).toEqual({ example, left: [] });
     }
-  });
+    // It reads and exports both examples; on a GitHub macOS runner it once took 33 s.
+  }, 120_000);
 });
 
 describe("package.leak and the packaged report", () => {

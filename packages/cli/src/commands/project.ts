@@ -29,7 +29,7 @@ function doctor(options: Options): number {
     project,
     start_flags: flags,
     platform: `${process.platform}-${process.arch}`,
-    platform_status: "Development tests have run on macOS (Apple silicon) only. No release has been observed in a desktop app; other systems are untested.",
+    platform_status: "Development tests run on macOS, Linux and Windows build machines, with some tests skipped on Linux and more on Windows. No release has been observed in a desktop app.",
     source_limits: LIMITS,
     word_limits: WORD_LIMITS,
     pdf_manuscript_limits: PDF_MANUSCRIPT_LIMITS,
