@@ -227,18 +227,18 @@ describe("US-119-AC9: how a run ends", () => {
   }, 60_000);
 
   test("it stops after the idle time without use, and use keeps it running", async () => {
-    // 1.2 s without use.
-    const one = await Browsing.start(project(), ["--idle-minutes", "0.02"]);
+    // 1.2 s without use. On Windows 6 s: reading the process table there takes longer than 1.2 s.
+    const one = await Browsing.start(project(), ["--idle-minutes", WINDOWS ? "0.1" : "0.02"]);
     const [worker] = childrenOf(one.run.child.pid);
-    // Used every quarter second for 2 s, more than the idle time.
-    for (let i = 0; i < 8; i++) {
+    // Used every quarter second for longer than the idle time.
+    for (let i = 0; i < (WINDOWS ? 28 : 8); i++) {
       await Bun.sleep(250);
       expect((await one.call("/api/status")).status).toBe(200);
     }
     // Refused calls are not use.
     const keepTrying = setInterval(() => void post(one.info, "/api/status", {}, "wrong").catch(() => {}), 100);
     try {
-      expect(await one.run.ended(8000)).toBe(0);
+      expect(await one.run.ended(WINDOWS ? 20_000 : 8000)).toBe(0);
     } finally {
       clearInterval(keepTrying);
     }
