@@ -6,6 +6,7 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PAGES, render } from "./lib/pages.ts";
 import { siteFonts } from "./lib/fonts.ts";
+import { NO_CONFIG_FLAG } from "../packages/cli/src/runtime.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const OUT = join(import.meta.dir, "dist");
@@ -15,7 +16,7 @@ mkdirSync(join(OUT, "fonts"), { recursive: true });
 for (const page of PAGES) writeFileSync(join(OUT, page.file), render(page));
 
 const tailwind = Bun.spawnSync([
-  process.execPath, "--no-install", "--no-env-file", "--config=/dev/null", "--bun",
+  process.execPath, "--no-install", "--no-env-file", NO_CONFIG_FLAG, "--bun",
   join(ROOT, "node_modules/.bin/tailwindcss"), "--input", "website/src/site.css", "--output", join(OUT, "tailwind.css"), "--minify",
 ], { cwd: ROOT });
 if (tailwind.exitCode !== 0) throw new Error(tailwind.stderr.toString());

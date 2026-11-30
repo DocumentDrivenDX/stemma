@@ -1,7 +1,7 @@
-# Runs the project's tests on Linux, macOS and Windows on each release tag
-# (ADR-007; FR-78). It is advisory: nothing waits on it, and publish.yml does not
-# depend on it, so a failure here stops no release. A failure is still a defect to
-# fix or to state at release. It publishes and pushes nothing, needs no secret or
+# Runs the project's tests on Linux, macOS and Windows on each release tag, or
+# when someone starts it by hand (ADR-007; FR-78). It is advisory: nothing waits
+# on it, and publish.yml does not depend on it, so a failure here stops no
+# release. A failure is still a defect to fix or to state at release. It publishes and pushes nothing, needs no secret or
 # key, and calls no model.
 #
 # On Windows it also sets up the pinned Bun with the PowerShell launcher and runs
@@ -13,6 +13,8 @@ name: tests
 on:
   push:
     tags: ["v*"]
+  # To try a change on these systems without making a release.
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

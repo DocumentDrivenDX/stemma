@@ -75,12 +75,12 @@ if ($machine -ne 'AMD64') { Stop-Stemma "this launcher runs on 64-bit x86 Window
 
 $dir = Join-Path $data "bun-$version"
 $bun = Join-Path $dir 'bun.exe'
-$isolation = @('--no-install', '--no-env-file', '--config=/dev/null')
+$isolation = @('--no-install', '--no-env-file', '--config=NUL')
 
 function Test-Ready {
   if (-not (Test-Path -LiteralPath $bun -PathType Leaf)) { return $false }
   try {
-    $said = Start-Program $bun @('--no-env-file', '--config=/dev/null', '--version') @{} $true
+    $said = Start-Program $bun @('--no-env-file', '--config=NUL', '--version') @{} $true
   } catch {
     return $false
   }

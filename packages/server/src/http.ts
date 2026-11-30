@@ -398,7 +398,13 @@ export async function listen(options: ListenOptions): Promise<Listening> {
   server.headersTimeout = limits.requestMs;
   server.requestTimeout = limits.requestMs;
   server.keepAliveTimeout = 1;
-  server.maxConnections = limits.connections;
+  // The server counts them itself: `maxConnections` closed none on Bun on Linux.
+  let open = 0;
+  server.on("connection", (socket) => {
+    if (open >= limits.connections) return void socket.destroy();
+    open++;
+    socket.once("close", () => open--);
+  });
   // No client of this server asks to send a body only if invited.
   server.on("checkContinue", (_request, response: ServerResponse) => refuse(response, 417, "bad_request", "Expect is not supported."));
   await new Promise<void>((resolve, reject) => {

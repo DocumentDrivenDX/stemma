@@ -11,6 +11,7 @@ import { canonical, type JsonObject } from "../packages/records/src/index.ts";
 import { randomToken, readProject, withWriteLock, writeProjectFile, writeStaged } from "../packages/workspace/src/index.ts";
 import { ROOT, temporary } from "./helpers.ts";
 import { corpusOf, docx, footnoted, newProject, type Project, references, resultsOf, takeOver, text } from "./rounds-fixture.ts";
+import { NO_CONFIG_FLAG } from "../packages/cli/src/runtime.ts";
 
 const CHAPTER = docx([
   text("The Weirs of an Invented River", "H1"),
@@ -424,7 +425,7 @@ describe("the commands", () => {
     const digest = () => createHash("sha256").update(readFileSync(original)).digest("hex");
     const hash = digest();
     const command = (...args: string[]) => {
-      const done = spawnSync(process.execPath, ["--no-install", "--no-env-file", "--config=/dev/null", join(ROOT, "dist/stemma.js"), ...args, "--project", project.root], { encoding: "utf8" });
+      const done = spawnSync(process.execPath, ["--no-install", "--no-env-file", NO_CONFIG_FLAG, join(ROOT, "dist/stemma.js"), ...args, "--project", project.root], { encoding: "utf8" });
       return { code: done.status, out: done.stdout, err: done.stderr };
     };
     const listed = command("rounds", "status", "--limit", "2");

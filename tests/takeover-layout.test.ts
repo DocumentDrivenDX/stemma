@@ -11,6 +11,7 @@ import {
 } from "../packages/manuscript/src/index.ts";
 import { randomToken, readProject, withWriteLock, writeStaged } from "../packages/workspace/src/index.ts";
 import { ROOT, temporary, zip } from "./helpers.ts";
+import { NO_CONFIG_FLAG } from "../packages/cli/src/runtime.ts";
 
 const OOXML = "http://schemas.openxmlformats.org";
 const NS = `xmlns:w="${OOXML}/wordprocessingml/2006/main" xmlns:r="${OOXML}/officeDocument/2006/relationships"`;
@@ -131,7 +132,7 @@ describe("the Word reader's layout", () => {
 describe("takeover writes the layout into the Stemma copy", () => {
   const root = join(temporary(), "book");
   const command = (...args: string[]) =>
-    spawnSync(process.execPath, ["--no-install", "--no-env-file", "--config=/dev/null", join(ROOT, "dist/stemma.js"), ...args, "--project", root], { encoding: "utf8" });
+    spawnSync(process.execPath, ["--no-install", "--no-env-file", NO_CONFIG_FLAG, join(ROOT, "dist/stemma.js"), ...args, "--project", root], { encoding: "utf8" });
   expect(command("init").status).toBe(0);
   let n = 0;
   const plan = planTakeover({

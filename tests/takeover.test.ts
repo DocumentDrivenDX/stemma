@@ -11,6 +11,7 @@ import { loadCorpus } from "../packages/records/src/index.ts";
 import { type Chapter, readManuscript, tidy, verifyChapter, writeChapter } from "../packages/manuscript/src/index.ts";
 import { randomToken, readProject, withWriteLock, writeStaged } from "../packages/workspace/src/index.ts";
 import { ROOT, temporary, zip } from "./helpers.ts";
+import { NO_CONFIG_FLAG } from "../packages/cli/src/runtime.ts";
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -63,7 +64,7 @@ const LOCKS: Parts = {
 };
 
 const command = (project: string, ...args: string[]) => {
-  const done = spawnSync(process.execPath, ["--no-install", "--no-env-file", "--config=/dev/null", join(ROOT, "dist/stemma.js"), ...args, "--project", project], { encoding: "utf8" });
+  const done = spawnSync(process.execPath, ["--no-install", "--no-env-file", NO_CONFIG_FLAG, join(ROOT, "dist/stemma.js"), ...args, "--project", project], { encoding: "utf8" });
   return { code: done.status, out: done.stdout, err: done.stderr };
 };
 

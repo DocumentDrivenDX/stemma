@@ -10,6 +10,7 @@ import { planReportRecords, runChecks } from "@stemma/core";
 import { loadCorpus, type ProjectContent } from "@stemma/records";
 import { builtCli, temporary } from "./helpers.ts";
 import { content, project, standard } from "./source-view-fixture.ts";
+import { NO_CONFIG_FLAG } from "../packages/cli/src/runtime.ts";
 
 const { one, two, note } = standard();
 const base = (): ProjectContent => content(project({ records: [one, two, note] }));
@@ -157,7 +158,7 @@ test("the command writes the valid records, says the rest, and exits 1; run on a
     writeFileSync(join(root, file.path), file.bytes!);
   }
   const command = (input: unknown, ...more: string[]) => spawnSync(process.execPath,
-    ["--no-install", "--no-env-file", "--config=/dev/null", cli, "report", "record", "--input", "-", ...more, "--project", root],
+    ["--no-install", "--no-env-file", NO_CONFIG_FLAG, cli, "report", "record", "--input", "-", ...more, "--project", root],
     { encoding: "utf8", input: JSON.stringify(input) });
   const claims = () => { try { return readdirSync(join(root, "records/claims")); } catch { return []; } };
 
