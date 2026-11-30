@@ -39,6 +39,9 @@ export function createHighlighter(command: string[], limits: Partial<typeof HIGH
       ended = true;
       child.kill("SIGKILL");
     };
+    // Bun can report the exit of a process that ends at once before `spawn` returns.
+    let over = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const child = Bun.spawn(command, {
       // What the PDF library prints could quote the file, so it goes nowhere.
       stdin: "ignore", stdout: "ignore", stderr: "ignore", serialization: "advanced",
@@ -47,12 +50,13 @@ export function createHighlighter(command: string[], limits: Partial<typeof HIGH
         end();
       },
       onExit(done) {
+        over = true;
         clearTimeout(timer);
         stop = undefined;
         resolve(answer ?? noHighlight(late ? "too_slow" : !ended && endedForMemory(done.signalCode, done.exitCode) ? "too_much_memory" : "failed"));
       },
     });
-    const timer = setTimeout(() => {
+    if (!over) timer = setTimeout(() => {
       late = true;
       end();
     }, bounds.ms);

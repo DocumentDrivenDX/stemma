@@ -8,7 +8,7 @@ import { LIMITS } from "@stemma/core";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { readInOwnProcess } from "../packages/cli/src/pdf-reading.ts";
 import { readPdf } from "../packages/extract/src/index.ts";
-import { builtCli, temporary } from "./helpers.ts";
+import { builtCli, temporary, slashed } from "./helpers.ts";
 import { rawPdf, stream } from "./highlight-pdf.ts";
 import { makePdf } from "./pdf.ts";
 
@@ -66,7 +66,7 @@ function run(bin: string, args: string[]) {
   return { code: done.exitCode, out: done.stdout.toString(), err: done.stderr.toString() };
 }
 
-const everything = (root: string) => [...new Bun.Glob("**/*").scanSync({ cwd: root, dot: true })].sort()
+const everything = (root: string) => [...new Bun.Glob("**/*").scanSync({ cwd: root, dot: true })].map(slashed).sort()
   .map((path) => `${path} ${Bun.hash(readFileSync(join(root, path)))}`);
 
 function book() {

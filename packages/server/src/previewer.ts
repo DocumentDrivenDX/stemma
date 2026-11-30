@@ -140,8 +140,10 @@ export function createPreviewer(
       else if (endedForMemory(signal, code)) answered(failed("too_much_memory", "The preview's process was ended, as when it passes its memory limit. `build draft` has no such limit."));
       else answered(failed("failed", "The preview's process ended without an answer, which may be a Stemma defect."));
     };
+    // Bun can report the exit of a process that ends at once before `spawn` returns.
+    let over = false;
     try {
-      let over = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const child = Bun.spawn(command, {
         // What the worker and the typesetter print could quote the project's text, so it goes nowhere.
         stdin: "ignore", stdout: "ignore", stderr: "ignore", serialization: "advanced", detached: true,
@@ -161,15 +163,17 @@ export function createPreviewer(
         // A process that has ended may have left its number to another.
         if (!over) endGroup(child.pid);
       };
-      const timer = setTimeout(() => {
+      if (!over) timer = setTimeout(() => {
         why = "too_slow";
         mine.end();
       }, bounds.ms);
+      // A process already ended has been answered for: nothing is sent to it.
+      if (over) return mine;
       running.add(mine);
       child.send({ root: project.root, identity, data: project.data, directory: join(directory, WORK), memory: bounds.memory } satisfies PreviewWork);
     } catch {
       mine.end();
-      if (!running.has(mine)) finish(null);
+      if (!over && !running.has(mine)) finish(null);
     }
     return mine;
   }
