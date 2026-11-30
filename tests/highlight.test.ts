@@ -17,7 +17,7 @@ import { temporary } from "./helpers.ts";
 import { corpusOf, standard } from "./source-view-fixture.ts";
 import { servedData } from "../packages/graph/src/export.ts";
 import { emptyManuscript } from "../packages/core/src/manuscript-view.ts";
-import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
+import { NO_CONFIG_FLAG } from "../packages/cli/src/runtime.ts";
 import { endedForMemory } from "../packages/core/src/memory-end.ts";
 
 const WORDS = "The tide table was kept by the harbour clerk.";
@@ -540,7 +540,7 @@ describe("US-123-AC6 the reading is bounded", () => {
   const worker = (code: string): string[] => {
     const path = join(temporary(), "worker.js");
     writeFileSync(path, code);
-    return [process.execPath, ...ISOLATION_FLAGS, path];
+    return [process.execPath, "--no-install", "--no-env-file", NO_CONFIG_FLAG, path];
   };
   const SLOW = "process.on('message', () => {}); setInterval(() => {}, 1000);";
   let released = 0;
@@ -584,7 +584,7 @@ function unpacksLarge(count: number): Uint8Array {
 }
 
 describe("US-123-AC6 the reading's memory is bounded", () => {
-  const worker = [process.execPath, ...ISOLATION_FLAGS, join(import.meta.dir, "../packages/cli/src/highlight-worker.ts")];
+  const worker = [process.execPath, "--no-install", "--no-env-file", NO_CONFIG_FLAG, join(import.meta.dir, "../packages/cli/src/highlight-worker.ts")];
   const read = async (bytes: Uint8Array, memory: number) => {
     let answer: Highlight | undefined;
     const child = Bun.spawn(worker, {

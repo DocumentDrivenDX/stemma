@@ -3,7 +3,7 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
+import { NO_CONFIG_FLAG } from "../packages/cli/src/runtime.ts";
 
 const root = join(import.meta.dir, "..");
 // website/generate.ts names a build of its own.
@@ -12,7 +12,7 @@ const base = mkdtempSync(join(tmpdir(), "stemma-demo-"));
 const book = join(base, "book");
 const materials = join(base, "materials");
 cpSync(join(root, "fixtures/materials"), materials, { recursive: true });
-const FLAGS = [...ISOLATION_FLAGS];
+const FLAGS = ["--no-install", "--no-env-file", NO_CONFIG_FLAG];
 const AUTHOR = ["--actor", "person:demo-author"];
 const WHEN = "2026-01-05T09:00:00Z";
 

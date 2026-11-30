@@ -17,6 +17,7 @@ import { createHighlighter } from "../packages/server/src/highlighter.ts";
 import { makePdf } from "../tests/pdf.ts";
 import { endMcp, McpHost, stubOpener } from "../tests/mcp-run.ts";
 import { copyExample, removeTemporaries } from "../tests/helpers.ts";
+import { NO_CONFIG_FLAG } from "../packages/cli/src/runtime.ts";
 
 const root = join(import.meta.dir, "..");
 const release = join(root, "dist/release");
@@ -230,7 +231,7 @@ async function checkBrowse(): Promise<void> {
     if (!existsSync(join(installed, "dist/explorer-licenses", licence))) fail(`the installed plugin lacks dist/explorer-licenses/${licence}`);
   }
   // The installed copy's process that places marks on an original, with the PDF library inside it (US-123-AC7).
-  const reader2 = createHighlighter([process.execPath, "--no-install", "--no-env-file", "--config=/dev/null", join(installed, "dist/highlight-worker.js")]);
+  const reader2 = createHighlighter([process.execPath, "--no-install", "--no-env-file", NO_CONFIG_FLAG, join(installed, "dist/highlight-worker.js")]);
   const pageWords = "An invented harbour page.";
   const bytes = readFileSync(scan);
   const marked = await reader2.place({ sha256: digest, size: bytes.length, page: 1, page_count: 1, text_sha256: new Bun.CryptoHasher("sha256").update(pageWords).digest("hex"), ranges: [[12, 19]] }, async () => ({ bytes, release: () => {} }));

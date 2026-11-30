@@ -16,7 +16,7 @@ function version(options: Options): number {
 }
 
 function doctor(options: Options): number {
-  const flags = Object.fromEntries(ISOLATION_FLAGS.map((f) => [f, startedWith(f, process.execArgv, process.platform)]));
+  const flags = Object.fromEntries(ISOLATION_FLAGS.map((f) => [f, startedWith(f, process.execArgv)]));
   const root = options.project ? resolve(options.project) : undefined;
   const project = root ?? "";
   const versions = tools() as { stemma: string; bun: string; sqlite: string; "stemma-convert": string; "pdfjs-dist": string };

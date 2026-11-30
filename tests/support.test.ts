@@ -11,7 +11,7 @@ import {
 import { canonical, type Corpus, loadCorpus, recordPath, sha256 } from "@stemma/records";
 import { builtCli, ROOT, temporary } from "./helpers.ts";
 import { AT, citation, content, PAGES, type Page, project, type Rec, standard, VOLUME } from "./source-view-fixture.ts";
-import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
+import { NO_CONFIG_FLAG } from "../packages/cli/src/runtime.ts";
 
 const CHAPTER = "chp-aaaaaaaaaaaa";
 const PATH = `manuscript/${CHAPTER}.md`;
@@ -352,7 +352,7 @@ describe("the command line", () => {
       writeFileSync(join(root, file.path), file.bytes!);
     }
     const stemma = (...args: string[]) => {
-      const done = Bun.spawnSync([process.execPath, ...ISOLATION_FLAGS, cli, ...args, "--project", root]);
+      const done = Bun.spawnSync([process.execPath, "--no-install", "--no-env-file", NO_CONFIG_FLAG, cli, ...args, "--project", root]);
       return { code: done.exitCode, out: done.stdout.toString(), err: done.stderr.toString() };
     };
     expect(stemma("support", "list").out).toContain(`${CLAIM}  --passage psg-onepage00001  (missing)`);

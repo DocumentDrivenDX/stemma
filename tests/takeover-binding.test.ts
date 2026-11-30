@@ -13,7 +13,7 @@ import { compareWorks, describe as described, entryNames, type Work } from "../p
 import { readManuscript } from "../packages/manuscript/src/index.ts";
 import { readProject } from "../packages/workspace/src/index.ts";
 import { ROOT, temporary, zip } from "./helpers.ts";
-import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
+import { NO_CONFIG_FLAG } from "../packages/cli/src/runtime.ts";
 
 // ---- Invented Word files ----
 
@@ -60,7 +60,7 @@ const zotero = (items: { itemData: object; locator?: string; prefix?: string }[]
 // ---- A project and the command line ----
 
 const command = (project: string, ...args: string[]) => {
-  const done = spawnSync(process.execPath, [...ISOLATION_FLAGS, join(ROOT, "dist/stemma.js"), ...args, "--project", project], { encoding: "utf8" });
+  const done = spawnSync(process.execPath, ["--no-install", "--no-env-file", NO_CONFIG_FLAG, join(ROOT, "dist/stemma.js"), ...args, "--project", project], { encoding: "utf8" });
   return { code: done.status, out: done.stdout, err: done.stderr };
 };
 

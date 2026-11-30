@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { isolationFlags, PINNED_BUN } from "../packages/cli/src/runtime.ts";
+import { ISOLATION_FLAGS, PINNED_BUN } from "../packages/cli/src/runtime.ts";
 import { LAUNCHERS } from "../scripts/build.ts";
 import { ROOT } from "./helpers.ts";
 
@@ -24,7 +24,9 @@ describe("the PowerShell launcher says what the shell launcher says", () => {
   });
 
   test("Bun is started with every isolation flag, and the data directory is passed on", () => {
-    expect(ps1).toContain(`$isolation = @(${isolationFlags("win32").map((f) => `'${f}'`).join(", ")})`);
+    // The same flags, but for the name of the empty file, which is Windows's own.
+    const flags = ISOLATION_FLAGS.map((f) => (f.startsWith("--config=") ? "--config=NUL" : f));
+    expect(ps1).toContain(`$isolation = @(${flags.map((f) => `'${f}'`).join(", ")})`);
     expect(ps1).toContain("STEMMA_DATA = $data");
   });
 
@@ -54,9 +56,12 @@ describe("hosted runs are for release tags only, and advisory (ADR-007)", () => 
   const names = readdirSync(join(ROOT, ".github/workflows"));
   const workflow = (name: string) => Bun.YAML.parse(read(`.github/workflows/${name}`)) as Workflow;
 
-  test("every workflow starts only when a release tag is pushed", () => {
+  test("a release tag starts every workflow, and only the test run may also be started by hand", () => {
     expect(names.sort()).toEqual(["publish.yml", "rebuild-report.yml", "tests.yml"]);
-    for (const name of names) expect([name, workflow(name).on]).toEqual([name, { push: { tags: ["v*"] } }]);
+    for (const name of names) {
+      const byHand = name === "tests.yml" ? { workflow_dispatch: null } : {};
+      expect([name, workflow(name).on]).toEqual([name, { push: { tags: ["v*"] }, ...byHand }]);
+    }
   });
 
   test("every action is pinned to a commit", () => {
@@ -74,8 +79,7 @@ describe("hosted runs are for release tags only, and advisory (ADR-007)", () => 
     expect(JSON.stringify(publish)).not.toMatch(/workflow_run|tests\.yml|dev\.sh (?:tests|all|check)/);
   });
 
-  // The step runs on Linux; here it is run with a Unix shell and Unix paths.
-  test.skipIf(process.platform === "win32")("publishing still succeeds when another plugin was published meanwhile, and stops if stemma was", () => {
+  test("publishing still succeeds when another plugin was published meanwhile, and stops if stemma was", () => {
     const steps = workflow("publish.yml").jobs.publish!.steps as { name?: string; run?: string }[];
     const script = steps.find((step) => step.name === "Commit and push")!.run!;
     for (const [theirs, accepted] of [["plugins/helix/file", true], ["plugins/stemma/file", false]] as const) {

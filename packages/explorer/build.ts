@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { PLACEHOLDERS } from "../graph/src/page.ts";
 import type { PdfAssets } from "../server/src/http.ts";
 import { PDF_SCRIPTS, pdfData } from "../server/src/pdf-assets.ts";
+import { NO_CONFIG_FLAG } from "../cli/src/runtime.ts";
 
 const root = join(import.meta.dir, "../..");
 
@@ -93,7 +94,7 @@ function stemmaStyles(): string {
   try {
     const output = join(directory, "page.css");
     const done = Bun.spawnSync([
-      process.execPath, "--no-install", "--no-env-file", process.platform === "win32" ? "--config=NUL" : "--config=/dev/null", "--bun",
+      process.execPath, "--no-install", "--no-env-file", NO_CONFIG_FLAG, "--bun",
       join(root, "node_modules/.bin/tailwindcss"), "--input", join(import.meta.dir, "src/page.css"), "--output", output, "--minify",
     ], { cwd: root });
     if (done.exitCode !== 0) throw new Error(done.stderr.toString());

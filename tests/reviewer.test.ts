@@ -16,7 +16,7 @@ import { readProject } from "@stemma/workspace";
 import { exportLeakResults } from "../packages/cli/src/reviewer.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { everyShape, fixtureId, type Value } from "./graph-fixture.ts";
-import { builtCli, ROOT, temporary, slashed } from "./helpers.ts";
+import { builtCli, ROOT, temporary } from "./helpers.ts";
 
 const AT = "2026-01-05T09:00:00Z";
 const TEMPLATE = "__STEMMA_BANNER_JSON__\n__STEMMA_MODULE_JSON__\n__STEMMA_GRAPH_JSON__\n__STEMMA_SOURCEVIEWS_JSON__\n__STEMMA_MANUSCRIPT_JSON__\n__STEMMA_MAPS_JSON__\n";
@@ -297,7 +297,7 @@ describe("a catalogue title, which a source states too", () => {
       const made = exportGraph(held, { version: "t", template: TEMPLATE, reviewer: { scrub: used, canDisclose: false } });
       expect({ example, left: exportLeakResults(held, used, made) }).toEqual({ example, left: [] });
     }
-    // It reads and exports both examples; on a GitHub macOS runner it once took 33 s.
+    // Two whole exports, each scanned: over the usual limit on a slow hosted machine.
   }, 120_000);
 });
 
@@ -507,7 +507,7 @@ describe("graph export for a reviewer, review comment, and review import, throug
     expect(imported.out).toContain("Made on earlier claim text: 0.");
     const after = everyFile(root);
     const added = [...after.keys()].filter((f) => !before.has(f));
-    expect(added.map((f) => slashed(dirname(f)))).toEqual(["records/review-comments"]);
+    expect(added.map((f) => dirname(f))).toEqual(["records/review-comments"]);
     for (const [path, text] of before) expect(after.get(path)).toBe(text);
     const record = JSON.parse(after.get(added[0]!)!);
     expect(record).toMatchObject({ kind: "review_comment", claim: CLAIM, text: words, reviewer: "R. Reader", handled: "open" });

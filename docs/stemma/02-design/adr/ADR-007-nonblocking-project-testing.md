@@ -23,7 +23,8 @@ cost and blocking the owner rejects.
 
 We will run the project's tests, lint, and install checks locally during
 development. Hosted runs on macOS, Linux, and Windows happen only for release
-tags and are advisory. Stemma's repository requires no CI job and no commit hook,
+tags, or when someone starts the test run by hand to try a change on those
+systems, and are advisory. Stemma's repository requires no CI job and no commit hook,
 and its automation makes no paid model calls. A failing result is still a defect
 to fix or to state at release.
 

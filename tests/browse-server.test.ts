@@ -446,8 +446,8 @@ describe("rule 10: bounds on size, time and connections", () => {
   test("no more connections are open at once than the limit", async () => {
     const to = await start({ connections: 4, requestMs: 3000 });
     try {
-      // Each connection sends the start of a request: Linux hands the server no connection until bytes arrive on it.
-      const held = Array.from({ length: 10 }, () => raw(to.port, ["G"], { waitMs: 1000 }));
+      // Each sends the start of a request: Linux may hand a server no connection before its first bytes.
+      const held = Array.from({ length: 10 }, () => raw(to.port, ["GET / HTTP/1.1\r\n"], { waitMs: 1000 }));
       const ended = (await Promise.all(held)).filter((reply) => reply.endedMs < 1000);
       expect(ended.length).toBe(6);
     } finally {

@@ -48,9 +48,6 @@ export function readInOwnProcess(command: string[], given: ReadWork | FactsWork)
       ended = true;
       child.kill("SIGKILL");
     };
-    // Bun can report the exit of a process that ends at once before `spawn` returns.
-    let over = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const child = Bun.spawn(command, {
       // What the PDF library prints goes where this command's own output goes.
       stdin: "ignore", stdout: "inherit", stderr: "inherit", serialization: "advanced",
@@ -63,14 +60,16 @@ export function readInOwnProcess(command: string[], given: ReadWork | FactsWork)
         end();
       },
       onExit(done) {
-        over = true;
-        clearTimeout(timer);
-        resolve(reply ?? (late ? { problem: "too_slow" }
-          : !ended && endedForMemory(done.signalCode, done.exitCode) ? { problem: "too_much_memory" }
-            : { failed: `The process reading the PDF ended without an answer (${done.signalCode ?? `exit ${done.exitCode}`}).` }));
+        // A process already gone is reported while `Bun.spawn` is still running, before the lines after it.
+        queueMicrotask(() => {
+          clearTimeout(timer);
+          resolve(reply ?? (late ? { problem: "too_slow" }
+            : !ended && endedForMemory(done.signalCode, done.exitCode) ? { problem: "too_much_memory" }
+              : { failed: `The process reading the PDF ended without an answer (${done.signalCode ?? `exit ${done.exitCode}`}).` }));
+        });
       },
     });
-    if (!over) timer = setTimeout(() => {
+    const timer = setTimeout(() => {
       late = true;
       end();
     }, work.limits.milliseconds + GRACE_MS);

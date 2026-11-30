@@ -140,10 +140,8 @@ export function createPreviewer(
       else if (endedForMemory(signal, code)) answered(failed("too_much_memory", "The preview's process was ended, as when it passes its memory limit. `build draft` has no such limit."));
       else answered(failed("failed", "The preview's process ended without an answer, which may be a Stemma defect."));
     };
-    // Bun can report the exit of a process that ends at once before `spawn` returns.
-    let over = false;
     try {
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      let over = false;
       const child = Bun.spawn(command, {
         // What the worker and the typesetter print could quote the project's text, so it goes nowhere.
         stdin: "ignore", stdout: "ignore", stderr: "ignore", serialization: "advanced", detached: true,
@@ -153,27 +151,28 @@ export function createPreviewer(
         },
         onExit(done) {
           over = true;
-          clearTimeout(timer);
-          // A worker that ended without answering, as by its memory guard, may leave its typesetter running.
-          if (!reply) endGroup(done.pid);
-          finish(typeof done.signalCode === "string" ? done.signalCode : null, done.exitCode);
+          // A process already gone is reported while `Bun.spawn` is still running, before the lines after it.
+          queueMicrotask(() => {
+            clearTimeout(timer);
+            // A worker that ended without answering, as by its memory guard, may leave its typesetter running.
+            if (!reply) endGroup(done.pid);
+            finish(typeof done.signalCode === "string" ? done.signalCode : null, done.exitCode);
+          });
         },
       });
       mine.end = () => {
         // A process that has ended may have left its number to another.
         if (!over) endGroup(child.pid);
       };
-      if (!over) timer = setTimeout(() => {
+      const timer = setTimeout(() => {
         why = "too_slow";
         mine.end();
       }, bounds.ms);
-      // A process already ended has been answered for: nothing is sent to it.
-      if (over) return mine;
       running.add(mine);
       child.send({ root: project.root, identity, data: project.data, directory: join(directory, WORK), memory: bounds.memory } satisfies PreviewWork);
     } catch {
       mine.end();
-      if (!over && !running.has(mine)) finish(null);
+      if (!running.has(mine)) finish(null);
     }
     return mine;
   }
