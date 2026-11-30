@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { ISOLATION_FLAGS, PINNED_BUN } from "../packages/cli/src/runtime.ts";
+import { isolationFlags, PINNED_BUN } from "../packages/cli/src/runtime.ts";
 import { LAUNCHERS } from "../scripts/build.ts";
 import { ROOT } from "./helpers.ts";
 
@@ -24,7 +24,7 @@ describe("the PowerShell launcher says what the shell launcher says", () => {
   });
 
   test("Bun is started with every isolation flag, and the data directory is passed on", () => {
-    expect(ps1).toContain(`$isolation = @(${ISOLATION_FLAGS.map((f) => `'${f}'`).join(", ")})`);
+    expect(ps1).toContain(`$isolation = @(${isolationFlags("win32").map((f) => `'${f}'`).join(", ")})`);
     expect(ps1).toContain("STEMMA_DATA = $data");
   });
 

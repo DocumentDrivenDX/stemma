@@ -9,13 +9,14 @@ import { readProject } from "../packages/workspace/src/index.ts";
 import { ROOT, temporary } from "./helpers.ts";
 import { heading, indented, pageOf, run, small, spaced, type Spec, up } from "./pdf-layout-pages.ts";
 import { makePdf, type PdfOptions } from "./pdf.ts";
+import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 
 export type Pages = (string | Spec)[][];
 
 export const pdf = (pages: Pages, more: Partial<PdfOptions> = {}): Uint8Array => makePdf({ ...more, pages: pages.map(pageOf) });
 
 export const command = (project: string, ...args: string[]) => {
-  const done = spawnSync(process.execPath, ["--no-install", "--no-env-file", "--config=/dev/null", join(ROOT, "dist/stemma.js"), ...args, "--project", project], { encoding: "utf8" });
+  const done = spawnSync(process.execPath, [...ISOLATION_FLAGS, join(ROOT, "dist/stemma.js"), ...args, "--project", project], { encoding: "utf8" });
   return { code: done.status, out: done.stdout, err: done.stderr };
 };
 

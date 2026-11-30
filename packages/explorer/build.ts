@@ -93,7 +93,7 @@ function stemmaStyles(): string {
   try {
     const output = join(directory, "page.css");
     const done = Bun.spawnSync([
-      process.execPath, "--no-install", "--no-env-file", "--config=/dev/null", "--bun",
+      process.execPath, "--no-install", "--no-env-file", process.platform === "win32" ? "--config=NUL" : "--config=/dev/null", "--bun",
       join(root, "node_modules/.bin/tailwindcss"), "--input", join(import.meta.dir, "src/page.css"), "--output", output, "--minify",
     ], { cwd: root });
     if (done.exitCode !== 0) throw new Error(done.stderr.toString());

@@ -5,7 +5,7 @@ import { LIMITS, PDF_MANUSCRIPT_LIMITS } from "@stemma/core";
 import { WORD_LIMITS } from "@stemma/intake";
 import { initProject } from "@stemma/workspace";
 import { emit, type Options, tools, usageError, VERSION } from "../context.ts";
-import { ISOLATION_FLAGS, PINNED_BUN } from "../runtime.ts";
+import { ISOLATION_FLAGS, PINNED_BUN, startedWith } from "../runtime.ts";
 import type { CommandGroup } from "./command.ts";
 
 const PUBLICATION = "The project holds the full text of its sources: anyone who can read the repository can read them, so publishing it publishes them.";
@@ -16,7 +16,7 @@ function version(options: Options): number {
 }
 
 function doctor(options: Options): number {
-  const flags = Object.fromEntries(ISOLATION_FLAGS.map((f) => [f, process.execArgv.includes(f)]));
+  const flags = Object.fromEntries(ISOLATION_FLAGS.map((f) => [f, startedWith(f, process.execArgv, process.platform)]));
   const root = options.project ? resolve(options.project) : undefined;
   const project = root ?? "";
   const versions = tools() as { stemma: string; bun: string; sqlite: string; "stemma-convert": string; "pdfjs-dist": string };

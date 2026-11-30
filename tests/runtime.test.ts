@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { bundle, unresolvedImports } from "../scripts/build.ts";
-import { ISOLATION_FLAGS, PINNED_BUN, runtimeProblem } from "../packages/cli/src/runtime.ts";
+import { ISOLATION_FLAGS, isolationFlags, PINNED_BUN, runtimeProblem, startedWith } from "../packages/cli/src/runtime.ts";
 import { ROOT, temporary } from "./helpers.ts";
 
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -26,6 +26,14 @@ describe("one pinned runtime", () => {
     expect(message).toContain("Nothing was checked");
   });
 
+  test("Windows is given NUL, and doctor knows it as Git Bash writes it", () => {
+    expect(isolationFlags("win32")[2]).toBe("--config=NUL");
+    expect(isolationFlags("linux")[2]).toBe("--config=/dev/null");
+    expect(startedWith("--config=NUL", ["--config=nul"], "win32")).toBe(true);
+    expect(startedWith("--config=/dev/null", ["--config=/DEV/NULL"], "linux")).toBe(false);
+    expect(startedWith("--config=NUL", [], "win32")).toBe(false);
+  });
+
   test("a start without --no-install is refused", () => {
     expect(runtimeProblem(PINNED_BUN, [])).toContain("--no-install");
     expect(runtimeProblem(PINNED_BUN, ISOLATION_FLAGS)).toBeUndefined();
@@ -36,7 +44,7 @@ describe("one pinned runtime", () => {
     expect(skill).toContain('sh "${CLAUDE_PLUGIN_ROOT}/scripts/stemma.sh" "${CLAUDE_PLUGIN_DATA}" <command>');
     // The host asks before a command runs; the skill does not approve its own.
     expect(skill).not.toContain("allowed-tools");
-    expect(read("scripts/stemma.sh")).toContain(`exec "$bun" ${ISOLATION_FLAGS.join(" ")} "$root/dist/stemma.js"`);
+    expect(read("scripts/stemma.sh")).toContain(`exec "$bun" ${isolationFlags("linux").join(" ")} "$root/dist/stemma.js"`);
   });
 });
 

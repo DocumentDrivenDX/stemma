@@ -58,8 +58,11 @@ absent (exit 4 if it cannot) and then runs
   directory; callers pass `--project` and every path as absolute paths. A relative
   path given to a command is resolved against the project directory. A command
   started without `--no-install` exits 4; `doctor` warns when another of these
-  flags is missing, since a preload has already run by then. The `/dev/null`
-  form is untested on Windows. A test with seeded files covers SEC-014.
+  flags is missing, since a preload has already run by then. On Windows the
+  third flag is `--config=NUL`: Bun 1.4.5 there stops with `EINVAL` on
+  `--config=/dev/null`, and with `--config=NUL` loaded neither seeded file, while
+  with the first two flags alone it ran the preload. Elsewhere `NUL` names a file
+  and MUST NOT be used. A test with seeded files covers SEC-014.
 - Common options: `--project <dir>` (default: nearest ancestor holding
   `stemma.json`), `--format text|json` (default `text`), `--restricted-dir`.
 - No command calls a model, and no result depends on which model or host runs

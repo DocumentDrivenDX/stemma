@@ -7,6 +7,7 @@ import { researchIndex, runChecks } from "@stemma/core";
 import { loadCorpus } from "@stemma/records";
 import { initProject, readProject } from "@stemma/workspace";
 import { ROOT, temporary } from "./helpers.ts";
+import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 
 const project = (notes: Record<string, string> = {}) => {
   const root = temporary();
@@ -55,7 +56,7 @@ describe("research index", () => {
   test("research list prints the index, strips control characters, and writes nothing", () => {
     const root = project({ "research/2026-01-05-first.md": "# First\u001b[2J title\n" });
     const run = (...args: string[]) => execFileSync(process.execPath, [
-      "--no-install", "--no-env-file", "--config=/dev/null", join(ROOT, "dist/stemma.js"), ...args, "--project", root,
+      ...ISOLATION_FLAGS, join(ROOT, "dist/stemma.js"), ...args, "--project", root,
     ], { encoding: "utf8" });
     const text = run("research", "list");
     expect(text).toContain("2026-01-05  research/2026-01-05-first.md");
