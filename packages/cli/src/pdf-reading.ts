@@ -4,6 +4,7 @@
 import { PDF_MANUSCRIPT_LIMITS, type PdfFacts, type PdfFactsPort, PdfRefused } from "@stemma/core";
 import { addPage, emptyPages, type PdfLimits, type PdfPageRead, type PdfProblem, type PdfRest, type PdfText } from "@stemma/extract";
 import type { PdfFactsLimits, PdfFactsProblem } from "../../extract/src/pdf-facts.ts";
+import { endedForMemory } from "../../core/src/memory-end.ts";
 
 /**
  * What the process is sent. `memory` is the resident bytes at which it ends
@@ -63,7 +64,7 @@ export function readInOwnProcess(command: string[], given: ReadWork | FactsWork)
         queueMicrotask(() => {
           clearTimeout(timer);
           resolve(reply ?? (late ? { problem: "too_slow" }
-            : !ended && done.signalCode === "SIGKILL" ? { problem: "too_much_memory" }
+            : !ended && endedForMemory(done.signalCode, done.exitCode) ? { problem: "too_much_memory" }
               : { failed: `The process reading the PDF ended without an answer (${done.signalCode ?? `exit ${done.exitCode}`}).` }));
         });
       },

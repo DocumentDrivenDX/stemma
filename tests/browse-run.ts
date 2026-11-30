@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { newNonce, requestMac, responseProof } from "./browse-http.ts";
-import { builtCli, temporary, within } from "./helpers.ts";
+import { builtCli, temporary, WINDOWS, within } from "./helpers.ts";
 
 let built: Promise<string> | undefined;
 /** The command line as it is shipped, built once for the test file. */
@@ -151,7 +151,18 @@ export async function post(info: { address: string }, path: string, body: unknow
 export const redeem = (info: { address: string }, code: string): Promise<Answered> => post(info, "/api/session", {}, code);
 
 /** The processes whose parent is this one, with their command lines. */
+/** Windows has no `ps`. The system's process table is asked through PowerShell, leaving out the console host it gives a process. */
+function processes(where: string): { pid: number; command: string }[] {
+  const done = Bun.spawnSync(["powershell", "-NoProfile", "-Command", `Get-CimInstance Win32_Process -Filter "${where}" | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }`]);
+  if (done.exitCode !== 0) throw new Error(`the process table could not be read: ${done.stderr.toString()}`);
+  return done.stdout.toString().split(/\r?\n/).flatMap((line) => {
+    const found = /^(\d+) (.*)$/.exec(line);
+    return found && !/conhost\.exe/i.test(found[2]!) ? [{ pid: Number(found[1]), command: found[2]! }] : [];
+  });
+}
+
 export function childrenOf(pid: number): { pid: number; command: string }[] {
+  if (WINDOWS) return processes(`ParentProcessId = ${pid}`);
   const done = Bun.spawnSync(["ps", "-A", "-o", "pid=,ppid=,command="]);
   return done.stdout.toString().split("\n").flatMap((line) => {
     const found = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
@@ -159,7 +170,8 @@ export function childrenOf(pid: number): { pid: number; command: string }[] {
   });
 }
 
-export const commandOf = (pid: number): string => Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)]).stdout.toString().trim();
+export const commandOf = (pid: number): string => WINDOWS ? processes(`ProcessId = ${pid}`)[0]?.command ?? ""
+  : Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)]).stdout.toString().trim();
 
 export function alive(pid: number): boolean {
   try {

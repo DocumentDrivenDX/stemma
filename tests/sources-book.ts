@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { CheckReport, Result } from "@stemma/core";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
-import { builtCli, temporary } from "./helpers.ts";
+import { builtCli, slashed, temporary } from "./helpers.ts";
 import { makePdf } from "./pdf.ts";
 
 let cli = "";
@@ -66,7 +66,7 @@ export class Book {
     writeFileSync(join(this.project, path), text);
   }
   files(): string[] {
-    return [...new Bun.Glob("**/*").scanSync({ cwd: this.project, dot: true, onlyFiles: true })].sort();
+    return [...new Bun.Glob("**/*").scanSync({ cwd: this.project, dot: true, onlyFiles: true })].map(slashed).sort();
   }
 }
 

@@ -7,6 +7,15 @@ import { crc32, deflateRawSync } from "node:zlib";
 export const ROOT = join(import.meta.dir, "..");
 
 /**
+ * Windows has no signals to send a process, no `#!` scripts and no Unix file
+ * modes, so a test that needs one of these is skipped there, or leaves that one
+ * assertion out.
+ */
+export const WINDOWS = process.platform === "win32";
+/** A path as Stemma writes it in a project, with forward slashes. */
+export const slashed = (path: string): string => path.replaceAll("\\", "/");
+
+/**
  * The promise's value, or undefined after `ms`. The timer is cleared either way:
  * one left waiting keeps a script such as plugin-check running until it fires.
  */

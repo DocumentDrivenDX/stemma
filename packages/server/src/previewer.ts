@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MOST_ORIGINAL_BYTES } from "../../core/src/original-pages.ts";
 import { LINKED_PDF, type PagesAnswer, pagesAnswer, type Parity, type SentencePages, unavailablePages } from "../../core/src/typeset-pages.ts";
+import { endedForMemory } from "../../core/src/memory-end.ts";
 
 /**
  * `ms` bounds one preview from start to end. `memory` is the resident bytes at
@@ -110,9 +111,9 @@ export function createPreviewer(
       mine.answer = answer;
       if (answer.state === "unavailable" && PASSING.has(answer.reason)) mine.until = Date.now() + bounds.againMs;
     };
-    const finish = (signal: string | null) => {
+    const finish = (signal: string | null, code: number | null = null) => {
       try {
-        answerFrom(signal);
+        answerFrom(signal, code);
       } finally {
         try {
           remove(directory);
@@ -125,7 +126,7 @@ export function createPreviewer(
         }
       }
     };
-    const answerFrom = (signal: string | null) => {
+    const answerFrom = (signal: string | null, code: number | null) => {
       if (reply && "unavailable" in reply) answered(failed(reply.unavailable.reason, reply.unavailable.why));
       else if (reply) {
         const { pages, parity, problems } = reply.made;
@@ -136,7 +137,7 @@ export function createPreviewer(
           answered({ ...pagesAnswer("preview", pages), preview: { parity, problems } });
         }
       } else if (why === "too_slow") answered(failed("too_slow", `The preview took more than ${Math.round(bounds.ms / 1000)} seconds, so it was ended. \`build draft\` has no such limit.`));
-      else if (signal === "SIGKILL") answered(failed("too_much_memory", "The preview's process was ended, as when it passes its memory limit. `build draft` has no such limit."));
+      else if (endedForMemory(signal, code)) answered(failed("too_much_memory", "The preview's process was ended, as when it passes its memory limit. `build draft` has no such limit."));
       else answered(failed("failed", "The preview's process ended without an answer, which may be a Stemma defect."));
     };
     try {
@@ -155,7 +156,7 @@ export function createPreviewer(
             clearTimeout(timer);
             // A worker that ended without answering, as by its memory guard, may leave its typesetter running.
             if (!reply) endGroup(done.pid);
-            finish(typeof done.signalCode === "string" ? done.signalCode : null);
+            finish(typeof done.signalCode === "string" ? done.signalCode : null, done.exitCode);
           });
         },
       });

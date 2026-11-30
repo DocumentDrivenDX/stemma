@@ -6,6 +6,7 @@
 // wait. Nothing is kept.
 import { createHash } from "node:crypto";
 import { type Highlight, type HighlightTarget, noHighlight } from "../../core/src/highlight.ts";
+import { endedForMemory } from "../../core/src/memory-end.ts";
 
 /** `memory` is the resident bytes at which the reading process ends itself (the same process reads whole originals, under a bound of its own). */
 export const HIGHLIGHT_LIMITS = { ms: 20_000, waiting: 8, memory: 1536 * 1024 * 1024 };
@@ -50,7 +51,7 @@ export function createHighlighter(command: string[], limits: Partial<typeof HIGH
         queueMicrotask(() => {
           clearTimeout(timer);
           stop = undefined;
-          resolve(answer ?? noHighlight(late ? "too_slow" : !ended && done.signalCode === "SIGKILL" ? "too_much_memory" : "failed"));
+          resolve(answer ?? noHighlight(late ? "too_slow" : !ended && endedForMemory(done.signalCode, done.exitCode) ? "too_much_memory" : "failed"));
         });
       },
     });

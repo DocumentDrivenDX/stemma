@@ -12,7 +12,7 @@ import { TAGS } from "../packages/core/src/browse-proof.ts";
 import { mcpTools, resultText } from "../packages/cli/src/mcp.ts";
 import { requestMac } from "./browse-http.ts";
 import { childrenOf, endRuns } from "./browse-run.ts";
-import { ROOT, temporary } from "./helpers.ts";
+import { ROOT, temporary, WINDOWS } from "./helpers.ts";
 import { endMcp, quotedData, stubOpener } from "./mcp-run.ts";
 import { AUTHOR, ACQUIRED, Book, bundleCli } from "./sources-book.ts";
 import { filesIn, small, socketsOf, start, treeOf } from "./mcp-project.ts";
@@ -58,7 +58,7 @@ describe("US-122-AC1 and AC2: quiet until asked, and what it says when it cannot
     const status = await host.call("status");
     expect(status.data).toMatchObject({ project: dir, data: "not_read", explorer: { running: false } });
     expect([readdirSync(places.data), filesIn(places.tmp), childrenOf(host.child.pid), socketsOf([host.child.pid])]).toEqual([[], [], [], []]);
-    expect(await host.end("SIGINT")).toBe(0);
+    expect(await host.end(WINDOWS ? undefined : "SIGINT")).toBe(0);
   }, 60_000);
 
   test.each([["no CLAUDE_PROJECT_DIR", undefined], ["a variable the host did not fill in", "${CLAUDE_PROJECT_DIR}"], ["a relative directory", "."]] as const)(
@@ -344,16 +344,18 @@ describe("a record's route, and a later step of open that fails", () => {
     const data = join(temporary(), "data");
     let at = 1_000_000;
     const tools = mcpTools({ project: dir, dataDirectory: data, now: () => at, bounds: { openedMs: 0, idleMinutes: 10_000 }, open: async () => true });
-    const was = process.env.TMPDIR;
+    // The variable that names the system's temporary directory.
+    const variable = WINDOWS ? "TEMP" : "TMPDIR";
+    const was = process.env[variable];
     const running = async () => quotedData((await tools.call("status", {})).text).explorer.running;
     // Where no launch file can be made.
     const failing = async () => {
-      process.env.TMPDIR = join(dir, "stemma.json");
+      process.env[variable] = join(dir, "stemma.json");
       try {
         return await tools.call("open", { record: SMALL_CITATION });
       } finally {
-        if (was === undefined) delete process.env.TMPDIR;
-        else process.env.TMPDIR = was;
+        if (was === undefined) delete process.env[variable];
+        else process.env[variable] = was;
       }
     };
     try {
@@ -405,7 +407,7 @@ describe("US-122-AC7: the lock", () => {
     if (!first.held) throw new Error("not taken");
     first.serving("http://127.0.0.1:4000/");
     expect(Object.keys(JSON.parse(readFileSync(first.path, "utf8"))).sort()).toEqual(["address", "holder", "pid", "project", "started"]);
-    expect(lstatSync(first.path).mode & 0o777).toBe(0o600);
+    if (!WINDOWS) expect(lstatSync(first.path).mode & 0o777).toBe(0o600);
     expect(takeLock(data, dir)).toMatchObject({ held: false, by: { pid: process.pid, address: "http://127.0.0.1:4000/" } });
     // The same project by another name is the same lock.
     const link = join(temporary(), "link");
@@ -422,7 +424,7 @@ describe("US-122-AC7: the lock", () => {
     const data = temporary();
     const path = lockPath(data, dir);
     mkdirSync(dirname(path), { recursive: true });
-    const dead = Bun.spawnSync(["/usr/bin/true"]).pid;
+    const dead = Bun.spawnSync([process.execPath, "--version"]).pid;
     const old = new Date(Date.now() - 100_000);
     const write = (value: string, at?: Date) => {
       writeFileSync(path, value);

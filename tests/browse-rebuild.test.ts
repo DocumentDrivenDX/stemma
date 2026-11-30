@@ -2,7 +2,7 @@
 // it never answers from data older than the record files.
 import { afterAll, describe, expect, test } from "bun:test";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, basename } from "node:path";
 import { type ManuscriptPort, servedData } from "@stemma/graph";
 import { manuscriptView } from "@stemma/publish";
 import { loadCorpus } from "@stemma/records";
@@ -20,7 +20,7 @@ const project = (): string => smallProject();
 const example = (): string => copyExample(join(temporary(), "coral"));
 
 const filesOf = (dir: string, under: string) => (readdirSync(join(dir, under), { recursive: true }) as string[]).sort().map((f) => join(dir, under, f)).filter((f) => lstatSync(f).isFile());
-const recordOf = (dir: string, prefix: string) => filesOf(dir, "records").find((f) => f.split("/").at(-1)!.startsWith(prefix))!;
+const recordOf = (dir: string, prefix: string) => filesOf(dir, "records").find((f) => basename(f).startsWith(prefix))!;
 
 const read = (dir: string) => {
   const corpus = loadCorpus(readProject(dir));
