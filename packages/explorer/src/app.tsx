@@ -8,7 +8,7 @@ import type { ArrasClient, SchemaApi } from "./arras-types.ts";
 import { Banner } from "./Banner.tsx";
 import { COMMENTS_HREF } from "./Comments.tsx";
 import { Frame } from "./Frame.tsx";
-import { Documents, type DocumentsData } from "./Documents.tsx";
+import { Documents, type DocumentsData, DocumentsSource } from "./Documents.tsx";
 import {
   documentsHref, documentsRouteOf, type ManuscriptRoute, manuscriptRouteOf, mapHref, type MapRoute, mapRouteOf, PAGE_SOURCES, pagesHref, type PagesRoute, pagesRouteOf,
   type SearchRoute, searchHref, searchRouteOf, sourceRouteOf, useHash, useLocationOfBrowser,
@@ -97,7 +97,7 @@ export function Explorer({ banner, served = false, manuscript, chapters, maps, p
   const paged = pages && pagesRouteOf(hash);
   const comments = commenting !== undefined && hash === COMMENTS_HREF;
   return (
-    <>
+    <DocumentsSource value={documents}>
       <Frame data={banner}>
         <nav aria-label="Views" className="stemma-views">
           <a href={documentsHref({})} aria-current={reading ? "page" : undefined}>Documents</a>
@@ -120,6 +120,6 @@ export function Explorer({ banner, served = false, manuscript, chapters, maps, p
       <Banner data={banner} served={served} />
       {reading ? <Documents data={documents} route={reading} getView={records.getView} />
         : comments ? commenting!.view() : searching ? search!.view(searching) : mapped ? maps!.view(mapped) : paged ? pages!(paged) : report ? manuscript!(report) : chapter ? chapters!(chapter) : <Records {...records} typeset={pages !== undefined} commenting={commenting} />}
-    </>
+    </DocumentsSource>
   );
 }

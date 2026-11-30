@@ -97,6 +97,11 @@ dd{min-width:0;overflow-wrap:anywhere}
 :where(.stemma-trail,.stemma-to-pages) a{color:var(--arras-color-accent)}
 /* After the rules above, which it overrides. */
 @media (max-width:60rem){.stemma-manuscript{display:block}.stemma-open .stemma-reading{padding-bottom:75vh}.stemma-pane{position:fixed;left:0;right:0;bottom:0;top:auto;height:70vh;z-index:20;border-left:0;border-top:3px solid var(--arras-color-text);box-shadow:0 -4px 16px rgba(15,23,42,.25)}.stemma-pane .stemma-source{max-height:none;border:0}}
+/* The data notice: one short paragraph and its fold, so that the view has the screen. A warning, always whole, takes a row of its own. */
+.stemma-banner{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:1.25rem;row-gap:.15rem;padding:.3rem 1rem;font-size:.8125rem;line-height:1.4;background:var(--arras-color-surface-sunken);border-bottom:1px solid var(--stm-color-warn)}
+.stemma-banner p{margin:0}.stemma-banner-lead{flex:1 1 30rem;min-width:0}
+.stemma-banner-details{flex:0 0 auto}.stemma-banner-details[open]{flex-basis:100%;order:2;padding-bottom:.25rem}.stemma-banner-details[open] p{margin:.35rem 0}
+.stemma-banner-warning{flex:0 0 100%;order:3;margin:.15rem 0;padding-left:.6rem;border-left:3px solid var(--stm-color-warn)}
 /* The documents view: the list of sources, a source's text with its passages marked, and the margin of what uses the
    chosen one, joined to it by a thread. Reading text is set in a book face, at a short line; the rest is quiet. A mark
    tells its use by its line as well as its color: a solid rule and fill for the manuscript, a solid rule for records,
@@ -111,8 +116,10 @@ dd{min-width:0;overflow-wrap:anywhere}
 :is(.stemma-doc-manuscripts,.stemma-doc-row) a:hover{background:var(--arras-color-surface-sunken)}
 .stemma-doc-row a[aria-current]{background:var(--arras-color-surface-sunken);outline:2px solid var(--arras-color-accent);outline-offset:-2px}
 .stemma-doc-row a[aria-current] .stemma-doc-row-title{font-weight:700}
-.stemma-doc-row-title{font-family:var(--stm-doc-serif);font-size:.96875rem;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.stemma-doc-row-meta{display:flex;align-items:center;gap:.45rem;font-size:.75rem;color:var(--arras-color-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* A title is read whole: it wraps, and its row is as tall as it needs. */
+.stemma-doc-row-title{font-family:var(--stm-doc-serif);font-size:.96875rem;line-height:1.25;overflow-wrap:anywhere}
+.stemma-doc-row-meta{display:flex;flex-wrap:wrap;align-items:center;column-gap:.45rem;font-size:.75rem;line-height:1.35;color:var(--arras-color-text-muted);overflow-wrap:anywhere}
+.stemma-doc-row-key{font-weight:600;color:var(--arras-color-text)}
 .stemma-doc-row-wait{display:block;padding:.6rem .65rem;font-size:.75rem;color:var(--arras-color-text-muted)}
 /* A tick is a line: hollow for a passage nothing uses, solid for one that is used. */
 .stemma-doc-ticks{display:inline-flex;gap:2px;flex:none}.stemma-doc-ticks i{display:block;box-sizing:border-box;width:4px;height:10px;border:1px solid var(--stm-color-line-strong);border-radius:1px}.stemma-doc-ticks i[data-used]{width:0;border:0;border-left:4px solid var(--stm-color-warn)}
@@ -126,7 +133,13 @@ dd{min-width:0;overflow-wrap:anywhere}
 .stemma-doc-empty{padding:0 .75rem;font-size:.875rem;color:var(--arras-color-text-muted)}
 /* One source: the text, then the margin. */
 .stemma-doc-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(18rem,27vw,25rem);align-items:start;min-width:0}
-.stemma-doc-body:has(.stemma-doc-inset){grid-template-columns:minmax(0,1fr) clamp(20rem,46vw,54rem)}
+/* With a page and its original open, the margin takes most of the width and the list of sources folds away, so that the page is read at size. */
+@media (min-width:50.01rem){
+  .stemma-doc-body:has(.stemma-doc-inset){grid-template-columns:minmax(0,1fr) clamp(22rem,60vw,68rem)}
+  .stemma-docs:has(.stemma-doc-inset){grid-template-columns:minmax(0,1fr)}
+  .stemma-docs:has(.stemma-doc-inset) .stemma-doc-rail{display:none}
+  .stemma-docs:has(.stemma-doc-inset) .stemma-doc-drawer{display:none}
+}
 .stemma-doc-reader{box-sizing:border-box;min-width:0;min-height:100vh;padding:1.75rem clamp(1rem,4vw,3.5rem) 5rem;background:var(--arras-color-surface);overflow-wrap:anywhere}
 .stemma-doc-reader>*{max-width:38rem}
 .stemma-doc-head h1,.stemma-doc-opening h1{font-family:var(--stm-doc-serif);font-weight:600;font-size:clamp(1.5rem,1.1rem + 1.2vw,2.125rem);line-height:1.15;letter-spacing:-.01em;margin:0 0 .5rem}
@@ -177,13 +190,37 @@ a.stemma-doc-mark:focus-visible{outline:2px solid var(--arras-color-accent);outl
 .stemma-doc-use q{display:block;font-family:var(--stm-doc-serif);font-size:.9375rem;line-height:1.5}
 .stemma-doc-where{display:block;font-size:.75rem;font-weight:600;color:var(--arras-color-text-muted);margin-bottom:.15rem}
 .stemma-doc-claims{margin:.1rem 0 .5rem 1rem!important}.stemma-doc-claims li{margin:.25rem 0;padding-left:.6rem;border-left:1px solid var(--stm-color-line-strong)}
-.stemma-doc-margin .stemma-doc-claims a{color:var(--arras-color-text);text-decoration:none}.stemma-doc-margin .stemma-doc-claims a:hover{text-decoration:underline}
+:is(.stemma-doc-margin,.stemma-doc-uses) .stemma-doc-claims a{color:var(--arras-color-text);text-decoration:none}:is(.stemma-doc-margin,.stemma-doc-uses) .stemma-doc-claims a:hover{text-decoration:underline}
 .stemma-doc-record{margin-top:1.25rem;font-size:.8125rem}
 .stemma-doc-button{font:inherit;font-size:.8125rem;min-height:28px;padding:.25rem .7rem;color:var(--arras-color-text);background:var(--arras-color-surface);border:1px solid var(--stm-color-line-strong);border-radius:var(--arras-radius-control);cursor:pointer}
 .stemma-doc-button:hover{background:var(--arras-color-surface-sunken)}
 .stemma-doc-unshown{margin:.5rem 0;padding:.5rem .65rem;border:1px solid var(--stm-color-warn);background:var(--arras-color-surface-sunken)}
 .stemma-doc-unshown blockquote{margin:.4rem 0 0;padding-left:.6rem;border-left:3px solid var(--stm-color-line-strong);font-family:var(--stm-doc-serif)}
 .stemma-doc-original{margin-top:1.5rem}.stemma-doc-inset{position:static;max-height:none;margin-top:.5rem;border:1px solid var(--stm-color-line-strong);padding:.6rem}
+/* A passage's card (documents view and the manuscript's pane): the page's text and its original side by side only where each
+   has room to be read, otherwise one above the other at the full width: the text, held to a short window around the quoted
+   words, then the original. */
+:is(.stemma-doc-inset,.stemma-doc-pane) .stemma-pair{grid-template-columns:repeat(auto-fit,minmax(min(100%,28rem),1fr));container-type:inline-size}
+@container (max-width:57rem){:is(.stemma-doc-inset,.stemma-doc-pane) .stemma-original{position:static}}
+:is(.stemma-doc-inset,.stemma-doc-pane) .stemma-source-text{position:relative;max-height:16rem;overflow:auto}
+/* In the documents view the page's text is the reading column beside it, so its card shows the original and the records only. */
+.stemma-doc-inset .stemma-source-text,.stemma-doc-inset .stemma-page-heading{display:none}
+:is(.stemma-doc-inset,.stemma-doc-pane) .stemma-sheet{max-height:80vh}
+.stemma-zooms{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:.35rem 0}.stemma-zooms .stemma-zoom{margin-left:0;min-height:28px}.stemma-zooms span{font-size:.8125rem;color:var(--arras-color-text-muted)}
+.stemma-zoom:disabled{opacity:.55;cursor:default}
+.stemma-recorded{margin:.5rem 0;font-size:.8125rem;color:var(--arras-color-text-muted)}.stemma-recorded summary{cursor:pointer;text-decoration:underline;padding:.15rem 0}.stemma-recorded[open]{color:var(--arras-color-text)}
+/* The manuscript's pane, set as the documents view's margin. */
+.stemma-doc-pane{--stm-doc-serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua","Source Serif 4",Georgia,serif}
+.stemma-doc-pane .stemma-source{padding:1rem 1.25rem 3rem;font-size:.875rem;line-height:1.5}
+.stemma-doc-pane .stemma-source>h2{font-family:var(--stm-doc-serif);font-size:1.125rem;font-weight:600;margin:0 0 .5rem}
+.stemma-doc-pane h3{font-size:.8125rem;font-weight:600;color:var(--arras-color-text-muted);margin:1.1rem 0 .35rem}
+.stemma-doc-pane .stemma-quoted>blockquote,.stemma-doc-pane blockquote{font-family:var(--stm-doc-serif);font-size:1rem;line-height:1.55}
+.stemma-doc-pane .stemma-source-text{font-family:var(--stm-doc-serif);font-size:.9375rem;line-height:1.6}
+.stemma-doc-pane .stemma-page-heading{top:-1rem}
+.stemma-doc-uses{margin-top:1.25rem;padding-top:.75rem;border-top:1px solid var(--arras-color-border)}
+.stemma-doc-uses ul{list-style:none;margin:0;padding:0}
+.stemma-doc-uses a.stemma-doc-use{color:var(--arras-color-text)}
+.stemma-doc-from{margin:.1rem 0 .3rem;font-family:var(--stm-doc-serif);font-size:1rem}
 .stemma-doc-passages h2{margin-top:0}
 .stemma-doc-passages ol li{margin:.35rem 0}
 .stemma-doc-passages ol a{display:block;padding:.4rem .6rem;border-left:3px dotted var(--stm-color-line-strong);color:var(--arras-color-text);text-decoration:none}
@@ -217,6 +254,7 @@ a.stemma-doc-mark:focus-visible{outline:2px solid var(--arras-color-accent);outl
   .stemma-doc-margin{position:static;max-height:none;border-left:0;border-top:1px solid var(--stm-color-line-strong)}
   .stemma-doc-open .stemma-doc-reader{padding-bottom:70vh}
   .stemma-doc-open .stemma-doc-margin{position:fixed;left:0;right:0;bottom:0;top:auto;height:62vh;z-index:20;border-top:3px solid var(--arras-color-text);background:var(--arras-color-surface)}
+  .stemma-doc-open .stemma-doc-margin:has(.stemma-doc-inset){height:88vh}
 }
 @media (prefers-reduced-motion:no-preference){.stemma-doc-strand{transition:stroke-width .15s}}
 /* The least specific rule there can be, so that a current item or a broken quotation keeps its own color. */

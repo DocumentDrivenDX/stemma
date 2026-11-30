@@ -100,7 +100,9 @@ N/A — the user stories name the tasks.
   project's files, and, beside a chosen passage, its page of the original under
   SRV-10. The offline page shows the text its source views hold, and says so.
 - DOC-05. The view must work by keyboard, in light and dark, and on a 375
-  pixel screen (DESIGN.md).
+  pixel screen (DESIGN.md). A source's title must be readable whole wherever it
+  is listed, and an original page must be readable at its size, with ways to
+  make it larger that keep its marks on the words.
 
 #### Record exploration (FR-64)
 

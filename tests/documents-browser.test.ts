@@ -46,6 +46,25 @@ const rows = (page: Page) => page.locator(".stemma-doc-row a");
 const marks = (page: Page) => page.locator(".stemma-doc-text a.stemma-doc-mark");
 const margin = (page: Page) => page.locator(".stemma-doc-margin");
 
+/** Titles shown cut short, or rows laid over the next one, once the rows drawn have been measured (a frame or two): none should be. */
+async function titlesCut(page: Page): Promise<string[]> {
+  let found: string[] = [];
+  for (let tries = 0; tries < 20; tries++) {
+    found = await cutNow(page);
+    if (found.length === 0) return found;
+    await page.waitForTimeout(100);
+  }
+  return found;
+}
+const cutNow = (page: Page) => page.evaluate(() => {
+  const cut = [...document.querySelectorAll<HTMLElement>(".stemma-doc-row-title, .stemma-doc-concordance .stemma-doc-row-title")]
+    .filter((t) => t.scrollWidth > t.clientWidth + 1 || t.scrollHeight > t.clientHeight + 1 || getComputedStyle(t).textOverflow === "ellipsis")
+    .map((t) => t.textContent ?? "");
+  const rows = [...document.querySelectorAll<HTMLElement>(".stemma-doc-row")].map((r) => r.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+  const over = rows.slice(1).filter((r, i) => r.top < rows[i]!.bottom - 1).map((r) => `row at ${Math.round(r.top)} overlaps`);
+  return [...cut, ...over];
+});
+
 /** Opens the source the manuscript uses most, and gives its title. */
 async function openBusiest(page: Page): Promise<string> {
   const first = rows(page).first();
@@ -66,6 +85,15 @@ describe.skipIf(!browser)("the documents view, offline", () => {
     expect(await page.locator(".stemma-doc-concordance li").count()).toBeGreaterThan(0);
     expect(await page.getByRole("link", { name: "The report" }).getAttribute("href")).toBe("#/manuscript");
     expect((await new AxeBuilder({ page }).exclude(".arras-root").analyze()).violations).toEqual([]);
+    // The data notice is two lines at most, and what it folds is a press away: here, that the page does not update.
+    const notice = page.getByRole("region", { name: "About this export" });
+    expect((await notice.boundingBox())!.height).toBeLessThanOrEqual(64);
+    expect(await notice.innerText()).toContain("Support results are recorded model judgments, not verification.");
+    await notice.getByText("Details: omissions").click();
+    expect(await notice.innerText()).toContain("It does not update: after an edit, export again and reload.");
+    await notice.getByText("Details: omissions").click();
+    // Every source's title is read whole: none is cut, and its row is as tall as it needs.
+    expect(await titlesCut(page)).toEqual([]);
 
     await openBusiest(page);
     expect(await page.locator(".stemma-doc-about").innerText()).toContain("Only the text around each passage is shown");
@@ -93,6 +121,12 @@ describe.skipIf(!browser)("the documents view, offline", () => {
     await report.getByRole("link").first().click();
     await page.locator(".stemma-pane").waitFor();
     expect(page.url()).toContain("#/manuscript/quotation/");
+    // The pane is set as the documents view's margin: the passage's text, its records folded, and the same list of its uses.
+    const pane = page.locator(".stemma-pane");
+    await pane.getByRole("region", { name: "Where this passage is used" }).first().getByRole("region", { name: "In the report" }).waitFor();
+    expect(await pane.locator("details.stemma-recorded").count()).toBeGreaterThan(0);
+    expect(await pane.locator(".stemma-source-text mark").first().isVisible()).toBe(true);
+    expect((await new AxeBuilder({ page }).include(".stemma-pane").analyze()).violations).toEqual([]);
     await page.locator(".stemma-pane").getByRole("link", { name: "Read it where it stands in its source" }).first().click();
     await page.locator(`.stemma-doc-text a[data-passage][aria-current]`).first().waitFor();
     expect(page.url()).toMatch(/#\/documents\/src-[^/]+\/passage\/psg-/);
@@ -166,7 +200,9 @@ describe.skipIf(!browser)("the documents view, offline", () => {
     const at = "2026-01-05T09:00:00Z";
     const extra = Array.from({ length: 3000 }, (_, n) => recordFile({
       schema: "stemma.record/0", id: `src-scale${String(n).padStart(5, "0")}`, kind: "source", created: { at, by: { kind: "person", name: "P" } },
-      type: "book", title: { value: `Scale work ${n}` }, citation_key: `scale${n}`, admission: "candidate", intake: "parsed",
+      // Titles of every length, some far wider than the list, so that rows differ in height.
+      type: "book", title: { value: `Scale work ${n}${n % 3 === 0 ? `, being ${"a very long subtitle that goes on ".repeat(1 + (n % 4))}to its end` : ""}` },
+      citation_key: `scale${n}`, admission: "candidate", intake: "parsed",
     }));
     const project = readProject(join(ROOT, "examples/coral-reefs"));
     const corpus = loadCorpus({ ...project, records: [...project.records, ...extra] });
@@ -178,8 +214,22 @@ describe.skipIf(!browser)("the documents view, offline", () => {
     await page.locator(".stemma-doc-count").filter({ hasText: `${sources.toLocaleString("en-US")} sources` }).waitFor();
     expect(await page.locator(".stemma-doc-row").count()).toBeLessThan(60);
     // The end of the list is reached by scrolling, and its rows are drawn when they come into sight.
-    await page.locator(".stemma-doc-list").evaluate((list) => list.scrollTo(0, list.scrollHeight));
-    await page.locator(".stemma-doc-row-title").filter({ hasText: /^Scale work/ }).last().waitFor();
+    expect(await titlesCut(page)).toEqual([]);
+    // Midway and at the end, rows of measured heights neither overlap nor leave the last out of reach.
+    const list = page.locator(".stemma-doc-list");
+    await list.evaluate((l) => l.scrollTo(0, l.scrollHeight / 2));
+    await page.locator(".stemma-doc-row-title").filter({ hasText: /^Scale work/ }).first().waitFor();
+    await page.waitForTimeout(300);
+    expect(await titlesCut(page)).toEqual([]);
+    for (let i = 0; i < 6; i++) {
+      await list.evaluate((l) => l.scrollTo(0, l.scrollHeight));
+      await page.waitForTimeout(150);
+    }
+    const lastRow = page.locator(`.stemma-doc-row[data-index="${sources - 1}"] .stemma-doc-row-title`);
+    await lastRow.waitFor();
+    const [shown, box] = [(await lastRow.boundingBox())!, (await list.boundingBox())!];
+    expect(shown.y >= box.y - 1 && shown.y + shown.height <= box.y + box.height + 1).toBe(true);
+    expect(await titlesCut(page)).toEqual([]);
     expect(await page.locator(".stemma-doc-row").count()).toBeLessThan(60);
     await page.getByLabel("Find a source").fill("scale work 2999");
     await page.locator(".stemma-doc-count").filter({ hasText: "1 source match" }).waitFor();
@@ -205,9 +255,22 @@ describe.skipIf(!browser)("the documents view, served", () => {
       // Every part of the file is there, not only those passages lie on.
       expect(await page.locator(".stemma-doc-part").count()).toBeGreaterThan(await page.locator(".stemma-doc-margin ol > li").count());
       await marks(page).first().click();
-      await margin(page).getByRole("button", { name: /^Show the page, its original/ }).click();
-      await margin(page).locator(".stemma-doc-inset .stemma-source-text mark").first().waitFor();
+      const toggle = margin(page).getByRole("button", { name: /^Show the original page/ });
+      await toggle.click();
+      // The original, or why it is not shown; the page's text is the reading column beside it, so it is not repeated.
+      await margin(page).locator(".stemma-doc-inset .stemma-original").first().waitFor();
+      expect(await margin(page).locator(".stemma-doc-inset .stemma-source-text").first().isVisible()).toBe(false);
+      // The list of sources folds away, and the margin takes most of the width.
+      expect(await page.locator(".stemma-doc-rail").isVisible()).toBe(false);
+      expect((await margin(page).boundingBox())!.width).toBeGreaterThan(700);
       expect((await new AxeBuilder({ page }).exclude(".arras-root").analyze()).violations).toEqual([]);
+      // Escape puts the original away first, with focus back on what opened it, and then lets the passage go.
+      await page.keyboard.press("Escape");
+      await margin(page).locator(".stemma-doc-inset").waitFor({ state: "detached" });
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-expanded"))).toBe("false");
+      expect(page.url()).toContain("/passage/");
+      await page.keyboard.press("Escape");
+      await margin(page).getByRole("heading", { level: 2, name: /passages?$/ }).waitFor();
       const origin = info.address.replace(/\/$/, "");
       expect(seen.requests.filter((r) => !r.includes(` ${origin}/`) && !r.startsWith("GET file:") && !r.includes(" data:"))).toEqual([]);
       expect(seen.requests.some((r) => r.endsWith("/api/document-text"))).toBe(true);

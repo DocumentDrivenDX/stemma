@@ -118,8 +118,11 @@ describe.skipIf(!browser)("US-121 the original page beside the highlighted text"
         // Beside each: the page's text with the highlight, to its left.
         const pair = page.locator(".stemma-pair").first();
         expect(await pair.locator("mark").count()).toBe(1);
-        const [text, original] = [await pair.locator("> div").first().boundingBox(), await pair.locator(".stemma-original").boundingBox()];
-        expect([where, original!.x >= text!.x + text!.width - 1]).toEqual([where, true]);
+        // UX-07: side by side where both have room to be read, otherwise the original under the text, at the pair's full width.
+        const [text, original, whole] = [await pair.locator("> div").first().boundingBox(), await pair.locator(".stemma-original").boundingBox(), await pair.boundingBox()];
+        const beside = original!.x >= text!.x + text!.width - 1;
+        const under = original!.y >= text!.y + text!.height - 1 && original!.width >= whole!.width - 1;
+        expect([where, beside || under]).toEqual([where, true]);
         expect(await inked(drawn(page).first().locator("canvas"), [0, 0, 1, 1])).toBeGreaterThan(100);
       };
       await go(passageRoute(PASSAGES.one.id));
