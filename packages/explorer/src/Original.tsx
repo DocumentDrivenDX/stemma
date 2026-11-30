@@ -179,6 +179,8 @@ function Missing({ reason, why }: { reason: Reason; why: string }) {
 
 /** How many pixels wide a page is drawn: enough to be read when made larger. */
 const DRAWN_WIDTH = 1800;
+/** The sizes the page is shown at, as shares of the sheet's width. */
+const ZOOMS = [1, 1.5, 2, 3];
 
 function Marking({ marked }: { marked: Highlight | undefined }) {
   if (!marked) {
@@ -210,7 +212,10 @@ function Drawing({ found, name, passage, index }: { found: Shown; name: string; 
   const sheet = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"drawing" | "drawn" | { why: string }>("drawing");
   const [marked, setMarked] = useState<Highlight>();
-  const [large, setLarge] = useState(false);
+  // How many times the sheet's width the page is drawn at: 1 fits it to the width. The boxes are placed in shares of the drawing, so they stay on the words.
+  const [zoom, setZoom] = useState(1);
+  const large = zoom > 1;
+  const step = (by: number) => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(zoom) + by))]!);
   useEffect(() => {
     const stop = new AbortController();
     found.draw(canvas.current!, DRAWN_WIDTH, stop.signal).then(
@@ -238,18 +243,24 @@ function Drawing({ found, name, passage, index }: { found: Shown; name: string; 
     const view = sheet.current;
     const first = view?.querySelector(".stemma-box, .stemma-estimate");
     if (view && first) view.scrollTop += first.getBoundingClientRect().top - view.getBoundingClientRect().top - view.clientHeight / 3;
-  }, [boxes.length > 0, large]);
+  }, [boxes.length > 0, zoom]);
   if (typeof state === "object") return <Missing reason="not_drawn" why={state.why} />;
   const percent = (part: number) => `${part * 100}%`;
   return (
     <figure className="st:m-0" data-original={state} data-highlight={marked ? (marked.state === "none" ? marked.reason : marked.state) : "asking"}>
       <figcaption>
-        <p><strong>Original: {found.label}.</strong> <button type="button" className="stemma-zoom" aria-pressed={large} onClick={() => setLarge(!large)}>Larger</button></p>
+        <p><strong>Original: {found.label}.</strong></p>
+        <p className="stemma-zooms" role="group" aria-label="Size of the original">
+          <button type="button" className="stemma-zoom" disabled={zoom === ZOOMS[0]} onClick={() => step(-1)}>Smaller</button>
+          <button type="button" className="stemma-zoom" aria-pressed={large} disabled={zoom === ZOOMS.at(-1)} onClick={() => step(1)}>Larger</button>
+          <button type="button" className="stemma-zoom" aria-pressed={!large} onClick={() => setZoom(1)}>Fit to width</button>
+          <span role="status">{large ? `${zoom * 100}% of the width` : "Fitted to the width"}</span>
+        </p>
         <Marking marked={state === "drawn" ? marked : undefined} />
       </figcaption>
       {state === "drawing" ? <p role="status">Drawing the page.</p> : null}
       <div ref={sheet} className="stemma-sheet" tabIndex={0} role="region" aria-label={`${name}, scrollable`}>
-        <div className="stemma-leaf" style={{ width: large ? "200%" : "100%" }}>
+        <div className="stemma-leaf" style={{ width: `${zoom * 100}%` }}>
           <canvas ref={canvas} role="img" aria-label={`${name}: ${found.label}, drawn as it is, with ${marking}`} style={{ width: "100%" }} />
           {/* Laid over the drawing: the drawing itself is never changed. */}
           {boxes.map((box, i) => (

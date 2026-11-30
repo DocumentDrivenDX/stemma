@@ -83,22 +83,60 @@ const Quoted = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
+/**
+ * True where a source view is shown as part of a passage's card (the documents
+ * view and the manuscript's pane): the page's records of label, quality,
+ * comparisons and reviews, and the original's, sit in a fold under the text, so
+ * that the text and the original lead. They are the same records, a press away.
+ */
+export const Compact = createContext(false);
+
+/** In a card, what is recorded sits folded under a summary; elsewhere, in the open. */
+function Folded({ summary, children }: { summary: string; children: ReactNode }) {
+  return useContext(Compact)
+    ? <details className="stemma-recorded"><summary>{summary}</summary>{children}</details>
+    : <>{children}</>;
+}
+
 function Page({ segment: s }: { segment: PageSegment }) {
+  const compact = useContext(Compact);
   const unpaged = s.label_status === "unpaged";
+  // In a card the text is a short window of its own, brought to the quoted words.
+  const words = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = words.current;
+    const mark = box?.querySelector("mark");
+    if (compact && box && mark) box.scrollTop = mark.offsetTop - box.clientHeight / 3;
+  }, [compact, s]);
   const heading = unpaged ? s.place
     : `${s.stream === "notes" ? "Notes on " : ""}${s.printed_label === undefined ? `page index ${s.index}, no printed label` : `printed page ${s.printed_label}`}`;
   const trimmed = (side: string) => <p className="st:text-muted">[Text trimmed {side} this point: not the whole {unpaged ? "section" : "page"} is shown.]</p>;
   return (
     <section className="st:mt-3">
       <h3 className="stemma-page-heading st:font-semibold"><Text value={heading.charAt(0).toUpperCase() + heading.slice(1)} /></h3>
-      <p className="st:text-muted">
-        {unpaged ? "This source has no pages." : <>Page label: {s.label_status}{s.label_basis === undefined ? "" : <>, by <Text value={s.label_basis} /></>}. Page index {s.index}.</>}
-      </p>
+      {compact ? null : <Label segment={s} />}
       {s.trimmed_before ? trimmed("before") : null}
-      <div className="stemma-source-text">
+      <div ref={words} className="stemma-source-text" tabIndex={compact ? 0 : undefined} role={compact ? "region" : undefined} aria-label={compact ? `The text of ${heading}, scrollable` : undefined}>
         <Text value={s.before} /><mark><Text value={s.quoted} /></mark><Text value={s.after} />
       </div>
       {s.trimmed_after ? trimmed("after") : null}
+      <Folded summary={`About this ${unpaged ? "section" : "page"}: its label, recorded quality, comparisons and reviews`}>
+        {compact ? <Label segment={s} /> : null}
+        <PageRecords segment={s} />
+      </Folded>
+    </section>
+  );
+}
+
+const Label = ({ segment: s }: { segment: PageSegment }) => (
+  <p className="st:text-muted">
+    {s.label_status === "unpaged" ? "This source has no pages." : <>Page label: {s.label_status}{s.label_basis === undefined ? "" : <>, by <Text value={s.label_basis} /></>}. Page index {s.index}.</>}
+  </p>
+);
+
+function PageRecords({ segment: s }: { segment: PageSegment }) {
+  return (
+    <>
       <p>Recorded quality of this page: method <Text value={s.quality.method} />, level <Text value={s.quality.level} />.{s.quality.note === undefined ? null : <> <Text value={s.quality.note} /></>}</p>
       <ul className="st:list-disc st:pl-5">
         {s.comparisons.map((c) => (
@@ -118,7 +156,7 @@ function Page({ segment: s }: { segment: PageSegment }) {
       <p className="st:text-muted">
         {s.comparisons.length + s.reviews.length === 0 ? "No current comparison or review is recorded for this page." : "Comparisons and reviews are records of what was done, not proof that the text is right."}
       </p>
-    </section>
+    </>
   );
 }
 
@@ -196,7 +234,7 @@ function Passage({ passage, link }: { passage: SourceView; link: boolean }) {
         {text.note === undefined ? null : <p><Text value={text.note} /></p>}
         {text.coverage === "all" ? null : <p>Coverage: <Text value={text.coverage} />. {text.coverage_note === undefined ? null : <Text value={text.coverage_note} />}</p>}
       </details>
-      {passage.original ? <Original original={passage.original} /> : null}
+      {passage.original ? <Folded summary="The original, as recorded: its form, files and where it came from"><Original original={passage.original} /></Folded> : null}
     </>
   );
 }

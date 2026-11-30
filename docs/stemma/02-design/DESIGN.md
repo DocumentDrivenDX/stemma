@@ -146,6 +146,28 @@ strong-line rule for one nothing uses. A legend says so beside the text. Reading
 text is set in a book serif from the system (Iowan Old Style, Palatino,
 Georgia), since no font is loaded.
 
+Layout rules of the explorer's reading views:
+
+- **The data notice is one short paragraph.** What the export or served page is,
+  its counts, and that support results are recorded model judgments, then a
+  "Details" fold for the rest. Each warning still shows its whole message
+  (UX-02), on a row of its own. The view's heading follows within the first
+  screen.
+- **A title is read whole.** A source's title wraps and is never cut; a long
+  list's rows are as tall as their titles need, and only the rows in sight are
+  drawn. The citation key under it tells apart two sources of one title.
+- **A passage's card** (the documents view's margin and the manuscript's pane)
+  shows the page's text in a short window scrolled to the quoted words, then the
+  original, then the page's and the original's records in folds, then where the
+  passage is used. In the documents view the text is the reading column beside
+  it, so the card shows the original and records only, and the margin widens to
+  most of the window while the list of sources folds away. Text and original
+  sit side by side only where each has room to be read (UX-07).
+- **An original is read at size.** It is fitted to the width of its card, with
+  "Smaller", "Larger" and "Fit to width" buttons (1, 1.5, 2 and 3 times the
+  width) and a status saying which; its marks stay on the words at every size.
+  Escape puts it away before it lets the passage go.
+
 Each cue is styled from its attribute selector, so the style cannot differ from
 the state.
 

@@ -7,7 +7,8 @@ import { Fragment, type ReactNode, useContext, useEffect, useRef } from "react";
 import {
   inlineRuns, type ManuscriptCitation, type ManuscriptEntry, type ManuscriptPart, type ManuscriptView, quotationRuns, type Run, runInQuotation,
 } from "../../core/src/manuscript-view.ts";
-import { Address, type GetSourceView, load, type Loaded, Served, STATES, Text, useLoaded, ViewBody, ViewsFailed } from "./SourcePanel.tsx";
+import { PassageUses } from "./Documents.tsx";
+import { Address, Compact, type GetSourceView, load, type Loaded, Served, STATES, Text, useLoaded, ViewBody, ViewsFailed } from "./SourcePanel.tsx";
 import { manuscriptHref, type ManuscriptRoute } from "./route.ts";
 
 /** Formatted runs. Inside something that is itself a link, an address stays text. */
@@ -159,8 +160,15 @@ function QuotationSource({ view, id, getView }: { view: ManuscriptView; id: stri
       {!found ? <p>Loading.</p> : found.failed !== undefined ? <ViewsFailed error={found.failed} /> : found.view
         ? <ViewBody found={{ ...found, view: found.view }} />
         : <p role="note">This export holds no source view of this quotation, so nothing is highlighted.</p>}
+      <UsesOf found={found} />
     </div>
   );
+}
+
+/** Under a source view in the pane: for each passage it shows, its source and every place that uses it, as the documents view lists them. */
+export function UsesOf({ found }: { found: Loaded | undefined }) {
+  const passages = found?.view?.state === "highlighted" ? found.passages.flatMap((p) => (p?.state === "highlighted" ? [p.id] : [])) : [];
+  return <>{[...new Set(passages)].map((id) => <PassageUses key={id} passage={id} />)}</>;
 }
 
 export function CitedWork({ view, id }: { view: Pick<ManuscriptView, "works">; id: string }) {
@@ -286,11 +294,12 @@ export function Pane({ route, from, children }: { route: ManuscriptRoute; from: 
     return () => window.removeEventListener("keydown", close);
   }, []);
   return (
-    <div className="stemma-pane">
+    // Laid out as the documents view's margin, with the same parts: the passage's page and original first, its records folded.
+    <div className="stemma-pane stemma-doc-pane">
       <div className="stemma-pane-bar"><a className="st:underline" href={closed}>Close the source</a></div>
-      <section ref={box} className="stemma-source st:p-3 st:text-sm st:leading-5" aria-label="In the source" tabIndex={0} data-route={manuscriptHref(route)}>
-        <h2 className="st:text-base st:font-semibold">In the source</h2>
-        {children}
+      <section ref={box} className="stemma-source" aria-label="In the source" tabIndex={0} data-route={manuscriptHref(route)}>
+        <h2>In the source</h2>
+        <Compact value={true}>{children}</Compact>
       </section>
     </div>
   );

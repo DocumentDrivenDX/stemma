@@ -19,19 +19,18 @@ export function Banner({ data, served = false }: { data: BannerData; served?: bo
   const left = total(data.omissions);
   const dropped = total(data.dropped_links);
   return (
-    <section aria-label={served ? "About this data" : "About this export"} className="stemma-banner st:border-b st:border-warn st:bg-sunken st:px-4 st:py-2 st:text-sm st:leading-5 st:text-ink">
-      <p>
+    // One short notice, so that the view under it has the screen; the rest is a fold away. A warning is always whole.
+    <section aria-label={served ? "About this data" : "About this export"} className="stemma-banner st:text-ink">
+      <p className="stemma-banner-lead">
         <strong>{served ? "Stemma, served from your files on this computer." : data.audience === "reviewer" ? "Stemma reviewer export. It holds no source text, and the checks cannot be rerun from it." : "Stemma author export."}</strong>{" "}
-        {data.counts.entities} entries and {data.counts.links} links. Left out: {left} items and {dropped} links.
-      </p>
-      <p>
+        {data.counts.entities} entries, {data.counts.links} links; {left} items and {dropped} links left out.{" "}
         <strong>Support results are recorded model judgments, not verification.</strong>{" "}
         {data.states.not_computed.length === 0 ? null : <>Not computed, so never shown: {listed(data.states.not_computed.map((s) => UNCOMPUTED[s] ?? plain(s)))}. </>}
         A record with no state has not been shown to be clear.{data.states.not_computed.length === 0 ? null : <> <Codes of={data.states.not_computed.join(", ")} /></>}
       </p>
       {data.warnings.map((warning) => (
         // The whole message stays in view: some end in what the reader must not do.
-        <div key={warning.code} role="note">
+        <div key={warning.code} role="note" className="stemma-banner-warning">
           <p><strong>Warning.</strong> <Prose value={warning.message} /> <Codes of={warning.code} /></p>
           {warning.records.length === 0 ? null : (
             <details>
@@ -47,7 +46,7 @@ export function Banner({ data, served = false }: { data: BannerData; served?: bo
           )}
         </div>
       ))}
-      <details>
+      <details className="stemma-banner-details">
         <summary className="st:cursor-pointer st:underline st:py-0.5">Details: omissions, states, and what this page is</summary>
         <div className="st:max-h-64 st:overflow-auto st:pt-1" tabIndex={0} role="group" aria-label={served ? "Data details" : "Export details"}>
           {served ? (

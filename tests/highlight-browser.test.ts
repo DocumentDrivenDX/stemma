@@ -103,6 +103,48 @@ const shownBoxes = (page: Page) => figure(page).evaluate((element) => {
   });
 });
 
+describe.skipIf(!browser)("the original beside a passage in the documents view", () => {
+  test("it is shown at a readable width, steps larger and back with the boxes on the words, and Escape puts it away; on a phone it fills the sheet", async () => {
+    const it = await opened(await project(FULL), [folderOf({ "a.pdf": FULL })]);
+    try {
+      await it.go(`#/documents/passage/${PASSAGES.one.id}`);
+      const toggle = it.page.getByRole("button", { name: /^Show the original page/ });
+      await toggle.click();
+      expect(await settled(it.page)).toBe("boxes");
+      // Fitted to the width of a margin that takes most of the window, not a strip beside the text.
+      expect((await figure(it.page).locator("canvas").boundingBox())!.width).toBeGreaterThan(700);
+      const before = await shownBoxes(it.page);
+      expect(before.length).toBe(2);
+      const larger = figure(it.page).getByRole("button", { name: "Larger" });
+      await larger.click();
+      await larger.click();
+      await figure(it.page).getByText("200% of the width").waitFor();
+      for (const [i, box] of (await shownBoxes(it.page)).entries()) for (const side of ["left", "top", "right", "bottom"] as const) expect(box[side]).toBeCloseTo(before[i]![side], 2);
+      await figure(it.page).getByRole("button", { name: "Fit to width" }).click();
+      await figure(it.page).getByText("Fitted to the width").waitFor();
+      expect(await figure(it.page).getByRole("button", { name: "Smaller" }).isDisabled()).toBe(true);
+      await it.page.keyboard.press("Escape");
+      await figure(it.page).waitFor({ state: "detached" });
+      expect(await toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(it.wrong).toEqual([]);
+    } finally {
+      await it.context.close();
+      await it.run.stop();
+    }
+    const phone = await opened(await project(FULL), [folderOf({ "a.pdf": FULL })], { width: 390, height: 844 });
+    try {
+      await phone.go(`#/documents/passage/${PASSAGES.one.id}`);
+      await phone.page.getByRole("button", { name: /^Show the original page/ }).click();
+      expect(await settled(phone.page)).toBe("boxes");
+      expect((await figure(phone.page).locator("canvas").boundingBox())!.width).toBeGreaterThan(300);
+      expect(await phone.page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    } finally {
+      await phone.context.close();
+      await phone.run.stop();
+    }
+  }, 120_000);
+});
+
 describe.skipIf(!browser)("US-123 the quoted words marked on the original", () => {
   test("US-123-AC1: every pixel of the quoted words is in a box, no pixel of any other word is, and the screen is tinted there and nowhere else", async () => {
     // The same layout with only the quoted words drawn in black, and with only the others.

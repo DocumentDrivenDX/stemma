@@ -5,13 +5,13 @@
 // draws where in the manuscript each passage is used. Everything shown from a
 // record or a source is a text node. A passage is marked only where its own
 // source view says `highlighted` (document-text.ts); the page finds nothing.
-import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DocumentPart, DocumentText, TextRun } from "../../core/src/document-text.ts";
 import { excerptText, markable } from "../../core/src/document-text.ts";
 import type { DocumentPassage, DocumentsPage, DocumentSummary, EvidenceDocument } from "../../core/src/evidence-documents.ts";
 import type { SourceView } from "../../core/src/source-view.ts";
 import { documentsHref, type DocumentsRoute, manuscriptHref, recordHref } from "./route.ts";
-import { type GetSourceView, type Loaded, STATES, Text, useLoaded, ViewBody, ViewsFailed } from "./SourcePanel.tsx";
+import { Compact, type GetSourceView, type Loaded, STATES, Text, useLoaded, ViewBody, ViewsFailed } from "./SourcePanel.tsx";
 
 /** Where the documents come from: the export in the page, or the server. */
 export interface DocumentsData {
@@ -24,7 +24,8 @@ export interface DocumentsData {
   chapters: boolean;
 }
 
-const ROW = 60;
+/** What a row not yet drawn is reckoned at: a title on two lines and its counts. */
+const ROW = 68;
 const PAGE = 100;
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const titleOf = (s: Pick<DocumentSummary, "title" | "key" | "id">) => s.title ?? s.key ?? s.id;
@@ -64,17 +65,22 @@ function useListPage(data: DocumentsData, text: string) {
   return { ...pages, want };
 }
 
-function Rail({ data, route, count }: { data: DocumentsData; route: DocumentsRoute; count: (n: number | undefined) => void }) {
-  const [typed, setTyped] = useState("");
-  const [text, setText] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setText(typed.trim()), 150);
-    return () => clearTimeout(timer);
-  }, [typed]);
-  const list = useListPage(data, text);
-  const box = useRef<HTMLDivElement>(null);
+/**
+ * Which rows of a long list are in sight, and where each stands. A row is as
+ * tall as its words need, so that a whole title is read: rows not yet drawn are
+ * reckoned at `ROW`, and each drawn row's own height replaces that once it is
+ * measured. A row above the window that changes height moves the scroll by as
+ * much, so that what is in sight stays put.
+ */
+function useRowWindow(box: { current: HTMLDivElement | null }, total: number, reset: string) {
+  const heights = useRef(new Map<number, number>());
+  const [version, setVersion] = useState(0);
   const [view, setView] = useState({ top: 0, height: 600 });
-  useEffect(() => count(list.total), [list.total]);
+  const pending = useRef(0);
+  useEffect(() => {
+    heights.current = new Map();
+    setVersion((v) => v + 1);
+  }, [reset]);
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
@@ -88,9 +94,75 @@ function Rail({ data, route, count }: { data: DocumentsData; route: DocumentsRou
       observer.disconnect();
     };
   }, []);
+  const offsets = useMemo(() => {
+    const out = new Float64Array(total + 1);
+    for (let i = 0; i < total; i++) out[i + 1] = out[i]! + (heights.current.get(i) ?? ROW);
+    return out;
+  }, [total, version]);
+  const offsetsNow = useRef(offsets);
+  offsetsNow.current = offsets;
+  /** The row at a height of the list. */
+  const at = (y: number, o = offsetsNow.current) => {
+    let [lo, hi] = [0, Math.max(0, o.length - 2)];
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (o[mid]! <= y) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+  const rows = useRef<ResizeObserver | undefined>(undefined);
+  rows.current ??= new ResizeObserver((entries) => {
+    const element = box.current;
+    let changed = false;
+    for (const entry of entries) {
+      const row = entry.target as HTMLElement;
+      const index = Number(row.dataset.index);
+      const height = Math.ceil(row.getBoundingClientRect().height);
+      if (!Number.isInteger(index) || height === 0 || heights.current.get(index) === height) continue;
+      const was = heights.current.get(index) ?? ROW;
+      heights.current.set(index, height);
+      changed = true;
+      if (element && index < at(element.scrollTop)) element.scrollTop += height - was;
+    }
+    if (changed && !pending.current) {
+      pending.current = requestAnimationFrame(() => {
+        pending.current = 0;
+        setVersion((v) => v + 1);
+      });
+    }
+  });
+  useEffect(() => () => {
+    rows.current?.disconnect();
+    cancelAnimationFrame(pending.current);
+  }, []);
+  const measure = useCallback((row: HTMLLIElement | null) => {
+    if (!row) return;
+    rows.current!.observe(row);
+    return () => rows.current!.unobserve(row);
+  }, []);
+  return {
+    first: Math.max(0, at(view.top, offsets) - 5),
+    last: Math.min(total, at(view.top + view.height, offsets) + 6),
+    height: offsets[total] ?? 0,
+    offset: (i: number) => offsets[i] ?? 0,
+    measure,
+  };
+}
+
+function Rail({ data, route, count }: { data: DocumentsData; route: DocumentsRoute; count: (n: number | undefined) => void }) {
+  const [typed, setTyped] = useState("");
+  const [text, setText] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setText(typed.trim()), 150);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const list = useListPage(data, text);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => count(list.total), [list.total]);
   const total = list.total ?? 0;
-  const first = Math.max(0, Math.floor(view.top / ROW) - 5);
-  const last = Math.min(total, Math.ceil((view.top + view.height) / ROW) + 5);
+  const rowWindow = useRowWindow(box, total, text);
+  const { first, last } = rowWindow;
   useEffect(() => {
     list.want(first);
     if (last > first) list.want(last - 1);
@@ -99,7 +171,7 @@ function Rail({ data, route, count }: { data: DocumentsData; route: DocumentsRou
   for (let i = first; i < (list.total === undefined ? 0 : last); i++) {
     const s = list.rows.get(i);
     rows.push(
-      <li key={i} style={{ top: i * ROW, height: ROW }} className="stemma-doc-row">
+      <li key={i} ref={rowWindow.measure} data-index={i} style={{ top: rowWindow.offset(i) }} className="stemma-doc-row">
         {s ? <SourceRow summary={s} current={route.source === s.id} /> : <span className="stemma-doc-row-wait">Loading.</span>}
       </li>,
     );
@@ -120,7 +192,7 @@ function Rail({ data, route, count }: { data: DocumentsData; route: DocumentsRou
         </p>
       </div>
       <div ref={box} className="stemma-doc-list" tabIndex={-1}>
-        <ul style={{ height: total * ROW }} aria-label="Sources">{rows}</ul>
+        <ul style={{ height: rowWindow.height }} aria-label="Sources">{rows}</ul>
         {list.total === 0 ? <p className="stemma-doc-empty">{text === "" ? "No source is recorded yet. Capture one, and it is listed here." : "No source has those words in its title, key or ID."}</p> : null}
       </div>
     </nav>
@@ -129,11 +201,14 @@ function Rail({ data, route, count }: { data: DocumentsData; route: DocumentsRou
 
 /** Ticks for the passages a source has: filled for those the manuscript uses, outlined for the rest. */
 function Usage({ summary }: { summary: DocumentSummary }) {
-  if (summary.passages === 0) return <span className="stemma-doc-row-meta">No passage captured</span>;
+  // The key tells apart two sources of one title.
+  const key = summary.key !== undefined && summary.title !== undefined ? <span className="stemma-doc-row-key"><Text value={summary.key} /></span> : null;
+  if (summary.passages === 0) return <span className="stemma-doc-row-meta">{key}No passage captured</span>;
   const shown = Math.min(summary.passages, 12);
   const used = Math.round((summary.used / summary.passages) * shown);
   return (
     <span className="stemma-doc-row-meta">
+      {key}
       <span className="stemma-doc-ticks" aria-hidden="true">{Array.from({ length: shown }, (_, i) => <i key={i} data-used={i < used ? "" : undefined} />)}</span>
       {summary.places > 0 ? `${plural(summary.places, "use")} of ${plural(summary.passages, "passage")}`
         : summary.used > 0 ? `${plural(summary.passages, "passage")}, used by records only` : `${plural(summary.passages, "passage")}, none used`}
@@ -143,7 +218,7 @@ function Usage({ summary }: { summary: DocumentSummary }) {
 
 function SourceRow({ summary, current }: { summary: DocumentSummary; current: boolean }) {
   return (
-    <a href={documentsHref({ source: summary.id })} aria-current={current ? "page" : undefined} title={summary.key ?? summary.id}>
+    <a href={documentsHref({ source: summary.id })} aria-current={current ? "page" : undefined}>
       <span className="stemma-doc-row-title"><Text value={titleOf(summary)} /></span>
       <Usage summary={summary} />
     </a>
@@ -292,6 +367,31 @@ function Lineage({ document, chosen }: { document: EvidenceDocument; chosen: str
   );
 }
 
+/** The documents of the page, for the views that show a passage outside the documents view: the manuscript's panes. */
+export const DocumentsSource = createContext<DocumentsData | undefined>(undefined);
+
+/**
+ * Under a passage shown in the manuscript's pane: the source it is from, read as
+ * a document, and every place that uses it, as the documents view lists them.
+ */
+export function PassageUses({ passage }: { passage: string }) {
+  const data = useContext(DocumentsSource);
+  const found = useLoaded<EvidenceDocument | undefined | null>(data ? passage : "", async () => (data ? (await data.document({ passage })) ?? null : undefined), () => null);
+  const own = found?.passages.find((p) => p.id === passage);
+  if (!found || !own) return null;
+  return (
+    <section className="stemma-doc-uses" aria-label="Where this passage is used">
+      <h3>Where this passage is used</h3>
+      <p className="stemma-doc-from">
+        From <a href={documentsHref({ source: found.source.id, passage })}><Text value={titleOf(found.source)} /></a>
+        {found.source.key === undefined ? null : <>, <Text value={found.source.key} /></>}
+      </p>
+      <p className="stemma-doc-kind" data-use={useOf(own)}>{USE_WORDS[useOf(own)]}</p>
+      <Uses passage={own} document={found} />
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // The margin: every passage, or the chosen one and everything that uses it.
 
@@ -388,14 +488,36 @@ function Chosen({ passage, document, views, index }: {
   };
   // The margin widens for the page and its original, so the text reflows: the passage is brought back into sight, and the margin to the page.
   const inset = useRef<HTMLDivElement>(null);
+  // Escape puts the page and its original away first, and only then lets the passage go.
+  const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!original) return;
+    const away = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopImmediatePropagation();
+      setOriginal(false);
+      toggle.current?.focus();
+    };
+    window.addEventListener("keydown", away, { capture: true });
+    return () => window.removeEventListener("keydown", away, { capture: true });
+  }, [original]);
+  useEffect(() => {
+    if (!original) return;
+    const bring = () => {
+      const margin = inset.current?.closest<HTMLElement>(".stemma-doc-margin");
+      const to = inset.current?.querySelector(".stemma-original") ?? inset.current;
+      if (margin && to) margin.scrollTop += to.getBoundingClientRect().top - margin.getBoundingClientRect().top - 16;
+    };
     const frame = requestAnimationFrame(() => {
       window.document.querySelector<HTMLElement>(`.stemma-doc-text a[data-passage="${CSS.escape(passage.id)}"]`)?.scrollIntoView({ block: "center" });
-      const margin = inset.current?.closest<HTMLElement>(".stemma-doc-margin");
-      if (margin && inset.current) margin.scrollTop += inset.current.getBoundingClientRect().top - margin.getBoundingClientRect().top - 16;
+      bring();
     });
-    return () => cancelAnimationFrame(frame);
+    // Once more when the page's answer has laid the card out.
+    const later = setTimeout(bring, 400);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(later);
+    };
   }, [original]);
   return (
     <section className="stemma-doc-chosen" aria-labelledby="stemma-doc-chosen">
@@ -422,10 +544,10 @@ function Chosen({ passage, document, views, index }: {
       <Uses passage={passage} document={document} />
       {shown ? (
         <div className="stemma-doc-original">
-          <button type="button" className="stemma-doc-button" aria-expanded={original} onClick={() => setOriginal(!original)}>
-            {original ? "Hide the page and its original" : "Show the page, its original and how the text was made"}
+          <button ref={toggle} type="button" className="stemma-doc-button" aria-expanded={original} onClick={() => setOriginal(!original)}>
+            {original ? "Hide the original page" : "Show the original page, and how the text was made"}
           </button>
-          {original && found?.view ? <div ref={inset} className="stemma-source stemma-doc-inset"><ViewBody found={{ ...found, view: found.view }} /></div> : null}
+          {original && found?.view ? <div ref={inset} className="stemma-source stemma-doc-inset"><Compact value={true}><ViewBody found={{ ...found, view: found.view }} /></Compact></div> : null}
         </div>
       ) : null}
     </section>

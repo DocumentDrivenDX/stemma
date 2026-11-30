@@ -139,7 +139,8 @@ search text of each query under `search-fold` before arras reads it. One app
 frame shows the project ID, audience, data identity and the views; the page
 opens on the documents view (O), and arras's browser is the Records view. The data
 notice under it shows omission counts, the states not computed, warnings, and
-that support results are recorded model judgments. It
+that support results are recorded model judgments, in one short paragraph; each
+warning is shown whole, and the rest is in a fold the reader opens. It
 says that a time arras shows is when the page was opened. A module or graph that
 does not load is reported with the file and record.
 
@@ -1276,7 +1277,13 @@ hold all.
 
 **Originals.** Beside the highlighted text of each page a passage lies on, the
 served page shows that page of the original: a page of a PDF, drawn by the pinned
-pdf.js, or the page image. This is so wherever a source view is shown: the record
+pdf.js, or the page image. Where the two would not each have room to be read side
+by side, the original stands under the text at the full width. It is fitted to
+the width, and can be shown at 1.5, 2 and 3 times that, with its marks drawn in
+shares of the page so that they stay on the words. Only a PDF or a PNG or JPEG
+page image is ever drawn, on a canvas (SEC-039): an original recorded as HTML or
+any other type is never rendered, and the page says so and shows the converted
+text. This is so wherever a source view is shown: the record
 panel, and a manuscript quotation, note citation, and bibliography entry (L). The
 original is marked only as "Highlighting on originals" and "Estimates on scans"
 allow. Otherwise it is
@@ -1930,9 +1937,15 @@ state and why. Everything from a record or a source is shown as text.
 **Uses and originals.** Choosing a passage lists its uses, each a link: a report
 quotation to `#/manuscript/quotation/<id>`, a chapter citation to its route, and
 records to their record pages. In the served page its source view is shown on
-request, with the original page beside the text (M, "Originals"). Each source
-view's passage, and each Source and Passage record page, links back to the
-passage or source here. Nothing on the view is a verdict: a mark says that the
+request, with the original page beside the text (M, "Originals"), fitted to the
+width of a margin that then takes most of the window, with steps larger and back;
+Escape puts it away before it lets the passage go. Each source view's passage,
+and each Source and Passage record page, links back to the passage or source
+here. The manuscript's pane (L) shows a quotation's or citation's passages with
+the same parts: the page's text in a short window around the quoted words, the
+original, the page's and the original's records folded under them, and the same
+list of the passage's uses. Every source's title is shown whole, in the list and
+elsewhere. Nothing on the view is a verdict: a mark says that the
 words still stand at the passage's address, and nothing about support.
 
 ## Precedence and Compatibility

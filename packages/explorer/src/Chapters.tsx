@@ -8,7 +8,7 @@ import { Fragment, type ReactNode, useContext, useRef } from "react";
 import type {
   ChapterCitation, ChapterNode, ChapterNote, ChapterPart, ChaptersView, FormattedRun,
 } from "../../core/src/manuscript-view.ts";
-import { CitedWork, goTo, Pane, useFirstMark } from "./Manuscript.tsx";
+import { CitedWork, goTo, Pane, useFirstMark, UsesOf } from "./Manuscript.tsx";
 import { type GetSourceView, load, type Loaded, Prose, Served, STATES, Text, useLoaded, ViewBody, ViewsFailed } from "./SourcePanel.tsx";
 import { manuscriptHref, type ManuscriptRoute } from "./route.ts";
 
@@ -227,6 +227,7 @@ function CitationSource({ citation, getView }: { citation: ChapterCitation; getV
       {!found ? <p>Loading.</p> : found.failed !== undefined ? <ViewsFailed error={found.failed} /> : found.view
         ? <ViewBody found={{ ...found, view: found.view }} />
         : <p role="note"><Prose value="There is no source view of this citation, so nothing is highlighted." /></p>}
+      <UsesOf found={found} />
     </div>
   );
 }
