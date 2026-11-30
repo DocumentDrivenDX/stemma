@@ -13,7 +13,8 @@ import type { Page } from "@playwright/test";
 import { exportGraph } from "@stemma/graph";
 import { writeExplorer } from "../scripts/build.ts";
 import { endRuns } from "./browse-run.ts";
-import { browser, HOSTILE, searchBox, unused, watched } from "./browse-page.ts";
+import { browser, HOSTILE, unused, watched } from "./browse-page.ts";
+import { opening } from "./explorer-views.ts";
 import { temporary } from "./helpers.ts";
 import { ARGUMENT, base, claim, load, ONE, PLACES, point, SECRET, SHELTER, SOURCE, type Value, writeProject } from "./maps-fixture.ts";
 
@@ -67,7 +68,7 @@ async function offline(path: string, viewport = { width: 1400, height: 900 }) {
     void dialog.dismiss();
   });
   await page.goto(pathToFileURL(path).href);
-  await searchBox(page).waitFor();
+  await opening(page).waitFor();
   return { page, seen };
 }
 
@@ -217,7 +218,7 @@ describe.skipIf(!browser)("US-095 and US-096 the maps drawn", () => {
     page.on("response", (response) => void response.text().then((text) => bodies.push(text), () => {}));
     try {
       await page.goto(pathToFileURL(info.launch_file).href);
-      await searchBox(page).waitFor();
+      await opening(page).waitFor();
       await argumentMapWorks(page);
       await inert(page);
       await placesMapWorks(page);

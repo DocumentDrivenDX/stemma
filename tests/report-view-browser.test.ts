@@ -13,6 +13,7 @@ import { manuscriptView } from "@stemma/publish";
 import { type Corpus, loadCorpus } from "@stemma/records";
 import { readProject } from "@stemma/workspace";
 import { writeExplorer } from "../scripts/build.ts";
+import { opening } from "./explorer-views.ts";
 import { ROOT, temporary } from "./helpers.ts";
 import { anchorOf, content, LETTER, PAGES, passage, project, type Rec, sources, standard, VOLUME } from "./source-view-fixture.ts";
 
@@ -58,7 +59,7 @@ async function offline(path: string, viewport = { width: 1400, height: 900 }) {
   });
   const url = pathToFileURL(path).href;
   await page.goto(url);
-  await page.getByRole("textbox", { name: /Search/ }).waitFor();
+  await opening(page).waitFor();
   return { page, url, seen };
 }
 
@@ -309,7 +310,9 @@ describe.skipIf(!browser)("hostile text and broken quotations in a synthetic rep
 describe.skipIf(!browser)("a project with no report", () => {
   test("offers no manuscript control", async () => {
     const { page, seen } = await offline(pageOf(loadCorpus(content(project()))).path);
-    expect(await page.getByRole("navigation", { name: "Views" }).count()).toBe(0);
+    // The documents view and the record browser are always there; nothing names a manuscript.
+    expect(await page.getByRole("navigation", { name: "Views" }).getByRole("link").allInnerTexts()).toEqual(["Documents", "Records"]);
+    expect(await page.getByRole("link", { name: "The report" }).count()).toBe(0);
     expect(seen).toEqual(quiet);
   }, 60_000);
 });

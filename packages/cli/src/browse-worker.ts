@@ -7,7 +7,7 @@ import { dataIdentity, exportBlockers, servedData } from "@stemma/graph";
 import { manuscriptView } from "@stemma/publish";
 import { answersOf, serveSnapshot } from "@stemma/server";
 import { CommandError, openCorpus, VERSION } from "./context.ts";
-import { snapshotReading } from "./snapshot-reading.ts";
+import { snapshotReading, snapshotTexts } from "./snapshot-reading.ts";
 import { blockedMessage } from "./graph.ts";
 
 function readable(root: string) {
@@ -28,6 +28,7 @@ serveSnapshot({
     })();
     const answer = await answersOf({
       ...data,
+      texts: snapshotTexts(() => readable(root), data.data_identity),
       ...(data.manuscript.chapters === undefined ? {} : { reading: snapshotReading(() => readable(root), data.data_identity) }),
     });
     Bun.gc(true);

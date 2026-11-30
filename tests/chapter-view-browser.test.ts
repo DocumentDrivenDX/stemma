@@ -12,6 +12,7 @@ import { exportGraph } from "@stemma/graph";
 import { manuscriptView } from "@stemma/publish";
 import { writeExplorer } from "../scripts/build.ts";
 import { takenOver, one } from "./chapter-view-fixture.ts";
+import { opening } from "./explorer-views.ts";
 import { temporary } from "./helpers.ts";
 import { VOLUME } from "./source-view-fixture.ts";
 
@@ -54,7 +55,7 @@ async function offline(viewport = { width: 1400, height: 900 }) {
     void dialog.dismiss();
   });
   await page.goto(pathToFileURL(path).href);
-  await page.getByRole("textbox", { name: /Search/ }).waitFor();
+  await opening(page).waitFor();
   await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Chapters" }).click();
   await page.getByRole("region", { name: "Footnotes" }).waitFor();
   return { page, seen, pane: page.getByRole("region", { name: "In the source" }) };

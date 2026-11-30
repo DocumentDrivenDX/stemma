@@ -13,6 +13,7 @@ import { ARRAS_SEARCH_QUERY } from "@stemma/server";
 import { readProject } from "@stemma/workspace";
 import { syntheticProject } from "../scripts/synthetic-project.ts";
 import { endRuns, Run } from "./browse-run.ts";
+import { toRecords } from "./explorer-views.ts";
 import { temporary } from "./helpers.ts";
 import { BROWSER_QUERY, scan } from "./search-oracle.ts";
 
@@ -101,6 +102,7 @@ describe.skipIf(!browser)("US-120 search without result limits, in a browser", (
     const { run, context, page, seen } = await opened(dir);
     try {
       // arras's own box, with more matches than it lists.
+      await toRecords(page);
       await page.getByRole("textbox", { name: /Search/ }).fill("claim");
       const status = page.getByTestId("gb-status");
       const count = expected.keys.length.toLocaleString("en-US");

@@ -10,6 +10,9 @@ import { type HighlightTarget, noHighlight, type NoHighlightReason } from "../..
 import type { HighlightTargets } from "../../core/src/highlight-target.ts";
 import { ARRAS_SEARCH_QUERY, arrasAccepts, createSearch, queryOf, SEARCH_LIMITS, type SearchData } from "./search.ts";
 import type { SourceView } from "../../core/src/source-view.ts";
+import type { DocumentText } from "../../core/src/document-text.ts";
+import { type DocumentPassage, EvidenceDocuments, type GraphRecord, MOST_DOCUMENT_ROWS } from "../../core/src/evidence-documents.ts";
+import type { ManuscriptView } from "../../core/src/manuscript-view.ts";
 import type { Answer } from "./snapshots.ts";
 
 export interface ServedData {
@@ -28,6 +31,17 @@ export interface ServedData {
   highlights?: HighlightTargets;
   /** The chapter files' sentences and the traces from them, for the typeset pages (CONTRACT-005 M, "Typeset pages"). */
   reading?: Reading;
+  /** A source file's whole text, for the documents view (CONTRACT-005 O). Without it, the page shows what the source views hold. */
+  texts?: TextReading;
+}
+
+/**
+ * Reads a source file's whole text with its passages marked. `undefined` says
+ * that the files are no longer those of this snapshot; `null` that the file
+ * cannot be read.
+ */
+export interface TextReading {
+  text(id: string, passages: DocumentPassage[], viewOf: (passage: string) => SourceView | undefined): DocumentText | null | undefined;
 }
 
 /**
@@ -59,7 +73,9 @@ const WORDS_AROUND = 400;
 
 /** The most an answer to a query or a search may take (rule 13). */
 export const MOST_ANSWER_BYTES = 8 * 1024 * 1024;
-const BOUNDED = new Set(["query", "arras", "search", "trace"]);
+const BOUNDED = new Set(["query", "arras", "search", "trace", "documents", "document", "document-text"]);
+/** A record ID is far shorter; so is what is typed to find a document. */
+const LONGEST_NAME = 200;
 const TOO_LARGE = refusal(422, "answer_too_large", "The answer would be larger than the server sends. Ask for less at once; the Search view lists matches a page at a time.");
 const SEARCH_KEYS = new Set(["text", "type", "offset", "limit"]);
 const wholeFrom = (value: unknown, least: number, most: number): value is number => Number.isSafeInteger(value) && (value as number) >= least && (value as number) <= most;
@@ -77,6 +93,8 @@ export async function answersOf(data: ServedData, mostBytes: number = MOST_ANSWE
   // What arras says of its answers' freshness and revision, taken from one answer of its own.
   const probe = await client.moduleQuery(moduleName, 'query { _search(text: "zz", limit: 1) { freshness { backend asOf at consistency } } }');
   const freshness = (probe.data as { _search?: { freshness?: unknown[] } } | null)?._search?.freshness ?? [];
+  let built: EvidenceDocuments | undefined;
+  const documents = () => (built ??= new EvidenceDocuments((JSON.parse(data.graphText) as { records: GraphRecord[] }).records, manuscript as ManuscriptView));
   const ok = (result: unknown): Answer => ({ status: 200, body: JSON.stringify({ data_identity, result: result ?? null }) });
   /** arras's refusal, passed to the page as arras made it. */
   const arras = async (call: () => Promise<unknown>): Promise<Answer> => {
@@ -132,6 +150,30 @@ export async function answersOf(data: ServedData, mostBytes: number = MOST_ANSWE
       return ok({ banner, manuscript_state: manuscript.state, chapters: manuscript.chapters !== undefined, maps });
     }
     if (route === "manuscript") return ok(manuscript);
+    if (route === "documents") {
+      const { text, offset, limit, ...more } = body;
+      if (Object.keys(more).length > 0 || !(text === undefined || (typeof text === "string" && text.length <= LONGEST_NAME))
+        || !wholeFrom(offset, 0, Number.MAX_SAFE_INTEGER) || !wholeFrom(limit, 1, MOST_DOCUMENT_ROWS)) return BAD;
+      return ok(documents().page({ text: (text as string | undefined) ?? "", offset, limit }));
+    }
+    if (route === "document") {
+      // By the source's ID, or by the ID of a passage captured from it.
+      const keys = Object.keys(body);
+      const name = body.id ?? body.passage;
+      if (keys.length !== 1 || (keys[0] !== "id" && keys[0] !== "passage") || typeof name !== "string" || name.length > LONGEST_NAME) return BAD;
+      const id = keys[0] === "id" ? name : documents().sourceOf(name);
+      return ok((id === undefined ? undefined : documents().document(id)) ?? null);
+    }
+    if (route === "document-text") {
+      const { source, text, ...more } = body;
+      if (Object.keys(more).length > 0 || typeof source !== "string" || typeof text !== "string" || source.length > LONGEST_NAME || text.length > LONGEST_NAME) return BAD;
+      // Only a source file of the source asked about is read.
+      const document = documents().document(source);
+      if (!document || !document.files.some((f) => f.id === text) || !data.texts) return ok(null);
+      const viewOf = (passage: string) => (Object.hasOwn(views, passage) ? views[passage] as SourceView : undefined);
+      const made = data.texts.text(text, document.passages, viewOf);
+      return made === undefined ? refusal(503, "index_stale", "The project's files changed. Stemma is reading them again.") : ok(made);
+    }
     if (route === "maps") return ok(data.maps);
     if (route === "sentences" || route === "trace") {
       const { from, ...more } = body;

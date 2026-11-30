@@ -12,8 +12,9 @@ import { LINKED_PDF, SENTENCES_FILE, sentencePagesOf } from "@stemma/core";
 import { obtainTypst } from "@stemma/publish";
 import { sha256 } from "@stemma/records";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
-import { browser, notice, searchBox, unused, watched } from "./browse-page.ts";
+import { browser, notice, unused, watched } from "./browse-page.ts";
 import { endRuns, shipped } from "./browse-run.ts";
+import { opening } from "./explorer-views.ts";
 import { ROOT, temporary } from "./helpers.ts";
 import { AGE, CHAPTER, FIRST, LONG, PASSAGE, typesetFiles } from "./typeset-fixture.ts";
 
@@ -66,7 +67,7 @@ describe.skipIf(!browser)("US-092 from a sentence on a page to its evidence and 
     const { context, page, seen } = await watched();
     try {
       await page.goto(pathToFileURL(info.launch_file).href);
-      await searchBox(page).waitFor();
+      await opening(page).waitFor();
       await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Pages" }).click();
       // This run was given no data directory, so it has no Typst for a preview, and says what to do.
       await page.locator('[data-reason="typst_not_installed"]').waitFor({ timeout: 30_000 });
@@ -141,7 +142,7 @@ describe.skipIf(!browser)("US-093 a preview of the files as they are", () => {
     const { context, page, seen } = await watched();
     try {
       await page.goto(pathToFileURL(info.launch_file).href);
-      await searchBox(page).waitFor();
+      await opening(page).waitFor();
       await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Pages" }).click();
       await page.locator('figure[data-drawn="drawn"]').waitFor({ timeout: 60_000 });
       await page.getByText("PREVIEW, not a build output.").waitFor();

@@ -12,6 +12,7 @@ import { loadCorpus, normalizeSentence, searchFold, sha256 } from "@stemma/recor
 import { bundleHost, explorerLicenses, servedLicenses } from "../packages/explorer/build.ts";
 import { writeExplorer } from "../scripts/build.ts";
 import { everyShape, fixtureId } from "./graph-fixture.ts";
+import { toRecords } from "./explorer-views.ts";
 import { ROOT, temporary } from "./helpers.ts";
 
 let browser: Browser | undefined;
@@ -140,7 +141,7 @@ describe.skipIf(!browser)("the explorer page from a local file", () => {
       void dialog.dismiss();
     });
     await page.goto(url);
-    await page.getByRole("textbox", { name: /Search/ }).waitFor();
+    await toRecords(page);
   }, 60_000);
 
   test("the template holds no path from the machine that built it, and builds to the same bytes", async () => {

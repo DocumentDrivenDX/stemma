@@ -619,6 +619,17 @@ that browser, shows every source view however large the project, and follows
 their edits. Use the offline page instead (below) when they want a file to keep
 or give to someone, or when you have neither the tools nor a background command.
 
+Both open on **Documents**: every source, with the ones the manuscript uses
+first. Choosing one shows its text with each captured passage marked where it
+stands; choosing a passage lists every place that uses it (the report's
+quotations, the chapters' citations, citation records, and the notes and claims
+it is evidence for), each a link, and from the manuscript a quotation leads back
+to its passage. The served page shows each source file's whole text; the
+offline page shows only the text around passages, and says so. A mark means the
+passage's words still stand at its address, nothing more: never call a marked
+passage support for a claim. **Records** is the record browser, for every
+record and its links.
+
 ### Served on their computer (`browse` or `open`)
 
 1. Start it with your host's background command facility, so that it keeps

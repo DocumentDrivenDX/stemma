@@ -17,6 +17,7 @@ import { endRuns, Run } from "./browse-run.ts";
 import { line, pageText, rawPdf, stream } from "./highlight-pdf.ts";
 import { CITATION, folderOf, imageTie, originalPng, PASSAGES, pdfTie, writeOriginalsProject } from "./originals-fixture.ts";
 import { anchorOf, citation, passage } from "./source-view-fixture.ts";
+import { opening } from "./explorer-views.ts";
 
 const browser: Browser | undefined = await chromium.launch().catch((error: unknown) => {
   if (!String(error).includes("Executable doesn't exist")) throw error;
@@ -73,7 +74,7 @@ async function visit(address: string, viewport = { width: 1500, height: 950 }) {
   page.on("console", (message) => void (["error", "warning"].includes(message.type()) && wrong.push(message.text())));
   page.on("pageerror", (error) => void wrong.push(String(error)));
   await page.goto(address);
-  await page.getByRole("textbox", { name: /Search/ }).waitFor();
+  await opening(page).waitFor();
   return { context, page, wrong, go: (hash: string) => page.evaluate((to) => { window.location.hash = to; }, hash) };
 }
 

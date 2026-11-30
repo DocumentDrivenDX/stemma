@@ -13,6 +13,7 @@ import { buildServed } from "../packages/explorer/build.ts";
 import { responseProof } from "./browse-http.ts";
 import { Browsing, endRuns, redeem } from "./browse-run.ts";
 import { browser, example, HOSTILE, launch, notice, project, retitle, searchBox, stored, takenDown, unused, watched } from "./browse-page.ts";
+import { opening, toRecords } from "./explorer-views.ts";
 
 afterAll(async () => {
   await browser?.close();
@@ -27,7 +28,7 @@ describe.skipIf(!browser)("US-119 the served explorer in a browser", () => {
     const { context, page, seen } = await watched();
     try {
       await page.goto(pathToFileURL(info.launch_file).href);
-      await searchBox(page).waitFor();
+      await opening(page).waitFor();
       // The code is gone from the address, and from the history behind it.
       expect(page.url()).not.toContain(code);
       expect(page.url().startsWith(info.address)).toBe(true);
@@ -38,6 +39,7 @@ describe.skipIf(!browser)("US-119 the served explorer in a browser", () => {
       await page.getByText("Stemma, served from your files on this computer.").waitFor();
       await page.getByTestId("data-identity").filter({ hasText: info.data_identity.slice(0, 12) }).waitFor();
 
+      await toRecords(page);
       await searchBox(page).fill("subsidence");
       await page.getByRole("main").getByText(/results for/).waitFor();
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -112,7 +114,7 @@ describe.skipIf(!browser)("US-119 the served explorer in a browser", () => {
     const { context, page } = await watched(browser!, { clock: true });
     try {
       await page.goto(pathToFileURL(info.launch_file).href);
-      await searchBox(page).waitFor();
+      await toRecords(page);
       const secret = (await stored(page)).session["stemma.secret"]!;
       await page.route("**/api/query", async (route) => {
         const response = await route.fetch();

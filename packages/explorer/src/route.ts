@@ -150,6 +150,33 @@ export function mapRouteOf(hash: string): MapRoute | undefined {
   }
 }
 
+// The documents view (CONTRACT-005 O), where the page opens: the list of
+// documents, one source read as a document, or one of its passages chosen. A
+// passage named alone opens in whatever source it was captured from.
+export interface DocumentsRoute { source?: string; passage?: string }
+
+export function documentsHref(route: DocumentsRoute): string {
+  const passage = route.passage === undefined ? "" : `/passage/${encodeURIComponent(route.passage)}`;
+  return route.source === undefined ? `#/documents${passage}` : `#/documents/${encodeURIComponent(route.source)}${passage}`;
+}
+
+/** The documents route a fragment names, or nothing when it is another view's. An empty fragment is the documents list. */
+export function documentsRouteOf(hash: string): DocumentsRoute | undefined {
+  const path = hash.replace(/^#\/?/, "");
+  if (path === "") return {};
+  const [first, ...rest] = path.split("/");
+  if (first !== "documents") return undefined;
+  try {
+    const parts = rest.map((part) => decodeURIComponent(part));
+    if (parts.length === 2 && parts[0] === "passage" && parts[1]) return { passage: parts[1] };
+    if (parts.length === 1 && parts[0]) return { source: parts[0] };
+    if (parts.length === 3 && parts[0] && parts[1] === "passage" && parts[2]) return { source: parts[0], passage: parts[2] };
+  } catch {
+    // A fragment that does not decode names no document.
+  }
+  return {};
+}
+
 /** A record's page in the record browser. */
 export const recordHref = (type: string, key: string): string => `#/explore/stemma/${encodeURIComponent(type)}/${encodeURIComponent(key)}`;
 

@@ -79,4 +79,4 @@ export const searchBox = (page: Page) => page.getByRole("textbox", { name: /Sear
 export const notice = (page: Page, title: string) => page.getByRole("heading", { level: 1, name: title });
 export const stored = (page: Page) => page.evaluate(() => ({ session: { ...window.sessionStorage }, local: window.localStorage.length, cookie: document.cookie }));
 /** No record, source text or banner is on the screen. */
-export const takenDown = async (page: Page) => expect(await page.locator("[data-testid=data-identity], .stemma-browser, .stemma-manuscript, mark").count()).toBe(0);
+export const takenDown = async (page: Page) => expect(await page.locator("[data-testid=data-identity], .stemma-browser, .stemma-manuscript, .stemma-docs, mark").count()).toBe(0);

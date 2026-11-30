@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { type Browser, chromium } from "@playwright/test";
 import { canonical } from "@stemma/records";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
+import { toRecords } from "./explorer-views.ts";
 import { builtCli, copyExample, ROOT, temporary } from "./helpers.ts";
 
 let built = "";
@@ -285,6 +286,7 @@ describe.skipIf(!browser)("the worked example's page, as the built command line 
     const url = pathToFileURL(join(dir, "build/graph/author/explorer.html")).href;
     await page.goto(url);
     expect(await page.getByTestId("data-identity").innerText()).toBe(identity);
+    await toRecords(page);
     const box = page.getByRole("textbox", { name: /Search/ });
     await box.fill("Darwin atolls");
     await box.press("Enter");

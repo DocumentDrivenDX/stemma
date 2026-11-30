@@ -14,6 +14,7 @@ import { responseProof } from "./browse-http.ts";
 import { codeIn, endRuns, Run } from "./browse-run.ts";
 import { BLACK_G4, RED_JPX } from "./originals-images.ts";
 import { CITATION, folderOf, imageTie, originalPdf, originalPng, PASSAGES, pdfPages, pdfTie, sha, type Tie, writeOriginalsProject } from "./originals-fixture.ts";
+import { opening } from "./explorer-views.ts";
 import { makePdf } from "./pdf.ts";
 import { makePng } from "./png.ts";
 
@@ -53,7 +54,7 @@ async function opened(dir: string, places: string[] = [], viewport = { width: 15
   page.on("popup", () => seen.popups++);
   page.on("download", () => seen.downloads++);
   await page.goto(pathToFileURL(info.launch_file).href);
-  await page.getByRole("textbox", { name: /Search/ }).waitFor();
+  await opening(page).waitFor();
   const origin = info.address.replace(/\/$/, "");
   const go = (hash: string) => page.evaluate((to) => { window.location.hash = to; }, hash);
   return {

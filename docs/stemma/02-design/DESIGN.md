@@ -19,7 +19,7 @@ ddx:
 Stemma has two interfaces: turns in an agent chat (M1 on) and the offline browser
 explorer (M3). The command line's output (CONTRACT-002) reaches the author through the agent.
 Stemma is first and foremost a Claude plugin, and both interfaces serve it.
-Parts of the explorer are built (record browser, source panel, manuscript and the
+Parts of the explorer are built (the documents view it opens on, record browser, source panel, manuscript and the
 served page's search, the argument and places maps, originals, the chapters,
 reviewer comments, and, in the served page only, a build's typeset pages and a
 preview); its connected-graph view and a preview compiled in the browser are
@@ -120,6 +120,7 @@ that a local file works (ADR-008). The agent chat has no page navigation.
 
 | Destination | Flow | Audience (reviewer column is an assumption) |
 |---|---|---|
+| Documents, where the page opens (CONTRACT-005 O) | UF-012 | author, reviewer (a reviewer's page holds no source text, so it lists sources and passages only) |
 | Records | UF-012 | author, reviewer |
 | Graph | UF-012 | author, reviewer |
 | Pages | UF-012 | author; reviewer is an open question (FEAT-012) |
@@ -136,6 +137,14 @@ At `compact` the list sits behind a "Menu" button with `aria-expanded`.
 | Map or list switch | Tabs | Underline and bold | `aria-selected` |
 | Built or preview pages switch | Tabs | Underline, bold, and a text banner naming the kind | `aria-selected` |
 | Selected sentence, node, marker, or list row | Button or row | 2 px outline and a "Selected" text in its details | `aria-current="true"` |
+| Chosen passage in a document's text | Link over the words | Accent fill and a 3 px accent underline on every piece of it, a bracket beside its lines joined by a line to the margin's heading, which names the passage; 2 px ring on focus | `aria-current="true"` |
+
+In a document's text, a passage's mark tells how it is used by its line as well
+as its color: a solid warning-colored rule and fill for one the manuscript
+quotes or cites, a solid accent rule for one only a record uses, and a dotted
+strong-line rule for one nothing uses. A legend says so beside the text. Reading
+text is set in a book serif from the system (Iowan Old Style, Palatino,
+Georgia), since no font is loaded.
 
 Each cue is styled from its attribute selector, so the style cannot differ from
 the state.

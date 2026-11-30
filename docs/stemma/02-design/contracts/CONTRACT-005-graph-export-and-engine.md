@@ -136,7 +136,8 @@ content security policy is `default-src 'none'; script-src 'sha256-<script>';
 style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action
 'none'; base-uri 'none'`. arras routes in the URL fragment. The host folds the
 search text of each query under `search-fold` before arras reads it. One app
-frame shows the project ID, audience, data identity and the views. The data
+frame shows the project ID, audience, data identity and the views; the page
+opens on the documents view (O), and arras's browser is the Records view. The data
 notice under it shows omission counts, the states not computed, warnings, and
 that support results are recorded model judgments. It
 says that a time arras shows is when the page was opened. A module or graph that
@@ -984,6 +985,9 @@ for by a digest the snapshot records, in places the command was given
 | `POST /api/search` | `{"text", "type"?, "offset", "limit"}` and nothing else | One page of Stemma's search ("Search") |
 | `POST /api/source-view` | `{"id"}` | The source view of that citation or passage, or none. The ID is only looked up in the snapshot |
 | `POST /api/manuscript` | `{}` | The manuscript view |
+| `POST /api/documents` | `{"offset", "limit"}`, with `limit` 1 to 500, and `"text"`, at most 200 characters, if any, and nothing else | One page of the list of sources (O) |
+| `POST /api/document` | `{"id"}`, a source ID, or `{"passage"}`, a passage ID, of at most 200 characters, and nothing else | That source as a document, or the one the passage was captured from, or none (O) |
+| `POST /api/document-text` | `{"source", "text"}`, a source ID and the ID of one of its source files, and nothing else | That file's whole text with its passages marked, or none; `index_stale` once the files are no longer the snapshot's (O) |
 | `POST /api/original-page` | `{"text", "index"}`, a source file ID and a part's index | Which page of which original the part is, or why none is established ("Originals") |
 | `POST /original` | `{"sha256"}` | The bytes of the original with that digest, or why they cannot be given ("Originals") |
 | `POST /api/original-highlight` | `{"passage", "index"}`, a passage ID and a part's index, and nothing else | Boxes to draw on that page of the original, as a highlight or as an estimate on a scan, or why none is drawn ("Highlighting on originals") |
@@ -1887,6 +1891,50 @@ file access already allow. A server that is killed outright leaves its lock,
 which is then replaced, and may leave a launch file whose code opens nothing.
 Whether a host asks the author before a tool call is the host's setting.
 
+### O. The documents view
+
+Both pages open on the documents view (FEAT-012 DOC-01 to DOC-05): an empty
+fragment, or `#/documents`, is its list; `#/documents/<source>` reads one source;
+`#/documents/<source>/passage/<passage>` chooses one of its passages; and
+`#/documents/passage/<passage>` opens a passage in the source it was captured
+from. The record browser is at `#/explore`, as before (D).
+
+**What it is made of.** Only what an export already holds: the graph's records
+and links (F) and the manuscript view (L). No export file is added, and the page
+holds no new script element. For each source, in the order of its source files,
+then the main text before notes, then part and place, its passages, each with
+its address as its record gives it; and for each passage every use: the report's
+quotations whose source view names it, with the notes that give them and where
+in the report they first stand; the chapters' citations whose view names it;
+citation records linked to it; and notes linked to it, with the claims they are
+evidence for through attestations. Sources the manuscript uses are listed first,
+then those any record uses, then the rest, each by title. A search of the list
+matches every word in the title, key or ID, folded as in the manuscript, at most
+500 rows a page. The offline page makes this in the page; the server makes the
+same from the same data and answers it a page or a source at a time (M).
+
+**The text shown.** A passage is marked only where its own source view (K) is
+of that passage, says `highlighted`, and has a segment for each piece of its
+address, and only at the words that segment quotes: the page finds nothing in
+the text. The offline page shows the stretches of each part that the source
+views hold, joined where two meet and agree on the text they share, and says
+where text is not shown and that it is not the whole text. The served page asks
+for each source file's whole text (`/api/document-text`): the server reads it
+again from the project's files, only while their data identity is the
+snapshot's, gives every part up to 3,000,000 UTF-16 units and counts the rest,
+and marks a passage only where the words at its address are the very words its
+view quotes. Where the whole text cannot be read, the page shows what the
+source views hold. A passage that cannot be marked is listed with its view's
+state and why. Everything from a record or a source is shown as text.
+
+**Uses and originals.** Choosing a passage lists its uses, each a link: a report
+quotation to `#/manuscript/quotation/<id>`, a chapter citation to its route, and
+records to their record pages. In the served page its source view is shown on
+request, with the original page beside the text (M, "Originals"). Each source
+view's passage, and each Source and Passage record page, links back to the
+passage or source here. Nothing on the view is a verdict: a mark says that the
+words still stand at the passage's address, and nothing about support.
+
 ## Precedence and Compatibility
 
 - Versioning: the manifest schema, mapping, and port share this contract's
@@ -1971,6 +2019,7 @@ output, and checks that a coordinate seeded in prose is warned about.
 | Local server (M) | Local tests of each rule against raw requests, the built command, and headless Chromium on one macOS system (Apple silicon), with a hostile page on another loopback port and a name mapped to this computer; another program taking a stopped server's port before and after the page has data, answering 200 with no proof, a made-up one, and a real answer repeated; real answers with a changed body; changed paths, statuses, and nonces and repeated requests against the signing code; the installed plugin served the worked example. Worked example: ready in 2.6 s, rebuilt in 2.5 s after an edit, 7 ms a call for the scan; the holding process used up to 0.9 GB while building and 0.1 GB after. Synthetic project of 5,000 sources (172,873 inputs, 79,020 entries, no report): ready in 31 s, rebuilt in 32 s after an edit, 11 s after a touch that changed nothing; the scan adds about 0.2 s to each call (a search took 0.25 s; the page opened in 0.9 s); the holding process used up to 9.4 GB while building and 1.5 GB half a minute after (its resident size still showed 11.6 GB) | Linux and Windows, where the launch file, the opener, and the file modes are untried; desktop apps and the system's real opener; other browsers; a real author's project; a computer with 16 GB or less; a network file system; keyboard and screen-reader use by hand; any outside security review |
 | Originals (M, "Originals") | Local tests over invented PDFs and images: the page rule on every case and on the worked example's records (every part of its 14 source files is a page of its one PDF); links, swapped, changed, and unrecorded files; each refusal; headless Chromium from every place a source view appears, with each reason, a PDF with scripts, links, a form, XFA, and an attachment (no policy violation, other request, dialog, window, or download), JPEG 2000 and CCITT images drawn with every later script blocked, a character map, and changed answers. The installed plugin served an invented original and pdf.js's parts. One local run, not in the tests, with the worked example's own PDFs on one macOS system (Apple silicon): for one passage of each of the 14 source files, the passage's words were on the page the rule gives when that PDF was read again, and each page was drawn in 0.2 to 3.8 s from opening the passage, with no console message. The release grew by about 2.3 MB: the worker 1.33 MB, the two decoders 0.47 MB, and the served page's script from 0.42 to 0.94 MB | Other browsers, systems, and slower machines; PDFs of other kinds, very large ones, and those with embedded color profiles (not applied); a JBIG2 image in the tests (CCITT, which the same decoder reads, is tested); a JPEG page image drawn in the browser; Windows, which has no flag to refuse a link at opening; keyboard and screen-reader use by hand; any outside security review |
 | Served search (M, "Search") | Local tests against a brute-force scan on a synthetic project of 150 sources, every substring of 1 to 6 code points of Latin, Greek, Arabic, Japanese, Thai, and hostile test titles, bounds, and headless Chromium (every page of a search, and all 260 links of a record in each direction). Synthetic project of 5,000 sources (79,020 entries of 14 types, 20 million characters of search text, one macOS machine): 400 queries gave the matches, counts, and order of a brute-force scan over all 38,690 pages (7.7 million listed matches, up to 78,441 for one query); 542 records of every type were found by ID, and 294 by words read from their record files. One page took a median of 13 ms in the process (95th percentile 22 ms, at most 62 ms; 60 ms for 16 words), and about 0.2 s through the server, nearly all of it the freshness scan. Preparing search took 0.12 s and 22 MB of heap at the start of each snapshot; against the previous version the holding process's footprint grew from 1.42 GB to 1.46 GB, half a minute after a build that took 30.3 s before and 30.8 s after. The largest page of 200 matches measured 431 KB. In the page: the Search view showed a first page in 0.3 to 0.8 s and another page in 0.2 to 0.3 s; arras's box showed 200 matches in about 0.8 s, its 0.25 s typing delay included, at up to 3,400 elements (500 matches: up to 8,200, and narrowing to one type took 0.44 s against 0.30 s); a chapter's 375 citations and 125 claims were all listed after 12 presses of "Show more", each 0.3 to 0.5 s | A real author's project; much larger projects; other browsers, systems, and slower machines; a record with thousands of links; keyboard and screen-reader use by hand |
+| Documents view (O) | Local tests over the worked example: every source and passage against the graph and the manuscript view, each mark's words against its view's, the whole text of each file against the stretches the views hold; joined and disagreeing stretches over invented views; refused calls; 20,000 synthetic sources listed and opened in process. In headless Chromium on one macOS system (Apple silicon), offline with the network off and served: the list, a source read, a passage chosen and back, to the report and back, by keyboard alone, at 375 pixels, in light and dark, axe-core with no violation, and a page of 3,000 sources drawing only the rows in sight | A real author's project; much larger texts; other browsers and systems; screen-reader use by hand; whether a reader finds the drawing clear |
 | Maps | An earlier feasibility test over synthetic data: a 300-claim map was unreadable without scope. Map views ("Map views", J), over invented records: tests of the data, of a branch against the command's, of the layouts (bounds, no box over another, the 180th meridian), and of restricted positions in the export, page, and served answers; in headless Chromium on one macOS system, offline with the network off and served: kinds and links told apart by outline and line, every drawn item and link also in the list, a record opened by keyboard and returned from, hostile text inert, no request beyond the page's own server, axe-core with no violation on each form of both views in light and dark, a partial large map, and a 375 pixel screen | Real data, and any large real project; other browsers and systems; keyboard and screen-reader use by hand; whether a reader finds a large drawing readable |
 | MCP: how hosts start it (spike, one macOS system, throwaway profiles, a stand-in model API on 127.0.0.1 and no sign-in) | Claude Code 2.1.236 started a probe plugin's server from `plugin.json`, both through `claude mcp list` and at the start of a headless session (`claude -p`), before any tool call: it filled `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}` in the arguments, set `CLAUDE_PROJECT_DIR` to the directory the session was started in (also a subdirectory of a git repository, not its root), used that as the working directory, had made the data directory, offered the tool to the model as `mcp__plugin_probe_probe__status`, and ended the server with SIGINT. A declared plugin dependency was still installed. **Codex CLI 0.150.1** read the same `mcpServers` from `.claude-plugin/plugin.json`, listed the variables unfilled, and in a session started the plain form from the session's directory, with its read-only sandbox: a script planted there under the literal name ran. With the guard, in the same setup, nothing ran, and Claude Code still connected. Anthropic's documentation says that claude.ai chat ignores local MCP servers and that Cowork loads them only for sessions on the author's computer (fetched 2026-11-27) | A tool call made by a real session's model; the desktop app; the interactive terminal; Cowork, claude.ai, ChatGPT desktop; Windows and Linux; how Codex shows the guard's refusal; later releases of any host |
 | MCP server (N) | Local tests on one macOS system (Apple silicon) of the built command: quiet starts with and without a project (no file written, listener, or child process), each tool on the worked example with a stand-in opener, the project unchanged, the code and secret searched for in both outputs, process arguments, the lock, and the kept files, hostile arguments and lines, an invented source whose text gives orders and one that holds a coordinate, one server across two MCP processes and `browse`, endings by closed input, signals, idle time, and a call under way; the shell answers without Bun, and hands over when it appears; the declared command run with unfilled variables from a directory holding planted scripts. In headless Chromium, `open` led to the cited record's page. The install check ran the declared command from the installed copy: Claude Code 2.1.236 connected to it before setup, when it wrote nothing, and after; a test client got status, search, a highlighted source view, and with a stand-in opener an explorer at the record. Once, by hand, a headless Claude Code 2.1.236 session with the installed plugin in a throwaway profile and a stand-in model API connected to the server in 98 ms, offered its five tools to the model as `mcp__plugin_stemma_stemma__<tool>`, and ended it with SIGINT, leaving no process and no change in the data directory | A tool call chosen by a real model; the desktop app; the interactive terminal; the system's real opener from the server; Windows and Linux; a large project through the tools; any outside security review |

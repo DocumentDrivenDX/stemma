@@ -23,8 +23,10 @@ ddx:
 ## Overview
 
 The explorer lets an author see the evidence graph and the typeset book
-together. It builds on arras, the DocumentDrivenDX graph application, to browse
-and search records (FR-64). It links typeset sentences to claims and evidence
+together. It opens on the author's sources read as documents, each passage
+marked where it stands and joined to every place that uses it (FR-64). It
+builds on arras, the DocumentDrivenDX graph application, to browse and search
+records, as a view of its own (FR-64). It links typeset sentences to claims and evidence
 (FR-65) and runs in a browser as TypeScript (FR-76).
 
 ## Ideal Future State
@@ -52,6 +54,7 @@ what is unverified, and says when a preview page differs from print.
 
 | Area | User question or job | Feature responsibility |
 |------|----------------------|------------------------|
+| Documents | What did I take from each source, and where do I use it? | Read each source's text with its passages marked, and go from a passage to every place that uses it and back |
 | Record exploration | What is in my evidence? | Browse and search records |
 | Source view | What does the source say where I cite it? | Show a citation's quotation highlighted in its source text |
 | Manuscript browser | What stands behind this note in my report? | Read the report and open each quotation, note citation, and bibliography entry in its source |
@@ -76,6 +79,28 @@ N/A — the user stories name the tasks.
 ## Requirements
 
 ### Functional Requirements by Area
+
+#### Documents view (FR-64; CONTRACT-005 O)
+
+- DOC-01. Both pages must open on the documents view: every source, listed
+  however many there are, with those the manuscript uses first, found by its
+  title, key or ID, and the report and chapters beside them. It must show where
+  in the manuscript each source is used.
+- DOC-02. A source must read as a document: its converted text, part by part,
+  with each of its passages marked where it stands, under SRC-02's rule and the
+  passage's own source view. Each mark must tell, by more than its color,
+  whether the manuscript, a record only, or nothing uses the passage. A passage
+  that cannot be marked must be listed with why.
+- DOC-03. Choosing a passage must show every place that uses it: the report's
+  quotations, the chapters' citations, citation records, and notes with the
+  claims they are evidence for, each a link to it, and draw how they connect. A
+  quotation or citation in the manuscript, a source view, and a passage's or
+  source's record page must lead back to the passage in its text.
+- DOC-04. The served page must show a source file's whole text, read from the
+  project's files, and, beside a chosen passage, its page of the original under
+  SRV-10. The offline page shows the text its source views hold, and says so.
+- DOC-05. The view must work by keyboard, in light and dark, and on a 375
+  pixel screen (DESIGN.md).
 
 #### Record exploration (FR-64)
 

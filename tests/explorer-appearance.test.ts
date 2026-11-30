@@ -16,7 +16,8 @@ import { writeExplorer } from "../scripts/build.ts";
 import { LINKED_TYPES, namedHref } from "../packages/explorer/src/named.ts";
 import { colorTokens, contrast } from "../website/lib/contrast.ts";
 import { endRuns } from "./browse-run.ts";
-import { browser, example, searchBox, unused, watched } from "./browse-page.ts";
+import { browser, example, unused, watched } from "./browse-page.ts";
+import { opening, toRecords } from "./explorer-views.ts";
 import { ROOT, temporary } from "./helpers.ts";
 
 afterAll(async () => {
@@ -118,6 +119,27 @@ async function appearances(page: Page) {
   }
 }
 
+/** A source read as a document, with a passage chosen, in each appearance: its marks are readable, and nothing stays light in dark. */
+async function documentsAppear(page: Page) {
+  await page.locator(".stemma-doc-row a").first().click();
+  await page.locator(".stemma-doc-text a.stemma-doc-mark").first().click();
+  await page.locator(".stemma-doc-text a.stemma-doc-mark[aria-current]").first().waitFor();
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const part of [".stemma-doc-reader", ".stemma-doc-rail"]) {
+      expect([part, await styleOf(page, part, "backgroundColor")]).toEqual([part, colorTokens().find((t) => t.name === "--arras-color-surface")![scheme]]);
+    }
+    for (const mark of [".stemma-doc-text a.stemma-doc-mark[aria-current]", ".stemma-doc-text a.stemma-doc-mark:not([aria-current])"]) {
+      if (await page.locator(mark).count() === 0) continue;
+      const [text, behind] = [await styleOf(page, mark, "color"), await styleOf(page, mark, "backgroundColor")];
+      expect(contrast(text, behind), `${mark}, ${scheme}`).toBeGreaterThanOrEqual(4.5);
+    }
+    if (scheme === "dark") expect(await lightParts(page)).toEqual([]);
+    await readable(page, scheme);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
 /** No text of Stemma's own parts is under the contrast floor. */
 async function readable(page: Page, scheme: string) {
   const found = await new AxeBuilder({ page }).exclude(".arras-root").withRules(["color-contrast"]).analyze();
@@ -180,7 +202,10 @@ describe.skipIf(!browser)("the offline explorer's appearance", () => {
   test("UX-10: Stemma's parts follow light and dark with the same tokens", async () => {
     const { context, page, seen } = await watched();
     await page.goto(written());
-    await page.getByRole("textbox", { name: /Search/ }).waitFor();
+    await opening(page).waitFor();
+    await framed(page, "Documents");
+    await documentsAppear(page);
+    await toRecords(page);
     await framed(page, "Records");
     await appearances(page);
     await framed(page, "Manuscript");
@@ -222,7 +247,10 @@ describe.skipIf(!browser)("the served explorer's appearance", () => {
     try {
       await page.goto(pathToFileURL(info.launch_file).href);
       await page.getByTestId("data-identity").waitFor({ timeout: 60_000 });
-      await searchBox(page).waitFor();
+      await opening(page).waitFor();
+      await framed(page, "Documents");
+      await documentsAppear(page);
+      await toRecords(page);
       await framed(page, "Records");
       await appearances(page);
       await framed(page, "Manuscript");
