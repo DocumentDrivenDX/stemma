@@ -150,10 +150,13 @@ export function createPreviewer(
         },
         onExit(done) {
           over = true;
-          clearTimeout(timer);
-          // A worker that ended without answering, as by its memory guard, may leave its typesetter running.
-          if (!reply) endGroup(done.pid);
-          finish(typeof done.signalCode === "string" ? done.signalCode : null);
+          // A process already gone is reported while `Bun.spawn` is still running, before the lines after it.
+          queueMicrotask(() => {
+            clearTimeout(timer);
+            // A worker that ended without answering, as by its memory guard, may leave its typesetter running.
+            if (!reply) endGroup(done.pid);
+            finish(typeof done.signalCode === "string" ? done.signalCode : null);
+          });
         },
       });
       mine.end = () => {

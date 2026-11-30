@@ -59,10 +59,13 @@ export function readInOwnProcess(command: string[], given: ReadWork | FactsWork)
         end();
       },
       onExit(done) {
-        clearTimeout(timer);
-        resolve(reply ?? (late ? { problem: "too_slow" }
-          : !ended && done.signalCode === "SIGKILL" ? { problem: "too_much_memory" }
-            : { failed: `The process reading the PDF ended without an answer (${done.signalCode ?? `exit ${done.exitCode}`}).` }));
+        // A process already gone is reported while `Bun.spawn` is still running, before the lines after it.
+        queueMicrotask(() => {
+          clearTimeout(timer);
+          resolve(reply ?? (late ? { problem: "too_slow" }
+            : !ended && done.signalCode === "SIGKILL" ? { problem: "too_much_memory" }
+              : { failed: `The process reading the PDF ended without an answer (${done.signalCode ?? `exit ${done.exitCode}`}).` }));
+        });
       },
     });
     const timer = setTimeout(() => {

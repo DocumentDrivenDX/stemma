@@ -46,9 +46,12 @@ export function createHighlighter(command: string[], limits: Partial<typeof HIGH
         end();
       },
       onExit(done) {
-        clearTimeout(timer);
-        stop = undefined;
-        resolve(answer ?? noHighlight(late ? "too_slow" : !ended && done.signalCode === "SIGKILL" ? "too_much_memory" : "failed"));
+        // A process already gone is reported while `Bun.spawn` is still running, before the lines after it.
+        queueMicrotask(() => {
+          clearTimeout(timer);
+          stop = undefined;
+          resolve(answer ?? noHighlight(late ? "too_slow" : !ended && done.signalCode === "SIGKILL" ? "too_much_memory" : "failed"));
+        });
       },
     });
     const timer = setTimeout(() => {
