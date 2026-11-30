@@ -26,6 +26,11 @@ committed to the repository, and is rebuilt when needed. After an edit the agent
 rebuilds the offline preview and the author reloads it; the reloaded page
 compiles Typst in the browser.
 
+**As built**: the explorer opens on Stemma's own documents view, each source
+read as text with its passages and their uses (CONTRACT-005 O), which arras
+does not offer; arras's browser is its Records view, for every record and its
+links.
+
 **Amended by ADR-012**: the explorer may also be served by a server on the
 author's own computer. The bundle that needs no backend stays, unchanged, for
 reviewer packages and for use without the server. The statements here about an

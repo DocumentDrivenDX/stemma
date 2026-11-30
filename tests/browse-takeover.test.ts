@@ -5,7 +5,8 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { pathToFileURL } from "node:url";
 import { endRuns } from "./browse-run.ts";
 import { givenUp, type Impostor, impostor, plausible } from "./browse-impostor.ts";
-import { browser, project, searchBox, stored, unused, watched } from "./browse-page.ts";
+import { browser, project, stored, unused, watched } from "./browse-page.ts";
+import { opening } from "./explorer-views.ts";
 
 afterAll(async () => {
   await browser?.close();
@@ -22,7 +23,7 @@ describe.skipIf(!browser)("US-119-AC10 another program that takes the port", () 
     let other: Impostor | undefined;
     try {
       await page.goto(pathToFileURL(info.launch_file).href);
-      await searchBox(page).waitFor();
+      await opening(page).waitFor();
       const secret = (await stored(page)).session["stemma.secret"]!;
       await run.stop();
       const answer = plausible(info.data_identity);
@@ -44,7 +45,7 @@ describe.skipIf(!browser)("US-119-AC10 another program that takes the port", () 
         if (response.url().endsWith("/api/status")) genuine.push(response.text().then((body) => ({ body, proof: response.headers()["x-stemma-proof"]! })));
       });
       await page.goto(pathToFileURL(info.launch_file).href);
-      await searchBox(page).waitFor();
+      await opening(page).waitFor();
       // Past the page's next poll, on its clock; that poll is answered before the server stops,
       // so that no call of the page's is left on its way to the stopped server.
       await page.clock.runFor(2500);

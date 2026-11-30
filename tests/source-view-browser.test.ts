@@ -11,6 +11,7 @@ import { exportGraph } from "@stemma/graph";
 import { normalizeSentence, sha256 } from "@stemma/records";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { writeExplorer } from "../scripts/build.ts";
+import { toRecords } from "./explorer-views.ts";
 import { builtCli, copyExample, temporary } from "./helpers.ts";
 import { anchorOf, AT, citation, corpusOf, PAGES, passage, standard, VOLUME } from "./source-view-fixture.ts";
 
@@ -41,7 +42,7 @@ async function offline(path: string) {
   });
   const url = pathToFileURL(path).href;
   await page.goto(url);
-  await page.getByRole("textbox", { name: /Search/ }).waitFor();
+  await toRecords(page);
   return { page, url, seen };
 }
 
@@ -225,7 +226,8 @@ describe.skipIf(!browser)("hostile text and the states, in a synthetic page", ()
     const pieces = await panel.locator(".stemma-source-text > span, .stemma-source-text > mark > span").evaluateAll((all) => all.map((e) => [e.getAttribute("dir"), getComputedStyle(e).unicodeBidi]));
     expect(pieces).toEqual([["auto", "isolate"], ["auto", "isolate"], ["auto", "isolate"]]);
     expect(await panel.locator("script, img, iframe").count()).toBe(0);
-    expect(await panel.getByRole("link").evaluateAll((all) => all.map((a) => a.getAttribute("href")!).filter((h) => !h.startsWith("#/explore/")))).toEqual([]);
+    // Every link is to a record, or to the passage where it stands in its source's text.
+    expect(await panel.getByRole("link").evaluateAll((all) => all.map((a) => a.getAttribute("href")!).filter((h) => !h.startsWith("#/explore/") && !/^#\/documents\/passage\/psg-[a-z0-9]+$/.test(h)))).toEqual([]);
     expect(await panel.innerText()).toContain("javascript:window.__ran=3");
     expect(await page.evaluate(() => (window as unknown as { __ran?: number }).__ran)).toBeUndefined();
   }, 60_000);

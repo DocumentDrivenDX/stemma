@@ -8,6 +8,7 @@
 import { createContext, Fragment, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import type { PageSegment, SourceView, SourceViewState, ViewOriginal, WorkName } from "../../core/src/source-view.ts";
 import { splitControls } from "../../records/src/visible.ts";
+import { documentsHref } from "./route.ts";
 
 /** Where a view comes from. It is asynchronous, so that a server can answer it. */
 export type GetSourceView = (id: string) => Promise<SourceView | undefined>;
@@ -167,7 +168,12 @@ function Passage({ passage, link }: { passage: SourceView; link: boolean }) {
   const showOriginal = useContext(ShowOriginal);
   return (
     <>
-      {link ? <p className="st:mt-3"><a className="st:underline" href={`#/explore/stemma/Passage/${encodeURIComponent(passage.id)}`}>Passage record {passage.id}</a></p> : null}
+      {link ? (
+        <p className="st:mt-3">
+          <a className="st:underline" href={documentsHref({ passage: passage.id })}>Read it where it stands in its source</a>, or open the{" "}
+          <a className="st:underline" href={`#/explore/stemma/Passage/${encodeURIComponent(passage.id)}`}>passage record {passage.id}</a>
+        </p>
+      ) : null}
       <p className="st:mt-2">
         <strong>Converted or recognized text, not a reading of the page.</strong> Method <Text value={text.method} />, recorded quality <Text value={text.level} />.
       </p>

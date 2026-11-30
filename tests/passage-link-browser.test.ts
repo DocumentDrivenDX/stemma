@@ -11,6 +11,7 @@ import { exportGraph } from "@stemma/graph";
 import { manuscriptView } from "@stemma/publish";
 import { writeExplorer } from "../scripts/build.ts";
 import { temporary } from "./helpers.ts";
+import { opening } from "./explorer-views.ts";
 import { corpusOf, type TakenOver, takenOverChapter } from "./passage-link-fixture.ts";
 import { bundleCli } from "./sources-book.ts";
 
@@ -42,7 +43,7 @@ async function chapters(made: TakenOver, dist: string): Promise<{ page: Page; as
   });
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.goto(pathToFileURL(path).href);
-  await page.getByRole("textbox", { name: /Search/ }).waitFor();
+  await opening(page).waitFor();
   await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Chapters" }).click();
   await page.locator("a.stemma-citation").first().waitFor();
   return { page, asked, errors };

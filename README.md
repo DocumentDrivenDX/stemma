@@ -161,7 +161,10 @@ PDFs and page images stay out of the repository.
 - Tracks comparisons and reviews of the text, such as a check of recognized text
   against another reading of the same page. They are reported as coverage; none
   is required.
-- Makes one offline page where you search your records and follow the links
+- Makes one offline page that opens on your sources read as documents: each
+  passage you captured is marked in its text, and choosing one shows every place
+  your report, chapters, citations and notes use it, with links to each and back.
+  There you also search your records and follow the links
   between them in both directions, with or without diacritics. It marks records
   that are unreviewed, rest on something retired, or have open findings from many
   of the checks, claims with missing or stale support among them. The page holds
@@ -188,7 +191,7 @@ PDFs and page images stay out of the repository.
   and says so; its list holds everything.
 - Serves the same explorer from your own computer, when you ask to browse: your
   assistant starts it and your browser opens. Every source opens, however large
-  the project, and the page follows your edits. Only your computer can reach it,
+  the project, with its whole text, and the page follows your edits. Only your computer can reach it,
   through the page it opens. Where you tell it which folder holds your originals,
   it shows the original PDF page or page image beside the highlighted text. On a
   PDF with real text, it also marks the quoted words on the page where it can

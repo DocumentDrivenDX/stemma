@@ -13,7 +13,7 @@ body{margin:0;background:var(--arras-color-ground);color:var(--arras-color-text)
 .stemma-frame{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:1.5rem;padding:0 .75rem;border-bottom:1px solid var(--stm-color-line-strong);background:var(--arras-color-surface)}
 .stemma-identity{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:1rem;margin:0;padding:.4rem 0;font-size:.8125rem;color:var(--arras-color-text-muted);overflow-wrap:anywhere}
 .stemma-identity strong{font-size:1rem;color:var(--arras-color-text)}
-.stemma-views{display:flex;gap:1.25rem}
+.stemma-views{display:flex;flex-wrap:wrap;column-gap:1.25rem}
 /* The one cue for the current view: bold and a 3 px accent underline, from its attribute. */
 .stemma-views a{display:inline-block;padding:.4rem .1rem .25rem;color:var(--arras-color-text);border-bottom:3px solid transparent;text-decoration:none;font-size:.9rem}
 .stemma-views a:hover{border-bottom-color:var(--stm-color-line-strong)}
@@ -97,5 +97,127 @@ dd{min-width:0;overflow-wrap:anywhere}
 :where(.stemma-trail,.stemma-to-pages) a{color:var(--arras-color-accent)}
 /* After the rules above, which it overrides. */
 @media (max-width:60rem){.stemma-manuscript{display:block}.stemma-open .stemma-reading{padding-bottom:75vh}.stemma-pane{position:fixed;left:0;right:0;bottom:0;top:auto;height:70vh;z-index:20;border-left:0;border-top:3px solid var(--arras-color-text);box-shadow:0 -4px 16px rgba(15,23,42,.25)}.stemma-pane .stemma-source{max-height:none;border:0}}
+/* The documents view: the list of sources, a source's text with its passages marked, and the margin of what uses the
+   chosen one, joined to it by a thread. Reading text is set in a book face, at a short line; the rest is quiet. A mark
+   tells its use by its line as well as its color: a solid rule and fill for the manuscript, a solid rule for records,
+   a dotted rule for a passage nothing uses yet. */
+.stemma-docs{--stm-doc-serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua","Source Serif 4",Georgia,serif;flex:1 0 auto;display:grid;grid-template-columns:minmax(15rem,19rem) minmax(0,1fr);align-items:start;background:var(--arras-color-ground);color:var(--arras-color-text)}
+.stemma-docs :focus-visible{outline:2px solid var(--arras-color-accent);outline-offset:2px}
+.stemma-doc-drawer{display:none}
+.stemma-doc-rail{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;box-sizing:border-box;min-width:0;background:var(--arras-color-surface);border-right:1px solid var(--arras-color-border)}
+.stemma-doc-manuscripts{list-style:none;margin:0;padding:.5rem .5rem .25rem;border-bottom:1px solid var(--arras-color-border)}
+.stemma-doc-manuscripts li{margin:0 0 .25rem}
+:is(.stemma-doc-manuscripts,.stemma-doc-row) a{display:flex;flex-direction:column;justify-content:center;gap:.15rem;box-sizing:border-box;min-height:100%;padding:.3rem .65rem;border-radius:var(--arras-radius-control);color:var(--arras-color-text);text-decoration:none}
+:is(.stemma-doc-manuscripts,.stemma-doc-row) a:hover{background:var(--arras-color-surface-sunken)}
+.stemma-doc-row a[aria-current]{background:var(--arras-color-surface-sunken);outline:2px solid var(--arras-color-accent);outline-offset:-2px}
+.stemma-doc-row a[aria-current] .stemma-doc-row-title{font-weight:700}
+.stemma-doc-row-title{font-family:var(--stm-doc-serif);font-size:.96875rem;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stemma-doc-row-meta{display:flex;align-items:center;gap:.45rem;font-size:.75rem;color:var(--arras-color-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stemma-doc-row-wait{display:block;padding:.6rem .65rem;font-size:.75rem;color:var(--arras-color-text-muted)}
+/* A tick is a line: hollow for a passage nothing uses, solid for one that is used. */
+.stemma-doc-ticks{display:inline-flex;gap:2px;flex:none}.stemma-doc-ticks i{display:block;box-sizing:border-box;width:4px;height:10px;border:1px solid var(--stm-color-line-strong);border-radius:1px}.stemma-doc-ticks i[data-used]{width:0;border:0;border-left:4px solid var(--stm-color-warn)}
+.stemma-doc-find{padding:.75rem .75rem .5rem;border-bottom:1px solid var(--arras-color-border)}
+.stemma-doc-find label{display:block;font-size:.8125rem;font-weight:600;margin-bottom:.3rem}
+.stemma-doc-find input{box-sizing:border-box;width:100%;font:inherit;font-size:.875rem;color:var(--arras-color-text);background:var(--arras-color-surface);border:1px solid var(--stm-color-line-strong);border-radius:var(--arras-radius-control);padding:.4rem .6rem}
+.stemma-doc-count{margin:.4rem 0 0;font-size:.75rem;color:var(--arras-color-text-muted)}
+.stemma-doc-list{flex:1 1 auto;min-height:8rem;overflow:auto;position:relative;padding:.25rem 0}
+.stemma-doc-list>ul{position:relative;list-style:none;margin:0;padding:0}
+.stemma-doc-row{position:absolute;left:.5rem;right:.5rem;box-sizing:border-box;padding:2px 0}
+.stemma-doc-empty{padding:0 .75rem;font-size:.875rem;color:var(--arras-color-text-muted)}
+/* One source: the text, then the margin. */
+.stemma-doc-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(18rem,27vw,25rem);align-items:start;min-width:0}
+.stemma-doc-body:has(.stemma-doc-inset){grid-template-columns:minmax(0,1fr) clamp(20rem,46vw,54rem)}
+.stemma-doc-reader{box-sizing:border-box;min-width:0;min-height:100vh;padding:1.75rem clamp(1rem,4vw,3.5rem) 5rem;background:var(--arras-color-surface);overflow-wrap:anywhere}
+.stemma-doc-reader>*{max-width:38rem}
+.stemma-doc-head h1,.stemma-doc-opening h1{font-family:var(--stm-doc-serif);font-weight:600;font-size:clamp(1.5rem,1.1rem + 1.2vw,2.125rem);line-height:1.15;letter-spacing:-.01em;margin:0 0 .5rem}
+.stemma-doc-head h1:focus,.stemma-doc-opening h1:focus{outline:none}
+.stemma-doc-meta,.stemma-doc-about{font-size:.875rem;line-height:1.5;color:var(--arras-color-text-muted);margin:.25rem 0}
+:is(.stemma-doc-meta,.stemma-doc-about,.stemma-doc-opening,.stemma-doc-margin) a{color:var(--arras-color-accent)}
+.stemma-doc-opening{line-height:1.6}.stemma-doc-opening p{font-family:var(--stm-doc-serif);font-size:1.0625rem}
+.stemma-doc-file-title{font-family:var(--stm-doc-serif);font-size:1.25rem;font-weight:600;margin:2.5rem 0 0}
+.stemma-doc-part{content-visibility:auto;contain-intrinsic-size:auto 30rem}
+.stemma-doc-place{position:sticky;top:0;z-index:1;margin:2rem 0 .5rem;padding:.4rem 0;font-size:.8125rem;font-weight:600;color:var(--arras-color-text-muted);background:var(--arras-color-surface);border-bottom:1px solid var(--arras-color-border)}
+.stemma-doc-text{font-family:var(--stm-doc-serif);font-size:1.0625rem;line-height:1.75;white-space:pre-wrap;hyphens:auto}
+.stemma-doc-gap{font-size:.875rem;font-style:italic;color:var(--arras-color-text-muted);margin:.75rem 0;padding-left:.75rem;border-left:2px dashed var(--stm-color-line-strong);white-space:normal}
+.stemma-doc-mark{color:inherit;text-decoration:none;border-radius:2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.stemma-doc-mark[data-use=manuscript]{background:color-mix(in srgb,var(--stm-color-warn) 22%,var(--arras-color-surface));border-bottom:2px solid var(--stm-color-warn)}
+.stemma-doc-mark[data-use=records]{background:color-mix(in srgb,var(--arras-color-accent) 10%,var(--arras-color-surface));border-bottom:2px solid var(--arras-color-accent)}
+.stemma-doc-mark[data-use=captured]{border-bottom:2px dotted var(--stm-color-line-strong)}
+.stemma-doc-mark[data-use=manuscript][data-depth="2"],.stemma-doc-mark[data-use=manuscript][data-depth="3"]{background:color-mix(in srgb,var(--stm-color-warn) 36%,var(--arras-color-surface))}
+a.stemma-doc-mark:hover{background:color-mix(in srgb,var(--arras-color-accent) 18%,var(--arras-color-surface))}
+a.stemma-doc-mark[aria-current]{background:color-mix(in srgb,var(--arras-color-accent) 20%,var(--arras-color-surface));border-bottom:3px solid var(--arras-color-accent)}
+a.stemma-doc-mark:focus-visible{outline:2px solid var(--arras-color-accent);outline-offset:1px}
+/* The lineage: the manuscript above, this source below, a strand for each use. */
+.stemma-doc-lineage{margin:1.5rem 0 .5rem;padding:.75rem 0 .5rem;border-top:1px solid var(--arras-color-border);border-bottom:1px solid var(--arras-color-border)}
+.stemma-doc-lineage figcaption{font-size:.8125rem;font-weight:600;margin-bottom:.35rem}
+.stemma-doc-axis-name{display:block;font-size:.75rem;color:var(--arras-color-text-muted)}
+.stemma-doc-lineage svg{display:block;max-width:100%;height:auto;margin:.2rem 0;overflow:visible}
+.stemma-doc-axis{stroke:var(--stm-color-line-strong);stroke-width:1}
+.stemma-doc-strand{fill:none;stroke:color-mix(in srgb,var(--arras-color-accent) 55%,var(--arras-color-surface));stroke-width:1.5}
+.stemma-doc-lineage a:is(:hover,:focus-visible) .stemma-doc-strand,.stemma-doc-lineage a[data-chosen] .stemma-doc-strand{stroke:var(--arras-color-accent);stroke-width:3}
+.stemma-doc-lineage a:focus-visible{outline:none}
+.stemma-doc-knot{fill:var(--arras-color-surface);stroke:var(--arras-color-accent);stroke-width:1.5}.stemma-doc-knot[data-chosen]{fill:var(--arras-color-accent)}
+.stemma-doc-tick{fill:var(--stm-color-line-strong)}.stemma-doc-tick[data-use=manuscript]{fill:var(--stm-color-warn)}.stemma-doc-tick[data-use=records]{fill:var(--arras-color-accent)}
+.stemma-doc-tick[data-chosen]{stroke:var(--arras-color-text);stroke-width:2}
+/* The margin. It scrolls by itself, so that its end is never out of reach. */
+.stemma-doc-margin{position:sticky;top:0;max-height:100vh;overflow:auto;box-sizing:border-box;min-width:0;padding:1.5rem 1.1rem 3rem;background:var(--arras-color-ground);border-left:1px solid var(--stm-color-line-strong);font-size:.875rem;line-height:1.45;overflow-wrap:anywhere}
+.stemma-doc-margin h2{font-family:var(--stm-doc-serif);font-size:1.125rem;font-weight:600;line-height:1.3;margin:.25rem 0 .35rem}
+.stemma-doc-margin h2:focus{outline:none}
+.stemma-doc-margin h3{font-size:.8125rem;font-weight:600;color:var(--arras-color-text-muted);margin:1.25rem 0 .35rem}
+.stemma-doc-margin ul,.stemma-doc-margin ol{list-style:none;margin:0;padding:0}
+.stemma-doc-chosen-bar{display:flex;justify-content:space-between;gap:1rem;font-size:.8125rem}
+.stemma-doc-chosen-bar [aria-disabled]{color:var(--arras-color-text-muted)}
+.stemma-doc-kind{display:flex;align-items:center;gap:.4rem;margin:0 0 .5rem;font-size:.8125rem;color:var(--arras-color-text-muted)}
+.stemma-doc-kind::before{content:"";flex:none;width:1.4rem;height:.65rem;border-radius:2px;border-bottom:2px dotted var(--stm-color-line-strong)}
+.stemma-doc-kind[data-use=manuscript]::before{background:color-mix(in srgb,var(--stm-color-warn) 22%,var(--arras-color-surface));border-bottom:2px solid var(--stm-color-warn)}
+.stemma-doc-kind[data-use=records]::before{background:color-mix(in srgb,var(--arras-color-accent) 10%,var(--arras-color-surface));border-bottom:2px solid var(--arras-color-accent)}
+.stemma-doc-use{display:block;margin:.4rem 0;padding:.5rem .65rem;border-left:3px solid var(--arras-color-accent);border-radius:0 var(--arras-radius-control) var(--arras-radius-control) 0;background:var(--arras-color-surface);text-decoration:none}
+.stemma-doc-margin a.stemma-doc-use{color:var(--arras-color-text)}
+.stemma-doc-use:hover{background:var(--arras-color-surface-sunken)}
+.stemma-doc-use q{display:block;font-family:var(--stm-doc-serif);font-size:.9375rem;line-height:1.5}
+.stemma-doc-where{display:block;font-size:.75rem;font-weight:600;color:var(--arras-color-text-muted);margin-bottom:.15rem}
+.stemma-doc-claims{margin:.1rem 0 .5rem 1rem!important}.stemma-doc-claims li{margin:.25rem 0;padding-left:.6rem;border-left:1px solid var(--stm-color-line-strong)}
+.stemma-doc-margin .stemma-doc-claims a{color:var(--arras-color-text);text-decoration:none}.stemma-doc-margin .stemma-doc-claims a:hover{text-decoration:underline}
+.stemma-doc-record{margin-top:1.25rem;font-size:.8125rem}
+.stemma-doc-button{font:inherit;font-size:.8125rem;min-height:28px;padding:.25rem .7rem;color:var(--arras-color-text);background:var(--arras-color-surface);border:1px solid var(--stm-color-line-strong);border-radius:var(--arras-radius-control);cursor:pointer}
+.stemma-doc-button:hover{background:var(--arras-color-surface-sunken)}
+.stemma-doc-unshown{margin:.5rem 0;padding:.5rem .65rem;border:1px solid var(--stm-color-warn);background:var(--arras-color-surface-sunken)}
+.stemma-doc-unshown blockquote{margin:.4rem 0 0;padding-left:.6rem;border-left:3px solid var(--stm-color-line-strong);font-family:var(--stm-doc-serif)}
+.stemma-doc-original{margin-top:1.5rem}.stemma-doc-inset{position:static;max-height:none;margin-top:.5rem;border:1px solid var(--stm-color-line-strong);padding:.6rem}
+.stemma-doc-passages h2{margin-top:0}
+.stemma-doc-passages ol li{margin:.35rem 0}
+.stemma-doc-passages ol a{display:block;padding:.4rem .6rem;border-left:3px dotted var(--stm-color-line-strong);color:var(--arras-color-text);text-decoration:none}
+.stemma-doc-passages ol a[data-use=manuscript]{border-left:3px solid var(--stm-color-warn)}.stemma-doc-passages ol a[data-use=records]{border-left:3px solid var(--arras-color-accent)}
+.stemma-doc-passages ol a:hover{background:var(--arras-color-surface)}
+.stemma-doc-snippet{display:block;font-family:var(--stm-doc-serif);font-size:.875rem;line-height:1.45}
+.stemma-doc-warn{display:block;margin-top:.2rem;font-size:.75rem;color:var(--stm-color-bad)}
+.stemma-doc-legend{display:flex;flex-wrap:wrap;gap:.35rem 1.1rem;list-style:none;margin:.5rem 0 1rem;padding:0;font-size:.8125rem;color:var(--arras-color-text-muted)}
+.stemma-doc-legend .stemma-doc-mark{color:var(--arras-color-text);font-family:var(--stm-doc-serif);font-style:italic;padding:0 .15rem}
+.stemma-doc-reader>.stemma-doc-concordance{max-width:56rem;margin-top:2rem}.stemma-doc-concordance h2{font-family:var(--stm-doc-serif);font-size:1.25rem;font-weight:600;margin:0 0 .25rem}
+.stemma-doc-concordance ol{list-style:none;margin:.75rem 0;padding:0;border-top:1px solid var(--arras-color-border)}
+.stemma-doc-concordance li{border-bottom:1px solid var(--arras-color-border)}
+.stemma-doc-concordance a{display:grid;grid-template-columns:minmax(0,15rem) minmax(8rem,1fr);gap:1rem;align-items:center;padding:.4rem .25rem;color:var(--arras-color-text);text-decoration:none}
+.stemma-doc-concordance a:hover{background:var(--arras-color-surface-sunken)}
+.stemma-doc-strip{position:relative;display:block;height:14px;background:linear-gradient(var(--stm-color-line-strong),var(--stm-color-line-strong)) left 50%/100% 1px no-repeat}
+.stemma-doc-strip i{position:absolute;top:0;width:0;height:14px;margin-left:-1px;border-left:3px solid var(--stm-color-warn)}
+@media (max-width:40rem){.stemma-doc-concordance a{grid-template-columns:minmax(0,1fr)}}
+.stemma-doc-thread{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:5;overflow:visible}
+.stemma-doc-thread path{fill:none;stroke:var(--arras-color-accent);stroke-width:2}.stemma-doc-thread circle{fill:var(--arras-color-accent)}
+@media (max-width:75rem){
+  .stemma-docs{grid-template-columns:minmax(0,1fr)}
+  .stemma-doc-drawer{display:block;justify-self:start;margin:.6rem clamp(1rem,4vw,3.5rem);font:inherit;font-size:.875rem;min-height:32px;padding:.3rem .8rem;color:var(--arras-color-text);background:var(--arras-color-surface);border:1px solid var(--stm-color-line-strong);border-radius:var(--arras-radius-control);cursor:pointer}
+  .stemma-docs:not([data-listed]) .stemma-doc-rail{display:none}
+  /* With no source chosen, the opening comes first and the list after it. */
+  .stemma-docs:not([data-reading]) .stemma-doc-rail{order:2}.stemma-docs:not([data-reading]) .stemma-doc-drawer{display:none}
+  .stemma-doc-rail{position:static;height:min(32rem,70vh);border-right:0;border-top:1px solid var(--arras-color-border);border-bottom:1px solid var(--arras-color-border)}
+}
+@media (max-width:50rem){
+  .stemma-doc-body{grid-template-columns:minmax(0,1fr)}
+  .stemma-doc-reader{min-height:0}
+  .stemma-doc-margin{position:static;max-height:none;border-left:0;border-top:1px solid var(--stm-color-line-strong)}
+  .stemma-doc-open .stemma-doc-reader{padding-bottom:70vh}
+  .stemma-doc-open .stemma-doc-margin{position:fixed;left:0;right:0;bottom:0;top:auto;height:62vh;z-index:20;border-top:3px solid var(--arras-color-text);background:var(--arras-color-surface)}
+}
+@media (prefers-reduced-motion:no-preference){.stemma-doc-strand{transition:stroke-width .15s}}
 /* The least specific rule there can be, so that a current item or a broken quotation keeps its own color. */
 :where(.stemma-source,.stemma-pane,.stemma-reading,.stemma-banner,.stemma-search,.stemma-maps) a{color:var(--arras-color-accent)}

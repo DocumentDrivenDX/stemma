@@ -11,6 +11,7 @@ import type { MapsData } from "../../graph/src/maps.ts";
 import { Explorer } from "./app.tsx";
 import { Chapters } from "./Chapters.tsx";
 import { foldingClient } from "./client.ts";
+import { localDocuments } from "./documents-data.ts";
 import { ClaimComments, CommentList, useComments } from "./Comments.tsx";
 import { Manuscript } from "./Manuscript.tsx";
 import { MapView } from "./MapView.tsx";
@@ -72,7 +73,7 @@ async function start(): Promise<void> {
     const manuscript = JSON.parse(dataText("stemma-manuscript")) as ManuscriptView;
     const maps = JSON.parse(dataText("stemma-maps")) as MapsData;
     const props: ComponentProps<typeof Explorer> = {
-      banner, client, schemaApi, getView,
+      banner, client, schemaApi, getView, documents: localDocuments(() => dataText("stemma-graph"), manuscript),
       maps: {
         argument: maps.argument.nodes.length > 0, places: maps.places.assertions.length + maps.places.not_drawn.length > 0,
         view: (route) => <MapView data={maps} route={route} />,

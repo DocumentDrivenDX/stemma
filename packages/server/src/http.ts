@@ -66,6 +66,7 @@ const ASSETS: Record<string, ["html" | "js" | "css", string]> = {
 const SNAPSHOT_CALLS: Record<string, string> = {
   "/api/boot": "boot", "/api/arras": "arras", "/api/query": "query", "/api/source-view": "source-view", "/api/manuscript": "manuscript", "/api/search": "search",
   "/api/original-page": "original-page", "/api/maps": "maps", "/api/sentences": "sentences", "/api/trace": "trace",
+  "/api/documents": "documents", "/api/document": "document", "/api/document-text": "document-text",
 };
 const CALLS = new Set(["/api/session", "/api/status", "/original", "/api/original-highlight", "/api/pages", "/api/pages-pdf", "/pdfjs-data", ...Object.keys(SNAPSHOT_CALLS)]);
 

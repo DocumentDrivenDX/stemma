@@ -47,6 +47,7 @@ ddx:
 
 | Requirement | Technical Capability | Component | Priority |
 |---|---|---|---|
+| DOC-01 to DOC-05 (FR-64) | Documents made from the graph records and manuscript view; text from the source views or, served, from the files; a reading view where both pages open | `core`, `server`, `explorer`, `cli` | P0 |
 | EXP-01, EXP-02, EXP-03 (FR-64) | arras browser over the static client; folded search field | `explorer`, `graph` | P0 |
 | EXP-04 (FR-64) | State shown on record views | `explorer`; computed at export | P0 |
 | SRC-01 to SRC-04 (FR-64; FR-61) | One source view operation; a panel beside the browser; `excerpt` | `core`, `graph`, `explorer`, `cli` | P0 |
@@ -139,6 +140,14 @@ defined by CONTRACT-006 D.
 - **BR-1212** — Built pages are optional (`built_pages[]`, CONTRACT-005 J): an author export includes them only when a native build exists for the same manuscript inputs. They are a linked rendering made apart from the print PDF, labelled Built with the build identity and watermark state. Otherwise the Built view is unavailable. Built pages never stand in for browser compilation.
 
 ## System Decomposition
+
+### Component: Documents view (`core`, `server`, `explorer`, `cli`)
+
+- **Purpose**: Where both pages open: each source read as a document, its passages marked where they stand, and from a passage every place that uses it.
+- **Responsibilities**: `core` makes the documents from the export's graph records and manuscript view alone (`EvidenceDocuments`), so that the offline page and the server make the same thing; it lays out the text the source views hold (`excerptText`) and, for the server, a source file's whole text with each passage marked only where its own view says highlighted and gives the words at its address (`documentFileText`). `server` answers `/api/documents`, `/api/document`, and `/api/document-text`; `cli` reads the files for the last, again only while they are still the snapshot's, as for the typeset pages. `explorer` lists the sources a window of rows at a time, reads one, draws where the manuscript uses it, and keeps the uses of the chosen passage in a margin joined to its mark by a drawn thread.
+- **Requirements Addressed**: DOC-01 to DOC-05.
+- **Interfaces**: CONTRACT-005 O; routes `#/documents`, `#/documents/<source>`, `#/documents/<source>/passage/<passage>`, and `#/documents/passage/<passage>`; an empty fragment is the list. No export file is added: the offline page makes the documents from the graph it already holds.
+- **Why not arras's own pages**: arras lists records by type and opens one at a time; it has no view of a source's text. The record browser stays, under Records, for every record and its links.
 
 ### Component: Record browser (`packages/explorer`)
 
@@ -300,6 +309,7 @@ encoding, and its packaged release used an older Typst than the pinned 0.15.1.
 
 | Requirement ID | Component | Design Element | Test Strategy |
 |---|---|---|---|
+| DOC-01 to DOC-05 | Documents view | CONTRACT-005 O | Every source and passage of the worked example against the graph and manuscript; marks against each view's quoted words; joined and disagreeing stretches; 20,000 synthetic sources in process and 3,000 in a page; refused calls; offline and served flows, keyboard, 375 pixels, light and dark, axe-core |
 | EXP-01, EXP-02 | Record browser | arras client | Playwright browse, search, back |
 | EXP-03 | Record browser, export | Folded search | Diacritic cases in both record and query |
 | EXP-04 | Record browser | BR-1202 | Seeded stale, missing, and unreviewed states; label text |

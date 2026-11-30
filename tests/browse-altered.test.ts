@@ -5,6 +5,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { pathToFileURL } from "node:url";
 import { type Page } from "@playwright/test";
 import { endRuns } from "./browse-run.ts";
+import { opening, toRecords } from "./explorer-views.ts";
 import { browser, notice, project, searchBox, stored, takenDown, unused, watched } from "./browse-page.ts";
 
 afterAll(async () => {
@@ -15,8 +16,13 @@ afterAll(async () => {
 describe.skipIf(!browser)("US-119-AC10 another program that takes the port", () => {
   test.each([
     ["/api/boot", async () => {}],
-    ["/api/arras", async () => {}],
-    ["/api/query", async (page: Page) => searchBox(page).fill("subsidence")],
+    ["/api/documents", async () => {}],
+    ["/api/document", async (page: Page) => page.locator(".stemma-doc-row a").first().click()],
+    ["/api/arras", async (page: Page) => page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Records", exact: true }).click()],
+    ["/api/query", async (page: Page) => {
+      await toRecords(page);
+      await searchBox(page).fill("subsidence");
+    }],
     ["/api/manuscript", async (page: Page) => page.getByRole("link", { name: "Manuscript", exact: true }).click()],
     ["/api/source-view", async (page: Page) => {
       await page.getByRole("link", { name: "Manuscript", exact: true }).click();
@@ -35,8 +41,9 @@ describe.skipIf(!browser)("US-119-AC10 another program that takes the port", () 
         await route.fulfill({ response, body, headers: { ...response.headers(), "content-length": String(Buffer.byteLength(body)) } });
       });
       await page.goto(pathToFileURL(info.launch_file).href);
-      if (path !== "/api/boot" && path !== "/api/arras") {
-        await searchBox(page).waitFor();
+      // The page opens on the documents view, whose list is the first data it asks for after the boot.
+      if (path !== "/api/boot" && path !== "/api/documents") {
+        await opening(page).waitFor();
         await reach(page);
       }
       await notice(page, "Stemma’s server has stopped").waitFor({ timeout: 15_000 });

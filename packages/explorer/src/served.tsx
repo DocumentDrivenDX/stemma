@@ -11,6 +11,7 @@ import type { MapsData } from "../../graph/src/maps.ts";
 import { Explorer } from "./app.tsx";
 import { Chapters } from "./Chapters.tsx";
 import { foldingClient } from "./client.ts";
+import { servedDocuments } from "./documents-data.ts";
 import { Manuscript } from "./Manuscript.tsx";
 import { MapView } from "./MapView.tsx";
 import { Original, originalSource } from "./Original.tsx";
@@ -135,7 +136,7 @@ function Ready({ server, loaded, lost, pdf }: { server: Server; loaded: Loaded; 
     const originals = originalSource(server, read, pdf, (error) => lostNow.current(error));
     const pages = pageData(server, read, pdf, (error) => lostNow.current(error));
     return {
-      read, getView, client, originals, pages, search: { view: (route: SearchRoute) => <SearchView read={read} route={route} />, last: () => typed },
+      read, getView, client, originals, pages, documents: servedDocuments(read, { report: loaded.manuscript, chapters: loaded.chapters }), search: { view: (route: SearchRoute) => <SearchView read={read} route={route} />, last: () => typed },
       showOriginal: (passage: string, text: string, segment: PageSegment) => <Original source={originals} passage={passage} text={text} segment={segment} />,
     };
   }, []);
@@ -147,7 +148,7 @@ function Ready({ server, loaded, lost, pdf }: { server: Server; loaded: Loaded; 
   return (
     <ShowOriginal value={made.showOriginal}>
       <div className="stemma-page">
-        <Explorer banner={loaded.banner} served client={made.client} schemaApi={noSchemaApi} getView={made.getView} search={made.search}
+        <Explorer banner={loaded.banner} served documents={made.documents} client={made.client} schemaApi={noSchemaApi} getView={made.getView} search={made.search}
           maps={{ ...loaded.maps, view: (route) => <ServedMap read={made.read} route={route} /> }}
           manuscript={loaded.manuscript ? (route) => <ServedManuscript read={made.read} route={route} getView={made.getView} /> : undefined}
           chapters={loaded.chapters ? (route) => <ServedManuscript read={made.read} route={route} getView={made.getView} /> : undefined}
