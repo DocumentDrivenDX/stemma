@@ -74,7 +74,8 @@ describe("hosted runs are for release tags only, and advisory (ADR-007)", () => 
     expect(JSON.stringify(publish)).not.toMatch(/workflow_run|tests\.yml|dev\.sh (?:tests|all|check)/);
   });
 
-  test("publishing still succeeds when another plugin was published meanwhile, and stops if stemma was", () => {
+  // The step runs on Linux; here it is run with a Unix shell and Unix paths.
+  test.skipIf(process.platform === "win32")("publishing still succeeds when another plugin was published meanwhile, and stops if stemma was", () => {
     const steps = workflow("publish.yml").jobs.publish!.steps as { name?: string; run?: string }[];
     const script = steps.find((step) => step.name === "Commit and push")!.run!;
     for (const [theirs, accepted] of [["plugins/helix/file", true], ["plugins/stemma/file", false]] as const) {

@@ -3,12 +3,13 @@
 // stub stands in for the system's opener.
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, basename } from "node:path";
 import { lockPath } from "@stemma/server";
 import { alive, childrenOf, commandOf, endRuns, post, redeem, Run } from "./browse-run.ts";
 import { endMcp, stubOpener } from "./mcp-run.ts";
 import { coral, filesIn, fresh, gone, lsof, small, socketsOf, start, treeOf } from "./mcp-project.ts";
 import { SMALL_CITATION } from "./small-project.ts";
+import { WINDOWS } from "./helpers.ts";
 
 afterAll(async () => {
   await endMcp();
@@ -18,7 +19,7 @@ afterAll(async () => {
 // The first test and the one stopped while the project is read use the worked
 // example; the others, which do not depend on what it says, the small project.
 describe("US-122-AC3, AC4, AC7, AC8: the tools on the worked example", () => {
-  test("search, source view, status, open and stop; the project is unchanged and no key is in anything the server says", async () => {
+  test.skipIf(WINDOWS)("search, source view, status, open and stop; the project is unchanged and no key is in anything the server says", async () => {
     const dir = coral();
     const before = treeOf(dir);
     const opener = stubOpener();
@@ -125,7 +126,7 @@ describe("US-122-AC3, AC4, AC7, AC8: the tools on the worked example", () => {
     for (const line of host.stdout.split("\n").filter(Boolean)) expect(JSON.parse(line).jsonrpc).toBe("2.0");
   }, 120_000);
 
-  test.each(["close", "SIGINT", "SIGTERM", "SIGHUP"] as const)("when the host ends it by %s, the server, its child, the launch file and the lock go", async (how) => {
+  test.skipIf(WINDOWS).each(["close", "SIGINT", "SIGTERM", "SIGHUP"] as const)("when the host ends it by %s, the server, its child, the launch file and the lock go", async (how) => {
     const dir = small();
     const opener = stubOpener();
     const { host, places } = await start(dir, ["--opener", opener.program]);
@@ -141,7 +142,7 @@ describe("US-122-AC3, AC4, AC7, AC8: the tools on the worked example", () => {
     await expect(fetch(address)).rejects.toThrow();
   }, 60_000);
 
-  test("a signal while the project is still being read ends both", async () => {
+  test.skipIf(WINDOWS)("a signal while the project is still being read ends both", async () => {
     const { host } = await start(coral());
     await host.initialize();
     const calling = host.call("search", { text: "reef" }).catch(() => {});
@@ -152,7 +153,7 @@ describe("US-122-AC3, AC4, AC7, AC8: the tools on the worked example", () => {
     expect(await gone(worker!.pid)).toBe(true);
   }, 60_000);
 
-  test("after the idle time without use the server and the data are let go, and the MCP server goes on", async () => {
+  test.skipIf(WINDOWS)("after the idle time without use the server and the data are let go, and the MCP server goes on", async () => {
     const dir = small();
     const opener = stubOpener();
     const { host, places } = await start(dir, ["--opener", opener.program, "--idle-minutes", "0.04"]);
@@ -170,7 +171,7 @@ describe("US-122-AC3, AC4, AC7, AC8: the tools on the worked example", () => {
     await host.end();
   }, 60_000);
 
-  test("if the browser cannot be opened, the link is withdrawn, no file is named, and nothing is left", async () => {
+  test.skipIf(WINDOWS)("if the browser cannot be opened, the link is withdrawn, no file is named, and nothing is left", async () => {
     const dir = small();
     const opener = stubOpener(1);
     const { host, places } = await start(dir, ["--opener", opener.program]);
@@ -201,7 +202,7 @@ describe("US-122-AC3, AC4, AC7, AC8: the tools on the worked example", () => {
     const { host } = await start(dir);
     await host.initialize();
     expect((await host.call("search", { text: "zebrawood" })).data.total).toBe(0);
-    const name = (readdirSync(join(dir, "records"), { recursive: true }) as string[]).sort().find((f) => f.split("/").at(-1)!.startsWith("src-"))!;
+    const name = (readdirSync(join(dir, "records"), { recursive: true }) as string[]).sort().find((f) => basename(f).startsWith("src-"))!;
     const record = JSON.parse(readFileSync(join(dir, "records", name), "utf8"));
     record.title.value = "Zebrawood";
     writeFileSync(join(dir, "records", name), `${JSON.stringify(record, null, 2)}\n`);

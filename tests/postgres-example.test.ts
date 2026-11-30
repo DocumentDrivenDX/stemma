@@ -10,7 +10,7 @@ import type { CheckReport } from "@stemma/core";
 import { bundle } from "../scripts/build.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { copyExample, keysNotCommitted, manifest, textMissingHere, textNotCommitted } from "../website/lib/held.ts";
-import { ROOT, temporary } from "./helpers.ts";
+import { ROOT, temporary, slashed } from "./helpers.ts";
 
 const NAME = "examples/postgres-web-apps";
 const EXAMPLE = join(ROOT, NAME);
@@ -20,7 +20,7 @@ const IN_GIT = existsSync(join(ROOT, ".git"));
 
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true })
   .flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
-const filesOf = (dir: string): string[] => walk(dir).map((p) => relative(dir, p)).sort();
+const filesOf = (dir: string): string[] => walk(dir).map((p) => slashed(relative(dir, p))).sort();
 
 let cli: string;
 let published: string;

@@ -5,7 +5,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, sy
 import { join } from "node:path";
 import { bundle } from "../scripts/build.ts";
 import { MARKETPLACE, PLUGIN_SOURCE, publishInto } from "../scripts/publish-plugin.ts";
-import { ROOT, temporary } from "./helpers.ts";
+import { ROOT, temporary, slashed } from "./helpers.ts";
 import { childrenOf } from "./browse-run.ts";
 import { endMcp, McpHost } from "./mcp-run.ts";
 
@@ -289,7 +289,7 @@ describe("what is released", () => {
   });
 
   test("beside the built files go the PDF reader's data and licenses, and no native module", () => {
-    const files = readdirSync(join(plugin, "dist"), { recursive: true }).map(String);
+    const files = readdirSync(join(plugin, "dist"), { recursive: true }).map((f) => slashed(String(f)));
     expect(files.filter((f) => /\.(node|dylib|so|dll)$|node_modules/i.test(f))).toEqual([]);
     for (const needed of ["pdfjs/cmaps/UniJIS-UCS2-H.bcmap", "pdfjs/cmaps/LICENSE", "pdfjs/standard_fonts/LICENSE_FOXIT", "pdfjs/standard_fonts/LICENSE_LIBERATION", "pdfjs/LICENSE",
       "mcp-tools.json", "licenses/cite/CPAL-1.0.txt", "licenses/cite/citeproc-js-LICENSE", "licenses/cite/CC-BY-SA-3.0.txt", "licenses/cite/NOTICE.txt"]) {

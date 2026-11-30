@@ -18,6 +18,7 @@ import { corpusOf, standard } from "./source-view-fixture.ts";
 import { servedData } from "../packages/graph/src/export.ts";
 import { emptyManuscript } from "../packages/core/src/manuscript-view.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
+import { endedForMemory } from "../packages/core/src/memory-end.ts";
 
 const WORDS = "The tide table was kept by the harbour clerk.";
 const QUOTE = "table was kept";
@@ -597,14 +598,14 @@ describe("US-123-AC6 the reading's memory is bounded", () => {
     await child.exited;
     // Bytes on macOS; kilobytes where the system's own figure is passed on, as on Linux.
     const most = Number(child.resourceUsage()!.maxRSS);
-    return { answer, signal: child.signalCode, peak: most < 1e7 ? most * 1024 : most };
+    return { answer, signal: child.signalCode, code: child.exitCode, peak: most < 1e7 ? most * 1024 : most };
   };
 
   test("a 3 MB file that would take over 4 GB is ended near the bound, while it unpacks", async () => {
     const bytes = unpacksLarge(16);
     expect(bytes.length).toBeLessThan(4e6);
     const made = await read(bytes, HIGHLIGHT_LIMITS.memory);
-    expect([made.answer, made.signal]).toEqual([undefined, "SIGKILL"]);
+    expect([made.answer, endedForMemory(made.signal, made.code)]).toEqual([undefined, true]);
     // Past the bound by what is taken between two looks; unbounded it reaches about 4.3e9.
     expect(made.peak).toBeGreaterThan(1e8);
     expect(made.peak).toBeLessThan(HIGHLIGHT_LIMITS.memory + 768 * 1024 * 1024);

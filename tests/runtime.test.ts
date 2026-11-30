@@ -1,3 +1,4 @@
+import { endedForMemory, MEMORY_EXIT } from "../packages/core/src/memory-end.ts";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -126,4 +127,13 @@ test("module boundaries: records, core and graph touch no filesystem, process, n
   }
   expect(forbidden.core!.test('import x from "node:fs"')).toBe(true);
   expect(forbidden.core!.test('import x from "@stemma/records"')).toBe(false);
+});
+
+describe("a reading process ended for its memory", () => {
+  test("is known by SIGKILL, and on Windows by the memory guard's own exit code", () => {
+    expect(endedForMemory("SIGKILL", null, "linux")).toBe(true);
+    expect(endedForMemory(null, MEMORY_EXIT, "linux")).toBe(false);
+    expect(endedForMemory(null, MEMORY_EXIT, "win32")).toBe(true);
+    expect(endedForMemory(null, 1, "win32")).toBe(false);
+  });
 });

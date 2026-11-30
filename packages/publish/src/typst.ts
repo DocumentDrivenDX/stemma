@@ -77,7 +77,10 @@ export async function obtainTypst(data: string, say: (line: string) => void): Pr
     }
     const digest = createHash("sha256").update(readFileSync(file)).digest("hex");
     if (digest !== a.sha256) throw new TypstUnavailable("The Typst archive does not match its pinned digest, so nothing was unpacked or run.");
-    const unpack = Bun.spawnSync(["tar", "-xf", file, "-C", work], { stdout: "pipe", stderr: "pipe" });
+    // On Windows, Windows' own tar, which reads zip files and drive letters. Git's tar, which a
+    // Git Bash session finds first, takes `D:` for another computer's name.
+    const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+    const unpack = Bun.spawnSync([tar, "-xf", file, "-C", work], { stdout: "pipe", stderr: "pipe" });
     if (unpack.exitCode !== 0) throw new TypstUnavailable(`The Typst archive could not be unpacked with tar: ${unpack.stderr.toString().trim()}`);
     rmSync(join(dir, a.name), { recursive: true, force: true });
     renameSync(join(work, a.name), join(dir, a.name));

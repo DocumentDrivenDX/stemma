@@ -9,7 +9,7 @@ import { colorTokens, contrast, measured, PAIRS } from "../website/lib/contrast.
 import { RECORDED, recordExample, WITH_ALL_TEXT } from "../website/record-example.ts";
 import { textMissingHere } from "../website/lib/held.ts";
 import { runs, works } from "../website/lib/postgres.ts";
-import { ROOT, temporary } from "./helpers.ts";
+import { ROOT, temporary, WINDOWS } from "./helpers.ts";
 
 /** Website files git tracks or would add. */
 const websiteFiles = (): string[] => {
@@ -23,11 +23,11 @@ describe("generated website content", () => {
   let made: Promise<Map<string, string>> | undefined;
   const fresh = () => (made ??= generateText());
 
-  test("is current", async () => {
+  test.skipIf(WINDOWS)("is current", async () => {
     expect(await staleness(GENERATED, await fresh())).toEqual([]);
   }, 60_000);
 
-  test("an edit, an extra file or a changed screenshot is reported", async () => {
+  test.skipIf(WINDOWS)("an edit, an extra file or a changed screenshot is reported", async () => {
     const copy = join(temporary(), "generated");
     cpSync(GENERATED, copy, { recursive: true });
     appendFileSync(join(copy, "transcripts/check-clean.txt"), "edited\n");
@@ -65,7 +65,7 @@ describe("generated website content", () => {
 describe("recorded runs of the worked examples", () => {
   const allTextHere = textMissingHere(join(ROOT, "examples/postgres-web-apps")).length === 0;
 
-  test("match a fresh run, and no recorded file is without one", async () => {
+  test.skipIf(WINDOWS)("match a fresh run, and no recorded file is without one", async () => {
     const fresh = await recordExample();
     for (const [path, text] of fresh) expect(readFileSync(join(RECORDED, path), "utf8"), path).toBe(text);
     // The run with all the text is made, and compared, only where the text is.

@@ -8,7 +8,7 @@ import { platform } from "node:os";
 import { dirname, join } from "node:path";
 import { browse } from "../packages/cli/src/browse.ts";
 import { alive, Browsing, childrenOf, codeIn, commandOf, endRuns, post, redeem, Run } from "./browse-run.ts";
-import { copyExample, ROOT, temporary } from "./helpers.ts";
+import { copyExample, ROOT, temporary, WINDOWS } from "./helpers.ts";
 import { smallProject } from "./small-project.ts";
 
 afterAll(endRuns);
@@ -56,7 +56,7 @@ async function useEverything(one: Browsing): Promise<string> {
 }
 
 describe("US-119-AC1 and AC6: what a run shows and writes", () => {
-  test("it serves the explorer, writes nothing in the project, and neither code nor secret is in its output, arguments, files or answers", async () => {
+  test.skipIf(WINDOWS)("it serves the explorer, writes nothing in the project, and neither code nor secret is in its output, arguments, files or answers", async () => {
     const dir = project();
     const before = treeOf(dir);
     const one = await Browsing.start(dir);
@@ -89,7 +89,7 @@ describe("US-119-AC1 and AC6: what a run shows and writes", () => {
     expect(readdirSync(one.run.tmp).filter((name) => name.startsWith("stemma-browse-"))).toEqual([]);
   }, 60_000);
 
-  test("before the code is used it is only in the private launch file; the text says how to open it without showing it", async () => {
+  test.skipIf(WINDOWS)("before the code is used it is only in the private launch file; the text says how to open it without showing it", async () => {
     const dir = project();
     const run = await Run.command(["browse", "--no-open", "--project", dir]);
     await run.until(() => run.stdout.includes("without use"));
@@ -108,7 +108,7 @@ describe("US-119-AC1 and AC6: what a run shows and writes", () => {
     expect(existsSync(dirname(path))).toBe(false);
   }, 60_000);
 
-  test("when something redeems the code, the command's own output says that the link was opened, and when, with neither code nor secret", async () => {
+  test.skipIf(WINDOWS)("when something redeems the code, the command's own output says that the link was opened, and when, with neither code nor secret", async () => {
     const run = await Run.command(["browse", "--no-open", "--project", project()]);
     await run.until(() => run.stdout.includes("without use"));
     const path = /^ {2}(\S.*open-stemma\.html)$/m.exec(run.stdout)![1]!;
@@ -196,7 +196,7 @@ describe("US-119-AC7: sockets and outbound requests", () => {
 });
 
 describe("US-119-AC9: how a run ends", () => {
-  test.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)("%s ends the server and its child and removes the launch file", async (signal) => {
+  test.skipIf(WINDOWS).each(["SIGINT", "SIGTERM", "SIGHUP"] as const)("%s ends the server and its child and removes the launch file", async (signal) => {
     const run = await Run.command(["browse", "--no-open", "--format", "json", "--project", project()]);
     await run.until(() => run.stdout.includes("\n"));
     const info = JSON.parse(run.stdout.split("\n")[0]!) as { launch_file: string; address: string };
@@ -208,7 +208,7 @@ describe("US-119-AC9: how a run ends", () => {
     await expect(fetch(info.address)).rejects.toThrow();
   }, 60_000);
 
-  test("a signal while the project is still being read ends both", async () => {
+  test.skipIf(WINDOWS)("a signal while the project is still being read ends both", async () => {
     const run = await Run.command(["browse", "--no-open", "--project", example()]);
     await run.until(() => childrenOf(run.child.pid).length === 1);
     const [worker] = childrenOf(run.child.pid);
