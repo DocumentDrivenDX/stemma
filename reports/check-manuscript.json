@@ -16,12 +16,7 @@
     },
     "label": "open_findings",
     "mode": "work",
-    "not_run": [
-      {
-        "check": "draft.marked",
-        "reason": "not_implemented"
-      }
-    ],
+    "not_run": [],
     "redaction": "none",
     "results": [
       {
@@ -88,6 +83,52 @@
         "subject": "manuscript/chp-fixture0chapter1.md",
         "suggestions": [],
         "why": ""
+      },
+      {
+        "annotations": [],
+        "check": "cite.unlinked",
+        "coverage_only": true,
+        "evidence": [
+          {
+            "class": "location",
+            "name": "manuscript_position",
+            "value": "manuscript/chp-fixture0chapter1.md, line 3, column 13"
+          },
+          {
+            "class": "manuscript",
+            "name": "sentence",
+            "value": "A sentence."
+          },
+          {
+            "class": "metadata",
+            "name": "key",
+            "value": "hartwell1998"
+          },
+          {
+            "class": "metadata",
+            "name": "coverage",
+            "value": "citations linked to no recorded claim, listed for information (to link one, put its words and the citation in a claim mark naming the claim, as in [words [@key]]{.claim ids=\"clm-…\"})"
+          }
+        ],
+        "finding_key": "0052bbecb3009ba5a9ce2807568eb01fea40706c869a3abde6435fc4ad06d3f8",
+        "fixes": [
+          "link_claim"
+        ],
+        "message": "A citation is linked to no recorded claim, so nothing says what it is cited for. It is listed for information.",
+        "open": false,
+        "outcome": "unverifiable",
+        "reason_code": "no_claim",
+        "rules": [],
+        "sentence": {
+          "sha256": "92cc199c38785d890c7e284dbe881d529d25650998e4178eb0515ac930140eff",
+          "text": "A sentence."
+        },
+        "source": "src-fixture0harbour01",
+        "subject": "manuscript/chp-fixture0chapter1.md",
+        "suggestions": [
+          "Nothing needs doing. To link it to a claim you hold: in a manuscript, enclose the words and the citation in a claim mark naming that claim, as in [the words [@key page=\"3\"]]{.claim ids=\"clm-…\"}; without a manuscript, the citation record names it in `claims`. Many citations, such as pointers to further reading, are rightly linked to none."
+        ],
+        "why": "Without that link, nothing records which assertion this source is meant to bear on, so whether the source supports it cannot be followed or judged."
       },
       {
         "annotations": [],
@@ -370,21 +411,21 @@
     "scope": "all",
     "summary": {
       "confirmed": 0,
-      "could_not_check": 1,
+      "could_not_check": 2,
       "dismissed": 0,
       "fail": 1,
-      "not_implemented": 1,
+      "not_implemented": 0,
       "open": 1,
       "pass": 11,
       "unreviewed": 0,
-      "unverifiable": 1
+      "unverifiable": 2
     },
     "tools": {
       "bun": "1.4.5",
       "pdfjs-dist": "6.5.438",
       "sqlite": "(removed)",
-      "stemma": "0.0.23",
-      "stemma-convert": "2"
+      "stemma": "0.0.25",
+      "stemma-convert": "3"
     },
     "unreviewed": [],
     "verification": []

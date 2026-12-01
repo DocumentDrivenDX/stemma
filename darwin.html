@@ -288,12 +288,13 @@ CORAL-REEFS.</pre></figure>
 <p>All four citations pass: each quotation is in the source's text, on the page cited. One matched after rejoining the word <em>denying</em>, split at the end of a line; the report points that out so you can look.</p>
 <p>The project as a whole is checked clean: nothing across the works is open. No person had to approve anything. The report also says how it got there. The computer-read text of Darwin's title page leaves out the year, and a saved library record of the same copy bears it out. In another volume the printed page numbers jump from 232 to 333; every page of the original is there and the text runs on, so the report records the jump as something seen in the original. <em>Checked clean</em> does not mean the work is correct, only that these checks found nothing wrong.</p>
 <details class="more"><summary>What the tool printed</summary>
-<figure class="excerpt"><figcaption><strong>Transcript</strong> of a real run on the example as published. Folder names are replaced.</figcaption><pre tabindex="0"><span class="cmd">$ stemma check --all --project $PROJECTS/coral-reefs</span>
+<figure class="excerpt"><figcaption><strong>Transcript</strong> of a real run on the example as published. Folder names are replaced.</figcaption><pre tabindex="0"><span class="cmd">$ stemma check --all --full --project $PROJECTS/coral-reefs</span>
 <span class="v-ok">CHECKED CLEAN</span>: the checks found nothing open.
 This does not mean that the book is correct. It covers only what is in these project files.
 Checked the whole project: 5717 result(s) passed.
 
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
+   - citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`): darwin1842
    - observed in an original: printed page 232 is followed by 333 on the next page of the original, with nothing shown missing: txt-hcn5vw3frm4256b32xhe
    - the title page text does not show the year; a saved catalogue record bears it out: darwin1842
 
@@ -328,7 +329,7 @@ Full report: $PROJECTS/coral-reefs/.stemma/reports/check.json
 <p>To see whether the checks would notice, two citations in a throwaway copy of the project were changed as if an author had typed them wrongly: <q>greater</q> became <q>smaller</q> in the second quotation, and the first citation was moved to page 412.</p>
 <p>Both were caught. The changed quotation is shown beside the wording in the source (the mark ⏎ shows where a line ends). For the impossible page, the report also says where the quoted words are: page 88.</p>
 <details class="more"><summary>What the tool printed for the planted mistakes</summary>
-<figure class="excerpt"><figcaption><strong>Transcript</strong> of a real run on a throwaway copy with two planted mistakes.</figcaption><pre tabindex="0"><span class="cmd">$ stemma check --all --project $PROJECTS/coral-reefs-trial</span>
+<figure class="excerpt"><figcaption><strong>Transcript</strong> of a real run on a throwaway copy with two planted mistakes.</figcaption><pre tabindex="0"><span class="cmd">$ stemma check --all --full --project $PROJECTS/coral-reefs-trial</span>
 <span class="v-warn">OPEN FINDINGS</span>: 3 problem(s), 0 could not be checked, 0 kind(s) of check this version does not run. Nothing is blocked.
 Checked the whole project: 5711 result(s) passed.
 
@@ -371,6 +372,7 @@ Checked the whole project: 5711 result(s) passed.
        text method: ocr, quality unassessed
 
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
+   - citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`): darwin1842
    - observed in an original: printed page 232 is followed by 333 on the next page of the original, with nothing shown missing: txt-hcn5vw3frm4256b32xhe
    - the title page text does not show the year; a saved catalogue record bears it out: darwin1842
 

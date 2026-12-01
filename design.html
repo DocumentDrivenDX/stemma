@@ -66,7 +66,7 @@
 <p>The <a href="how.html#loop">research cycle</a>, the <a href="how.html#rounds">demo's rounds of checking</a>, <a href="how.html#places">where material lives</a> and the <a href="darwin.html#pages">example's page numbers</a> are drawn with HTML and lines, so the words in each drawing are its text.</p>
 <h3>Figures in numbers</h3>
 <p>A short row of large numerals, each with a label, for counts read from record files or a run. Never a score or a share.</p>
-<dl class="numbers"><div><dt>checks</dt><dd>19</dd></div><div><dt>citations in the Darwin example</dt><dd>4</dd></div></dl>
+<dl class="numbers"><div><dt>checks</dt><dd>44</dd></div><div><dt>citations in the Darwin example</dt><dd>4</dd></div></dl>
 <h3>Example card</h3>
 <p>One for each <a href="index.html#worked">worked example</a>: its subject, its question, figures from its records, and one link, to its page or to its folder on GitHub.</p>
 <h3>Line of descent</h3>
@@ -85,11 +85,11 @@ Full report: $PROJECTS/clean/.stemma/reports/check.json
 <span class="dim">[exit 0]</span></pre></figure>
 <h3>Finding</h3>
 <p>Fixed order: outcome and check, what is wrong, why it matters, what to do, evidence. The example is filled from a real JSON report.</p>
-<article class="finding" aria-label="meta.resolver unverifiable">
-<p class="finding-id"><span class="status status-unverifiable">unverifiable</span> <code>meta.resolver</code> <code>no_lookup</code></p>
-<p class="message">The source's details have not been compared with any catalogue: no lookup that found the work is saved.</p>
-<dl><div><dt>Why it matters</dt><dd>A reference with the wrong author, title or year points readers to the wrong work, and is a common sign of an invented or confused citation.</dd></div><div><dt>What to do</dt><dd>Nothing needs doing. `resolve` compares the source once an identifier is known; some works are in no catalogue it reads.</dd></div></dl>
-<ul class="evidence" aria-label="Evidence"><li>src-fixture0harbour01</li><li>source file: records/sources/src-fixture0harbour01.json</li><li>key: hartwell1998</li><li>coverage: not compared with a catalogue: no lookup that found the work is saved</li></ul>
+<article class="finding" aria-label="cite.unlinked unverifiable">
+<p class="finding-id"><span class="status status-unverifiable">unverifiable</span> <code>cite.unlinked</code> <code>no_claim</code></p>
+<p class="message">A citation is linked to no recorded claim, so nothing says what it is cited for. It is listed for information.</p>
+<dl><div><dt>Why it matters</dt><dd>Without that link, nothing records which assertion this source is meant to bear on, so whether the source supports it cannot be followed or judged.</dd></div><div><dt>What to do</dt><dd>Nothing needs doing. To link it to a claim you hold: in a manuscript, enclose the words and the citation in a claim mark naming that claim, as in [the words [@key page=&quot;3&quot;]]{.claim ids=&quot;clm-…&quot;}; without a manuscript, the citation record names it in `claims`. Many citations, such as pointers to further reading, are rightly linked to none.</dd></div></dl>
+<ul class="evidence" aria-label="Evidence"><li>cit-fixture0ghost0001</li><li>citation file: records/citations/cit-fixture0ghost0001.json</li><li>key: ghost2020</li><li>coverage: citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`)</li></ul>
 </article>
 <h3>Figure</h3>
 <p>A screenshot or drawing has alternative text, a caption that says how it was made, and the same content available as text. A rendered page is never presented as a terminal window or as a Stemma screen.</p>

@@ -119,7 +119,7 @@
         },
         "subject": "cit-fixture0ghost0001",
         "suggestions": [
-          "Correct the key in the citation, or add a source record with that key (or add it to the right source's key_aliases)."
+          "Correct the key in the citation, or add a source record with that key. If a source you have should answer to it, `key rename` that source to it and then back, which keeps it as an alias."
         ],
         "why": "A reader or a build cannot tell which source this citation means, so it cannot be checked or put in the bibliography."
       },
@@ -161,6 +161,87 @@
         "subject": "cit-fixture0good00001",
         "suggestions": [],
         "why": ""
+      },
+      {
+        "annotations": [],
+        "check": "cite.unlinked",
+        "coverage_only": true,
+        "evidence": [
+          {
+            "class": "location",
+            "name": "citation_file",
+            "value": "records/citations/cit-fixture0ghost0001.json"
+          },
+          {
+            "class": "metadata",
+            "name": "key",
+            "value": "ghost2020"
+          },
+          {
+            "class": "metadata",
+            "name": "coverage",
+            "value": "citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`)"
+          }
+        ],
+        "finding_key": "c13a6a11264bcdbac256ad7fcd1ed4affb6fbc623e5808e2805f88cf60378da3",
+        "fixes": [
+          "link_claim"
+        ],
+        "message": "A citation is linked to no recorded claim, so nothing says what it is cited for. It is listed for information.",
+        "open": false,
+        "outcome": "unverifiable",
+        "reason_code": "no_claim",
+        "rules": [],
+        "sentence": {
+          "sha256": "10c73d03ea7a173dcc0b1f5cf7e82a9f3dc979a55381d7871220ff3e5f7e1c6f",
+          "text": "A second invented harbour kept no toll books."
+        },
+        "subject": "cit-fixture0ghost0001",
+        "suggestions": [
+          "Nothing needs doing. To link it to a claim you hold: in a manuscript, enclose the words and the citation in a claim mark naming that claim, as in [the words [@key page=\"3\"]]{.claim ids=\"clm-…\"}; without a manuscript, the citation record names it in `claims`. Many citations, such as pointers to further reading, are rightly linked to none."
+        ],
+        "why": "Without that link, nothing records which assertion this source is meant to bear on, so whether the source supports it cannot be followed or judged."
+      },
+      {
+        "annotations": [],
+        "check": "cite.unlinked",
+        "coverage_only": true,
+        "evidence": [
+          {
+            "class": "location",
+            "name": "citation_file",
+            "value": "records/citations/cit-fixture0good00001.json"
+          },
+          {
+            "class": "metadata",
+            "name": "key",
+            "value": "hartwell1998"
+          },
+          {
+            "class": "metadata",
+            "name": "coverage",
+            "value": "citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`)"
+          }
+        ],
+        "finding_key": "4783ad47b3251bc7cd0d66f14a6af135541a5cec9298db77442bd8b2124de962",
+        "fixes": [
+          "link_claim"
+        ],
+        "message": "A citation is linked to no recorded claim, so nothing says what it is cited for. It is listed for information.",
+        "open": false,
+        "outcome": "unverifiable",
+        "reason_code": "no_claim",
+        "rules": [],
+        "sentence": {
+          "sha256": "81dc4ee86bdce308ac76cf2ee95fcbfca2240e09495f4e28ca411fd61ac0b648",
+          "text": "The invented town charged a toll at its harbour."
+        },
+        "source": "src-fixture0harbour01",
+        "subject": "cit-fixture0good00001",
+        "suggestions": [
+          "Nothing needs doing. To link it to a claim you hold: in a manuscript, enclose the words and the citation in a claim mark naming that claim, as in [the words [@key page=\"3\"]]{.claim ids=\"clm-…\"}; without a manuscript, the citation record names it in `claims`. Many citations, such as pointers to further reading, are rightly linked to none."
+        ],
+        "why": "Without that link, nothing records which assertion this source is meant to bear on, so whether the source supports it cannot be followed or judged."
       },
       {
         "annotations": [],
@@ -797,21 +878,21 @@
     "scope": "all",
     "summary": {
       "confirmed": 0,
-      "could_not_check": 3,
+      "could_not_check": 5,
       "dismissed": 0,
       "fail": 9,
       "not_implemented": 0,
       "open": 10,
       "pass": 16,
       "unreviewed": 0,
-      "unverifiable": 3
+      "unverifiable": 5
     },
     "tools": {
       "bun": "1.4.5",
       "pdfjs-dist": "6.5.438",
       "sqlite": "(removed)",
-      "stemma": "0.0.23",
-      "stemma-convert": "2"
+      "stemma": "0.0.25",
+      "stemma-convert": "3"
     },
     "unreviewed": [],
     "verification": []

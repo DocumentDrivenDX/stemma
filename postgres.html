@@ -20,7 +20,7 @@
 <main id="main" tabindex="-1" class="shell page page-postgres">
 <div class="opening"><div class="opening-text"><h1>Worked example: PostgreSQL for web applications</h1>
 <p class="lead">A research report on a technical question, followed from its thesis to the documentation page behind one footnote, and to what its checks do not cover.</p>
-<dl class="numbers"><div><dt>works cited</dt><dd>17</dd></div><div><dt>citations</dt><dd>43</dd></div><div><dt>claims recorded</dt><dd>14</dd></div></dl><p class="note">An AI model (claude-sonnet-5-5) chose the sources, made every record and wrote the report. <strong>No person has reviewed any of it.</strong> The check finds no problem. The example is still not called checked clean, because some checks that apply to it are not run.</p>
+<dl class="numbers"><div><dt>works cited</dt><dd>17</dd></div><div><dt>citations</dt><dd>43</dd></div><div><dt>claims recorded</dt><dd>14</dd></div></dl><p class="note">An AI model (claude-sonnet-5-5) chose the sources, made every record and wrote the report. <strong>No person has reviewed any of it.</strong> The check finds no problem. No claim in it has been judged against its passages.</p>
 <nav class="contents" aria-label="Steps of the worked example"><ul><li><a href="#question">1. The question</a></li><li><a href="#works">2. The works</a></li><li><a href="#followed">3. One page, followed</a></li><li><a href="#against">4. Evidence against</a></li><li><a href="#report">5. The report</a></li><li><a href="#check">6. The check</a></li><li><a href="#mistakes">7. Planted mistakes</a></li><li><a href="#text">8. Text not held here</a></li><li><a href="#limits">What no check shows</a></li></ul></nav></div></div>
 <section class="band"><div class="band-head"><h2 id="question"><span class="numeral">1</span> The question, and a thesis revised twice</h2></div><div class="band-body">
 <p>The report, <cite>The Cost of One Writer</cite>, opens with its question:</p>
@@ -452,26 +452,23 @@
 <li><a href="https://github.com/DocumentDrivenDX/stemma/blob/main/examples/postgres-web-apps/report/research-log.md">The research log</a></li></ul>
 </div></section>
 <section class="band"><div class="band-head"><h2 id="check"><span class="numeral">6</span> The check</h2></div><div class="band-body">
-<p>With the text of all 17 works present, the check ends with no problem and nothing it could not check. This version does not run 2 kinds of check that apply here, so the project is <strong>not called checked clean</strong>.</p>
-<figure class="excerpt"><figcaption><strong>Transcript</strong>, first lines, of a real run on a copy that also held the text of the works the published copy leaves out. Each part of that text matched the fingerprint recorded for it.</figcaption><pre tabindex="0"><span class="cmd">$ stemma check --all --project $PROJECTS/postgres-web-apps</span>
-<span class="v-warn">OPEN FINDINGS</span>: 0 problem(s), 0 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
-Checked the whole project: 1055 result(s) passed.</pre></figure>
-<h3>What was not run</h3>
-<details class="more"><summary>What the tool printed about what it did not check</summary>
-<figure class="excerpt"><figcaption><strong>Transcript</strong>: part of the same run.</figcaption><pre tabindex="0"><span class="v-warn">NOT CHECKED</span>: this version does not run these, so the project is not called checked clean.
-Why it matters: a mistake of one of these kinds would go unnoticed. What to do: check them by hand where they matter.
-   - your own claims presented as quotations from a source  [quote.self]
-   - whether each cited claim has a current claim-support record  [support.current]</pre></figure>
-</details>
+<p>With the text of all 17 works present, the check ends with no problem, nothing it could not check and no kind of check left out, so it calls the project <strong>checked clean</strong>, though no claim’s support was looked for, because no citation in this example is linked to a claim. That means these checks found nothing open, not that the report is right.</p>
+
+<figure class="excerpt"><figcaption><strong>Transcript</strong>, first lines, of a real run on a copy that also held the text of the works the published copy leaves out. Each part of that text matched the fingerprint recorded for it.</figcaption><pre tabindex="0"><span class="cmd">$ stemma check --all --full --project $PROJECTS/postgres-web-apps</span>
+<span class="v-ok">CHECKED CLEAN</span>: the checks found nothing open.
+This does not mean that the book is correct. It covers only what is in these project files.
+14 claims are linked to no citation, so their support was not looked for.
+Checked the whole project: 1094 result(s) passed.</pre></figure>
+
 <p><a href="recorded/postgres-check-full.txt">The whole transcript of this run</a></p>
 </div></section>
 <section class="band"><div class="band-head"><h2 id="mistakes"><span class="numeral">7</span> Planted mistakes</h2></div><div class="band-body">
 <p>To see what the checks would notice, two citations of the documentation were changed in a throwaway copy, as if an author had typed them wrongly. In one quotation, <q>does not immediately remove</q> lost its <q>not</q>, which turns the sentence around. Another citation was moved from paragraph 22 to paragraph 32.</p>
 <p>Both were caught. The changed quotation is shown beside the wording in the source. For the moved one, the report says the words are in the source but not where the citation says.</p>
 <details class="more"><summary>What the tool printed for the planted mistakes</summary>
-<figure class="excerpt"><figcaption><strong>Transcript</strong> of a real run on a throwaway copy of the published example with two planted mistakes: its first lines and the two findings that the run without them does not have, their numbers left off. [&#8230;] marks lines left out here.</figcaption><pre tabindex="0"><span class="cmd">$ stemma check --all --project $PROJECTS/postgres-web-apps-trial</span>
-<span class="v-warn">OPEN FINDINGS</span>: 2 problem(s), 155 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
-Checked the whole project: 804 result(s) passed.
+<figure class="excerpt"><figcaption><strong>Transcript</strong> of a real run on a throwaway copy of the published example with two planted mistakes: its first lines and the two findings that the run without them does not have, their numbers left off. [&#8230;] marks lines left out here.</figcaption><pre tabindex="0"><span class="cmd">$ stemma check --all --full --project $PROJECTS/postgres-web-apps-trial</span>
+<span class="v-warn">OPEN FINDINGS</span>: 2 problem(s), 155 could not be checked, 0 kind(s) of check this version does not run. Nothing is blocked.
+Checked the whole project: 843 result(s) passed.
 
 […]
 
@@ -507,9 +504,9 @@ PROBLEM: A quotation is not in the source's text as written. A passage close to 
 </div></section>
 <section class="band"><div class="band-head"><h2 id="text"><span class="numeral">8</span> Text not held here</h2></div><div class="band-body">
 <p>The published copy does not hold the text of 7 works. Run on that copy, the same check also finds no problem, but there are 155 items it <em>could not check</em>. A could-not-check never counts as a pass.</p>
-<figure class="excerpt"><figcaption><strong>Transcript</strong>, first lines, of a real run on a copy of this example that holds only what is published, which does not hold the text of 7 works.</figcaption><pre tabindex="0"><span class="cmd">$ stemma check --all --project $PROJECTS/postgres-web-apps</span>
-<span class="v-warn">OPEN FINDINGS</span>: 0 problem(s), 155 could not be checked, 2 kind(s) of check this version does not run. Nothing is blocked.
-Checked the whole project: 807 result(s) passed.</pre></figure>
+<figure class="excerpt"><figcaption><strong>Transcript</strong>, first lines, of a real run on a copy of this example that holds only what is published, which does not hold the text of 7 works.</figcaption><pre tabindex="0"><span class="cmd">$ stemma check --all --full --project $PROJECTS/postgres-web-apps</span>
+<span class="v-warn">OPEN FINDINGS</span>: 0 problem(s), 155 could not be checked, 0 kind(s) of check this version does not run. Nothing is blocked.
+Checked the whole project: 846 result(s) passed.</pre></figure>
 <p>For each of those works the report says once that its text is <em>not held here</em>, which is not the same as damaged, and lists what rests on it. What cannot be checked includes the quotations from it, their places, and whether anything they rest on has changed.</p>
 <details class="more"><summary>What the tool printed about the text that is not held</summary>
 <figure class="excerpt"><figcaption><strong>Transcript</strong>: one finding of the same run, with its number left off.</figcaption><pre tabindex="0">COULD NOT CHECK: The source's text is not held here: its manifest is present and none of its page or section files is. Nothing shows that anything is damaged.  [source.pages, 7 places]
