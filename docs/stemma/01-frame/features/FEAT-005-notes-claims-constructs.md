@@ -19,7 +19,7 @@ ddx:
 **Priority**: P0
 **Owner**: product owner
 **Covered PRD Subsystem(s)**: 5. Notes, claims, and constructs
-**Covered PRD Requirements**: FR-20, FR-21, FR-22, FR-23, FR-80, FR-105 (P1)
+**Covered PRD Requirements**: FR-20, FR-21, FR-22, FR-23, FR-80, FR-105 (P1), FR-109 (P1)
 **Cross-Subsystem Rationale**: None — single subsystem.
 
 ## Overview
@@ -94,6 +94,8 @@ ACC-02 (FR-23, P0, M1). The assistant must not mark an item reviewed unless the 
 ACC-03 (FR-23, P0, M1). A review mark must be recorded with its date, and must be described as what the author said and not as proof of who wrote it.
 
 ACC-04 (FR-23, P0, M1). A change the assistant makes to a reviewed entry must make it unreviewed again while it stays in effect; the author's own edit keeps it reviewed. The author may edit or retire any entry at any time, and reports must show what is unreviewed.
+
+ACC-05 (FR-109, P1). A project may list its reviewers in `stemma.json` (`reviewers`). When the list is set, `check` must report each person a record in effect names (in `created`, `changed`, a review mark, a decision, or any other stamp) who is not on it, as one finding for each record and name. The list must refuse no record, change no review mark or count of what is unreviewed, and block nothing; with no list, nothing is reported. People write the list: an agent must not add a name to it, and says where a person can. Built as `review.listed` (CONTRACT-002 C).
 
 #### Records in one run
 

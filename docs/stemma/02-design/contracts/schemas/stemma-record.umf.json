@@ -11494,6 +11494,10 @@
       {
        "module": "stemma_record",
        "element": "Project.voice_profile"
+      },
+      {
+       "module": "stemma_record",
+       "element": "Project.reviewers"
       }
      ],
      "extensions": {
@@ -11595,6 +11599,13 @@
           "name": "string"
          },
          "cardinality": "optional"
+        },
+        "reviewers": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
         }
        },
        "identity": {
@@ -11735,6 +11746,14 @@
      "nullability": "absent-allowed",
      "extensions": {},
      "cardinality": "one",
+     "scalarType": "string"
+    },
+    {
+     "id": "Project.reviewers",
+     "kind": "field",
+     "name": "reviewers",
+     "nullability": "absent-allowed",
+     "extensions": {},
      "scalarType": "string"
     },
     {

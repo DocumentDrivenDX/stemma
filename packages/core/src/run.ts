@@ -14,6 +14,7 @@ import { heldResults } from "./checks/held.ts";
 import { altResults, creditResults, metadataResults, permissionResults, resolutionResults } from "./checks/images.ts";
 import { inactiveClaimResults, markedPassageResults, unlinkedCitationResults } from "./checks/marks.ts";
 import { ownClaimResults } from "./checks/own-claims.ts";
+import { reviewerResults } from "./checks/reviewers.ts";
 import { supportResults } from "./checks/support.ts";
 import { removalResults } from "./checks/removal.ts";
 import { restrictedResults, withholdRestricted } from "./checks/restricted.ts";
@@ -139,6 +140,7 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "construct.credit": constructCreditResults,
   "claim.inactive": inactiveClaimResults,
   "cite.unlinked": unlinkedCitationResults,
+  "review.listed": reviewerResults,
   "draft.marked": markedPassageResults,
   "quote.self": ownClaimResults,
   "support.current": (c, x) => supportResults(c, x.texts),

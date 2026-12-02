@@ -356,6 +356,12 @@ right.
 (B3). An edit made by hand, outside a command, reads as unreviewed until the
 record is marked again (CONTRACT-001 G).
 
+**Reviewers list.** No command reads `Project.reviewers` (CONTRACT-001 G) to
+decide what to write: `reviewed`, `record add`, `record edit`, and every other
+command record a `person` actor whose name is off the list as they record any
+other, and the mark applies by the one rule above. `check` reports the name
+with `review.listed` (C).
+
 ### B3. Changing records
 
 `record edit`, `source admit` and `reject`, and `key rename` change records that
@@ -1445,6 +1451,7 @@ reviewed or not.
 | `construct.complete` | FR-22 | A construct lacks a definition or ownership, or a borrowed one lacks its source | a borrowed one's source record cannot be read |
 | `claim.inactive` | FR-53 | A claim span points at a retired claim | none; without a manuscript it emits nothing |
 | `cite.unlinked` | FR-53 | Never. It lists citations linked to no claim, so that the author can link them | a citation lies in no claim span, or without a manuscript a citation record names no claim (`no_claim`, always coverage) |
+| `review.listed` | FR-109 | `stemma.json` sets `reviewers` (CONTRACT-001 G, "Reviewers") and a record in effect names a `person` actor, in any field the record format types as an actor (preserved legacy data is not read), whose `name` is not on the list (`not_listed`). One result for each record and person name, passing for a listed name, with the fields that name them. Without the list it emits nothing. It refuses nothing and changes no review mark or count of what is unreviewed. A person may explain or dismiss it | none |
 | `takeover.removal` | FR-73 | A claim lost a citation by a `remove` choice and has neither another citation nor been rewritten or retired. For each claim of the latest choice on a citation: it passes while a citation in the project is linked to the claim, or the claim's `text` is not what the choice's `claim_sha256` records (rewritten). A retired claim gives no result. `unverifiable` while a chapter file cannot be read. A person may dismiss it; the note binds the claim. Removing a listed source from the bibliography leaves no claim | none |
 | `draft.marked` | FR-25 | A passage marked as needing a source has no key and locator | none; without a manuscript it emits nothing |
 | `support.current` | FR-52 to FR-54 | A cited claim (a claim in effect, in a claim span that contains a citation) lacks a current support record for each supporting passage, reaches no source passage (`no_source_passage`: reported as unsupported), or has a `partly_supported` or `unsupported` verdict | whether a record is current cannot be told: the passage or its text cannot be read, or a record that could hold the answer cannot |

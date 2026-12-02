@@ -1445,6 +1445,29 @@
     ]
   },
   {
+    "id": "review.listed",
+    "summary": "Where stemma.json lists the project's reviewers, each person a record names, as the one who wrote, reviewed, decided or changed something, must be on that list. It reports each record and name that is not; with no list it reports nothing.",
+    "limits": "It compares names exactly as written. It does not show who really did the work: a name in a record is what the record says. It refuses nothing and does not change which records count as reviewed. It reads records and source files only: who made a correction to a quotation in a research report's report.json is not read.",
+    "findings": [
+      {
+        "reason": "not_listed",
+        "message": "A record names a person who is not on the project's list of reviewers in stemma.json.",
+        "why": "The project counts only the people on that list as human review. A name off it may be someone the list leaves out, a name spelled another way, or a name nobody on the project gave, so what the record says this person wrote, reviewed or decided is not what the project counts as a person's review. Nothing was refused, and the record and its review mark are unchanged.",
+        "suggestions": [
+          "Look at the record and at who the evidence names. If the person should count, a person on the project adds the name, written exactly as the record has it, to reviewers in stemma.json; an assistant never adds a name to it. If the name is a listed reviewer's written another way, or nobody on the project gave it, a person can review the record again under their listed name. A person may also explain or dismiss this finding. Writing can carry on meanwhile."
+        ]
+      },
+      {
+        "reason": "check_error",
+        "message": "The check itself failed while running, so this was not checked.",
+        "why": "This is a defect in Stemma, not a pass.",
+        "suggestions": [
+          "Report the defect together with the Stemma version."
+        ]
+      }
+    ]
+  },
+  {
     "id": "source.changed",
     "summary": "Lists the passages, notes, claims and citations that rest on a source file or source since retired, on page text that has changed since a passage was captured, or on a passage captured before the source's details changed.",
     "limits": "A citation that names no passage is taken to rest on its source's files retired after the citation was recorded; a citation written in a manuscript with no record is not compared with retired files, and the report says so. Stemma cannot yet record that you have looked, so a finding stays listed. Damaged source files are reported by source.pages and source.held.",

@@ -97,6 +97,10 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "Reads a possessive, such as a name followed by 's, and a parenthetical citation directly beside a registered construct's label. One that names a registered originator passes; one that names someone else is listed as not judged.",
     limits: "It never reports a failure: a possessive or a citation beside a term can give a person's own use of it, or cite the claim made, so it cannot tell that credit is wrong. It reads those two forms only. Credit in other wording, such as a verb saying who coined a term, is not judged, nor is a citation that ends a clause or a name the project does not record; those it notices are listed as not judged.",
   },
+  "review.listed": {
+    summary: "Where stemma.json lists the project's reviewers, each person a record names, as the one who wrote, reviewed, decided or changed something, must be on that list. It reports each record and name that is not; with no list it reports nothing.",
+    limits: "It compares names exactly as written. It does not show who really did the work: a name in a record is what the record says. It refuses nothing and does not change which records count as reviewed. It reads records and source files only: who made a correction to a quotation in a research report's report.json is not read.",
+  },
   "claim.inactive": {
     summary: "Text in the manuscript files that a claim mark links to a claim must not be linked to a retired one.",
     limits: "It reads the marks. It does not show that the marked words say what the claim says, and a changed sentence under a claim still in effect passes.",

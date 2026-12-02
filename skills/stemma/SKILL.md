@@ -267,6 +267,16 @@ Research notes are working prose in the project, kept in Git with it.
   yourself. To reject an item, `retire` it. Say that a mark records what the
   author said and is not proof of anything. Never ask for a review before
   continuing.
+- **Reviewers list.** A project may name, in `stemma.json`, the people whose
+  review counts as human review: `"reviewers": ["<name>", …]`, each written as
+  their `person:` actor writes it. People write that list. Never add, remove or
+  respell a name in it, even to clear a finding or when a record names someone
+  new: say that the author or a colleague can add it there. When the list is
+  set, `check` reports each person a record names who is not on it
+  (`review.listed`), with the record, the name and the fields that name them.
+  Nothing is refused because of it, and no mark changes: record a person's
+  review as before. A name off the list says only that the list leaves it out;
+  show the finding and let the author decide. With no list, nothing is reported.
 - **Edits.** Change a record with `record edit`, not by editing its file:
   `{"set": {"<field>": <value>}, "unset": ["<field>"]}`, where each value
   replaces the whole field (give a list whole). Name who made the change. Use

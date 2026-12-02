@@ -2801,6 +2801,10 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "voice_profile": {
    "type": "string"
+  },
+  "reviewers": {
+   "type": "string",
+   "many": true
   }
  },
  "CandidateOrigin": {
