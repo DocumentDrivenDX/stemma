@@ -1,7 +1,8 @@
 # Every release tag gets a GitHub release. A release published from the GitHub
 # page for a new tag creates that tag, which starts this workflow too. The
-# release job then attaches the command line as one file, stemma.js, with
-# stemma.js.sha256 (SD-010 BR-1015; docs/release-file.md).
+# release-file job builds the command line as one file, stemma.js, with
+# stemma.js.sha256, holding read access only, and the attach job adds both to
+# the release (SD-010 BR-1015; docs/release-file.md).
 #
 # Publishes the plugin to the DocumentDrivenDX/plugins marketplace when a
 # release tag v<version> is pushed (SD-010). It checks no pull request or branch
@@ -38,9 +39,12 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
               --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
           fi
-      # The command line as one file, and its SHA-256, for other repositories'
-      # automation (SD-010 BR-1015). After the release exists, so that a failure
-      # here leaves the tag its release.
+  # The command line as one file, and its SHA-256, for other repositories'
+  # automation (SD-010 BR-1015). Built and run with read access only: the
+  # repository's code never runs in a job that can write to it.
+  release-file:
+    runs-on: ubuntu-24.04
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -63,6 +67,26 @@ jobs:
           run check --project "$RUNNER_TEMP/coral-reefs" --summary || code=$?
           # 1 is a check with findings open, which is a report, not a failure.
           [ "$code" -le 1 ] || exit "$code"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-file
+          path: |
+            ${{ runner.temp }}/release-file/stemma.js
+            ${{ runner.temp }}/release-file/stemma.js.sha256
+          if-no-files-found: error
+          retention-days: 1
+  # Attaches what release-file built, after the release exists. It checks out
+  # nothing and runs no code from the repository.
+  attach:
+    needs: [release, release-file]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-file
+          path: ${{ runner.temp }}/release-file
       - name: Attach it to the release, never replacing a different file
         env:
           GH_TOKEN: ${{ github.token }}

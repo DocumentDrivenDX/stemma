@@ -142,12 +142,14 @@ An **observation** is one result for a host and operating system: passed, failed
   rather than in a chunk beside it. It keeps Bun's `// @bun` first line, puts
   the licenses of Stemma and of the code bundled in it (BR-1004) in a comment
   after it, fails on an unresolved import (BR-1003), and writes
-  `stemma.js.sha256` in the `sha256sum` format. The publish workflow's
-  `release` job, after it makes sure the tag has a release, checks that the tag
-  names the manifest's version, builds the file, runs `doctor` and `check` on
-  the coral-reef example with it from an empty directory, and attaches both
-  files to the tag's release. When the release already holds a file of that
-  name, the job attaches nothing: it says so if the digest is the same and fails
+  `stemma.js.sha256` in the `sha256sum` format. In the publish workflow the
+  `release` job makes sure the tag has a release. The `release-file` job, with
+  read access only, checks that the tag names the manifest's version, builds
+  the file, runs `doctor` and `check` on the coral-reef example with it from an
+  empty directory, and passes both files on as a workflow artifact. The
+  `attach` job, which alone may write and checks out and runs no code from the
+  repository, attaches them to the tag's release once both have finished. When
+  the release already holds a file of that name, the job attaches nothing: it says so if the digest is the same and fails
   if it differs, so a published digest never changes. The file runs as `bun
   --no-install --no-env-file --config=/dev/null stemma.js <command>` with Bun
   1.4.5 (BR-1005, BR-1006); `check`, `doctor` and `version` need nothing else.

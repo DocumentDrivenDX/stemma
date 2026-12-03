@@ -67,19 +67,30 @@ describe("the release file", () => {
 
 describe("the release-tag run attaches it (ADR-007)", () => {
   interface Step { name?: string; run?: string; uses?: string }
-  const release = (Bun.YAML.parse(read(".github/workflows/publish.yml")) as { jobs: Record<string, { steps: Step[] }> }).jobs.release!;
+  interface Job { steps: Step[]; needs?: string[]; permissions?: Record<string, string> }
+  const workflow = Bun.YAML.parse(read(".github/workflows/publish.yml")) as { permissions: Record<string, string>; jobs: Record<string, Job> };
+  const { release, attach } = workflow.jobs as Record<string, Job>;
+  const built = workflow.jobs["release-file"]!;
 
-  test("after the release exists, building it with the release-file script and running check with it", () => {
-    const names = release.steps.map((step) => step.name ?? step.uses);
-    expect(names[0]).toBe("Create the tag's release if it has none");
-    const build = release.steps.find((step) => step.run?.includes("dev.sh release-file"))!;
+  test("builds it with the release-file script and runs check with it, holding read access only", () => {
+    expect(release!.steps.map((step) => step.name ?? step.uses)).toEqual(["Create the tag's release if it has none"]);
+    expect([workflow.permissions, built.permissions]).toEqual([{ contents: "read" }, undefined]);
+    const build = built.steps.find((step) => step.run?.includes("dev.sh release-file"))!;
     expect(build.run).toContain(`${POSIX_FLAGS} "$out/stemma.js"`);
     expect(build.run).toContain("check --project");
   });
 
+  test("attaches it after the release exists, in a job that runs no code from the repository", () => {
+    expect([attach!.needs, attach!.permissions]).toEqual([["release", "release-file"], { contents: "write" }]);
+    expect(attach!.steps.some((step) => step.uses?.startsWith("actions/checkout"))).toBe(false);
+    expect(attach!.steps.map((step) => step.name ?? step.uses?.split("@")[0])).toEqual([
+      "actions/download-artifact", "Attach it to the release, never replacing a different file",
+    ]);
+  });
+
   // The step runs on Linux; here it is run with a Unix shell and a stand-in `gh`.
   test.skipIf(WINDOWS)("attaches both files, says so when the same file is there, and never replaces a different one", () => {
-    const script = release.steps.find((step) => step.name === "Attach it to the release, never replacing a different file")!.run!;
+    const script = attach!.steps.find((step) => step.name === "Attach it to the release, never replacing a different file")!.run!;
     for (const [attached, code, uploaded] of [[undefined, 0, true], ["same", 0, false], ["other", 1, false]] as const) {
       const root = temporary();
       const bin = join(root, "bin");
