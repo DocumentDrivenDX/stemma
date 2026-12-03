@@ -124,6 +124,9 @@ function captureOf(corpus: Corpus, id: string): Capture {
 const capturesOf = (corpus: Corpus, texts: SourceTexts, source: string): Capture[] =>
   texts.idsOf(source).map((id) => captureOf(corpus, id)).sort(byTime);
 
+/** Outcomes of a person's review that accept the words as recorded (B16). */
+const ACCEPTING = new Set(["agrees", "corrected"]);
+
 /** A person's reviews of the source file that cover the passage (B16, "A person's review"). */
 function personReviews(corpus: Corpus, passage: JsonObject, id: string): { reviewed: boolean | null; reviews: PersonReview[] } {
   const indexes = anchorsOf(passage).map((a) => Number(a.index));
@@ -146,7 +149,10 @@ function personReviews(corpus: Corpus, passage: JsonObject, id: string): { revie
       };
     })
     .sort((a, b) => compareCodePoints(a.id, b.id));
-  const reviewed = reviews.some((r) => r.current === true) ? true : reviews.some((r) => r.current === null) ? null : false;
+  // Only a review that accepts the passage's words makes it reviewed (B16); one
+  // that disagrees or flags is still listed, with its outcome.
+  const accepting = reviews.filter((r) => ACCEPTING.has(r.outcome));
+  const reviewed = accepting.some((r) => r.current === true) ? true : accepting.some((r) => r.current === null) ? null : false;
   return { reviewed, reviews };
 }
 

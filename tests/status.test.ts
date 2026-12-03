@@ -66,6 +66,8 @@ describe("status (CONTRACT-002 B16)", () => {
     const reviewed = capture("We counted 37 islets", AUTHOR);
     const moved = capture("The lagoon was shallow", AUTHOR);
     expect(book.run("review", "add", text, "--scope", "passage", "--passage", reviewed, "--against", "the printed page", "--outcome", "agrees", ...AUTHOR).code).toBe(0);
+    // A person who disagrees has looked, but has not accepted the words.
+    expect(book.run("review", "add", text, "--scope", "passage", "--passage", moved, "--against", "the printed page", "--outcome", "disagrees", ...AUTHOR).code).toBe(0);
     // A model's flag is not a person's review.
     expect(book.run("review", "add", text, "--scope", "passage", "--passage", byModel, "--against", "the printed page", "--outcome", "flagged", "--actor", "model:invented-model").code).toBe(0);
     // A newer capture of the same source, at a stated version.
@@ -108,6 +110,8 @@ describe("status (CONTRACT-002 B16)", () => {
     expect(model.person_review).toEqual({ reviewed: false, reviews: [] });
     expect(person.person_review.reviewed).toBe(true);
     expect(person.person_review.reviews.map((r: Json) => [r.scope, r.outcome, r.current])).toEqual([["passage", "agrees", true]]);
+    expect(first.passages[3].person_review.reviewed).toBe(false);
+    expect(first.passages[3].person_review.reviews.map((r: Json) => [r.scope, r.outcome, r.current])).toEqual([["passage", "disagrees", true]]);
 
     expect(first.sources.map((s: Json) => [s.asked, s.found])).toEqual([["author1850", "source"], ["nokey2000", "not_found"], [text, "not_a_source"]]);
     const found = first.sources[0];

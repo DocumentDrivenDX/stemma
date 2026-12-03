@@ -28,7 +28,7 @@ const checksLine = (p: Extract<PassageStatus, { found: "passage" }>): string =>
 function passageLines(p: PassageStatus): string[] {
   if (p.found !== "passage") return [`${printable(p.asked)}: ${p.found === "not_found" ? "no readable record has this ID" : "not a passage"}`];
   const c = p.capture;
-  const review = p.person_review.reviewed === true ? "reviewed by a person" : p.person_review.reviewed === null ? "a person's review could not be told" : "not reviewed by a person";
+  const review = p.person_review.reviewed === true ? "a person's review accepts it" : p.person_review.reviewed === null ? "whether a person's review accepts it could not be told" : "no person's review accepts it";
   return [
     `${p.id}${p.retired ? " [retired]" : ""}: ${checksLine(p)}`,
     `  source ${p.source?.id ?? "none"}${p.source?.citation_key ? ` (${printable(p.source.citation_key)})` : ""}; file ${c?.text ?? "none"}${c ? `, ${c.state}, captured ${c.captured_at ?? "at no recorded time"}` : ""}${c?.version ? `, version ${printable(c.version)}` : ""}`,

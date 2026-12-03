@@ -1524,9 +1524,10 @@ not, and no annotation changes it.
 person's review of it is a `text_review` in effect, by a `person`, of the
 passage's source file, with scope `passage` naming it, or scope `whole_page` or
 `quotations` over every part it lies on. Each is listed with whether it is
-current (its digests equal the parts' now). `reviewed` is `true` when one is
-current, whatever its outcome: a person who disagreed has reviewed it, and
-`outcome` says so. A review records what a person said; it is not
+current (its digests equal the parts' now). `reviewed` is `true` when a
+current one accepts the words, with outcome `agrees` or `corrected`. A review
+that `disagrees` or is `flagged` is listed with its outcome and does not make
+the passage reviewed. A review records what a person said; it is not
 proof (ADR-003). A model's flag is not a person's review and is not listed.
 
 **Output.** `--format json` gives the interface scripts rely on; the text form
@@ -1567,7 +1568,7 @@ given.
 | `capture` | `Capture` or null | The source file the passage was copied from; `null` when the record names none |
 | `newer_captures` | array | `{ text, captured_at }` for each source file in effect of the same source captured later than `capture`, oldest first |
 | `recorded` | object | `at`, `by_kind` (`person`, `model`, or `software`), `by_name`: the passage record's `created` stamp |
-| `person_review` | object | `reviewed`, and `reviews`, a list of `id`, `scope`, `outcome`, `at`, `current`. `current` is `null` where the source file's text is not held here or is damaged; `reviewed` is `true` when a review is current, `null` when none is and one could not be told, and `false` otherwise |
+| `person_review` | object | `reviewed`, and `reviews`, a list of `id`, `scope`, `outcome`, `at`, `current`. `current` is `null` where the source file's text is not held here or is damaged; `reviewed` is `true` when a current review's outcome is `agrees` or `corrected`, `null` when none is and such a review's currency could not be told, and `false` otherwise |
 
 `Capture`: one source file (`source_text`) and the original it was made from.
 
