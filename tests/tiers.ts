@@ -86,6 +86,7 @@ export const FAST: string[] = [
   "runtime",
   "search-fold",
   "site-furniture",
+  "source-names",
   "source-view",
   "source-view-browser",
   "source-view-export",

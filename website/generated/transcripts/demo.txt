@@ -204,12 +204,10 @@ Require stack:
 - <plugin root>/dist/highlight-worker.js".
 Warning: Cannot polyfill `DOMMatrix`, rendering may be broken.
 Warning: Cannot polyfill `Path2D`, rendering may be broken.
-== 1. Capture
-  levy1911: 6 pages written to sources/levy1911/ (text_layer, 5 labelled)
-== 2. Reverify against originals
-  levy1911: converted again; 6 of 6 parts agree
+== 1-3. Capture, reverify against originals, catalogue lookups: one line per source (--full prints every step)
+  levy1911: 6 pages written to sources/levy1911/ (text_layer, 5 labelled); converted again; 6 of 6 parts agree
+== Summary
   1 source file(s) converted again, 0 already had a current comparison.
-== 3. Catalogue lookups
   0 lookup(s) made, 0 already saved.
 == 4. Check
 CHECKED CLEAN: the checks found nothing open.

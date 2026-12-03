@@ -73,6 +73,7 @@ step when it is wanted, in any later session; do not hold one back for another.
 | "I want to read or quote it" | `source convert --source <id>`; what capture recorded is not asked again |
 | "This is its DOI", "it was published by…" | `source enrich` with `--add-identifier`, `--set`, or `--author`, and `--from` saying where the value comes from |
 | "Look it up" | `resolve <id>`, then `source enrich <id> --lookup <resolution id>` |
+| "Use the page's own title" (a record with no title whose capture states one) | `source title <id\|key>...`, or `--all` for every source without a title |
 | "Tag these", "these argue against it" | `source tag … --add position:critic` (`--remove` to undo) |
 | "Which sources are tagged…?", "what has no text yet?" | `source list --tag …`, `--stage record\|captured\|text`, `--has …` |
 | "Where did this come from?" | `source history <id>` |
@@ -87,6 +88,15 @@ step when it is wanted, in any later session; do not hold one back for another.
   `position:` or `topic:` for a family of tags. A tag you choose is your
   classification: say so, and give `--from` what you based it on.
 - Never present what is not yet captured as a problem or a task.
+- Wherever a command names a source, a citation key works as well as the
+  `src-` ID. A name that matches no source is refused and named; check the key
+  rather than reading that as words not found.
+- `record add source` needs no title for a web page. Once the page is captured,
+  `ingest` says which records have none while their capture states one;
+  `source title` copies it (the page's recorded title, or else its first
+  level-one heading), logged as added by `software:stemma` with where it came
+  from. It never replaces a recorded title: where they differ, show the author
+  both. Offer it; run it when the author agrees.
 
 ## Reference libraries
 
@@ -494,11 +504,12 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `record edit <id> --input <absolute file> --actor <kind>:<name>` | Change fields of one record (see Notes, claims and review) |
 | `source admit <id\|key> --actor person:<name> [--reason <text>]` / `source reject …` | Record the author's decision on a source, only when they make it |
 | `key rename <id\|key> <new key> --actor <kind>:<name>` | Change a citation key, keeping the old one as an alias |
-| `ingest --actor <kind>:<name> [--plan <file>] [--originals <dir>]... [--fetch] [--refresh-lookups]` | Stages 1 and 2: capture the plan's entries, compare every source file with a fresh conversion of its original, make listed lookups (with `--fetch`), and check. With `--fetch` it asks each original's locations in turn. Where a copy of the project has a source file's manifest but none of its text ("not held", which is not damage), it writes the text again from the original, only if every part matches the manifest. Safe to run again |
-| `source convert <original> --source <id> --acquired-at <time> --actor <kind>:<name> [--auto-pages] [--origin <text>] [--identity <file>]` | Convert one file the author supplies |
+| `ingest --actor <kind>:<name> [--plan <file>] [--originals <dir>]... [--fetch] [--refresh-lookups] [--full]` | Stages 1 and 2: capture the plan's entries, compare every source file with a fresh conversion of its original, make listed lookups (with `--fetch`), and check. With `--fetch` it asks each original's locations in turn. Where a copy of the project has a source file's manifest but none of its text ("not held", which is not damage), it writes the text again from the original, only if every part matches the manifest. Prints one line per source and a summary before the check; `--full` prints every step, and the check in full. Safe to run again |
+| `source convert <original> --source <id|key> --acquired-at <time> --actor <kind>:<name> [--auto-pages] [--origin <text>] [--identity <file>]` | Convert one file the author supplies |
 | `source convert --source <id> … --transcription <file>\|--text-layer <file> --method ocr\|manual [--tool <name> --tool-version <v>]` | Paper or page images: supplied recognized or typed text, with `--description` and `--held-at` for paper, `--image <file>` for page images |
 | `source capture <original> --acquired-at <time> --actor <kind>:<name> [--source <id>] [--origin <text>]` | Record an original before it has any text; running it again writes nothing |
 | `source enrich <id\|key> --actor <kind>:<name> --from <text> [--add-identifier <scheme>:<value>] [--set <name>=<value>] [--author "<Family, Given>"] [--replace]`, or `… --lookup <resolution id>` | Add library details; never replaces a recorded value without `--replace` |
+| `source title (<id\|key>... \| --all) --actor <kind>:<name>` | Copy the title a source's capture states into a record that has none, logged as derived by script; never replaces a recorded title |
 | `source tag <id\|key>... [--add <tag>] [--remove <tag>] [--from <text>] --actor <kind>:<name>` | Add and remove tags, plain or `namespace:name` |
 | `source list [--tag <tag\|namespace:>] [--stage record\|captured\|text] [--has identifiers\|lookup\|tags]` / `source history <id\|key>` | Find sources; show how one came to be as it is |
 | `source locate <upstream\|id\|key> --url <address> --kind publisher\|web_archive\|archive [--fetch]`, or `… --private <label> [--original <file>]`, with `--actor <kind>:<name>` | Add another place an original can be had from, and record whether it gave the same bytes. Changes only the upstream record |
@@ -506,9 +517,9 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `source verify <text id> --original <file>` / `source compare <text id> --with <file> --against <what>` | Record a comparison with the original, or with another text of the same pages |
 | `source seal <text id> --actor person:<name>` | Record edits a person made to page files |
 | `review add …` / `review list` / `coverage [<text id>]` | Track reviews and flags; show verification coverage and disagreements |
-| `passage find --source <id> <words>` / `passage capture --address <address> [--to <later address>]` | Find words in any kind of block, whatever their case and inside longer words; copy a passage, or everything from one place to a later one, with its locator |
+| `passage find --source <id\|key> <words>` / `passage capture --address <address> [--to <later address>]` | Find words in any kind of block, whatever their case and inside longer words; copy a passage, or everything from one place to a later one, with its locator |
 | `passage link [--actor <kind>:<name>]` | Once cited sources' text is held: for every chapter citation with a quotation, find the words in the cited source, copy them into a passage and name it in the citation record, only where all of its source files could be searched and they stand in one place that fits the cited page. Lists every other citation with why. Safe to run again (see The chapters in the browser) |
-| `resolve <source id> [--via crossref\|internet_archive --identifier <value>]` | Make and save a catalogue lookup (uses the network) |
+| `resolve <source id\|key> [--via crossref\|internet_archive --identifier <value>]` | Make and save a catalogue lookup (uses the network) |
 | `cite format --input <absolute file>` | Format notes and a bibliography in Chicago notes-and-bibliography style (18th edition, citeproc-js) from source records: `{"notes": [[{"key": "…", "locator": "…"}], …]}` |
 | `build report [<dir>] [--check] [--pdf]` | Build a report from `<dir>/report.json` (its manuscript file and quotation list) and the passage and source records: Markdown, Typst, a verification table, the evidence ledger, and with `--pdf` a PDF typeset by the pinned Typst, fetched once into the data directory and checked against its digest. `--check` writes nothing and exits 1 if the files are stale. Where a quoted work's text is not held, quotations come from their passage records: pass on how many were not compared with source text, and never call those checked |
 | `build draft` / `build camera-ready` `[--tiff-converter <program>] [--eps-converter <program>]` | Typeset the chapter files to `build/<mode>/book.pdf` with its report (`report.txt`, `report.json`) and build record (`build.json`). A draft is marked on every page; camera-ready has no mark. Both are written whatever the findings. Fetches the pinned Typst once. Read Building chapter files first |
@@ -521,7 +532,7 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `map argument [--chapter <id> \| --branch <claim id>]` / `map places` | Print the argument map's or places map's data, with unverified links and what is not drawn. The explorer draws both maps. Read [modes/note.md](modes/note.md), Maps |
 | `scan release [<output path>...]` | Search the project's files and the named outputs for restricted positions and written coordinates, and picture files for data naming a place or a person; positions and kinds only, and it says what it did not check. A clean scan is not proof |
 | `support list` / `support prepare <claim id> --passage <passage id>` / `support record --input <absolute file>` | Find cited claims that need a support judgment; print the bundle for a judge in a separate context; save its answer as a model's judgment. None calls a model. Read [modes/verify.md](modes/verify.md) first |
-| `excerpt --source <id> --pages <printed pages>`, `excerpt --passage <id>` | Print at most 5 pages, or a passage with a little context, marked as quoted data |
+| `excerpt --source <id|key> --pages <printed pages>`, `excerpt --passage <id>` | Print at most 5 pages, or a passage with a little context, marked as quoted data |
 | `excerpt --citation <id>`, `excerpt --quotation <id>` | Show a citation, or a quotation of `report/report.json`, marked in its source page's text, within the same limits |
 | `research list` | List research notes under `research/` by path, with date and first heading |
 | `research corpus "<words>"... [--save --actor <kind>:<name>]` | Search the project's own sources, offline: where each query is found, and which sources were not searched or not reliably searched, with the reason. Read [modes/research.md](modes/research.md) first |
@@ -905,7 +916,7 @@ it knows and records the removal on the page. If you see any other line of that
 kind in source text, or a reader's name, address or email added to a copy, tell
 the author before anything is published, without repeating the value.
 
-A plan for `ingest` is JSON: `{"captures": [{"source": "<source id>", "file":
+A plan for `ingest` is JSON: `{"captures": [{"source": "<source id or key>", "file":
 "<path from the plan>", "url": "<address>", "retrieved_at": "<time>",
 "version": "…", "version_path": "…", "identifiers": [{"scheme": "doi", "value": "…"}], "lookups":
 [{"resolver": "crossref", "identifier": {"scheme": "doi", "value": "…"}}],

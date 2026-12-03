@@ -23,12 +23,15 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              an outline is derived from
   activity record --input <file|-> [--actor <kind>:<name>]
              record AI work, such as drafting, for a disclosure
-  ingest --actor <kind>:<name> [--plan <file>] [--originals <dir>]... [--fetch] [--reconvert] [--refresh-lookups]
+  ingest --actor <kind>:<name> [--plan <file>] [--originals <dir>]... [--fetch] [--reconvert] [--refresh-lookups] [--full]
+             one line per source and a summary, then the check; --full prints every step, and the check in full
   source capture <original> --actor <kind>:<name> --acquired-at <time> [--source <id|key>] [--origin <text>]
              [--source-version <text>] [--repository <address> --commit <40 hex> --path <path in it>]
   source enrich <id|key> --actor <kind>:<name> [--from <text>] [--add-identifier <scheme>:<value>]...
              [--set <name>=<value>]... [--author "<Family, Given>"]... [--replace] | --lookup <resolution id>
   source tag <id|key>... --actor <kind>:<name> [--add <tag>]... [--remove <tag>]... [--from <text>]
+  source title (<id|key>... | --all) --actor <kind>:<name>   copy the title a source's capture states (a web page's
+             title or first heading) into a record that has none, logged as derived by script; a recorded title is kept
   source list [--tag <tag|namespace:>]... [--stage record|captured|text] [--has identifiers|lookup|tags]...
   source history <id|key>
   source admit <id|key> --actor person:<name> [--reason <text>] [--search <id>]
@@ -37,7 +40,7 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              (--url <address> --kind publisher|web_archive|archive [--fetch] | --private <label> [--original <file>])
              adds another place an original can be had from, or compares one; only the upstream record changes
   source pages <original> [--text-layer <file>] [--page-numbers <file>] [--out <file>]
-  source convert [<original>] --source <id> --acquired-at <time> --actor <kind>:<name> [--origin <text>]
+  source convert [<original>] --source <id|key> --acquired-at <time> --actor <kind>:<name> [--origin <text>]
              [--source-version <text>] [--held-at <text>] [--description <text>] [--image <file>]...
              [--transcription <file> | --text-layer <file>] [--method born_text|text_layer|markup|ocr|manual]
              [--recognition <text>] [--tool <name> --tool-version <version>] [--page-map <file> | --auto-pages]
@@ -58,7 +61,7 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   review comment list --file <comment file>
   review comment edit <comment id> --input <text file> --file <comment file> | review comment remove <comment id> --file <comment file>
   review import <comment file>
-  passage find --source <id> <words>
+  passage find --source <id|key> <words>
   passage capture --address <address> [--to <last address>] --actor <kind>:<name>   an address as passage find prints it, or
              <text id>/lines:<first>-<last> for whole lines of a file from a code repository
   passage link [--actor <kind>:<name>]   find the words each chapter citation quotes in its source's text, copy them
@@ -96,12 +99,12 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   record trace <record id | chp-id:line | chp-id#sentence>
   report record --input <file|-> --actor <kind>:<name>   add the notes, claims, attestations, citations and cited sentences a file lists
   key rename <source id|key> <new key> --actor <kind>:<name>
-  resolve <source id>... --actor <kind>:<name> [--via crossref|internet_archive --identifier <value>]
+  resolve <source id|key>... --actor <kind>:<name> [--via crossref|internet_archive --identifier <value>]
   validate [paths]
   fmt [paths]
   rules check
   check [--changed | --all] [--summary | --full | --only <check>]   a very long report is printed as a summary by check
-  excerpt --source <id> --pages <printed pages> | --passage <id> | --citation <id> | --quotation <id>
+  excerpt --source <id|key> --pages <printed pages> | --passage <id> | --citation <id> | --quotation <id>
   retire <record id...> --reason <text> --actor <kind>:<name> [--replaced-by <id>]
   unreviewed list
              records whose review mark does not apply, with their passages; writes nothing
