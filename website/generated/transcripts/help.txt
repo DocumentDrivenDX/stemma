@@ -36,6 +36,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   source locate <upstream id|source id|key> --actor <kind>:<name> [--note <text>]
              (--url <address> --kind publisher|web_archive|archive [--fetch] | --private <label> [--original <file>])
              adds another place an original can be had from, or compares one; only the upstream record changes
+  source refetch [<id|key>]... --actor <kind>:<name>   fetch captured web pages again; keep a changed page as a
+             new capture beside the old one, and report each page and where its passages' words stand now
   source pages <original> [--text-layer <file>] [--page-numbers <file>] [--out <file>]
   source convert [<original>] --source <id> --acquired-at <time> --actor <kind>:<name> [--origin <text>]
              [--source-version <text>] [--held-at <text>] [--description <text>] [--image <file>]...

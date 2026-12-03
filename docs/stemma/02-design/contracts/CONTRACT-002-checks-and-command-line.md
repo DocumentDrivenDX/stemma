@@ -106,6 +106,7 @@ absent (exit 4 if it cannot) and then runs
 | `build report [<dir>] [--check] [--pdf]` | Build the report in `<dir>` (default `report`) as CONTRACT-006 I defines: `report.md`, `report.typ`, `verification.md`, the evidence ledger `evidence.json` (CONTRACT-006 J), and with `--pdf` `report.pdf` typeset by the pinned Typst. `--check` writes nothing and exits 1 when a file differs from what the build gives. A quotation that cannot be copied as recorded stops the build and writes nothing (exit 5); text that is not held is not such a case (CONTRACT-006 I). `--pdf` fetches the pinned Typst into the plugin's data directory once and checks its SHA-256 before use; a refused or failed fetch exits 4 after the text files are written | M1 |
 | `source capture <original> [--source <id\|key>] --acquired-at <time> [--origin <text>] [--source-version <text>] [--repository <address> --commit <40 hex> --path <path>] --actor <kind>:<name>` | With the three repository options the original is a repository file (CONTRACT-001 G), and an `http` or `https` `--origin` must be its raw address at that commit (else exit 5). Record an original for a new or named source in an `upstream` record, and keep a copy in `.stemma/originals/`, without converting it. An original already held writes nothing unless another source is named. A later `source convert` of it must name the source (else `already_held`) and takes the time, origin, and version, with how the version was learned, from that record; a conversion identical to one the source holds writes nothing. Without `--source-version`, an `http` or `https` `--origin` is read by the version rules (CONTRACT-001 G, "Versions") | M1 |
 | `source locate <upstream id\|source id\|key> (--url <address> --kind publisher\|web_archive\|archive [--fetch] \| --private <label> [--original <file>]) [--note <text>] --actor <kind>:<name>` | Add a location to an upstream record, or compare one already listed (B2). A source is named only when it has one upstream record. It writes that upstream record and nothing else: no source file, passage, or other record changes. A location already listed is not added twice; its kind and note are kept. With `--fetch`, the address is requested once and the digest of what it gave is recorded; a refused or failed request leaves the location a reference and says so. With `--original`, the file is hashed and its digest recorded for the private copy; no path is recorded. Exit 1 when what was compared is not the original or could not be fetched | M1 |
+| `source refetch [<id\|key>]... --actor <kind>:<name>` | Fetch again the web pages captured from an address, for the named sources or for all, store a page that changed as a new capture beside the old one, and report each page as unchanged, changed, gone or not fetched, with its version and dates, and each passage on an old capture as at the same place, elsewhere, or not found (B2, "Fetching web pages again"). It always exits 0 when it ran | M2 |
 | `source enrich <id\|key> [--from <text>] [--add-identifier <scheme>:<value>]... [--set <name>=<value>]... [--author <name>]... [--replace] --actor <kind>:<name>` / `source enrich <id\|key> --lookup <resolution id> --actor <kind>:<name>` | Add library details to a source record and log each in its `changes`. Typed values need `--from`. A value that differs from a recorded one is listed as a disagreement and not written (exit 1) unless `--replace` is given. A saved lookup only fills absent title, authors, date, publisher, and container title; it does not take the date of a record of one volume of a set. Writes no source file | M1 |
 | `source tag <id\|key>... [--add <tag>]... [--remove <tag>]... [--from <text>] --actor <kind>:<name>` | Add and remove tags (CONTRACT-001 G) on one or more sources and log each. Any invalid tag or source writes nothing | M1 |
 | `source list [--tag <tag\|namespace:>]... [--stage record\|captured\|text] [--has identifiers\|lookup\|tags]...` | List non-retired sources that match every filter, with tag counts. The stage is how far a source has come: a record only, an original captured, or text held. It is no judgment and no finding | M1 |
@@ -167,7 +168,7 @@ record a review, decision, or annotation cannot establish who ran them.
 project's write lock, `.stemma/write.lock`, from before it reads the project
 until it ends, so that what it decided on is still so when it writes. These do:
 `init`, `ingest`, `build reviewer`, `review import`, `source capture`, `source enrich`, `source tag`,
-`source admit`, `source reject`, `source locate`, `source convert`,
+`source admit`, `source reject`, `source locate`, `source refetch`, `source convert`,
 `source label`, `source seal`, `source verify`, `source compare`, `review add`,
 `passage capture`, `passage link`, `record add`, `record edit`, `key rename`, `resolve`, `fmt`,
 `retire`, `reviewed`, `annotate`, `takeover`, `rounds choose`, `import`, `support record`,
@@ -305,6 +306,42 @@ the same source and address. A source file with some parts missing or changed is
 damaged: `ingest` does not write to it. Text that is not held stops no report
 build (CONTRACT-006 I). A build that stops for damaged text says, with
 `--check`, that whether the report's files are current cannot be told.
+
+**Fetching web pages again** (FR-99; FEAT-002 VSN-04). `source refetch` takes
+the non-retired upstream records of the named sources, or of every source, whose
+`url` is an `https` address, whose `media_type` is `text/html` or
+`application/xhtml+xml`, and that hold no `repository_file`. For each source
+and address it asks the address once, as `ingest --fetch` asks one (SEC-013),
+and compares the answer with the latest capture of that address, by
+`retrieved_at`. Listed `locations` are not asked: they hold copies of an
+original, and the question is what the address gives now. Each page is one of:
+
+| `status` | When | What is written |
+|---|---|---|
+| `unchanged` | The bytes have the latest capture's digest | The bytes are kept in `.stemma/originals/`. Where that upstream has no `page_dates` and the page states some, they are added, with `changed` stamped. Nothing else |
+| `changed` | Other bytes, converted with the current rules into text that no source file of the source holds | A new `upstream` (`retrieved_at` now, the rules' version and `page_dates` read from the address asked and the one that answered, and from the bytes) and a new source file, as `ingest` writes them. The old upstream, source file and passages are not changed |
+| `same_text` | Other bytes that convert to text a source file of the source already holds | Nothing: the page's text did not change |
+| `gone` | The address answered 404 or 410 | Nothing |
+| `not_fetched` | The request was refused or failed, or answered another status | Nothing. The reason is reported; nothing is retried another way |
+
+A version a person or a plan stated for the old capture is not carried to the
+new one, which takes only what a rule reads from its address; the report shows
+both. For `changed` and `same_text`, each non-retired passage on a source file
+made from an earlier capture of that address is looked for in the text the page
+gives now, by the words of its `quote.exact`, as `passage find` finds them
+(exact or normalized, not loose): `same_place` where one place has the
+passage's `locator`, `elsewhere` with the locators where it was found, or
+`not_found`. Passages are never moved or changed: they keep their source file,
+which keeps checking. The report shows, for each page, its status, the
+address, when the latest capture was retrieved, the new capture's upstream and
+source file where one was written, the version and dates recorded for the old
+capture and read from the page now, and the source record's `issued` where a
+person recorded it. JSON is `stemma.refetch/0`: `schema` and `pages[]`
+(`source`, `key`, `url`, `status`, `reason`, `previous` {`upstream`,
+`retrieved_at`, `version`, `version_basis`, `page_dates`}, `current`
+{`upstream`, `text`, `sha256`, `version`, `version_basis`, `page_dates`},
+`issued`, `passages[]` {`passage`, `locator`, `status`, `found[]`}). It is a
+report: no status is a finding, and the command exits 0 whatever it found.
 
 ### B1. Unreviewed records and review marks
 

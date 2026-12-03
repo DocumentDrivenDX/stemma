@@ -7,6 +7,7 @@ import {
   STAGES, type Stage, repositoryFile, sameRepositoryFile, upstreamOf,
 } from "@stemma/core";
 import { loadCorpus, rawAddressProblem, readVersion } from "@stemma/records";
+import { pageDatesIn, pageDateWords } from "@stemma/extract";
 import { heldAs, namedRepository, repositoryLines, repositoryOf, type SourceVersion, versionLine } from "./sources.ts";
 import { cacheOriginal, randomToken, readOriginal, readProject, withWriteLock, writeProjectFile } from "@stemma/workspace";
 import { stage } from "./edit.ts";
@@ -32,8 +33,9 @@ export function sourceCapture(options: Options, file: string | undefined): numbe
   const version: SourceVersion | undefined = options["source-version"] ? { version: options["source-version"], version_basis: "author" }
     : named ? { version: named.commit, version_basis: "author" }
     : options.origin ? readVersion([options.origin]) : undefined;
+  const dates = repository ? [] : pageDatesIn(original.bytes, original.media_type);
   const plan = planCapture(openCorpus(root), {
-    original, retrieved_at: options["acquired-at"], actor, now: new Date(), token: randomToken,
+    original, retrieved_at: options["acquired-at"], actor, now: new Date(), token: randomToken, page_dates: dates.map((d) => ({ ...d })),
     ...(options.source !== undefined ? { source: options.source } : {}), ...(options.origin ? { origin: options.origin } : {}),
     ...version, ...(repository ? { repository_file: repository } : {}),
   });
@@ -51,6 +53,7 @@ export function sourceCapture(options: Options, file: string | undefined): numbe
     `  sha256 ${original.sha256} (${original.size} bytes, ${original.media_type}); a copy is in .stemma/originals/, which git ignores`,
     ...(repository ? repositoryLines(repository) : []),
     printable(versionLine(version)),
+    ...dates.map((d) => printable(`  page date: ${pageDateWords(d)}`)),
     "It has no text yet. When you want it: source convert <original> --source " + plan.source + " --actor <kind>:<name>",
   ].join("\n");
   return reportRecords(options, written(root, records.map((r) => r.path)), `${head}\n`, { ...result, sha256: original.sha256 });

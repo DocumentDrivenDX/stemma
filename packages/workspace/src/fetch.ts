@@ -39,8 +39,12 @@ async function checkAddress(url: URL): Promise<void> {
   if (addresses.some(privateAddress)) throw new FetchRefused(`${host} is a local or private address, which is not fetched.`);
 }
 
-/** `url` is the address that answered, after any redirects. */
-export async function fetchBytes(address: string, userAgent: string, limit = FETCH_LIMITS.bytes): Promise<{ bytes: Uint8Array; status: number; url: string }> {
+/**
+ * `url` is the address that answered, after any redirects. A status in `kept`
+ * (404 unless the caller names others) is returned with the start of its body;
+ * any other status but success is refused.
+ */
+export async function fetchBytes(address: string, userAgent: string, limit = FETCH_LIMITS.bytes, kept: readonly number[] = [404]): Promise<{ bytes: Uint8Array; status: number; url: string }> {
   let url: URL;
   try {
     url = new URL(address);
@@ -61,7 +65,7 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
       url = new URL(next, url);
       continue;
     }
-    if (response.status === 404) return { bytes: new Uint8Array(await response.arrayBuffer()).slice(0, 4096), status: 404, url: url.href };
+    if (kept.includes(response.status)) return { bytes: new Uint8Array(await response.arrayBuffer()).slice(0, 4096), status: response.status, url: url.href };
     if (!response.ok) throw new FetchRefused(`${url.host} answered ${response.status}, so nothing was fetched.`);
     const chunks: Uint8Array[] = [];
     let size = 0;

@@ -73,6 +73,7 @@ export const FAST: string[] = [
   "preview",
   "quote-fold",
   "quoted-blocks",
+  "refetch",
   "record-changes",
   "record-reading",
   "records",

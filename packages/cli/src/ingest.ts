@@ -14,6 +14,7 @@ import {
   cacheOriginal, FetchRefused, fetchBytes, findOriginal, mediaType, type Original, randomToken, readOriginal, repositoryOriginal, writeProjectFile,
 } from "@stemma/workspace";
 import { createHash } from "node:crypto";
+import { pageDatesIn, pageDateWords } from "@stemma/extract";
 import { CommandError, namedFile, openCorpus, type Options, requireActor, requireProject, tools, usageError, USER_AGENT } from "./context.ts";
 import { fetchOriginal, type Other, privateLabels } from "./locate.ts";
 import { restoreText } from "./restore.ts";
@@ -155,12 +156,15 @@ export async function ingest(options: Options, check: (options: Options) => numb
     // A repository file's commit, which the plan gives, is its version unless the plan states another.
     const planned = stated ?? repository?.commit;
     const version: SourceVersion | undefined = planned ? { version: planned, version_basis: "plan" } : read;
+    // What the page states about itself, read by script (CONTRACT-001 G, "Page dates").
+    const dates = repository ? [] : pageDatesIn(original.bytes, original.media_type);
     const id = `${KINDS.upstream!.prefix}${randomToken()}`;
     const now = new Date().toISOString().replace(/\.\d+Z$/, "Z");
     const upstream = {
       schema: RECORD_SCHEMA, id, kind: "upstream", created: { at: now, by: { ...actor } }, source,
       ...(url ? { url } : {}), retrieved_at: retrieved!, retrieved_by: { ...actor }, sha256: original.sha256, size: original.size,
-      media_type: original.media_type, ...version, ...(repositoryHeld ? { repository_file: { ...repositoryHeld } } : {}),
+      media_type: original.media_type, ...version, ...(dates.length > 0 ? { page_dates: dates.map((d) => ({ ...d })) } : {}),
+      ...(repositoryHeld ? { repository_file: { ...repositoryHeld } } : {}),
       ...(Array.isArray(entry.identifiers) ? { identifiers: entry.identifiers } : {}),
       ...(auxiliary.length > 0 ? { auxiliary } : {}), ...(Array.isArray(entry.lookups) ? { lookups: entry.lookups } : {}),
       ...(text(entry.note) ? { note: text(entry.note)! } : {}),
@@ -190,6 +194,7 @@ export async function ingest(options: Options, check: (options: Options) => numb
     if (repositoryHeld) for (const line of repositoryLines(repositoryHeld)) say(line);
     if (version) say(`  ${label}: version ${printable(versionWords(version.version, version.version_basis))}`);
     else if (url) say(`  ${label}: no version is recorded: the plan states none, and no rule reads one from the address${cameFrom.some((a) => a !== url) ? " asked and the address that answered, taken together" : ""}. This is coverage, not a problem.`);
+    for (const date of dates) say(`  ${label}: page date ${printable(pageDateWords(date))}`);
     if (stated && read && read.version !== stated) say(`  ${label}: the address reads as version ${printable(read.version)}; the plan's ${printable(stated)} is what was recorded.`);
   }
 

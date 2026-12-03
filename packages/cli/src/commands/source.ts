@@ -2,6 +2,7 @@
 import { sourceAdmission } from "../edit.ts";
 import { sourceCapture, sourceEnrich, sourceHistoryCommand, sourceList, sourceTag } from "../enrich.ts";
 import { sourceLocate } from "../locate.ts";
+import { sourceRefetch } from "../refetch.ts";
 import { sourceCompare, sourceConvert, sourceLabel, sourcePages, sourceSeal, sourceVerify } from "../sources.ts";
 import { type CommandGroup, FLAG, LIST, STRING } from "./command.ts";
 
@@ -29,6 +30,8 @@ export const group: CommandGroup = {
     "  source locate <upstream id|source id|key> --actor <kind>:<name> [--note <text>]",
     "             (--url <address> --kind publisher|web_archive|archive [--fetch] | --private <label> [--original <file>])",
     "             adds another place an original can be had from, or compares one; only the upstream record changes",
+    "  source refetch [<id|key>]... --actor <kind>:<name>   fetch captured web pages again; keep a changed page as a",
+    "             new capture beside the old one, and report each page and where its passages' words stand now",
     "  source pages <original> [--text-layer <file>] [--page-numbers <file>] [--out <file>]",
     "  source convert [<original>] --source <id> --acquired-at <time> --actor <kind>:<name> [--origin <text>]",
     "             [--source-version <text>] [--held-at <text>] [--description <text>] [--image <file>]...",
@@ -51,6 +54,7 @@ export const group: CommandGroup = {
     "source admit": { options: ["actor", "reason", "search"], args: 1, writes: true, run: (options, rest) => sourceAdmission(options, rest[0], "admitted") },
     "source reject": { options: ["actor", "reason", "search"], args: 1, writes: true, run: (options, rest) => sourceAdmission(options, rest[0], "rejected") },
     "source locate": { options: ["actor", "url", "kind", "private", "note", "fetch", "original"], args: 1, writes: true, run: (options, rest) => sourceLocate(options, rest[0]) },
+    "source refetch": { options: ["actor"], writes: true, run: sourceRefetch },
     "source pages": { options: ["text-layer", "page-numbers", "out"], args: 1, run: (options, rest) => sourcePages(options, rest[0]) },
     "source convert": {
       options: ["actor", "source", "origin", "acquired-at", "source-version", "held-at", "description", "image", "text-layer", "transcription", "method", "recognition", "tool", "tool-version", "page-map", "auto-pages", "page-numbers", "identity", "coverage-note", "note", "name", "repository", "commit", "path"],
