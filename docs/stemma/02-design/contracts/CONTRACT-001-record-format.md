@@ -10,6 +10,7 @@ ddx:
     - stemma.adr-002
     - stemma.adr-003
     - stemma.adr-010
+    - stemma.adr-013
     - stemma.architecture
   schemas:
     - id: stemma.record
@@ -90,6 +91,10 @@ any binary.
 
 Takeover and later fixes write only to `manuscript/` and records. Original
 files are never changed.
+
+Files under a document root (G, "Documents outside the manuscript") may lie
+outside the project folder. They are not part of the project: Stemma reads
+them and never writes one.
 
 Path fields that Stemma defines MUST be project-relative with `/` separators. A
 record MUST NOT contain an absolute local path. Titles and names MUST NOT form
@@ -658,6 +663,33 @@ its text and MUST NOT be duplicated as records. The record keeps what intake
 found. The manuscript, which links to it by the record ID, is authoritative for
 the current key, locator, quotation, sentence, and claim links (CONTRACT-006
 D); those record fields are never updated.
+
+**Documents outside the manuscript** (ADR-013, FR-109). `Project.documents`
+is optional: a list of glob patterns that name Markdown documents Stemma does
+not hold, such as a host repository's own documents beside the project folder.
+Each pattern is relative to the folder that holds `stemma.json`, with `/`
+separators; it may begin with one or more `../` segments, and holds no other
+`.` or `..` segment, no empty segment, no `\`, and no absolute or drive-letter
+start. `*` matches within one segment, `**` any number of segments, and `?` one
+character. Files whose names begin with `.` are matched only by a pattern that
+names them so, and no symbolic link is followed. A path a pattern gives is
+written in the same form: relative to the project folder, with `/`.
+
+Stemma reads these files and never writes, formats, renames, or deletes one,
+since a document may be sealed by the tool that governs it. A document carries
+no Stemma markup: a citation in one is a `citation` record whose `document` is
+the document's path, in the form above, and whose `sentence` is bound as E
+says. Such a record is the authority for its key, locator, quotation, and
+claims, as a record is when a project has no manuscript, and it names no
+`chapter`. Its sentence is found in the document by its words: the text read
+is the document without its YAML front matter, HTML comments, HTML tags, code
+blocks, link and image targets, and the Markdown marks of headings, lists,
+block quotes, tables, emphasis, and code spans, and with curly quotation marks
+read as straight ones. Each paragraph, heading, list item, and table row is one
+block, its lines joined and white space normalized as E says, and a sentence is
+found within one block (assumption). A recorded sentence that is in no block is
+stale (CONTRACT-002 C, `document.sentence`). Nothing else in a document, its
+front matter included, is read.
 
 **PDF manuscripts.** Takeover of a PDF (CONTRACT-003 I) uses these records, with
 two additions. Its batch's `ImportBatch.format` is `pdf`, and

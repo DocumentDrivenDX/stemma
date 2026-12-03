@@ -8,6 +8,7 @@ import { isRecordId, KINDS, recordPath } from "./kinds.ts";
 import { badLocations, hasCredentials } from "./locations.ts";
 import { isLocalPath, unsafeText } from "./local-path.ts";
 import { isImagePath } from "./image-path.ts";
+import { isDocumentPath, isDocumentPattern } from "./documents.ts";
 import { untraceableVersion } from "./versions.ts";
 import { badRepositoryFields } from "./repository.ts";
 import type { PageProblem } from "./pages.ts";
@@ -559,6 +560,10 @@ function checkRules(record: JsonObject, problems: Problem[]): void {
       problems.push(invalid("sentence_digest_mismatch", "/sentence/sha256"));
     }
   }
+  // CONTRACT-001 G, "Documents outside the manuscript".
+  if (record.kind === "citation" && typeof record.document === "string" && !isDocumentPath(record.document)) {
+    problems.push(invalid("bad_address", "/document"));
+  }
 }
 
 export interface Validation { problems: Problem[]; references: Reference[] }
@@ -606,6 +611,11 @@ export function validateProject(settings: Json): Validation {
   const problems: Problem[] = [];
   const references: Reference[] = [];
   checkShape("Project", settings, "", "project", problems, references);
+  if (isObject(settings) && Array.isArray(settings.documents)) {
+    settings.documents.forEach((pattern, i) => {
+      if (typeof pattern === "string" && !isDocumentPattern(pattern)) problems.push(invalid("bad_address", `/documents/${i}`));
+    });
+  }
   return { problems, references };
 }
 

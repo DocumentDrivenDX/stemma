@@ -6,7 +6,7 @@ import { type Corpus, idOf, isObject, isRetired, type JsonObject, type LoadedFil
 import { type Chapter, type Citation, type Manuscript, type Position, type Quotation, readManuscript } from "@stemma/manuscript";
 import type { Evidence, Result } from "../report.ts";
 import { once } from "../corpus-index.ts";
-import { hasManuscript, resolveCitations, sourcesByKey } from "./bibliography.ts";
+import { active, hasManuscript, resolveCitations, sourcesByKey } from "./bibliography.ts";
 import { itemOf, subjectOf } from "./records.ts";
 
 export const manuscriptOf = (corpus: Corpus): Manuscript => once(corpus, "manuscript", () => readManuscript(corpus.manuscript));
@@ -240,10 +240,15 @@ export const cited = (corpus: Corpus): Cited => once(corpus, "cited", () => {
   // A file that cannot be read must not take its citations out of every check. While there is one, a citation
   // record is checked as recorded where no chapter read here names it and it does not say it was written in
   // one of them: a record of a chapter that was read, which its text no longer names, is history.
-  if (unreadManuscript(corpus).length > 0) {
-    const named = new Set(chapters.flatMap((c) => c.citations.flatMap((x) => (x.id === undefined ? [] : [x.id]))));
-    const read = new Set(chapters.map((c) => c.id));
-    fromRecords(corpus, out, (citation) => named.has(idOf(citation)!) || read.has(chapterOf(citation.data!) ?? ""));
+  // A record of a sentence in a document outside the manuscript is in no chapter, so it is always checked as
+  // recorded (CONTRACT-001 G).
+  const unread = unreadManuscript(corpus).length > 0;
+  const named = new Set(chapters.flatMap((c) => c.citations.flatMap((x) => (x.id === undefined ? [] : [x.id]))));
+  const read = new Set(chapters.map((c) => c.id));
+  const elsewhere = (citation: LoadedFile) => typeof citation.data!.document === "string";
+  if (unread || active(corpus, "citation").some(elsewhere)) {
+    fromRecords(corpus, out, (citation) => !elsewhere(citation)
+      && (!unread || named.has(idOf(citation)!) || read.has(chapterOf(citation.data!) ?? "")));
   }
   return out;
 });

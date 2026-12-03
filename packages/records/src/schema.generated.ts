@@ -1613,6 +1613,9 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "passage": {
    "type": "string"
+  },
+  "document": {
+   "type": "string"
   }
  },
  "Place": {
@@ -2801,6 +2804,10 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "voice_profile": {
    "type": "string"
+  },
+  "documents": {
+   "type": "string",
+   "many": true
   }
  },
  "CandidateOrigin": {

@@ -444,6 +444,27 @@ export const TEMPLATES = {
     "The unreadable file may be where the claim stands, with or without a citation.",
     ["Repair the chapter file named in the record.valid finding, then run `check` again."]),
   "takeover.removal:check_error": CHECK_FAILED,
+  "document.sentence:sentence_stale": explain(
+    "A citation record says a sentence of a document outside the manuscript cites a passage, and the document no longer holds that sentence.",
+    "The document's words have changed since the citation was recorded, so the record may no longer say what the document cites, and a reader cannot see which passage stands behind what it says now.",
+    ["Find the sentence in the document named in the evidence. If its new words still rest on the same passage, record them again (`report record` with the sentence's `document`) and retire this record. If the sentence is gone, retire this record. Stemma never changes the document itself: edit it through the tool that governs it, if at all."]),
+  "document.sentence:quotation_not_cited": explain(
+    "A sentence of a document outside the manuscript quotes words that none of the passages its citations name holds.",
+    QUOTE_WHY,
+    ["Compare the quoted words in the evidence with the passages the sentence cites. If the words are right, capture the passage that holds them and record the sentence again with it. If the document misquotes, correct it through the tool that governs it, then record the sentence again; Stemma never changes the document."]),
+  "document.sentence:root_matches_nothing": explain(
+    "A pattern in `documents` in stemma.json matches no file, so nothing under it was read.",
+    "Citations recorded for documents under this pattern cannot be compared with them, so they are unchecked.",
+    ["Check the pattern against where the documents are: it is relative to the folder that holds stemma.json, as in ../docs/**/*.md. Correct it with a text editor, or remove it if the documents have moved away for good."]),
+  "document.sentence:document_not_in_roots": explain(
+    "A citation record names a document that no pattern in `documents` in stemma.json matches, so the document was not read.",
+    "Stemma reads only the documents the project names, so this citation's sentence is unchecked.",
+    ["If the document belongs to the project, add a pattern that matches it to `documents` in stemma.json. If the record names the wrong path, retire it and record the sentence again with the right `document`."]),
+  "document.sentence:document_unread": explain(
+    "A citation record names a document under a document root that is missing or cannot be read as UTF-8 text, so its sentence was not compared.",
+    "Until the document can be read, nothing shows whether it still holds the recorded sentence.",
+    ["Check that the document is where the record says, relative to the folder that holds stemma.json, and that it is a UTF-8 Markdown file. If it was renamed, record its sentences again under the new path and retire the old records."]),
+  "document.sentence:check_error": CHECK_FAILED,
   "draft.marked:no_key_and_locator": explain(
     "A passage is marked as needing a source, and neither it nor its sentence has a citation with both a source key and a locator, such as a page.",
     "A reader cannot tell where this assertion comes from or where to look, and it may rest on nothing that anyone has read.",

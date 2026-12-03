@@ -77,6 +77,7 @@ export { SUPPORT_PASS, supportResults } from "./checks/support.ts";
 export * from "./pdf-layout.ts";
 export * from "./pdf-manuscript.ts";
 export { manuscriptFileResults } from "./checks/manuscript-files.ts";
+export { documentBlocks, documentPlacements, type Placement } from "./checks/documents.ts";
 export { hasManuscript, sourcesByKey } from "./checks/bibliography.ts";
 export { cited, keptHyphensOf, manuscriptOf } from "./checks/cited.ts";
 export { activeRecords } from "./corpus-index.ts";
