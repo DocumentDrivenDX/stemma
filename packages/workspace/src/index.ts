@@ -9,9 +9,11 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { canonical, PROJECT_FORMAT, PROJECT_SCHEMA, type ProjectContent, type SourceFile } from "@stemma/records";
 import { readAsset } from "./assets.ts";
+import { readDocuments } from "./documents.ts";
 import { assertWriteLock, withWriteLock, writeStaged } from "./staged.ts";
 
 export * from "./assets.ts";
+export * from "./discover.ts";
 export * from "./fetch.ts";
 export * from "./inputs.ts";
 export * from "./originals.ts";
@@ -151,6 +153,7 @@ export function readProject(root: string): ProjectContent {
     // Those under records/ and sources/ are already reported as misplaced.
     binaries: () => repositoryFiles(root).filter((path) => !/^(records|sources)\//.test(path) && isBinary(join(root, path))).sort(),
     asset: (path) => readAsset(root, path),
+    documents: (patterns) => readDocuments(root, patterns),
   };
   if (existsSync(join(root, "rules.md"))) content.rules = sourceFile(root, "rules.md");
   const report = readReport(root);

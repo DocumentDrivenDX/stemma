@@ -3,7 +3,7 @@
 // made each change, when, and from where. No source file is ever written, so
 // text, digests and passage addresses stay as they were. A recorded value is
 // never replaced unless the author asks for it.
-import { canonical, citationKeys, type Corpus, idOf, isCitationKey, isObject, isRetired,type JsonObject, KINDS, type LoadedFile, RECORD_SCHEMA, recordPath, type RepositoryFile, type VersionBasis } from "@stemma/records";
+import { blockText, canonical, citationKeys, type Corpus, idOf, isCitationKey, isObject, isRetired,type JsonObject, KINDS, type LoadedFile, RECORD_SCHEMA, recordPath, type RepositoryFile, type VersionBasis } from "@stemma/records";
 import { compareLookup, describe, foldName } from "./checks/metadata.ts";
 import { assertValid } from "./capture.ts";
 import { type Actor, InvalidInput } from "./operations.ts";
@@ -19,9 +19,15 @@ export function findSource(corpus: Corpus, name: string): LoadedFile {
   const sources = corpus.records.filter((f) => f.state === "ok" && f.data?.kind === "source");
   const byId = sources.find((f) => idOf(f) === name);
   const found = byId ? [byId] : sources.filter((f) => !isRetired(f.data!) && citationKeys(f.data!).includes(name));
-  if (found.length !== 1) throw new InvalidInput(`${found.length === 0 ? "No readable source record has" : "More than one source record has"} the ID or citation key ${name}.`);
+  if (found.length !== 1) {
+    throw new InvalidInput(found.length === 0 ? `No readable source record has the ID or citation key ${name}.`
+      : `More than one source record has the citation key ${name}. Name the source by its ID.`);
+  }
   return found[0]!;
 }
+
+/** The record ID of a source named by its ID or a citation key (FEAT-002 ITR-05); one that names none is refused. */
+export const sourceIdOf = (corpus: Corpus, name: string): string => idOf(findSource(corpus, name))!;
 
 function changeable(corpus: Corpus, name: string): LoadedFile {
   const file = findSource(corpus, name);
@@ -332,6 +338,57 @@ export function planEnrich(corpus: Corpus, request: EnrichRequest) {
   return { source, added, replaced, same, disagreements, notes, from: from!, record: rewrite(file, data, pending, request.actor, request.now) };
 }
 
+// ---------- title from the capture (FEAT-002 ITR-06) ----------
+
+/** A title one of a source's source files states, and where in it. */
+export interface CapturedTitle { title: string; text: string; directory: string; where: string }
+
+const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+/**
+ * The title the newest usable source file of a source states: the title its
+ * conversion recorded in its identity, or else its text's first level-one heading.
+ */
+export function capturedTitle(corpus: Corpus, source: string): CapturedTitle | undefined {
+  const created = (data: JsonObject) => String(isObject(data.created) ? data.created.at : "");
+  const texts = [...corpus.texts].filter(([, t]) => t.usable && t.manifest.data!.source === source && !isRetired(t.manifest.data!))
+    .sort(([, a], [, b]) => created(b.manifest.data!).localeCompare(created(a.manifest.data!)));
+  for (const [text, loaded] of texts) {
+    const identity = loaded.manifest.data!.identity;
+    const stated = isObject(identity) ? oneLine(str(identity.title) ?? "") : "";
+    if (stated) {
+      const basis = isObject(identity) ? str(identity.basis) : undefined;
+      return { title: stated, text, directory: loaded.directory, where: `the title its conversion recorded${basis ? ` from ${basis}` : ""}` };
+    }
+    for (const block of loaded.parts.flatMap((p) => p.blocks)) {
+      const heading = block.role === "heading" && block.level === "1" ? oneLine(blockText(block)) : "";
+      if (heading) return { title: heading, text, directory: loaded.directory, where: "its first level-one heading" };
+    }
+  }
+  return undefined;
+}
+
+/** Software derived the title, at the request of whoever ran the command. */
+export const STEMMA_SOFTWARE: Actor = { kind: "software", name: "stemma" };
+
+/**
+ * Copies the title a source's capture states into its record where the record
+ * has none. A recorded title is never replaced; a differing one is returned.
+ */
+export interface TitlePlan { source: string; label: string; found?: CapturedTitle; recorded?: string; record?: Written }
+
+export function planTitle(corpus: Corpus, name: string, ranBy: Actor, now: Date): TitlePlan {
+  const file = changeable(corpus, name);
+  const source = idOf(file)!;
+  const label = str(file.data!.citation_key) ?? source;
+  const recorded = recordedValue(file.data!, "title");
+  const found = capturedTitle(corpus, source);
+  if (!found) return { source, label, ...(recorded ? { recorded } : {}) };
+  const from = `derived by script from ${found.directory}/ (${found.text}), ${found.where}; run by ${ranBy.kind}:${ranBy.name}`;
+  const made = planEnrich(corpus, { source, identifiers: [], details: [{ field: "title", value: found.title }], authors: [], replace: false, from, actor: STEMMA_SOFTWARE, now });
+  return { source, label, found, ...(recorded ? { recorded } : {}), ...(made.record ? { record: made.record } : {}) };
+}
+
 // ---------- capture ----------
 
 export interface OriginalRequest {
@@ -342,6 +399,8 @@ export interface OriginalRequest {
   version?: string;
   version_basis?: VersionBasis;
   repository_file?: RepositoryFile;
+  /** The dates a web page states about itself, read by script (CONTRACT-001 G, "Page dates"). */
+  page_dates?: JsonObject[];
   actor: Actor;
   now: Date;
   token: () => string;
@@ -382,6 +441,7 @@ export function planCapture(corpus: Corpus, request: OriginalRequest): { source:
     sha256, size, media_type, ...(url ? { url } : {}), ...(request.origin && !url ? { note: `Obtained from: ${request.origin}` } : {}),
     ...(request.version ? { version: request.version, ...(request.version_basis ? { version_basis: request.version_basis } : {}) } : {}),
     ...(request.repository_file ? { repository_file: { ...request.repository_file } } : {}),
+    ...(request.page_dates && request.page_dates.length > 0 ? { page_dates: request.page_dates } : {}),
   });
   return { source, new_source: !named, upstream, records };
 }

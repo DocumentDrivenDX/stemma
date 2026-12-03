@@ -914,6 +914,9 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "table": {
    "type": "string"
+  },
+  "columns": {
+   "type": "string"
   }
  },
  "Passage": {
@@ -1612,6 +1615,9 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
    ]
   },
   "passage": {
+   "type": "string"
+  },
+  "document": {
    "type": "string"
   }
  },
@@ -2801,6 +2807,14 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "voice_profile": {
    "type": "string"
+  },
+  "reviewers": {
+   "type": "string",
+   "many": true
+  },
+  "documents": {
+   "type": "string",
+   "many": true
   }
  },
  "CandidateOrigin": {
@@ -3913,7 +3927,8 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "rfc_address",
     "commit_address",
     "plan_path_address",
-    "gutenberg_header"
+    "gutenberg_header",
+    "release_tag_address"
    ]
   },
   "repository_file": {
@@ -4276,6 +4291,35 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
    "type": "string"
   }
  },
+ "PageDate": {
+  "says": {
+   "type": "string",
+   "required": true,
+   "values": [
+    "published",
+    "modified"
+   ]
+  },
+  "date": {
+   "type": "string",
+   "required": true
+  },
+  "written": {
+   "type": "string",
+   "required": true
+  },
+  "from": {
+   "type": "string",
+   "required": true,
+   "values": [
+    "meta_ms_date",
+    "meta_article_published_time",
+    "meta_article_modified_time",
+    "json_ld_date_published",
+    "json_ld_date_modified"
+   ]
+  }
+ },
  "Upstream": {
   "schema": {
    "type": "string",
@@ -4359,8 +4403,15 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
     "rfc_address",
     "commit_address",
     "plan_path_address",
-    "gutenberg_header"
+    "gutenberg_header",
+    "release_tag_address"
    ]
+  },
+  "page_dates": {
+   "type": {
+    "value": "PageDate"
+   },
+   "many": true
   },
   "repository_file": {
    "type": {

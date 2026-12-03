@@ -48,7 +48,8 @@ function fakeFetch(answers: Record<string, { body?: string; to?: string }>): str
 
 async function runIngest(book: Book, captures: object[] | undefined, more: Partial<Options> = {}) {
   const options: Options = {
-    project: book.project, format: "text", actor: "person:author", ...(captures ? { plan: book.file("plan.json", JSON.stringify({ captures })) } : {}), ...more,
+    // With --full, which prints each step that these tests read.
+    project: book.project, format: "text", actor: "person:author", full: true, ...(captures ? { plan: book.file("plan.json", JSON.stringify({ captures })) } : {}), ...more,
   };
   const write = process.stdout.write;
   let out = "";

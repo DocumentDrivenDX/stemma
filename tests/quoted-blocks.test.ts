@@ -176,6 +176,23 @@ describe("a built report prints them as blocks", () => {
     expect(typ).toContain('[#"pool_size"], [#"20"], [#"*each*"],');
   });
 
+  test("body rows alone are printed under the table's column headings, set apart and said not to be quoted", () => {
+    const rows = captured("work_mem", "MB").record;
+    expect(rows.layout).toEqual([expect.objectContaining({ table: "| work_mem | 4 | MB |", columns: "| Setting | Default | Unit |\n| --- | --- | --- |" })]);
+    const build = (template: string) => buildReport(load([{ ...rows, source_record_sha256: sourceBinding(web as never) }]),
+      { manuscript: "r.src", quotations: [{ id: "rows", cites: "volume1850", passages: [{ passage: rows.id }] }] }, template);
+    const body = build("It is set so:{{q:rows}}\n");
+    expect(body.files["report.md"]).toContain("| Setting | Default | Unit |\n| --- | --- | --- |\n| work\\_mem | 4 | MB |\n\n*Column headings from the source table, shown for context; they are not quoted.*");
+    expect(body.files["report.typ"]).toContain('table.header([#emph[#"Setting"]], [#emph[#"Default"]], [#emph[#"Unit"]]),');
+    expect(body.files["report.typ"]).toContain('#text(size: 0.85em, style: "italic")[#"Column headings from the source table, shown for context; they are not quoted."]');
+    // The headings are not words of the quotation, and nothing is lost.
+    expect([...body.quotations.values()][0]!.text).toBe("work_mem 4 MB");
+    expect(body.layout).toEqual([]);
+    const noted = build("It is set so.[^rows|{{q:rows}}]\n").files["verification.md"]!;
+    expect(noted).toContain("the table's column headings, which are not quoted, printed above its rows for context");
+    expect(noted).not.toContain("empty heading row");
+  });
+
   test("nothing is lost, and the verification table says they are blocks", () => {
     expect(built.layout).toEqual([]);
     expect(built.files["verification.md"]).toContain("printed as a block, with the lines, indents, rows and cells of the passage");

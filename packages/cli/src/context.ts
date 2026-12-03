@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { type Actor, InvalidInput, renderFindings, type Result, validateFiles } from "@stemma/core";
 import { CONVERTER_VERSION, PDFJS_VERSION } from "@stemma/extract";
 import { canonical, type Corpus, loadCorpus } from "@stemma/records";
-import { findProject, holdWriteLock, readProject, withWriteLock, writeInterrupted } from "@stemma/workspace";
+import { findProject, findProjectsBelow, holdWriteLock, readProject, withWriteLock, writeInterrupted } from "@stemma/workspace";
 import manifest from "../../../.claude-plugin/plugin.json";
 
 export const VERSION: string = manifest.version;
@@ -35,7 +35,7 @@ export interface Options {
   repository?: string; commit?: string; path?: string; claim?: string[];
   export?: string; file?: string; reviewer?: string;
   "restricted-dir"?: string; class?: string; release?: string; branch?: string;
-  save?: boolean; search?: string;
+  save?: boolean; search?: string; row?: string; table?: string;
   summary?: boolean; full?: boolean; only?: string;
   action?: string; item?: string; locator?: string; prefix?: string; suffix?: string; occurrence?: string; repeats?: boolean; unlinked?: boolean;
 }
@@ -61,6 +61,13 @@ export function emit(options: Options, json: unknown, text: string): void {
 export function requireProject(options: Options): string {
   const root = options.project ? resolve(options.project) : findProject(process.cwd());
   if (!root) throw new CommandError(3, "no_project", "No stemma.json was found here or above. Pass --project <dir>, or run init.");
+  // A directory above the project, such as a repository that keeps it in a subfolder: name what is below, and pick none.
+  if (options.project && !existsSync(join(root, "stemma.json"))) {
+    const below = findProjectsBelow(root);
+    if (below.names.length > 0) {
+      throw new CommandError(3, "no_project", `${options.project} holds no stemma.json, but ${below.names.length === 1 ? "this folder below it holds a project" : "these folders below it hold projects"}: ${below.names.join(", ")}${below.complete ? "" : " (the search stopped early, so there may be more)"}. Pass the one meant as --project; nothing was changed.`, below.names);
+    }
+  }
   return root;
 }
 

@@ -31,6 +31,10 @@
 #   ./scripts/dev.sh demo          build, then run the demo in a fresh temporary directory
 #   ./scripts/dev.sh plugin-check  build, then install into an isolated Claude profile
 #   ./scripts/dev.sh build         write dist/stemma.js and dist/release/
+#   ./scripts/dev.sh release-file <dir>  write the command line as one file,
+#                                  stemma.js, and stemma.js.sha256 into <dir>;
+#                                  a pushed v<version> tag attaches them to its
+#                                  GitHub release
 #   ./scripts/dev.sh docs          regenerate website/generated/, diagrams included
 #                                  (needs browsers)
 #   ./scripts/dev.sh docs-check    fail if website/generated/ is stale
@@ -177,6 +181,7 @@ case "${1:-check}" in
     exit "$failed"
     ;;
   build) run scripts/build.ts ;;
+  release-file) shift; run scripts/release-file.ts "$@" ;;
   example)
     shift
     run scripts/build.ts >/dev/null
@@ -226,5 +231,5 @@ case "${1:-check}" in
   preview) run website/build.ts && run website/preview.ts ;;
   browsers) mkdir -p .tools/tmp && TMPDIR="$root/.tools/tmp" run --bun node_modules/.bin/playwright install --only-shell chromium ;;
   e2e) run website/build.ts && run --bun node_modules/.bin/playwright test --config website/playwright.config.ts ;;
-  *) echo "usage: $0 check|all|tests|build|report|report-check|report-rebuild|demo|plugin-check|docs|docs-check|example|record-example|site|preview|browsers|e2e|publish-plugin" >&2; exit 2 ;;
+  *) echo "usage: $0 check|all|tests|build|release-file|report|report-check|report-rebuild|demo|plugin-check|docs|docs-check|example|record-example|site|preview|browsers|e2e|publish-plugin" >&2; exit 2 ;;
 esac

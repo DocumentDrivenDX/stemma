@@ -854,7 +854,12 @@ the manual).** A quotation with a passage that has a layout piece (CONTRACT-001
 G) is printed as blocks, with no quotation marks: preformatted words as they
 stand, each line, indent, and space, with LF line endings and without blank
 lines at their edges; rows of a table as a table, with the header rows among
-them marked and no header row added that was not quoted; other words of the
+them marked. Where only body rows are quoted and the passage records the
+table's `columns` (CONTRACT-001 G), those header rows are printed above them as
+context: in italic in `report.pdf`, and in both outputs with a line under the
+table saying they are not quoted. They are not words of the quotation, take no
+correction or italic, and the verification table says they were shown. No
+other header row is added. Other words of the
 passage as running text, given as above. The layout is read from the source
 text, or where it is not held from the passage record, and a file of a
 repository is preformatted throughout. `corrections` apply to the blocks'
@@ -904,7 +909,8 @@ is not part of the publication. `report.typ` escapes all text (G5).
 **Places by section.** A `section` locator in the form of CONTRACT-001 G that
 names headings, or a number with paragraphs, is printed as the place itself, with
 no term of the style's before it: `§ 4.2, para. 3`; `“Isolation levels,” para. 2`;
-for a repeated heading `“Example” under “Waiting,” para. 1`; several places
+for a repeated heading `“Example” under “Waiting,” para. 1`; for one named by
+its anchor `“Databases” (#pro-devs), para. 1`; several places
 separated by semicolons, with an en dash in a range of paragraphs. Any other
 value of a `section` locator, a bare number included, is given to the style,
 which prints its own term. Several passages of one quotation that are located by

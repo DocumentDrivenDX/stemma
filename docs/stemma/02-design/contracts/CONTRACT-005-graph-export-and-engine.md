@@ -1789,24 +1789,50 @@ last of these otherwise. A line over 64 KiB is not parsed (-32700). Tool calls
 run one at a time; at most 16 wait, and a further one is refused. `ping` and
 `tools/list` are answered while a tool runs.
 
-**The project** is the session's. The command takes it from the environment
+**The project** is the session's. The command starts from the environment
 variable `CLAUDE_PROJECT_DIR`, which the host sets for the server's process, or
-from `--project` on its own command line: that directory, or its nearest
-ancestor that holds `stemma.json`. **No tool takes a project, a path, a file, or
-an address.** Nothing falls back to the working directory, which is the plugin's
-own. With no such variable, or no project there, every tool says what is so and
-what to do, and does nothing else.
+from `--project` on its own command line, and looks again at every call, since a
+project may be started during the session:
+
+1. That directory, or its nearest ancestor that holds `stemma.json`, as before.
+   When there is one, it is the project and nothing below is looked at.
+2. Otherwise the folders below it, breadth first in name order, at most 3
+   levels down and at most 2,000 folders. The search follows no link, does not
+   enter a folder whose name begins with `.` or is `node_modules`,
+   `__pycache__`, `venv` or `vendor`, and does not look inside a project it
+   found. A project's **name** is its folder's path from the session's
+   directory, with `/` between folders (`evidence`, `books/first`).
+3. When exactly one is found and the search ran to its end, it is the project,
+   and `status` gives `found: "below"` and its name.
+4. When more than one is found, or the search stopped at 2,000 folders, **no project
+   is picked**. `status` lists the names (`projects`) and says whether the search
+   was cut short; every other tool is refused with `several_projects` and the
+   same list. The agent asks the author which is meant and passes its name as
+   `project`, on each call.
+
+**`project`** is an optional argument of every tool: a name exactly as `status`
+lists it, of at most 256 characters, relative, with no empty, `.` or `..` part,
+and no `\`. One of another form is `bad_arguments`. One that the search does
+not list is `unknown_project`, with the list; when the session's directory is
+in a project (rule 1), no name is listed and any `project` is refused. A call
+with `project` reads that project only; one for another project than the data
+held lets the held data go and stops a served explorer first. **No tool takes a
+path, a file, or an address**: `project` is matched against the list and is
+never read as a path. Each result of `search`, `source_view`, and `open` from a
+project found below names it. Nothing falls back to the working directory,
+which is the plugin's own. With no such variable, or no project there or below,
+every tool says what is so and what to do, and does nothing else.
 
 **Tools.** Each rejects an argument it does not name, a wrong type, and a value
 outside its bounds, and then does nothing.
 
 | Tool | Arguments | Does and gives |
 |---|---|---|
-| `status` | none | The project, or why there is none; whether its data is held (`not_read`, `reading`, `held`, or `failed`; it makes no scan, so it never says the data is current); whether the HTTP server runs, its address, and the times its one-time links were opened. It reads no project file but the presence of `stemma.json`, builds nothing, and starts nothing |
-| `search` | `text` (1 to 200 code points), `type?`, `limit?` (1 to 20, default 10), `offset?` | M's search: `total`, `all`, counts by type, and hits with `rank`, `type`, `id`, `label` (at most 200 code points), and `excerpt` (at most 160, from the folded search text, so not for quoting) |
-| `source_view` | `record`, a citation or passage ID | A bounded form of the source view (K): `state`, `why`, work, locator, and the citation's sentence and quotation; and for `highlighted` each page's place, printed label, quality, the quoted words, and at most 300 code points on each side |
-| `open` | `record?`, a record ID | Starts the HTTP server of M if it is not running and has the system's browser open a new one-time link, at that record or at the start. Gives the address without a code or secret, the record's type and label, and whether the system took the file |
-| `stop` | none | Stops the HTTP server, lets the held data go, and removes launch files and the lock. The MCP server goes on answering |
+| `status` | `project?` | The project's full path, or why there is none, and how it was found (`found`: `here_or_above`, `below`, or `named`); with several below and none named, their names and no project; whether its data is held (`not_read`, `reading`, `held`, or `failed`; it makes no scan, so it never says the data is current); whether the HTTP server runs, its address, and the times its one-time links were opened. It reads no project file but the presence of `stemma.json`, builds nothing, and starts nothing |
+| `search` | `text` (1 to 200 code points), `type?`, `limit?` (1 to 20, default 10), `offset?`, `project?` | M's search: `total`, `all`, counts by type, and hits with `rank`, `type`, `id`, `label` (at most 200 code points), and `excerpt` (at most 160, from the folded search text, so not for quoting) |
+| `source_view` | `record`, a citation or passage ID; `project?` | A bounded form of the source view (K): `state`, `why`, work, locator, and the citation's sentence and quotation; and for `highlighted` each page's place, printed label, quality, the quoted words, and at most 300 code points on each side |
+| `open` | `record?`, a record ID; `project?` | Starts the HTTP server of M if it is not running and has the system's browser open a new one-time link, at that record or at the start. Gives the address without a code or secret, the record's type and label, and whether the system took the file |
+| `stop` | `project?`, which changes nothing: it stops whatever runs | Stops the HTTP server, lets the held data go, and removes launch files and the lock. The MCP server goes on answering |
 
 `search`, `source_view`, and `open` with a record look a value up in the
 snapshot of M and nowhere else. A record ID that is not an entry of the

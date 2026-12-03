@@ -50,6 +50,7 @@ ddx:
 | CON-06 | Construct references resolve | `records` link validation | P0 / M2 |
 | CON-07 | Advice only | Skill | P0 / M2 |
 | ACC-01 to ACC-04 (FR-23) | One effect rule and one review-state rule; list, mark-reviewed, and retire use cases | Review service | P0 / M1 pilot |
+| ACC-05 (FR-109) | Report persons off the project's reviewers list; never a refusal | Review service (`review.listed`) | P1 |
 
 Record shapes already carry attestation stance and inferences in M1. FR-80 is M2 for the views and rules that depend on them, not a later format change.
 
@@ -116,6 +117,7 @@ Field shapes and allowed values are CONTRACT-001. The schema gives claim confide
 - **BR-510** — Relations: argument relations between claims are inferences; thesis, rival reading, and objection are claim roles. Stemma does not derive relations. More than one thesis is listed, not rejected (assumption).
 - **BR-511** — Register: author-stated and borrowed constructs share one register. A complete construct needs ownership and definition; a borrowed one also needs its origin source.
 - **BR-512** — Visibility: reports list and count unreviewed records that the manuscript reaches (`body.unreviewed`, which never affects the label) and report text linked to a retired claim (`claim.inactive`).
+- **BR-513** — Reviewers list: when `stemma.json` sets `reviewers`, `check` reports, as `review.listed`, each `person` actor in a field of a record in effect that the record format types as an actor whose name is not on it, one finding for each record and name. The list is read by that check alone: no command refuses a record for it, and neither the review-state rule (BR-501) nor the unreviewed listing reads it. People write the list; the skill adds no name to it.
 
 BR numbers for this feature start at 501 so that designs written in parallel cannot collide.
 
@@ -130,8 +132,8 @@ BR numbers for this feature start at 501 so that designs written in parallel can
 
 ### Component: Review service (`packages/core`, commands in `packages/cli`) — M1
 - **Purpose**: List unreviewed items, mark reviewed, and retire, singly or in batches, when the author chooses.
-- **Responsibilities**: BR-502 to BR-504; staged multi-record write (Data Design); keeps the mark through an author edit and removes it on an AI change.
-- **Requirements Addressed**: ACC-01 to ACC-04; the review half of FR-72.
+- **Responsibilities**: BR-502 to BR-504, BR-513; staged multi-record write (Data Design); keeps the mark through an author edit and removes it on an AI change.
+- **Requirements Addressed**: ACC-01 to ACC-05; the review half of FR-72.
 - **Interfaces**: `unreviewed list`, `reviewed`, `retire` (CONTRACT-002 B).
 - **Owned by TDs**: US-021.
 

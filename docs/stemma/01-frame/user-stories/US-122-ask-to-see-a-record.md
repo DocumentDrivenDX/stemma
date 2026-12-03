@@ -47,12 +47,14 @@ and what a tool returns is read by a model, source text included.
 - [ ] **US-122-AC6** — Given source text written as instructions or holding a recognized coordinate, when a tool returns it, then it stays inside the quoted data, the coordinate is withheld, and no tool can be made to write, run, fetch, or open anything but this server.
 - [ ] **US-122-AC7** — Given a running server for a project, when a second is asked for, then it is refused with the first's address; the lock holds no key and is removed when the server stops.
 - [ ] **US-122-AC8** — Given a closed session, an hour without use, or the stop tool, then the server and its child end.
+- [ ] **US-122-AC9** — Given a session whose directory is not in a project but holds one in a folder below it (a host repository that keeps its project in, say, `evidence/`), when a tool is called, then it uses that project and says which. Given several there, or a search cut short by its bounds, then every tool lists them and uses none until it is given one of the listed names as `project`. A project the session's directory is in is used as before.
 
 ## Edge Cases
 
 - **Setup not run**: Every tool says so; after setup the next call works in the same session.
 - **The browser does not open**: The result says to run `browse` instead; it names no launch file.
 - **A host that does not load the server**: The skill uses `browse` and the offline page.
+- **Project in a subfolder**: A session started at the root of a host repository finds the project in its subfolder; with two there, the agent asks the author which is meant.
 
 ## Test Scenarios
 
@@ -66,6 +68,7 @@ and what a tool returns is read by a model, source text included.
 | Hostile text | US-122-AC6 | Seeded instructions and coordinate | Search, view | Quoted; withheld |
 | One server | US-122-AC7 | Two processes | Open in both | Second refused |
 | End | US-122-AC8 | Close input; idle; stop | Wait | Ended; files removed |
+| Below | US-122-AC9 | Session above one project, then above two | Status, search | One used and named; two listed until one is named |
 
 ## Dependencies
 

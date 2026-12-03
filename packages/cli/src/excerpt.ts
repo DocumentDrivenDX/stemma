@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  type Excerpt, EXCERPT_LIMITS, excerptPages, excerptPassage, excerptView, InvalidInput, type PageSegment, type SourceView,
+  type Excerpt, EXCERPT_LIMITS, excerptPages, excerptPassage, excerptView, InvalidInput, type PageSegment, sourceIdOf, type SourceView,
   type ViewExcerpt, type ViewOriginal, type WorkName,
 } from "@stemma/core";
 import { isObject, showControls } from "@stemma/records";
@@ -167,12 +167,12 @@ export function excerpt(options: Options): number {
   const { source, passage, pages, citation, quotation } = options;
   const ids = [passage, citation, quotation].filter((id) => id !== undefined);
   if (ids.length > 0 ? ids.length > 1 || source !== undefined || pages !== undefined : !source || !pages) {
-    throw usageError("excerpt needs one of --passage <id>, --citation <id>, --quotation <id>, or --source <id> with --pages <printed pages>.");
+    throw usageError("excerpt needs one of --passage <id>, --citation <id>, --quotation <id>, or --source <id|key> with --pages <printed pages>.");
   }
   const root = requireProject(options);
   const corpus = openCorpus(root);
   if (citation === undefined && quotation === undefined) {
-    const made = passage !== undefined ? excerptPassage(corpus, passage) : excerptPages(corpus, source!, pages!);
+    const made = passage !== undefined ? excerptPassage(corpus, passage) : excerptPages(corpus, sourceIdOf(corpus, source!), pages!);
     emit(options, { ...made, content_is: DATA_IS, limits: EXCERPT_LIMITS }, `${excerptText(made)}\n`);
     return 0;
   }

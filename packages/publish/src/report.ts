@@ -618,6 +618,7 @@ export const changesOf = (p: Rendered): string[] => [
   ...p.spec.passages.flatMap((s) => (s.join_note ? [s.join_note] : [])),
   ...p.provenance.flatMap((pr) => pr.labelBasis.map((b) => `locator: ${b}`)),
   ...(p.blocks ? ["printed as a block, with the lines, indents, rows and cells of the passage", ...p.blocks.flatMap(markdownLimits)] : []),
+  ...(p.blocks?.some((b) => b.kind === "table" && b.head.length === 0 && b.context) ? ["the table's column headings, which are not quoted, printed above its rows for context"] : []),
   ...p.layoutLost ?? [],
   ...(p.blocks || runInQuotation(p.text) === p.text ? [] : ["inner double quotation marks printed as single"]),
 ];
