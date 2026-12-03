@@ -138,6 +138,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
     pdf: "PDF conversion, page maps, quotation and page checks",
     "pdf-takeover-cli": "takeover of PDF files that are not read, Word and PDF of one text, and repeat runs",
     plugin: "the plugin's files and launcher",
+    "release-file": "the command line as one release file, built twice and run alone with `check`",
     report: "the coral report's committed output and stale findings",
     "report-view": "the manuscript view of a report",
     "report-view-browser": "the manuscript view in a browser",

@@ -71,6 +71,11 @@ On first use Claude fetches a pinned copy of the Bun runtime, checks it against 
 digest shipped in the plugin, and keeps it in the plugin's own data directory. It
 changes no system or shell setting, and Claude's usual permission prompts apply.
 
+To run `stemma check` in another repository's CI without the plugin, each
+release also attaches the command line as one file, `stemma.js`, with its
+SHA-256. [docs/release-file.md](docs/release-file.md) gives the download
+address, the Bun version it needs and an example step.
+
 ## What to ask Claude
 
 - "Start a Stemma project in this folder."
