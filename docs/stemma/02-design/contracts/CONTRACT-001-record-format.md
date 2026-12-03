@@ -674,7 +674,7 @@ found. The manuscript, which links to it by the record ID, is authoritative for
 the current key, locator, quotation, sentence, and claim links (CONTRACT-006
 D); those record fields are never updated.
 
-**Documents outside the manuscript** (ADR-013, FR-109). `Project.documents`
+**Documents outside the manuscript** (ADR-013, FR-111). `Project.documents`
 is optional: a list of glob patterns that name Markdown documents Stemma does
 not hold, such as a host repository's own documents beside the project folder.
 Each pattern is relative to the folder that holds `stemma.json`, with `/`

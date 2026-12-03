@@ -1,5 +1,5 @@
 // Documents outside the manuscript (ADR-013, CONTRACT-001 G, CONTRACT-002 C
-// `document.sentence`, FR-109). A project kept in a subfolder of a host
+// `document.sentence`, FR-111). A project kept in a subfolder of a host
 // repository names the host's own Markdown documents; Stemma reads them only,
 // checks the sentences recorded for them, and reports one that changed as
 // stale. All text is invented.
@@ -82,7 +82,7 @@ describe("a project names documents outside it, and reads them only", () => {
   ]);
   const results = checked(root);
 
-  test("FR-109 recorded sentences are found, quotations are compared, and a pattern that matches nothing is reported", () => {
+  test("FR-111 recorded sentences are found, quotations are compared, and a pattern that matches nothing is reported", () => {
     expect(outcomes(results)).toEqual([
       `${lagoon} pass`, `${misquoted} fail quotation_not_cited`, `${misquoted} pass`, `${reef} pass`, `${reef} pass`,
       "stemma.json unverifiable root_matches_nothing",

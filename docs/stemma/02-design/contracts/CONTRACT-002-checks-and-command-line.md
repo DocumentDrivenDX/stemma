@@ -20,7 +20,7 @@ ddx:
 **Contract ID**: CONTRACT-002
 **Type**: CLI
 **Version**: 0 (provisional; see Proof Status)
-**Related**: ADR-003, ADR-004, ADR-005, ADR-009, ADR-010, FR-10, FR-29 to FR-34, FR-39, FR-49, FR-52 to FR-54, FR-61, FR-68, FR-73, FR-74, FR-75, FR-84 to FR-90, FR-92, FR-93, FR-98, FR-104, FR-109
+**Related**: ADR-003, ADR-004, ADR-005, ADR-009, ADR-010, FR-10, FR-29 to FR-34, FR-39, FR-49, FR-52 to FR-54, FR-61, FR-68, FR-73, FR-74, FR-75, FR-84 to FR-90, FR-92, FR-93, FR-98, FR-104, FR-109, FR-111
 
 ## Purpose
 
@@ -1452,7 +1452,7 @@ reviewed or not.
 | `id.resolves` | FR-29 | A saved lookup says the identifier is not found or names another work | no saved lookup for it |
 | `number.present` | FR-29 | A figure in a cited sentence is not in the cited source's text | several citations or ambiguous separators, or no usable text |
 | `construct.credit` | FR-29 | Never. A possessive or a parenthetical citation directly beside a construct's label that names a registered originator passes | attribution not read (coverage), one naming another party included, or an originator's record cannot be read |
-| `document.sentence` | FR-109 | A citation record names a document whose text, read as CONTRACT-001 G says, no longer holds its recorded sentence (`sentence_stale`); or the sentence, as the document holds it, quotes between double quotation marks words that the quotation of none of its citations holds, compared as D compares (`quotation_not_cited`). A pass for each citation whose sentence is found, and for each quoted stretch found. The document is never changed | a pattern in `documents` matches no file (`root_matches_nothing`); the document is under no root (`document_not_in_roots`) or cannot be read as UTF-8 (`document_unread`) |
+| `document.sentence` | FR-111 | A citation record names a document whose text, read as CONTRACT-001 G says, no longer holds its recorded sentence (`sentence_stale`); or the sentence, as the document holds it, quotes between double quotation marks words that the quotation of none of its citations holds, compared as D compares (`quotation_not_cited`). A pass for each citation whose sentence is found, and for each quoted stretch found. The document is never changed | a pattern in `documents` matches no file (`root_matches_nothing`); the document is under no root (`document_not_in_roots`) or cannot be read as UTF-8 (`document_unread`) |
 | `claim.complete` | FR-21 | A claim reaches no note, or lacks a confidence level or a reason | no note is reached and a record that could lead to one cannot be read |
 | `construct.complete` | FR-22 | A construct lacks a definition or ownership, or a borrowed one lacks its source | a borrowed one's source record cannot be read |
 | `claim.inactive` | FR-53 | A claim span points at a retired claim | none; without a manuscript it emits nothing |
