@@ -141,7 +141,7 @@ describe("source refetch", () => {
     const old = book.source("engineold", { title: { value: "Old notes" } });
     fakeFetch({ [DOCS]: DOCS_BEFORE, [NEWS]: NEWS_PAGE, [OLD]: OLD_PAGE });
     const plan = book.file("plan.json", JSON.stringify({ captures: [{ source: docs, url: DOCS }, { source: news, url: NEWS }, { source: old, url: OLD }] }));
-    const ingested = await inProcess(book, (o) => ingest(o, () => 0), { plan, fetch: true });
+    const ingested = await inProcess(book, (o) => ingest(o, () => 0), { plan, fetch: true, full: true });
     expect(ingested.code).toBe(0);
     expect(ingested.out).toContain('enginedocs: page date modified 2026-03-04 (read by script from the page\'s ms.date meta element, written "03/04/2026")');
     const first = upstreams(book);
