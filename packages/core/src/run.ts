@@ -8,6 +8,7 @@ import { cited, manuscriptOf, positionOf } from "./checks/cited.ts";
 import { manuscriptFileResults } from "./checks/manuscript-files.ts";
 import { constructCompleteResults, constructCreditResults } from "./checks/constructs.ts";
 import { coordinateResults } from "./checks/coordinates.ts";
+import { documentResults } from "./checks/documents.ts";
 import { changedResults } from "./checks/changed.ts";
 import { claimResults } from "./checks/claims.ts";
 import { heldResults } from "./checks/held.ts";
@@ -145,6 +146,7 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "quote.self": ownClaimResults,
   "support.current": (c, x) => supportResults(c, x.texts),
   "takeover.removal": removalResults,
+  "document.sentence": documentResults,
   "restricted.leak": (c, x) => guardedRestricted(c, x.restricted ?? NO_STORE),
   "coordinate.stray": coordinateResults,
   "image.alt": altResults,

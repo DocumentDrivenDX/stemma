@@ -1613,6 +1613,9 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "passage": {
    "type": "string"
+  },
+  "document": {
+   "type": "string"
   }
  },
  "Place": {
@@ -2803,6 +2806,10 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
    "type": "string"
   },
   "reviewers": {
+   "type": "string",
+   "many": true
+  },
+  "documents": {
    "type": "string",
    "many": true
   }

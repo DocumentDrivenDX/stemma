@@ -10,6 +10,7 @@ ddx:
     - stemma.adr-003
     - stemma.adr-004
     - stemma.adr-010
+    - stemma.adr-013
     - CONTRACT-001
     - CONTRACT-007
 ---
@@ -19,7 +20,7 @@ ddx:
 **Contract ID**: CONTRACT-002
 **Type**: CLI
 **Version**: 0 (provisional; see Proof Status)
-**Related**: ADR-003, ADR-004, ADR-005, ADR-009, ADR-010, FR-10, FR-29 to FR-34, FR-39, FR-49, FR-52 to FR-54, FR-61, FR-68, FR-73, FR-74, FR-75, FR-84 to FR-90, FR-92, FR-93, FR-98, FR-104
+**Related**: ADR-003, ADR-004, ADR-005, ADR-009, ADR-010, FR-10, FR-29 to FR-34, FR-39, FR-49, FR-52 to FR-54, FR-61, FR-68, FR-73, FR-74, FR-75, FR-84 to FR-90, FR-92, FR-93, FR-98, FR-104, FR-109
 
 ## Purpose
 
@@ -1057,7 +1058,11 @@ not an integer refuses the whole file (exit 5), and nothing is written.
   the project holds. A `ref` given to several entries names none of them, and
   none of those entries is written.
 - An entry of `sentences` is one sentence of the report: `text`, `cites[]`,
-  and optionally `claims` and `chapter`. Each member of `cites` is a passage ID,
+  and optionally `claims` and one of `chapter` and `document`. `document` names
+  a document under a root in `stemma.json` (CONTRACT-001 G, "Documents outside
+  the manuscript"), by its path relative to the project folder; it is copied to
+  each citation the sentence makes. The run does not read the document: `check`
+  says whether it holds the sentence. Each member of `cites` is a passage ID,
   or `{passage, key?, source?}` to name the work cited. It makes one `citation`
   record for each, with the sentence bound as CONTRACT-001 E says. A sentence
   with no text or no cited passage makes no record. A sentence takes no `ref`.
@@ -1447,6 +1452,7 @@ reviewed or not.
 | `id.resolves` | FR-29 | A saved lookup says the identifier is not found or names another work | no saved lookup for it |
 | `number.present` | FR-29 | A figure in a cited sentence is not in the cited source's text | several citations or ambiguous separators, or no usable text |
 | `construct.credit` | FR-29 | Never. A possessive or a parenthetical citation directly beside a construct's label that names a registered originator passes | attribution not read (coverage), one naming another party included, or an originator's record cannot be read |
+| `document.sentence` | FR-109 | A citation record names a document whose text, read as CONTRACT-001 G says, no longer holds its recorded sentence (`sentence_stale`); or the sentence, as the document holds it, quotes between double quotation marks words that the quotation of none of its citations holds, compared as D compares (`quotation_not_cited`). A pass for each citation whose sentence is found, and for each quoted stretch found. The document is never changed | a pattern in `documents` matches no file (`root_matches_nothing`); the document is under no root (`document_not_in_roots`) or cannot be read as UTF-8 (`document_unread`) |
 | `claim.complete` | FR-21 | A claim reaches no note, or lacks a confidence level or a reason | no note is reached and a record that could lead to one cannot be read |
 | `construct.complete` | FR-22 | A construct lacks a definition or ownership, or a borrowed one lacks its source | a borrowed one's source record cannot be read |
 | `claim.inactive` | FR-53 | A claim span points at a retired claim | none; without a manuscript it emits nothing |
@@ -1923,8 +1929,9 @@ unread citation records (assumptions).
 `bib.uncited`, and `source.changed` read it through the one reader of
 CONTRACT-006 D. The manuscript says what is cited, quoted, and located now. A
 citation record's `key`, `sentence`, `quotation`, and `locator` are then history:
-none is checked, and a record that no occurrence names is not a citation.
-`quote.present` still compares passages and note extracts, and a passage a
+none is checked, and a record that no occurrence names is not a citation,
+except one that names a `document` outside the manuscript (CONTRACT-001 G): no
+chapter holds it, so every check reads it as recorded. `quote.present` still compares passages and note extracts, and a passage a
 citation record names still counts as used. `body.inputs.manuscript` lists every
 file under `manuscript/` with its digest, and `body.inputs.profiles` names
 `sentence-split/0` when a chapter was read.
@@ -2656,7 +2663,7 @@ exits 1, and labels the build `open_findings`.
 | `passage link` (B15) | Tests over an invented chapter taken over from an invented Word file, with invented page-numbered text: each link highlighted in headless Chromium from a local file, the reasons for leaving a citation, a second run, a reused passage, and the write lock, on one macOS system. One timing over synthetic records on one macOS system: 3,000 citations and 2,000 sources in about 10 s and 3.9 GB, where `check` of the same project took about 21 s and 4.3 GB | A chapter of an author's own: how many of its quotations link, above all where punctuation stands inside the closing mark; chapters from a PDF; a real source library |
 | `suggestion record` (B10) | Tests over an invented chapter taken over by the same agent's code, with made-up suggestions and no model called | A live model's suggestions: whether they are useful, or their passages support them |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
-| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `report record` (B11, on invented records), `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `research record`, `research corpus`, `research admit`, `research reject`, `research coverage` (B8, on invented records and source files; no live search session, and admission fetches nothing), `graph export` for both audiences, with `--chapter` for a reviewer export, `graph status`, `setup`, `log add`, `voice`, `plan`, `activity record`, `suggestion record`, `rounds`, `audit record`, `disclosure`, `restricted`, `scan release`, `map argument` and `map places` for the `author` audience, `build reviewer`, `review comment`, `review import`, `cite format`, `mcp`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `build draft` and `build camera-ready` with `cite.format`, the `image.*` checks, the other `build.*` checks, and `package.leak` for `build reviewer` (over invented chapters), `takeover.removal`, `restricted.leak`, `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; redaction is the reviewer export's (CONTRACT-005 E). Not built: `migrate`, `index`, `checkpoint`, `authorship`, `review baseline`, `review needed` (each exits 2), and `changelog.missing`. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
+| This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `report record` (B11, on invented records), `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `research record`, `research corpus`, `research admit`, `research reject`, `research coverage` (B8, on invented records and source files; no live search session, and admission fetches nothing), `graph export` for both audiences, with `--chapter` for a reviewer export, `graph status`, `setup`, `log add`, `voice`, `plan`, `activity record`, `suggestion record`, `rounds`, `audit record`, `disclosure`, `restricted`, `scan release`, `map argument` and `map places` for the `author` audience, `build reviewer`, `review comment`, `review import`, `cite format`, `mcp`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `build draft` and `build camera-ready` with `cite.format`, the `image.*` checks, the other `build.*` checks, and `package.leak` for `build reviewer` (over invented chapters), `takeover.removal`, `document.sentence` (on invented documents, ADR-013), `restricted.leak`, `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; redaction is the reviewer export's (CONTRACT-005 E). Not built: `migrate`, `index`, `checkpoint`, `authorship`, `review baseline`, `review needed` (each exits 2), and `changelog.missing`. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
 
 | Locations and text not held (B2, C) | Tests with invented sources and faked fetches on one macOS system; the PostgreSQL worked example's text was restored from its recorded addresses on one day | That a web address keeps giving the same bytes; restoring from supplied page maps in real use |
 

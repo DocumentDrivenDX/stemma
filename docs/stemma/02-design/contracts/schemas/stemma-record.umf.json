@@ -6808,7 +6808,7 @@
      "cardinality": "one",
      "scalarType": "string"
     },
-    {"id": "Citation", "kind": "record", "name": "Citation", "members": [{"module": "stemma_record", "element": "Citation.schema"}, {"module": "stemma_record", "element": "Citation.id"}, {"module": "stemma_record", "element": "Citation.created"}, {"module": "stemma_record", "element": "Citation.changed"}, {"module": "stemma_record", "element": "Citation.retired"}, {"module": "stemma_record", "element": "Citation.legacy"}, {"module": "stemma_record", "element": "Citation.kind"}, {"module": "stemma_record", "element": "Citation.chapter"}, {"module": "stemma_record", "element": "Citation.key"}, {"module": "stemma_record", "element": "Citation.source"}, {"module": "stemma_record", "element": "Citation.locator"}, {"module": "stemma_record", "element": "Citation.quotation"}, {"module": "stemma_record", "element": "Citation.sentence"}, {"module": "stemma_record", "element": "Citation.claims"}, {"module": "stemma_record", "element": "Citation.as_found"}, {"module": "stemma_record", "element": "Citation.document_position"}, {"module": "stemma_record", "element": "Citation.intake"}, {"module": "stemma_record", "element": "Citation.passage"}], "extensions": {"umf.ddd": {"kind": "entity", "fields": {"schema": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "id": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "created": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Stamp"}}, "cardinality": "one"}, "changed": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Stamp"}}, "cardinality": "optional"}, "retired": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Retirement"}}, "cardinality": "optional"}, "legacy": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "LegacyEntry"}}, "cardinality": "many"}, "kind": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "chapter": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "key": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "source": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "locator": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Locator"}}, "cardinality": "optional"}, "quotation": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "sentence": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "SentenceBinding"}}, "cardinality": "one"}, "claims": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "many"}, "as_found": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "document_position": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "intake": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "passage": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}}, "identity": {"fields": ["id"], "scope": "context"}}}, "keys": [{"id": "identity", "name": "Identity", "fields": [{"module": "stemma_record", "element": "Citation.id"}], "primary": true}]},
+    {"id": "Citation", "kind": "record", "name": "Citation", "members": [{"module": "stemma_record", "element": "Citation.schema"}, {"module": "stemma_record", "element": "Citation.id"}, {"module": "stemma_record", "element": "Citation.created"}, {"module": "stemma_record", "element": "Citation.changed"}, {"module": "stemma_record", "element": "Citation.retired"}, {"module": "stemma_record", "element": "Citation.legacy"}, {"module": "stemma_record", "element": "Citation.kind"}, {"module": "stemma_record", "element": "Citation.chapter"}, {"module": "stemma_record", "element": "Citation.key"}, {"module": "stemma_record", "element": "Citation.source"}, {"module": "stemma_record", "element": "Citation.locator"}, {"module": "stemma_record", "element": "Citation.quotation"}, {"module": "stemma_record", "element": "Citation.sentence"}, {"module": "stemma_record", "element": "Citation.claims"}, {"module": "stemma_record", "element": "Citation.as_found"}, {"module": "stemma_record", "element": "Citation.document_position"}, {"module": "stemma_record", "element": "Citation.intake"}, {"module": "stemma_record", "element": "Citation.passage"}, {"module": "stemma_record", "element": "Citation.document"}], "extensions": {"umf.ddd": {"kind": "entity", "fields": {"schema": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "id": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "created": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Stamp"}}, "cardinality": "one"}, "changed": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Stamp"}}, "cardinality": "optional"}, "retired": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Retirement"}}, "cardinality": "optional"}, "legacy": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "LegacyEntry"}}, "cardinality": "many"}, "kind": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "chapter": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "key": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "source": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "locator": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "Locator"}}, "cardinality": "optional"}, "quotation": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "sentence": {"type": {"kind": "concept", "target": {"module": "stemma_record", "element": "SentenceBinding"}}, "cardinality": "one"}, "claims": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "many"}, "as_found": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "document_position": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "intake": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "one"}, "passage": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}, "document": {"type": {"kind": "scalar", "name": "string"}, "cardinality": "optional"}}, "identity": {"fields": ["id"], "scope": "context"}}}, "keys": [{"id": "identity", "name": "Identity", "fields": [{"module": "stemma_record", "element": "Citation.id"}], "primary": true}]},
     {
      "id": "Citation.schema",
      "kind": "field",
@@ -11498,6 +11498,10 @@
       {
        "module": "stemma_record",
        "element": "Project.reviewers"
+      },
+      {
+       "module": "stemma_record",
+       "element": "Project.documents"
       }
      ],
      "extensions": {
@@ -11543,6 +11547,13 @@
          "cardinality": "optional"
         },
         "bibliography_include": {
+         "type": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "cardinality": "many"
+        },
+        "documents": {
          "type": {
           "kind": "scalar",
           "name": "string"
@@ -11752,6 +11763,14 @@
      "id": "Project.reviewers",
      "kind": "field",
      "name": "reviewers",
+     "nullability": "absent-allowed",
+     "extensions": {},
+     "scalarType": "string"
+    },
+    {
+     "id": "Project.documents",
+     "kind": "field",
+     "name": "documents",
      "nullability": "absent-allowed",
      "extensions": {},
      "scalarType": "string"
@@ -16230,6 +16249,7 @@
    {"id": "Passage.text", "kind": "field", "name": "text", "nullability": "required", "extensions": {}, "cardinality": "one", "scalarType": "string"},
    {"id": "Passage.anchor", "kind": "field", "name": "anchor", "nullability": "absent-allowed", "extensions": {}},
    {"id": "Citation.passage", "kind": "field", "name": "passage", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},
+   {"id": "Citation.document", "kind": "field", "name": "document", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},
    {"id": "SupportRecord.page_sha256", "kind": "field", "name": "page_sha256", "nullability": "absent-allowed", "extensions": {}, "scalarType": "string"},
    {"id": "Resolution.identifier", "kind": "field", "name": "identifier", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one"},
    {"id": "Resolution.url", "kind": "field", "name": "url", "nullability": "absent-allowed", "extensions": {}, "cardinality": "one", "scalarType": "string"},

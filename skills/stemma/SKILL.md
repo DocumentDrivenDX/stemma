@@ -331,6 +331,33 @@ all of them or none: if one cannot be made, rerun the whole sentence.
 - Run `check` afterwards. It compares quotations and places; it does not show
   that a passage supports a sentence.
 
+### Documents outside the manuscript
+
+A project may stand behind documents it does not hold, such as a host
+repository's own Markdown documents beside the project folder, which another
+tool governs and may seal. List where they are in `documents` in `stemma.json`,
+patterns relative to the folder that holds it: `"documents": ["../docs/**/*.md"]`.
+Edit that with a text editor; no command writes it.
+
+- **Never change those files**, not to add a citation, a comment or front
+  matter, and not to fix a finding: Stemma only reads them, and changing a
+  sealed file breaks its seal. A correction goes through the tool that governs
+  the document, and only when the author asks.
+- Record a cited sentence with `report record`, giving `"document":
+  "../docs/<file>.md"` on the `sentences` entry instead of `chapter`. Copy the
+  sentence's words as a reader sees them, without Markdown marks, link targets
+  or footnote markers. The document carries no Stemma syntax.
+- `check` reports, under `document.sentence`, a recorded sentence the document
+  no longer holds (`sentence_stale`), words the sentence quotes that no passage
+  it cites holds (`quotation_not_cited`), and a pattern that matches no file.
+  The citations' quotations and places are checked as for any citation record.
+  For a stale sentence, record its new words with the passage they rest on and
+  `retire` the old record; never edit the document to match the record.
+- `record trace <citation ID>` shows the sentence with the document's path and
+  line, and a stale one as a broken link.
+- Sentences no record names are not read, so a quotation in one is not checked.
+  Say so when you report what `check` found.
+
 ## Relations between claims and the construct register
 
 Add these with `record add`, change them with `record edit`, as your own
@@ -539,7 +566,7 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `research admit <id\|key> --actor person:<name> [--reason <text>] [--search <id>]` / `research reject …` | As `source admit` and `reject`, only when the author decides, then what the project holds of the source and what the checks find about it. Fetches nothing |
 | `research coverage` | The logged searches and decisions by language, period and region, unknown values apart |
 | `record show <id>` / `record search "<words>" [--kind <kind>] [--limit <n>] [--offset <n>]` | The explorer's record page (fields, states, links both ways, and references it cannot show) and its search; writes nothing |
-| `record trace <record id \| chp-id:line \| chp-id#<sentence digest>>` | From a sentence to its claims, evidence, passages and sources, or from a claim, note, passage, source or citation back to the sentences; lists every broken, missing or withheld link |
+| `record trace <record id \| chp-id:line \| chp-id#<sentence digest>>` | From a sentence to its claims, evidence, passages and sources, or from a claim, note, passage, source or citation back to the sentences; lists every broken, missing or withheld link. A sentence of a document outside the manuscript is traced from its citation ID |
 | `graph neighbors <record id> [--depth <n>] [--limit <n>]` | What a record is connected to, and how much was left out |
 | `browse [--no-open] [--idle-minutes <n>] [--originals <path>]...` | Serve the explorer to the author's browser on this computer until stopped. Run it only as a background command (see Browsing the records) |
 | `mcp` | The Stemma tools your host starts for you (see Stemma's tools). Never run it yourself |

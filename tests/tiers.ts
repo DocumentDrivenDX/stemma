@@ -55,6 +55,7 @@ export const FAST: string[] = [
   "matcher-marks",
   "mcp",
   "notes-claims",
+  "outside-documents",
   "originals",
   "page-labels",
   "record-list",

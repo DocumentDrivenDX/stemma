@@ -121,6 +121,10 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "For each cited claim and each passage offered as its support, reports a missing or stale claim-support record, and a recorded verdict of partly supported or unsupported; a cited claim that reaches no source passage is reported as unsupported. A cited claim is one a claim mark with a citation links to the manuscript, or in a project without chapter files one a citation record names.",
     limits: "A support record is a model's judgment, saved when someone had it made: the check calls no model and runs no judgment again. A pass says only that a current support record is present and resolved, never that the source supports the claim. It judges the recorded claim, not your sentence, so a sentence made stronger while its claim is unchanged still passes. A hand-edited record that keeps its rules is not detected.",
   },
+  "document.sentence": {
+    summary: "For documents outside the manuscript that stemma.json names in `documents`, such as a host repository's own Markdown files, checks that each recorded sentence is still in its document and that words it quotes are in a passage it cites. The documents are only read, never changed.",
+    limits: "Only sentences a citation record names are read, so a quotation in any other sentence is not found. A sentence is found by its words with Markdown marks set aside; one written with marks this leaves in place reads as stale. It cannot tell two identical sentences in one document apart, and front matter is not read.",
+  },
   "takeover.removal": {
     summary: "A claim that lost a citation by a remove choice in a round must have another citation, have been reworded, or be retired.",
     limits: "It reads the recorded choices and the claim marks. A citation inside the claim's mark counts, whatever source it names, so it does not show that the new source supports the claim. A claim whose citation was removed by hand is not covered.",
