@@ -62,6 +62,11 @@ absent (exit 4 if it cannot) and then runs
   cannot open `/dev/null`, so there the third flag is `--config=NUL`: the
   PowerShell launcher and every process Stemma starts pass that, and Git Bash
   renames the shell launcher's. A test with seeded files covers SEC-014.
+- Without the plugin, as in another repository's automation, the release file
+  of SD-010 BR-1015 runs as
+  `bun --no-install --no-env-file --config=/dev/null <dir>/stemma.js <command> [options]`
+  with the pinned Bun, under the same guard and exit codes. It supports
+  `check`, `doctor` and `version`.
 - Common options: `--project <dir>` (default: nearest ancestor holding
   `stemma.json`), `--format text|json` (default `text`), `--restricted-dir`.
 - No command calls a model, and no result depends on which model or host runs

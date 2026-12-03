@@ -42,6 +42,7 @@ FEAT-010 identifiers carry the PRD requirement in parentheses.
 | CLI-04, CLI-05 (FR-49) | Each function is a command over a core operation that interfaces also use | `cli`, `core` | P0 |
 | RUN-01 to RUN-06 (FR-75) | One pinned Bun set up by the plugin, tool record, no run-time packages, platform rules | Launcher, runtime guard, bundler, release check | P0 |
 | DST-01, DST-06 (FR-50) | Self-contained release tree published as `plugins/stemma` in the DocumentDrivenDX/plugins marketplace repository | Packager, manifests | P0 |
+| DST-07 (FR-49) | One-file command line and its SHA-256 attached to each GitHub release by the release-tag run | Release-file script, publish workflow, consumer instructions | P0 |
 | DST-02, DST-03, DST-05 (FR-50) | Support statement and skill wording per session type | Skill, README, release report | P0 |
 | DST-04 (FR-77) | Same package; claim withheld until observed | Manifests | P1 |
 | PER-01 to PER-03 (FR-51) | Persona settings read by the skill only | Skill, project settings | P1 |
@@ -135,6 +136,29 @@ An **observation** is one result for a host and operating system: passed, failed
   argument to Bun as one argument, changes no setting and never the execution
   policy, and fetches nothing for `mcp`. It does not answer the MCP protocol
   before setup. The skill uses it only where there is no `sh`.
+- **BR-1015** — Release file: `scripts/release-file.ts` (`dev.sh release-file
+  <dir>`) bundles the same entry as the plugin's `dist/stemma.js` into one
+  file, `stemma.js`, without code splitting, so the PDF reader is inside it
+  rather than in a chunk beside it. It keeps Bun's `// @bun` first line, puts
+  the licenses of Stemma and of the code bundled in it (BR-1004) in a comment
+  after it, fails on an unresolved import (BR-1003), and writes
+  `stemma.js.sha256` in the `sha256sum` format. The publish workflow's
+  `release` job, after it makes sure the tag has a release, checks that the tag
+  names the manifest's version, builds the file, runs `doctor` and `check` on
+  the coral-reef example with it from an empty directory, and attaches both
+  files to the tag's release. When the release already holds a file of that
+  name, the job attaches nothing: it says so if the digest is the same and fails
+  if it differs, so a published digest never changes. The file runs as `bun
+  --no-install --no-env-file --config=/dev/null stemma.js <command>` with Bun
+  1.4.5 (BR-1005, BR-1006); `check`, `doctor` and `version` need nothing else.
+  It does not ship the files the plugin keeps beside its bundle: the PDF
+  library's character maps and fonts, the explorer pages, the worker processes
+  of `browse`, and the MCP tool list; commands that read a PDF, serve or export
+  the explorer, or typeset are not supported from it. The PDF library's optional
+  native drawing package, `@napi-rs/canvas`, is never shipped, here or in the
+  plugin, and `check` never loads the PDF library. Like any command, `check`
+  lists project files with `git` when it can and walks the folder otherwise.
+  Consumer instructions are in `docs/release-file.md`.
 - **BR-1008** — Permissions: setup runs only as a command Claude issues. The
   skill declares no `allowed-tools`, the plugin ships no hook and no `bin/`
   directory (claude.ai and Cowork do not install a plugin that has one), and
@@ -238,6 +262,7 @@ Layered configuration files from `typescript-bun` are not used: CONTRACT-002 fix
 | RUN-03 | Packager | Tool record | Inspect record against lockfile and `doctor` |
 | RUN-04 | Packager | BR-1003 | Empty package cache, network denied |
 | DST-01, DST-06 | Packager, manifests | BR-1002, S-DIST | S-DIST pass criteria |
+| DST-07 | Release-file script, publish workflow | BR-1015 | Build the file alone, run `check` with it from an empty directory and compare the report body with the plugin bundle's; read the workflow and the instructions against the pin |
 | DST-02, DST-03, DST-05 | Skill, README | Support statement | Read published text; hand check in a non-local session |
 | DST-04 | Manifests | No claim until observed | ChatGPT desktop and Codex hand test (P1) |
 | PER-01, PER-02 | Skill | Persona settings | Override fixtures (P1) |
@@ -251,6 +276,7 @@ Layered configuration files from `typescript-bun` are not used: CONTRACT-002 fix
 - [ ] RUN-02 on Windows: `scripts/stemma.ps1` is the launcher for a session without Git Bash (BR-1014). Bun on Windows cannot open `/dev/null`, so it passes `--config=NUL` (CONTRACT-002 A). On a GitHub Windows runner it set up the pinned Bun, and the built command line ran `doctor`, `init` and `check` through it in Windows PowerShell. It has not run on an author's computer. A computer whose PowerShell execution policy refuses scripts, as Windows client systems ship, needs the author's word before anything changes that. The shell launcher under Git Bash has not been run. The MCP server is declared as a `sh` command, so without Git Bash the Stemma tools do not start, and the commands are used instead. Not tested on Windows, because the tests need signals, `#!` scripts or file modes: ending `browse` or the MCP server by a signal, the MCP tools' `open` with a stand-in browser opener, what `browse` shows and writes over a whole run (US-119-AC1 and AC6), and that the lock file is readable by its owner alone. No test shows who may read the launch file or the lock there. The recorded example runs are compared on macOS and Linux only.
 - [ ] RUN-01: the tests run on GitHub's Linux, macOS and Windows runners (`tests.yml`). Nothing has run in a desktop app on Linux or Windows, and no plugin install has been observed on either. Those cells stay "not observed". On Linux the harness exercises the command line only; no desktop-app integration is promised there in v1.
 - [ ] RUN-02: no musl Linux build is selected.
+- [ ] DST-07: the release-tag run has not yet attached a release file. The file built on macOS ran `check` with the same report body as the plugin bundle; a file built on Linux has not been run on macOS or Windows, and two builds have been compared on one machine only.
 - [ ] RUN-03: Typst is pinned and set up by the command line, not the launcher: the first `build report --pdf`, `build draft`, `build camera-ready` or `build reviewer` fetches it into the plugin data directory and checks it against its pinned digest (`packages/publish/src/typst.ts`). Only the macOS arm64 build has been run.
 - [ ] TST-05: the release-tag test workflow lists systems and hosts as observed or not in its run summary. It runs the tests and, on Windows, the PowerShell launcher; it installs into no agent host. It has not run yet.
 - [ ] RUN-03: no contract defines the tool record, which `doctor` compares with installed tools.

@@ -144,6 +144,14 @@ N/A — the tasks are traced in the user stories.
   repository. Installing from the DocumentDrivenDX marketplace must deliver it
   (FR-50), from the built release tree at `plugins/stemma` in the
   DocumentDrivenDX/plugins repository.
+- DST-07. Each release must attach to its GitHub release the command line as
+  one file that needs nothing beside it to run `check`, with its SHA-256
+  published beside it, so that another repository's automation can run the
+  checks with the pinned Bun and install no package (FR-49). Only the
+  release-tag run attaches them, and it never replaces a different file already
+  attached under that version. Instructions for that use must give the download
+  address, how to pin the digest, the Bun version, and a check-only step that
+  treats open findings as a report, not a failure. Authors never need it.
 - DST-05. The product must describe use with a local model as an unsupported
   experiment: not blocked, not promised, and not tested (PRD Non-Goals; FR-50
   promises Claude desktop's local Code tab only).
@@ -253,7 +261,8 @@ feature.
 - Supporting or testing local models, and an official directory listing in v1.
 - Separate public Stemma skills per mode.
 - A second script runtime or shipped compiled programs as a supported route.
-- Requiring authors to run CI or a commit hook.
+- Requiring authors to run CI or a commit hook. DST-07 lets a repository that
+  chooses to run the checks in its own CI do so without the plugin.
 - An access control for AI roles (FEAT-001, FR-5 records roles as guidance).
 
 ## Open Questions

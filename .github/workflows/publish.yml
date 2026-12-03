@@ -1,5 +1,7 @@
 # Every release tag gets a GitHub release. A release published from the GitHub
-# page for a new tag creates that tag, which starts this workflow too.
+# page for a new tag creates that tag, which starts this workflow too. The
+# release job then attaches the command line as one file, stemma.js, with
+# stemma.js.sha256 (SD-010 BR-1015; docs/release-file.md).
 #
 # Publishes the plugin to the DocumentDrivenDX/plugins marketplace when a
 # release tag v<version> is pushed (SD-010). It checks no pull request or branch
@@ -36,6 +38,47 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
               --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
           fi
+      # The command line as one file, and its SHA-256, for other repositories'
+      # automation (SD-010 BR-1015). After the release exists, so that a failure
+      # here leaves the tag its release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the release file, and run check with it alone
+        run: |
+          version=$(jq -r .version .claude-plugin/plugin.json)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match plugin version $version."
+            exit 1
+          fi
+          out="$RUNNER_TEMP/release-file"
+          ./scripts/dev.sh release-file "$out"
+          empty="$RUNNER_TEMP/empty"
+          mkdir "$empty"
+          cp -R examples/coral-reefs "$RUNNER_TEMP/coral-reefs"
+          cd "$empty"
+          run() { "$GITHUB_WORKSPACE/.tools/bun" --no-install --no-env-file --config=/dev/null "$out/stemma.js" "$@"; }
+          run doctor
+          code=0
+          run check --project "$RUNNER_TEMP/coral-reefs" --summary || code=$?
+          # 1 is a check with findings open, which is a report, not a failure.
+          [ "$code" -le 1 ] || exit "$code"
+      - name: Attach it to the release, never replacing a different file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ runner.temp }}/release-file
+        run: |
+          if gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --pattern stemma.js.sha256 --output attached.sha256 2>/dev/null; then
+            if cmp -s attached.sha256 stemma.js.sha256; then
+              echo "Release $GITHUB_REF_NAME already holds this stemma.js."
+              exit 0
+            fi
+            echo "::error::Release $GITHUB_REF_NAME holds a different stemma.js. Nothing was replaced."
+            exit 1
+          fi
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" stemma.js stemma.js.sha256
+          cat stemma.js.sha256
   publish:
     runs-on: ubuntu-24.04
     steps:

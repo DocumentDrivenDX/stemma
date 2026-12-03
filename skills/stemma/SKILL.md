@@ -1344,6 +1344,13 @@ report is checked clean only when its label says `checked_clean`. A report lists
 only checks that apply to the project; any applicable check this version cannot
 run is listed and keeps the project from that label.
 
+**Checks in another repository's CI.** If the author wants `check` to run in
+their repository's CI, which needs no plugin there, point them to
+`docs/release-file.md` in the Stemma repository: each release attaches the
+command line as one file, `stemma.js`, with its SHA-256, run with Bun 1.4.5.
+The example step there fails only when the check could not run (exit above 1).
+Do not make open findings fail their build unless they ask for that.
+
 When the author asks for something no command above does, help directly where you
 can, say that Stemma did not check it, and do not imitate a Stemma command by
 editing record or source files in unchecked ways.
