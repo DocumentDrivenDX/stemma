@@ -12,6 +12,7 @@ import { readAsset } from "./assets.ts";
 import { assertWriteLock, withWriteLock, writeStaged } from "./staged.ts";
 
 export * from "./assets.ts";
+export * from "./discover.ts";
 export * from "./fetch.ts";
 export * from "./inputs.ts";
 export * from "./originals.ts";

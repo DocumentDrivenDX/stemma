@@ -104,8 +104,11 @@ Each item states its acceptance criterion.
   output (CONTRACT-005 N). A host that does not fill in the plugin's
   directories runs nothing from the declaration, whatever the session's
   directory holds.
-- **SEC-041**: No MCP tool takes a project, path, file, or address; each only
-  reads the session's project, rejects what it does not name, and opens only the
+- **SEC-041**: No MCP tool takes a path, file, or address. A tool's optional
+  `project` is matched exactly against the names of the projects that a bounded
+  search, following no link, found below the session's directory, and against
+  nothing else. Each tool only reads the session's project, says which one
+  answered, rejects what it does not name, and opens only the
   local server at a record found in the snapshot, within a rate limit. No result,
   output, log, process argument, or lock holds the secret or a code, and no
   result names a launch file.
