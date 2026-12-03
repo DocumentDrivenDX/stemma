@@ -3,10 +3,10 @@
 // came to be as it is. None of these writes a source file.
 import { resolve } from "node:path";
 import {
-  type Detail, findSource, HAS, type Has, InvalidInput, LIMITS, listSources, planCapture, planEnrich, planTags, printable, sourceHistory,
+  type Detail, findSource, HAS, type Has, InvalidInput, LIMITS, listSources, planCapture, planEnrich, planTags, planTitle, printable, sourceHistory, sourceIdOf,
   STAGES, type Stage, repositoryFile, sameRepositoryFile, upstreamOf,
 } from "@stemma/core";
-import { loadCorpus, rawAddressProblem, readVersion } from "@stemma/records";
+import { isRetired, loadCorpus, rawAddressProblem, readVersion } from "@stemma/records";
 import { heldAs, namedRepository, repositoryLines, repositoryOf, type SourceVersion, versionLine } from "./sources.ts";
 import { cacheOriginal, randomToken, readOriginal, readProject, withWriteLock, writeProjectFile } from "@stemma/workspace";
 import { stage } from "./edit.ts";
@@ -121,6 +121,40 @@ export function sourceTag(options: Options, names: string[]): number {
   });
   emit(options, { sources: plans.map(({ record, ...rest }) => rest) }, `${lines.join("\n")}\n`);
   return 0;
+}
+
+/** `source title`: copy the title a source's capture states into a record that has none (FEAT-002 ITR-06). */
+export function sourceTitle(options: Options, names: string[]): number {
+  if ((names.length > 0) === (options.all === true)) throw usageError("source title needs one or more source IDs or citation keys, or --all.");
+  const actor = requireActor(options, "source title records who ran it");
+  const root = requireProject(options);
+  openCorpus(root);
+  // Read, planned and written under one hold of the lock, as for `source enrich`.
+  const plans = withWriteLock(root, () => {
+    const corpus = loadCorpus(readProject(root));
+    const ids = options.all
+      ? corpus.records.filter((f) => f.state === "ok" && f.data?.kind === "source" && !isRetired(f.data)).map((f) => String(f.data!.id))
+      : [...new Set(names.map((name) => sourceIdOf(corpus, name)))];
+    const now = new Date();
+    // With --all, a source that has a title is passed over without a word.
+    const made = ids.map((id) => planTitle(corpus, id, actor, now)).filter((p) => !options.all || !p.recorded);
+    const records = made.flatMap((p) => (p.record ? [p.record] : []));
+    if (records.length > 0) stage(root, corpus, records);
+    return made;
+  });
+  const lines = plans.map((p) => {
+    const quoted = (title: string) => printable(JSON.stringify(title));
+    if (p.record) return `${p.label}: title copied: ${quoted(p.found!.title)}`;
+    if (p.recorded && p.found && p.found.title !== p.recorded) return `${p.label}: kept its recorded title ${quoted(p.recorded)}; its capture gives ${quoted(p.found.title)}`;
+    if (p.recorded) return `${p.label}: has a title already, so nothing was written`;
+    return `${p.label}: no source file of it states a title, so nothing was written`;
+  });
+  const copied = plans.filter((p) => p.record);
+  if (copied.length > 0) lines.push(`Each copy is logged in the record's changes as added by software:stemma, from the source file named there. No source file was changed.`);
+  else if (plans.length === 0) lines.push("Every source has a title. Nothing was written.");
+  const result = { sources: plans.map(({ record, ...rest }) => ({ ...rest, copied: record !== undefined })) };
+  const head = `${lines.join("\n")}\n`;
+  return copied.length > 0 ? reportRecords(options, written(root, copied.map((p) => p.record!.path)), head, result) : (emit(options, result, head), 0);
 }
 
 export function sourceList(options: Options): number {

@@ -7,7 +7,7 @@ export const group: CommandGroup = {
   name: "passage",
   options: { source: STRING, actor: STRING, address: STRING, to: STRING },
   usage: [
-    "  passage find --source <id> <words>",
+    "  passage find --source <id|key> <words>",
     "  passage capture --address <address> [--to <last address>] --actor <kind>:<name>   an address as passage find prints it, or",
     "             <text id>/lines:<first>-<last> for whole lines of a file from a code repository",
     "  passage link [--actor <kind>:<name>]   find the words each chapter citation quotes in its source's text, copy them",

@@ -1,6 +1,6 @@
 // The `source` commands.
 import { sourceAdmission } from "../edit.ts";
-import { sourceCapture, sourceEnrich, sourceHistoryCommand, sourceList, sourceTag } from "../enrich.ts";
+import { sourceCapture, sourceEnrich, sourceHistoryCommand, sourceList, sourceTag, sourceTitle } from "../enrich.ts";
 import { sourceLocate } from "../locate.ts";
 import { sourceCompare, sourceConvert, sourceLabel, sourcePages, sourceSeal, sourceVerify } from "../sources.ts";
 import { type CommandGroup, FLAG, LIST, STRING } from "./command.ts";
@@ -14,7 +14,7 @@ export const group: CommandGroup = {
     "text-layer": STRING, "page-numbers": STRING, out: STRING, "held-at": STRING, description: STRING, image: LIST,
     transcription: STRING, method: STRING, recognition: STRING, tool: STRING, "tool-version": STRING, "page-map": STRING,
     "auto-pages": FLAG, identity: STRING, "coverage-note": STRING, name: STRING, with: STRING, against: STRING, independent: FLAG,
-    repository: STRING, commit: STRING, path: STRING, search: STRING,
+    repository: STRING, commit: STRING, path: STRING, search: STRING, all: FLAG,
   },
   usage: [
     "  source capture <original> --actor <kind>:<name> --acquired-at <time> [--source <id|key>] [--origin <text>]",
@@ -22,6 +22,8 @@ export const group: CommandGroup = {
     "  source enrich <id|key> --actor <kind>:<name> [--from <text>] [--add-identifier <scheme>:<value>]...",
     '             [--set <name>=<value>]... [--author "<Family, Given>"]... [--replace] | --lookup <resolution id>',
     "  source tag <id|key>... --actor <kind>:<name> [--add <tag>]... [--remove <tag>]... [--from <text>]",
+    "  source title (<id|key>... | --all) --actor <kind>:<name>   copy the title a source's capture states (a web page's",
+    "             title or first heading) into a record that has none, logged as derived by script; a recorded title is kept",
     "  source list [--tag <tag|namespace:>]... [--stage record|captured|text] [--has identifiers|lookup|tags]...",
     "  source history <id|key>",
     "  source admit <id|key> --actor person:<name> [--reason <text>] [--search <id>]",
@@ -30,7 +32,7 @@ export const group: CommandGroup = {
     "             (--url <address> --kind publisher|web_archive|archive [--fetch] | --private <label> [--original <file>])",
     "             adds another place an original can be had from, or compares one; only the upstream record changes",
     "  source pages <original> [--text-layer <file>] [--page-numbers <file>] [--out <file>]",
-    "  source convert [<original>] --source <id> --acquired-at <time> --actor <kind>:<name> [--origin <text>]",
+    "  source convert [<original>] --source <id|key> --acquired-at <time> --actor <kind>:<name> [--origin <text>]",
     "             [--source-version <text>] [--held-at <text>] [--description <text>] [--image <file>]...",
     "             [--transcription <file> | --text-layer <file>] [--method born_text|text_layer|markup|ocr|manual]",
     "             [--recognition <text>] [--tool <name> --tool-version <version>] [--page-map <file> | --auto-pages]",
@@ -46,6 +48,7 @@ export const group: CommandGroup = {
     "source capture": { options: ["actor", "source", "origin", "acquired-at", "source-version", "repository", "commit", "path"],args: 1, writes: true, run: (options, rest) => sourceCapture(options, rest[0]) },
     "source enrich": { options: ["actor", "from", "add-identifier", "set", "author", "lookup", "replace"], args: 1, writes: true, run: (options, rest) => sourceEnrich(options, rest[0]) },
     "source tag": { options: ["actor", "from", "add", "remove"], writes: true, run: sourceTag },
+    "source title": { options: ["actor", "all"], writes: true, run: sourceTitle },
     "source list": { options: ["tag", "stage", "has"], args: 0, run: sourceList },
     "source history": { options: [], args: 1, run: (options, rest) => sourceHistoryCommand(options, rest[0]) },
     "source admit": { options: ["actor", "reason", "search"], args: 1, writes: true, run: (options, rest) => sourceAdmission(options, rest[0], "admitted") },

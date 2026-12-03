@@ -140,6 +140,10 @@ ITR-03 (FR-94, FR-10, P0, M1). A detail added where none was recorded must not r
 
 ITR-04 (FR-94, P0, M1). Sources must be listed by tag, tag namespace, and stage, and each source's recorded history shown.
 
+ITR-05 (FR-94, P1, M1). Every command that names a source (`--source`, a source argument, a plan entry's `source`) must take the source's record ID or any of its citation keys, aliases included, and act on that source. A name that matches no source, or a key that more than one source holds, must be refused with a message that names it; it must never be reported as words not found or as a source with nothing in it.
+
+ITR-06 (FR-94, P1, M1). Where a source record has no title and a source file of it states one, Stemma must offer to copy it: `ingest` names the title its capture gives, and a command copies it into the record when the author asks, for named sources or for every source without a title. The title is the one conversion recorded in the source file's identity (for a web page, its citation or `og:title` metadata or else its `<title>`), or else the first level-one heading of its text. The copy is logged in the record's `changes` as added by software (Stemma), with which source file and which part of it it came from and who ran the command. A title already recorded, by a person or otherwise, is never replaced; a different one in the capture is shown beside it.
+
 #### Conversion
 
 CNV-01 (FR-84, P0, M1). Plain text, Project Gutenberg text, Markdown, HTML, EPUB, DOCX, and PDF with a text layer must convert, from a library or supplied by the author.
@@ -167,6 +171,8 @@ STR-02 (FR-87, P0, M1). Scripts must report printed-label sequence anomalies and
 STR-03 (FR-87, FR-29, P0, M1). A quotation spanning a page break must match without the running heads and notes between its parts, and a cited page or chapter must be checked against where the words are.
 
 PIP-01 (FR-86, P0, M1). One command must capture, convert, compare, look up, and check a project's sources, and a report must list only checks that apply.
+
+PIP-03 (FR-86, P1, M1). That command's text output must give one line per source, saying what was done for it and anything to look at, then a summary that counts what was captured, compared, current, and looked up and names what is left to do; then the check report. The line-by-line detail of each stage must be printed when asked for (`--full`); `--format json` is unchanged.
 
 PIP-02 (FR-85, P0, M1). A clone that holds the same source files must give the same results without the originals; comparison with an original supplied by path and matched by hash must be optional.
 
