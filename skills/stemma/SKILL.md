@@ -551,6 +551,7 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `source title (<id\|key>... \| --all) --actor <kind>:<name>` | Copy the title a source's capture states into a record that has none, logged as derived by script; never replaces a recorded title |
 | `source tag <id\|key>... [--add <tag>] [--remove <tag>] [--from <text>] --actor <kind>:<name>` | Add and remove tags, plain or `namespace:name` |
 | `source list [--tag <tag\|namespace:>] [--stage record\|captured\|text] [--has identifiers\|lookup\|tags]` / `source history <id\|key>` | Find sources; show how one came to be as it is |
+| `source refetch [<id\|key>]... --actor <kind>:<name>` | Fetch captured web pages again; keep a changed page as a new capture beside the old one, and report each page (unchanged, changed, same text, gone, not fetched) with its version and dates, and where each old passage's words stand now. A report, not a check |
 | `source locate <upstream\|id\|key> --url <address> --kind publisher\|web_archive\|archive [--fetch]`, or `… --private <label> [--original <file>]`, with `--actor <kind>:<name>` | Add another place an original can be had from, and record whether it gave the same bytes. Changes only the upstream record |
 | `source pages <original> [--page-numbers <file>] [--out <file>]` / `source label <text id> --page-map <file>` | Propose page labels for review; set them |
 | `source verify <text id> --original <file>` / `source compare <text id> --with <file> --against <what>` | Record a comparison with the original, or with another text of the same pages |
@@ -1008,7 +1009,9 @@ or `version` in a plan); never guess one.
   `version_basis`, how it was learned. Without a stated version, Stemma reads one
   only from these addresses: `postgresql.org/docs/<number>/`, an arXiv
   identifier ending in `vN`, a request-for-comments address, a repository
-  address with a full 40-digit commit, and a semantic version where a plan
+  address with a full 40-digit commit, a release page's tag
+  (`github.com/<owner>/<name>/releases/tag/<tag>`, or `…/-/releases/<tag>`),
+  and a semantic version where a plan
   entry's `version_path` (such as
   `https://docs.example.org/engine/{version}/`) says it stands; and from a
   Project Gutenberg header. `current`, `latest`, `stable` and branch addresses
@@ -1018,6 +1021,24 @@ or `version` in a plan); never guess one.
   capture it beside the old one, and move a passage to it only when the author
   asks. `coverage` lists each source file's version. A rule shows what an
   address says, not that the bytes are that release.
+- **Page dates.** When a web page is captured, Stemma records in the upstream
+  record's `page_dates` the dates the page states in its metadata (`ms.date`,
+  `article:published_time`, `article:modified_time`, JSON-LD `datePublished` and
+  `dateModified`), each with where it was read. They say only what the page
+  states about itself. Never type them, and never copy one into the source
+  record's `issued` or `accessed` unless the author says so: those are the
+  author's.
+- **Fetching pages again.** `source refetch [<id|key>]... --actor <kind>:<name>`
+  asks each web page's address again (all such pages, or the named sources').
+  It reports each page as unchanged, changed (kept as a new capture beside the
+  old one), changed bytes with the same text, gone (404 or 410), or not fetched,
+  with the version and dates before and now, and for each passage on an old
+  capture whether its words are at the same place in the new text, elsewhere
+  (with where), or not found. Show the author the passages not at the same place
+  with their words, such as a list of supported versions that gained one. It is a
+  report: nothing moves, the old passages keep checking, and the author decides
+  whether to capture new passages from the new text. A version a person stated
+  for the old capture is not carried over to the new one.
 - **Citing it.** `build report` puts into each citation the version of the text
   the passage was copied from: a version, `commit <full hash>` for a file of a
   repository, or the number of a request for comments. It does so only where the

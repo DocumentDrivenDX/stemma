@@ -336,6 +336,7 @@ version is stated, or read by one of these rules, and is never guessed:
 | `commit_address` | A full commit of 40 lowercase hexadecimal digits where a repository address names one: `github.com/<owner>/<name>/blob\|raw\|tree/<commit>`, `raw.githubusercontent.com/<owner>/<name>/<commit>`, `bitbucket.org/<owner>/<name>/src\|raw/<commit>`, and on any host `…/-/blob\|raw\|tree/<commit>` or `/<owner>/<name>/src\|raw/commit/<commit>`. A branch, a tag and a shortened commit give nothing |
 | `plan_path_address` | A semantic version (MAJOR.MINOR.PATCH, with an optional `v`, pre-release and build) standing in the address where the plan entry's `version_path` has `{version}`: an `http` or `https` address in which `{version}` is one whole step of the path, such as `https://docs.example.org/engine/{version}/`. The address must begin with what is before it and go on with what is after it |
 | `gutenberg_header` | The release and update dates a Project Gutenberg header in the original states (CONTRACT-007 I) |
+| `release_tag_address` | The tag of a release page: `<tag>` of `github.com/<owner>/<name>/releases/tag/<tag>`, or of `…/-/releases/<tag>` on any host (the GitLab form), as one whole step of the path with percent-escapes decoded, such as `v1.66.0`. A tag can be moved to another commit, so it says which release the page describes, not which code |
 
 An address no rule reads gives nothing: `current`, `latest`, `stable` and
 branch addresses so pin no version. The address a rule reads is the one the
@@ -356,6 +357,29 @@ the record, it asks only that the version is a semantic version and one step of
 the `url` path. An older version of Stemma reports `version_basis` as an unknown
 field. A rule shows what an address or a header says, not that the bytes are
 that release.
+
+**Page dates (FR-99).** An `upstream` whose original is a web page MAY hold
+`page_dates`, a list of `PageDate`: the dates the page states about itself in
+its metadata. A script reads them from the original's bytes when the capture is
+recorded (`ingest`, `source capture`, `source refetch`); nothing else writes
+them, and none is ever typed. Each entry holds:
+
+| Field | Holds |
+|---|---|
+| `says` | `published` or `modified`: what the page says the date is |
+| `date` | The day, `YYYY-MM-DD` |
+| `written` | The value as the page writes it, white space squeezed, at most 100 characters |
+| `from` | Where it was read: `meta_ms_date` (a `meta` element named `ms.date`, which says `modified`), `meta_article_published_time`, `meta_article_modified_time` (`meta` elements with that `property` or `name`), `json_ld_date_published` or `json_ld_date_modified` (the first `datePublished` or `dateModified` in the page's `application/ld+json` scripts, in their order, looking inside objects, lists and `@graph`) |
+
+A value is read only where it begins with a date written `YYYY-MM-DD`, or, for
+`ms.date`, `MM/DD/YYYY`, and names a day that exists; anything else is left
+out. There is at most one entry for each `from`, in the order above. A date
+only says what the page states: it is not checked against the page's text or
+history. A person's dates for the work are the source record's `issued` and
+`accessed`, which no script changes. `source refetch` adds `page_dates` to an
+upstream record that has none when the page gives the same bytes again, and
+changes no other upstream field; a record that holds `page_dates` keeps them.
+An older version of Stemma reports `page_dates` as an unknown field.
 
 **Repository files (FR-100).** An `upstream` and a `source_text`'s `original`
 MAY hold `repository_file` (`RepositoryFile`), which says the original is a

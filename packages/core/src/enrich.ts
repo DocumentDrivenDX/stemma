@@ -399,6 +399,8 @@ export interface OriginalRequest {
   version?: string;
   version_basis?: VersionBasis;
   repository_file?: RepositoryFile;
+  /** The dates a web page states about itself, read by script (CONTRACT-001 G, "Page dates"). */
+  page_dates?: JsonObject[];
   actor: Actor;
   now: Date;
   token: () => string;
@@ -439,6 +441,7 @@ export function planCapture(corpus: Corpus, request: OriginalRequest): { source:
     sha256, size, media_type, ...(url ? { url } : {}), ...(request.origin && !url ? { note: `Obtained from: ${request.origin}` } : {}),
     ...(request.version ? { version: request.version, ...(request.version_basis ? { version_basis: request.version_basis } : {}) } : {}),
     ...(request.repository_file ? { repository_file: { ...request.repository_file } } : {}),
+    ...(request.page_dates && request.page_dates.length > 0 ? { page_dates: request.page_dates } : {}),
   });
   return { source, new_source: !named, upstream, records };
 }
