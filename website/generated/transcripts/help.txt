@@ -94,6 +94,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   record show <id>
   record search <text> [--kind <kind>] [--limit <n>] [--offset <n>]
   record trace <record id | chp-id:line | chp-id#sentence>
+  status <passage id | source id | citation key>... [--input <file|->]
+             whether each passage still checks, what it rests on, and who recorded and reviewed it; writes nothing, exits 0
   report record --input <file|-> --actor <kind>:<name>   add the notes, claims, attestations, citations and cited sentences a file lists
   key rename <source id|key> <new key> --actor <kind>:<name>
   resolve <source id>... --actor <kind>:<name> [--via crossref|internet_archive --identifier <value>]
