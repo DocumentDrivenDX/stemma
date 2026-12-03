@@ -1,13 +1,14 @@
 // `mcp` (CONTRACT-002 B; CONTRACT-005 N): the explorer's tools for an agent,
 // over standard input and output. The host starts it in every session, so until
 // a tool is called it reads no project file, writes nothing, listens on nothing
-// and starts no process. No tool takes a project, a path or an address. Neither
+// and starts no process. No tool takes a path or an address: `project` only
+// names one of the projects found below the session's directory. Neither
 // the secret nor a one-time code is ever in a result or on either output.
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { showControls } from "@stemma/records";
-import { findProject, inputsChanged, mayShowTheSame, scanInputs } from "@stemma/workspace";
+import { findProject, findProjectsBelow, inputsChanged, mayShowTheSame, PROJECT_SEARCH, scanInputs } from "@stemma/workspace";
 import {
   createHighlighter, createOriginals, createSession, type LaunchFile, type Listening, listen, type Lock, lockDirectory, lockHolder, openInBrowser,
   ProcessGone, type Session, type SnapshotProcess, Snapshots, spawnSnapshotProcess, takeLock, writeLaunchFile, serveMcp, type ToolResult,
@@ -47,7 +48,19 @@ class Refused extends Error {
 }
 
 const NO_PROJECT_NAMED = "This host did not say which directory the session is in (CLAUDE_PROJECT_DIR), so Stemma's tools cannot tell which project is meant and read nothing. Use Stemma's command line with --project instead (the stemma skill).";
-const NO_PROJECT = "The session's directory is not in a Stemma project: there is no stemma.json there or above it. Nothing was read or started. To start a project, use the stemma skill (`init`); if the project is in another folder, open the session in it.";
+const NO_PROJECT = `The session's directory is not in a Stemma project: there is no stemma.json there, above it, or in the folders up to ${PROJECT_SEARCH.depth} levels below it. Nothing was read or started. To start a project, use the stemma skill (\`init\`); if the project is in another folder, open the session in it.`;
+const CUT_SHORT = `The search below the session's directory stopped after ${PROJECT_SEARCH.folders} folders, so another project may be there.`;
+const SEVERAL = "The session's directory is not in a Stemma project, and Stemma does not pick one of those found below it. Nothing was read or started. Ask the author which project is meant, then call again with project set to its name exactly as listed in the data below, on every call.";
+const IN_PROJECT = "The session's directory is in a Stemma project, which the tools always use, so no project is chosen by name. Nothing was read or started. Call again without project.";
+const UNKNOWN_PROJECT = "No project found below the session's directory has that name. Nothing was read or started. Use a name exactly as status lists it, and ask the author when unsure.";
+
+/** How the project was found: the one the session is in, the only one below, or one named from those below. */
+interface Located {
+  root: string;
+  found: "here_or_above" | "below" | "named";
+  /** The project's folder from the session's directory, for one below. */
+  name?: string;
+}
 const NOT_READY = "Stemma is still reading the project, which takes longer for a large one. Nothing is wrong yet. Call again in a minute.";
 
 export interface McpDependencies {
@@ -96,14 +109,34 @@ export function mcpTools(options: { project?: string | undefined; idleMinutes?: 
   let closed = false;
   const ENDED = () => new Refused("stopped", "Stemma's tools are shutting down. Nothing more was done.");
 
-  /** The session's project, found anew each time, since one may be started during the session. */
-  function root(): string {
+  /**
+   * The session's project, found anew each time, since one may be started during
+   * the session: the one its directory is in, else the only one below, else the
+   * one named from those below. Several are listed, and none is picked.
+   */
+  function locate(name?: string): Located {
     // A host that did not fill a variable in gives its name, which is not a directory.
     if (!given || given.includes("${") || (options.project === undefined && !isAbsolute(given))) throw new Refused("no_project", NO_PROJECT_NAMED);
-    const found = findProject(resolve(given));
-    if (!found || !existsSync(join(found, "stemma.json"))) throw new Refused("no_project", NO_PROJECT);
-    return found;
+    const start = resolve(given);
+    const above = findProject(start);
+    if (above && existsSync(join(above, "stemma.json"))) {
+      if (name !== undefined) throw new Refused("unknown_project", IN_PROJECT, { project: above });
+      return { root: above, found: "here_or_above" };
+    }
+    const below = findProjectsBelow(start);
+    const listed = { projects: below.names, search_complete: below.complete };
+    // The name is only matched against the list, never read as a path.
+    if (name !== undefined) {
+      if (!below.names.includes(name)) throw new Refused("unknown_project", UNKNOWN_PROJECT, listed);
+      return { root: join(start, ...name.split("/")), found: "named", name };
+    }
+    if (below.names.length === 0) throw new Refused("no_project", below.complete ? NO_PROJECT : `${NO_PROJECT} ${CUT_SHORT}`);
+    if (below.names.length === 1 && below.complete) return { root: join(start, ...below.names[0]!.split("/")), found: "below", name: below.names[0]! };
+    throw new Refused("several_projects", below.complete ? SEVERAL : `${CUT_SHORT} ${SEVERAL}`, listed);
   }
+  /** What the data block says of a project found below, whose name comes from a folder. */
+  const named = (at: Located) => (at.name === undefined ? {} : { project: at.name, project_found: at.found });
+  const BELOW = " The project is in a folder below the session's directory; its name is in the data.";
 
   async function stopServer(): Promise<boolean> {
     const was = served;
@@ -198,22 +231,26 @@ export function mcpTools(options: { project?: string | undefined; idleMinutes?: 
 
   const times = (at: number[]) => at.map((t) => new Date(t).toLocaleTimeString("en-GB"));
 
-  function status(): string {
-    let project: string | undefined;
-    let why: string | undefined;
+  function status(name: string | undefined): string {
+    let at: Located;
     try {
-      project = root();
+      at = locate(name);
     } catch (error) {
-      why = (error as Error).message;
+      if (!(error instanceof Refused) || error.code === "unknown_project") throw error;
+      // Several projects are an answer, not a failure: the agent asks the author.
+      if (error.code === "several_projects") return resultText(`Stemma's tools are ready, but have no project yet. ${error.message}`, { stemma: VERSION, project: null, ...(error.data as object) });
+      return resultText(error.message);
     }
-    if (project === undefined) return resultText(why!);
+    const project = at.root;
     const data = !held || held.root !== project ? "not_read" : held.failure !== undefined ? "failed" : held.starting ? "reading" : "held";
-    const other = served ? undefined : lockHolder(dataDirectory(), project);
+    // A server runs for the project whose data is held, which may be another.
+    const mine = served !== undefined && held?.root === project;
+    const other = mine ? undefined : lockHolder(dataDirectory(), project);
     return resultText(
-      "Stemma's tools are ready. They only read the project. Reading this status read and started nothing.",
+      `Stemma's tools are ready. They only read the project. Reading this status read and started nothing.${at.name === undefined ? "" : at.found === "below" ? " The project is the only one found in the folders below the session's directory; its name is in the data." : " The project is the one named by project."}`,
       {
-        stemma: VERSION, project, data,
-        explorer: served
+        stemma: VERSION, project, found: at.found, ...(at.name === undefined ? {} : { name: at.name }), data,
+        explorer: mine && served
           ? { running: true, address: served.server.address, links_opened_at: times(served.opened), stops_after_minutes_without_use: idleMs / 60_000 }
           : { running: false, ...(other ? { another_process_serves_this_project: { process: other.pid, ...(other.address ? { address: other.address } : {}) } } : {}) },
       },
@@ -264,8 +301,9 @@ export function mcpTools(options: { project?: string | undefined; idleMinutes?: 
     }
   }
 
-  async function openExplorer(record: string | undefined): Promise<string> {
-    const project = root();
+  async function openExplorer(record: string | undefined, name: string | undefined): Promise<string> {
+    const place = locate(name);
+    const project = place.root;
     // The record is looked up before anything is served or opened.
     let found: { type: string; key: string; label: string } | undefined;
     if (record === undefined) await current(project);
@@ -309,19 +347,28 @@ export function mcpTools(options: { project?: string | undefined; idleMinutes?: 
     }
     return resultText(
       [
-        "The author's browser on this computer was asked to open the explorer. The address below gives no access by itself: only the page Stemma opened can read the project. Do not open it.",
+        `The author's browser on this computer was asked to open the explorer. The address below gives no access by itself: only the page Stemma opened can read the project. Do not open it.${place.name === undefined ? "" : BELOW}`,
         link === undefined
           ? "The one-time link has not been opened yet. It works once, within 10 minutes. Ask the author whether the page appeared."
           : "The one-time link was opened. That should be the author's browser. If their page says that another page or program opened the link first, or they saw no page, call stop at once and tell them that another program may have read their records.",
       ].join("\n"),
-      { address: run.server.address, ...(found ? { record: { type: found.type, id: found.key, label: found.label } } : {}), ...(link === undefined ? {} : { link_opened_at: link }) },
+      { address: run.server.address, ...named(place), ...(found ? { record: { type: found.type, id: found.key, label: found.label } } : {}), ...(link === undefined ? {} : { link_opened_at: link }) },
     );
   }
 
-  const NAMES: Record<string, string[]> = { status: [], stop: [], search: ["text", "type", "limit", "offset"], source_view: ["record"], open: ["record"] };
+  const NAMES: Record<string, string[]> = { status: ["project"], stop: ["project"], search: ["text", "type", "limit", "offset", "project"], source_view: ["record", "project"], open: ["record", "project"] };
   const badArguments = (message: string) => new Refused("bad_arguments", `${message} Nothing was done.`);
   const recordOf = (value: unknown): string => {
     if (typeof value !== "string" || value === "" || value.length > 128) throw badArguments("record is a record ID: a string of 1 to 128 characters.");
+    return value;
+  };
+  /** A project's name as status lists it: relative, with "/" between folders, and never a path to read. */
+  const projectOf = (value: unknown): string | undefined => {
+    if (value === undefined) return undefined;
+    if (typeof value !== "string" || value === "" || value.length > 256 || value.includes("\\") || /^[A-Za-z]:/.test(value) || /[\u0000-\u001f]/.test(value)
+      || value.split("/").some((part) => part === "" || part === "." || part === "..")) {
+      throw badArguments("project is a project's name exactly as status lists it: a folder below the session's directory, never an absolute path, and with no part that is empty, . or ..");
+    }
     return value;
   };
   const whole = (value: unknown, otherwise: number, least: number, most: number, name: string): number => {
@@ -333,9 +380,10 @@ export function mcpTools(options: { project?: string | undefined; idleMinutes?: 
   async function run(name: string, args: Record<string, unknown>): Promise<string> {
     const takes = NAMES[name]!;
     if (Object.keys(args).some((key) => !takes.includes(key))) {
-      throw badArguments(takes.length === 0 ? `${name} takes no argument.` : `${name} takes only ${takes.join(", ")}. No tool takes a project, a path, a file or an address.`);
+      throw badArguments(`${name} takes only ${takes.join(", ")}. No tool takes a path, a file or an address.`);
     }
-    if (name === "status") return status();
+    const chosen = projectOf(args.project);
+    if (name === "status") return status(chosen);
     if (name === "stop") {
       const { server, data } = await letGo();
       return server ? "The explorer is no longer served, and the data read was let go. Nothing in the project changed."
@@ -350,25 +398,27 @@ export function mcpTools(options: { project?: string | undefined; idleMinutes?: 
       if (type !== undefined && (typeof type !== "string" || type.length > 64)) throw badArguments("type is a record type's name.");
       const limit = whole(args.limit, AGENT_LIMITS.defaultHits, 1, AGENT_LIMITS.hits, "limit");
       const offset = whole(args.offset, 0, 0, Number.MAX_SAFE_INTEGER, "offset");
-      const { result, data_identity } = await ask(root(), "agent-search", { text, ...(type === undefined ? {} : { type }), limit, offset });
+      const at = locate(chosen);
+      const { result, data_identity } = await ask(at.root, "agent-search", { text, ...(type === undefined ? {} : { type }), limit, offset });
       return resultText(
-        `${result.total} record(s) match; this answer lists ${result.hits.length}, from number ${offset + 1}. Data identity ${data_identity.slice(0, 12)}. Excerpts are of folded search text (lower case, without diacritics): never quote from them. Source page text beyond what passages quote, the manuscript and research notes are not searched.${result.project_warnings ? " The project has warnings (project_warnings below): with records_left_out, records that cannot be read or break a rule are not searched, so say the result is incomplete and use check to explain." : ""}`,
-        result,
+        `${at.name === undefined ? "" : `${BELOW.trim()} `}${result.total} record(s) match; this answer lists ${result.hits.length}, from number ${offset + 1}. Data identity ${data_identity.slice(0, 12)}. Excerpts are of folded search text (lower case, without diacritics): never quote from them. Source page text beyond what passages quote, the manuscript and research notes are not searched.${result.project_warnings ? " The project has warnings (project_warnings below): with records_left_out, records that cannot be read or break a rule are not searched, so say the result is incomplete and use check to explain." : ""}`,
+        { ...named(at), ...result },
       );
     }
     if (name === "source_view") {
       const record = recordOf(args.record);
-      const { result, data_identity } = await ask(root(), "agent-view", { record });
+      const at = locate(chosen);
+      const { result, data_identity } = await ask(at.root, "agent-view", { record });
       if (!result.view) {
         if (result.record) throw new Refused("no_source_view", "Only citation and passage records have a source view.", { record: result.record });
         throw new Refused("unknown_record", "No record of this project has that ID. Use search to find one.");
       }
       return resultText(
-        `A source view. Data identity ${data_identity.slice(0, 12)}. Show words as quoted only when the view's state is highlighted, and only the words under "quoted"; in any other state give the reason and mark nothing. The text is converted or recognized, not a reading of the page. A review or comparison is a record, never proof.`,
-        result.view,
+        `A source view. Data identity ${data_identity.slice(0, 12)}.${at.name === undefined ? "" : BELOW} Show words as quoted only when the view's state is highlighted, and only the words under "quoted"; in any other state give the reason and mark nothing. The text is converted or recognized, not a reading of the page. A review or comparison is a record, never proof.`,
+        { ...named(at), ...result.view },
       );
     }
-    return openExplorer(args.record === undefined ? undefined : recordOf(args.record));
+    return openExplorer(args.record === undefined ? undefined : recordOf(args.record), chosen);
   }
 
   return {
