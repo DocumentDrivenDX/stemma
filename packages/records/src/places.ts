@@ -5,6 +5,7 @@
 //   4.2, para. 3
 //   “Isolation levels”, paras. 2-3
 //   “Locks” > “Waiting”, para. 1            a heading that repeats, under its parent
+//   #pro-devs > “Databases”, para. 2         one that repeats with its parents too, by its anchor
 //   4.2, para. 6; 4.3, para. 1              words that run into the next section
 
 /** One place: a section, by its stated number or by its headings, and paragraphs within it. */
@@ -12,8 +13,13 @@ export interface Place {
   number?: string;
   /** The heading text, after the headings above it where it needs them to be found. */
   headings?: string[];
+  /** The original's own anchor of the first heading listed, where the headings alone repeat. */
+  anchor?: string;
   paragraphs?: number[];
 }
+
+/** An anchor that a place can name: the form leaves no room for white space, a comma, a semicolon or a curly quotation mark. */
+export const PLACE_ANCHOR = /^[^\s,;“”]{1,200}$/u;
 
 const NUMBER = "(?:\\d{1,3}|[A-Z])(?:\\.\\d{1,3})*";
 export const SECTION_NUMBER = new RegExp(`^${NUMBER}$`);
@@ -21,7 +27,7 @@ export const SECTION_NUMBER = new RegExp(`^${NUMBER}$`);
 // A heading as written here holds no double quotation mark of its own (`innerHeading`).
 const QUOTED = "“[^“”]+”";
 const LIST = "\\d{1,5}(?:[-–]\\d{1,5})?(?:, \\d{1,5}(?:[-–]\\d{1,5})?)*";
-const PLACE = new RegExp(`(?:(${QUOTED}(?: > ${QUOTED})*)|(${NUMBER}))(?:, paras?\\. (${LIST}))?(?:$|; (?!$))`, "y");
+const PLACE = new RegExp(`(?:(?:#([^\\s,;“”]{1,200}) > )?(${QUOTED}(?: > ${QUOTED})*)|(${NUMBER}))(?:, paras?\\. (${LIST}))?(?:$|; (?!$))`, "y");
 
 /** `2-4, 7` as the numbers it names; undefined when a range runs backwards or is far too long. */
 export function paragraphList(text: string): number[] | undefined {
@@ -53,7 +59,7 @@ const paragraphWords = (numbers: number[], dash: string): string => `${numbers.l
 export const innerHeading = (heading: string): string => heading.replace(/[“"]/g, (m) => (m === '"' ? "'" : "‘")).replace(/”/g, "’");
 
 const placeText = (place: Place): string => {
-  const name = place.number ?? (place.headings ?? []).map((h) => `“${h}”`).join(" > ");
+  const name = place.number ?? `${place.anchor !== undefined ? `#${place.anchor} > ` : ""}${(place.headings ?? []).map((h) => `“${h}”`).join(" > ")}`;
   return place.paragraphs && place.paragraphs.length > 0 ? `${name}, ${paragraphWords(place.paragraphs, "-")}` : name;
 };
 
@@ -66,10 +72,10 @@ export function readPlaces(value: string): Place[] | undefined {
   while (PLACE.lastIndex < value.length) {
     const found = PLACE.exec(value);
     if (!found) return undefined;
-    const paragraphs = found[3] === undefined ? undefined : paragraphList(found[3]);
-    if (found[3] !== undefined && !paragraphs) return undefined;
+    const paragraphs = found[4] === undefined ? undefined : paragraphList(found[4]);
+    if (found[4] !== undefined && !paragraphs) return undefined;
     out.push({
-      ...(found[1] !== undefined ? { headings: found[1].slice(1, -1).split("” > “") } : { number: found[2]! }),
+      ...(found[2] !== undefined ? { ...(found[1] !== undefined ? { anchor: found[1] } : {}), headings: found[2].slice(1, -1).split("” > “") } : { number: found[3]! }),
       ...(paragraphs ? { paragraphs } : {}),
     });
   }
@@ -108,6 +114,7 @@ export function printedPlaces(value: string): string | undefined {
     const own = headings.pop()!;
     // The comma after a heading goes inside its marks, as the style puts it.
     const names = [own, ...headings.reverse()].join(" under ");
+    if (place.anchor !== undefined) return `${names} (#${place.anchor})${paragraphs ? `, ${paragraphs}` : ""}`;
     return paragraphs ? `${names.slice(0, -1)},” ${paragraphs}` : names;
   }).join("; ");
 }

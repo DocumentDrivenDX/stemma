@@ -914,6 +914,9 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   },
   "table": {
    "type": "string"
+  },
+  "columns": {
+   "type": "string"
   }
  },
  "Passage": {

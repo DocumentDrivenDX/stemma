@@ -904,7 +904,8 @@ is not part of the publication. `report.typ` escapes all text (G5).
 **Places by section.** A `section` locator in the form of CONTRACT-001 G that
 names headings, or a number with paragraphs, is printed as the place itself, with
 no term of the style's before it: `§ 4.2, para. 3`; `“Isolation levels,” para. 2`;
-for a repeated heading `“Example” under “Waiting,” para. 1`; several places
+for a repeated heading `“Example” under “Waiting,” para. 1`; for one named by
+its anchor `“Databases” (#pro-devs), para. 1`; several places
 separated by semicolons, with an en dash in a range of paragraphs. Any other
 value of a `section` locator, a bare number included, is given to the style,
 which prints its own term. Several passages of one quotation that are located by

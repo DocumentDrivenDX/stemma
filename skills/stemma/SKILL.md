@@ -199,7 +199,9 @@ holds them, report this; do not delete files or rewrite git history unasked.
   think text was misread, record a flag (`review add --outcome flagged --actor
   model:<your name>`); only a person corrects it and seals the edit.
 - **Never type or regenerate a quotation.** Select evidence by passage address,
-  run `passage capture`, and make the citation with `record add citation` giving
+  run `passage capture` (for many, list them in a JSON-lines file and run
+  `passage capture --input <file>`, read what it would capture and what it
+  could not, then add `--save`), and make the citation with `record add citation` giving
   `"passage"` and no `quotation` or `locator`; the script copies both. If you
   must record the author's own existing citation, enter their words exactly as
   written and let the checks compare them.
@@ -555,6 +557,8 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `source seal <text id> --actor person:<name>` | Record edits a person made to page files |
 | `review add …` / `review list` / `coverage [<text id>]` | Track reviews and flags; show verification coverage and disagreements |
 | `passage find --source <id\|key> <words>` / `passage capture --address <address> [--to <later address>]` | Find words in any kind of block, whatever their case and inside longer words; copy a passage, or everything from one place to a later one, with its locator |
+| `passage capture --source <id\|key> --row <label> [--table <words>]` | Copy one table row, whole, by the words of its first cell, only where one row fits |
+| `passage capture --input <file\|-> [--save]` | Many at once from JSON lines, `{"source", "words"}` or `{"source", "row", "table"?}`: captures each that stands in exactly one place as given, lists the rest with what was found; without `--save` it only shows what it would capture |
 | `passage link [--actor <kind>:<name>]` | Once cited sources' text is held: for every chapter citation with a quotation, find the words in the cited source, copy them into a passage and name it in the citation record, only where all of its source files could be searched and they stand in one place that fits the cited page. Lists every other citation with why. Safe to run again (see The chapters in the browser) |
 | `resolve <source id\|key> [--via crossref\|internet_archive --identifier <value>]` | Make and save a catalogue lookup (uses the network) |
 | `cite format --input <absolute file>` | Format notes and a bibliography in Chicago notes-and-bibliography style (18th edition, citeproc-js) from source records: `{"notes": [[{"key": "…", "locator": "…"}], …]}` |
@@ -1069,8 +1073,15 @@ or `version` in a plan); never guess one.
 - **Quoting code, output and tables.** Capture the passage and cite it: its
   quotation keeps the source's lines, indents and spacing, and `build report`
   prints it as a block, with whole table rows as a table. To keep a table's
-  cells, capture from the start of a row to the end of a row, and include the
-  heading row if the reader needs it; none is added. `quote.present` reports
+  cells, capture from the start of a row to the end of a row. To take one row by
+  what its first cell says, run `passage capture --source <id|key> --row
+  <label> [--table <words of its caption or heading>] --actor …`; it captures
+  only where one row fits, else it lists the rows that do. A passage of body
+  rows keeps the table's header rows beside it (`columns` in its record), and
+  `passage find` and `passage capture` print them, so the cells can be read with
+  what their columns mean; they are not part of the quotation, and a build
+  prints only the rows quoted, so capture from the header row if the reader of
+  the report needs it. `quote.present` reports
   `layout_differs` where a quotation of preformatted text has the words with
   other line breaks, indents or spacing: capture the lines again, and never
   retype them. A chapter file has no code block, so quote there only words
@@ -1115,7 +1126,10 @@ or `version` in a plan); never guess one.
   checked against the live page. The paragraph number is Stemma's own count: a
   reader finds it by counting under that heading. To copy a longer stretch, find
   its first and last words and run `passage capture --address <first> --to
-  <last>`. A `loose` match differs in case or is part of a word: the address
+  <last>`. Where tabs repeat the same headings, a heading that carries the page's
+  own anchor is named from it, as `#pro-devs > “Databases”, para. 1` (printed
+  `“Databases” (#pro-devs), para. 1`); with no anchor the paragraph number
+  stays. A `loose` match differs in case or is part of a word: the address
   covers whole words, so read what it holds before capturing it.
 - **Where there is no section.** Words before the first heading, under headings
   that repeat with nothing above to tell them apart, in a note, or in a source

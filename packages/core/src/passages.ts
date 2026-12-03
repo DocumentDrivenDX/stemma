@@ -96,7 +96,12 @@ export function locatorOf(view: TextView, stream: StreamName, start: number, end
  */
 export interface FoundPassage {
   text: string; address: string; match: "exact" | "normalized" | "loose"; places: string[]; locator?: Locator; link?: string; exact: string; quotation: string;
+  /** The header rows of the table, where the words are body rows of it (CONTRACT-001 G). */
+  columns?: string;
 }
+
+/** The header rows a passage of body rows keeps with them. */
+export const headerRowsOf = (layout: LayoutPiece[]): string | undefined => layout.find((p) => p.columns !== undefined)?.columns;
 
 /** Lower case, one unit for each unit, so that an offset in it is an offset in the text. */
 const anyCase = (text: string): string => text.replace(/[\p{Lu}\p{Lt}ς]/gu, (c) => {
@@ -142,10 +147,12 @@ export function searchPassages(corpus: Corpus, source: string, words: string, mo
     const exact = view.streams[stream].text.slice(start, end);
     const locator = locatorOf(view, stream, start, end);
     const link = placeLink(corpus, view.id, locator);
+    const layout = layoutOf(view, stream, start, end);
+    const columns = headerRowsOf(layout);
     return {
       text: view.id, address: addressText(view.id, view.address(stream, start, end)), match,
       places: view.partsOf(stream, start, end).map((i) => placeOf(view, i)), ...(locator ? { locator } : {}), ...(link ? { link } : {}),
-      exact, quotation: quotationText(exact, layoutOf(view, stream, start, end)),
+      exact, quotation: quotationText(exact, layout), ...(columns ? { columns } : {}),
     };
   });
   return { found, total: hits.length };
@@ -212,6 +219,7 @@ export function capturePassage(corpus: Corpus, request: CaptureRequest) {
     passage: id, text: view.id, address: addressText(view.id, anchor), exact, quotation: quotationText(exact, layout), locator,
     places: view.partsOf(stream, start, end).map((i) => placeOf(view, i)), method: view.method,
     ...(placeLink(corpus, view.id, locator) ? { link: placeLink(corpus, view.id, locator)! } : {}),
+    ...(headerRowsOf(layout) ? { columns: headerRowsOf(layout)! } : {}),
   };
 }
 
