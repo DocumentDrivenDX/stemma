@@ -58,6 +58,7 @@ export const FAST: string[] = [
   "originals",
   "page-labels",
   "record-list",
+  "reviewers",
   "passage-link",
   "pdf-code",
   "pdf-facts",

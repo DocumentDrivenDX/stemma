@@ -650,6 +650,16 @@ writes the pinned form in its place and reports it `revised`, with no `replace`:
 the style is the same. Any other recorded name `differs`, as a different value
 does.
 
+**Reviewers.** `Project.reviewers` is optional: a list of the names whose
+`person` actors count, for this project, as human review. People write it; an
+agent adds no name to it. Each entry is a name exactly as a `person` actor
+writes it (`--actor person:<name>` writes `name`). With the list absent, nothing
+reads it. With it set, `review.listed` (CONTRACT-002 C) reports each `person`
+actor in a record in effect whose `name` is not on the list, comparing names
+code point for code point. The list is a report setting: no command refuses a
+record for it, and it changes no review mark, no count of what is unreviewed,
+and no other check.
+
 **Citations.** A `citation` record is written only for an occurrence in the
 author's existing manuscript: by takeover for an imported one, by `rounds
 choose` where the author binds a reference that takeover left as typed text, or

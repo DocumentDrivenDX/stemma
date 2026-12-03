@@ -306,6 +306,8 @@ const PLAIN_CHECKS: { id: string; question: string; looks: string; limit: string
     limit: "It reads only passages you or the assistant linked to a claim. It does not read what they say." },
   { id: "cite.unlinked", question: "What is each citation there for?", looks: "Citations not linked to a recorded claim, in your manuscript or without one in your citation records, are listed for information. They are not problems, and nothing needs doing.",
     limit: "A link records what the citation is meant to bear on. It does not show that the source supports it." },
+  { id: "review.listed", question: "Is everyone your records name as a person on your list of reviewers?", looks: "Where your project lists its reviewers, a record that names someone else as the person who wrote, reviewed or decided something is listed, with the name. Nothing is refused, and no review mark changes.",
+    limit: "It compares names as written. It does not show who really did the work, and it reports nothing until people on the project write the list." },
   { id: "draft.marked", question: "Which passages still need a source?", looks: "A passage marked as needing a source should have a citation with a source and a page or other place, in the passage, its sentence or a note on it.",
     limit: "It reads only marked passages. It does not find an unmarked assertion that needs a source." },
   { id: "quote.self", question: "Is your own argument presented as a quotation?", looks: "A quotation of eight or more words that you attribute to a source is compared with the claims recorded as your own argument.",

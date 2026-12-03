@@ -29,6 +29,7 @@ export const CHECK_DESCRIPTIONS: Record<string, string> = {
   "construct.complete": "whether each construct has a definition and ownership",
   "claim.inactive": "manuscript text linked to a retired claim",
   "cite.unlinked": "citations not linked to any claim",
+  "review.listed": "people named in records who are not on the project's reviewers list",
   "takeover.removal": "claims left without support by removing a citation",
   "draft.marked": "passages marked as needing a source",
   "support.current": "whether each cited claim has a current claim-support record, and what it says",

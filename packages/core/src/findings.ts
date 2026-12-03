@@ -428,6 +428,11 @@ export const TEMPLATES = {
     "A retired claim is one that is no longer held. Text still marked with it may argue something you gave up, and nothing now records what that text rests on.",
     ["Reread the passage. If it still says something you hold, put the ID of a claim in effect in its mark (the evidence names a replacement where one is recorded). If not, revise or remove the words. If they assert no recorded claim, remove the claim mark and keep the text. Writing can carry on meanwhile."]),
   "claim.inactive:check_error": CHECK_FAILED,
+  "review.listed:not_listed": explain(
+    "A record names a person who is not on the project's list of reviewers in stemma.json.",
+    "The project counts only the people on that list as human review. A name off it may be someone the list leaves out, a name spelled another way, or a name nobody on the project gave, so what the record says this person wrote, reviewed or decided is not what the project counts as a person's review. Nothing was refused, and the record and its review mark are unchanged.",
+    ["Look at the record and at who the evidence names. If the person should count, a person on the project adds the name, written exactly as the record has it, to reviewers in stemma.json; an assistant never adds a name to it. If the name is a listed reviewer's written another way, or nobody on the project gave it, a person can review the record again under their listed name. A person may also explain or dismiss this finding. Writing can carry on meanwhile."]),
+  "review.listed:check_error": CHECK_FAILED,
   "cite.unlinked:no_claim": explain(
     "A citation is linked to no recorded claim, so nothing says what it is cited for. It is listed for information.",
     "Without that link, nothing records which assertion this source is meant to bear on, so whether the source supports it cannot be followed or judged.",
