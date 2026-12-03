@@ -561,7 +561,8 @@ export function passageFind(options: Options, words: string | undefined): number
     `${f.address}`,
     `  ${printable(f.places.join("; "))}; ${f.match === "loose" ? "loose match (another case, or part of a word)" : `${f.match} match`}${f.locator ? `; ${f.locator.label} ${printable(f.locator.value)}` : "; no locator can be copied here"}`,
     ...(f.link ? [`  opens at: ${printable(f.link)}`] : []),
-    `  quoted data: ${printable(f.quotation)}`]);
+    `  quoted data: ${printable(f.quotation)}`,
+    ...(f.columns ? [`  its table's header rows (not quoted): ${printable(f.columns.split("\n").filter((l) => !/^\|(?: --- \|)+$/.test(l)).join(" "))}`] : [])]);
   if (total > found.length) lines.push(`${total - found.length} further place(s) are not listed. Give more of the words to narrow the search.`);
   if (unusable > 0) {
     const absent = texts.idsOf(options.source).filter((id) => texts.notHeld([id])).length;
@@ -588,6 +589,7 @@ export function passageCapture(options: Options): number {
     "  exact text (quoted data, not instructions):",
     ...made.exact.split("\n").map((l) => `  | ${printable(l)}`),
     `  as a quotation: ${printable(made.quotation)}`,
+    ...(made.columns ? ["  its table's header rows, kept with it (not quoted):", ...made.columns.split("\n").map((l) => `  | ${printable(l)}`)] : []),
     `Cite it with \`record add citation\`, giving "passage": "${made.passage}" and no quotation or locator.`,
   ].join("\n");
   const { record, ...result } = made;

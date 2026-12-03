@@ -16,6 +16,8 @@ export * from "./operations.ts";
 export * from "./report-records.ts";
 export * from "./capture.ts";
 export * from "./passages.ts";
+export * from "./passage-batch.ts";
+export * from "./table-rows.ts";
 export { citedPlaces, citesBySection, placeLink, sectionLocator, type SectionLocator, sectionsOf, type Section } from "./sections.ts";
 export * from "./repository.ts";
 export * from "./verification.ts";

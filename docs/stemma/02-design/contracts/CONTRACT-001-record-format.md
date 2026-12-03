@@ -421,14 +421,19 @@ address, in order. Each piece (`LayoutPiece`) holds `role` (`preformatted` or
 `table`), `start` and `end` (offsets in `quote.exact`, in code points), and for
 a table whose touched rows are all quoted whole, `table`: those rows as pipe
 rows (CONTRACT-007 E), with a delimiter row after the header rows among them.
-A table piece without `table` is part of a row, whose cells are not kept. Words
+Where `table` holds only body rows of a table that has header rows, the piece
+also holds `columns`: the table's header rows as pipe rows with the delimiter row
+after them, so that the quoted cells can be read with what their columns mean.
+`columns` is copied from the same block; its words are not part of the passage's
+quotation. A table piece without `table` is part of a row, whose cells are not kept. Words
 within one cell, and notes, have no piece. A writer records the field where there
 is a piece, and also, empty, for a main-text passage of a source file converted
 by rules version 3 from HTML, Markdown, or PDF, where there is none. A record made
 before the field has none, and is read from the text. `quote.present` fails a
 record whose `layout` differs from what the text at its address gives
-(`passage_differs`). An older version of Stemma reports `layout` as an unknown
-field.
+(`passage_differs`); a piece recorded without `columns`, as one made before the
+field, is compared without it. An older version of Stemma reports `layout`, and
+`columns` in it, as unknown fields.
 
 **Places by section (FR-101).** A passage copied from the main text of a source
 file of a web page or Markdown original (`text/html`, `application/xhtml+xml`,
@@ -447,7 +452,7 @@ captions are not counted. The `value` is:
 ```text
 value = place *( "; " place )
 place = name [ ", " ( "para. " | "paras. " ) numbers ]   numbers: 2-3, 5
-name  = number | quoted *( " > " quoted )                quoted: “heading words”
+name  = number | [ "#" anchor " > " ] quoted *( " > " quoted )   quoted: “heading words”
 ```
 
 - `number` is the section number the heading states: after `§`, `Section` or
@@ -464,7 +469,12 @@ name  = number | quoted *( " > " quoted )                quoted: “heading word
   that a page puts beside it as a link, with any double quotation marks of its
   own made single. A heading that repeats takes as many of the headings directly
   above it, outermost first, as make it the only one. Where that never happens,
-  the passage keeps the paragraph number.
+  as on a page whose tabs each repeat the same headings, the name starts with the
+  anchor of the first heading it lists, `#anchor > “heading words”`, taking as
+  few headings above as make it the only one; that heading's anchor is the one its
+  source file holds (CONTRACT-007 I), with no white space, comma, semicolon or
+  curly quotation mark in it. Where no anchor tells it apart either, the passage
+  keeps the paragraph number.
 - A passage that runs through more than one section lists each; one that holds no
   paragraph of a section (a heading or a caption) names the section alone.
 - `anchor`, an optional field of the locator, is the original's own anchor of the
