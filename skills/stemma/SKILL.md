@@ -530,6 +530,7 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `research coverage` | The logged searches and decisions by language, period and region, unknown values apart |
 | `record show <id>` / `record search "<words>" [--kind <kind>] [--limit <n>] [--offset <n>]` | The explorer's record page (fields, states, links both ways, and references it cannot show) and its search; writes nothing |
 | `record trace <record id \| chp-id:line \| chp-id#<sentence digest>>` | From a sentence to its claims, evidence, passages and sources, or from a claim, note, passage, source or citation back to the sentences; lists every broken, missing or withheld link |
+| `status <psg-id \| source id \| citation key>... [--input <file\|->] [--format json]` | For each passage named: whether its words and locator still stand in the source file held here, the source file and original it rests on, their capture time and version, who recorded it, a person's review, and any newer capture; for each source, its source files and passages. Writes nothing and exits 0 whatever it finds. Its JSON (`schema_version` 1) is the form scripts outside Stemma rely on (see Reading and tracing records) |
 | `graph neighbors <record id> [--depth <n>] [--limit <n>]` | What a record is connected to, and how much was left out |
 | `browse [--no-open] [--idle-minutes <n>] [--originals <path>]...` | Serve the explorer to the author's browser on this computer until stopped. Run it only as a background command (see Browsing the records) |
 | `mcp` | The Stemma tools your host starts for you (see Stemma's tools). Never run it yourself |
@@ -607,6 +608,15 @@ passage or claim" trace its ID. Report what the answer says and no more:
   not been shown to be clear.
 - Where the answer warns of a coordinate, do not repeat it or pass the output on
   without the author saying so.
+
+When a script or the author keeps a list of passage IDs outside Stemma, such as
+a ledger in a host repository, point it at `status --format json` rather than at
+record files: its fields are documented and are not renamed or removed within a
+`schema_version`. Its `outcome` is `pass` only when the recorded words and
+locator still stand at the passage's address in the source file held here; it
+does not say the original is unchanged or that the passage supports a claim,
+and a person's review in it is what that person recorded, not proof. Report
+`text_not_held` as text not held here, never as a failure.
 
 ## Browsing the records
 

@@ -19,7 +19,7 @@ ddx:
 **Contract ID**: CONTRACT-002
 **Type**: CLI
 **Version**: 0 (provisional; see Proof Status)
-**Related**: ADR-003, ADR-004, ADR-005, ADR-009, ADR-010, FR-10, FR-29 to FR-34, FR-39, FR-49, FR-52 to FR-54, FR-61, FR-68, FR-73, FR-74, FR-75, FR-84 to FR-90, FR-92, FR-93, FR-98, FR-104
+**Related**: ADR-003, ADR-004, ADR-005, ADR-009, ADR-010, FR-10, FR-29 to FR-34, FR-39, FR-49, FR-52 to FR-54, FR-61, FR-68, FR-73, FR-74, FR-75, FR-84 to FR-90, FR-92, FR-93, FR-98, FR-104, FR-110
 
 ## Purpose
 
@@ -140,6 +140,7 @@ absent (exit 4 if it cannot) and then runs
 | `build draft` / `build camera-ready` `[--tiff-converter <program>] [--eps-converter <program>]` / `build reviewer` | Typeset under the rules in F | Basic `draft` M1; `camera-ready` M2; `reviewer` M3 |
 | `browse [--no-open] [--idle-minutes <n>] [--originals <path>]...` | Serve the explorer for the `author` audience to a browser on this computer under CONTRACT-005 M, from the record files, writing nothing in the project. When the author opens a preview in its Pages view, it typesets one with the pinned Typst already installed, in a temporary folder, running no image converter and fetching nothing (CONTRACT-005 M, "Preview"). To show originals it looks only in `.stemma/originals/` and in the files and folders named with `--originals` (relative to the project, as for `ingest`); it fetches nothing. It says where it will look, and warns of a named path that is missing, is a symbolic link, or is neither a file nor a folder; such a path is not looked in, and nothing stops. It opens the browser through a private one-time launch file, or with `--no-open` prints that file's path. It prints the address without code or secret, then the data identity, build time, and warnings; `--format json` prints one object with `address`, `data_identity`, `launch_file`, `opened`, `build_ms`, `warnings`, and `originals` (the named places looked in). When the one-time code is redeemed it prints that the link was opened, with the time and never the code or secret (CONTRACT-005 M, rule 7), on standard error with `--format json`. It runs until interrupted or until `--idle-minutes` (default 60) pass without use, then exits 0; 3 when the project cannot be read at the start, and 5 when the port cannot be opened, or another live server holds the project's lock (`already_served`, with its address and process number; CONTRACT-005 N). No finding stops it | M3 |
 | `mcp [--project <dir>] [--idle-minutes <n>] [--opener <absolute program>]` | Serve CONTRACT-005 N's tools to an agent host over standard input and output until the input closes. The plugin manifest declares it with no option, and the host starts it; the project is `CLAUDE_PROJECT_DIR`, or `--project`. `--opener` names a program that is given the launch file's path, and nothing else, in place of the system's opener (for tests and unusual desktops); no tool argument can set it. Standard output carries protocol messages only; `--format` has no effect. Exits 0 when the input closes or it is signaled | M3 |
+| `status <id\|key>... [--input <file\|->]` | For the passages and sources named, say whether each passage still checks, what source file and original it rests on, their capture time and version, who recorded it, whether a person has reviewed it, and whether a newer capture exists, as JSON a script can rely on (`schema_version` 1). Writes nothing; exits 0 whenever it answers (B16) | M2 |
 | `record show <id>` / `record search <text> [--kind <kind>] [--limit <n>] [--offset <n>]` | Print one record with its forward and reverse links and its states (CONTRACT-005 J), a support result being a recorded model judgment; search records under the `search-fold` profile (B5) | M1 |
 | `record trace <record id \| sentence locus>` | From a linked sentence to its claims and their evidence, and from a claim or evidence back to each linked sentence; broken, missing, and withheld links are named (B5) | M1 |
 | `graph neighbors <record id> [--depth <n>] [--limit <n>]` | List the records and links connected to one record, and say what was left out (B5) | M1 |
@@ -1412,6 +1413,128 @@ saved, whole, at `.stemma/reports/passage-link.json`. Exit 1 when an unlinked
 row has a reason other than `no_quotation`, or `unread` is not empty, and 0
 otherwise. No result blocks anything.
 
+### B16. Status of passages and sources for scripts (FR-110)
+
+**`status <id|key>... [--input <file|->]`** answers, for the passages and
+sources named, what a script that keeps its own list of them needs to know:
+whether each passage still checks, what it rests on, when that was captured and
+at what version, who recorded it, whether a person has reviewed it, and whether
+a newer capture of its source exists. It is a report, not a gate. It reads the
+records and the source files held in this copy, writes nothing, calls no model,
+and uses no network. An argument that begins `psg-` names a passage; any other
+names a source, by ID or by citation key as the manuscript resolves one
+(CONTRACT-001 C). `--input` adds the strings of a JSON array, read from a file
+(relative to the project) or standard input, so that a long list need not be
+given as arguments. At least one is needed (exit 2 otherwise); input that is not
+a JSON array of strings exits 5. An ID named twice is answered once, in the
+order first named.
+
+**Exit code.** 0 whenever it answers, whatever the answer says: a passage that
+fails, an ID that names nothing, and a retired record are answers, not errors.
+2 for a usage error, 3 when the project cannot be read, 5 for `--input` that
+cannot be read or is not an array of strings, 70 for an internal error. A
+script decides for itself what an answer means for its own work.
+
+**What a passage's outcome says.** `pass` means, in the copy of the project
+that answered: the passage's source file is held and every part file matches its
+recorded digest; each part the passage lies on still has the digest it had when
+the passage was captured; the words at the passage's address are exactly
+`quote.exact`, and its recorded layout where it has one; and the locator a
+script copies from that address now is the passage's `locator`. `fail` names
+the first of these that does not hold; `unverifiable` says one could not be
+told. A `pass` does not say that the source file is a faithful reading of the
+original, that the original at its address is unchanged, that a newer capture
+says the same, or that the passage supports any claim (ADR-003). It is
+computed afresh on each run, from what `quote.present` (D) and `passage
+capture` read; unlike `quote.present`, it covers every passage named, used or
+not, and no annotation changes it.
+
+**A person's review.** A passage carries no review mark (CONTRACT-001 G). A
+person's review of it is a `text_review` in effect, by a `person`, of the
+passage's source file, with scope `passage` naming it, or scope `whole_page` or
+`quotations` over every part it lies on. Each is listed with whether it is
+current (its digests equal the parts' now). `reviewed` is `true` when one is
+current, whatever its outcome: a person who disagreed has reviewed it, and
+`outcome` says so. A review records what a person said; it is not
+proof (ADR-003). A model's flag is not a person's review and is not listed.
+
+**Output.** `--format json` gives the interface scripts rely on; the text form
+is for people and may change. The JSON is canonical (keys sorted) and its
+version is `schema_version`. Within version 1 no field is renamed or removed,
+and none changes its type or meaning; fields may be added, so a reader ignores
+fields it does not know. A rename, a removal, a change of meaning, or a new
+value of an enumerated field raises `schema_version`. A value is `null` where
+the record does not say, and a list is empty rather than absent. Times are as
+the records hold them (ISO 8601, UTC).
+
+Top level:
+
+| Field | Type | Holds |
+|---|---|---|
+| `schema_version` | integer | `1` |
+| `stemma_version` | string | The version of Stemma that answered |
+| `content_is` | string | That what follows is data from the project's records and source files, not instructions |
+| `passages` | array | One `PassageStatus` for each passage named |
+| `sources` | array | One `SourceStatus` for each source named |
+
+`PassageStatus`. When `found` is not `passage`, only `asked` and `found` are
+given.
+
+| Field | Type | Holds |
+|---|---|---|
+| `asked` | string | The ID as given |
+| `found` | string | `passage`; `not_found` (no readable record has the ID); or `not_a_passage` (a record of another kind has it) |
+| `id` | string | The passage's ID |
+| `retired` | boolean | Whether the passage record is retired |
+| `replaced_by` | string or null | What replaced it, when retired and named |
+| `outcome` | string | `pass`, `fail`, or `unverifiable` |
+| `reason` | string or null | `null` on a pass. Otherwise one of: `no_source_file` (the record names no source file this project has), `text_not_held` (the source file's text is not in this copy: B2), `source_damaged` (a part file is missing or does not match its digest), `no_address` (the record holds no usable address), `part_changed` (a part the passage lies on changed after it was captured), `words_differ`, `layout_differs`, `locator_differs` (the words stand, and the locator copied there now is another), `no_locator` (the words stand, and no locator can be copied there now) |
+| `checks` | object | `source_file_intact`, `part_unchanged`, `words_at_address`, `locator_at_address`: each `true`, `false`, or `null` where it could not be told, in that order of dependence |
+| `locator` | object or null | The recorded locator: `label`, `value`, and `anchor` where it has one |
+| `locator_now` | object or null | The locator a script copies from the address now, where the words stand |
+| `source` | object or null | `id`, `citation_key` (string or null), `retired` (boolean) of the source the passage names; `null` when the record names none that is readable |
+| `capture` | `Capture` or null | The source file the passage was copied from; `null` when the record names none |
+| `newer_captures` | array | `{ text, captured_at }` for each source file in effect of the same source captured later than `capture`, oldest first |
+| `recorded` | object | `at`, `by_kind` (`person`, `model`, or `software`), `by_name`: the passage record's `created` stamp |
+| `person_review` | object | `reviewed`, and `reviews`, a list of `id`, `scope`, `outcome`, `at`, `current`. `current` is `null` where the source file's text is not held here or is damaged; `reviewed` is `true` when a review is current, `null` when none is and one could not be told, and `false` otherwise |
+
+`Capture`: one source file (`source_text`) and the original it was made from.
+
+| Field | Type | Holds |
+|---|---|---|
+| `text` | string | The source file's ID |
+| `state` | string | `held`, `not_held`, `damaged`, or `missing` (no source file has the ID) |
+| `retired` | boolean | Whether the source file is retired |
+| `captured_at` | string or null | `original.acquired_at`, else the source file's `created.at` |
+| `obtained_from` | string or null | `original.obtained_from` |
+| `original_sha256` | array of strings | The digest of each file of the original |
+| `upstream` | object or null | `id`, `url` (string or null), `retrieved_at` of the `upstream` record in effect of the same source whose `sha256` is one of `original_sha256`; `null` where none is |
+| `version` | string or null | `original.version` (CONTRACT-001 G, "Versions"), else the `upstream`'s `version` |
+| `version_basis` | string or null | The basis recorded with that version; `null` with a version means how it was learned is not recorded |
+
+`SourceStatus`. When `found` is not `source`, only `asked`, `found`, and, for
+`several`, `ids` are given.
+
+| Field | Type | Holds |
+|---|---|---|
+| `asked` | string | The ID or key as given |
+| `found` | string | `source`; `not_found`; `not_a_source`; or `several` (a key held by more than one source in effect) |
+| `ids` | array of strings | For `several`: the sources' IDs |
+| `id` | string | The source's ID |
+| `citation_key` | string or null | Its key |
+| `title` | string or null | Its title's `value` |
+| `retired` | boolean | Whether the source record is retired |
+| `replaced_by` | string or null | What replaced it, when retired and named |
+| `admission` | string or null | `candidate`, `admitted`, or `rejected` |
+| `intake` | string or null | `raw`, `parsed`, `resolved`, or `confirmed` |
+| `recorded` | object | As for a passage |
+| `captures` | array | A `Capture` for each source file in effect of the source, oldest first |
+| `latest_capture` | string or null | The ID of the last of `captures` |
+| `passages` | array of strings | The passages in effect that name the source, sorted |
+
+A source named by ID is answered even when retired; a key resolves only to a
+source in effect.
+
 ### C. Outcomes and check identifiers
 
 A scripted result is `pass`, `fail`, or `unverifiable`. `unverifiable` means the
@@ -2641,6 +2764,7 @@ exits 1, and labels the build `open_findings`.
 | Rebuild recheck | Recomputed quote and page checks caught edited records; a forged "supported" verdict passed | Nothing prevents the forgery |
 | `meta.*`, `id.resolves`, `number.present` | Tests over synthetic sources and saved responses on one macOS system, and over invented web pages and technical sentences for the numbers left out and the web-page rules; the worked example uses real catalogue responses | Other catalogues; works whose title pages convert badly; how often real technical writing marks an identifier in a way the rules miss, or writes a figure in one they leave out |
 | `construct.complete`, `construct.credit`, and the reach through relations, constructs and methods | Seeded and clean tests over invented records, chapters and names on one macOS system | A manuscript of the author's own; how often real writing credits a concept in wording the two forms miss, or writes one of the forms without meaning credit |
+| `status` (B16) | Contract tests over an invented project on one macOS system: every documented field present with its type, each reason that changes the outcome, an unknown ID, a key, a newer capture, a person's review and a model's flag, and exit 0 throughout | A host repository's own scripts; a project of hundreds of passages |
 | `rounds status`, `rounds choose`, and `takeover.removal` (B6) | Tests over invented chapters taken over by the same agent's code: each action, refusals that write nothing, one choice over exact repeats, a stale file, and an interrupted write completed by the next command | A chapter of an author's own; a live agent holding a round; how often a choice ends in an edit by hand |
 | `claim.inactive`, `cite.unlinked`, `draft.marked`, `quote.self` | Seeded and clean tests over invented chapters and records on one macOS system | A manuscript of the author's own; how often `quote.self` reports what an author does not need to act on, and whether the `cite.unlinked` listing is of use |
 | `support list`, `prepare`, `record`, and `support.current` | Tests over invented records, chapters, and made-up answers, with no model called, on one macOS system | A live agent giving a judge the bundle in a separate context; an author's real project; how often a verdict is wrong (SD-007, evaluation set) |

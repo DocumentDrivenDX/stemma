@@ -20,7 +20,7 @@ ddx:
 **Priority**: P0
 **Owner**: product owner
 **Covered PRD Subsystem(s)**: 7. Verification and reports
-**Covered PRD Requirements**: FR-29, FR-30, FR-31, FR-32, FR-33, FR-34, FR-52, FR-53, FR-54, FR-74, FR-107
+**Covered PRD Requirements**: FR-29, FR-30, FR-31, FR-32, FR-33, FR-34, FR-52, FR-53, FR-54, FR-74, FR-107, FR-110
 **Cross-Subsystem Rationale**: None — single subsystem.
 
 ## Overview
@@ -154,6 +154,8 @@ BLK-04 (FR-53, P0, M1). Every build must report each partly supported or unsuppo
 BLK-05 (FR-53, P0, M1). A build must check whether support records are present and current and what they found; it must not call a model or rerun verdicts.
 
 BLK-08 (FR-53, P0, M1). Reports must show a citation linked to no recorded claim, so that the author can link it, and text linked to a retired claim.
+
+BLK-09 (FR-110, P1, M2). A script must be able to ask, for the passages and sources it names, whether each passage still checks and what it rests on (source file, original, capture time, version, who recorded it, a person's current review, a newer capture), as JSON with a `schema_version` whose fields are documented and are not renamed or removed within a version. The answer must write nothing, and its exit code must not depend on what it finds. **Built** (CONTRACT-002 B16).
 
 #### In-agent feedback
 
