@@ -36,7 +36,7 @@ export function originalResults(corpus: Corpus, tools: Record<string, string>): 
       })];
     }
     if (runs.length === 0) {
-      return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, meta("fresh_conversion", "none recorded: this says nothing about the text against the original")] })];
+      return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, meta("fresh_conversion", "none recorded (`ingest` records a comparison only when it finds a difference): this says nothing about the text against the original")] })];
     }
     const run = runs.find((r) => currentRun(r.data!, text, tools));
     if (!run) {

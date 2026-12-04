@@ -250,11 +250,11 @@ export async function ingest(options: Options, check: (options: Options) => numb
         say(`  ${label}: ${loaded.directory} is damaged, so it was not compared.`);
         continue;
       }
-      const done = await during(reconvert(root, openCorpus(root), id, original, actor, standing));
+      const done = await during(reconvert(root, openCorpus(root), id, original, actor, standing, false));
       if (!done.reconvertible) say(`  ${label}: its text was supplied, so it cannot be made again from the original.`);
       else {
         compared++;
-        say(`  ${label}: converted again; ${done.parts - done.differing.length} of ${done.parts} parts agree${done.recorded ? "" : ", as already recorded"}`);
+        say(`  ${label}: converted again; ${done.parts - done.differing.length} of ${done.parts} parts agree${done.recorded ? "" : done.run ? ", as already recorded" : "; nothing differs, so no comparison was recorded"}`);
       }
     }
   }

@@ -1,7 +1,7 @@
 // Ingest, and what it may fetch, run through the built
 // command line. Every source here is invented, and nothing uses the network.
 import { describe, expect, test } from "bun:test";
-import { cpSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { cpSync, existsSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { type CheckReport } from "@stemma/core";
 import { fetchBytes, FetchRefused } from "@stemma/workspace";
@@ -14,7 +14,7 @@ describe("ingest (FR-86)", () => {
     captures: [{ source, file: "reef.pdf", url: "https://library.invalid/reef.pdf", retrieved_at: "2026-01-05T09:00:00Z" }],
   });
 
-  test("US-110 one command captures, converts, compares with the original, and checks; running it again adds nothing", () => {
+  test("US-110 one command captures, converts, compares with the original, and checks; running it again adds nothing, and a clean comparison leaves no file", () => {
     const book = new Book();
     const source = book.source("author1850", { issued: { edtf: "1850" } });
     book.file("reef.pdf", reefPdf());
@@ -25,13 +25,14 @@ describe("ingest (FR-86)", () => {
       expect(first.out).toContain(line);
     }
     expect(first.out).not.toContain("NOT CHECKED");
+    // The same converter agrees with its own text by construction: nothing differs, so no comparison file is made.
+    expect(first.out).toContain("nothing differs, so no comparison was recorded");
+    expect(existsSync(join(book.project, "records/comparison-runs"))).toBe(false);
     const files = book.files();
     const second = book.run("ingest", "--plan", planFile, ...AUTHOR);
-    expect(second.out).toContain("0 source file(s) converted again, 1 already had a current comparison");
+    expect(second.out).toContain("1 source file(s) converted again, 0 already had a current comparison");
     expect(book.files()).toEqual(files);
-    // --reconvert converts again all the same, and records nothing that repeats what is recorded.
     const third = book.run("ingest", "--reconvert", ...AUTHOR);
-    expect(third.out).toContain("converted again; 5 of 5 parts agree, as already recorded");
     expect(third.out).toContain("1 source file(s) converted again, 0 already had a current comparison");
     expect(book.files()).toEqual(files);
     const report = book.check();
@@ -52,7 +53,6 @@ describe("ingest (FR-86)", () => {
     book.file("reef.pdf", reefPdf());
     book.run("ingest", "--plan", book.file("plan.json", JSON.stringify(plan(source))), ...AUTHOR);
     rmSync(join(book.project, ".stemma"), { recursive: true });
-    for (const f of readdirSync(join(book.project, "records/comparison-runs"))) rmSync(join(book.project, "records/comparison-runs", f));
     renameSync(join(book.base, "reef.pdf"), join(book.base, "renamed.bin"));
     const without = book.run("ingest", ...AUTHOR);
     expect(without.out).toContain("No original was available for: author1850");

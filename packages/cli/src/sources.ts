@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  applyPageMap, findSource, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, coverageOf, currentReview, searchPassages, InvalidInput, LIMITS, lookupAddress,
+  reconversions, applyPageMap, findSource, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, coverageOf, currentReview, searchPassages, InvalidInput, LIMITS, lookupAddress,
   type OriginalTie, parsePageMap, planComparison, planLabel, planResolution, planReview, planSeal, planSourceText, printable,
   PROPOSAL, type Proposal, readLookup, renderCoverage, type Resolver, RESOLVERS, resolverFor, type ReviewRequest, normalizeText, SourceTexts,
   blobWords, checkRepositoryName, repositoryFile, type RepositoryName, sameRepositoryFile, outermostNumbers,
@@ -388,6 +388,12 @@ export async function reconvert(
   root: string, corpus: Corpus, id: string, original: Original & { name: string }, actor: ConvertRequest["actor"],
   /** A current comparison, when one exists: a result that repeats it is not recorded again. */
   standing?: JsonObject,
+  /**
+   * Whether a comparison in which nothing differs is recorded. `ingest` says no: a fresh conversion by the same
+   * converter that made the text agrees with it by construction, so a file per source says nothing. It still records
+   * every difference, and a clean one where an earlier comparison of this source file exists, so that the newest wins.
+   */
+  keepClean = true,
 ) {
   const text = corpus.texts.get(id);
   if (!text) throw new InvalidInput(`No readable source file has the ID ${id}.`);
@@ -414,9 +420,10 @@ export async function reconvert(
     actor, now: new Date(), token: randomToken,
   });
   const repeats = standing !== undefined && canonical((parseJson(plan.record.text).value as JsonObject).pages!) === canonical(standing.pages!);
-  if (!repeats) writeProjectFile(root, plan.record.path, plan.record.text);
+  const record = !repeats && (keepClean || plan.differing.length > 0 || reconversions(corpus, id).length > 0);
+  if (record) writeProjectFile(root, plan.record.path, plan.record.text);
   return {
-    reconvertible: true as const, run: repeats ? String(standing.id) : plan.record.id, recorded: !repeats,
+    reconvertible: true as const, run: repeats ? String(standing.id) : record ? plan.record.id : undefined, recorded: record,
     parts: plan.parts, differing: plan.differing,
   };
 }
