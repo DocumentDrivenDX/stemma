@@ -207,21 +207,21 @@ Warning: Cannot polyfill `Path2D`, rendering may be broken.
 == 1. Capture
   levy1911: 6 pages written to sources/levy1911/ (text_layer, 5 labelled)
 == 2. Reverify against originals
-  levy1911: converted again; 6 of 6 parts agree
+  levy1911: converted again; 6 of 6 parts agree; nothing differs, so no comparison was recorded
   1 source file(s) converted again, 0 already had a current comparison.
 == 3. Catalogue lookups
   0 lookup(s) made, 0 already saved.
 == 4. Check
 CHECKED CLEAN: the checks found nothing open.
 This does not mean that the book is correct. It covers only what is in these project files.
-Checked the whole project: 22 result(s) passed.
+Checked the whole project: 20 result(s) passed.
 
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
    - not compared with a catalogue: no lookup that found the work is saved: levy1911
    - not corroborated: neither the title page text nor a saved catalogue record shows the title or the year: levy1911
 
 For information, not findings: what has been compared with and reviewed for each source file.
-   - sources/levy1911 (text_layer): 0 of 6 parts reviewed whole by a person; fresh conversion: 6 of 6 parts agree
+   - sources/levy1911 (text_layer): 0 of 6 parts reviewed whole by a person
 
 The whole project is checked each time.
 Full report: $DEMO/quoting-book/.stemma/reports/check.json
@@ -270,7 +270,7 @@ No record problems found.
 
 $ stemma check --project $DEMO/quoting-book
 OPEN FINDINGS: 3 problem(s), 0 could not be checked, 0 kind(s) of check this version does not run. Nothing is blocked.
-Checked the whole project: 46 result(s) passed.
+Checked the whole project: 44 result(s) passed.
 
 1. PROBLEM: A cited page, chapter or paragraph is outside those in your source files.  [locator.extent]
    Why it matters: A page or other locator that is not in the work sends a reader nowhere, and is a common sign of an invented or mistyped citation.
@@ -320,7 +320,7 @@ If the hyphen belongs to the word, the quotation should keep it: look at the pag
    - cit-demo0quote0001: agri-|culture
 
 For information, not findings: what has been compared with and reviewed for each source file.
-   - sources/levy1911 (text_layer): 0 of 6 parts reviewed whole by a person; fresh conversion: 6 of 6 parts agree
+   - sources/levy1911 (text_layer): 0 of 6 parts reviewed whole by a person
 
 For information, not a finding: 1 cited item(s) are unreviewed or not admitted.
    - src-demo0levybook1 (not admitted)
@@ -346,7 +346,7 @@ Stemma holds back no source: any source in this project may be sent to a hosted 
 
 $ stemma check --project $DEMO/clone
 OPEN FINDINGS: 3 problem(s), 0 could not be checked, 0 kind(s) of check this version does not run. Nothing is blocked.
-Checked the whole project: 46 result(s) passed.
+Checked the whole project: 44 result(s) passed.
 
 1. PROBLEM: A cited page, chapter or paragraph is outside those in your source files.  [locator.extent]
    Why it matters: A page or other locator that is not in the work sends a reader nowhere, and is a common sign of an invented or mistyped citation.
@@ -396,7 +396,7 @@ If the hyphen belongs to the word, the quotation should keep it: look at the pag
    - cit-demo0quote0001: agri-|culture
 
 For information, not findings: what has been compared with and reviewed for each source file.
-   - sources/levy1911 (text_layer): 0 of 6 parts reviewed whole by a person; fresh conversion: 6 of 6 parts agree
+   - sources/levy1911 (text_layer): 0 of 6 parts reviewed whole by a person
 
 For information, not a finding: 1 cited item(s) are unreviewed or not admitted.
    - src-demo0levybook1 (not admitted)

@@ -339,7 +339,7 @@ describe("text that is not held (FR-104)", () => {
     const done = await runIngest(book, { fetch: true });
     expect(asked).toEqual([LIVE, SNAPSHOT]);
     expect(done.out).toContain("restored 2 section file(s) of sources/reefpage/. Each has the digest the manifest records.");
-    expect(done.out).toContain("1 already had a current comparison");
+    expect(done.out).toContain("nothing differs, so no comparison was recorded");
     expect(done.out).not.toContain("damaged");
     expect(Object.keys(text)).toHaveLength(2);
     expect(others(book, "")).toEqual(tracked);

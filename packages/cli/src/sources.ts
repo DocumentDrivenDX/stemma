@@ -1,10 +1,10 @@
 // The source commands (CONTRACT-002 B): capture and convert, labels, sealing a
 // person's edits, comparisons, reviews, coverage, passages, and lookups.
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  reconversions, applyPageMap, findSource, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, coverageOf, currentReview, searchPassages, InvalidInput, LIMITS, lookupAddress,
+  activeTexts, type FreshComparison, partDigest, reconversions, applyPageMap, findSource, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, coverageOf, currentReview, searchPassages, InvalidInput, LIMITS, lookupAddress,
   type OriginalTie, parsePageMap, planComparison, planLabel, planResolution, planReview, planSeal, planSourceText, printable,
   PROPOSAL, type Proposal, readLookup, renderCoverage, type Resolver, RESOLVERS, resolverFor, type ReviewRequest, normalizeText, SourceTexts,
   blobWords, checkRepositoryName, repositoryFile, type RepositoryName, sameRepositoryFile, outermostNumbers,
@@ -14,7 +14,7 @@ import {
   canonical, fileDigest, type Corpus, idOf, isObject, isRetired, type JsonObject, parseJson, readVersion, recordedConverter, type RepositoryFile, rulesFor, type VersionBasis, versionWords,
 } from "@stemma/records";
 import {
-  FetchRefused, fetchBytes, hashFile, IMAGE_TYPES,type Original, randomToken, readOriginal, writeProjectFile, writeSourceDirectory,
+  FetchRefused, fetchBytes, findOriginal, hashFile, IMAGE_TYPES,type Original, randomToken, readOriginal, writeProjectFile, writeSourceDirectory,
 } from "@stemma/workspace";
 import { CommandError, emit, namedFile, openCorpus, type Options, reportRecords, requireActor, requireProject, tools, usageError, USER_AGENT, written } from "./context.ts";
 import { TIME } from "./enrich.ts";
@@ -383,18 +383,8 @@ export function canConvertAgain(conversion: JsonObject, media: string): boolean 
   return media === "application/pdf" ? used.includes("pdfjs-dist") : !IMAGE_TYPES.includes(media) && ["born_text", "markup"].includes(String(conversion.method));
 }
 
-/** Converts an original again with a source file's recorded settings and compares each part. */
-export async function reconvert(
-  root: string, corpus: Corpus, id: string, original: Original & { name: string }, actor: ConvertRequest["actor"],
-  /** A current comparison, when one exists: a result that repeats it is not recorded again. */
-  standing?: JsonObject,
-  /**
-   * Whether a comparison in which nothing differs is recorded. `ingest` says no: a fresh conversion by the same
-   * converter that made the text agrees with it by construction, so a file per source says nothing. It still records
-   * every difference, and a clean one where an earlier comparison of this source file exists, so that the newest wins.
-   */
-  keepClean = true,
-) {
+/** Converts an original again with a source file's recorded settings and compares each part, recording nothing. */
+async function compareAgain(corpus: Corpus, id: string, original: Original & { name: string }, actor: ConvertRequest["actor"]) {
   const text = corpus.texts.get(id);
   if (!text) throw new InvalidInput(`No readable source file has the ID ${id}.`);
   const data = text.manifest.data!;
@@ -404,7 +394,7 @@ export async function reconvert(
     throw new InvalidInput(`That file's digest, ${original.sha256}, is not the original this source file was converted from.`);
   }
   const conversion = data.conversion as JsonObject;
-  if (!canConvertAgain(conversion, original.media_type)) return { reconvertible: false as const };
+  if (!canConvertAgain(conversion, original.media_type)) return undefined;
   const labels = new Map(text.parts.map((p) => [p.index, {
     status: String(p.front.label_status) as "labelled", ...(typeof p.front.label === "string" ? { label: p.front.label } : {}),
   }]));
@@ -419,6 +409,24 @@ export async function reconvert(
     tools: [{ name: "stemma-convert", version: rules }, ...(original.media_type === "application/pdf" ? [{ name: "pdfjs-dist", version: PDFJS_VERSION }] : [])],
     actor, now: new Date(), token: randomToken,
   });
+  return { plan, rules };
+}
+
+/** Converts an original again with a source file's recorded settings, compares each part, and records the comparison as asked. */
+export async function reconvert(
+  root: string, corpus: Corpus, id: string, original: Original & { name: string }, actor: ConvertRequest["actor"],
+  /** A current comparison, when one exists: a result that repeats it is not recorded again. */
+  standing?: JsonObject,
+  /**
+   * Whether a comparison in which nothing differs is recorded. `ingest` says no: a fresh conversion by the same
+   * converter that made the text agrees with it by construction, so a file per source says nothing. It still records
+   * every difference, and a clean one where an earlier comparison of this source file exists, so that the newest wins.
+   */
+  keepClean = true,
+) {
+  const made = await compareAgain(corpus, id, original, actor);
+  if (!made) return { reconvertible: false as const };
+  const { plan } = made;
   const repeats = standing !== undefined && canonical((parseJson(plan.record.text).value as JsonObject).pages!) === canonical(standing.pages!);
   const record = !repeats && (keepClean || plan.differing.length > 0 || reconversions(corpus, id).length > 0);
   if (record) writeProjectFile(root, plan.record.path, plan.record.text);
@@ -656,4 +664,56 @@ export async function resolveCommand(options: Options, sources: string[]): Promi
   }
   emit(options, { written: made }, `${lines.join("\n")}\n`);
   return failed ? 1 : 0;
+}
+
+/** What `check` remembers on this computer, in the git-ignored `.stemma/`: that a source file's text agreed with its original as it stood. */
+const REMEMBERED = ".stemma/reconverted.json";
+const CHECKING: ConvertRequest["actor"] = { kind: "software", name: "stemma check" };
+
+interface Remembered { original_sha256: string; rules: string; pages: Record<string, string> }
+
+/**
+ * Converts again, for `check`, each source file whose original is in `.stemma/originals/`, and says whether the text
+ * still agrees with it, a person's corrections undone. Nothing is committed: a conversion that nothing since has
+ * changed is remembered here, so that the next check need not make it again. A source file whose original is not
+ * here is left out, and `check` says it was not compared.
+ */
+export async function freshComparisons(root: string, corpus: Corpus): Promise<Map<string, FreshComparison>> {
+  const out = new Map<string, FreshComparison>();
+  let memory: Record<string, Remembered> = {};
+  try {
+    const read = JSON.parse(readFileSync(resolve(root, REMEMBERED), "utf8")) as unknown;
+    if (isObject(read)) memory = read as unknown as Record<string, Remembered>;
+  } catch { /* nothing remembered yet, or not readable: converted again */ }
+  const next: Record<string, Remembered> = {};
+  for (const [id, text] of activeTexts(corpus)) {
+    if (text.notHeld || !text.usable) continue;
+    const data = text.manifest.data!;
+    const tie = data.original;
+    const files = isObject(tie) && Array.isArray(tie.files) ? tie.files.filter(isObject) : [];
+    const rules = rulesFor(recordedConverter(data) ?? "") ?? CONVERTER_VERSION;
+    const pages = Object.fromEntries(text.parts.map((p) => [String(p.index), partDigest("reconversion", p)]));
+    const known = memory[id];
+    const held = files.find((f) => typeof f.sha256 === "string" && typeof f.size === "number" && known?.original_sha256 === f.sha256);
+    if (known && held && known.rules === rules && canonical(known.pages) === canonical(pages)) {
+      out.set(id, { parts: text.parts.length, differing: [], from: "remembered" });
+      next[id] = known;
+      continue;
+    }
+    for (const file of files) {
+      const path = typeof file.sha256 === "string" && typeof file.size === "number" ? findOriginal(root, { sha256: file.sha256, size: file.size }) : undefined;
+      if (!path) continue;
+      try {
+        const original = { ...readOriginal(path, LIMITS.input_bytes, isObject(tie) && isObject(tie.repository_file)), media_type: String(file.media_type), name: path };
+        const made = await compareAgain(corpus, id, original, CHECKING);
+        if (!made) break;
+        const differing = made.plan.differing.map((d) => ({ index: d.index, differing_words: d.differing_words, differences: d.differences.map((x) => ({ reading: x.reading, other: x.other })) }));
+        out.set(id, { parts: made.plan.parts, differing, from: "now" });
+        if (differing.length === 0) next[id] = { original_sha256: String(file.sha256), rules, pages };
+      } catch { /* an original that cannot be read or converted is as if it were not here */ }
+      break;
+    }
+  }
+  if (canonical(next) !== canonical(memory)) writeProjectFile(root, REMEMBERED, canonical(next));
+  return out;
 }

@@ -168,7 +168,7 @@ STR-03 (FR-87, FR-29, P0, M1). A quotation spanning a page break must match with
 
 PIP-01 (FR-86, P0, M1). One command must capture, convert, compare, look up, and check a project's sources, and a report must list only checks that apply.
 
-PIP-02 (FR-85, P0, M1). A clone that holds the same source files must give the same results without the originals; comparison with an original supplied by path and matched by hash must be optional.
+PIP-02 (FR-85, P0, M1). A clone that holds the same source files must give the same results without the originals, except that a source file whose original is not held is reported as not compared with it (`check` converts a held original again and says so); comparison with an original supplied by path and matched by hash must be optional.
 
 VER-01 (FR-88, P0, M1). Each comparison must be recorded with its tools, each page's agreement, and the differing readings, and run again when text or tools change.
 

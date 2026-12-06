@@ -1,11 +1,12 @@
 // Ingest, and what it may fetch, run through the built
 // command line. Every source here is invented, and nothing uses the network.
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { type CheckReport } from "@stemma/core";
 import { fetchBytes, FetchRefused } from "@stemma/workspace";
-import { AUTHOR, Book, bundleCli, reefPdf, run, verdicts } from "./sources-book.ts";
+import { AUTHOR, Book, bundleCli, evidence, of, reefPdf, run, verdicts } from "./sources-book.ts";
 
 bundleCli();
 
@@ -43,8 +44,38 @@ describe("ingest (FR-86)", () => {
     cpSync(book.project, clone, { recursive: true });
     rmSync(join(clone, ".stemma"), { recursive: true });
     const again = JSON.parse(run(["check", "--project", clone, "--format", "json"]).out) as CheckReport;
-    expect(again.body.results).toEqual(report.body.results);
+    // Only what was compared with the original differs: a clone that does not hold it says so.
+    const withoutComparison = (r: CheckReport) => r.body.results.map((x) => ({ ...x, evidence: x.evidence.filter((e) => e.name !== "fresh_conversion") }));
+    expect(withoutComparison(again)).toEqual(withoutComparison(report));
+    expect(of(again, "source.original").flatMap((r) => evidence(r, "fresh_conversion"))[0]).toContain("none recorded");
     expect(again.body.inputs).toEqual(report.body.inputs);
+  });
+
+  test("check converts a held original again and compares it with the text; nothing is committed", () => {
+    const book = new Book();
+    const source = book.source("author1850");
+    const pdf = reefPdf();
+    book.file("reef.pdf", pdf);
+    book.run("ingest", "--plan", book.file("plan.json", JSON.stringify(plan(source))), ...AUTHOR);
+    const before = book.files().filter((f) => !f.startsWith(".stemma/"));
+    const fresh = (report: ReturnType<Book["check"]>) => of(report, "source.original").flatMap((r) => evidence(r, "fresh_conversion"));
+    // Ingest kept the original and checked: the conversion is remembered here, nothing is committed.
+    const agreed = fresh(book.check())[0];
+    expect(agreed).toContain("all 5 parts agree with a conversion of the original made on this computer");
+    // Remembered or made again, the report says the same.
+    rmSync(join(book.project, ".stemma/reconverted.json"));
+    expect(fresh(book.check())[0]).toBe(agreed);
+    expect(book.files().filter((f) => !f.startsWith(".stemma/"))).toEqual(before);
+    // Words changed without being marked as a correction are a difference, even where the file's digest was brought up to date.
+    const page = before.find((f) => /^sources\/author1850\/pages\/.*\.md$/.test(f) && book.read(f).includes("islets"))!;
+    const changed = book.read(page).replace("37 islets", "38 islets");
+    const manifestPath = "sources/author1850/source.md";
+    const was = createHash("sha256").update(book.read(page).replace(/\r\n/g, "\n")).digest("hex");
+    const now = createHash("sha256").update(changed.replace(/\r\n/g, "\n")).digest("hex");
+    book.write(page, changed);
+    book.write(manifestPath, book.read(manifestPath).replace(was, now));
+    const differs = book.check();
+    expect(verdicts(differs, "source.original")).toEqual(["fail conversion_differs"]);
   });
 
   test("without --fetch nothing is fetched; originals can be given by directory and are matched by digest", () => {

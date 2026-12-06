@@ -1,7 +1,7 @@
 // How a command reaches the restricted store (CONTRACT-001 H). Only `check` and
 // the commands that run the checks, `scan release` and the `restricted` commands
 // read it. No export, map, search, or served page does.
-import { type CheckReport, needsStore, NO_STORE, readEntry, type RestrictedRead, runChecks } from "@stemma/core";
+import { type CheckReport, type FreshComparison, needsStore, NO_STORE, readEntry, type RestrictedRead, runChecks } from "@stemma/core";
 import type { Corpus } from "@stemma/records";
 import { readStoreFiles, RefusedStore, restrictedDirectory, type StoreChoice } from "@stemma/workspace";
 import { CommandError, type Options, tools } from "./context.ts";
@@ -44,5 +44,5 @@ export function storeForChecks(options: Options, root: string, corpus: Corpus): 
 }
 
 /** One run of every check, as `check` makes it: restricted values are compared where the store is here. */
-export const checksOf = (options: Options, root: string, corpus: Corpus): { body: CheckReport["body"]; errors: string[] } =>
-  runChecks(corpus, tools(), storeForChecks(options, root, corpus));
+export const checksOf = (options: Options, root: string, corpus: Corpus, fresh?: ReadonlyMap<string, FreshComparison>): { body: CheckReport["body"]; errors: string[] } =>
+  runChecks(corpus, tools(), storeForChecks(options, root, corpus), fresh);

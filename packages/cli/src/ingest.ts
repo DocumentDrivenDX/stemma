@@ -76,7 +76,7 @@ const during = <T>(work: Promise<T>): Promise<T> => work.catch((error) => {
   throw new CommandError(5, "invalid_input", `${error.message} No source file or record was written for it; what ingest wrote before it stays.`);
 });
 
-export async function ingest(options: Options, check: (options: Options) => number): Promise<number> {
+export async function ingest(options: Options, check: (options: Options) => number | Promise<number>): Promise<number> {
   const actor = requireActor(options, "ingest records who ran it");
   const root = requireProject(options);
   const places = (options.originals ?? []).map((p) => resolve(root, p));

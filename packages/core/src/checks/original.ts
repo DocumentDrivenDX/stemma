@@ -12,7 +12,14 @@ import { activeTexts } from "./structure.ts";
 const at = (name: string, value: string): Evidence => ({ name, class: "location", value });
 const meta = (name: string, value: string): Evidence => ({ name, class: "metadata", value });
 
-export function originalResults(corpus: Corpus, tools: Record<string, string>): Result[] {
+/** A comparison made while checking: the original converted again now, or remembered from an earlier time on this machine. */
+export interface FreshComparison {
+  parts: number;
+  differing: { index: number; differing_words: number; differences: { reading: string; other: string }[] }[];
+  from: "now" | "remembered";
+}
+
+export function originalResults(corpus: Corpus, tools: Record<string, string>, fresh: ReadonlyMap<string, FreshComparison> = new Map()): Result[] {
   const check = "source.original";
   return activeTexts(corpus).flatMap(([id, text]) => {
     const data = text.manifest.data!;
@@ -35,8 +42,23 @@ export function originalResults(corpus: Corpus, tools: Record<string, string>): 
         evidence: [...evidence, ...upstreamWords, meta("coverage", "not compared with its original: its text is not here")],
       })];
     }
+    // A conversion made now, or remembered from one made here, says more than a record someone committed.
+    const live = fresh.get(id);
+    if (live && live.differing.length > 0) {
+      const shown: Evidence[] = live.differing.slice(0, 5).flatMap((p) => p.differences.slice(0, 2).flatMap((d): Evidence[] => [
+        { name: `committed_reading_at_index_${p.index}`, class: "source_text", value: d.reading },
+        { name: `fresh_reading_at_index_${p.index}`, class: "source_text", value: d.other },
+      ]));
+      return [result({
+        ...shared, outcome: "fail", reason: "conversion_differs", locus: `${id}#conversion`,
+        evidence: [...evidence, meta("differing", `${live.differing.length} of ${live.parts} parts differ, at index ${live.differing.slice(0, 20).map((p) => p.index).join(", ")}`), ...shown],
+      })];
+    }
+    if (live) {
+      return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, meta("fresh_conversion", `all ${live.parts} parts agree with a conversion of the original made on this computer`)] })];
+    }
     if (runs.length === 0) {
-      return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, meta("fresh_conversion", "none recorded (`ingest` records a comparison only when it finds a difference): this says nothing about the text against the original")] })];
+      return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, meta("fresh_conversion", "none recorded, and the original was not here to convert again (`ingest` records a comparison only when it finds a difference): this says nothing about the text against the original")] })];
     }
     const run = runs.find((r) => currentRun(r.data!, text, tools));
     if (!run) {
