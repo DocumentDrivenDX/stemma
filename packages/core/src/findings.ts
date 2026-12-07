@@ -547,6 +547,12 @@ export const TEMPLATES = {
   "locator.extent:outside_extent": explain(
     "A citation's locator is outside the extent recorded for the work.", LOCATOR_WHY,
     ["Check the locator against the work and correct it. If the recorded extent is wrong, correct the source record."], ["repoint"]),
+  "locator.extent:crosses_chapter": explain(
+    "A cited page range runs across more than one chapter of the book.", LOCATOR_WHY,
+    ["Check the page range against the book's chapters and cite the chapter the words come from, or cite each chapter's pages on its own."], ["repoint"]),
+  "locator.extent:wrong_chapter": explain(
+    "A citation's pages fall in a different chapter of the same book.", LOCATOR_WHY,
+    ["Check the page range against that chapter and correct the citation, or cite the chapter the pages belong to."], ["repoint"]),
   "locator.extent:outside_page_map": explain(
     "A cited page, chapter or paragraph is outside those in your source files.", LOCATOR_WHY,
     ["Check the number against the source and correct it. If it is right, your source file holds only part of the work or leaves that page without a label."], ["repoint", "capture_source"]),

@@ -138,7 +138,7 @@ absent (exit 4 if it cannot) and then runs
 | `source admit <id\|key> \| source reject <id\|key> --actor person:<name> [--reason <text>]` | Record the author's optional admission decision in a `decision` record and on the source (B3) | M1 |
 | `key rename <source id\|key> <new key> --actor <kind>:<name>` | Rename a citation key, keeping the old one as an alias (B3) | M1 |
 | `check [--changed \| --all] [--summary \| --full \| --only <check>]` | Run scripted checks over the whole project. As built, `--changed` (the default) and `--all` both check everything and say so; a scope from the check baseline (below) is not built. In text, a report longer than 600 lines is printed as a summary: the label and counts, the manuscript files not read, and for each check and reason the number of places, the first finding's message, why it matters and what to do, and up to five works or places. It says how long the full text is. `--summary` and `--full` choose a form; `--only <check>` prints that check's findings in full, and says so where no check of that name has a result. The saved report, `--format json`, and the exit code are the same in every form | M1 |
-| `resolve <source id\|key>... [--via crossref\|internet_archive --identifier <value>] --actor <kind>:<name>` | Look up identifiers in a catalogue by its documented interface and save `resolution` records with the responses; without `--via`, make the lookups the source's upstream records list, or, with none listed, look up the identifiers on the source record | M1 |
+| `resolve <source id\|key>... [--via crossref\|internet_archive --identifier <value>] [--chapters] --actor <kind>:<name>` | Look up identifiers in a catalogue by its documented interface and save `resolution` records with the responses; without `--via`, make the lookups the source's upstream records list, or, with none listed, look up the identifiers on the source record. `--chapters` looks up the source's ISBN in Crossref for the book's chapters and saves that list; it does not take `--via` or `--identifier`. A source with no ISBN is refused and nothing is fetched. Checks read the saved list and do not go to the network | M1 |
 | `excerpt (--passage <id> \| --citation <id> \| --quotation <id> \| --source <id\|key> --pages <printed pages>)` | Print a bounded piece of source text; with a citation, passage, or report quotation, mark the quotation in it (G) | M1 |
 | `unreviewed list` | List every record in effect whose review mark does not apply, with its content digest and its original passages or manuscript origins, shown as data (B1). It writes nothing. Nothing waits for it | M1 |
 | `reviewed <id>@<sha256>... --actor person:<name>` | Record that the author said they reviewed the named records, each by the digest that was shown (B1). A model or software actor is refused. Nothing waits for it | M1 |
@@ -1630,7 +1630,7 @@ reviewed or not.
 | `quote.present` | FR-29, FR-20, FR-90 | A quotation or note extract is absent from the source text; a passage's `quote.exact` is not the text at its address; or a citation made from a passage has a quotation or locator that differs from it | no usable text, only `poor` text without a pass, or a note anchor that cannot be found |
 | `quote.page` | FR-29, FR-87, FR-101 | The quoted words are not on the cited page or in the cited chapter, section, paragraph, or lines, or only partly there | the pages they lie on have no label, or the source has no such locator |
 | `quote.self` | FR-29 | A quotation of eight or more words attributed to a source duplicates a claim marked as the book's own | none duplicates one, and a claim record cannot be read |
-| `locator.extent` | FR-29 | A locator is outside the recorded extent for its term, or else outside the printed pages, chapters, or paragraphs of the source file | no extent or map in the locator's numbering, a source with no pages for a page locator, a page between mapped pages with no label, or a locator that cannot be read |
+| `locator.extent` | FR-29 | A locator is outside the recorded extent for its term, or else outside the printed pages, chapters, or paragraphs of the source file; a page range meets two chapters of the book (`crosses_chapter`); or a chapter's pages fall in another chapter of the same book (`wrong_chapter`) | no extent or map in the locator's numbering, a source with no pages for a page locator, a page between mapped pages with no label, or a locator that cannot be read |
 | `meta.source` | FR-29, FR-86 | Title, authors, year, or venue disagree with what the copy states | the value cannot be found in the copy's stated identity or title page text, or its source file is damaged |
 | `meta.resolver` | FR-29, FR-33 | The same fields disagree with a saved lookup | no saved lookup, or a lookup that states none of them |
 | `id.resolves` | FR-29 | A saved lookup says the identifier is not found or names another work | no saved lookup for it |
@@ -1977,7 +1977,21 @@ each citation record with a locator that names exactly one source. A value is a
 printed label, a range with both ends in full (`41-43`), or a list of those;
 `--` and dashes count as range marks, and a label a page map holds whole, such
 as a folio, is taken whole. A recorded extent for the locator's term is the
-whole work: anything outside every recorded range fails. Against page labels, a
+whole work: anything outside every recorded range fails. A saved Crossref
+response whose `page` is a range, such as `89-112`, is that extent when the
+source records none, and a locator outside it fails (`outside_extent`). An
+abbreviated end, such as `143-75`, is read as `143-175`. A single number is not
+an extent. Where the cited source is a chapter of a book (`part_of`) and the
+cited pages fall outside that chapter and inside another chapter of the same
+book, the result is `wrong_chapter`. The book's chapters are the sources that
+are `part_of` it, each with its recorded page extent or, where it records none,
+its Crossref page range, and any chapter list saved by `resolve --chapters`. A
+page range that meets two of those chapters fails (`crosses_chapter`), including
+when a recorded extent of the whole book would contain it. A range that lies
+inside one chapter, and inside the recorded extent when there is one, passes,
+and the evidence names that chapter. A range in none of them is judged as
+before, from the page map or as `no_extent`, because a chapter list may be
+incomplete. Against page labels, a
 number beyond the lowest or highest labelled number of its style fails
 (`outside_page_map`), and one between them that no page carries is
 `unverifiable` (`page_not_mapped`). Chapter and paragraph locators compare with
