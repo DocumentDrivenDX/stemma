@@ -484,10 +484,12 @@ Run every command through the plugin's launcher, with absolute paths:
 sh "${CLAUDE_PLUGIN_ROOT}/scripts/stemma.sh" "${CLAUDE_PLUGIN_DATA}" <command> --project "<absolute project path>"
 ```
 
-If either variable above was not replaced by a path, take the plugin root as the
-directory two levels above this file, and use a directory of this plugin's own,
-outside the project, as the data directory. Do not call `bun` yourself and do not
-use another copy of Bun.
+If either variable above was not replaced by a path (for example in Antigravity
+or another host), use `PLUGIN_ROOT` if set or take the plugin root as the
+directory two levels above this file, and use `PLUGIN_DATA` if set or a
+plugin-owned directory outside the project (such as `~/.cache/stemma` on
+macOS/Linux or `%LOCALAPPDATA%\stemma` on Windows) as the data directory. Do not
+call `bun` yourself and do not use another copy of Bun.
 
 **Windows without Git Bash.** Where there is no `sh`, run every command through
 the PowerShell launcher, which takes the same arguments:
