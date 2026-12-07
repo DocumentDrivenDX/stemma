@@ -84,10 +84,13 @@ Each release tag has a GitHub release: the workflow creates one when the tag has
 none, even if publishing fails, and publishing a release on GitHub for a new tag
 creates the tag. A release therefore does not show that the version reached the
 marketplace; the workflow run does. Deleting a tag or a release leaves the other. An author
-installs with `claude plugin marketplace add DocumentDrivenDX/plugins` and
+installs in Claude Code with `claude plugin marketplace add DocumentDrivenDX/plugins` and
 `claude plugin install stemma@documentdrivendx`. The manifest declares `docsync`
 as a dependency, which that command installs too (ADR-011). The install check
-uses a stand-in `docsync` to show this.
+uses a stand-in `docsync` to show this. The release tree also ships a derived
+root `plugin.json` (Antigravity metadata fields only, no `mcp_config.json`) so
+Antigravity can load `plugins/stemma` directly from a clone of
+`DocumentDrivenDX/plugins` via `plugins.json` or `agy plugin install ./plugins/stemma`.
 
 **Observed.** Versions 0.0.2 and 0.0.23 installed from GitHub with the Claude
 command-line tool. In version 2.1.236 of the tool, an install of 0.0.22 from a

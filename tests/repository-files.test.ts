@@ -334,7 +334,7 @@ describe("a file from a code repository (FR-100)", () => {
     rmSync(join(book.project, ".stemma"), { recursive: true, force: true });
     const restored = await runIngest(book, undefined, { fetch: true });
     expect(restored.out).toContain("restored 1 section file(s) of sources/reefcode/");
-    expect(restored.out).toContain("1 already had a current comparison");
+    expect(restored.out).toContain("nothing differs, so no comparison was recorded");
     expect((await runIngest(book, undefined, { reconvert: true })).out).toContain("1 of 1 parts agree");
     expect(book.read("sources/reefcode/sections/s0000.md")).toBe(part);
   });

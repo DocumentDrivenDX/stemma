@@ -40,7 +40,8 @@ and the obligations the agent has toward the command line and the records.
 
 | Path | Content |
 |---|---|
-| `.claude-plugin/plugin.json` | Plugin manifest; the marketplace file belongs to the DocumentDrivenDX/plugins repository |
+| `.claude-plugin/plugin.json` | Claude Code plugin manifest; the marketplace file belongs to the DocumentDrivenDX/plugins repository |
+| `plugin.json` | Antigravity plugin manifest, derived from `.claude-plugin/plugin.json` at release build time (Antigravity metadata fields only; no `mcp_config.json` while Antigravity passes no session directory to plugin MCP servers). Present in a release tree |
 | `skills/stemma/SKILL.md` | The only public skill |
 | `dist/mcp-tools.json` | The names, descriptions, and argument schemas of the MCP tools, read by the command line and the launcher. Present in a release tree |
 | `skills/stemma/modes/<mode>.md` | Instructions loaded for a mode |
@@ -193,6 +194,12 @@ and plugin data paths, and absolute `--project` and file paths:
 
 `sh "${CLAUDE_PLUGIN_ROOT}/scripts/stemma.sh" "${CLAUDE_PLUGIN_DATA}" <command> …`
 
+On a host that does not expand `${CLAUDE_PLUGIN_ROOT}` or `${CLAUDE_PLUGIN_DATA}`
+(such as Antigravity), the skill uses `PLUGIN_ROOT` when set or derives the
+plugin root two levels above `SKILL.md`, and uses `PLUGIN_DATA` when set or a
+plugin-owned directory outside the project (such as `~/.cache/stemma` on
+macOS/Linux or `%LOCALAPPDATA%\stemma` on Windows).
+
 On Windows where there is no `sh`, it runs them with the same arguments through
 `powershell -NoProfile -File "${CLAUDE_PLUGIN_ROOT}\scripts\stemma.ps1"
 "${CLAUDE_PLUGIN_DATA}" <command> …`. What this section requires of the launcher
@@ -229,6 +236,7 @@ Stemma MUST NOT install a git commit hook or require CI (ADR-003, ADR-007).
 | Claude command-line tool | A test harness. No full-function promise, and its results do not verify the desktop app |
 | Linux | The command line and its checks and builds are targeted, observed per release; no desktop-app integration is promised in v1 |
 | ChatGPT desktop and Codex local sessions | P1; no claim yet; does not delay the pilot or the first Claude release |
+| Antigravity (`agy` CLI, IDE, desktop app) | P1; dual-manifest release tree (`plugin.json` beside `.claude-plugin/plugin.json`) loads the skill and CLI without MCP; no full-function claim until observed |
 | Hosts running a local model | Unsupported experiment in v1: not blocked, not promised, not tested. The command line and checks MUST NOT depend on a particular model |
 | Chat or cloud sessions | No promise of local checks or builds; the skill says so |
 
@@ -286,6 +294,7 @@ project without network access.
 | Validation | `claude plugin validate` on the folder missed broken hooks; validating the plugin manifest caught them | Any host's own review rules for bundled code. Research reports that an official directory's review holds minified code, which matters for the later listing |
 | Marketplace install and setup | One macOS system: from a local stand-in for the marketplace repository, the release tree installed into an empty profile with one skill, and with no Bun on the search path the installed launcher fetched, verified, and used Bun 1.4.5 and ran `doctor` and `check`. Version 0.0.2 installed from GitHub with the command-line tool | The desktop app, a live session using the skill, the host's data-directory substitution, updates, network denied, Windows, Linux |
 | MCP declaration | CONTRACT-005, Proof Status: Claude Code 2.1.236 starts it in a command-line session; Codex CLI 0.150.1 runs nothing from it, by the guard | Desktop apps and other hosts; a model using the tools |
+| Antigravity discovery | One macOS probe via `.agents/plugins.json` confirmed dual-manifest (`plugin.json` + `.claude-plugin/plugin.json`) loads the skill and that plugin MCP servers receive `PLUGIN_ROOT` with no `PLUGIN_DATA` (under `plugins.json`) and no session workspace directory | Live Antigravity session running Stemma's `setup`, `doctor`, and `check`; `agy plugin install` |
 | Separate context, agent obligations | None | All; no live agent session was run |
 
 ## Schema Basis

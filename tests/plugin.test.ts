@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { bundle } from "../scripts/build.ts";
+import { antigravityManifest, bundle } from "../scripts/build.ts";
 import { MARKETPLACE, PLUGIN_SOURCE, publishInto } from "../scripts/publish-plugin.ts";
 import { ROOT, temporary, slashed } from "./helpers.ts";
 import { childrenOf } from "./browse-run.ts";
@@ -98,15 +98,6 @@ describe.skipIf(process.platform === "win32")("the declared MCP server", () => {
     expect(script).not.toMatch(/CLAUDE|\$\{/);
     expect(script).toContain('exec sh "$1/scripts/stemma.sh" "$2" mcp');
     expect(JSON.parse(readFileSync(join(ROOT, ".claude-plugin/plugin.json"), "utf8")).dependencies).toEqual(["docsync"]);
-
-    const agyManifest = JSON.parse(readFileSync(join(ROOT, ".antigravity-plugin/plugin.json"), "utf8"));
-    const claudeManifest = JSON.parse(readFileSync(join(ROOT, ".claude-plugin/plugin.json"), "utf8"));
-    expect(agyManifest.name).toBe(claudeManifest.name);
-    expect(agyManifest.version).toBe(claudeManifest.version);
-    expect(agyManifest.logo).toBe("assets/logo.svg");
-    expect(existsSync(join(ROOT, agyManifest.logo))).toBe(true);
-    expect(agyManifest.logo).toBe("assets/logo.svg");
-    expect(existsSync(join(ROOT, agyManifest.logo))).toBe(true);
 
     const agyServers = JSON.parse(readFileSync(join(ROOT, "mcp_config.json"), "utf8")).mcpServers;
     expect(Object.keys(agyServers)).toEqual(["stemma"]);
@@ -296,6 +287,25 @@ describe("what is released", () => {
     expect(readFileSync(join(dir, ".claude-plugin/marketplace.json"), "utf8")).toBe(listed);
     expect(() => publishInto(marketplace("./elsewhere"), releaseTree("1.0.0", "one"))).toThrow("must be named");
     expect(() => publishInto(temporary(), releaseTree("1.0.0", "one"))).toThrow("no marketplace file");
+  });
+
+  test("the derived Antigravity manifest keeps only Antigravity fields and matches the plugin version", () => {
+    const agy = antigravityManifest(manifest);
+    expect(agy.name).toBe(manifest.name);
+    expect(agy.displayName).toBe("Stemma");
+    expect(agy.version).toBe(manifest.version);
+    expect(agy.description).toBe(manifest.description);
+    expect(agy.author).toEqual(manifest.author);
+    expect(agy.homepage).toBe(manifest.homepage);
+    expect(agy.repository).toBe(manifest.repository);
+    expect(agy.logo).toBe("assets/logo.svg");
+    expect(existsSync(join(ROOT, String(agy.logo)))).toBe(true);
+    expect(Array.isArray(agy.suggestedPrompts)).toBe(true);
+    expect((agy.suggestedPrompts as string[]).length).toBe(3);
+    const allowed = new Set(["name", "displayName", "version", "description", "author", "homepage", "repository", "logo", "suggestedPrompts", "disabled"]);
+    for (const key of Object.keys(agy)) expect(allowed.has(key)).toBe(true);
+    expect("mcpServers" in agy).toBe(false);
+    expect("dependencies" in agy).toBe(false);
   });
 
   test("the launcher, the command line and the package name one Bun version", () => {
