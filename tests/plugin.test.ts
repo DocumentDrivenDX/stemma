@@ -98,6 +98,13 @@ describe.skipIf(process.platform === "win32")("the declared MCP server", () => {
     expect(script).not.toMatch(/CLAUDE|\$\{/);
     expect(script).toContain('exec sh "$1/scripts/stemma.sh" "$2" mcp');
     expect(JSON.parse(readFileSync(join(ROOT, ".claude-plugin/plugin.json"), "utf8")).dependencies).toEqual(["docsync"]);
+
+    const agyServers = JSON.parse(readFileSync(join(ROOT, "mcp_config.json"), "utf8")).mcpServers;
+    expect(Object.keys(agyServers)).toEqual(["stemma"]);
+    expect(Object.keys(agyServers.stemma)).toEqual(["command", "args"]);
+    const [agyFlag, agyScript, agyName, ...agyGiven] = agyServers.stemma.args as string[];
+    expect([agyFlag, agyName, agyGiven]).toEqual(["-c", "stemma-mcp", ["${PLUGIN_ROOT}", "${PLUGIN_DATA}"]]);
+    expect(agyScript).toBe(script);
   });
 
   test("a host that does not fill the variables in runs nothing, even where the session's directory holds scripts under those names", () => {
@@ -291,6 +298,10 @@ describe("what is released", () => {
     expect(agy.author).toEqual(manifest.author);
     expect(agy.homepage).toBe(manifest.homepage);
     expect(agy.repository).toBe(manifest.repository);
+    expect(agy.logo).toBe("assets/logo.svg");
+    expect(existsSync(join(ROOT, String(agy.logo)))).toBe(true);
+    expect(Array.isArray(agy.suggestedPrompts)).toBe(true);
+    expect((agy.suggestedPrompts as string[]).length).toBe(3);
     const allowed = new Set(["name", "displayName", "version", "description", "author", "homepage", "repository", "logo", "suggestedPrompts", "disabled"]);
     for (const key of Object.keys(agy)) expect(allowed.has(key)).toBe(true);
     expect("mcpServers" in agy).toBe(false);

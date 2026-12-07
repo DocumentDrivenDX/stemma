@@ -22,6 +22,12 @@ export function antigravityManifest(claudeManifest: Record<string, unknown>): Re
     if (claudeManifest[key] !== undefined) out[key] = claudeManifest[key];
   }
   out.displayName = "Stemma";
+  out.logo = "assets/logo.svg";
+  out.suggestedPrompts = [
+    "Start a new Stemma research report project",
+    "Check citations and quotations in this manuscript",
+    "Capture a new source and add it to the project ledger",
+  ];
   return out;
 }
 
@@ -110,6 +116,7 @@ if (import.meta.main) {
   rmSync(dist, { recursive: true, force: true });
   const built = await bundle(dist);
   mkdirSync(join(release, ".claude-plugin"), { recursive: true });
+  mkdirSync(join(release, "assets"), { recursive: true });
   mkdirSync(join(release, "dist"));
   for (const part of new Bun.Glob("*.js").scanSync(dist)) cpSync(join(dist, part), join(release, "dist", part));
   cpSync(join(dist, "pdfjs"), join(release, "dist/pdfjs"), { recursive: true });
@@ -127,5 +134,7 @@ if (import.meta.main) {
   cpSync(claudeManifestPath, join(release, ".claude-plugin/plugin.json"));
   const claudeManifest = JSON.parse(readFileSync(claudeManifestPath, "utf8")) as Record<string, unknown>;
   writeFileSync(join(release, "plugin.json"), `${JSON.stringify(antigravityManifest(claudeManifest), null, 2)}\n`);
+  cpSync(join(root, "assets/logo.svg"), join(release, "assets/logo.svg"));
+  cpSync(join(root, "mcp_config.json"), join(release, "mcp_config.json"));
   console.log(`built ${built}\nrelease tree ${release}`);
 }
