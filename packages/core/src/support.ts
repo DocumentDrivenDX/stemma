@@ -4,7 +4,7 @@
 // made of its answer. Stemma calls no model. A verdict is what a model
 // answered, kept as a record of that: nothing here verifies it.
 import {
-  canonical, type Corpus, groupedByKey, idOf, isObject, isRetired, type JsonObject, JsonUnreadable, KINDS, type LoadedFile, parseJson,
+  canonical, type Corpus, findVerbatim, groupedByKey, idOf, isObject, isRetired, type JsonObject, JsonUnreadable, KINDS, type LoadedFile, parseJson,
   recordPath, RECORD_SCHEMA, sha256, supportVerdictProblems,
 } from "@stemma/records";
 import { cited } from "./checks/cited.ts";
@@ -440,6 +440,9 @@ export function planSupportRecord(corpus: Corpus, request: { input: string; now:
   const stamp = { at: stampTime(request.now), by: { kind: "model", name: String(input.model) } };
   const { schema: _s, locator: _l, source: _w, ...kept } = input;
   const record: JsonObject = { ...kept, schema: RECORD_SCHEMA, id, kind: "support_record", created: stamp, checked: stamp };
+  // The words are kept as the passage writes them, so the record quotes the passage exactly even where the answer's white space differed.
+  const span = findVerbatim(passageText, String(input.quoted))!;
+  record.quoted = passageText.slice(span.start, span.end);
   if (Array.isArray(record.problems) && record.problems.length === 0) delete record.problems;
   for (const name of ["model_version", "explanation"] as const) if (record[name] === "") delete record[name];
   const text = canonical(record);

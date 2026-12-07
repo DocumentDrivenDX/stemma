@@ -10,6 +10,7 @@ import { isLocalPath, unsafeText } from "./local-path.ts";
 import { isImagePath } from "./image-path.ts";
 import { isDocumentPath, isDocumentPattern } from "./documents.ts";
 import { untraceableVersion } from "./versions.ts";
+import { findVerbatim } from "./verbatim.ts";
 import { badRepositoryFields } from "./repository.ts";
 import type { PageProblem } from "./pages.ts";
 import type { FormatProblem } from "./sourcefile.ts";
@@ -167,7 +168,8 @@ export function supportVerdictProblems(record: JsonObject, passageText: unknown)
   if (typeof record.model === "string" && record.model.trim() === "") out.push({ code: "empty_value", field: "/model" });
   if (typeof record.quoted === "string") {
     if (record.quoted.trim() === "") out.push({ code: "empty_value", field: "/quoted" });
-    else if (typeof passageText === "string" && !passageText.includes(record.quoted)) {
+    // Only white space and Unicode spelling may differ: a copied no-break space is not visible to the one copying (findVerbatim).
+    else if (typeof passageText === "string" && !findVerbatim(passageText, record.quoted)) {
       out.push({ code: "support_quote_not_in_passage", field: "/quoted" });
     }
   }

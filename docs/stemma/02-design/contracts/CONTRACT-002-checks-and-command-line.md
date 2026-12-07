@@ -2753,8 +2753,12 @@ and `cited_claims`.
 `support record` accepts that bundle plus `model`,
 `model_version?`, `separate_context`, `verdict`, `quoted`, `problems`, and
 `explanation`, as one JSON object. It saves nothing if a digest no longer matches, if
-`quoted` is not an exact substring of `passage_text`, or if `separate_context`
-is not `true`. As built, it also saves nothing and exits 5 for any other field,
+`quoted` is not in `passage_text` as CONTRACT-001 G allows (character for
+character, apart from runs of white space and Unicode canonical equivalence), or
+if `separate_context` is not `true`. A judge typing a quotation cannot see a
+no-break or thin space, so its ordinary space matches one. The record keeps
+`quoted` as the passage writes it, the span that matched, so a saved `quoted` is
+always an exact substring of `passage_text`. As built, it also saves nothing and exits 5 for any other field,
 a blank `model` or `quoted`, a `supported` verdict that names a problem, or a
 prompt that was never released (`invalid_input`); and when any field of the
 bundle is not what `prepare` would give from the project now, the prompt version

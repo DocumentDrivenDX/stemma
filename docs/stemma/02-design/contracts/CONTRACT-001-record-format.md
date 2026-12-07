@@ -784,9 +784,12 @@ Only `support record` makes one (CONTRACT-002 H). A record is invalid unless:
 `claim_sha256` and `passage_sha256` are the digests of its `claim_text` and
 `passage_text`; `page_sha256` is a non-empty list, the digests of the passage's
 anchors in order; `separate_context` is `true`; `model`, `quoted`, `prompt_id`,
-and `prompt_version` are not empty; `quoted` is an exact substring of
-`passage_text`; a `supported` verdict names no `problems`; and `checked.by.kind`
-is `model`. An invalid record counts for nothing. `separate_context` is what the
+and `prompt_version` are not empty; `quoted` is a substring of `passage_text`,
+where only white space and canonical equivalence may differ (each run of
+Unicode white space, such as a no-break space or a line break, equals any other
+run, and Unicode's composed and decomposed spellings of the same characters are
+equal; punctuation, quotation marks, letters and case must be the same); a
+`supported` verdict names no `problems`; and `checked.by.kind` is `model`. An invalid record counts for nothing. `separate_context` is what the
 caller stated, and no rule can show that it is so. A retired record is out of
 effect like any other; reports still name a retired verdict that did not find
 support while what it judged is unchanged (CONTRACT-002 C). A record of the
