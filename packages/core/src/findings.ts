@@ -746,7 +746,7 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   choice_not_by_person: "a round choice is the author's, so it names a person who made it, not a model or software",
   choice_digests_differ: "a round choice that gives claim digests gives one for each claim it names",
   support_not_separate: "a claim-support judgment is saved only when it was made in a context separate from the one that drafted the claim",
-  support_quote_not_in_passage: "the words a claim-support judgment quotes are not in the passage it judged, character for character",
+  support_quote_not_in_passage: "the words a claim-support judgment quotes are not in the passage it judged, character for character apart from white space and the Unicode spelling of the same characters",
   support_problem_on_supported: "a verdict of supported names no problem; a claim that goes beyond, overstates or reverses its passage is partly supported or unsupported",
   support_not_by_model: "a claim-support verdict is a model's judgment, so the stamp of who checked names a model",
   empty_value: "the value is empty",

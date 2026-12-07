@@ -8,9 +8,9 @@ import {
   InvalidInput, planAnnotation, planSupportRecord, prepareRecord, prepareSupport, recordStates, renderReport, type Result, runChecks,
   SourceTexts, StaleSupport, SUPPORT_PASS, SUPPORT_PROMPT, SUPPORT_PROMPTS, supportList,
 } from "@stemma/core";
-import { canonical, type Corpus, loadCorpus, recordPath, sha256 } from "@stemma/records";
+import { canonical, type Corpus, findVerbatim, loadCorpus, recordPath, sha256 } from "@stemma/records";
 import { builtCli, ROOT, temporary } from "./helpers.ts";
-import { AT, citation, content, PAGES, type Page, project, type Rec, standard, VOLUME } from "./source-view-fixture.ts";
+import { anchorOf, AT, citation, content, PAGES, type Page, passage, project, type Rec, standard, VOLUME } from "./source-view-fixture.ts";
 import { NO_CONFIG_FLAG } from "../packages/cli/src/runtime.ts";
 
 const CHAPTER = "chp-aaaaaaaaaaaa";
@@ -179,6 +179,27 @@ describe("prepare and record (CONTRACT-002 H)", () => {
     }
   });
 
+  test("a quotation whose white space differs from the passage's is saved as the passage writes it; any other difference is not", () => {
+    // A captured web page writes a no-break space (U+00A0) that a judge typing the words cannot reproduce.
+    const words = "nothing\u00a0more is known";
+    const pages = structuredClone(PAGES);
+    pages[1]!.blocks[0]!.content = pages[1]!.blocks[0]!.content.replace("nothing more", "nothing\u00a0more");
+    const one = passage("psg-onepage00001", [anchorOf(pages, 1, "main", words)], words);
+    const records = [one, citation("cit-onepage00001", one), claim(), note(NOTE, [one.id]), link(LINK, CLAIM, NOTE)];
+    const c = corpus({ records, pages });
+    expect(bundle(c).passage_text).toBe(words);
+    for (const quoted of ["nothing more is known", "nothing\tmore is known", "nothing \n more is known", " nothing more is known "]) {
+      const record = judge(c, { quoted });
+      expect(record.quoted).toBe(words);
+      const body = run(corpus({ records: [...records, record], pages }));
+      expect(body.results.filter((r) => r.check === "record.valid" && r.subject === record.id && r.outcome !== "pass")).toEqual([]);
+      expect(body.results.filter((r) => r.check === "support.current").map((r) => r.outcome)).toEqual(["pass"]);
+    }
+    for (const quoted of ["Nothing more is known", "nothing more is know n", "nothingmore is known", "nothing more is known.", "nothing  more  is  knew"]) {
+      expect(() => judge(c, { quoted })).toThrow(/not in the passage/);
+    }
+  });
+
   test("a bundle that no longer matches the project saves nothing (stale_input)", () => {
     const input = JSON.stringify({ ...bundle(corpus()), ...answer() });
     const changed = (records: Rec[], pages?: Page[]) => () => planSupportRecord(corpus({ records, ...(pages ? { pages } : {}) }), { input, now: new Date(AT), token });
@@ -212,6 +233,32 @@ describe("prepare and record (CONTRACT-002 H)", () => {
       const broken = body.results.filter((r) => r.check === "record.valid" && r.subject === record.id && r.outcome === "fail");
       expect(broken.flatMap((r) => values(r, "problem")).join("; ")).toContain(code);
     }
+  });
+});
+
+describe("where a judge's quoted words stand in the passage (findVerbatim)", () => {
+  test("only white space and Unicode spelling may differ", () => {
+    const text = "Azure Databricks works\u00a0with Microsoft solutions, including \u201cFabric\u201d.";
+    const at = (words: string) => {
+      const span = findVerbatim(text, words);
+      return span && text.slice(span.start, span.end);
+    };
+    expect(at("works with Microsoft")).toBe("works\u00a0with Microsoft");
+    for (const space of ["\u202f", "\u2007", "\u2000", "\u200a", "\t", "\n", "\r\n", " \u00a0 "]) {
+      expect(at(`works${space}with`)).toBe("works\u00a0with");
+    }
+    expect(at("Databricks works")).toBe("Databricks works");
+    // Punctuation, quotation marks, letters and case still count.
+    for (const wrong of ["works With", "workswith", "including \"Fabric\"", "solutions including", "works  with Microsoft solutions;"]) {
+      expect(at(wrong)).toBeUndefined();
+    }
+    // Canonical equivalents: a decomposed e and acute against the composed letter, either way round.
+    expect(findVerbatim("a cafe\u0301 here", "caf\u00e9")).toEqual({ start: 2, end: 7 });
+    expect(findVerbatim("a caf\u00e9 here", "cafe\u0301 here")).toEqual({ start: 2, end: 11 });
+    // Where the white space differs, a match never ends inside a letter and its marks.
+    expect(findVerbatim("a\u00a0cafe\u0301", "a cafe")).toBeUndefined();
+    expect(findVerbatim("a\u00a0caf\u00e9", "a cafe")).toBeUndefined();
+    expect(findVerbatim(text, " \u00a0")).toBeUndefined();
   });
 });
 
