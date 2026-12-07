@@ -22,6 +22,7 @@ export { citedPlaces, citesBySection, placeLink, sectionLocator, type SectionLoc
 export * from "./repository.ts";
 export * from "./verification.ts";
 export { activeTexts } from "./checks/structure.ts";
+export type { FreshComparison } from "./checks/original.ts";
 export * from "./lookups.ts";
 export { SourceTexts, viewOf, placeOf, preformatted, unitAt, type TextView } from "./matching/texts.ts";
 export { heldResults, holding } from "./checks/held.ts";

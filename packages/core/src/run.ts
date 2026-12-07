@@ -24,7 +24,7 @@ import { locatorResults } from "./checks/locators.ts";
 import { identifierResults, resolverResults, sourceMetaResults } from "./checks/metadata.ts";
 import { notRun } from "./checks/not-run.ts";
 import { numberResults, numbersLeftOut } from "./checks/numbers.ts";
-import { originalResults } from "./checks/original.ts";
+import { type FreshComparison, originalResults } from "./checks/original.ts";
 import { quotePageResults, quoteResults } from "./checks/quotes.ts";
 import { activeTexts, footnoteResults, labelResults, pageResults } from "./checks/structure.ts";
 import { SourceTexts } from "./matching/texts.ts";
@@ -106,6 +106,8 @@ export interface CheckContext {
   tools: Record<string, string>;
   /** What was read of the restricted store outside the project. Nothing made from records reads it. */
   restricted?: RestrictedRead;
+  /** Source files whose original was converted again for this run, by source file ID. */
+  fresh?: ReadonlyMap<string, FreshComparison>;
 }
 
 /** An error here could quote what was compared, so its message is dropped. */
@@ -125,7 +127,7 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "source.pages": pageResults,
   "source.labels": labelResults,
   "source.footnotes": footnoteResults,
-  "source.original": (c, x) => originalResults(c, x.tools),
+  "source.original": (c, x) => originalResults(c, x.tools, x.fresh),
   "source.changed": (c, x) => changedResults(c, x.texts),
   "cite.key": citeKeyResults,
   "bib.uncited": uncitedResults,
@@ -156,9 +158,9 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "image.resolution": resolutionResults,
 };
 
-export function runChecks(corpus: Corpus, tools: Record<string, string>, restricted: RestrictedRead = NO_STORE): { body: ReportBody; errors: string[] } {
+export function runChecks(corpus: Corpus, tools: Record<string, string>, restricted: RestrictedRead = NO_STORE, fresh?: ReadonlyMap<string, FreshComparison>): { body: ReportBody; errors: string[] } {
   const errors: string[] = [];
-  const context: CheckContext = { texts: new SourceTexts(corpus), tools, restricted };
+  const context: CheckContext = { texts: new SourceTexts(corpus), tools, restricted, ...(fresh ? { fresh } : {}) };
   const results = annotate(corpus, sortResults(Object.entries(IMPLEMENTED_CHECKS)
     .flatMap(([check, run]) => guarded(check, corpus, (c) => run(c, context), errors))));
   const skipped = notRun(corpus);

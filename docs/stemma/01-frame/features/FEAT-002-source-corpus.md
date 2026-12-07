@@ -178,7 +178,7 @@ PIP-01 (FR-86, P0, M1). One command must capture, convert, compare, look up, and
 
 PIP-03 (FR-86, P1, M1). That command's text output must give one line per source, saying what was done for it and anything to look at, then a summary that counts what was captured, compared, current, and looked up and names what is left to do; then the check report. The line-by-line detail of each stage must be printed when asked for (`--full`); `--format json` is unchanged.
 
-PIP-02 (FR-85, P0, M1). A clone that holds the same source files must give the same results without the originals; comparison with an original supplied by path and matched by hash must be optional.
+PIP-02 (FR-85, P0, M1). A clone that holds the same source files must give the same results without the originals, except that a source file whose original is not held is reported as not compared with it (`check` converts a held original again and says so); comparison with an original supplied by path and matched by hash must be optional.
 
 VER-01 (FR-88, P0, M1). Each comparison must be recorded with its tools, each page's agreement, and the differing readings, and run again when text or tools change.
 

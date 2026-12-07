@@ -1418,7 +1418,9 @@ version, a section or standard number, or another identifier ("version 16",
 "§ 4.2", "RFC 9110", "8.4.12", or "Name 16" where the cited source's record or
 captured version writes those two together). The report lists each one with the
 rule; where one is really a figure, check it by hand and say so. Never reword a
-figure so that it reads as an identifier. A web page's details are compared with
+figure so that it reads as an identifier. A citation's own page pin, such as the
+236 in `(Author 2024b, 236)`, is a locator, not a figure. The same number
+elsewhere in the sentence is still looked for. A web page's details are compared with
 its own headings and text, not its menus or the site's HTML title; a record
 title that only the HTML title shows is coverage.
 
