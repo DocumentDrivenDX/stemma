@@ -254,10 +254,13 @@ const ASKS: [string, string][] = [
 ];
 
 function install(): string {
-  return `${opening("Get started", "Install one plugin, then ask Claude in plain words. There is nothing else for you to set up.")}
-${band("What you need", `<p>Claude Code. A folder for your project. What you will cite, such as saved documentation pages, papers as PDFs, or EPUB books. On Windows, setup also needs Git Bash.</p>`)}
-${band("Install the plugin", `<p>Type these two commands in a terminal. They add the DocumentDrivenDX catalog of plugins and install Stemma from it.</p>
-${excerpt("Commands to type in a terminal.", "claude plugin marketplace add DocumentDrivenDX/plugins\nclaude plugin install stemma@documentdrivendx")}`)}
+  return `${opening("Get started", "Install one plugin, then ask your assistant in plain words. There is nothing else for you to set up.")}
+${band("What you need", `<p>Claude Code or Google Antigravity. A folder for your project. What you will cite, such as saved documentation pages, papers as PDFs, or EPUB books. On Windows, setup also needs Git Bash.</p>`)}
+${band("Install the plugin", `<p>In <strong>Claude Code</strong>, type these two commands in a terminal. They add the DocumentDrivenDX catalog of plugins and install Stemma from it.</p>
+${excerpt("Commands to type in a terminal.", "claude plugin marketplace add DocumentDrivenDX/plugins\nclaude plugin install stemma@documentdrivendx")}
+<p>In <strong>Google Antigravity</strong> (desktop app or IDE), paste this prompt into a chat to install from the same repository without opening a terminal:</p>
+${excerpt("Prompt to paste into Antigravity.", "Clone https://github.com/DocumentDrivenDX/plugins into ~/.gemini/config/ddx-plugins and register its plugins/ folder in ~/.gemini/config/plugins.json.")}
+<p>With the <code>agy</code> command-line tool, you can instead install Stemma from a local clone with <code>agy plugin install ./plugins/stemma</code>.</p>`)}
 ${band("The first time you use it", `<p>Stemma needs a small program called Bun to run. Claude downloads one fixed version, confirms it is the expected file, and keeps it inside the plugin's own folder. Your system settings stay as they are, and Claude asks permission as it usually does.</p>
 <p>If setup fails, or you say no, Claude tells you that nothing was checked. You can keep writing either way.</p>`)}
 ${band("What to ask Claude", `<dl class="asks">${ASKS.map(([ask, does]) => `<div><dt>&ldquo;${escape(ask)}&rdquo;</dt><dd>${escape(does)}</dd></div>`).join("")}</dl>`)}

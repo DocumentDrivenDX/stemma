@@ -67,6 +67,20 @@ claude plugin marketplace update documentdrivendx
 claude plugin update stemma@documentdrivendx
 ```
 
+### Antigravity
+
+In the Antigravity desktop app or IDE, paste this prompt into a chat to install
+from the same repository without using a terminal:
+
+> Clone `https://github.com/DocumentDrivenDX/plugins` into `~/.gemini/config/ddx-plugins` and register its `plugins/` folder in `~/.gemini/config/plugins.json`.
+
+Run `git -C ~/.gemini/config/ddx-plugins pull` to update, or install Stemma
+individually with the `agy` CLI from a local clone:
+
+```sh
+agy plugin install ./plugins/stemma
+```
+
 On first use Claude fetches a pinned copy of the Bun runtime, checks it against a
 digest shipped in the plugin, and keeps it in the plugin's own data directory. It
 changes no system or shell setting, and Claude's usual permission prompts apply.
