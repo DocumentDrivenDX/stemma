@@ -19,15 +19,18 @@
 </header>
 <main id="main" tabindex="-1" class="shell page page-install">
 <div class="opening"><div class="opening-text"><h1>Get started</h1>
-<p class="lead">Install one plugin, then ask Claude in plain words. There is nothing else for you to set up.</p>
+<p class="lead">Install one plugin, then ask your assistant in plain words. There is nothing else for you to set up.</p>
 </div></div>
 <section class="band"><div class="band-head"><h2>What you need</h2></div><div class="band-body">
-<p>Claude Code. A folder for your project. What you will cite, such as saved documentation pages, papers as PDFs, or EPUB books. On Windows, setup also needs Git Bash.</p>
+<p>Claude Code or Google Antigravity. A folder for your project. What you will cite, such as saved documentation pages, papers as PDFs, or EPUB books. On Windows, setup also needs Git Bash.</p>
 </div></section>
 <section class="band"><div class="band-head"><h2>Install the plugin</h2></div><div class="band-body">
-<p>Type these two commands in a terminal. They add the DocumentDrivenDX catalog of plugins and install Stemma from it.</p>
+<p>In <strong>Claude Code</strong>, type these two commands in a terminal. They add the DocumentDrivenDX catalog of plugins and install Stemma from it.</p>
 <figure class="excerpt"><figcaption>Commands to type in a terminal.</figcaption><pre tabindex="0">claude plugin marketplace add DocumentDrivenDX/plugins
 claude plugin install stemma@documentdrivendx</pre></figure>
+<p>In <strong>Google Antigravity</strong> (desktop app or IDE), paste this prompt into a chat to install from the same repository without opening a terminal:</p>
+<figure class="excerpt"><figcaption>Prompt to paste into Antigravity.</figcaption><pre tabindex="0">Clone https://github.com/DocumentDrivenDX/plugins into ~/.gemini/config/ddx-plugins and register its plugins/ folder in ~/.gemini/config/plugins.json.</pre></figure>
+<p>With the <code>agy</code> command-line tool, you can instead install Stemma from a local clone with <code>agy plugin install ./plugins/stemma</code>.</p>
 </div></section>
 <section class="band"><div class="band-head"><h2>The first time you use it</h2></div><div class="band-body">
 <p>Stemma needs a small program called Bun to run. Claude downloads one fixed version, confirms it is the expected file, and keeps it inside the plugin's own folder. Your system settings stay as they are, and Claude asks permission as it usually does.</p>
