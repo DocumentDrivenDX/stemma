@@ -77,7 +77,7 @@ const during = <T>(work: Promise<T>): Promise<T> => work.catch((error) => {
   throw new CommandError(5, "invalid_input", `${error.message} No source file or record was written for it; what ingest wrote before it stays.`);
 });
 
-export async function ingest(options: Options, check: (options: Options) => number): Promise<number> {
+export async function ingest(options: Options, check: (options: Options) => number | Promise<number>): Promise<number> {
   const actor = requireActor(options, "ingest records who ran it");
   const root = requireProject(options);
   const places = (options.originals ?? []).map((p) => resolve(root, p));
@@ -289,11 +289,11 @@ export async function ingest(options: Options, check: (options: Options) => numb
         about(label, `${loaded.directory} is damaged, so it was not compared.`);
         continue;
       }
-      const done = await during(reconvert(root, openCorpus(root), id, original, actor, standing));
+      const done = await during(reconvert(root, openCorpus(root), id, original, actor, standing, false));
       if (!done.reconvertible) about(label, "its text was supplied, so it cannot be made again from the original.");
       else {
         compared++;
-        about(label, `converted again; ${done.parts - done.differing.length} of ${done.parts} parts agree${done.recorded ? "" : ", as already recorded"}`);
+        about(label, `converted again; ${done.parts - done.differing.length} of ${done.parts} parts agree${done.recorded ? "" : done.run ? ", as already recorded" : "; nothing differs, so no comparison was recorded"}`);
       }
     }
   }

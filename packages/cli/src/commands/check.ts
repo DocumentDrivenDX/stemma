@@ -5,6 +5,7 @@ import { canonical } from "@stemma/records";
 import { writeProjectFile } from "@stemma/workspace";
 import { CommandError, emit, openCorpus, type Options, requireProject, usageError } from "../context.ts";
 import { checksOf } from "../restricted-store.ts";
+import { freshComparisons } from "../sources.ts";
 import { type CommandGroup, FLAG, STRING } from "./command.ts";
 
 const REPORT_PATH = ".stemma/reports/check.json";
@@ -21,13 +22,15 @@ function textOf(body: CheckReport["body"], options: Options): string {
   return `${renderReport(body, { summary: true })}Printed in full, this report would run to ${lines} lines.\n`;
 }
 
-export function check(options: Options): number {
+export async function check(options: Options): Promise<number> {
   if (options.changed && options.all) throw usageError("Use --changed or --all, not both.");
   if ([options.only !== undefined, options.summary, options.full].filter(Boolean).length > 1) throw usageError("Use one of --summary, --full, and --only.");
   const started = new Date();
   const root = requireProject(options);
   // openCorpus says why a project cannot be read, before anything is checked.
-  const { body, errors } = checksOf(options, root, openCorpus(root));
+  const corpus = openCorpus(root);
+  // A source file whose original is held here is converted again now, so that its text is compared with it.
+  const { body, errors } = checksOf(options, root, corpus, await freshComparisons(root, corpus));
   const report: CheckReport = {
     schema: "stemma.check-report/0",
     body,
