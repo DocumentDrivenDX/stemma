@@ -1,8 +1,8 @@
 // number.present (CONTRACT-002 C; SD-007 BR-719): a figure written in digits in
 // a cited sentence, outside its quotation and locator, is in the cited source's
-// text. A pass shows presence only, not what the figure counts. A number that is
-// marked as a version, a section or standard number, or another identifier is
-// left out, and the report lists it.
+// text. The citation's own page pin is a locator. A pass shows presence only,
+// not what the figure counts. A number that is marked as a version, a section
+// or standard number, or another identifier is left out, and the report lists it.
 import { type Corpus, groupedByKey, idOf, isObject, type LoadedFile } from "@stemma/records";
 import { result } from "../findings.ts";
 import { SourceTexts } from "../matching/texts.ts";
@@ -12,6 +12,45 @@ import { cited, type CitingSentence, type Use } from "./cited.ts";
 import { type LeftOut, LEFT_OUT_WORDS, leftOutOf, type Occurrence, type SourceNames } from "./identifier-numbers.ts";
 
 const FIGURE = /(?<![\p{L}\p{N}.,])\d+(?:[.,]\d+)*(?:\s?%)?/gu;
+
+/**
+ * A citation pin after its year: `(Author 2024b, 236)`, `1986, 18–25)`, or
+ * `2001, 213-89 [VERIFY]`. A number followed by an ordinary word is not a pin,
+ * so "in 1850, 37 houses" stays a figure.
+ */
+const PIN = /(?<=(?:1[5-9]|20)\d\d[a-z]?\s*[,:;]\s*)(\d+(?:\s*[-\u2013\u2014]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-\u2013\u2014]\s*\d+)?)*)(?=\s*(?:\)|;|\.(?!\d)|\[|,\s*(?:citing|see)\b|$))/gi;
+
+/** A page pin in one form, with dashes folded and an abbreviated end expanded (`143-75` is `143-175`). */
+function pinKey(span: string): string | undefined {
+  const text = span.trim().replace(/[\u2013\u2014]/g, "-").replace(/\s/g, "");
+  if (!/^(\d+(?:-\d+)?)(?:,\d+(?:-\d+)?)*$/.test(text)) return undefined;
+  const parts = text.split(",").map((part) => {
+    const [rawFirst, rawLast] = part.split("-");
+    const first = Number(rawFirst);
+    if (rawLast === undefined) return `${first}-${first}`;
+    let last = Number(rawLast);
+    if (rawLast.length < rawFirst!.length) {
+      const prefix = rawFirst!.slice(0, rawFirst!.length - rawLast.length);
+      last = Number(prefix + rawLast);
+      if (last < first) last = Number(String(Number(prefix) + 1) + rawLast);
+    }
+    return last < first ? undefined : `${first}-${last}`;
+  });
+  return parts.some((part) => part === undefined) ? undefined : parts.join(",");
+}
+
+/** Takes the citation's own page pin out of the sentence. The same number elsewhere stays. */
+function stripLocatorPins(text: string, locators: string[]): string {
+  const keys = new Set(locators.flatMap((locator) => {
+    const key = pinKey(locator);
+    return key === undefined ? [] : [key];
+  }));
+  if (keys.size === 0) return text;
+  return text.replace(PIN, (span) => {
+    const key = pinKey(span);
+    return key !== undefined && keys.has(key) ? " _ " : span;
+  });
+}
 
 export interface SentenceNumbers {
   figures: string[];
@@ -30,8 +69,10 @@ export function readNumbers(sentence: string, quotation?: string, locators: stri
   let text = sentence.replace(/“[^”]*”|"[^"]*"/g, " _ ");
   if (quotation) text = text.split(quotation).join(" _ ");
   for (const locator of locators) {
-    text = text.replace(new RegExp(`\\b(?:pp?\\.|pages?|chapters?|ch\\.|paragraphs?)\\s*${locator.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "gi"), " _ ");
+    const body = locator.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[\u2013\u2014-]/g, "[-\\u2013\\u2014]");
+    text = text.replace(new RegExp(`\\b(?:pp?\\.|pages?|chapters?|ch\\.|paragraphs?)\\s*${body}`, "gi"), " _ ");
   }
+  text = stripLocatorPins(text, locators);
   const found: Occurrence[] = [...text.matchAll(FIGURE)].flatMap((m) => {
     const after = text.slice(m.index + m[0].length);
     const figure = m[0].replace(/\s/g, "");
