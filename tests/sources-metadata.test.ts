@@ -235,4 +235,32 @@ describe("metadata and identifiers (FR-86)", () => {
     expect(verdicts(book.check(), "number.present")).toEqual(["fail figure_absent", "pass"]);
     expect(figuresIn("In 1850 “about 12 were seen” on 3 May, 4.5% of 1,200.")).toEqual(["4.5%", "1,200"]);
   });
+
+  test("a citation's own page pin is not a figure, and the same number elsewhere is", () => {
+    expect(figuresIn("The rim held 37 islets (Author 2024b, 236).", undefined, "236")).toEqual(["37"]);
+    expect(figuresIn("The rim held 236 islets (Author 2024b, 236).", undefined, "236")).toEqual(["236"]);
+    expect(figuresIn("Days and nights differ by 15-20 (Ferguson 1986, 18-25).", undefined, "18-25")).toEqual(["15", "20"]);
+    expect(figuresIn("Days and nights differ by 15–20 (Ferguson 1986, 18–25).", undefined, "18-25")).toEqual(["15", "20"]);
+    expect(figuresIn("Walker gives the chapter (Walker 2013, 143-75).", undefined, "143-175")).toEqual([]);
+    expect(figuresIn("Ray puts the town at its peak (Ray 2001, 213–89 [VERIFY]).", undefined, "213-289")).toEqual([]);
+    expect(figuresIn("See p. 12.", undefined, "12")).toEqual([]);
+    expect(figuresIn("See pp. 18–25.", undefined, "18-25")).toEqual([]);
+    // A number after a year that is not the citation pin stays.
+    expect(figuresIn("In 1850, 37 houses stood (Author 2024, 12).", undefined, "12")).toEqual(["37"]);
+
+    const { book } = reef();
+    book.add("citation", {
+      key: "author1850", locator: { label: "page", value: "236" },
+      sentence: { text: "The rim held 37 islets (Author 2024b, 236)." },
+    });
+    book.add("citation", {
+      key: "author1850", locator: { label: "page", value: "4" },
+      sentence: { text: "The report gives 236 vessels (Author 2024b, 4)." },
+    });
+    const report = book.check();
+    expect(verdicts(report, "number.present")).toEqual(["fail figure_absent", "pass"]);
+    const failed = of(report, "number.present").find((r) => r.outcome === "fail")!;
+    expect(evidence(failed, "not_found")).toEqual(["236"]);
+    expect(evidence(failed, "figures")).toEqual(["236"]);
+  });
 });

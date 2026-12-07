@@ -2144,7 +2144,13 @@ The rules below fill what CONTRACT-006 leaves open (assumptions).
   text found at takeover when its record holds it. No other check reads it.
 - **Figures.** `number.present` reads each sentence that has a citation, apart
   from its quotations and locators, and apart from the sentences of a block
-  quotation, whose figures are quoted words. Citations that name one source count
+  quotation, whose figures are quoted words. A locator written with `p.`, `page`,
+  `chapter`, or `paragraph` is not a figure. Neither is the citation's own page
+  pin, the pages written after its year and closed by a parenthesis, semicolon,
+  full stop, or bracket, as in `(Author 2024b, 236)` or `2001, 213–89 [VERIFY]`.
+  Dashes are the same mark, and an abbreviated end such as `143-75` is `143-175`.
+  The same number written elsewhere in the sentence, as in `236 houses (Author
+  2024, 236)`, is still a figure. Citations that name one source count
   once. A sentence that cites more than one source is `several_citations` for
   each source.
 - **Numbers left out** (FR-107; TCH-01; assumptions). A number marked as a
