@@ -831,8 +831,8 @@
   },
   {
     "id": "locator.extent",
-    "summary": "A citation's page or other locator must fall inside the extent recorded on the source or, for pages, folios, chapters, paragraphs and the sections of a source with no pages, inside what the source files hold.",
-    "limits": "It tests range only, not that anything is on that page. Source files made from part of a work cover only that part.",
+    "summary": "A citation's page or other locator must fall inside the extent recorded on the source or, for pages, folios, chapters, paragraphs and the sections of a source with no pages, inside what the source files hold. A page range that meets two chapters of the book fails, and so do a chapter's pages that fall in another chapter.",
+    "limits": "It tests range only, not that anything is on that page. Source files made from part of a work cover only that part. Pages in none of the known chapters are judged as before, and the check reads saved records rather than the network.",
     "findings": [
       {
         "reason": "outside_extent",
@@ -840,6 +840,22 @@
         "why": "A page or other locator that is not in the work sends a reader nowhere, and is a common sign of an invented or mistyped citation.",
         "suggestions": [
           "Check the locator against the work and correct it. If the recorded extent is wrong, correct the source record."
+        ]
+      },
+      {
+        "reason": "crosses_chapter",
+        "message": "A cited page range runs across more than one chapter of the book.",
+        "why": "A page or other locator that is not in the work sends a reader nowhere, and is a common sign of an invented or mistyped citation.",
+        "suggestions": [
+          "Check the page range against the book's chapters and cite the chapter the words come from, or cite each chapter's pages on its own."
+        ]
+      },
+      {
+        "reason": "wrong_chapter",
+        "message": "A citation's pages fall in a different chapter of the same book.",
+        "why": "A page or other locator that is not in the work sends a reader nowhere, and is a common sign of an invented or mistyped citation.",
+        "suggestions": [
+          "Check the page range against that chapter and correct the citation, or cite the chapter the pages belong to."
         ]
       },
       {

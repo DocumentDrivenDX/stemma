@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { catalogueTitleMatches, figuresIn, foldName, headingMatches, planResolution, readLookup, renderReport, titlesMatch } from "@stemma/core";
+import { catalogueTitleMatches, chapterListAddress, type CheckReport, figuresIn, foldName, headingMatches, planResolution, readChapterList, readLookup, renderReport, titlesMatch } from "@stemma/core";
 import { canonical, sha256 } from "@stemma/records";
 import { makePdf } from "./pdf.ts";
 import { AUTHOR, Book, bundleCli, evidence, of, reef, verdicts } from "./sources-book.ts";
@@ -119,6 +119,31 @@ describe("metadata and identifiers (FR-86)", () => {
     book.write(record.path, record.text);
     return record;
   }
+
+  /** Saves a chapter list as `resolve --chapters` would, from a response written here. */
+  function saveChapters(book: Book, source: string, body: unknown, isbn = "9789004123456") {
+    const record = planResolution({
+      source, resolver: "crossref", scheme: "crossref-chapters", value: isbn, query: `chapters:${isbn}`, url: chapterListAddress(isbn),
+      lookup: readChapterList(200, new TextEncoder().encode(JSON.stringify(body))),
+      actor: { kind: "software", name: "test" }, now: new Date("2026-02-01T00:00:00Z"), token: () => sha256(`chapters${isbn}${source}`).slice(0, 20),
+    });
+    const directory = join(book.project, "records/resolutions");
+    if (!existsSync(directory)) Bun.spawnSync(["mkdir", "-p", directory]);
+    book.write(record.path, record.text);
+    return record;
+  }
+
+  const citePage = (book: Book, key: string, page: string) => book.add("citation", {
+    key, locator: { label: "page", value: page }, sentence: { text: `An invented sentence cites ${key} at ${page}.` },
+  });
+  const located = (report: CheckReport, id: string) => of(report, "locator.extent").find((result) => result.subject === id)!;
+  const asVerdict = (report: CheckReport, id: string) => {
+    const result = located(report, id);
+    return `${result.outcome}${result.reason_code ? ` ${result.reason_code}` : ""}`;
+  };
+  const chapterOf = (book: Book, key: string, parent: string, first: string, last: string) => book.source(key, {
+    relations: [{ lid: "p", type: "part_of", target: parent }], extents: [{ label: "page", first, last }],
+  });
 
   test("meta.resolver and id.resolves compare saved Crossref and Internet Archive responses offline", () => {
     const { book, source } = reef({ identifiers: [{ scheme: "doi", value: "10.1234/reef" }, { scheme: "ia", value: "invented00reef" }] });
@@ -262,5 +287,175 @@ describe("metadata and identifiers (FR-86)", () => {
     const failed = of(report, "number.present").find((r) => r.outcome === "fail")!;
     expect(evidence(failed, "not_found")).toEqual(["236"]);
     expect(evidence(failed, "figures")).toEqual(["236"]);
+  });
+
+  test("a page inside one chapter of a book passes, a range across two chapters fails, and a chapter's pages in another chapter fail", () => {
+    const book = new Book();
+    const volume = book.source("brill2010");
+    chapterOf(book, "chapter-a", volume, "45", "67");
+    chapterOf(book, "chapter-b", volume, "68", "90");
+    const inside = citePage(book, "brill2010", "50");
+    const across = citePage(book, "brill2010", "60-80");
+    const wrong = citePage(book, "chapter-a", "80-90");
+    const right = citePage(book, "chapter-a", "50-60");
+    const beyond = citePage(book, "brill2010", "200");
+    const report = book.check();
+    expect(asVerdict(report, inside)).toBe("pass");
+    expect(evidence(located(report, inside), "chapter")).toEqual(["chapter-a, pages 45-67"]);
+    expect(asVerdict(report, across)).toBe("fail crosses_chapter");
+    expect(evidence(located(report, across), "chapter").join(" ")).toContain("chapter-a, pages 45-67");
+    expect(evidence(located(report, across), "chapter").join(" ")).toContain("chapter-b, pages 68-90");
+    expect(asVerdict(report, wrong)).toBe("fail wrong_chapter");
+    expect(evidence(located(report, wrong), "chapter")).toEqual(["chapter-b, pages 68-90"]);
+    expect(asVerdict(report, right)).toBe("pass");
+    expect(asVerdict(report, beyond)).toBe("unverifiable no_extent");
+  });
+
+  test("a whole-book extent does not excuse a range that meets two chapters, and a page in no known chapter still passes", () => {
+    const book = new Book();
+    const volume = book.source("brill2010", { extents: [{ label: "page", first: "1", last: "400" }] });
+    chapterOf(book, "chapter-a", volume, "45", "67");
+    chapterOf(book, "chapter-b", volume, "68", "90");
+    const across = citePage(book, "brill2010", "60-80");
+    const inside = citePage(book, "brill2010", "50");
+    const later = citePage(book, "brill2010", "200");
+    const report = book.check();
+    expect(asVerdict(report, across)).toBe("fail crosses_chapter");
+    expect(asVerdict(report, inside)).toBe("pass");
+    expect(evidence(located(report, inside), "chapter")).toEqual(["chapter-a, pages 45-67"]);
+    expect(asVerdict(report, later)).toBe("pass");
+    expect(evidence(located(report, later), "chapter")).toEqual([]);
+  });
+
+  test("two records of the same chapter span are one chapter", () => {
+    const book = new Book();
+    const volume = book.source("brill2010");
+    chapterOf(book, "chapter-a", volume, "45", "67");
+    chapterOf(book, "chapter-a-again", volume, "45", "67");
+    const inside = citePage(book, "brill2010", "50");
+    const past = citePage(book, "brill2010", "70-80");
+    const report = book.check();
+    expect(asVerdict(report, inside)).toBe("pass");
+    expect(asVerdict(report, past)).toBe("unverifiable no_extent");
+  });
+
+  test("a saved Crossref page range is the extent, an abbreviated end is expanded, and a count is not", () => {
+    const ranged = new Book();
+    const volume = ranged.source("brill2010");
+    const chapter = ranged.source("chapter-a", { relations: [{ lid: "p", type: "part_of", target: volume }] });
+    saveLookup(ranged, chapter, "crossref", "10.1234/chapter-a", { message: { title: ["Chapter A"], page: "45–67", author: [{ family: "Author" }] } });
+    const inside = citePage(ranged, "chapter-a", "50");
+    const outside = citePage(ranged, "chapter-a", "90");
+    let report = ranged.check();
+    expect(asVerdict(report, inside)).toBe("pass");
+    expect(evidence(located(report, inside), "extent")).toEqual(["page 45-67 (in a saved Crossref record)"]);
+    expect(asVerdict(report, outside)).toBe("fail outside_extent");
+    chapterOf(ranged, "chapter-b", volume, "80", "100");
+    report = ranged.check();
+    expect(asVerdict(report, outside)).toBe("fail wrong_chapter");
+    expect(evidence(located(report, outside), "chapter")).toEqual(["chapter-b, pages 80-100"]);
+
+    const abbreviated = new Book();
+    const walker = abbreviated.source("walker2013");
+    saveLookup(abbreviated, walker, "crossref", "10.1234/walker", { message: { title: ["The Invented Reef"], page: "143-75", author: [{ family: "Author" }] } });
+    const rollover = abbreviated.source("ray2001");
+    saveLookup(abbreviated, rollover, "crossref", "10.1234/ray", { message: { title: ["Another Invented Work"], page: "199-05", author: [{ family: "Ray" }] } });
+    const near = citePage(abbreviated, "walker2013", "150");
+    const far = citePage(abbreviated, "walker2013", "180");
+    const rolled = citePage(abbreviated, "ray2001", "200");
+    const pastRoll = citePage(abbreviated, "ray2001", "210");
+    const abbreviatedReport = abbreviated.check();
+    expect(asVerdict(abbreviatedReport, near)).toBe("pass");
+    expect(evidence(located(abbreviatedReport, near), "extent")).toEqual(["page 143-175 (in a saved Crossref record)"]);
+    expect(asVerdict(abbreviatedReport, far)).toBe("fail outside_extent");
+    expect(asVerdict(abbreviatedReport, rolled)).toBe("pass");
+    expect(evidence(located(abbreviatedReport, rolled), "extent")).toEqual(["page 199-205 (in a saved Crossref record)"]);
+    expect(asVerdict(abbreviatedReport, pastRoll)).toBe("fail outside_extent");
+
+    const counted = new Book();
+    const ray = counted.source("ray2000");
+    saveLookup(counted, ray, "crossref", "10.1234/count", { message: { title: ["The Invented Reef"], page: "372", type: "book", author: [{ family: "Author" }] } });
+    const early = citePage(counted, "ray2000", "100");
+    const atCount = citePage(counted, "ray2000", "372");
+    const countedReport = counted.check();
+    expect(asVerdict(countedReport, early)).toBe("unverifiable no_extent");
+    expect(asVerdict(countedReport, atCount)).toBe("unverifiable no_extent");
+  });
+
+  test("a saved chapter list places a page inside one chapter and fails a range across two", () => {
+    const book = new Book();
+    const volume = book.source("brill2010", { identifiers: [{ scheme: "isbn", value: "978-90-04-12345-6" }] });
+    const saved = saveChapters(book, volume, {
+      message: {
+        items: [
+          { DOI: "10.1163/a", title: ["First chapter"], page: "45-67" },
+          { title: ["No pages here"], DOI: "10.1163/none" },
+          { DOI: "10.1163/b", title: ["Second <i>chapter</i>"], page: "68-90" },
+        ],
+        "total-results": 5,
+      },
+    });
+    const kept = JSON.parse(JSON.parse(book.read(saved.path)).response);
+    expect(kept).toEqual({
+      chapters: [
+        { title: "First chapter", page: "45-67", DOI: "10.1163/a" },
+        { title: "Second chapter", page: "68-90", DOI: "10.1163/b" },
+      ],
+      total: 5,
+    });
+    const inside = citePage(book, "brill2010", "50-60");
+    const across = citePage(book, "brill2010", "60-80");
+    const report = book.check();
+    expect(asVerdict(report, inside)).toBe("pass");
+    expect(evidence(located(report, inside), "chapter")).toEqual(["First chapter, pages 45-67"]);
+    expect(asVerdict(report, across)).toBe("fail crosses_chapter");
+    expect(verdicts(report, "id.resolves")).toEqual(["unverifiable no_lookup"]);
+    expect(verdicts(report, "meta.resolver")).toEqual(["unverifiable no_lookup"]);
+  });
+
+  test("a chapter list keeps titled pages and drops the rest", () => {
+    const body = (items: unknown[], total?: number) => new TextEncoder().encode(JSON.stringify({ message: { items, ...(total === undefined ? {} : { "total-results": total }) } }));
+    const kept = readChapterList(200, body([
+      { DOI: "10.1/a", title: ["Kept"], page: "45-67" },
+      { title: ["No page"] },
+      { DOI: "10.1/b", title: ["The <i>second</i>"], page: " 68-90 " },
+    ], 4));
+    expect(kept.outcome).toBe("found");
+    expect(kept.found).toBeUndefined();
+    expect(JSON.parse(kept.response!)).toEqual({
+      chapters: [
+        { title: "Kept", page: "45-67", DOI: "10.1/a" },
+        { title: "The second", page: "68-90", DOI: "10.1/b" },
+      ],
+      total: 4,
+    });
+    expect(readChapterList(200, body([{ title: "Kept", page: "1-2" }], 1)).response).not.toContain("total");
+    expect(readChapterList(404, new Uint8Array()).outcome).toBe("not_found");
+    expect(readChapterList(200, new TextEncoder().encode("not json")).outcome).toBe("error");
+    expect(readChapterList(200, body([{ title: "No page" }])).outcome).toBe("not_found");
+    expect(chapterListAddress("978-90-04-12345-6")).toBe("https://api.crossref.org/works?filter=isbn:9789004123456,type:book-chapter&rows=1000&select=DOI,title,page");
+  });
+
+  test("resolve --chapters refuses a source with no ISBN and does not take --via", () => {
+    const book = new Book();
+    const source = book.source("bare");
+    const missing = book.run("resolve", source, "--chapters", ...AUTHOR);
+    expect(missing.code).not.toBe(0);
+    expect(`${missing.out}\n${missing.err}`).toContain("ISBN");
+    expect(book.files().filter((path) => path.startsWith("records/resolutions"))).toEqual([]);
+    const flags = book.run("resolve", source, "--chapters", "--via", "crossref", "--identifier", "10.1234/x", ...AUTHOR);
+    expect(flags.code).toBe(2);
+    expect(flags.err).toContain("--chapters");
+  });
+
+  test("a scanned file's page map still fails a page it does not hold, and a range across two chapters fails when both pages are in the file", () => {
+    const { book, source } = reef();
+    chapterOf(book, "early", source, "1", "2");
+    chapterOf(book, "late", source, "3", "4");
+    const across = citePage(book, "author1850", "2-3");
+    const missing = citePage(book, "author1850", "9");
+    const report = book.check();
+    expect(asVerdict(report, across)).toBe("fail crosses_chapter");
+    expect(asVerdict(report, missing)).toBe("fail outside_page_map");
   });
 });

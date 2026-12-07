@@ -62,8 +62,8 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     limits: "It relies on the page labels in the source files. Where a part has no label, it reports that it could not check.",
   },
   "locator.extent": {
-    summary: "A citation's page or other locator must fall inside the extent recorded on the source or, for pages, folios, chapters, paragraphs and the sections of a source with no pages, inside what the source files hold.",
-    limits: "It tests range only, not that anything is on that page. Source files made from part of a work cover only that part.",
+    summary: "A citation's page or other locator must fall inside the extent recorded on the source or, for pages, folios, chapters, paragraphs and the sections of a source with no pages, inside what the source files hold. A page range that meets two chapters of the book fails, and so do a chapter's pages that fall in another chapter.",
+    limits: "It tests range only, not that anything is on that page. Source files made from part of a work cover only that part. Pages in none of the known chapters are judged as before, and the check reads saved records rather than the network.",
   },
   "number.present": {
     summary: "A figure in a sentence that cites one source must be in that source's text.",

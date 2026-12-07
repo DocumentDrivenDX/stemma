@@ -89,6 +89,7 @@ function flatten(value: Json, keys: Record<string, true> = {}): Record<string, t
 
 export function planResolution(request: {
   source: string; resolver: Resolver; scheme: string; value: string; lookup: Lookup; url: string; actor: Actor; now: Date; token: () => string;
+  query?: string;
 }): { id: string; path: string; text: string } {
   const id = `${KINDS.resolution!.prefix}${request.token()}`;
   const at = request.now.toISOString().replace(/\.\d+Z$/, "Z");
@@ -97,10 +98,52 @@ export function planResolution(request: {
     id, path: recordPath("resolution", id),
     text: canonical({
       schema: RECORD_SCHEMA, id, kind: "resolution", created: { at, by: { ...request.actor } }, source: request.source,
-      resolver: request.resolver, identifier: { scheme: request.scheme, value: request.value }, query: request.value, url: request.url,
+      resolver: request.resolver, identifier: { scheme: request.scheme, value: request.value }, query: request.query ?? request.value, url: request.url,
       queried_at: at, outcome: lookup.outcome,
       ...(lookup.response ? { response: lookup.response, response_sha256: sha256(lookup.response) } : {}),
       ...(lookup.found ? { found: lookup.found } : {}),
     }),
   };
+}
+
+/** Crossref's chapter list for one ISBN. The ISBN is stored without hyphens. */
+export function chapterListAddress(isbn: string): string {
+  const bare = isbn.replace(/[-\s]/g, "");
+  if (!/^(?:\d{9}[\dXx]|\d{13})$/.test(bare)) throw new InvalidInput(`${isbn} is not an ISBN.`);
+  return `https://api.crossref.org/works?filter=isbn:${bare},type:book-chapter&rows=1000&select=DOI,title,page`;
+}
+
+/**
+ * Reads a Crossref works list as a chapter list. Items with no title or no page
+ * are dropped. The saved response has no `found` identity, so it is not a
+ * catalogue comparison of the book. `total` is kept only when Crossref reports
+ * more works than this response holds.
+ */
+export function readChapterList(status: number, body: Uint8Array): Lookup {
+  if (status === 404) return { outcome: "not_found" };
+  let value: Json;
+  try {
+    value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body)) as Json;
+  } catch {
+    return { outcome: "error" };
+  }
+  if (!isObject(value)) return { outcome: "error" };
+  const message = value.message;
+  if (!isObject(message) || !Array.isArray(message.items)) return { outcome: "error" };
+  const chapters: JsonObject[] = [];
+  for (const item of message.items) {
+    if (!isObject(item) || typeof item.page !== "string" || item.page.trim() === "") continue;
+    const title = strings(item.title)[0]?.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim() ?? "";
+    if (title === "") continue;
+    const chapter: JsonObject = { title, page: item.page.trim() };
+    if (typeof item.DOI === "string" && item.DOI.trim() !== "") chapter.DOI = item.DOI.trim();
+    chapters.push(chapter);
+  }
+  if (chapters.length === 0) return { outcome: "not_found" };
+  const total = message["total-results"];
+  const response = JSON.stringify({
+    chapters, ...(typeof total === "number" && Number.isInteger(total) && total > chapters.length ? { total } : {}),
+  });
+  parseJson(canonical({ response }));
+  return { outcome: "found", response };
 }

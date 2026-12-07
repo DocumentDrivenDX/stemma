@@ -4,9 +4,9 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  activeTexts, type FreshComparison, partDigest, reconversions, applyPageMap, findSource, sourceIdOf, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, coverageOf, currentReview, searchPassages, InvalidInput, LIMITS, lookupAddress,
+  activeTexts, type FreshComparison, partDigest, reconversions, applyPageMap, findSource, sourceIdOf, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, chapterListAddress, coverageOf, currentReview, searchPassages, InvalidInput, LIMITS, lookupAddress,
   type OriginalTie, parsePageMap, planComparison, planLabel, planResolution, planReview, planSeal, planSourceText, printable,
-  PROPOSAL, type Proposal, readLookup, renderCoverage, type Resolver, RESOLVERS, resolverFor, type ReviewRequest, normalizeText, SourceTexts,
+  PROPOSAL, type Proposal, readChapterList, readLookup, renderCoverage, type Resolver, RESOLVERS, resolverFor, type ReviewRequest, normalizeText, SourceTexts,
   blobWords, checkRepositoryName, repositoryFile, type RepositoryName, sameRepositoryFile, outermostNumbers,
 } from "@stemma/core";
 import { PDFJS_VERSION, CONVERTER_VERSION, parseTranscription, removeStamps, Unconvertible, withoutStamps } from "@stemma/extract";
@@ -623,10 +623,62 @@ export async function lookUp(root: string, source: string, resolver: Resolver, s
   return record;
 }
 
+/** Saves the Crossref chapter list for each source's ISBN. A missing ISBN fetches nothing. */
+async function resolveChapters(options: Options, root: string, sources: string[], actor: ConvertRequest["actor"]): Promise<number> {
+  const corpus = openCorpus(root);
+  const lines: string[] = [];
+  const wanted: { source: string; url: string; bare: string }[] = [];
+  let failed = false;
+  for (const source of sources.map((name) => sourceIdOf(corpus, name))) {
+    const held = corpus.byId.get(source)!.data!.identifiers;
+    const isbn = (Array.isArray(held) ? held.filter(isObject) : []).find((identifier) => String(identifier.scheme).toLowerCase() === "isbn" && typeof identifier.value === "string");
+    if (!isbn) {
+      lines.push(`${source}: no ISBN is recorded, so its chapters cannot be looked up.`);
+      failed = true;
+      continue;
+    }
+    try {
+      const bare = String(isbn.value).replace(/[-\s]/g, "");
+      wanted.push({ source, url: chapterListAddress(String(isbn.value)), bare });
+    } catch (error) {
+      if (!(error instanceof InvalidInput)) throw error;
+      lines.push(`${source}: ${error.message} No record was written.`);
+      failed = true;
+    }
+  }
+  if (failed) {
+    emit(options, { written: [] }, `${lines.join("\n")}\n`);
+    return 1;
+  }
+  const made: string[] = [];
+  for (const { source, url, bare } of wanted) {
+    try {
+      const response = await fetchBytes(url, USER_AGENT, 10 * 1024 * 1024);
+      const record = planResolution({
+        source, resolver: "crossref", scheme: "crossref-chapters", value: bare, query: `chapters:${bare}`, url,
+        lookup: readChapterList(response.status, response.bytes), actor, now: new Date(), token: randomToken,
+      });
+      writeProjectFile(root, record.path, record.text);
+      made.push(record.path);
+      lines.push(`${source}: saved ${record.id} (crossref chapters ${bare}).`);
+    } catch (error) {
+      if (!(error instanceof FetchRefused)) throw error;
+      failed = true;
+      lines.push(`${source}: ${error.message} No record was written.`);
+    }
+  }
+  emit(options, { written: made }, `${lines.join("\n")}\n`);
+  return failed ? 1 : 0;
+}
+
 export async function resolveCommand(options: Options, sources: string[]): Promise<number> {
   if (sources.length === 0) throw usageError("resolve needs one or more source IDs or citation keys.");
   const actor = requireActor(options, "resolve records who made the lookup");
   const root = requireProject(options);
+  if (options.chapters) {
+    if (options.via !== undefined || options.identifier !== undefined) throw usageError("resolve --chapters does not take --via or --identifier.");
+    return resolveChapters(options, root, sources, actor);
+  }
   const via = only(options.via, RESOLVERS, "via");
   if ((via === undefined) !== (options.identifier === undefined)) throw usageError("Give --via and --identifier together.");
   const corpus = openCorpus(root);

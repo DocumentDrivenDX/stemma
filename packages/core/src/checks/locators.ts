@@ -1,9 +1,13 @@
 // locator.extent (CONTRACT-002 C; SD-007 BR-715): a cited page or other locator
-// falls inside the work. A recorded extent for the locator's term governs;
+// falls inside the work. A recorded extent for the locator's term governs, and
+// where a page extent is not recorded a saved Crossref page range does;
 // otherwise the printed pages, chapters or paragraphs of the source's files.
-// It tests range only: quote.page tests where quoted words are.
-import { type Corpus, fromRoman, groupedByKey, idOf, isObject, type Json, type JsonObject, type LoadedFile, toRoman } from "@stemma/records";
+// A page range that meets two chapters of the book fails, and a chapter's
+// pages that fall in another chapter of the same book fail. It tests range
+// only: quote.page tests where quoted words are.
+import { type Corpus, fromRoman, groupedByKey, idOf, isObject, isRetired, type Json, type JsonObject, type LoadedFile, toRoman } from "@stemma/records";
 import { SourceTexts } from "../matching/texts.ts";
+import { activeRecords, activeWhere, once } from "../corpus-index.ts";
 import { lastLine } from "../lines.ts";
 import { manifestsUnread } from "./held.ts";
 import { result } from "../findings.ts";
@@ -135,7 +139,7 @@ function runs(labels: Set<string>): { style: Style; first: number; last: number 
   return out;
 }
 
-type Reason = "outside_extent" | "outside_page_map" | "section_not_found" |"unparsable_locator" | "no_extent" | "page_not_mapped" | "record_unreadable" | "text_not_held";
+type Reason = "outside_extent" | "crosses_chapter" | "wrong_chapter" | "outside_page_map" | "section_not_found" | "unparsable_locator" | "no_extent" | "page_not_mapped" | "record_unreadable" | "text_not_held";
 interface Verdict { outcome: "pass" | "fail" | "unverifiable"; reason?: Reason; evidence: Evidence[] }
 
 const meta = (name: string, value: string): Evidence => ({ name, class: "metadata", value });
@@ -152,23 +156,238 @@ function overall(wheres: Where[], outside: Reason): { outcome: Verdict["outcome"
 
 const TERMS = new Set(["page", "folio", "chapter", "paragraph", "line"]);
 
+interface PagePart { first: number; last: number }
+interface Chapter { label: string; first: number; last: number; source?: string }
+
+/** A dashed catalogue page range. A single number is a count, not an extent. `143-75` is `143-175`. */
+function pageSpan(text: string): PagePart | undefined {
+  const folded = text.trim().replace(/[\u2013\u2014]/g, "-").replace(/\s/g, "");
+  const match = /^(\d+)-(\d+)$/.exec(folded);
+  if (!match) return undefined;
+  const rawFirst = match[1]!;
+  const rawLast = match[2]!;
+  const first = Number(rawFirst);
+  let last = Number(rawLast);
+  if (rawLast.length < rawFirst.length) {
+    const prefix = rawFirst.slice(0, rawFirst.length - rawLast.length);
+    last = Number(prefix + rawLast);
+    if (last < first) last = Number(`${Number(prefix) + 1}${rawLast}`);
+  }
+  if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first || last - first > 5000) return undefined;
+  return { first, last };
+}
+
+/** Page locators only. Anything else, including an abbreviated end, is left to the extent comparison. */
+function arabicPages(value: string, end: unknown): PagePart[] | undefined {
+  const parts = locatorParts(value, end);
+  if (parts.length === 0) return undefined;
+  const out: PagePart[] = [];
+  for (const part of parts) {
+    const first = numberOf(part.first);
+    const last = numberOf(part.last);
+    if (!first || !last || first.style !== "arabic" || last.style !== "arabic" || last.value < first.value) return undefined;
+    out.push({ first: first.value, last: last.value });
+  }
+  return out;
+}
+
+const relationsOf = (data: JsonObject): JsonObject[] => (Array.isArray(data.relations) ? data.relations.filter(isObject) : []);
+
+function parentBook(data: JsonObject): string | undefined {
+  const parent = relationsOf(data).find((relation) => relation.type === "part_of" && typeof relation.target === "string");
+  return parent ? String(parent.target) : undefined;
+}
+
+const bookOf = (data: JsonObject): string => parentBook(data) ?? String(data.id);
+
+function labelOf(data: JsonObject): string {
+  if (typeof data.citation_key === "string" && data.citation_key.trim() !== "") return data.citation_key;
+  const title = data.title;
+  if (isObject(title) && typeof title.value === "string" && title.value.trim() !== "") return title.value;
+  return "a chapter";
+}
+
+const newestFirst = (a: LoadedFile, b: LoadedFile): number =>
+  String(b.data!.queried_at).localeCompare(String(a.data!.queried_at)) || (a.path < b.path ? -1 : 1);
+
+function responseOf(data: JsonObject): JsonObject | undefined {
+  if (typeof data.response !== "string") return undefined;
+  try {
+    const value = JSON.parse(data.response) as Json;
+    return isObject(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The newest saved Crossref page range for this work. A chapter list has no work page. A bare count is not a range. */
+function catalogueExtent(corpus: Corpus, source: string): PagePart | undefined {
+  for (const file of [...activeWhere(corpus, "resolution", "source", source)].sort(newestFirst)) {
+    if (String(file.data!.resolver) !== "crossref") continue;
+    const response = responseOf(file.data!);
+    if (!response || Array.isArray(response.chapters) || typeof response.page !== "string") continue;
+    const span = pageSpan(response.page);
+    if (span) return span;
+  }
+  return undefined;
+}
+
+function recordedSpans(data: JsonObject): PagePart[] | undefined {
+  const recorded = (Array.isArray(data.extents) ? data.extents : []).filter(isObject).filter((extent) => extent.label === "page");
+  if (recorded.length === 0) return undefined;
+  return recorded.flatMap((extent) => {
+    const first = numberOf(String(extent.first));
+    const last = numberOf(String(extent.last));
+    if (!first || !last || first.style !== "arabic" || last.style !== "arabic" || last.value < first.value) return [];
+    return [{ first: first.value, last: last.value }];
+  });
+}
+
+function listSpans(response: JsonObject | undefined): Chapter[] | undefined {
+  if (!response || !Array.isArray(response.chapters)) return undefined;
+  return response.chapters.filter(isObject).flatMap((chapter) => {
+    if (typeof chapter.title !== "string" || typeof chapter.page !== "string") return [];
+    const span = pageSpan(chapter.page);
+    return span ? [{ label: chapter.title, ...span }] : [];
+  });
+}
+
+/**
+ * Chapters of one book: each source that is part of it, from its recorded page
+ * extent or else its Crossref page range, then the newest saved chapter list.
+ * The same first and last from two records is one chapter, so a duplicate
+ * catalogue row does not make a range that merely runs past that chapter look
+ * as if it crossed two.
+ */
+function chapterIndex(texts: SourceTexts): Map<string, Chapter[]> {
+  return once(texts.corpus, "chapter spans", () => {
+    const byBook = new Map<string, Chapter[]>();
+    const add = (book: string, chapter: Chapter) => {
+      const list = byBook.get(book);
+      if (list) list.push(chapter);
+      else byBook.set(book, [chapter]);
+    };
+    for (const file of texts.corpus.records) {
+      const data = file.data;
+      if (file.state !== "ok" || data?.kind !== "source" || isRetired(data) || typeof data.id !== "string") continue;
+      const recorded = recordedSpans(data);
+      const catalogue = recorded === undefined ? catalogueExtent(texts.corpus, data.id) : undefined;
+      const spans = recorded ?? (catalogue ? [catalogue] : []);
+      if (spans.length === 0) continue;
+      for (const relation of relationsOf(data)) {
+        if (relation.type !== "part_of" || typeof relation.target !== "string") continue;
+        for (const span of spans) add(relation.target, { label: labelOf(data), ...span, source: data.id });
+      }
+    }
+    const bySource = new Map<string, LoadedFile[]>();
+    for (const file of activeRecords(texts.corpus, "resolution")) {
+      const source = String(file.data!.source);
+      const list = bySource.get(source);
+      if (list) list.push(file);
+      else bySource.set(source, [file]);
+    }
+    for (const [source, files] of bySource) {
+      for (const file of files.sort(newestFirst)) {
+        if (String(file.data!.resolver) !== "crossref") continue;
+        const spans = listSpans(responseOf(file.data!));
+        if (spans === undefined) continue;
+        for (const span of spans) add(source, span);
+        break;
+      }
+    }
+    return byBook;
+  });
+}
+
+const named = (chapters: Chapter[]): Evidence[] => {
+  const seen = new Set<string>();
+  const out: Evidence[] = [];
+  for (const chapter of chapters) {
+    const value = `${chapter.label}, pages ${chapter.first}-${chapter.last}`;
+    if (seen.has(value)) continue;
+    seen.add(value);
+    out.push(meta("chapter", value));
+  }
+  return out;
+};
+
+/** One span where every part lies inside it. Nested or differing spans are not one chapter. */
+function heldChapters(parts: PagePart[], chapters: Chapter[]): Chapter[] {
+  const holders = chapters.filter((chapter) => parts.every((part) => part.first >= chapter.first && part.last <= chapter.last));
+  const seen = new Set<string>();
+  const unique = holders.filter((chapter) => {
+    const key = `${chapter.first}-${chapter.last}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (unique.length !== 1) return [];
+  const one = unique[0]!;
+  return holders.filter((chapter) => chapter.first === one.first && chapter.last === one.last);
+}
+
+/** `inside` when every part lies in one chapter, `crosses` when a part meets two that are not the same span. */
+function judgeChapters(parts: PagePart[], chapters: Chapter[]): "inside" | "crosses" | "outside" {
+  const seen = new Set<string>();
+  const unique = chapters.filter((chapter) => {
+    const key = `${chapter.first}-${chapter.last}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  let crosses = false;
+  let outside = false;
+  for (const part of parts) {
+    const containers = unique.filter((chapter) => part.first >= chapter.first && part.last <= chapter.last);
+    const hit = unique.filter((chapter) => part.first <= chapter.last && chapter.first <= part.last);
+    const separate = hit.filter((chapter) => containers.every((container) => chapter.last < container.first || chapter.first > container.last));
+    if (containers.length >= 1 && separate.length === 0) continue;
+    if ((containers.length >= 1 && separate.length > 0) || hit.length >= 2) crosses = true;
+    else outside = true;
+  }
+  if (crosses) return "crosses";
+  if (outside) return "outside";
+  return "inside";
+}
+
 export function judgeLocator(texts: SourceTexts, source: JsonObject, locator: JsonObject): Verdict {
   const term = String(locator.label);
   const value = String(locator.value);
+  const pages = term === "page" ? arabicPages(value, locator.end) : undefined;
+  const chapters = pages ? chapterIndex(texts).get(bookOf(source)) ?? [] : [];
+  const placed = pages && chapters.length > 0 ? judgeChapters(pages, chapters) : undefined;
+  if (pages && placed === "crosses") {
+    const met = chapters.filter((chapter) => pages.some((part) => part.first <= chapter.last && chapter.first <= part.last));
+    return { outcome: "fail", reason: "crosses_chapter", evidence: named(met) };
+  }
   const recorded = (Array.isArray(source.extents) ? source.extents : []).filter(isObject).filter((e) => e.label === term);
-  if (recorded.length > 0) {
-    const shown = meta("extent", `${term} ${recorded.map((e) => `${String(e.first)}-${String(e.last)}`).join(", ")} (recorded on the source)`);
-    const ranges = recorded.flatMap((e) => {
+  const catalogue = recorded.length === 0 && term === "page" ? catalogueExtent(texts.corpus, String(source.id)) : undefined;
+  if (recorded.length > 0 || catalogue) {
+    const shown = catalogue
+      ? meta("extent", `page ${catalogue.first}-${catalogue.last} (in a saved Crossref record)`)
+      : meta("extent", `${term} ${recorded.map((e) => `${String(e.first)}-${String(e.last)}`).join(", ")} (recorded on the source)`);
+    const ranges = catalogue ? [{ style: "arabic" as const, first: catalogue.first, last: catalogue.last }] : recorded.flatMap((e) => {
       const [first, last] = [numberOf(String(e.first)), numberOf(String(e.last))];
       return first && last && first.style === last.style ? [{ style: first.style, first: first.value, last: last.value }] : [];
     });
+    const compared = catalogue ? [{ label: "page", first: String(catalogue.first), last: String(catalogue.last) }] : recorded;
     const wheres = locatorParts(value, locator.end).map((p): Where => {
-      if (recorded.some((e) => p.first === p.last && (p.first === e.first || p.first === e.last))) return "inside";
+      if (compared.some((e) => p.first === p.last && (p.first === e.first || p.first === e.last))) return "inside";
       const where = against(p, ranges);
       // A recorded extent is the whole of the work, so a number between two of its ranges is outside it.
       return where === "gap" ? "outside" : where;
     });
-    return { ...overall(wheres, "outside_extent"), evidence: [shown] };
+    const judged = overall(wheres, "outside_extent");
+    if (judged.outcome === "fail" && pages && parentBook(source)) {
+      const siblings = chapters.filter((chapter) => chapter.source !== String(source.id));
+      const held = siblings.filter((chapter) => pages.some((part) => part.first >= chapter.first && part.last <= chapter.last));
+      if (pages.every((part) => siblings.some((chapter) => part.first >= chapter.first && part.last <= chapter.last))) {
+        return { outcome: "fail", reason: "wrong_chapter", evidence: [shown, ...named(held)] };
+      }
+    }
+    const evidence = [shown];
+    if (judged.outcome === "pass" && pages) evidence.push(...named(heldChapters(pages, chapters)));
+    return { ...judged, evidence };
   }
   const ids = texts.idsOf(String(source.id));
   const unused = ids.filter((id) => !texts.usable(id));
@@ -190,6 +409,12 @@ export function judgeLocator(texts: SourceTexts, source: JsonObject, locator: Js
   const mapped = TERMS.has(term) ? mappedPlaces(texts, String(source.id), term) : undefined;
   if (!mapped || mapped.labels.size === 0) {
     const unpaged = (term === "page" || term === "folio") && ids.length > 0 && ids.every((id) => !texts.view(id)!.paged);
+    // No source file and no extent: a book citation that lies inside one known chapter can still be placed.
+    // A file with no page labels stays no_extent, and so does a page in none of the chapters.
+    if (!unpaged && pages && placed === "inside" && !parentBook(source) && ids.length === 0) {
+      const held = heldChapters(pages, chapters);
+      if (held.length > 0) return { outcome: "pass", evidence: named(held) };
+    }
     return unverifiable("no_extent", ...(unpaged ? [meta("problem", "the source's text here has no pages, so a page number cannot be checked against it")] : []));
   }
   const name = term === "chapter" ? "chapters" : term === "paragraph" ? "paragraphs" : term === "line" ? "lines" : "printed pages";
@@ -203,7 +428,9 @@ export function judgeLocator(texts: SourceTexts, source: JsonObject, locator: Js
     if (part.first === part.last && mapped.labels.has(part.first)) return "inside";
     return against(part, ranges);
   });
-  return { ...overall(wheres, "outside_page_map"), evidence };
+  const judged = overall(wheres, "outside_page_map");
+  if (judged.outcome === "pass" && pages) evidence.push(...named(heldChapters(pages, chapters)));
+  return { ...judged, evidence };
 }
 
 export function locatorResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
