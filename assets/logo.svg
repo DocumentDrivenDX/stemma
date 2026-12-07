@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="stemma-logo-title">
+  <title id="stemma-logo-title">Stemma logo — scholarly descent tree from archetype to witness manuscripts</title>
+  <!-- High-contrast rounded badge derived from website/src/mark.svg & tokens.css -->
+  <rect x="26" y="26" width="204" height="204" rx="40" fill="#151A23" stroke="#3D4A61" stroke-width="4"/>
+
+  <!-- Orthogonal stemma descent branches (faithful to mark.svg geometry, centered inside badge) -->
+  <g fill="none" stroke="#E8EBF1" stroke-width="11" stroke-linecap="square" stroke-linejoin="miter">
+    <!-- Archetype stem down to primary split -->
+    <path d="M 128,74 V 104"/>
+    <!-- Primary split: left branch straight to witness 1; right branch down to secondary split -->
+    <path d="M 72,184 V 104 H 158 V 144"/>
+    <!-- Secondary split to witnesses 2 and 3 -->
+    <path d="M 130,184 V 144 H 186 V 184"/>
+  </g>
+
+  <!-- Archetype root node (accent cobalt from tokens.css) -->
+  <circle cx="128" cy="68" r="18" fill="#5B8CFF" stroke="#E8EBF1" stroke-width="6"/>
+
+  <!-- Witness leaf nodes (open rings on dark ink ground) -->
+  <circle cx="72"  cy="186" r="15" fill="#151A23" stroke="#E8EBF1" stroke-width="9"/>
+  <circle cx="130" cy="186" r="15" fill="#151A23" stroke="#E8EBF1" stroke-width="9"/>
+  <circle cx="186" cy="186" r="15" fill="#151A23" stroke="#7AA2FF" stroke-width="9"/>
+</svg>

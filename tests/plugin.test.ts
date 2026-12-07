@@ -103,6 +103,10 @@ describe.skipIf(process.platform === "win32")("the declared MCP server", () => {
     const claudeManifest = JSON.parse(readFileSync(join(ROOT, ".claude-plugin/plugin.json"), "utf8"));
     expect(agyManifest.name).toBe(claudeManifest.name);
     expect(agyManifest.version).toBe(claudeManifest.version);
+    expect(agyManifest.logo).toBe("assets/logo.svg");
+    expect(existsSync(join(ROOT, agyManifest.logo))).toBe(true);
+    expect(agyManifest.logo).toBe("assets/logo.svg");
+    expect(existsSync(join(ROOT, agyManifest.logo))).toBe(true);
 
     const agyServers = JSON.parse(readFileSync(join(ROOT, "mcp_config.json"), "utf8")).mcpServers;
     expect(Object.keys(agyServers)).toEqual(["stemma"]);
