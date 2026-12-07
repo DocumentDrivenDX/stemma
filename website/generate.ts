@@ -97,6 +97,10 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "Reads a possessive, such as a name followed by 's, and a parenthetical citation directly beside a registered construct's label. One that names a registered originator passes; one that names someone else is listed as not judged.",
     limits: "It never reports a failure: a possessive or a citation beside a term can give a person's own use of it, or cite the claim made, so it cannot tell that credit is wrong. It reads those two forms only. Credit in other wording, such as a verb saying who coined a term, is not judged, nor is a citation that ends a clause or a name the project does not record; those it notices are listed as not judged.",
   },
+  "review.listed": {
+    summary: "Where stemma.json lists the project's reviewers, each person a record names, as the one who wrote, reviewed, decided or changed something, must be on that list. It reports each record and name that is not; with no list it reports nothing.",
+    limits: "It compares names exactly as written. It does not show who really did the work: a name in a record is what the record says. It refuses nothing and does not change which records count as reviewed. It reads records and source files only: who made a correction to a quotation in a research report's report.json is not read.",
+  },
   "claim.inactive": {
     summary: "Text in the manuscript files that a claim mark links to a claim must not be linked to a retired one.",
     limits: "It reads the marks. It does not show that the marked words say what the claim says, and a changed sentence under a claim still in effect passes.",
@@ -116,6 +120,10 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
   "support.current": {
     summary: "For each cited claim and each passage offered as its support, reports a missing or stale claim-support record, and a recorded verdict of partly supported or unsupported; a cited claim that reaches no source passage is reported as unsupported. A cited claim is one a claim mark with a citation links to the manuscript, or in a project without chapter files one a citation record names.",
     limits: "A support record is a model's judgment, saved when someone had it made: the check calls no model and runs no judgment again. A pass says only that a current support record is present and resolved, never that the source supports the claim. It judges the recorded claim, not your sentence, so a sentence made stronger while its claim is unchanged still passes. A hand-edited record that keeps its rules is not detected.",
+  },
+  "document.sentence": {
+    summary: "For documents outside the manuscript that stemma.json names in `documents`, such as a host repository's own Markdown files, checks that each recorded sentence is still in its document and that words it quotes are in a passage it cites. The documents are only read, never changed.",
+    limits: "Only sentences a citation record names are read, so a quotation in any other sentence is not found. A sentence is found by its words with Markdown marks set aside; one written with marks this leaves in place reads as stale. It cannot tell two identical sentences in one document apart, and front matter is not read.",
   },
   "takeover.removal": {
     summary: "A claim that lost a citation by a remove choice in a round must have another citation, have been reworded, or be retired.",

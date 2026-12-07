@@ -525,7 +525,11 @@ an element around it, or the `id` of a `div`, `section`, `article`, `hgroup` or
 `header` around it, as long as no text stands in that element before the heading.
 A name counts only on the first element of the page that has it, since that is
 the one a link opens; a name with white space or more than 200 characters does
-not count. No anchor is made from a heading's words. Markdown headings carry
+not count. A tab panel (a `div` or `section`) whose first content is the heading gives the heading its
+`id` by that last rule, so that tabs which repeat a heading give each copy its
+own anchor; one with text before the heading, or with no heading, gives none, and
+carrying such an `id` would change part files, which needs a new rules version.
+No anchor is made from a heading's words. Markdown headings carry
 none: the file states no address for them, and what a site that shows the file
 makes is not the original's. An anchor is outside the text streams (G), so it
 changes no passage's text digest. Passages are located by section from these

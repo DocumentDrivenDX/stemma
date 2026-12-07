@@ -51,6 +51,30 @@ describe("ingest (FR-86)", () => {
     expect(again.body.inputs).toEqual(report.body.inputs);
   });
 
+  test("FEAT-002 PIP-03 one line per source and a summary; --full prints each step. A plan names a source by its key, and one it does not hold is refused", () => {
+    const book = new Book();
+    const source = book.source("author1850");
+    book.file("reef.pdf", reefPdf());
+    const byKey = { captures: [{ ...plan(source).captures[0], source: "author1850" }] };
+    const first = book.run("ingest", "--plan", book.file("plan.json", JSON.stringify(byKey)), ...AUTHOR);
+    expect(first.code).toBe(0);
+    const before = first.out.slice(0, first.out.indexOf("== 4. Check"));
+    expect(before.split("\n").filter((l) => l.startsWith("  author1850:"))).toEqual([
+      "  author1850: 5 pages written to sources/author1850/ (text_layer, 4 labelled); converted again; 5 of 5 parts agree; nothing differs, so no comparison was recorded",
+    ]);
+    expect(before).toContain("== Summary\n  1 source file(s) converted again, 0 already had a current comparison.\n  0 lookup(s) made, 0 already saved.\n");
+    expect(before).not.toContain("== 1. Capture");
+    const again = book.run("ingest", "--full", ...AUTHOR);
+    expect(again.out).toContain("== 1. Capture\n== 2. Reverify against originals\n  author1850: converted again; 5 of 5 parts agree; nothing differs, so no comparison was recorded\n  1 source file(s) converted again, 0 already had a current comparison.\n== 3. Catalogue lookups\n");
+    expect(again.out).not.toContain("== Summary");
+
+    const files = book.files();
+    const wrong = book.run("ingest", "--plan", book.file("wrong.json", JSON.stringify({ captures: [{ ...byKey.captures[0], source: "author1805" }] })), ...AUTHOR);
+    expect(wrong.code).toBe(2);
+    expect(wrong.err).toContain("Plan entry 1: No readable source record has the ID or citation key author1805.");
+    expect(book.files()).toEqual(files);
+  });
+
   test("check converts a held original again and compares it with the text; nothing is committed", () => {
     const book = new Book();
     const source = book.source("author1850");

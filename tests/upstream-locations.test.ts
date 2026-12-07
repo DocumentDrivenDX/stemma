@@ -60,7 +60,8 @@ async function inProcess(run: () => number | Promise<number>) {
 const options = (book: Book, more: Partial<Options> = {}): Options => ({ project: book.project, format: "text", actor: "person:author", ...more });
 /** Under the write lock, as main.ts runs a command that writes. */
 const locked = (book: Book, run: () => number | Promise<number>) => inProcess(() => underWriteLock(options(book), run));
-const runIngest = (book: Book, more: Partial<Options> = {}) => locked(book, () => ingest(options(book, more), () => 0));
+/** With --full, which prints each step that these tests read. */
+const runIngest = (book: Book, more: Partial<Options> = {}) => locked(book, () => ingest(options(book, { full: true, ...more }), () => 0));
 
 /** A captured web page whose upstream records `LIVE` as the address it came from. */
 function page() {

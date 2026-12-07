@@ -108,6 +108,37 @@ describe("sections, their anchors, and paragraphs within them", () => {
     expect(first(made.corpus, "Another invented").locator).toEqual({ label: "paragraph", value: "2" });
   });
 
+  test("tabs that repeat their headings are told apart by each heading's own anchor", () => {
+    // Each tab panel starts with the same headings; the first copy keeps the heading's own id, the others take their panel's.
+    const panel = (id: string, who: string) => `<div class="tab-pane" role="tabpanel" id="${id}"><h3 id="databases">Databases</h3>`
+      + `<table><tr><th>Database</th><th>Share</th></tr><tr><td>Invented SQL</td><td>${who}</td></tr></table><h4>Notes</h4><p>Asked of ${who}.</p></div>`;
+    const page = `<main><h2>Results</h2><ul role="tablist"><li><a role="tab" href="#all">All</a></li><li><a role="tab" href="#pro">Pro</a></li></ul>`
+      + `<div class="tab-content">${panel("all", "everyone")}${panel("pro", "professionals")}</div><h2>Method</h2><p>Invented method.</p></main>`;
+    const made = viewOf(convertHtml(page));
+    expect(sectionsOf(made.view).map((s) => [s.heading, s.anchor])).toEqual([
+      ["Results", undefined], ["Databases", "databases"], ["Notes", undefined], ["Databases", "pro"], ["Notes", undefined], ["Method", undefined],
+    ]);
+    const row = first(made.corpus, "Invented SQL professionals");
+    expect(row.locator).toEqual({ label: "section", value: "#pro > “Databases”, para. 1", anchor: "pro" } as never);
+    expect(row.link).toBe("https://example.invalid/spec.html#pro");
+    expect(placeOfWords(made.corpus, "Invented SQL everyone")).toBe("#databases > “Databases”, para. 1");
+    // A heading under the repeated one is named from the anchor above it.
+    expect(placeOfWords(made.corpus, "Asked of professionals")).toBe("#pro > “Databases” > “Notes”, para. 1");
+    // Where a heading names its place already, nothing changes.
+    expect(placeOfWords(made.corpus, "Invented method")).toBe("“Method”, para. 1");
+    // The form is read back, checked against the sections, and printed.
+    expect(readPlaces("#pro > “Databases” > “Notes”, para. 1")).toEqual([{ anchor: "pro", headings: ["Databases", "Notes"], paragraphs: [1] }]);
+    expect(printedPlaces("#pro > “Databases”, para. 1")).toBe("“Databases” (#pro), para. 1");
+    expect(printedPlaces("#pro > “Databases” > “Notes”")).toBe("“Notes” under “Databases” (#pro)");
+    const judged = (value: string) => judgeLocator(made.texts, { id: "src-1" }, { label: "section", value }).outcome;
+    expect(judged("#pro > “Databases” > “Notes”, para. 1")).toBe("pass");
+    expect(judged("#pro > “Databases”, para. 2")).toBe("fail");
+    expect(judged("#nowhere > “Databases”")).toBe("fail");
+    // A page with no anchors keeps today's paragraph.
+    const bare = viewOf(convertHtml(page.replace(/ id="[^"]*"/g, "")));
+    expect(first(bare.corpus, "Invented SQL professionals").locator).toEqual({ label: "paragraph", value: "5" });
+  });
+
   test("Markdown is located by section; text converted under rules version 2, and other formats, keep their paragraph", () => {
     const markdown = "# Invented Guide\n\nIntro.\n\n## Setup\n\nFirst step.\n\n```\nrun --now\n```\n";
     expect(placeOfWords(viewOf(convertMarkdown(markdown), "text/markdown").corpus, "run --now")).toBe("“Setup”, para. 2");

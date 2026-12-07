@@ -135,3 +135,4 @@ export * from "./convert.ts";
 export * from "./stamps.ts";
 export * from "./model.ts";
 export { parseTranscription } from "./transcription.ts";
+export { type PageDate, type PageDateFrom, pageDates, pageDatesIn, pageDateWords } from "./page-dates.ts";

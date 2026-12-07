@@ -457,6 +457,61 @@
     ]
   },
   {
+    "id": "document.sentence",
+    "summary": "For documents outside the manuscript that stemma.json names in `documents`, such as a host repository's own Markdown files, checks that each recorded sentence is still in its document and that words it quotes are in a passage it cites. The documents are only read, never changed.",
+    "limits": "Only sentences a citation record names are read, so a quotation in any other sentence is not found. A sentence is found by its words with Markdown marks set aside; one written with marks this leaves in place reads as stale. It cannot tell two identical sentences in one document apart, and front matter is not read.",
+    "findings": [
+      {
+        "reason": "sentence_stale",
+        "message": "A citation record says a sentence of a document outside the manuscript cites a passage, and the document no longer holds that sentence.",
+        "why": "The document's words have changed since the citation was recorded, so the record may no longer say what the document cites, and a reader cannot see which passage stands behind what it says now.",
+        "suggestions": [
+          "Find the sentence in the document named in the evidence. If its new words still rest on the same passage, record them again (`report record` with the sentence's `document`) and retire this record. If the sentence is gone, retire this record. Stemma never changes the document itself: edit it through the tool that governs it, if at all."
+        ]
+      },
+      {
+        "reason": "quotation_not_cited",
+        "message": "A sentence of a document outside the manuscript quotes words that none of the passages its citations name holds.",
+        "why": "Readers take quoted words to be the source's own. Words the source does not hold misreport it.",
+        "suggestions": [
+          "Compare the quoted words in the evidence with the passages the sentence cites. If the words are right, capture the passage that holds them and record the sentence again with it. If the document misquotes, correct it through the tool that governs it, then record the sentence again; Stemma never changes the document."
+        ]
+      },
+      {
+        "reason": "root_matches_nothing",
+        "message": "A pattern in `documents` in stemma.json matches no file, so nothing under it was read.",
+        "why": "Citations recorded for documents under this pattern cannot be compared with them, so they are unchecked.",
+        "suggestions": [
+          "Check the pattern against where the documents are: it is relative to the folder that holds stemma.json, as in ../docs/**/*.md. Correct it with a text editor, or remove it if the documents have moved away for good."
+        ]
+      },
+      {
+        "reason": "document_not_in_roots",
+        "message": "A citation record names a document that no pattern in `documents` in stemma.json matches, so the document was not read.",
+        "why": "Stemma reads only the documents the project names, so this citation's sentence is unchecked.",
+        "suggestions": [
+          "If the document belongs to the project, add a pattern that matches it to `documents` in stemma.json. If the record names the wrong path, retire it and record the sentence again with the right `document`."
+        ]
+      },
+      {
+        "reason": "document_unread",
+        "message": "A citation record names a document under a document root that is missing or cannot be read as UTF-8 text, so its sentence was not compared.",
+        "why": "Until the document can be read, nothing shows whether it still holds the recorded sentence.",
+        "suggestions": [
+          "Check that the document is where the record says, relative to the folder that holds stemma.json, and that it is a UTF-8 Markdown file. If it was renamed, record its sentences again under the new path and retire the old records."
+        ]
+      },
+      {
+        "reason": "check_error",
+        "message": "The check itself failed while running, so this was not checked.",
+        "why": "This is a defect in Stemma, not a pass.",
+        "suggestions": [
+          "Report the defect together with the Stemma version."
+        ]
+      }
+    ]
+  },
+  {
     "id": "draft.marked",
     "summary": "A passage in the manuscript files marked as needing a source must have a citation with a source key and a locator, in the passage, in its sentence, or in a note marked there.",
     "limits": "It reads only what is marked: an unmarked assertion that needs a source is not found. It does not show that the cited source says it.",
@@ -1432,6 +1487,29 @@
         "why": "This output can disclose a restricted site's position: whoever is given the file, or a copy, build, or export of it, can read where the site is.",
         "suggestions": [
           "Make the file a readable UTF-8 file inside the project, then run `check` again."
+        ]
+      },
+      {
+        "reason": "check_error",
+        "message": "The check itself failed while running, so this was not checked.",
+        "why": "This is a defect in Stemma, not a pass.",
+        "suggestions": [
+          "Report the defect together with the Stemma version."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "review.listed",
+    "summary": "Where stemma.json lists the project's reviewers, each person a record names, as the one who wrote, reviewed, decided or changed something, must be on that list. It reports each record and name that is not; with no list it reports nothing.",
+    "limits": "It compares names exactly as written. It does not show who really did the work: a name in a record is what the record says. It refuses nothing and does not change which records count as reviewed. It reads records and source files only: who made a correction to a quotation in a research report's report.json is not read.",
+    "findings": [
+      {
+        "reason": "not_listed",
+        "message": "A record names a person who is not on the project's list of reviewers in stemma.json.",
+        "why": "The project counts only the people on that list as human review. A name off it may be someone the list leaves out, a name spelled another way, or a name nobody on the project gave, so what the record says this person wrote, reviewed or decided is not what the project counts as a person's review. Nothing was refused, and the record and its review mark are unchanged.",
+        "suggestions": [
+          "Look at the record and at who the evidence names. If the person should count, a person on the project adds the name, written exactly as the record has it, to reviewers in stemma.json; an assistant never adds a name to it. If the name is a listed reviewer's written another way, or nobody on the project gave it, a person can review the record again under their listed name. A person may also explain or dismiss this finding. Writing can carry on meanwhile."
         ]
       },
       {

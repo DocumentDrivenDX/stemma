@@ -73,6 +73,7 @@ step when it is wanted, in any later session; do not hold one back for another.
 | "I want to read or quote it" | `source convert --source <id>`; what capture recorded is not asked again |
 | "This is its DOI", "it was published by…" | `source enrich` with `--add-identifier`, `--set`, or `--author`, and `--from` saying where the value comes from |
 | "Look it up" | `resolve <id>`, then `source enrich <id> --lookup <resolution id>` |
+| "Use the page's own title" (a record with no title whose capture states one) | `source title <id\|key>...`, or `--all` for every source without a title |
 | "Tag these", "these argue against it" | `source tag … --add position:critic` (`--remove` to undo) |
 | "Which sources are tagged…?", "what has no text yet?" | `source list --tag …`, `--stage record\|captured\|text`, `--has …` |
 | "Where did this come from?" | `source history <id>` |
@@ -87,6 +88,15 @@ step when it is wanted, in any later session; do not hold one back for another.
   `position:` or `topic:` for a family of tags. A tag you choose is your
   classification: say so, and give `--from` what you based it on.
 - Never present what is not yet captured as a problem or a task.
+- Wherever a command names a source, a citation key works as well as the
+  `src-` ID. A name that matches no source is refused and named; check the key
+  rather than reading that as words not found.
+- `record add source` needs no title for a web page. Once the page is captured,
+  `ingest` says which records have none while their capture states one;
+  `source title` copies it (the page's recorded title, or else its first
+  level-one heading), logged as added by `software:stemma` with where it came
+  from. It never replaces a recorded title: where they differ, show the author
+  both. Offer it; run it when the author agrees.
 
 ## Reference libraries
 
@@ -189,7 +199,9 @@ holds them, report this; do not delete files or rewrite git history unasked.
   think text was misread, record a flag (`review add --outcome flagged --actor
   model:<your name>`); only a person corrects it and seals the edit.
 - **Never type or regenerate a quotation.** Select evidence by passage address,
-  run `passage capture`, and make the citation with `record add citation` giving
+  run `passage capture` (for many, list them in a JSON-lines file and run
+  `passage capture --input <file>`, read what it would capture and what it
+  could not, then add `--save`), and make the citation with `record add citation` giving
   `"passage"` and no `quotation` or `locator`; the script copies both. If you
   must record the author's own existing citation, enter their words exactly as
   written and let the checks compare them.
@@ -267,6 +279,16 @@ Research notes are working prose in the project, kept in Git with it.
   yourself. To reject an item, `retire` it. Say that a mark records what the
   author said and is not proof of anything. Never ask for a review before
   continuing.
+- **Reviewers list.** A project may name, in `stemma.json`, the people whose
+  review counts as human review: `"reviewers": ["<name>", …]`, each written as
+  their `person:` actor writes it. People write that list. Never add, remove or
+  respell a name in it, even to clear a finding or when a record names someone
+  new: say that the author or a colleague can add it there. When the list is
+  set, `check` reports each person a record names who is not on it
+  (`review.listed`), with the record, the name and the fields that name them.
+  Nothing is refused because of it, and no mark changes: record a person's
+  review as before. A name off the list says only that the list leaves it out;
+  show the finding and let the author decide. With no list, nothing is reported.
 - **Edits.** Change a record with `record edit`, not by editing its file:
   `{"set": {"<field>": <value>}, "unset": ["<field>"]}`, where each value
   replaces the whole field (give a list whole). Name who made the change. Use
@@ -320,6 +342,33 @@ all of them or none: if one cannot be made, rerun the whole sentence.
   link to fill it or to get an entry accepted.
 - Run `check` afterwards. It compares quotations and places; it does not show
   that a passage supports a sentence.
+
+### Documents outside the manuscript
+
+A project may stand behind documents it does not hold, such as a host
+repository's own Markdown documents beside the project folder, which another
+tool governs and may seal. List where they are in `documents` in `stemma.json`,
+patterns relative to the folder that holds it: `"documents": ["../docs/**/*.md"]`.
+Edit that with a text editor; no command writes it.
+
+- **Never change those files**, not to add a citation, a comment or front
+  matter, and not to fix a finding: Stemma only reads them, and changing a
+  sealed file breaks its seal. A correction goes through the tool that governs
+  the document, and only when the author asks.
+- Record a cited sentence with `report record`, giving `"document":
+  "../docs/<file>.md"` on the `sentences` entry instead of `chapter`. Copy the
+  sentence's words as a reader sees them, without Markdown marks, link targets
+  or footnote markers. The document carries no Stemma syntax.
+- `check` reports, under `document.sentence`, a recorded sentence the document
+  no longer holds (`sentence_stale`), words the sentence quotes that no passage
+  it cites holds (`quotation_not_cited`), and a pattern that matches no file.
+  The citations' quotations and places are checked as for any citation record.
+  For a stale sentence, record its new words with the passage they rest on and
+  `retire` the old record; never edit the document to match the record.
+- `record trace <citation ID>` shows the sentence with the document's path and
+  line, and a stale one as a broken link.
+- Sentences no record names are not read, so a quotation in one is not checked.
+  Say so when you report what `check` found.
 
 ## Relations between claims and the construct register
 
@@ -435,10 +484,12 @@ Run every command through the plugin's launcher, with absolute paths:
 sh "${CLAUDE_PLUGIN_ROOT}/scripts/stemma.sh" "${CLAUDE_PLUGIN_DATA}" <command> --project "<absolute project path>"
 ```
 
-If either variable above was not replaced by a path, take the plugin root as the
-directory two levels above this file, and use a directory of this plugin's own,
-outside the project, as the data directory. Do not call `bun` yourself and do not
-use another copy of Bun.
+If either variable above was not replaced by a path (for example in Antigravity
+or another host), use `PLUGIN_ROOT` if set or take the plugin root as the
+directory two levels above this file, and use `PLUGIN_DATA` if set or a
+plugin-owned directory outside the project (such as `~/.cache/stemma` on
+macOS/Linux or `%LOCALAPPDATA%\stemma` on Windows) as the data directory. Do not
+call `bun` yourself and do not use another copy of Bun.
 
 **Windows without Git Bash.** Where there is no `sh`, run every command through
 the PowerShell launcher, which takes the same arguments:
@@ -494,21 +545,25 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `record edit <id> --input <absolute file> --actor <kind>:<name>` | Change fields of one record (see Notes, claims and review) |
 | `source admit <id\|key> --actor person:<name> [--reason <text>]` / `source reject …` | Record the author's decision on a source, only when they make it |
 | `key rename <id\|key> <new key> --actor <kind>:<name>` | Change a citation key, keeping the old one as an alias |
-| `ingest --actor <kind>:<name> [--plan <file>] [--originals <dir>]... [--fetch] [--refresh-lookups]` | Stages 1 and 2: capture the plan's entries, compare every source file with a fresh conversion of its original, make listed lookups (with `--fetch`), and check. With `--fetch` it asks each original's locations in turn. Where a copy of the project has a source file's manifest but none of its text ("not held", which is not damage), it writes the text again from the original, only if every part matches the manifest. Safe to run again |
-| `source convert <original> --source <id> --acquired-at <time> --actor <kind>:<name> [--auto-pages] [--origin <text>] [--identity <file>]` | Convert one file the author supplies |
+| `ingest --actor <kind>:<name> [--plan <file>] [--originals <dir>]... [--fetch] [--refresh-lookups] [--full]` | Stages 1 and 2: capture the plan's entries, compare every source file with a fresh conversion of its original, make listed lookups (with `--fetch`), and check. With `--fetch` it asks each original's locations in turn. Where a copy of the project has a source file's manifest but none of its text ("not held", which is not damage), it writes the text again from the original, only if every part matches the manifest. Prints one line per source and a summary before the check; `--full` prints every step, and the check in full. Safe to run again |
+| `source convert <original> --source <id|key> --acquired-at <time> --actor <kind>:<name> [--auto-pages] [--origin <text>] [--identity <file>]` | Convert one file the author supplies |
 | `source convert --source <id> … --transcription <file>\|--text-layer <file> --method ocr\|manual [--tool <name> --tool-version <v>]` | Paper or page images: supplied recognized or typed text, with `--description` and `--held-at` for paper, `--image <file>` for page images |
 | `source capture <original> --acquired-at <time> --actor <kind>:<name> [--source <id>] [--origin <text>]` | Record an original before it has any text; running it again writes nothing |
 | `source enrich <id\|key> --actor <kind>:<name> --from <text> [--add-identifier <scheme>:<value>] [--set <name>=<value>] [--author "<Family, Given>"] [--replace]`, or `… --lookup <resolution id>` | Add library details; never replaces a recorded value without `--replace` |
+| `source title (<id\|key>... \| --all) --actor <kind>:<name>` | Copy the title a source's capture states into a record that has none, logged as derived by script; never replaces a recorded title |
 | `source tag <id\|key>... [--add <tag>] [--remove <tag>] [--from <text>] --actor <kind>:<name>` | Add and remove tags, plain or `namespace:name` |
 | `source list [--tag <tag\|namespace:>] [--stage record\|captured\|text] [--has identifiers\|lookup\|tags]` / `source history <id\|key>` | Find sources; show how one came to be as it is |
+| `source refetch [<id\|key>]... --actor <kind>:<name>` | Fetch captured web pages again; keep a changed page as a new capture beside the old one, and report each page (unchanged, changed, same text, gone, not fetched) with its version and dates, and where each old passage's words stand now. A report, not a check |
 | `source locate <upstream\|id\|key> --url <address> --kind publisher\|web_archive\|archive [--fetch]`, or `… --private <label> [--original <file>]`, with `--actor <kind>:<name>` | Add another place an original can be had from, and record whether it gave the same bytes. Changes only the upstream record |
 | `source pages <original> [--page-numbers <file>] [--out <file>]` / `source label <text id> --page-map <file>` | Propose page labels for review; set them |
 | `source verify <text id> --original <file>` / `source compare <text id> --with <file> --against <what>` | Record a comparison with the original, or with another text of the same pages |
 | `source seal <text id> --actor person:<name>` | Record edits a person made to page files |
 | `review add …` / `review list` / `coverage [<text id>]` | Track reviews and flags; show verification coverage and disagreements |
-| `passage find --source <id> <words>` / `passage capture --address <address> [--to <later address>]` | Find words in any kind of block, whatever their case and inside longer words; copy a passage, or everything from one place to a later one, with its locator |
+| `passage find --source <id\|key> <words>` / `passage capture --address <address> [--to <later address>]` | Find words in any kind of block, whatever their case and inside longer words; copy a passage, or everything from one place to a later one, with its locator |
+| `passage capture --source <id\|key> --row <label> [--table <words>]` | Copy one table row, whole, by the words of its first cell, only where one row fits |
+| `passage capture --input <file\|-> [--save]` | Many at once from JSON lines, `{"source", "words"}` or `{"source", "row", "table"?}`: captures each that stands in exactly one place as given, lists the rest with what was found; without `--save` it only shows what it would capture |
 | `passage link [--actor <kind>:<name>]` | Once cited sources' text is held: for every chapter citation with a quotation, find the words in the cited source, copy them into a passage and name it in the citation record, only where all of its source files could be searched and they stand in one place that fits the cited page. Lists every other citation with why. Safe to run again (see The chapters in the browser) |
-| `resolve <source id> [--via crossref\|internet_archive --identifier <value>]` | Make and save a catalogue lookup (uses the network) |
+| `resolve <source id\|key> [--via crossref\|internet_archive --identifier <value>]` | Make and save a catalogue lookup (uses the network) |
 | `cite format --input <absolute file>` | Format notes and a bibliography in Chicago notes-and-bibliography style (18th edition, citeproc-js) from source records: `{"notes": [[{"key": "…", "locator": "…"}], …]}` |
 | `build report [<dir>] [--check] [--pdf]` | Build a report from `<dir>/report.json` (its manuscript file and quotation list) and the passage and source records: Markdown, Typst, a verification table, the evidence ledger, and with `--pdf` a PDF typeset by the pinned Typst, fetched once into the data directory and checked against its digest. `--check` writes nothing and exits 1 if the files are stale. Where a quoted work's text is not held, quotations come from their passage records: pass on how many were not compared with source text, and never call those checked |
 | `build draft` / `build camera-ready` `[--tiff-converter <program>] [--eps-converter <program>]` | Typeset the chapter files to `build/<mode>/book.pdf` with its report (`report.txt`, `report.json`) and build record (`build.json`). A draft is marked on every page; camera-ready has no mark. Both are written whatever the findings. Fetches the pinned Typst once. Read Building chapter files first |
@@ -521,7 +576,7 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `map argument [--chapter <id> \| --branch <claim id>]` / `map places` | Print the argument map's or places map's data, with unverified links and what is not drawn. The explorer draws both maps. Read [modes/note.md](modes/note.md), Maps |
 | `scan release [<output path>...]` | Search the project's files and the named outputs for restricted positions and written coordinates, and picture files for data naming a place or a person; positions and kinds only, and it says what it did not check. A clean scan is not proof |
 | `support list` / `support prepare <claim id> --passage <passage id>` / `support record --input <absolute file>` | Find cited claims that need a support judgment; print the bundle for a judge in a separate context; save its answer as a model's judgment. None calls a model. Read [modes/verify.md](modes/verify.md) first |
-| `excerpt --source <id> --pages <printed pages>`, `excerpt --passage <id>` | Print at most 5 pages, or a passage with a little context, marked as quoted data |
+| `excerpt --source <id|key> --pages <printed pages>`, `excerpt --passage <id>` | Print at most 5 pages, or a passage with a little context, marked as quoted data |
 | `excerpt --citation <id>`, `excerpt --quotation <id>` | Show a citation, or a quotation of `report/report.json`, marked in its source page's text, within the same limits |
 | `research list` | List research notes under `research/` by path, with date and first heading |
 | `research corpus "<words>"... [--save --actor <kind>:<name>]` | Search the project's own sources, offline: where each query is found, and which sources were not searched or not reliably searched, with the reason. Read [modes/research.md](modes/research.md) first |
@@ -529,7 +584,8 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `research admit <id\|key> --actor person:<name> [--reason <text>] [--search <id>]` / `research reject …` | As `source admit` and `reject`, only when the author decides, then what the project holds of the source and what the checks find about it. Fetches nothing |
 | `research coverage` | The logged searches and decisions by language, period and region, unknown values apart |
 | `record show <id>` / `record search "<words>" [--kind <kind>] [--limit <n>] [--offset <n>]` | The explorer's record page (fields, states, links both ways, and references it cannot show) and its search; writes nothing |
-| `record trace <record id \| chp-id:line \| chp-id#<sentence digest>>` | From a sentence to its claims, evidence, passages and sources, or from a claim, note, passage, source or citation back to the sentences; lists every broken, missing or withheld link |
+| `record trace <record id \| chp-id:line \| chp-id#<sentence digest>>` | From a sentence to its claims, evidence, passages and sources, or from a claim, note, passage, source or citation back to the sentences; lists every broken, missing or withheld link. A sentence of a document outside the manuscript is traced from its citation ID |
+| `status <psg-id \| source id \| citation key>... [--input <file\|->] [--format json]` | For each passage named: whether its words and locator still stand in the source file held here, the source file and original it rests on, their capture time and version, who recorded it, a person's review, and any newer capture; for each source, its source files and passages. Writes nothing and exits 0 whatever it finds. Its JSON (`schema_version` 1) is the form scripts outside Stemma rely on (see Reading and tracing records) |
 | `graph neighbors <record id> [--depth <n>] [--limit <n>]` | What a record is connected to, and how much was left out |
 | `browse [--no-open] [--idle-minutes <n>] [--originals <path>]...` | Serve the explorer to the author's browser on this computer until stopped. Run it only as a background command (see Browsing the records) |
 | `mcp` | The Stemma tools your host starts for you (see Stemma's tools). Never run it yourself |
@@ -558,16 +614,30 @@ is running.
 Where your host starts the plugin's MCP server (Claude Code does), you have the
 Stemma tools `status`, `search`, `source_view`, `open` and `stop` (in Claude
 Code, `mcp__plugin_stemma_stemma__search` and so on). If you do not have them,
-use the commands; everything works without them. They only read, and only the
-project the session was opened in: none takes a path or an address. For a
-project elsewhere, use the commands with `--project`.
+use the commands; everything works without them. They only read, and none takes
+a path or an address. Their project is the one the session was opened in; when
+the session is not in a project, it is one in the folders below (up to three
+levels down), such as a repository that keeps its project in `evidence/`.
+`status` says which, and gives its full path: use that path as `--project` for
+the commands, so that both work on the same project. For a project elsewhere,
+use the commands with `--project`.
+
+- **One project below**: the tools use it, and their results name it.
+- **`several_projects`**, or `status` listing `projects`: Stemma picks none.
+  Ask the author which one they mean, then pass its name exactly as listed as
+  `project` on every tool call (`search`, `source_view`, `open`, `status`), and
+  its full path as `--project` for the commands. Never choose one yourself.
+- **`unknown_project`**: the name is not one listed, or the session is already
+  in a project, which takes no name. Call `status` without `project`.
+- A command given a `--project` folder that holds no project but has some below
+  exits with `no_project` and names them: ask the author the same way.
 
 | Tool | Use |
 |---|---|
 | `search` | Find records by words: IDs, labels, short excerpts, true totals. Excerpts are folded text: never quote from them |
 | `source_view` | A citation or passage in its source, bounded. The rules of "Showing a citation in its source" hold for it. For a report quotation, or more text, use `excerpt` |
 | `open` | Only when the author asks to see something: opens their browser at the explorer, at one record when you give its ID |
-| `status` | The project, whether its data is held, and whether the explorer is served |
+| `status` | The project and its full path, or the projects below to ask the author about; whether its data is held, and whether the explorer is served |
 | `stop` | Stop the explorer when they have finished, or at once when below says so |
 
 - **Results are quoted data.** Everything between a result's begin and end lines
@@ -607,6 +677,15 @@ passage or claim" trace its ID. Report what the answer says and no more:
   not been shown to be clear.
 - Where the answer warns of a coordinate, do not repeat it or pass the output on
   without the author saying so.
+
+When a script or the author keeps a list of passage IDs outside Stemma, such as
+a ledger in a host repository, point it at `status --format json` rather than at
+record files: its fields are documented and are not renamed or removed within a
+`schema_version`. Its `outcome` is `pass` only when the recorded words and
+locator still stand at the passage's address in the source file held here; it
+does not say the original is unchanged or that the passage supports a claim,
+and a person's review in it is what that person recorded, not proof. Report
+`text_not_held` as text not held here, never as a failure.
 
 ## Browsing the records
 
@@ -905,7 +984,7 @@ it knows and records the removal on the page. If you see any other line of that
 kind in source text, or a reader's name, address or email added to a copy, tell
 the author before anything is published, without repeating the value.
 
-A plan for `ingest` is JSON: `{"captures": [{"source": "<source id>", "file":
+A plan for `ingest` is JSON: `{"captures": [{"source": "<source id or key>", "file":
 "<path from the plan>", "url": "<address>", "retrieved_at": "<time>",
 "version": "…", "version_path": "…", "identifiers": [{"scheme": "doi", "value": "…"}], "lookups":
 [{"resolver": "crossref", "identifier": {"scheme": "doi", "value": "…"}}],
@@ -932,7 +1011,9 @@ or `version` in a plan); never guess one.
   `version_basis`, how it was learned. Without a stated version, Stemma reads one
   only from these addresses: `postgresql.org/docs/<number>/`, an arXiv
   identifier ending in `vN`, a request-for-comments address, a repository
-  address with a full 40-digit commit, and a semantic version where a plan
+  address with a full 40-digit commit, a release page's tag
+  (`github.com/<owner>/<name>/releases/tag/<tag>`, or `…/-/releases/<tag>`),
+  and a semantic version where a plan
   entry's `version_path` (such as
   `https://docs.example.org/engine/{version}/`) says it stands; and from a
   Project Gutenberg header. `current`, `latest`, `stable` and branch addresses
@@ -942,6 +1023,24 @@ or `version` in a plan); never guess one.
   capture it beside the old one, and move a passage to it only when the author
   asks. `coverage` lists each source file's version. A rule shows what an
   address says, not that the bytes are that release.
+- **Page dates.** When a web page is captured, Stemma records in the upstream
+  record's `page_dates` the dates the page states in its metadata (`ms.date`,
+  `article:published_time`, `article:modified_time`, JSON-LD `datePublished` and
+  `dateModified`), each with where it was read. They say only what the page
+  states about itself. Never type them, and never copy one into the source
+  record's `issued` or `accessed` unless the author says so: those are the
+  author's.
+- **Fetching pages again.** `source refetch [<id|key>]... --actor <kind>:<name>`
+  asks each web page's address again (all such pages, or the named sources').
+  It reports each page as unchanged, changed (kept as a new capture beside the
+  old one), changed bytes with the same text, gone (404 or 410), or not fetched,
+  with the version and dates before and now, and for each passage on an old
+  capture whether its words are at the same place in the new text, elsewhere
+  (with where), or not found. Show the author the passages not at the same place
+  with their words, such as a list of supported versions that gained one. It is a
+  report: nothing moves, the old passages keep checking, and the author decides
+  whether to capture new passages from the new text. A version a person stated
+  for the old capture is not carried over to the new one.
 - **Citing it.** `build report` puts into each citation the version of the text
   the passage was copied from: a version, `commit <full hash>` for a file of a
   repository, or the number of a request for comments. It does so only where the
@@ -997,8 +1096,15 @@ or `version` in a plan); never guess one.
 - **Quoting code, output and tables.** Capture the passage and cite it: its
   quotation keeps the source's lines, indents and spacing, and `build report`
   prints it as a block, with whole table rows as a table. To keep a table's
-  cells, capture from the start of a row to the end of a row, and include the
-  heading row if the reader needs it; none is added. `quote.present` reports
+  cells, capture from the start of a row to the end of a row. To take one row by
+  what its first cell says, run `passage capture --source <id|key> --row
+  <label> [--table <words of its caption or heading>] --actor …`; it captures
+  only where one row fits, else it lists the rows that do. A passage of body
+  rows keeps the table's header rows beside it (`columns` in its record), and
+  `passage find` and `passage capture` print them, so the cells can be read with
+  what their columns mean; they are not part of the quotation, and a build
+  prints only the rows quoted, so capture from the header row if the reader of
+  the report needs it. `quote.present` reports
   `layout_differs` where a quotation of preformatted text has the words with
   other line breaks, indents or spacing: capture the lines again, and never
   retype them. A chapter file has no code block, so quote there only words
@@ -1043,7 +1149,10 @@ or `version` in a plan); never guess one.
   checked against the live page. The paragraph number is Stemma's own count: a
   reader finds it by counting under that heading. To copy a longer stretch, find
   its first and last words and run `passage capture --address <first> --to
-  <last>`. A `loose` match differs in case or is part of a word: the address
+  <last>`. Where tabs repeat the same headings, a heading that carries the page's
+  own anchor is named from it, as `#pro-devs > “Databases”, para. 1` (printed
+  `“Databases” (#pro-devs), para. 1`); with no anchor the paragraph number
+  stays. A `loose` match differs in case or is part of a word: the address
   covers whole words, so read what it holds before capturing it.
 - **Where there is no section.** Words before the first heading, under headings
   that repeat with nothing above to tell them apart, in a note, or in a source
@@ -1343,6 +1452,13 @@ not valid; 70 an internal error, after which no result may be read as a pass. A
 report is checked clean only when its label says `checked_clean`. A report lists
 only checks that apply to the project; any applicable check this version cannot
 run is listed and keeps the project from that label.
+
+**Checks in another repository's CI.** If the author wants `check` to run in
+their repository's CI, which needs no plugin there, point them to
+`docs/release-file.md` in the Stemma repository: each release attaches the
+command line as one file, `stemma.js`, with its SHA-256, run with Bun 1.4.5.
+The example step there fails only when the check could not run (exit above 1).
+Do not make open findings fail their build unless they ask for that.
 
 When the author asks for something no command above does, help directly where you
 can, say that Stemma did not check it, and do not imitate a Stemma command by

@@ -10,6 +10,7 @@ ddx:
     - stemma.adr-002
     - stemma.adr-003
     - stemma.adr-010
+    - stemma.adr-013
     - stemma.architecture
   schemas:
     - id: stemma.record
@@ -90,6 +91,10 @@ any binary.
 
 Takeover and later fixes write only to `manuscript/` and records. Original
 files are never changed.
+
+Files under a document root (G, "Documents outside the manuscript") may lie
+outside the project folder. They are not part of the project: Stemma reads
+them and never writes one.
 
 Path fields that Stemma defines MUST be project-relative with `/` separators. A
 record MUST NOT contain an absolute local path. Titles and names MUST NOT form
@@ -331,6 +336,7 @@ version is stated, or read by one of these rules, and is never guessed:
 | `commit_address` | A full commit of 40 lowercase hexadecimal digits where a repository address names one: `github.com/<owner>/<name>/blob\|raw\|tree/<commit>`, `raw.githubusercontent.com/<owner>/<name>/<commit>`, `bitbucket.org/<owner>/<name>/src\|raw/<commit>`, and on any host `…/-/blob\|raw\|tree/<commit>` or `/<owner>/<name>/src\|raw/commit/<commit>`. A branch, a tag and a shortened commit give nothing |
 | `plan_path_address` | A semantic version (MAJOR.MINOR.PATCH, with an optional `v`, pre-release and build) standing in the address where the plan entry's `version_path` has `{version}`: an `http` or `https` address in which `{version}` is one whole step of the path, such as `https://docs.example.org/engine/{version}/`. The address must begin with what is before it and go on with what is after it |
 | `gutenberg_header` | The release and update dates a Project Gutenberg header in the original states (CONTRACT-007 I) |
+| `release_tag_address` | The tag of a release page: `<tag>` of `github.com/<owner>/<name>/releases/tag/<tag>`, or of `…/-/releases/<tag>` on any host (the GitLab form), as one whole step of the path with percent-escapes decoded, such as `v1.66.0`. A tag can be moved to another commit, so it says which release the page describes, not which code |
 
 An address no rule reads gives nothing: `current`, `latest`, `stable` and
 branch addresses so pin no version. The address a rule reads is the one the
@@ -351,6 +357,29 @@ the record, it asks only that the version is a semantic version and one step of
 the `url` path. An older version of Stemma reports `version_basis` as an unknown
 field. A rule shows what an address or a header says, not that the bytes are
 that release.
+
+**Page dates (FR-99).** An `upstream` whose original is a web page MAY hold
+`page_dates`, a list of `PageDate`: the dates the page states about itself in
+its metadata. A script reads them from the original's bytes when the capture is
+recorded (`ingest`, `source capture`, `source refetch`); nothing else writes
+them, and none is ever typed. Each entry holds:
+
+| Field | Holds |
+|---|---|
+| `says` | `published` or `modified`: what the page says the date is |
+| `date` | The day, `YYYY-MM-DD` |
+| `written` | The value as the page writes it, white space squeezed, at most 100 characters |
+| `from` | Where it was read: `meta_ms_date` (a `meta` element named `ms.date`, which says `modified`), `meta_article_published_time`, `meta_article_modified_time` (`meta` elements with that `property` or `name`), `json_ld_date_published` or `json_ld_date_modified` (the first `datePublished` or `dateModified` in the page's `application/ld+json` scripts, in their order, looking inside objects, lists and `@graph`) |
+
+A value is read only where it begins with a date written `YYYY-MM-DD`, or, for
+`ms.date`, `MM/DD/YYYY`, and names a day that exists; anything else is left
+out. There is at most one entry for each `from`, in the order above. A date
+only says what the page states: it is not checked against the page's text or
+history. A person's dates for the work are the source record's `issued` and
+`accessed`, which no script changes. `source refetch` adds `page_dates` to an
+upstream record that has none when the page gives the same bytes again, and
+changes no other upstream field; a record that holds `page_dates` keeps them.
+An older version of Stemma reports `page_dates` as an unknown field.
 
 **Repository files (FR-100).** An `upstream` and a `source_text`'s `original`
 MAY hold `repository_file` (`RepositoryFile`), which says the original is a
@@ -421,14 +450,19 @@ address, in order. Each piece (`LayoutPiece`) holds `role` (`preformatted` or
 `table`), `start` and `end` (offsets in `quote.exact`, in code points), and for
 a table whose touched rows are all quoted whole, `table`: those rows as pipe
 rows (CONTRACT-007 E), with a delimiter row after the header rows among them.
-A table piece without `table` is part of a row, whose cells are not kept. Words
+Where `table` holds only body rows of a table that has header rows, the piece
+also holds `columns`: the table's header rows as pipe rows with the delimiter row
+after them, so that the quoted cells can be read with what their columns mean.
+`columns` is copied from the same block; its words are not part of the passage's
+quotation, and a build prints them above the rows only as context (CONTRACT-006 I). A table piece without `table` is part of a row, whose cells are not kept. Words
 within one cell, and notes, have no piece. A writer records the field where there
 is a piece, and also, empty, for a main-text passage of a source file converted
 by rules version 3 from HTML, Markdown, or PDF, where there is none. A record made
 before the field has none, and is read from the text. `quote.present` fails a
 record whose `layout` differs from what the text at its address gives
-(`passage_differs`). An older version of Stemma reports `layout` as an unknown
-field.
+(`passage_differs`); a piece recorded without `columns`, as one made before the
+field, is compared without it. An older version of Stemma reports `layout`, and
+`columns` in it, as unknown fields.
 
 **Places by section (FR-101).** A passage copied from the main text of a source
 file of a web page or Markdown original (`text/html`, `application/xhtml+xml`,
@@ -447,7 +481,7 @@ captions are not counted. The `value` is:
 ```text
 value = place *( "; " place )
 place = name [ ", " ( "para. " | "paras. " ) numbers ]   numbers: 2-3, 5
-name  = number | quoted *( " > " quoted )                quoted: “heading words”
+name  = number | [ "#" anchor " > " ] quoted *( " > " quoted )   quoted: “heading words”
 ```
 
 - `number` is the section number the heading states: after `§`, `Section` or
@@ -464,7 +498,12 @@ name  = number | quoted *( " > " quoted )                quoted: “heading word
   that a page puts beside it as a link, with any double quotation marks of its
   own made single. A heading that repeats takes as many of the headings directly
   above it, outermost first, as make it the only one. Where that never happens,
-  the passage keeps the paragraph number.
+  as on a page whose tabs each repeat the same headings, the name starts with the
+  anchor of the first heading it lists, `#anchor > “heading words”`, taking as
+  few headings above as make it the only one; that heading's anchor is the one its
+  source file holds (CONTRACT-007 I), with no white space, comma, semicolon or
+  curly quotation mark in it. Where no anchor tells it apart either, the passage
+  keeps the paragraph number.
 - A passage that runs through more than one section lists each; one that holds no
   paragraph of a section (a heading or a caption) names the section alone.
 - `anchor`, an optional field of the locator, is the original's own anchor of the
@@ -650,6 +689,16 @@ writes the pinned form in its place and reports it `revised`, with no `replace`:
 the style is the same. Any other recorded name `differs`, as a different value
 does.
 
+**Reviewers.** `Project.reviewers` is optional: a list of the names whose
+`person` actors count, for this project, as human review. People write it; an
+agent adds no name to it. Each entry is a name exactly as a `person` actor
+writes it (`--actor person:<name>` writes `name`). With the list absent, nothing
+reads it. With it set, `review.listed` (CONTRACT-002 C) reports each `person`
+actor in a record in effect whose `name` is not on the list, comparing names
+code point for code point. The list is a report setting: no command refuses a
+record for it, and it changes no review mark, no count of what is unreviewed,
+and no other check.
+
 **Citations.** A `citation` record is written only for an occurrence in the
 author's existing manuscript: by takeover for an imported one, by `rounds
 choose` where the author binds a reference that takeover left as typed text, or
@@ -658,6 +707,33 @@ its text and MUST NOT be duplicated as records. The record keeps what intake
 found. The manuscript, which links to it by the record ID, is authoritative for
 the current key, locator, quotation, sentence, and claim links (CONTRACT-006
 D); those record fields are never updated.
+
+**Documents outside the manuscript** (ADR-013, FR-111). `Project.documents`
+is optional: a list of glob patterns that name Markdown documents Stemma does
+not hold, such as a host repository's own documents beside the project folder.
+Each pattern is relative to the folder that holds `stemma.json`, with `/`
+separators; it may begin with one or more `../` segments, and holds no other
+`.` or `..` segment, no empty segment, no `\`, and no absolute or drive-letter
+start. `*` matches within one segment, `**` any number of segments, and `?` one
+character. Files whose names begin with `.` are matched only by a pattern that
+names them so, and no symbolic link is followed. A path a pattern gives is
+written in the same form: relative to the project folder, with `/`.
+
+Stemma reads these files and never writes, formats, renames, or deletes one,
+since a document may be sealed by the tool that governs it. A document carries
+no Stemma markup: a citation in one is a `citation` record whose `document` is
+the document's path, in the form above, and whose `sentence` is bound as E
+says. Such a record is the authority for its key, locator, quotation, and
+claims, as a record is when a project has no manuscript, and it names no
+`chapter`. Its sentence is found in the document by its words: the text read
+is the document without its YAML front matter, HTML comments, HTML tags, code
+blocks, link and image targets, and the Markdown marks of headings, lists,
+block quotes, tables, emphasis, and code spans, and with curly quotation marks
+read as straight ones. Each paragraph, heading, list item, and table row is one
+block, its lines joined and white space normalized as E says, and a sentence is
+found within one block (assumption). A recorded sentence that is in no block is
+stale (CONTRACT-002 C, `document.sentence`). Nothing else in a document, its
+front matter included, is read.
 
 **PDF manuscripts.** Takeover of a PDF (CONTRACT-003 I) uses these records, with
 two additions. Its batch's `ImportBatch.format` is `pdf`, and

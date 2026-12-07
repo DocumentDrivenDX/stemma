@@ -87,10 +87,12 @@ function read(input: string, token: () => string): Entry[] {
   list(file[SENTENCES], SENTENCES).forEach((value, i) => {
     const at = `${SENTENCES}[${i}]`;
     const sentence = isObject(value as JsonObject) ? value as JsonObject : undefined;
-    const extra = sentence ? Object.keys(sentence).filter((n) => !["text", "cites", "claims", "chapter"].includes(n)) : [];
+    const extra = sentence ? Object.keys(sentence).filter((n) => !["text", "cites", "claims", "chapter", "document"].includes(n)) : [];
     const cites = sentence && Array.isArray(sentence.cites) ? sentence.cites : [];
     const why = !sentence ? "it is not a JSON object"
-      : extra.length > 0 ? `a sentence takes \`text\`, \`cites\`, \`claims\`, and \`chapter\`, and not ${extra.join(", ")}`
+      : extra.length > 0 ? `a sentence takes \`text\`, \`cites\`, \`claims\`, and \`chapter\` or \`document\`, and not ${extra.join(", ")}`
+        : sentence.chapter !== undefined && sentence.document !== undefined
+          ? "a sentence is in a chapter or in a document outside the manuscript, so it takes `chapter` or `document`, not both"
         : typeof sentence.text !== "string" || sentence.text.trim() === "" ? "it has no `text`"
           : cites.length === 0 ? "it cites no passage, so there is no citation to make, and none is made up" : undefined;
     if (why !== undefined) return add(at, "citation", {}, { why });
@@ -102,6 +104,7 @@ function read(input: string, token: () => string): Entry[] {
       add(`${at}.cites[${n}]`, "citation", {
         ...given, sentence: { text: sentence!.text! },
         ...(sentence!.claims === undefined ? {} : { claims: sentence!.claims }), ...(sentence!.chapter === undefined ? {} : { chapter: sentence!.chapter }),
+        ...(sentence!.document === undefined ? {} : { document: sentence!.document }),
       }, bad === undefined ? {} : { why: bad });
     });
     const together = entries.slice(first);

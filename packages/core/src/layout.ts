@@ -14,6 +14,12 @@ export interface LayoutPiece {
   end: number;
   /** The whole rows quoted, as pipe rows. Absent for a table of which part of a row is quoted, whose cells are then not kept. */
   table?: string;
+  /**
+   * Where `table` holds only body rows of a table with header rows: the header
+   * rows, with the delimiter row after them, so that the cells can be read with
+   * what their columns mean. Not words of the quotation.
+   */
+  columns?: string;
 }
 
 const pipeRow = (cells: string[]): string => `| ${cells.map((c) => c.replace(/\|/g, "\\|")).join(" | ")} |`;
@@ -22,7 +28,7 @@ const pipeRow = (cells: string[]): string => `| ${cells.map((c) => c.replace(/\|
  * What of a stretch of a table block is quoted, from offsets in its text.
  * Undefined for words within one cell, which have no rows or cells to keep.
  */
-function tablePart(block: Block, from: number, to: number): { table?: string } | undefined {
+function tablePart(block: Block, from: number, to: number): { table?: string; columns?: string } | undefined {
   const { rows, header } = tableRows(block);
   let at = 0;
   let cells = 0;
@@ -46,8 +52,10 @@ function tablePart(block: Block, from: number, to: number): { table?: string } |
   if (cells <= 1) return undefined;
   if (!touched.every((row) => row.whole)) return {};
   const heads = touched.filter((row) => row.index < header).length;
+  const delimiter = (cells: string[]) => `|${" --- |".repeat(cells.length)}`;
   return {
-    table: touched.flatMap((row, i) => (heads > 0 && i === heads - 1 ? [pipeRow(row.cells), `|${" --- |".repeat(row.cells.length)}`] : [pipeRow(row.cells)])).join("\n"),
+    table: touched.flatMap((row, i) => (heads > 0 && i === heads - 1 ? [pipeRow(row.cells), delimiter(row.cells)] : [pipeRow(row.cells)])).join("\n"),
+    ...(heads === 0 && header > 0 ? { columns: [...rows.slice(0, header).map(pipeRow), delimiter(rows[header - 1]!)].join("\n") } : {}),
   };
 }
 
@@ -85,10 +93,10 @@ export function recordedLayout(passage: JsonObject): LayoutPiece[] | undefined {
   const pieces: LayoutPiece[] = [];
   for (const piece of passage.layout) {
     if (!isObject(piece) || (piece.role !== "preformatted" && piece.role !== "table")) return undefined;
-    const { start, end, table } = piece;
+    const { start, end, table, columns } = piece;
     if (typeof start !== "number" || typeof end !== "number" || start < at || end <= start) return undefined;
     at = end;
-    pieces.push({ role: piece.role, start, end, ...(typeof table === "string" ? { table } : {}) });
+    pieces.push({ role: piece.role, start, end, ...(typeof table === "string" ? { table } : {}), ...(typeof columns === "string" ? { columns } : {}) });
   }
   return pieces;
 }
@@ -116,3 +124,18 @@ export function quotationText(exact: string, pieces: LayoutPiece[]): string {
 
 /** The cells of the rows a table piece keeps. */
 export const pieceRows = (table: string): { rows: string[][]; header: number } => pipeCells(table);
+
+/**
+ * The layout recomputed from the text, as a record that keeps this layout would
+ * hold it: a piece recorded without `columns`, as before the field, is compared
+ * without it.
+ */
+export function asRecorded(now: LayoutPiece[], recorded: unknown): LayoutPiece[] {
+  const kept = Array.isArray(recorded) ? recorded : [];
+  return now.map((piece, i) => {
+    const was = kept[i];
+    if (piece.columns === undefined || (isObject(was) && was.columns !== undefined)) return piece;
+    const { columns: _, ...rest } = piece;
+    return rest;
+  });
+}

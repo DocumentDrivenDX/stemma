@@ -12,6 +12,20 @@ const root = join(import.meta.dir, "..");
 export const LAUNCHERS = ["scripts/stemma.sh", "scripts/stemma.ps1"] as const;
 
 /**
+ * Derives the Antigravity root `plugin.json` from `.claude-plugin/plugin.json`,
+ * keeping only Antigravity's supported top-level metadata fields so version and
+ * metadata stay in one source of truth (CONTRACT-004 A).
+ */
+export function antigravityManifest(claudeManifest: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of ["name", "version", "description", "author", "homepage", "repository"] as const) {
+    if (claudeManifest[key] !== undefined) out[key] = claudeManifest[key];
+  }
+  out.displayName = "Stemma";
+  return out;
+}
+
+/**
  * What the PDF reader loads at run time, shipped beside the built command line
  * and loaded by a path relative to it (BR-1003), with the licenses (BR-1004).
  * The worker is inside the built file. No native module is shipped.
@@ -109,6 +123,9 @@ if (import.meta.main) {
   mkdirSync(join(release, "scripts"));
   for (const launcher of LAUNCHERS) cpSync(join(root, launcher), join(release, launcher));
   cpSync(join(root, "LICENSE"), join(release, "LICENSE"));
-  cpSync(join(root, ".claude-plugin/plugin.json"), join(release, ".claude-plugin/plugin.json"));
+  const claudeManifestPath = join(root, ".claude-plugin/plugin.json");
+  cpSync(claudeManifestPath, join(release, ".claude-plugin/plugin.json"));
+  const claudeManifest = JSON.parse(readFileSync(claudeManifestPath, "utf8")) as Record<string, unknown>;
+  writeFileSync(join(release, "plugin.json"), `${JSON.stringify(antigravityManifest(claudeManifest), null, 2)}\n`);
   console.log(`built ${built}\nrelease tree ${release}`);
 }

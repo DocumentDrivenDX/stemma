@@ -4,7 +4,7 @@
 // marks hold, matches no text, and judges nothing: a link says what someone
 // recorded, not that the evidence supports the sentence. Every link it cannot
 // follow is named.
-import { activeRecords, cited, hasManuscript, linksInEffect, manuscriptOf, sentenceClaims, sentenceLoci, sourcesByKey } from "@stemma/core";
+import { activeRecords, cited, documentPlacements, hasManuscript, linksInEffect, manuscriptOf, sentenceClaims, sentenceLoci, sourcesByKey } from "@stemma/core";
 import { type Corpus, idOf, isLocalPath, isObject, type Json, type JsonObject, type LoadedFile } from "@stemma/records";
 import { type Inspected, type NotShown, whyNotShown } from "./inspect.ts";
 
@@ -98,19 +98,23 @@ interface Held extends TraceSentence {
 
 /** Every sentence of the manuscript, or without one each citation record's sentence. */
 function sentencesOf(corpus: Corpus, citation: Cite): { all: Held[]; read: Trace["manuscript"] } {
-  if (!hasManuscript(corpus)) {
-    // The records' own sentences, as the checks read them where there is no manuscript.
-    const all = cited(corpus).uses.map((use): Held => {
-      const data = use.record!.data!;
-      const id = idOf(use.record!)!;
-      const sentence = isObject(data.sentence) ? data.sentence : {};
-      const key = use.key ?? String(use.matches[0]?.data?.citation_key ?? data.source ?? "?");
-      // A record may name its source by ID rather than by a key.
-      const names = use.key === undefined ? use.matches.map((s) => idOf(s)!) : undefined;
-      return { locus: id, path: use.path, text: String(sentence.text ?? ""), claims: strings(data.claims), citations: [citation(key, use.locator, id, id, names)] };
-    });
-    return { all, read: { state: "none", unread: [] } };
-  }
+  const placements = documentPlacements(corpus);
+  // A record's own sentence, as the checks read it where there is no manuscript or it is in a document outside it.
+  const ofRecord = (use: ReturnType<typeof cited>["uses"][number]): Held => {
+    const data = use.record!.data!;
+    const id = idOf(use.record!)!;
+    const sentence = isObject(data.sentence) ? data.sentence : {};
+    const key = use.key ?? String(use.matches[0]?.data?.citation_key ?? data.source ?? "?");
+    // A record may name its source by ID rather than by a key.
+    const names = use.key === undefined ? use.matches.map((s) => idOf(s)!) : undefined;
+    const placed = placements.get(id);
+    return {
+      locus: id, path: placed?.path ?? use.path, ...(placed?.state === "found" ? { line: placed.line } : {}),
+      text: String(sentence.text ?? ""), claims: strings(data.claims), citations: [citation(key, use.locator, id, id, names)],
+    };
+  };
+  if (!hasManuscript(corpus)) return { all: cited(corpus).uses.map(ofRecord), read: { state: "none", unread: [] } };
+  const elsewhere = cited(corpus).uses.filter((use) => !use.written && placements.has(idOf(use.record!)!)).map(ofRecord);
   const manuscript = manuscriptOf(corpus);
   const all = manuscript.chapters.flatMap((chapter) => {
     const loci = sentenceLoci(chapter);
@@ -124,7 +128,7 @@ function sentencesOf(corpus: Corpus, citation: Cite): { all: Held[]; read: Trace
       };
     });
   });
-  return { all, read: { state: "read", unread: [...manuscript.problems.map((p) => p.path), ...manuscript.unread].sort() } };
+  return { all: [...all, ...elsewhere], read: { state: "read", unread: [...manuscript.problems.map((p) => p.path), ...manuscript.unread].sort() } };
 }
 
 /** A sentence of a chapter file, as the typeset pages list it. */
@@ -307,12 +311,18 @@ export function trace(corpus: Corpus, made: Inspected, from: string): Trace | un
         gap({ from: id, status: "missing", why: sentences.read.state === "read" ? "no sentence of the manuscript is marked as stating this claim" : "no citation record names this claim" });
       }
     }
-    if (kind === "citation" && shown.has(from) && !listed.some((s) => s.citations.some(cites))) {
+    if (kind === "citation" && shown.has(from) && !listed.some((s) => s.citations.some(cites)) && !documentPlacements(corpus).has(from)) {
       gap({ from, status: "broken", why: "no chapter file names this citation record, so the sentence it holds is history and not what the manuscript says now" });
     }
   }
 
   for (const sentence of listed) {
+    const placed = documentPlacements(corpus).get(sentence.locus);
+    if (placed && placed.state !== "found") {
+      gap({ from: sentence.locus, to: placed.path, status: "broken", why: placed.state === "stale"
+        ? "the document no longer holds this sentence, so the record is stale (`check`, document.sentence)"
+        : "the document was not read, so whether it still holds this sentence is not known (`check`, document.sentence)" });
+    }
     // A claim that a listed sentence is also linked to is named even when the trace did not start from it.
     for (const id of sentence.claims) follow(id, ["claim"], sentence.locus);
     for (const point of pointers.get(sentence.locus) ?? []) point();

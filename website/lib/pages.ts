@@ -254,10 +254,13 @@ const ASKS: [string, string][] = [
 ];
 
 function install(): string {
-  return `${opening("Get started", "Install one plugin, then ask Claude in plain words. There is nothing else for you to set up.")}
-${band("What you need", `<p>Claude Code. A folder for your project. What you will cite, such as saved documentation pages, papers as PDFs, or EPUB books. On Windows, setup also needs Git Bash.</p>`)}
-${band("Install the plugin", `<p>Type these two commands in a terminal. They add the DocumentDrivenDX catalog of plugins and install Stemma from it.</p>
-${excerpt("Commands to type in a terminal.", "claude plugin marketplace add DocumentDrivenDX/plugins\nclaude plugin install stemma@documentdrivendx")}`)}
+  return `${opening("Get started", "Install one plugin, then ask your assistant in plain words. There is nothing else for you to set up.")}
+${band("What you need", `<p>Claude Code or Google Antigravity. A folder for your project. What you will cite, such as saved documentation pages, papers as PDFs, or EPUB books. On Windows, setup also needs Git Bash.</p>`)}
+${band("Install the plugin", `<p>In <strong>Claude Code</strong>, type these two commands in a terminal. They add the DocumentDrivenDX catalog of plugins and install Stemma from it.</p>
+${excerpt("Commands to type in a terminal.", "claude plugin marketplace add DocumentDrivenDX/plugins\nclaude plugin install stemma@documentdrivendx")}
+<p>In <strong>Google Antigravity</strong> (desktop app or IDE), paste this prompt into a chat to install from the same repository without opening a terminal:</p>
+${excerpt("Prompt to paste into Antigravity.", "Clone https://github.com/DocumentDrivenDX/plugins into ~/.gemini/config/ddx-plugins and register its plugins/ folder in ~/.gemini/config/plugins.json.")}
+<p>With the <code>agy</code> command-line tool, you can instead install Stemma from a local clone with <code>agy plugin install ./plugins/stemma</code>.</p>`)}
 ${band("The first time you use it", `<p>Stemma needs a small program called Bun to run. Claude downloads one fixed version, confirms it is the expected file, and keeps it inside the plugin's own folder. Your system settings stay as they are, and Claude asks permission as it usually does.</p>
 <p>If setup fails, or you say no, Claude tells you that nothing was checked. You can keep writing either way.</p>`)}
 ${band("What to ask Claude", `<dl class="asks">${ASKS.map(([ask, does]) => `<div><dt>&ldquo;${escape(ask)}&rdquo;</dt><dd>${escape(does)}</dd></div>`).join("")}</dl>`)}
@@ -306,6 +309,8 @@ const PLAIN_CHECKS: { id: string; question: string; looks: string; limit: string
     limit: "It reads only passages you or the assistant linked to a claim. It does not read what they say." },
   { id: "cite.unlinked", question: "What is each citation there for?", looks: "Citations not linked to a recorded claim, in your manuscript or without one in your citation records, are listed for information. They are not problems, and nothing needs doing.",
     limit: "A link records what the citation is meant to bear on. It does not show that the source supports it." },
+  { id: "review.listed", question: "Is everyone your records name as a person on your list of reviewers?", looks: "Where your project lists its reviewers, a record that names someone else as the person who wrote, reviewed or decided something is listed, with the name. Nothing is refused, and no review mark changes.",
+    limit: "It compares names as written. It does not show who really did the work, and it reports nothing until people on the project write the list." },
   { id: "draft.marked", question: "Which passages still need a source?", looks: "A passage marked as needing a source should have a citation with a source and a page or other place, in the passage, its sentence or a note on it.",
     limit: "It reads only marked passages. It does not find an unmarked assertion that needs a source." },
   { id: "quote.self", question: "Is your own argument presented as a quotation?", looks: "A quotation of eight or more words that you attribute to a source is compared with the claims recorded as your own argument.",
@@ -318,6 +323,8 @@ const PLAIN_CHECKS: { id: string; question: string; looks: string; limit: string
     limit: "A judgment is an AI model's answer, and can be wrong either way. A pass says only that a current judgment is recorded. It judges the claim you recorded, not your sentence, and the check itself asks no model anything." },
   { id: "takeover.removal", question: "Did removing a citation leave a claim without one?", looks: "If you chose to remove a citation while working through takeover problems, a claim that lost it should have another citation, be reworded, or be retired.",
     limit: "Any citation linked to the claim counts, so it does not show that another source supports it. It does not cover a citation you removed by hand." },
+  { id: "document.sentence", question: "Do your other documents still say what you recorded?", looks: "Where your project names documents it does not hold, such as Markdown files beside it that another tool looks after, each sentence you recorded there must still be in its document, and words it quotes must be in a passage it cites. The documents are only read, never changed.",
+    limit: "It reads only the sentences you recorded, so a quotation in any other sentence is not found. A sentence is matched by its words; it cannot tell two identical sentences in one document apart." },
   { id: "restricted.leak", question: "Has a site you are keeping secret slipped into your files?", looks: "Where you have marked a site as restricted and stored its exact position outside your project, the project's files are searched for that position, and its place is reported without repeating it.",
     limit: "It finds the position only as numbers, or in the other wordings you list. A place name, a description, what a picture shows or the history git keeps can still give a site away. A release scan also compares the position a picture's file records. Without the stored positions it says it could not look." },
   { id: "coordinate.stray", question: "Is a location written where it should not be?", looks: "Warns about map coordinates written in project files, without repeating them.",

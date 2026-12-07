@@ -300,7 +300,10 @@ which never says that it matches print.
 - SRV-12. The plugin must offer the agent, over MCP, read-only tools to search
   records, get a bounded source view, report the server's state, open the
   author's browser at a record, and stop the served explorer. The project must be
-  the session's and no tool may take a path or address. Until a tool is called
+  the session's: the one its directory is in, or else one in the folders below
+  it, found by a bounded search. When more than one is found, the tools must
+  list them and use none until the agent names the one the author chose; no
+  tool may take any other path, or an address. Until a tool is called
   the MCP server must download, write, and listen on nothing, in any session,
   with or without the pinned runtime or a project.
 - SRV-13. No tool result, output, log, or process argument may hold the secret or

@@ -128,7 +128,7 @@ erDiagram
 - **BR-212** — Change flags: a new conversion is a new source file; the old one is retired, never deleted. A passage binds to the page text digests it covers, so only changes to those pages flag it.
 - **BR-213** — Untrusted files: size, expanded-size, part-count, and time limits apply before and during parsing. Encrypted, damaged, or unsupported files are reported and write nothing. Document scripts, links, attachments, entities, and external references are never run or fetched.
 - **BR-214** — Structure by rule: a converter assigns a role only by a rule stated in CONTRACT-007 I, records the rule as the block's basis, and lists on each part what it did not determine.
-- **BR-215** — Copied evidence: passage capture copies the exact stream text at the address and derives the locator from labels, or chapter and paragraph counts. No command accepts a typed quotation or locator for a passage.
+- **BR-215** — Copied evidence: passage capture copies the exact stream text at the address and derives the locator from labels, or chapter and paragraph counts. A table row is found by the words of its first cell, and a bulk run captures only entries that stand in exactly one place: in neither case is a choice between places made for the author. No command accepts a typed quotation or locator for a passage.
 - **BR-216** — Fetching: only HTTPS addresses, by a route the library documents for automated use, with a plain user agent. A refusal or failure is reported with what to supply; no other address is tried.
 
 ## System Decomposition

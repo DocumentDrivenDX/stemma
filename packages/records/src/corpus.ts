@@ -1,5 +1,6 @@
 // Loading a whole project from file bytes, and the rules that span records.
 import type { AssetRead } from "./image-path.ts";
+import { documentPatterns, type DocumentsRead } from "./documents.ts";
 import {canonical, compareCodePoints, decodeUtf8, digest, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
 import { PROJECT_FORMAT, PROJECT_SCHEMA, RECORD_SCHEMA } from "./kinds.ts";
 import { Recent, SOURCE_TEXT_KEPT } from "./recent.ts";
@@ -99,6 +100,11 @@ export interface ProjectContent {
    * project. Only what looks at figures asks. Not part of the corpus digest.
    */
   asset?: (path: string) => AssetRead;
+  /**
+   * Reads the files the patterns of `Project.documents` name, which may lie outside the project (CONTRACT-001 G).
+   * It never writes one. Only a check asks. Not part of the corpus digest.
+   */
+  documents?: (patterns: string[]) => DocumentsRead;
 }
 
 /** One part of a source file: a page, or a section of a source with no pages. */
@@ -155,6 +161,8 @@ export interface Corpus {
   binaries: () => string[];
   /** A file of the project that a record names (`ProjectContent.asset`). A corpus made from bytes alone has none. */
   asset: (path: string) => AssetRead;
+  /** The documents outside the manuscript that `stemma.json` names, read once when first asked (`ProjectContent.documents`). */
+  documents: () => DocumentsRead;
 }
 
 export const idOf = (file: LoadedFile): string | undefined =>
@@ -395,6 +403,16 @@ function loadSources(sources: SourceFile[]) {
   return { manifests, texts, partFiles, stray };
 }
 
+/** The documents a project names, read when first asked and kept. */
+function readOnce(content: ProjectContent, settings: LoadedFile): () => DocumentsRead {
+  let read: DocumentsRead | undefined;
+  return () => {
+    const patterns = documentPatterns(settings.data);
+    read ??= patterns.length === 0 || !content.documents ? { roots: patterns.map((pattern) => ({ pattern, paths: [] })), files: [] } : content.documents(patterns);
+    return read;
+  };
+}
+
 export function loadCorpus(content: ProjectContent): Corpus {
   const settings = loadFile(content.settings, "project");
   const found = loadSources(content.sources);
@@ -419,7 +437,7 @@ export function loadCorpus(content: ProjectContent): Corpus {
   for (const file of [settings, ...records]) checkReferences(file, byId, unreadableIds);
   checkAdmissions(records, byId);
   const texts = new Map(found.texts.flatMap((t) => (idOf(t.manifest) ? [[idOf(t.manifest)!, t] as const] : [])));
-  const corpus: Corpus = { settings, records, partFiles: found.partFiles, texts, sources: content.sources, byId, manuscript: content.manuscript, research: content.research, binaries: content.binaries ?? (() => []), asset: content.asset ?? (() => ({ problem: "not_here" })) };
+  const corpus: Corpus = { settings, records, partFiles: found.partFiles, texts, sources: content.sources, byId, manuscript: content.manuscript, research: content.research, binaries: content.binaries ?? (() => []), asset: content.asset ?? (() => ({ problem: "not_here" })), documents: readOnce(content, settings) };
   if (content.rules) corpus.rules = content.rules;
   if (content.report) corpus.report = content.report;
   return corpus;

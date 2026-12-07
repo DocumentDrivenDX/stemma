@@ -74,7 +74,9 @@ describe("hosted runs are for release tags only, and advisory (ADR-007)", () => 
 
   test("publishing depends on no other job and no other workflow", () => {
     const publish = workflow("publish.yml");
-    for (const job of Object.values(publish.jobs)) expect(job.needs).toBeUndefined();
+    // Only the job that attaches the release file waits, for the release and for the file it attaches.
+    expect(Object.entries(publish.jobs).flatMap(([name, job]) => (job.needs === undefined ? [] : [[name, job.needs]])))
+      .toEqual([["attach", ["release", "release-file"]]]);
     // What it does, not what its comments say: it runs no test.
     expect(JSON.stringify(publish)).not.toMatch(/workflow_run|tests\.yml|dev\.sh (?:tests|all|check)/);
   });

@@ -14,6 +14,7 @@ export const VERSION_BASIS_WORDS = {
   commit_address: "read from the address: a full commit of a repository",
   plan_path_address: "read from the address: a semantic version at the place in the path that the capture plan named",
   gutenberg_header: "read from the content: the Project Gutenberg header in the file",
+  release_tag_address: "read from the address: the tag of a release page, /releases/tag/<tag> or /-/releases/<tag>",
 } as const;
 
 export type VersionBasis = keyof typeof VERSION_BASIS_WORDS;
@@ -50,6 +51,26 @@ function commitOf(host: string, path: string[]): string | undefined {
 }
 
 /**
+ * The tag a release page's address names: GitHub's /<owner>/<name>/releases/tag/<tag>,
+ * or the GitLab form /<group>/<name>/-/releases/<tag> on any host. The tag is one
+ * whole step of the path, with nothing after it but a closing slash.
+ */
+function releaseTagOf(host: string, path: string[]): string | undefined {
+  const rest = path.at(-1) === "" ? path.slice(0, -1) : path;
+  const dash = rest.indexOf("-");
+  const step = host === "github.com" && rest.length === 5 && rest[2] === "releases" && rest[3] === "tag" ? rest[4]
+    : dash >= 2 && rest.length === dash + 3 && rest[dash + 1] === "releases" ? rest[dash + 2] : undefined;
+  if (step === undefined || step === "") return undefined;
+  let tag: string;
+  try {
+    tag = decodeURIComponent(step);
+  } catch {
+    return undefined;
+  }
+  return /^[^\s/\p{Cc}\p{Cf}]{1,100}$/u.test(tag) ? tag : undefined;
+}
+
+/**
  * The version an address states under one of the rules that need only the
  * address. Undefined where no rule applies, which is the answer for every
  * address that moves.
@@ -78,6 +99,8 @@ export function versionInAddress(address: string): VersionTie | undefined {
     const number = rfc.exec(url.pathname)?.[1];
     return number ? found(`RFC ${number}`, "rfc_address") : undefined;
   }
+  const tag = releaseTagOf(host, path);
+  if (tag) return found(tag, "release_tag_address");
   const commit = commitOf(host, path);
   return commit ? found(commit, "commit_address") : undefined;
 }

@@ -8,12 +8,14 @@ import { cited, manuscriptOf, positionOf } from "./checks/cited.ts";
 import { manuscriptFileResults } from "./checks/manuscript-files.ts";
 import { constructCompleteResults, constructCreditResults } from "./checks/constructs.ts";
 import { coordinateResults } from "./checks/coordinates.ts";
+import { documentResults } from "./checks/documents.ts";
 import { changedResults } from "./checks/changed.ts";
 import { claimResults } from "./checks/claims.ts";
 import { heldResults } from "./checks/held.ts";
 import { altResults, creditResults, metadataResults, permissionResults, resolutionResults } from "./checks/images.ts";
 import { inactiveClaimResults, markedPassageResults, unlinkedCitationResults } from "./checks/marks.ts";
 import { ownClaimResults } from "./checks/own-claims.ts";
+import { reviewerResults } from "./checks/reviewers.ts";
 import { supportResults } from "./checks/support.ts";
 import { removalResults } from "./checks/removal.ts";
 import { restrictedResults, withholdRestricted } from "./checks/restricted.ts";
@@ -141,10 +143,12 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "construct.credit": constructCreditResults,
   "claim.inactive": inactiveClaimResults,
   "cite.unlinked": unlinkedCitationResults,
+  "review.listed": reviewerResults,
   "draft.marked": markedPassageResults,
   "quote.self": ownClaimResults,
   "support.current": (c, x) => supportResults(c, x.texts),
   "takeover.removal": removalResults,
+  "document.sentence": documentResults,
   "restricted.leak": (c, x) => guardedRestricted(c, x.restricted ?? NO_STORE),
   "coordinate.stray": coordinateResults,
   "image.alt": altResults,

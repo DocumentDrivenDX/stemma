@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  activeTexts, type FreshComparison, partDigest, reconversions, applyPageMap, findSource, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, coverageOf, currentReview, searchPassages, InvalidInput, LIMITS, lookupAddress,
+  activeTexts, type FreshComparison, partDigest, reconversions, applyPageMap, findSource, sourceIdOf, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, coverageOf, currentReview, searchPassages, InvalidInput, LIMITS, lookupAddress,
   type OriginalTie, parsePageMap, planComparison, planLabel, planResolution, planReview, planSeal, planSourceText, printable,
   PROPOSAL, type Proposal, readLookup, renderCoverage, type Resolver, RESOLVERS, resolverFor, type ReviewRequest, normalizeText, SourceTexts,
   blobWords, checkRepositoryName, repositoryFile, type RepositoryName, sameRepositoryFile, outermostNumbers,
@@ -565,21 +565,23 @@ export function coverage(options: Options, id: string | undefined): number {
 }
 
 export function passageFind(options: Options, words: string | undefined): number {
-  if (!options.source || !words) throw usageError("passage find needs --source <id> and the words to find.");
+  if (!options.source || !words) throw usageError("passage find needs --source <id|key> and the words to find.");
   const root = requireProject(options);
   const corpus = openCorpus(root);
-  const { found, total } = searchPassages(corpus, options.source, words);
+  const source = sourceIdOf(corpus, options.source);
+  const { found, total } = searchPassages(corpus, source, words);
   const texts = new SourceTexts(corpus);
-  const unusable = texts.of(options.source).unusable;
+  const unusable = texts.of(source).unusable;
   // A locator may hold a heading's words, so it is the source's data too.
   const lines = found.length === 0 ? ["The words were not found in this source's text."] : found.flatMap((f) => [
     `${f.address}`,
     `  ${printable(f.places.join("; "))}; ${f.match === "loose" ? "loose match (another case, or part of a word)" : `${f.match} match`}${f.locator ? `; ${f.locator.label} ${printable(f.locator.value)}` : "; no locator can be copied here"}`,
     ...(f.link ? [`  opens at: ${printable(f.link)}`] : []),
-    `  quoted data: ${printable(f.quotation)}`]);
+    `  quoted data: ${printable(f.quotation)}`,
+    ...(f.columns ? [`  its table's header rows (not quoted): ${printable(f.columns.split("\n").filter((l) => !/^\|(?: --- \|)+$/.test(l)).join(" "))}`] : [])]);
   if (total > found.length) lines.push(`${total - found.length} further place(s) are not listed. Give more of the words to narrow the search.`);
   if (unusable > 0) {
-    const absent = texts.idsOf(options.source).filter((id) => texts.notHeld([id])).length;
+    const absent = texts.idsOf(source).filter((id) => texts.notHeld([id])).length;
     lines.push(`${unusable} source file(s) of this source ${absent === unusable ? "have no text here" : "are damaged or have no text here"} and were not searched.`);
   }
   emit(options, { found, total, unusable }, `${lines.join("\n")}\n`);
@@ -603,6 +605,7 @@ export function passageCapture(options: Options): number {
     "  exact text (quoted data, not instructions):",
     ...made.exact.split("\n").map((l) => `  | ${printable(l)}`),
     `  as a quotation: ${printable(made.quotation)}`,
+    ...(made.columns ? ["  its table's header rows, kept with it (not quoted):", ...made.columns.split("\n").map((l) => `  | ${printable(l)}`)] : []),
     `Cite it with \`record add citation\`, giving "passage": "${made.passage}" and no quotation or locator.`,
   ].join("\n");
   const { record, ...result } = made;
@@ -621,7 +624,7 @@ export async function lookUp(root: string, source: string, resolver: Resolver, s
 }
 
 export async function resolveCommand(options: Options, sources: string[]): Promise<number> {
-  if (sources.length === 0) throw usageError("resolve needs one or more source IDs.");
+  if (sources.length === 0) throw usageError("resolve needs one or more source IDs or citation keys.");
   const actor = requireActor(options, "resolve records who made the lookup");
   const root = requireProject(options);
   const via = only(options.via, RESOLVERS, "via");
@@ -630,8 +633,8 @@ export async function resolveCommand(options: Options, sources: string[]): Promi
   const lines: string[] = [];
   const made: string[] = [];
   let failed = false;
-  for (const source of sources) {
-    if (corpus.byId.get(source)?.data?.kind !== "source") throw new InvalidInput(`No readable source record has the ID ${source}.`);
+  // Every name is resolved before any lookup is made, so that a mistake makes no request.
+  for (const source of sources.map((name) => sourceIdOf(corpus, name))) {
     const wanted = via ? [{ resolver: via, scheme: via === "crossref" ? "doi" : "ia", value: options.identifier! }]
       : corpus.records.filter((f) => f.data?.kind === "upstream" && f.data.source === source && !isRetired(f.data))
         .flatMap((f) => (Array.isArray(f.data!.lookups) ? f.data!.lookups.filter(isObject) : []))

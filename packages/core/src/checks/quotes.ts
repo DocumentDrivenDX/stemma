@@ -12,6 +12,7 @@ import { keptHyphensIn, readingsWithout } from "../matching/kept-hyphens.ts";
 import { type Closest, findClosest, findQuotation, FOLD_WORDS, type Found, PREFORMATTED_PROFILE, QUOTE_PROFILE, renderQuotation, type Span, type Within } from "../matching/quote-fold.ts";
 import { paragraphNumbers, placeOf, preformatted, SourceTexts, type StreamName, type TextView } from "../matching/texts.ts";
 import { addressText, layoutAt, passageQuotation, textAt } from "../passages.ts";
+import { asRecorded } from "../layout.ts";
 import type { Evidence, Result } from "../report.ts";
 import { active, hasManuscript } from "./bibliography.ts";
 import { cited, manuscriptOf, positionOf, type QuotedUse, type Unattributed } from "./cited.ts";
@@ -133,7 +134,7 @@ function passageVerdict(texts: SourceTexts, passage: JsonObject): Verdict {
     };
   }
   // A record made before layout was kept has none. One that has it must say what the text says.
-  if (passage.layout !== undefined && canonical(passage.layout as Json) !== canonical(layoutAt(now.view, passage) as unknown as Json)) {
+  if (passage.layout !== undefined && canonical(passage.layout as Json) !== canonical(asRecorded(layoutAt(now.view, passage), passage.layout) as unknown as Json)) {
     return {
       outcome: "fail", reason: "passage_differs",
       evidence: [meta("problem", "the preformatted text and tables the record says the passage holds are not those at its address"), sourceText("source_passage", now.text)],

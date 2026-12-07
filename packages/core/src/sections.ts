@@ -4,8 +4,8 @@
 // section number is one a heading states, and a section that no number or
 // heading tells apart is given no name.
 import {
-  blockText, type Corpus, innerHeading, isObject, type JsonObject, paragraphList, PARAGRAPH_ROLES, type Place, readPlaces, recordedConverter, rulesFor,
-  SECTION_NUMBER, writePlaces,
+  blockText, type Corpus, innerHeading, isObject, type JsonObject, paragraphList, PARAGRAPH_ROLES, type Place, PLACE_ANCHOR, readPlaces, recordedConverter,
+  rulesFor, SECTION_NUMBER, writePlaces,
 } from "@stemma/records";
 import { blockSpans, type TextView } from "./matching/texts.ts";
 import { activeWhere } from "./corpus-index.ts";
@@ -119,28 +119,43 @@ const countBy = (values: string[]): Map<string, number> => {
   return counted;
 };
 
-const names = new WeakMap<Section[], (at: number) => Pick<Place, "number" | "headings"> | undefined>();
+const names = new WeakMap<Section[], (at: number) => Pick<Place, "number" | "headings" | "anchor"> | undefined>();
 
 /**
  * What names each section so that a reader can find it: its number where no
  * other section states the same one; else its heading, with as many of the
- * headings above it as it takes to be the only one. Undefined where none does.
+ * headings above it as it takes to be the only one; else, as where a page's tabs
+ * repeat its headings, the same from the anchor of the first heading listed.
+ * Undefined where none does.
  */
-function namer(sections: Section[]): (at: number) => Pick<Place, "number" | "headings"> | undefined {
+function namer(sections: Section[]): (at: number) => Pick<Place, "number" | "headings" | "anchor"> | undefined {
   const known = names.get(sections);
   if (known) return known;
   const numbered = countBy(sections.flatMap((s) => s.number ?? []));
   const chain = (at: number, depth: number): string[] => [...sections[at]!.under.slice(sections[at]!.under.length - depth), at].map((i) => innerHeading(sections[i]!.heading));
+  /** The anchor of the first heading a chain of this depth lists, where a place can name it. */
+  const anchorAt = (at: number, depth: number): string | undefined => {
+    const { anchor } = sections[depth === 0 ? at : sections[at]!.under.at(-depth)!]!;
+    return anchor !== undefined && PLACE_ANCHOR.test(anchor) ? anchor : undefined;
+  };
   const chains: Map<string, number>[] = [];
   const among = (depth: number): Map<string, number> => (chains[depth] ??=
     countBy(sections.flatMap((s, i) => (s.under.length >= depth ? [JSON.stringify(chain(i, depth))] : []))));
-  const name = (at: number): Pick<Place, "number" | "headings"> | undefined => {
+  const anchored: Map<string, number>[] = [];
+  const amongAnchored = (depth: number): Map<string, number> => (anchored[depth] ??=
+    countBy(sections.flatMap((s, i) => (s.under.length >= depth && anchorAt(i, depth) ? [JSON.stringify([anchorAt(i, depth), ...chain(i, depth)])] : []))));
+  const name = (at: number): Pick<Place, "number" | "headings" | "anchor"> | undefined => {
     const { number, heading, under } = sections[at]!;
     if (number !== undefined && SECTION_NUMBER.test(number) && numbered.get(number) === 1) return { number };
     if (heading === "") return undefined;
     for (let depth = 0; depth <= under.length; depth++) {
       const headings = chain(at, depth);
       if (headings.every(Boolean) && among(depth).get(JSON.stringify(headings)) === 1) return { headings };
+    }
+    for (let depth = 0; depth <= under.length; depth++) {
+      const headings = chain(at, depth);
+      const anchor = anchorAt(at, depth);
+      if (anchor && headings.every(Boolean) && amongAnchored(depth).get(JSON.stringify([anchor, ...headings])) === 1) return { anchor, headings };
     }
     return undefined;
   };
@@ -243,6 +258,8 @@ function sectionsNamed(view: TextView, place: Place): number[] {
     const above = sections[i]!.under.slice(sections[i]!.under.length - wanted.length);
     return above.length === wanted.length && above.every((u, n) => alike(sections[u]!.heading) === wanted[n]);
   });
+  // An anchor names the first heading listed, which a page that repeats its headings tells apart by it.
+  if (place.anchor !== undefined) return nearest.filter((i) => sections[wanted.length === 0 ? i : sections[i]!.under.at(-wanted.length)!]!.anchor === place.anchor);
   return nearest.length > 0 ? nearest : matches;
 }
 
@@ -263,7 +280,8 @@ export function judgeSections(views: TextView[], other: boolean, locator: JsonOb
   let open = false;
   for (const place of places) {
     const matches = views.flatMap((view) => sectionsNamed(view, place).map((at) => sectionsOf(view)[at]!));
-    const shown = place.number !== undefined ? `section ${place.number}` : `the heading ${(place.headings ?? []).map((h) => `“${h}”`).join(" > ")}`;
+    const shown = place.number !== undefined ? `section ${place.number}`
+      : `the heading ${(place.headings ?? []).map((h) => `“${h}”`).join(" > ")}${place.anchor !== undefined ? ` at the anchor #${place.anchor}` : ""}`;
     if (matches.length === 0) {
       // Another source file with no such headings may hold the place, and headings with no numbers show none to compare.
       if (other || (place.number !== undefined && !views.some(numbersHeadings))) open = true;
