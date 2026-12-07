@@ -1,0 +1,26 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "stemma",
+  "displayName": "Stemma",
+  "version": "0.0.26",
+  "description": "Create rigorous research reports and books with citations and quotations checked against your stored sources.",
+  "suggestedPrompts": [
+    "Start a new Stemma research report project",
+    "Check citations and quotations in this manuscript",
+    "Capture a new source and add it to the project ledger"
+  ],
+  "author": {
+    "name": "DocumentDrivenDX",
+    "url": "https://github.com/DocumentDrivenDX"
+  },
+  "homepage": "https://github.com/DocumentDrivenDX/stemma",
+  "repository": "https://github.com/DocumentDrivenDX/stemma",
+  "license": "MIT",
+  "keywords": [
+    "stemma",
+    "research",
+    "citations",
+    "bibliography",
+    "writing"
+  ]
+}

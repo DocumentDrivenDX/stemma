@@ -96,6 +96,7 @@ if (import.meta.main) {
   rmSync(dist, { recursive: true, force: true });
   const built = await bundle(dist);
   mkdirSync(join(release, ".claude-plugin"), { recursive: true });
+  mkdirSync(join(release, ".antigravity-plugin"), { recursive: true });
   mkdirSync(join(release, "dist"));
   for (const part of new Bun.Glob("*.js").scanSync(dist)) cpSync(join(dist, part), join(release, "dist", part));
   cpSync(join(dist, "pdfjs"), join(release, "dist/pdfjs"), { recursive: true });
@@ -110,5 +111,7 @@ if (import.meta.main) {
   for (const launcher of LAUNCHERS) cpSync(join(root, launcher), join(release, launcher));
   cpSync(join(root, "LICENSE"), join(release, "LICENSE"));
   cpSync(join(root, ".claude-plugin/plugin.json"), join(release, ".claude-plugin/plugin.json"));
+  cpSync(join(root, ".antigravity-plugin/plugin.json"), join(release, ".antigravity-plugin/plugin.json"));
+  cpSync(join(root, "mcp_config.json"), join(release, "mcp_config.json"));
   console.log(`built ${built}\nrelease tree ${release}`);
 }
