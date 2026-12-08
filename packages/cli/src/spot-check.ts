@@ -12,7 +12,7 @@ import { citedPages } from "../../core/src/checks/locators.ts";
 import { anchorsOf } from "../../core/src/passages.ts";
 import { compileTypst, obtainTypst, type SpotCheckItem, type SpotCheckPage, spotCheckTypst, TYPST_VERSION } from "@stemma/publish";
 import { blockText, idOf, isObject, isRetired } from "@stemma/records";
-import { createHighlighter, createOriginals, originalPlaces } from "@stemma/server";
+import { createHighlighter, createOriginals, resolveProjectOriginals } from "@stemma/server";
 import { checkNewFile, checkOutputDirectory, projectRelative, RefusedOutput, writeOutputFiles } from "@stemma/workspace";
 import { highlightCommand } from "./browse.ts";
 import { typstFailure } from "./chapter-build.ts";
@@ -119,7 +119,7 @@ export async function spotCheckCommand(options: Options, ids: string[]): Promise
   const views = new SourceViews(corpus);
   const texts = new SourceTexts(corpus);
   const textOrig = textOriginals(corpus);
-  const places = await originalPlaces(root, options.originals ?? []);
+  const places = await resolveProjectOriginals(dataDir, root, options.originals ?? []);
   const originals = createOriginals(root, places.places);
   const highlighter = createHighlighter(highlightCommand());
   const workDir = mkdtempSync(join(tmpdir(), "stemma-spot-check-"));
@@ -263,7 +263,7 @@ export async function spotCheckCommand(options: Options, ids: string[]): Promise
               original_state: state,
               original_why: state === "changed"
                 ? "A file of the recorded size was found, but its SHA-256 differs from the recorded original."
-                : "No file with the recorded SHA-256 was found in .stemma/originals/ or in the --originals folders.",
+                : "No file with the recorded SHA-256 was found in .stemma/originals/, in saved places (`originals add`), or in the --originals folders.",
               highlight: noHighlight(state),
             });
             continue;

@@ -158,7 +158,7 @@ describe("spot-check CLI with pinned Typst (CONTRACT-002 B)", () => {
     // Explicit --out refuses to overwrite an existing file (SEC-005).
     expect((await runCli(["spot-check", PASSAGES.islets.id, "--out", outFile, "--project", root])).exit).toBe(5);
 
-    // Without --originals: still compiles a valid PDF using converted text fallback and reports not_held.
+    // Without --originals or saved places: still compiles a valid PDF using converted text fallback and reports not_held.
     const fallbackOut = "build/spot-check/fallback.pdf";
     const missing = await runCli(["spot-check", PASSAGES.islets.id, "--out", fallbackOut, "--project", root, "--format", "json"]);
     expect(missing.exit).toBe(0);
@@ -166,6 +166,20 @@ describe("spot-check CLI with pinned Typst (CONTRACT-002 B)", () => {
     expect(missingData.items[0].pages[0].original_state).toBe("not_held");
     expect(existsSync(join(root, fallbackOut))).toBe(true);
     expect(readFileSync(join(root, fallbackOut)).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+
+    // With a saved originals place (`originals add`), spot-check finds the PDF without --originals.
+    const added = await runCli(["originals", "add", pdfFolder, "--project", root]);
+    expect([added.exit, added.stderr]).toEqual([0, ""]);
+    try {
+      const savedOut = "build/spot-check/from-saved.pdf";
+      const fromSaved = await runCli(["spot-check", PASSAGES.islets.id, "--out", savedOut, "--project", root, "--format", "json"]);
+      expect([fromSaved.exit, fromSaved.stderr]).toEqual([0, ""]);
+      const savedData = JSON.parse(fromSaved.stdout);
+      expect(savedData.items[0].pages[0].original_state).toBe("pdf");
+      expect(savedData.items[0].pages[0].highlight_state).toBe("boxes");
+    } finally {
+      await runCli(["originals", "remove", pdfFolder, "--project", root]);
+    }
 
     // Refuses unknown IDs (listing all of them), bad extensions, case variants, research/, and symlinked .tmp.
     const badIds = await runCli(["spot-check", "cit-bad1", "cit-bad2", "--project", root]);
