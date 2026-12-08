@@ -1,15 +1,16 @@
 // Citation-checking ledger projection and `docsync.sheet/1` export/refresh
 // (CONTRACT-002 B; ADR-011).
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
-  buildLedger, DOCSYNC_SHEET_SCHEMA, parseDocsyncLedger, planSupportRecord, prepareSupport, sheetSafeText, sourceBinding, SourceTexts,
+  buildDocsyncSheet, buildLedger, DOCSYNC_SHEET_SCHEMA, parseDocsyncLedger, planSupportRecord, prepareSupport,
+  renderLedger, sheetSafeText, sourceBinding, SourceTexts, WITHHELD_VALUE,
 } from "@stemma/core";
 import { canonical, loadCorpus, normalizeSentence, sha256 } from "@stemma/records";
 import { readProject } from "@stemma/workspace";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
-import { builtCli, temporary } from "./helpers.ts";
+import { builtCli, temporary, WINDOWS } from "./helpers.ts";
 import { anchorOf, AT, content, type Page, passage, project, source, TEXT, VOLUME } from "./source-view-fixture.ts";
 
 let bundle: Promise<string> | undefined;
@@ -149,8 +150,118 @@ describe("citation ledger projection (CONTRACT-002 B)", () => {
     expect(actionable.rows[0]!.number).toBe(1);
   });
 
-  test("escapes XML-illegal control characters in spreadsheet cells", () => {
+  test("escapes XML-illegal control characters in spreadsheet cells and rejects them when parsing existing ledgers", () => {
     expect(sheetSafeText("a\u0007b\u0000c\nd")).toBe("a[U+0007]b[U+0000]c\nd");
+    expect(() => parseDocsyncLedger(JSON.stringify({
+      schema: DOCSYNC_SHEET_SCHEMA,
+      columns: [{ id: "citation_id", owner: "file", key: true }, { id: "note", owner: "sheet" }],
+      rows: [{ citation_id: "cit-1", note: "bad\u0007bell" }],
+    }))).toThrow(/XML-illegal/);
+  });
+
+  test("does not attach old source extract or verdict when a citation is re-keyed, isolates findings per citation, scopes repairs by chapter, and redacts restricted values", () => {
+    const root = makeChapterProject();
+    // Add a second source + second chapter + restricted location.
+    const otherSource = source("src-00000002", "other1850", { title: { value: "Another Book" }, admission: "admitted" });
+    write(root, "records/sources/src-00000002.json", otherSource);
+    write(root, "records/chapters/chp-00000002.json", {
+      schema: "stemma.record/0", id: "chp-00000002", kind: "chapter",
+      title: "Chapter 2", order: 2, matter: "body",
+      manuscript_path: "manuscript/chp-00000002.md", created: CREATED,
+    });
+    // Passage-only repair in chapter 1 must not spread to chapter 2
+    write(root, "records/audit_findings/aud-00000002.json", {
+      schema: "stemma.record/0", id: "aud-00000002", kind: "audit_finding",
+      chapter: "chp-00000001", stage: "citation_repair", status: "suspected",
+      passages: ["psg-00000001"], text: "Chapter 1 only repair\u001b[31m.",
+      created: { at: AT, by: { kind: "model", name: "test-auditor" } },
+    });
+    // Re-key cit-00000001 from @walker2011 to @other1850; add a sentence with two un-ID'd citations (one valid, one unknown key)
+    write(root, "manuscript/chp-00000001.md", [
+      "# Chapter 12: Hesban in the Mamluk Period",
+      "",
+      '[A plain paraphrase without quotation [@other1850 id="cit-00000001" page="42"]]{.claim ids="clm-00000001"}',
+      "",
+      'Near Hidden Shelter Gully, Walker notes one fragment [@walker2011 page="42"] while another is missing [@nosuchkey page="3"].',
+      "",
+    ].join("\n"));
+    // Chapter 2 cites Walker with psg-00000001
+    write(root, "records/citations/cit-00000003.json", {
+      schema: "stemma.record/0", id: "cit-00000003", kind: "citation", intake: "parsed",
+      key: "walker2011", passage: "psg-00000001", locator: { label: "page", value: "42" },
+      quotation: "Only one Kufic fragment survived on the lintel.",
+      sentence: { text: "Chapter 2 cites Walker.", sha256: sha256("Chapter 2 cites Walker.") },
+      created: CREATED,
+    });
+    write(root, "manuscript/chp-00000002.md", [
+      "# Chapter 2",
+      "",
+      'Chapter 2 cites Walker [@walker2011 id="cit-00000003" page="42"].',
+      "",
+    ].join("\n"));
+
+    // Restricted location in project + restricted store entry
+    write(root, "records/locations/loc-00000001.json", {
+      schema: "stemma.record/0", id: "loc-00000001", kind: "location",
+      name: "Site A", mark: { class: "restricted", release: "withhold", decided: CREATED },
+      review: { state: "unreviewed" }, created: CREATED,
+    });
+    const store = {
+      present: true,
+      unreadable: [],
+      entries: [{
+        location_id: "loc-00000001",
+        geometry: { type: "point", positions: [{ lat: 31.8005, lon: 35.8105 }] },
+        strings: ["Hidden Shelter Gully"],
+        earlier: [],
+      }],
+    };
+
+    const corpus = loadCorpus(readProject(root));
+    const report = buildLedger(corpus, { stemmaVersion: "0.0.28", store });
+
+    // B1: Re-keyed cit-00000001 must NOT inherit Walker's passage, quotation, or supported verdict
+    const rekeyed = report.rows.find((r) => r.citation_id === "cit-00000001")!;
+    expect(rekeyed.source_key).toBe("other1850");
+    expect(rekeyed.passage_id).toBeNull();
+    expect(rekeyed.extract).toBe("");
+    expect(rekeyed.quotation).toBe("");
+    expect(rekeyed.model_verdict).toBe("not_judged");
+    expect(rekeyed.status).not.toBe("current");
+
+    // I3: Unknown-key finding applies only to @nosuchkey, NOT to @walker2011 in the same sentence
+    const validSibling = report.rows.find((r) => r.chapter === "chp-00000001" && r.source_key === "walker2011")!;
+    const badSibling = report.rows.find((r) => r.source_key === "nosuchkey")!;
+    expect(badSibling.findings.some((f) => f.check === "cite.key")).toBe(true);
+    expect(validSibling.findings.some((f) => f.check === "cite.key")).toBe(false);
+
+    // B2: Restricted string withheld from sentence and rendered output
+    expect(report.restricted_withheld).toBe(true);
+    expect(validSibling.sentence).toBe(WITHHELD_VALUE);
+    const rendered = renderLedger(report);
+    expect(rendered).not.toContain("Hidden Shelter Gully");
+    expect(rendered).not.toContain("\u001b[31m");
+
+    // I7: Chapter 1 repair does NOT bleed onto Chapter 2 citation using the same passage
+    const ch2Row = report.rows.find((r) => r.citation_id === "cit-00000003")!;
+    expect(ch2Row.proposed_fix).toBe("");
+  });
+
+  test("does not retire sheet rows when a manuscript chapter cannot be read", () => {
+    const root = makeChapterProject();
+    const initialCorpus = loadCorpus(readProject(root));
+    const initialReport = buildLedger(initialCorpus, { stemmaVersion: "0.0.28" });
+    const initialSheet = buildDocsyncSheet(initialReport, initialReport.rows).ledger;
+
+    // Break chapter 1 so it becomes unreadable
+    write(root, "manuscript/chp-00000001.md", "<div>raw html</div>\n");
+    const brokenCorpus = loadCorpus(readProject(root));
+    const brokenReport = buildLedger(brokenCorpus, { stemmaVersion: "0.0.28" });
+    expect(brokenReport.unread_manuscript).toEqual(["manuscript/chp-00000001.md"]);
+
+    const refreshed = buildDocsyncSheet(brokenReport, brokenReport.rows, initialSheet);
+    expect(refreshed.retired).toBe(0);
+    expect(refreshed.ledger.rows.every((r) => r.status !== "retired")).toBe(true);
   });
 });
 
@@ -230,11 +341,20 @@ describe("ledger CLI and docsync.sheet/1 export/refresh (CONTRACT-002 B; ADR-011
     expect(ledgerFindings).toEqual([]);
   });
 
-  test("ledger sheet refuses unsafe, reserved, or non-ledger existing files with exit 5", async () => {
+  test("ledger sheet refuses unsafe, reserved (case-insensitive, research/, .git/, symlinks), or non-ledger existing files with exit 5", async () => {
     const root = makeChapterProject();
     expect((await runCli(["ledger", "sheet", "../outside.json", "--project", root])).exit).toBe(5);
     expect((await runCli(["ledger", "sheet", "records/citations.json", "--project", root])).exit).toBe(5);
+    expect((await runCli(["ledger", "sheet", "Records/citations.json", "--project", root])).exit).toBe(5);
+    expect((await runCli(["ledger", "sheet", "research/citations.json", "--project", root])).exit).toBe(5);
+    expect((await runCli(["ledger", "sheet", ".GIT/citations.json", "--project", root])).exit).toBe(5);
     expect((await runCli(["ledger", "sheet", "stemma.json", "--project", root])).exit).toBe(5);
+    expect((await runCli(["ledger", "sheet", "Stemma.JSON", "--project", root])).exit).toBe(5);
+
+    if (!WINDOWS) {
+      symlinkSync(join(root, "records"), join(root, "rec-alias"));
+      expect((await runCli(["ledger", "sheet", "rec-alias/citations.json", "--project", root])).exit).toBe(5);
+    }
 
     write(root, "other.json", { hello: "world" });
     const refused = await runCli(["ledger", "sheet", "other.json", "--project", root]);

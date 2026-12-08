@@ -1374,10 +1374,11 @@ install it only if the author asks, and carry on in the file. Nothing else in
 Stemma uses it.
 
 - **Spreadsheet citation ledgers.** Run `ledger sheet <file>` (for example
-  `ledger/citations.json`, outside `records/`, `sources/`, `manuscript/`, and
-  `.stemma/`) to write or refresh a `docsync.sheet/1` JSON ledger from Stemma's
-  records, then use `docsync` (`sheet bind`, `sheet push`, `sheet pull`) to keep
-  that committed JSON file in step with `.xlsx`, Google Sheets, or Office 365.
+  `ledger/citations.json`, outside `records/`, `sources/`, `manuscript/`,
+  `research/`, `.git/`, and `.stemma/`) to write or refresh a `docsync.sheet/1`
+  JSON ledger from Stemma's records, then use `docsync` (`sheet bind`, `sheet
+  push`, `sheet pull`) to keep that committed JSON file in step with `.xlsx`,
+  Google Sheets, or Office 365.
   Refreshing updates only file-owned columns (`citation_id`, `chapter`,
   `sentence`, `source`, `locator`, `extract`, `findings`, `model_verdict`,
   `proposed_fix`, `status`) and preserves every sheet-owned cell (`verdict`,

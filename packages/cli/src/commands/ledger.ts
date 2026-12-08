@@ -13,6 +13,6 @@ export const group: CommandGroup = {
   ],
   commands: {
     ledger: { options: ["chapter", "actionable"], args: 0, run: (options) => ledgerCommand(options) },
-    "ledger sheet": { options: ["chapter", "actionable"], args: 1, run: (options, rest) => ledgerSheetCommand(options, rest[0]) },
+    "ledger sheet": { options: ["chapter", "actionable"], args: 1, writes: true, run: (options, rest) => ledgerSheetCommand(options, rest[0]) },
   },
 };
