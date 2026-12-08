@@ -11,7 +11,7 @@ import { showControls } from "@stemma/records";
 import { findProject, findProjectsBelow, inputsChanged, mayShowTheSame, PROJECT_SEARCH, scanInputs } from "@stemma/workspace";
 import {
   createHighlighter, createOriginals, createSession, type LaunchFile, type Listening, listen, type Lock, lockDirectory, lockHolder, openInBrowser,
-  ProcessGone, type Session, type SnapshotProcess, Snapshots, spawnSnapshotProcess, takeLock, writeLaunchFile, serveMcp, type ToolResult,
+  ProcessGone, resolveProjectOriginals, type Session, type SnapshotProcess, Snapshots, spawnSnapshotProcess, takeLock, writeLaunchFile, serveMcp, type ToolResult,
   AGENT_LIMITS, recordRoute, SEARCH_LIMITS,
 } from "@stemma/server";
 import { highlightCommand, pageAssets, typesetPagesOf, workerCommand } from "./browse.ts";
@@ -82,6 +82,8 @@ interface Served {
   /** The first code, until an `open` takes it. */
   unused: string | undefined;
   opened: number[];
+  /** Number of saved machine-local originals places (or store error) that could not be read when the server started. */
+  savedOriginalsUnavailable: number;
 }
 
 interface Held {
@@ -276,12 +278,13 @@ export function mcpTools(options: { project?: string | undefined; idleMinutes?: 
         files.delete(code);
         if (how === "used") opened.push(at);
       });
+      const resolvedOriginals = await resolveProjectOriginals(options.dataDirectory ?? (process.env.STEMMA_DATA || undefined), project, []);
       // The snapshot may be replaced while the server runs, so it is asked for each time.
       const server = await listen({
         assets, session,
         check: async () => (held?.root === project && !held.starting && held.failure === undefined ? held.snapshots.check() : { state: "rebuilding" }),
         used: () => (used = now()),
-        originals: createOriginals(project, []),
+        originals: createOriginals(project, resolvedOriginals.places),
         highlighter: createHighlighter(highlightCommand()),
         typeset: typesetPagesOf(project),
       });
@@ -292,7 +295,7 @@ export function mcpTools(options: { project?: string | undefined; idleMinutes?: 
         throw ENDED();
       }
       lock.serving(server.address);
-      served = { server, session, lock, files, unused: session.code, opened };
+      served = { server, session, lock, files, unused: session.code, opened, savedOriginalsUnavailable: resolvedOriginals.savedWarnings.length };
       return { run: served, started: true };
     } catch (error) {
       lock.release();
@@ -351,8 +354,17 @@ export function mcpTools(options: { project?: string | undefined; idleMinutes?: 
         link === undefined
           ? "The one-time link has not been opened yet. It works once, within 10 minutes. Ask the author whether the page appeared."
           : "The one-time link was opened. That should be the author's browser. If their page says that another page or program opened the link first, or they saw no page, call stop at once and tell them that another program may have read their records.",
+        ...(run.savedOriginalsUnavailable > 0
+          ? [`${run.savedOriginalsUnavailable} saved originals place(s) on this computer could not be read; run \`originals list\` to check or remove them.`]
+          : []),
       ].join("\n"),
-      { address: run.server.address, ...named(place), ...(found ? { record: { type: found.type, id: found.key, label: found.label } } : {}), ...(link === undefined ? {} : { link_opened_at: link }) },
+      {
+        address: run.server.address,
+        ...named(place),
+        ...(found ? { record: { type: found.type, id: found.key, label: found.label } } : {}),
+        ...(link === undefined ? {} : { link_opened_at: link }),
+        ...(run.savedOriginalsUnavailable > 0 ? { saved_originals_unavailable: run.savedOriginalsUnavailable } : {}),
+      },
     );
   }
 

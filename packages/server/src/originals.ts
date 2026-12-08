@@ -6,7 +6,7 @@
 // were hashed: a file is read whole into memory, and that memory is what is
 // sent when its digest is the one asked for.
 import { createHash } from "node:crypto";
-import { constants, type Stats } from "node:fs";
+import { constants, realpathSync, type Stats } from "node:fs";
 import { lstat, open, opendir, realpath } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
@@ -38,7 +38,16 @@ export async function originalPlaces(base: string, named: string[]): Promise<Pla
       : stat.isSymbolicLink() ? "it is a symbolic link, which is not followed; name the folder or file itself"
         : !stat.isDirectory() && !stat.isFile() ? "it is neither a folder nor a file" : undefined;
     if (why) warnings.push(`Originals are not looked for in ${path}: ${why}.`);
-    else places.push(join(await realpath(dirname(path)).catch(() => dirname(path)), basename(path)));
+    else {
+      // `stat` already ruled out a symbolic link at the leaf; realpathSync.native also canonicalizes letter case on macOS/Windows.
+      let canonicalPath: string;
+      try {
+        canonicalPath = realpathSync.native(path);
+      } catch {
+        canonicalPath = join(await realpath(dirname(path)).catch(() => dirname(path)), basename(path));
+      }
+      places.push(canonicalPath);
+    }
   }
   return { places, warnings };
 }

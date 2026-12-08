@@ -281,7 +281,7 @@ export async function listen(options: ListenOptions): Promise<Listening> {
       release();
       return found.refused === "original_changed"
         ? refusal(409, "original_changed", "A file of the recorded size, or the cache's file for this digest, is there, but its SHA-256 differs from the recorded one, so it is not given.")
-        : refusal(404, "original_not_held", "No file with the recorded size and SHA-256 is in .stemma/originals/ or in a place named with --originals.");
+        : refusal(404, "original_not_held", "No file with the recorded size and SHA-256 is in .stemma/originals/ or in a named or saved place.");
     } catch (error) {
       release();
       throw error;

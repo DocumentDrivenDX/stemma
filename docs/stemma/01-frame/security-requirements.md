@@ -76,8 +76,11 @@ Each item states its acceptance criterion.
   the time, and a page given a used code says that another page or program opened
   the link first. A page served by another program is not covered (TM-S-009).
 - **SEC-038**: The local server gives the bytes of an original only for a digest
-  that a source file in effect records, found only in `.stemma/originals/` or a
-  place named with `--originals`, following no symbolic link, and only the bytes
+  that a source file in effect records, found only in `.stemma/originals/`, a
+  place named with `--originals`, or a place saved on this computer for this
+  project in the plugin's data directory (`originals add`, outside the
+  repository, mode 600, plain file only, absolute paths only), following no
+  symbolic link, and only the bytes
   it has just hashed to that digest, within a size limit, as an inert attachment
   under SEC-034 and SEC-037. It fetches no recorded address.
 - **SEC-039**: The served page uses no byte of an original, or of pdf.js's data,
