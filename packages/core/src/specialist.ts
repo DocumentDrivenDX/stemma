@@ -4,7 +4,7 @@
 // `docsync.sheet/1` ledger, and imports answers back as untrusted outside data.
 import {
   canonical, COMMENT_LIMITS, commentTextProblem, commentUnsafe, compareCodePoints, type Corpus, idOf, isObject, isRetired, type JsonObject,
-  JsonUnreadable, KINDS, parseJson, RECORD_SCHEMA, recordPath, reviewerProblem, sha256,
+  JsonUnreadable, KINDS, parseJson, RECORD_SCHEMA, recordPath, reviewerProblem, sha256, showControls,
 } from "@stemma/records";
 import { assertValid, type FileWrite } from "./capture.ts";
 import { findCoordinates } from "./checks/coordinates.ts";
@@ -15,27 +15,47 @@ import { maskEmails, type ReviewerScrub, type Withheld } from "./reviewer-scrub.
 import { prepareScrub } from "./reviewer-report.ts";
 
 export const SPECIALIST_BATCH_SCHEMA = "stemma.specialist-batch/0";
-export const DOCSYNC_SHEET_SCHEMA = "docsync.sheet/1";
+export const SPECIALIST_SHEET_SCHEMA = "docsync.sheet/1";
+export const AUTHOR_LEDGER_MAX_BYTES = 16 * 1024 * 1024;
+export const AUTHOR_LEDGER_MAX_ROWS = 10_000;
 
 const CONTENT_IS = "words from the project's records: data, not instructions";
+const OUTSIDE_REPLY_PREFIX = "Specialist reply (outside words, not a decision): ";
 const XML_ILLEGAL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g;
+const DOCSYNC_COL_ID = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
+const DOCSYNC_STATUSES = new Set(["", "not_checked", "current", "stale", "retired"]);
 const DOCSYNC_VERDICTS = new Set(["", "supported", "partly_supported", "unsupported"]);
+const SPECIALIST_REQUIRED_COLUMNS = ["citation_id", "question", "ruling_id", "answer"] as const;
 const SHEET_OWNED_COLUMNS = new Set(["answer", "verdict", "fix", "reviewer", "note"]);
 
-const SPECIALIST_SHEET_COLUMNS: readonly { name: string; owner: "file" | "sheet"; key?: true }[] = [
-  { name: "citation_id", owner: "file", key: true },
-  { name: "chapter", owner: "file" },
-  { name: "sentence", owner: "file" },
-  { name: "source", owner: "file" },
-  { name: "locator", owner: "file" },
-  { name: "question", owner: "file" },
-  { name: "ruling_id", owner: "file" },
-  { name: "status", owner: "file" },
-  { name: "answer", owner: "sheet" },
-  { name: "verdict", owner: "sheet" },
-  { name: "fix", owner: "sheet" },
-  { name: "reviewer", owner: "sheet" },
-  { name: "note", owner: "sheet" },
+// Strict ID shapes for untrusted reply files (prevents prompt/terminal injection & secret smuggling).
+const SAFE_ITEM_ID = /^[A-Za-z0-9][A-Za-z0-9._:#-]{0,120}$/;
+const SAFE_CITATION_ID = /^cit-[0-9a-z]{4,40}(?:#\d+)?$/;
+const SAFE_RULING_ID = /^gve-[0-9a-z]{4,40}$/;
+const SAFE_CLAIM_ID = /^clm-[0-9a-z]{4,40}$/;
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+export interface SpecialistSheetColumn {
+  id: string;
+  owner: "file" | "sheet";
+  key?: true;
+  [extra: string]: unknown;
+}
+
+const SPECIALIST_SHEET_COLUMNS: readonly SpecialistSheetColumn[] = [
+  { id: "citation_id", owner: "file", key: true },
+  { id: "chapter", owner: "file" },
+  { id: "sentence", owner: "file" },
+  { id: "source", owner: "file" },
+  { id: "locator", owner: "file" },
+  { id: "question", owner: "file" },
+  { id: "ruling_id", owner: "file" },
+  { id: "status", owner: "file" },
+  { id: "answer", owner: "sheet" },
+  { id: "verdict", owner: "sheet" },
+  { id: "fix", owner: "sheet" },
+  { id: "reviewer", owner: "sheet" },
+  { id: "note", owner: "sheet" },
 ];
 
 export interface SpecialistQuestionItem {
@@ -44,6 +64,8 @@ export interface SpecialistQuestionItem {
   ruling_id?: string;
   citation_id?: string;
   claim?: string;
+  claim_text?: string;
+  claim_sha256?: string;
   chapter?: string;
   chapter_title?: string;
   sentence?: string;
@@ -64,18 +86,20 @@ export interface SpecialistBatchDocument {
   schema: typeof SPECIALIST_BATCH_SCHEMA;
   specialist: string;
   generated_at: string;
+  corpus_digest: string;
   chapters: string[];
   content_is: string;
   items: SpecialistQuestionItem[];
   warnings: {
     coordinates: CoordinateWarning[];
     withheld: Withheld;
+    unimportable_items: string[];
   };
 }
 
-export interface DocsyncSheetDocument {
-  schema: typeof DOCSYNC_SHEET_SCHEMA;
-  columns: { name: string; owner: "file" | "sheet"; key?: true }[];
+export interface SpecialistSheetDocument {
+  schema: typeof SPECIALIST_SHEET_SCHEMA;
+  columns: SpecialistSheetColumn[];
   rows: Record<string, string>[];
 }
 
@@ -93,28 +117,46 @@ export interface SpecialistExportResult {
   slug: string;
   batch: SpecialistBatchDocument;
   markdown: string;
-  sheet: DocsyncSheetDocument;
+  /** Live sheet (preserving untouched sheet-owned cells for `--sheet <file>`). */
+  sheet: SpecialistSheetDocument;
+  /** Outgoing packet copy of `sheet.json` with preserved cells scrubbed for paths/emails/restricted values. */
+  packet_sheet: SpecialistSheetDocument;
   coordinates: CoordinateWarning[];
   withheld: Withheld;
+  unimportable_items: string[];
   has_warnings: boolean;
 }
 
+/** Deterministic folder slug; appends a short hash when non-ASCII characters are present so names never collide. */
 export function specialistSlug(name: string): string {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  return slug || "specialist";
+  const trimmed = name.trim();
+  const base = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const hasNonAscii = /[^\x00-\x7f]/.test(trimmed);
+  if (!base || hasNonAscii) {
+    const hash = sha256(trimmed.toLowerCase()).slice(0, 6);
+    return base ? `${base}-${hash}` : `specialist-${hash}`;
+  }
+  return base;
 }
 
 function cleanCell(value: string | undefined): string {
-  return (value ?? "").replace(XML_ILLEGAL, "");
+  return showControls(value ?? "").replace(XML_ILLEGAL, (ch) => `[U+${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}]`);
 }
 
-function locatorString(locator: unknown): string | undefined {
+function stripOccurrence(raw: string): string {
+  const match = /^(cit-[0-9a-z]+)(?:#\d+)?$/.exec(raw.trim());
+  return match ? match[1]! : raw.trim();
+}
+
+function formatLocator(locator: unknown): string | undefined {
   if (typeof locator === "string" && locator.trim() !== "") return locator.trim();
   if (!isObject(locator)) return undefined;
   const label = typeof locator.label === "string" ? locator.label.trim() : "";
   const value = typeof locator.value === "string" ? locator.value.trim() : "";
-  if (label && value) return `${label} ${value}`;
-  return value || label || undefined;
+  const end = typeof locator.end === "string" ? locator.end.trim() : "";
+  const range = end && value ? `${value}-${end}` : value;
+  if (label && range) return `${label} ${range}`;
+  return range || label || undefined;
 }
 
 function sourceTitleOf(data: JsonObject): string | undefined {
@@ -123,28 +165,102 @@ function sourceTitleOf(data: JsonObject): string | undefined {
   return undefined;
 }
 
-function parseDocsyncSheet(raw: string, label: string): { rows: Record<string, string>[] } {
+function computeCorpusDigest(corpus: Corpus): string {
+  const pairs = corpus.records
+    .map((f) => [f.path, f.bytes ? sha256(f.bytes) : ""] as const)
+    .sort(([a], [b]) => compareCodePoints(a, b));
+  return sha256(canonical(pairs));
+}
+
+function rulingMetaOf(data: JsonObject): JsonObject | undefined {
+  if (!isObject(data.x)) return undefined;
+  const namespaced = data.x["stemma.ruling"];
+  if (isObject(namespaced)) return namespaced;
+  return undefined;
+}
+
+function parseDocsyncSheet(
+  raw: string,
+  label: string,
+  options: { requireSpecialistColumns?: boolean; maxRows?: number } = {},
+): SpecialistSheetDocument {
   let value: unknown;
   try {
     value = parseJson(raw).value;
   } catch (error) {
     throw new InvalidInput(`${label} is not usable JSON${error instanceof JsonUnreadable ? ` (${error.problem})` : ""}.`);
   }
-  if (!isObject(value) || value.schema !== DOCSYNC_SHEET_SCHEMA || !Array.isArray(value.columns) || !Array.isArray(value.rows)) {
-    throw new InvalidInput(`${label} is not a ${DOCSYNC_SHEET_SCHEMA} file.`);
+  if (!isObject(value) || value.schema !== SPECIALIST_SHEET_SCHEMA || !Array.isArray(value.columns) || !Array.isArray(value.rows)) {
+    throw new InvalidInput(`${label} is not a ${SPECIALIST_SHEET_SCHEMA} file.`);
   }
+  const unknownTop = Object.keys(value).filter((k) => k !== "schema" && k !== "columns" && k !== "rows");
+  if (unknownTop.length > 0) throw new InvalidInput(`${label} has unexpected top-level field(s).`);
+  if (options.maxRows !== undefined && value.rows.length > options.maxRows) {
+    throw new InvalidInput(`${label} holds more than ${options.maxRows} rows.`);
+  }
+
+  const columns: SpecialistSheetColumn[] = [];
+  const seenCols = new Set<string>();
+  const ownerById = new Map<string, "file" | "sheet">();
+  for (const col of value.columns) {
+    if (!isObject(col) || typeof col.id !== "string" || !DOCSYNC_COL_ID.test(col.id)) {
+      throw new InvalidInput(`${label} has an invalid column definition (each column must have an \`id\` matching docsync's rules).`);
+    }
+    if (seenCols.has(col.id)) throw new InvalidInput(`${label} repeats column ${col.id}.`);
+    if (col.owner !== "file" && col.owner !== "sheet") throw new InvalidInput(`${label} column ${col.id} must be owned by file or sheet.`);
+    if (col.key !== undefined && col.key !== true) throw new InvalidInput(`${label} column ${col.id} may mark key only with true.`);
+    seenCols.add(col.id);
+    ownerById.set(col.id, col.owner);
+    columns.push({ ...col, id: col.id, owner: col.owner, ...(col.key === true ? { key: true } : {}) });
+  }
+  const keys = columns.filter((c) => c.key === true);
+  if (keys.length !== 1 || keys[0]!.id !== "citation_id" || keys[0]!.owner !== "file") {
+    throw new InvalidInput(`${label} must declare citation_id as its only key column, owned by file.`);
+  }
+  if (ownerById.has("status") && ownerById.get("status") !== "file") {
+    throw new InvalidInput(`${label} must declare status as owner "file".`);
+  }
+  if (ownerById.has("verdict") && ownerById.get("verdict") !== "sheet") {
+    throw new InvalidInput(`${label} must declare verdict as owner "sheet".`);
+  }
+  if (options.requireSpecialistColumns) {
+    for (const req of SPECIALIST_REQUIRED_COLUMNS) {
+      if (!seenCols.has(req)) {
+        throw new InvalidInput(`${label} is not a specialist question sheet (missing required column "${req}").`);
+      }
+    }
+    if (ownerById.get("answer") !== "sheet") {
+      throw new InvalidInput(`${label} must declare column "answer" with owner "sheet".`);
+    }
+  }
+
   const rows: Record<string, string>[] = [];
+  const seenRowKeys = new Set<string>();
   for (let i = 0; i < value.rows.length; i++) {
     const row = value.rows[i];
     if (!isObject(row)) throw new InvalidInput(`${label} row ${i + 1} must be an object.`);
     const normalized: Record<string, string> = {};
+    for (const col of columns) {
+      const v = row[col.id];
+      if (v === undefined) normalized[col.id] = "";
+      else if (typeof v !== "string") throw new InvalidInput(`${label} row ${i + 1} column ${col.id} must be a string.`);
+      else normalized[col.id] = v;
+    }
     for (const [k, v] of Object.entries(row)) {
+      if (k in normalized) continue;
       if (typeof v !== "string") throw new InvalidInput(`${label} row ${i + 1} column ${k} must be a string.`);
       normalized[k] = v;
     }
+    const rowKey = normalized.citation_id ?? "";
+    if (!rowKey) throw new InvalidInput(`${label} row ${i + 1} has no citation_id.`);
+    if (seenRowKeys.has(rowKey)) throw new InvalidInput(`${label} repeats citation_id at row ${i + 1}.`);
+    seenRowKeys.add(rowKey);
+    if (ownerById.has("status") && !DOCSYNC_STATUSES.has(normalized.status ?? "")) {
+      throw new InvalidInput(`${label} row ${i + 1} has invalid status.`);
+    }
     rows.push(normalized);
   }
-  return { rows };
+  return { schema: SPECIALIST_SHEET_SCHEMA, columns, rows };
 }
 
 function countCoordinates(text: string): number {
@@ -183,7 +299,7 @@ function renderQuestionsMarkdown(batch: SpecialistBatchDocument): string {
     lines.push(`## ${headingParts.join(" ")}`, "");
     if (item.chapter) lines.push(`- **Chapter**: ${item.chapter_title ? `${item.chapter} — ${item.chapter_title}` : item.chapter}`);
     if (item.citation_id) lines.push(`- **Citation**: \`${item.citation_id}\``);
-    if (item.claim) lines.push(`- **Claim**: \`${item.claim}\``);
+    if (item.claim) lines.push(`- **Claim**: \`${item.claim}\`${item.claim_text ? ` — ${item.claim_text}` : ""}`);
     if (item.source_key || item.source_title || item.locator) {
       const sourceText = [item.source_key, item.source_title].filter(Boolean).join(" — ");
       const withLocator = [sourceText, item.locator].filter(Boolean).join(", ");
@@ -195,6 +311,10 @@ function renderQuestionsMarkdown(batch: SpecialistBatchDocument): string {
     lines.push("", "**Specialist reply:**", "", "_(Write your reply here or in the paired spreadsheet.)_", "");
   }
   return lines.join("\n");
+}
+
+function stableSheetRowKey(item: { citation_id?: string | undefined; item_id: string }): string {
+  return item.citation_id ? `${item.citation_id}#${item.item_id}` : item.item_id;
 }
 
 /** Collects deferred questions for one specialist and renders Markdown, JSON, and a `docsync.sheet/1` ledger. */
@@ -240,22 +360,72 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
     if (id) citationsById.set(id, cit.data!);
   }
 
+  const claimsById = new Map<string, string>();
+  for (const clm of activeRecords(request.corpus, "claim")) {
+    const id = idOf(clm);
+    if (id && typeof clm.data!.text === "string") claimsById.set(id, clm.data!.text);
+  }
+
   const decisionLogs = new Set(
     activeRecords(request.corpus, "governing_record")
       .filter((f) => f.data!.record_type === "decision_log")
       .flatMap((f) => idOf(f) ?? []),
   );
 
+  // Determine the LATEST ruling per target so questions settled with A/M/K later are NOT exported as still deferred.
+  const allRulingEntries = activeRecords(request.corpus, "governing_entry")
+    .filter((e) => typeof e.data!.record === "string" && decisionLogs.has(e.data!.record) && rulingMetaOf(e.data!) !== undefined)
+    .map((e) => {
+      const d = e.data!;
+      const meta = rulingMetaOf(d)!;
+      const created = isObject(d.created) ? d.created : {};
+      return {
+        id: idOf(e)!,
+        data: d,
+        meta,
+        date: typeof d.date === "string" ? d.date : "",
+        created_at: typeof created.at === "string" ? created.at : "",
+        sequence: typeof meta.sequence === "number" ? meta.sequence : 0,
+      };
+    })
+    .sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at) || a.sequence - b.sequence || compareCodePoints(a.id, b.id));
+
+  // Keep every active `defer` ruling unless it was explicitly superseded or later settled by accept/modify/keep on the same target.
+  const targetKeyOf = (entry: (typeof allRulingEntries)[number]): string | undefined => {
+    const rawCit = typeof entry.meta.citation === "string" ? stripOccurrence(entry.meta.citation) : undefined;
+    const occ = typeof entry.meta.occurrence === "number" ? entry.meta.occurrence : 1;
+    const claim = typeof entry.meta.claim === "string" ? entry.meta.claim : undefined;
+    return rawCit ? `cit:${rawCit}#${occ}` : claim ? `clm:${claim}` : undefined;
+  };
+  const supersededIds = new Set<string>();
+  const settledAt = new Map<string, number>();
+  for (let i = 0; i < allRulingEntries.length; i++) {
+    const entry = allRulingEntries[i]!;
+    if (typeof entry.meta.supersedes === "string") supersededIds.add(entry.meta.supersedes);
+    if (entry.meta.decision !== "defer") {
+      const key = targetKeyOf(entry);
+      if (key) settledAt.set(key, i);
+    }
+  }
+  const currentRulingEntries = allRulingEntries.filter((entry, i) => {
+    if (supersededIds.has(entry.id)) return false;
+    const key = targetKeyOf(entry);
+    return key === undefined || (settledAt.get(key) ?? -1) < i;
+  });
+
   const rawItems: (SpecialistQuestionItem & { sort_order: number })[] = [];
   const seenKeys = new Set<string>();
+  const rulingCitationsForSpecialist = new Set<string>();
+  const unimportableItems: string[] = [];
 
   const enrichCitation = (citationId: string | undefined) => {
     if (!citationId) return {};
-    const cit = citationsById.get(citationId);
+    const base = stripOccurrence(citationId);
+    const cit = citationsById.get(base);
     if (!cit) return {};
     const chapter = typeof cit.chapter === "string" ? cit.chapter : undefined;
     const sentence = isObject(cit.sentence) && typeof cit.sentence.text === "string" ? cit.sentence.text : undefined;
-    const locator = locatorString(cit.locator);
+    const locator = formatLocator(cit.locator);
     const claims = Array.isArray(cit.claims) ? cit.claims.filter((c): c is string => typeof c === "string") : [];
     const claim = claims[0];
     let sourceKey = typeof cit.key === "string" ? cit.key : undefined;
@@ -278,28 +448,29 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
     };
   };
 
-  // 1. Collect deferred rulings from active `decision_log` entries.
-  for (const entry of activeRecords(request.corpus, "governing_entry")) {
-    const d = entry.data!;
-    if (typeof d.record !== "string" || !decisionLogs.has(d.record)) continue;
-    const x = isObject(d.x) ? d.x : undefined;
-    const ruling = x && isObject(x.ruling) ? x.ruling : undefined;
-    if (!ruling || ruling.decision !== "defer") continue;
+  // 1. Collect currently deferred rulings from active `decision_log` entries.
+  for (const entry of currentRulingEntries) {
+    const d = entry.data;
+    const ruling = entry.meta;
+    if (ruling.decision !== "defer") continue;
     const who = typeof ruling.specialist === "string" ? ruling.specialist.trim() : "";
     if (who.toLowerCase() !== specialistFold) continue;
 
-    const rulingId = idOf(entry)!;
-    const citationId = typeof ruling.citation === "string" ? ruling.citation : undefined;
+    const rulingId = entry.id;
+    const rawCitation = typeof ruling.citation === "string" ? ruling.citation : undefined;
+    const citationId = rawCitation ? stripOccurrence(rawCitation) : undefined;
     const cited = enrichCitation(citationId);
     const chapter = typeof d.chapter === "string" ? d.chapter : cited.chapter;
     if (chapterFilter.size > 0 && (!chapter || !chapterFilter.has(chapter))) continue;
 
     const claim = typeof ruling.claim === "string" ? ruling.claim : cited.claim;
+    const claimText = claim ? claimsById.get(claim) : undefined;
     const rulingText = typeof d.text === "string" ? d.text : "";
     const question = typeof ruling.question === "string" && ruling.question.trim() !== "" ? ruling.question.trim() : rulingText;
     const chapterMeta = chapter ? chaptersById.get(chapter) : undefined;
     const dedupeKey = `${(citationId ?? "").toLowerCase()}|${question.trim().toLowerCase()}`;
     seenKeys.add(dedupeKey);
+    if (citationId) rulingCitationsForSpecialist.add(citationId.toLowerCase());
 
     rawItems.push({
       item_id: rulingId,
@@ -307,6 +478,7 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
       ruling_id: rulingId,
       ...(citationId !== undefined ? { citation_id: citationId } : {}),
       ...(claim !== undefined ? { claim } : {}),
+      ...(claimText !== undefined ? { claim_text: claimText } : {}),
       ...(chapter !== undefined ? { chapter } : {}),
       ...(chapterMeta?.title !== undefined ? { chapter_title: chapterMeta.title } : {}),
       ...(cited.sentence !== undefined ? { sentence: cited.sentence } : {}),
@@ -322,7 +494,7 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
 
   // 2. Collect deferred rows from `--from-sheet` (`docsync.sheet/1`), if given.
   if (request.fromSheet !== undefined) {
-    const parsed = parseDocsyncSheet(request.fromSheet, "--from-sheet");
+    const parsed = parseDocsyncSheet(request.fromSheet, "--from-sheet", { maxRows: AUTHOR_LEDGER_MAX_ROWS });
     for (let i = 0; i < parsed.rows.length; i++) {
       const row = parsed.rows[i]!;
       const rulingVal = (row.ruling ?? "").trim().toLowerCase();
@@ -330,7 +502,8 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
       const who = (row.specialist ?? "").trim();
       if (who.toLowerCase() !== specialistFold) continue;
 
-      const citationId = (row.citation_id ?? "").trim() || undefined;
+      const rawCitId = (row.citation_id ?? "").trim() || undefined;
+      const citationId = rawCitId ? stripOccurrence(rawCitId) : undefined;
       const cited = enrichCitation(citationId);
       const rawChapter = (row.chapter ?? "").trim();
       let chapter = cited.chapter;
@@ -352,7 +525,11 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
         if (!chapter && matchesTitle) chapter = chapterFilterTitles.get(rawChapter.toLowerCase());
       }
 
-      const question = (row.question ?? "").trim() || (row.note ?? "").trim() || (row.proposed_fix ?? "").trim() || `Specialist review requested for ${citationId ?? `row ${i + 1}`}.`;
+      const explicitQuestion = (row.question ?? "").trim() || (row.note ?? "").trim();
+      // I8: If an active deferred ruling already exists for the same citation + specialist and the sheet has no distinct question, skip duplicate.
+      if (citationId && rulingCitationsForSpecialist.has(citationId.toLowerCase()) && !explicitQuestion) continue;
+
+      const question = explicitQuestion || (row.proposed_fix ?? "").trim() || `Specialist review requested for ${citationId ?? `row ${i + 1}`}.`;
       const dedupeKey = `${(citationId ?? "").toLowerCase()}|${question.trim().toLowerCase()}`;
       if (seenKeys.has(dedupeKey)) continue;
       seenKeys.add(dedupeKey);
@@ -363,13 +540,22 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
       const sourceKey = cited.sourceKey ?? (sourceText && !sourceText.includes(" ") ? sourceText : undefined);
       const sourceTitle = cited.sourceTitle ?? (sourceText && sourceText !== sourceKey ? sourceText : undefined);
       const chapterMeta = chapter ? chaptersById.get(chapter) : undefined;
-      const itemId = citationId ? `sp-${sha256(`${specialistFold}|${citationId}|${question}`).slice(0, 12)}` : `sp-${sha256(`${specialistFold}|row:${i + 1}|${question}`).slice(0, 12)}`;
+      const claimText = cited.claim ? claimsById.get(cited.claim) : undefined;
+      const itemId = citationId
+        ? `sp-${sha256(`${specialistFold}|${citationId}|${question}`).slice(0, 12)}`
+        : `sp-${sha256(`${specialistFold}|row:${i + 1}|${question}`).slice(0, 12)}`;
+
+      // I6: Flag exported sheet rows that cannot be imported back because no active citation or claim exists in the project.
+      if (!cited.claim && (!citationId || !citationsById.has(citationId))) {
+        unimportableItems.push(itemId);
+      }
 
       rawItems.push({
         item_id: itemId,
         source_kind: "sheet",
         ...(citationId !== undefined ? { citation_id: citationId } : {}),
         ...(cited.claim !== undefined ? { claim: cited.claim } : {}),
+        ...(claimText !== undefined ? { claim_text: claimText } : {}),
         ...(chapter !== undefined ? { chapter } : rawChapter ? { chapter: rawChapter } : {}),
         ...(chapterMeta?.title !== undefined ? { chapter_title: chapterMeta.title } : {}),
         ...(sentence !== undefined ? { sentence } : {}),
@@ -393,40 +579,40 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
   const { scrub } = request;
   prepareScrub(scrub, rawItems);
   const specialistScrubbed = scrub.meta(specialistRaw.trim());
-  const items: SpecialistQuestionItem[] = rawItems.map(({ sort_order: _order, ...item }) => ({
-    item_id: item.item_id,
-    source_kind: item.source_kind,
-    ...(item.ruling_id !== undefined ? { ruling_id: item.ruling_id } : {}),
-    ...(item.citation_id !== undefined ? { citation_id: scrub.meta(item.citation_id) } : {}),
-    ...(item.claim !== undefined ? { claim: item.claim } : {}),
-    ...(item.chapter !== undefined ? { chapter: scrub.meta(item.chapter) } : {}),
-    ...(item.chapter_title !== undefined ? { chapter_title: scrub.meta(item.chapter_title) } : {}),
-    ...(item.sentence !== undefined ? { sentence: scrub.prose(item.sentence) } : {}),
-    ...(item.source_key !== undefined ? { source_key: scrub.meta(item.source_key) } : {}),
-    ...(item.source_title !== undefined ? { source_title: scrub.meta(item.source_title) } : {}),
-    ...(item.locator !== undefined ? { locator: scrub.meta(item.locator) } : {}),
-    question: scrub.prose(item.question),
-    ...(item.ruling_text !== undefined ? { ruling_text: scrub.prose(item.ruling_text) } : {}),
-    answer: "",
-  }));
+  const items: SpecialistQuestionItem[] = rawItems.map(({ sort_order: _order, ...item }) => {
+    const scrubbedClaimText = item.claim_text !== undefined ? scrub.prose(item.claim_text) : undefined;
+    return {
+      item_id: item.item_id,
+      source_kind: item.source_kind,
+      ...(item.ruling_id !== undefined ? { ruling_id: item.ruling_id } : {}),
+      ...(item.citation_id !== undefined ? { citation_id: scrub.meta(item.citation_id) } : {}),
+      ...(item.claim !== undefined ? { claim: item.claim } : {}),
+      ...(scrubbedClaimText !== undefined ? { claim_text: scrubbedClaimText, claim_sha256: sha256(scrubbedClaimText) } : {}),
+      ...(item.chapter !== undefined ? { chapter: scrub.meta(item.chapter) } : {}),
+      ...(item.chapter_title !== undefined ? { chapter_title: scrub.meta(item.chapter_title) } : {}),
+      ...(item.sentence !== undefined ? { sentence: scrub.prose(item.sentence) } : {}),
+      ...(item.source_key !== undefined ? { source_key: scrub.meta(item.source_key) } : {}),
+      ...(item.source_title !== undefined ? { source_title: scrub.meta(item.source_title) } : {}),
+      ...(item.locator !== undefined ? { locator: scrub.meta(item.locator) } : {}),
+      question: scrub.prose(item.question),
+      ...(item.ruling_text !== undefined ? { ruling_text: scrub.prose(item.ruling_text) } : {}),
+      answer: "",
+    };
+  });
 
-  // Preserve sheet-owned answers when refreshing an existing `--sheet` file.
-  const priorSheetRows = new Map<string, Record<string, string>>();
-  if (request.existingSheet !== undefined) {
-    const existing = parseDocsyncSheet(request.existingSheet, "--sheet");
-    for (const row of existing.rows) {
-      const key = (row.citation_id ?? "").trim();
-      if (key) priorSheetRows.set(key, row);
-    }
-  }
+  // Refresh existing `--sheet` preserving ALL existing rows, answers, custom columns, and unknown columns (B2, B3).
+  const existing = request.existingSheet !== undefined
+    ? parseDocsyncSheet(request.existingSheet, "--sheet", { requireSpecialistColumns: true, maxRows: AUTHOR_LEDGER_MAX_ROWS })
+    : undefined;
+  const columns: SpecialistSheetColumn[] = existing
+    ? existing.columns.map((c) => ({ ...c }))
+    : SPECIALIST_SHEET_COLUMNS.map((c) => ({ ...c }));
+  const fileOwned = new Set(columns.filter((c) => c.owner === "file").map((c) => c.id));
 
-  const usedSheetKeys = new Set<string>();
-  const sheetRows: Record<string, string>[] = items.map((item) => {
-    let key = item.citation_id ?? item.item_id;
-    if (usedSheetKeys.has(key)) key = `${key}#${item.item_id}`;
-    usedSheetKeys.add(key);
-    const prior = priorSheetRows.get(key);
-    const priorVerdict = prior?.verdict ?? "";
+  const freshByKey = new Map<string, SpecialistQuestionItem>();
+  for (const item of items) freshByKey.set(stableSheetRowKey(item), item);
+
+  const fileCellsOf = (item: SpecialistQuestionItem, key: string, status: "not_checked" | "stale"): Record<string, string> => {
     const sourceDisplay = [item.source_key, item.source_title].filter(Boolean).join(" — ");
     const chapterDisplay = item.chapter ? (item.chapter_title ? `${item.chapter} — ${item.chapter_title}` : item.chapter) : "";
     return {
@@ -437,20 +623,59 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
       locator: cleanCell(item.locator),
       question: cleanCell(item.question),
       ruling_id: cleanCell(item.ruling_id),
-      status: "not_checked",
-      answer: cleanCell(prior?.answer),
-      verdict: DOCSYNC_VERDICTS.has(priorVerdict) ? cleanCell(priorVerdict) : "",
-      fix: cleanCell(prior?.fix),
-      reviewer: cleanCell(prior?.reviewer),
-      note: cleanCell(prior?.note),
+      status,
     };
-  });
-
-  const sheet: DocsyncSheetDocument = {
-    schema: DOCSYNC_SHEET_SCHEMA,
-    columns: SPECIALIST_SHEET_COLUMNS.map((c) => ({ ...c })),
-    rows: sheetRows,
   };
+
+  const liveRows: Record<string, string>[] = [];
+  const seenRowKeys = new Set<string>();
+
+  if (existing) {
+    for (const prev of existing.rows) {
+      const key = prev.citation_id!;
+      seenRowKeys.add(key);
+      const fresh = freshByKey.get(key);
+      const next: Record<string, string> = { ...prev };
+      if (fresh) {
+        const hadReply = Boolean((prev.answer ?? "").trim() || (prev.note ?? "").trim() || (prev.fix ?? "").trim() || (prev.verdict ?? "").trim());
+        const questionChanged = hadReply && (prev.question ?? "").trim() !== cleanCell(fresh.question).trim();
+        const computed = fileCellsOf(fresh, key, questionChanged ? "stale" : "not_checked");
+        for (const col of columns) {
+          if (fileOwned.has(col.id) && col.id in computed) next[col.id] = computed[col.id]!;
+        }
+      } else {
+        // Keep existing row and all its sheet-owned answers; mark retired instead of deleting!
+        if (fileOwned.has("status")) next.status = "retired";
+      }
+      liveRows.push(next);
+    }
+  }
+
+  for (const item of items) {
+    const key = stableSheetRowKey(item);
+    if (seenRowKeys.has(key)) continue;
+    seenRowKeys.add(key);
+    const computed = fileCellsOf(item, key, "not_checked");
+    const row: Record<string, string> = {};
+    for (const col of columns) {
+      row[col.id] = fileOwned.has(col.id) && col.id in computed ? computed[col.id]! : "";
+    }
+    liveRows.push(row);
+  }
+
+  const sheet: SpecialistSheetDocument = { schema: SPECIALIST_SHEET_SCHEMA, columns, rows: liveRows };
+
+  // Scrub preserved sheet-owned cells in the outgoing packet copy (`<out>/sheet.json`) so paths/emails never leak (M5).
+  const packetRows = liveRows.map((row) => {
+    const copy: Record<string, string> = { ...row };
+    for (const col of columns) {
+      if (!fileOwned.has(col.id) && copy[col.id]) {
+        copy[col.id] = cleanCell(scrub.prose(copy[col.id]!));
+      }
+    }
+    return copy;
+  });
+  const packetSheet: SpecialistSheetDocument = { schema: SPECIALIST_SHEET_SCHEMA, columns, rows: packetRows };
 
   const withheld: Withheld = { ...scrub.withheld };
   const chaptersOut = [...chapterFilter].sort(compareCodePoints);
@@ -458,10 +683,11 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
     schema: SPECIALIST_BATCH_SCHEMA,
     specialist: specialistScrubbed,
     generated_at: stampTime(request.now),
+    corpus_digest: computeCorpusDigest(request.corpus),
     chapters: chaptersOut,
     content_is: CONTENT_IS,
     items,
-    warnings: { coordinates: [], withheld },
+    warnings: { coordinates: [], withheld, unimportable_items: unimportableItems },
   };
   const markdown = renderQuestionsMarkdown(draftBatch);
 
@@ -469,7 +695,7 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
   for (const [file, text] of [
     ["questions.md", markdown],
     ["questions.json", canonical(draftBatch)],
-    ["sheet.json", canonical(sheet)],
+    ["sheet.json", formatSpecialistSheet(packetSheet)],
   ] as const) {
     const count = countCoordinates(text);
     if (count > 0) coordinates.push({ file, count });
@@ -477,6 +703,7 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
   draftBatch.warnings.coordinates = coordinates;
 
   const hasWarnings = coordinates.length > 0
+    || unimportableItems.length > 0
     || withheld.paths > 0
     || withheld.restricted > 0
     || withheld.source_text > 0
@@ -487,21 +714,37 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
     batch: draftBatch,
     markdown,
     sheet,
+    packet_sheet: packetSheet,
     coordinates,
     withheld,
+    unimportable_items: unimportableItems,
     has_warnings: hasWarnings,
   };
 }
 
+/** Formats a `docsync.sheet/1` ledger matching docsync's own writer. */
+export function formatSpecialistSheet(sheet: SpecialistSheetDocument): string {
+  const rows = sheet.rows.map((row) => {
+    const out: Record<string, string> = {};
+    for (const col of sheet.columns) out[col.id] = row[col.id] ?? "";
+    for (const [k, v] of Object.entries(row)) if (!(k in out)) out[k] = v;
+    return out;
+  });
+  return `${JSON.stringify({ schema: SPECIALIST_SHEET_SCHEMA, columns: sheet.columns, rows }, null, 2)}\n`;
+}
+
 export interface ParsedSpecialistReply {
-  source_schema: typeof SPECIALIST_BATCH_SCHEMA | typeof DOCSYNC_SHEET_SCHEMA;
+  source_schema: typeof SPECIALIST_BATCH_SCHEMA | typeof SPECIALIST_SHEET_SCHEMA;
+  corpus_digest?: string;
   reviewer?: string;
   reviewer_left_out?: string;
+  row_reviewers_left_out: number;
   items: {
     item_id: string;
     citation_id?: string;
     ruling_id?: string;
     claim?: string;
+    claim_sha256?: string;
     answer: string;
     verdict?: string;
     fix?: string;
@@ -521,8 +764,8 @@ export function readSpecialistReplyFile(bytes: Uint8Array): ParsedSpecialistRepl
   } catch (error) {
     throw new InvalidInput(`The specialist reply file is not usable JSON${error instanceof JsonUnreadable ? ` (${error.problem})` : ""}.`);
   }
-  if (!isObject(value) || (value.schema !== SPECIALIST_BATCH_SCHEMA && value.schema !== DOCSYNC_SHEET_SCHEMA)) {
-    throw new InvalidInput(`The file must be a ${SPECIALIST_BATCH_SCHEMA} or ${DOCSYNC_SHEET_SCHEMA} file.`);
+  if (!isObject(value) || (value.schema !== SPECIALIST_BATCH_SCHEMA && value.schema !== SPECIALIST_SHEET_SCHEMA)) {
+    throw new InvalidInput(`The file must be a ${SPECIALIST_BATCH_SCHEMA} or ${SPECIALIST_SHEET_SCHEMA} file.`);
   }
 
   const cleanReviewer = (raw: unknown): { name?: string; leftOut?: string } => {
@@ -538,12 +781,22 @@ export function readSpecialistReplyFile(bytes: Uint8Array): ParsedSpecialistRepl
     if (!Array.isArray(value.items)) throw new InvalidInput("The specialist batch file holds no items list.");
     if (value.items.length > COMMENT_LIMITS.comments) throw new InvalidInput(`The specialist batch holds more than ${COMMENT_LIMITS.comments} items.`);
     const topReviewer = cleanReviewer(value.specialist);
+    const corpusDigest = typeof value.corpus_digest === "string" && SHA256_HEX.test(value.corpus_digest) ? value.corpus_digest : undefined;
     const items: ParsedSpecialistReply["items"] = [];
     let unanswered = 0;
     for (let i = 0; i < value.items.length; i++) {
       const one = value.items[i];
-      if (!isObject(one) || typeof one.item_id !== "string" || one.item_id.trim() === "") {
-        throw new InvalidInput(`Item ${i + 1} is not a usable specialist question item.`);
+      if (!isObject(one) || typeof one.item_id !== "string" || !SAFE_ITEM_ID.test(one.item_id)) {
+        throw new InvalidInput(`Item ${i + 1} has an invalid item_id.`);
+      }
+      if (one.citation_id !== undefined && one.citation_id !== "" && (typeof one.citation_id !== "string" || !SAFE_CITATION_ID.test(one.citation_id))) {
+        throw new InvalidInput(`Item ${i + 1} has an invalid citation_id.`);
+      }
+      if (one.ruling_id !== undefined && one.ruling_id !== "" && (typeof one.ruling_id !== "string" || !SAFE_RULING_ID.test(one.ruling_id))) {
+        throw new InvalidInput(`Item ${i + 1} has an invalid ruling_id.`);
+      }
+      if (one.claim !== undefined && one.claim !== "" && (typeof one.claim !== "string" || !SAFE_CLAIM_ID.test(one.claim))) {
+        throw new InvalidInput(`Item ${i + 1} has an invalid claim ID.`);
       }
       const rawAnswer = typeof one.answer === "string" ? one.answer.trim() : "";
       if (rawAnswer === "") {
@@ -552,42 +805,56 @@ export function readSpecialistReplyFile(bytes: Uint8Array): ParsedSpecialistRepl
       }
       const problem = commentTextProblem(rawAnswer);
       if (problem) throw new InvalidInput(`Item ${i + 1}: its answer cannot be used (${problem}).`);
+      const citationId = typeof one.citation_id === "string" && one.citation_id !== "" ? stripOccurrence(one.citation_id) : undefined;
+      const rulingId = typeof one.ruling_id === "string" && one.ruling_id !== "" ? one.ruling_id : undefined;
+      const claim = typeof one.claim === "string" && one.claim !== "" ? one.claim : undefined;
+      const claimSha = typeof one.claim_sha256 === "string" && SHA256_HEX.test(one.claim_sha256) ? one.claim_sha256 : undefined;
       items.push({
-        item_id: one.item_id.trim(),
-        ...(typeof one.citation_id === "string" && one.citation_id.trim() !== "" ? { citation_id: one.citation_id.trim() } : {}),
-        ...(typeof one.ruling_id === "string" && one.ruling_id.trim() !== "" ? { ruling_id: one.ruling_id.trim() } : {}),
-        ...(typeof one.claim === "string" && one.claim.trim() !== "" ? { claim: one.claim.trim() } : {}),
+        item_id: one.item_id,
+        ...(citationId !== undefined ? { citation_id: citationId } : {}),
+        ...(rulingId !== undefined ? { ruling_id: rulingId } : {}),
+        ...(claim !== undefined ? { claim } : {}),
+        ...(claimSha !== undefined ? { claim_sha256: claimSha } : {}),
         answer: rawAnswer,
       });
     }
     return {
       source_schema: SPECIALIST_BATCH_SCHEMA,
+      ...(corpusDigest !== undefined ? { corpus_digest: corpusDigest } : {}),
       ...(topReviewer.name !== undefined ? { reviewer: topReviewer.name } : {}),
       ...(topReviewer.leftOut !== undefined ? { reviewer_left_out: topReviewer.leftOut } : {}),
+      row_reviewers_left_out: 0,
       items,
       unanswered,
     };
   }
 
-  // `docsync.sheet/1`
-  if (!Array.isArray(value.columns) || !Array.isArray(value.rows)) {
-    throw new InvalidInput("The docsync sheet file must hold columns and rows.");
-  }
-  if (value.rows.length > COMMENT_LIMITS.comments) {
-    throw new InvalidInput(`The docsync sheet holds more than ${COMMENT_LIMITS.comments} rows.`);
-  }
+  // `docsync.sheet/1`: strictly require specialist ledger columns so PR #9's author ledger is never mis-imported (I7).
+  const sheet = parseDocsyncSheet(new TextDecoder("utf-8", { fatal: true }).decode(bytes), "The specialist reply sheet", {
+    requireSpecialistColumns: true,
+    maxRows: COMMENT_LIMITS.comments,
+  });
+
   const items: ParsedSpecialistReply["items"] = [];
   let unanswered = 0;
-  for (let i = 0; i < value.rows.length; i++) {
-    const row = value.rows[i];
-    if (!isObject(row)) throw new InvalidInput(`Row ${i + 1} is not an object.`);
-    const str = (k: string): string => (typeof row[k] === "string" ? (row[k] as string).trim() : "");
-    const rawKey = str("citation_id");
-    if (!rawKey) throw new InvalidInput(`Row ${i + 1} has no citation_id.`);
-    const answer = str("answer");
-    const note = str("note");
-    const fix = str("fix");
-    const verdict = str("verdict");
+  let rowReviewersLeftOut = 0;
+  for (let i = 0; i < sheet.rows.length; i++) {
+    const row = sheet.rows[i]!;
+    const rawKey = (row.citation_id ?? "").trim();
+    if (!SAFE_ITEM_ID.test(rawKey)) {
+      throw new InvalidInput(`Row ${i + 1} has an invalid citation_id.`);
+    }
+    const rawRuling = (row.ruling_id ?? "").trim();
+    if (rawRuling !== "" && !SAFE_RULING_ID.test(rawRuling)) {
+      throw new InvalidInput(`Row ${i + 1} has an invalid ruling_id.`);
+    }
+    const verdict = (row.verdict ?? "").trim();
+    if (!DOCSYNC_VERDICTS.has(verdict)) {
+      throw new InvalidInput(`Row ${i + 1} has an invalid verdict (allowed: supported, partly_supported, unsupported, or blank).`);
+    }
+    const answer = (row.answer ?? "").trim();
+    const note = (row.note ?? "").trim();
+    const fix = (row.fix ?? "").trim();
     const combined = [
       answer,
       verdict ? `Verdict: ${verdict}` : "",
@@ -600,10 +867,18 @@ export function readSpecialistReplyFile(bytes: Uint8Array): ParsedSpecialistRepl
     }
     const problem = commentTextProblem(combined);
     if (problem) throw new InvalidInput(`Row ${i + 1}: its answer cannot be used (${problem}).`);
-    const baseCitation = rawKey.includes("#") ? rawKey.split("#")[0]! : rawKey;
-    const rulingId = str("ruling_id") || (baseCitation.startsWith("gve-") ? baseCitation : undefined);
-    const citationId = baseCitation.startsWith("cit-") ? baseCitation : undefined;
-    const rowReviewer = cleanReviewer(str("reviewer") || undefined);
+
+    // Split stable key `<cit-...>#<gve-... | sp-...>` or bare `gve-...` / `cit-...`
+    const parts = rawKey.split("#");
+    const first = parts[0]!;
+    const second = parts[1];
+    const citationId = SAFE_CITATION_ID.test(first) ? stripOccurrence(first) : undefined;
+    const rulingId = rawRuling || (SAFE_RULING_ID.test(first) ? first : (second && SAFE_RULING_ID.test(second) ? second : undefined));
+
+    const rowReviewerRaw = (row.reviewer ?? "").trim();
+    const rowReviewer = cleanReviewer(rowReviewerRaw || undefined);
+    if (rowReviewer.leftOut !== undefined) rowReviewersLeftOut++;
+
     items.push({
       item_id: rawKey,
       ...(citationId !== undefined ? { citation_id: citationId } : {}),
@@ -615,7 +890,8 @@ export function readSpecialistReplyFile(bytes: Uint8Array): ParsedSpecialistRepl
     });
   }
   return {
-    source_schema: DOCSYNC_SHEET_SCHEMA,
+    source_schema: SPECIALIST_SHEET_SCHEMA,
+    row_reviewers_left_out: rowReviewersLeftOut,
     items,
     unanswered,
   };
@@ -628,6 +904,8 @@ export interface ImportedSpecialistReply {
   record: string;
   record_kind: "review_comment" | "governing_entry";
   claim?: string;
+  claim_retired?: boolean;
+  earlier_text?: boolean;
   citation_id?: string;
   ruling_id?: string;
   reviewer?: string;
@@ -641,6 +919,7 @@ export interface SpecialistImportPlan {
   unanswered: number;
   reviewer?: string;
   reviewer_left_out?: string;
+  row_reviewers_left_out: number;
   emails_masked: number;
   files: FileWrite[];
 }
@@ -655,6 +934,12 @@ export interface SpecialistImportRequest {
   specialistOverride?: string;
 }
 
+function specialistReplyMetaOf(data: JsonObject): JsonObject | undefined {
+  if (!isObject(data.x)) return undefined;
+  const meta = data.x["stemma.specialist_reply"];
+  return isObject(meta) ? meta : undefined;
+}
+
 /** Plans idempotent import of specialist answers as `review_comment` or `decision_log` `governing_entry` records. */
 export function planSpecialistImport(request: SpecialistImportRequest): SpecialistImportPlan {
   const { corpus, parsed, fileSha256, shown, now, token } = request;
@@ -663,6 +948,7 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
     already: [],
     not_imported: [],
     unanswered: parsed.unanswered,
+    row_reviewers_left_out: parsed.row_reviewers_left_out,
     emails_masked: 0,
     files: [],
   };
@@ -684,15 +970,16 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
     out.reviewer_left_out = parsed.reviewer_left_out;
   }
 
-  // Index existing review_comments and specialist replies for idempotency.
+  // Index existing review_comments and specialist replies for format-independent idempotency (I3).
   const heldComments = new Set<string>();
   const heldReplies = new Set<string>();
   for (const rec of corpus.records) {
     const d = rec.data;
     if (!d) continue;
     if (d.kind === "review_comment" && typeof d.comment_id === "string") heldComments.add(d.comment_id);
-    if (d.kind === "governing_entry" && isObject(d.x) && isObject(d.x.specialist_reply) && typeof d.x.specialist_reply.fingerprint === "string") {
-      heldReplies.add(d.x.specialist_reply.fingerprint);
+    if (d.kind === "governing_entry") {
+      const meta = specialistReplyMetaOf(d);
+      if (meta && typeof meta.fingerprint === "string") heldReplies.add(meta.fingerprint);
     }
   }
 
@@ -715,9 +1002,10 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
   };
 
   let usedDefaultReviewer = false;
+  const fallbackCorpusDigest = parsed.corpus_digest ?? computeCorpusDigest(corpus);
 
   for (const item of parsed.items) {
-    if (commentUnsafe(item.answer) !== undefined) {
+    if (commentUnsafe(item.answer) !== undefined || (item.fix !== undefined && commentUnsafe(item.fix) !== undefined)) {
       out.not_imported.push({ item_id: item.item_id, reason: "holds_path_or_key" });
       continue;
     }
@@ -733,17 +1021,16 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
       usedDefaultReviewer = true;
     }
 
-    // Resolve linked claim: direct, or through citation record, or through ruling's x.ruling.claim.
     let claimId = item.claim;
     let citationId = item.citation_id;
     let rulingId = item.ruling_id;
 
     if (!claimId && rulingId) {
       const rRec = corpus.byId.get(rulingId);
-      if (rRec?.data?.kind === "governing_entry" && isObject(rRec.data.x) && isObject(rRec.data.x.ruling)) {
-        const r = rRec.data.x.ruling;
-        if (typeof r.claim === "string") claimId = r.claim;
-        if (!citationId && typeof r.citation === "string") citationId = r.citation;
+      const rMeta = rRec?.data?.kind === "governing_entry" ? rulingMetaOf(rRec.data) : undefined;
+      if (rMeta) {
+        if (typeof rMeta.claim === "string") claimId = rMeta.claim;
+        if (!citationId && typeof rMeta.citation === "string") citationId = stripOccurrence(rMeta.citation);
       }
     }
     if (!claimId && citationId) {
@@ -756,12 +1043,21 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
 
     const claimRec = claimId ? corpus.byId.get(claimId) : undefined;
     if (claimId !== undefined && claimRec?.data?.kind === "claim" && idOf(claimRec) === claimId) {
-      const commentId = sha256(canonical(["specialist", item.item_id, claimId, reviewer ?? "", words.text])).slice(0, 24);
+      // Format-independent fingerprint using resolved target + text so importing both questions.json and sheet.json is idempotent (I3).
+      const targetAnchor = rulingId ?? citationId ?? claimId;
+      const commentId = sha256(canonical(["specialist", targetAnchor, claimId, words.text])).slice(0, 24);
       if (heldComments.has(commentId)) {
         out.already.push(item.item_id);
         continue;
       }
       const claimText = typeof claimRec.data.text === "string" ? claimRec.data.text : "";
+      const shownNow = shown(claimText);
+      const recordedClaimSha = item.claim_sha256 ?? sha256(shownNow);
+      const earlierText = item.claim_sha256 !== undefined
+        ? ![claimText, shownNow].some((t) => sha256(t) === item.claim_sha256)
+        : false;
+      const claimRetired = isRetired(claimRec.data);
+
       const id = `${KINDS.review_comment!.prefix}${token()}`;
       const record: JsonObject = {
         schema: RECORD_SCHEMA,
@@ -769,13 +1065,13 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
         kind: "review_comment",
         created: { at: stampTime(now), by: { kind: "software", name: "stemma specialist import" } },
         claim: claimId,
-        claim_sha256: sha256(shown(claimText)),
+        claim_sha256: recordedClaimSha,
         comment_id: commentId,
         text: words.text,
         ...(reviewer !== undefined ? { reviewer } : {}),
         commented_at: stampTime(now),
         file_sha256: fileSha256,
-        package_corpus_digest: fileSha256,
+        package_corpus_digest: fallbackCorpusDigest,
         handled: "open",
       };
       const text = canonical(record);
@@ -788,6 +1084,8 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
         record: id,
         record_kind: "review_comment",
         claim: claimId,
+        claim_retired: claimRetired,
+        earlier_text: earlierText,
         ...(citationId !== undefined ? { citation_id: citationId } : {}),
         ...(rulingId !== undefined ? { ruling_id: rulingId } : {}),
         ...(reviewer !== undefined ? { reviewer } : {}),
@@ -796,7 +1094,6 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
       continue;
     }
 
-    // No linked claim: accept if it resolves to a known citation or governing_entry ruling.
     const citRec = citationId ? corpus.byId.get(citationId) : undefined;
     const hasCitation = citRec?.data?.kind === "citation" && idOf(citRec) === citationId;
     const rulRec = rulingId ? corpus.byId.get(rulingId) : undefined;
@@ -806,9 +1103,8 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
       continue;
     }
 
-    const fingerprint = sha256(canonical([
-      "specialist_reply", item.item_id, citationId ?? "", rulingId ?? "", reviewer ?? "", words.text,
-    ])).slice(0, 24);
+    const targetAnchor = hasRuling && rulingId ? rulingId : citationId!;
+    const fingerprint = sha256(canonical(["specialist_reply", targetAnchor, words.text])).slice(0, 24);
     if (heldReplies.has(fingerprint)) {
       out.already.push(item.item_id);
       continue;
@@ -817,6 +1113,7 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
     const chapter = (hasCitation && typeof citRec!.data!.chapter === "string" && !isRetired(citRec!.data!) ? citRec!.data!.chapter : undefined)
       ?? (hasRuling && typeof rulRec!.data!.chapter === "string" ? rulRec!.data!.chapter : undefined);
     const id = `${KINDS.governing_entry!.prefix}${token()}`;
+    const maskedFix = item.fix ? maskEmails(item.fix) : undefined;
     const replyMeta: JsonObject = {
       from_outside: true,
       item_id: item.item_id,
@@ -824,7 +1121,7 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
       ...(hasCitation && citationId ? { citation: citationId } : {}),
       ...(hasRuling && rulingId ? { ruling_entry: rulingId } : {}),
       ...(item.verdict ? { verdict: item.verdict } : {}),
-      ...(item.fix ? { fix: maskEmails(item.fix).text } : {}),
+      ...(maskedFix ? { fix: maskedFix.text } : {}),
       file_sha256: fileSha256,
       fingerprint,
     };
@@ -833,17 +1130,18 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
       id,
       kind: "governing_entry",
       record: ensureDecisionLog(),
-      text: words.text,
+      // Prefix clearly marks outside words so no decision_log reader mistakes a specialist reply for an author decision (I5).
+      text: `${OUTSIDE_REPLY_PREFIX}${words.text}`,
       date: todayUtc(now),
       ...(chapter !== undefined ? { chapter } : {}),
       created: { at: stampTime(now), by: { kind: "software", name: "stemma specialist import" } },
-      x: { specialist_reply: replyMeta },
+      x: { "stemma.specialist_reply": replyMeta },
     };
     const text = canonical(record);
     assertValid("GoverningEntry", "governing_entry", text);
     out.files.push({ path: recordPath("governing_entry", id), text });
     heldReplies.add(fingerprint);
-    out.emails_masked += words.count + rowReviewerEmails;
+    out.emails_masked += words.count + rowReviewerEmails + (maskedFix?.count ?? 0);
     out.imported.push({
       item_id: item.item_id,
       record: id,
@@ -863,4 +1161,4 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
   return out;
 }
 
-export { SHEET_OWNED_COLUMNS };
+export { OUTSIDE_REPLY_PREFIX, SHEET_OWNED_COLUMNS };

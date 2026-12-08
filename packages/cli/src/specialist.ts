@@ -1,11 +1,11 @@
 // `specialist export` and `specialist import` (CONTRACT-002 B17).
-import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
-  boundaryFor, buildSpecialistExport, InvalidInput, needsStore, NO_STORE, planSpecialistImport, readSpecialistReplyFile,
-  ReviewerScrub, specialistSlug,
+  AUTHOR_LEDGER_MAX_BYTES, boundaryFor, buildSpecialistExport, formatSpecialistSheet, InvalidInput, needsStore, NO_STORE,
+  planSpecialistImport, readSpecialistReplyFile, ReviewerScrub, SPECIALIST_BATCH_SCHEMA, specialistSlug,
 } from "@stemma/core";
-import { canonical, COMMENT_LIMITS, EMAIL_WITHHELD, sha256, showControls } from "@stemma/records";
+import { canonical, COMMENT_LIMITS, EMAIL_WITHHELD, isObject, sha256, showControls } from "@stemma/records";
 import { checkOutputDirectory, randomToken, RefusedOutput, writeOutputFiles, writeStaged } from "@stemma/workspace";
 import { CommandError, emit, openCorpus, type Options, requireProject, usageError } from "./context.ts";
 import { storeForChecks } from "./restricted-store.ts";
@@ -33,26 +33,65 @@ function realTarget(path: string): string {
   return join(realpathSync(head), ...rest);
 }
 
-/** Validates `--sheet <file>` is safe to write/refresh and returns existing contents if present. */
-function checkSheetTarget(root: string, path: string): string | undefined {
+/** Validates `--sheet <file>` is safe to write/refresh, does not collide with `--out` or `--from-sheet`, and returns existing contents if present. */
+function checkSheetTarget(root: string, path: string, outDir: string, fromSheetPath?: string): string | undefined {
   const refuse = (why: string): never => {
     throw new CommandError(5, "output_refused", `Nothing was written. ${path} cannot be used for --sheet. ${why}`, [path]);
   };
   const project = realpathSync(root).toLowerCase();
   let landing: string;
+  let outLanding: string;
   try {
     landing = realTarget(path).toLowerCase();
+    outLanding = realTarget(outDir).toLowerCase();
   } catch {
     return refuse("The path cannot be resolved.");
   }
   if (RESERVED_DIRS.some((d) => within(join(project, d), landing)) || RESERVED_FILES.some((f) => landing === join(project, f))) {
     refuse("It lies among the files the project is made of or Stemma works with.");
   }
+  if (within(outLanding, landing) || within(landing, outLanding)) {
+    refuse("It collides with the --out packet directory; choose a separate path for --sheet.");
+  }
+  if (fromSheetPath !== undefined) {
+    try {
+      if (realTarget(fromSheetPath).toLowerCase() === landing) {
+        refuse("--sheet cannot point to the same file as --from-sheet, because refreshing would overwrite the source ledger.");
+      }
+    } catch {
+      // Handled when reading --from-sheet.
+    }
+  }
   const existing = lstatSync(path, { throwIfNoEntry: false });
   if (existing === undefined) return undefined;
   if (existing.isSymbolicLink() || !existing.isFile()) refuse("It is a symbolic link or not a regular file.");
-  if (existing.size > COMMENT_LIMITS.bytes) refuse(`It is over ${COMMENT_LIMITS.bytes} bytes.`);
+  if (existing.size > AUTHOR_LEDGER_MAX_BYTES) refuse(`It is over ${AUTHOR_LEDGER_MAX_BYTES} bytes.`);
   return readFileSync(path, "utf8");
+}
+
+/** Refuses overwriting an existing `questions.json` in `outDir` that already contains typed answers (I4). */
+function checkExistingPacketAnswers(outDir: string): void {
+  const existingQuestions = join(outDir, "questions.json");
+  if (!existsSync(existingQuestions)) return;
+  try {
+    const stat = lstatSync(existingQuestions);
+    if (!stat.isFile() || stat.size > COMMENT_LIMITS.bytes) return;
+    const parsed: unknown = JSON.parse(readFileSync(existingQuestions, "utf8"));
+    if (isObject(parsed) && parsed.schema === SPECIALIST_BATCH_SCHEMA && Array.isArray(parsed.items)) {
+      const answered = parsed.items.filter((i) => isObject(i) && typeof i.answer === "string" && i.answer.trim() !== "").length;
+      if (answered > 0) {
+        throw new CommandError(
+          5,
+          "answered_packet_exists",
+          `Nothing was written. ${existingQuestions} already holds ${answered} specialist answer(s). Run \`specialist import\` first or choose another --out folder.`,
+          [existingQuestions],
+        );
+      }
+    }
+  } catch (error) {
+    if (error instanceof CommandError) throw error;
+    // Unparseable file is replaced safely below.
+  }
 }
 
 function writeAtomic(path: string, text: string): void {
@@ -79,14 +118,15 @@ export function specialistExport(options: Options): number {
   const corpus = openCorpus(root);
 
   let fromSheet: string | undefined;
+  let fromSheetPath: string | undefined;
   if (options["from-sheet"] !== undefined) {
-    const sheetPath = resolve(root, options["from-sheet"]);
+    fromSheetPath = resolve(root, options["from-sheet"]);
     try {
-      const stat = statSync(sheetPath);
-      if (!stat.isFile() || stat.size > COMMENT_LIMITS.bytes) throw new Error("unusable");
-      fromSheet = readFileSync(sheetPath, "utf8");
+      const stat = statSync(fromSheetPath);
+      if (!stat.isFile() || stat.size > AUTHOR_LEDGER_MAX_BYTES) throw new Error("unusable");
+      fromSheet = readFileSync(fromSheetPath, "utf8");
     } catch {
-      throw new InvalidInput(`--from-sheet (${options["from-sheet"]}) cannot be read, is not a regular file, or is over ${COMMENT_LIMITS.bytes} bytes.`);
+      throw new InvalidInput(`--from-sheet (${options["from-sheet"]}) cannot be read, is not a regular file, or is over ${AUTHOR_LEDGER_MAX_BYTES} bytes.`);
     }
   }
 
@@ -100,12 +140,13 @@ export function specialistExport(options: Options): number {
     }
     throw error;
   }
+  checkExistingPacketAnswers(outDir);
 
   let sheetTarget: string | undefined;
   let existingSheet: string | undefined;
   if (options.sheet !== undefined) {
     sheetTarget = resolve(root, options.sheet);
-    existingSheet = checkSheetTarget(root, sheetTarget);
+    existingSheet = checkSheetTarget(root, sheetTarget, outDir, fromSheetPath);
   }
 
   const store = options["restricted-dir"] !== undefined || needsStore(corpus) ? storeForChecks(options, root, corpus) : NO_STORE;
@@ -123,13 +164,14 @@ export function specialistExport(options: Options): number {
 
   const encoder = new TextEncoder();
   const questionsJsonText = canonical(built.batch);
-  const sheetJsonText = canonical(built.sheet);
+  const packetSheetText = formatSpecialistSheet(built.packet_sheet);
+  const liveSheetText = formatSpecialistSheet(built.sheet);
   writeOutputFiles(outDir, [
     { name: "questions.md", content: [encoder.encode(built.markdown)] },
     { name: "questions.json", content: [encoder.encode(questionsJsonText)] },
-    { name: "sheet.json", content: [encoder.encode(sheetJsonText)] },
+    { name: "sheet.json", content: [encoder.encode(packetSheetText)] },
   ]);
-  if (sheetTarget !== undefined) writeAtomic(sheetTarget, sheetJsonText);
+  if (sheetTarget !== undefined) writeAtomic(sheetTarget, liveSheetText);
 
   const lines = [
     `Exported ${built.batch.items.length} specialist question(s) for ${built.batch.specialist} to ${outDir}.`,
@@ -139,6 +181,11 @@ export function specialistExport(options: Options): number {
   if (built.coordinates.length > 0) {
     lines.push(
       `WARNING: coordinate-shaped text found in exported files (${built.coordinates.map((c) => `${c.file}: ${c.count}`).join(", ")}). Inspect before sending; no coordinates are printed here.`,
+    );
+  }
+  if (built.unimportable_items.length > 0) {
+    lines.push(
+      `WARNING: ${built.unimportable_items.length} exported sheet row(s) have no active citation or claim record ID (${built.unimportable_items.join(", ")}), so answers on those rows cannot be auto-imported until recorded.`,
     );
   }
   const { withheld } = built;
@@ -151,6 +198,7 @@ export function specialistExport(options: Options): number {
   if (withheldParts.length > 0) lines.push(`Withheld before export: ${withheldParts.join(", ")}.`);
   lines.push("Nothing was sent anywhere. Review the packet before sending; no source originals are attached.");
 
+  // Omit full `items` text from stdout JSON so coordinate-shaped text is never printed to stdout (I1).
   emit(
     options,
     {
@@ -161,8 +209,8 @@ export function specialistExport(options: Options): number {
       ...(sheetTarget !== undefined ? { sheet: sheetTarget } : {}),
       chapters: built.batch.chapters,
       count: built.batch.items.length,
+      item_ids: built.batch.items.map((i) => i.item_id),
       warnings: built.batch.warnings,
-      items: built.batch.items,
     },
     `${lines.join("\n")}\n`,
   );
@@ -203,12 +251,14 @@ export function specialistImport(options: Options, fileArg: string | undefined):
   });
   if (plan.files.length > 0) writeStaged(root, plan.files, new Map());
 
+  const earlierCount = plan.imported.filter((c) => c.earlier_text).length;
   const boundary = boundaryFor(JSON.stringify(plan.imported));
   const lines = [
     `Imported ${plan.imported.length} specialist answer(s). No claim, check result, annotation, or manuscript file changed.`,
-    `Already held: ${plan.already.length}. Not imported: ${plan.not_imported.length}. Unanswered rows skipped: ${plan.unanswered}.`,
-    ...plan.not_imported.map((n) => `  not imported: ${n.item_id}: ${NOT_IMPORTED[n.reason]}.`),
+    `Already held: ${plan.already.length}. Not imported: ${plan.not_imported.length}. Unanswered rows skipped: ${plan.unanswered}. Made on earlier claim text: ${earlierCount}.`,
+    ...plan.not_imported.map((n) => `  not imported: ${oneLine(n.item_id)}: ${NOT_IMPORTED[n.reason]}.`),
     ...(plan.reviewer_left_out === undefined ? [] : [`The file's specialist name was not saved: ${plan.reviewer_left_out}. No answer was left out because of it.`]),
+    ...(plan.row_reviewers_left_out === 0 ? [] : [`${plan.row_reviewers_left_out} row reviewer name(s) could not be saved and were left out.`]),
     ...(plan.emails_masked === 0 ? [] : [`Email addresses replaced with ${EMAIL_WITHHELD} in what was saved, since a project may be public: ${plan.emails_masked}. The reply file is unchanged and still holds them.`]),
     ...(plan.imported.length === 0 ? [] : [
       "",
@@ -217,13 +267,14 @@ export function specialistImport(options: Options, fileArg: string | undefined):
     ]),
     ...plan.imported.flatMap((entry) => {
       const target = entry.claim
-        ? `${entry.claim} (${oneLine(String(corpus.byId.get(entry.claim)?.data?.text ?? ""))})`
+        ? `${entry.claim}${entry.claim_retired ? " (now retired)" : ""} (${oneLine(String(corpus.byId.get(entry.claim)?.data?.text ?? ""))})`
         : entry.citation_id ?? entry.ruling_id ?? entry.item_id;
       return [
         "",
         `${target}`,
+        ...(entry.earlier_text ? ["  Made on earlier text: the claim has changed since the packet the specialist read, or is shown differently now."] : []),
         `  saved as ${entry.record} (${entry.record_kind})${entry.reviewer ? ` — ${oneLine(entry.reviewer)}` : ""}`,
-        `--- ${boundary} begin: item ${entry.item_id}`,
+        `--- ${boundary} begin: item ${oneLine(entry.item_id)}`,
         ...quotedLines(entry.text),
         `--- ${boundary} end`,
       ];
