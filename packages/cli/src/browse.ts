@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { inputsChanged, mayShowTheSame, scanInputs } from "@stemma/workspace";
 import {
   type Assets, BuildFailure, type Built, createHighlighter, createOriginals, createSession, type LaunchFile, listen, openInBrowser, originalPlaces, PDF_SCRIPTS, type PdfAssets,
-  pdfData, type SnapshotEvent, Snapshots, spawnSnapshotProcess, writeLaunchFile, type Lock, lockDirectory, takeLock, type TypesetPages, createPreviewer,
+  pdfData, type SnapshotEvent, Snapshots, spawnSnapshotProcess, writeLaunchFile, type Lock, lockDirectory, mergeOriginalPlaces, readSavedOriginals, takeLock, type TypesetPages, createPreviewer,
 } from "@stemma/server";
 import { builtPages, builtPdf } from "./built-pages.ts";
 import { CommandError, type Options, requireProject, usageError, VERSION } from "./context.ts";
@@ -96,8 +96,10 @@ export interface BrowseDependencies {
 export async function browse(options: Options, dependencies: BrowseDependencies = {}): Promise<number> {
   const root = requireProject(options);
   const idle = idleMinutes(options) * 60_000;
-  // Relative names are relative to the project, as for `ingest`.
-  const originals = await originalPlaces(root, options.originals ?? []);
+  // Relative names are relative to the project, as for `ingest`. Saved places are machine-local.
+  const saved = readSavedOriginals(lockDirectory(), root);
+  const checkedOriginals = await originalPlaces(root, mergeOriginalPlaces(options.originals ?? [], saved));
+  const originals = { places: [...new Set(checkedOriginals.places)], warnings: checkedOriginals.warnings };
   const json = options.format === "json";
   const say = (line: string) => process.stdout.write(`${line}\n`);
   // With --format json, standard output is the one object; everything else is said on standard error.
@@ -164,7 +166,7 @@ export async function browse(options: Options, dependencies: BrowseDependencies 
         `Data identity ${built.data_identity.slice(0, 12)}. Entries: ${built.entries}. Read in ${seconds(buildMs)}.`,
         ...warningLines(built),
         ...originals.warnings.map((w) => `WARNING originals_place: ${w}`),
-        originals.places.length === 0 ? "Originals are looked for only in .stemma/originals/. Name where yours are with --originals <folder>."
+        originals.places.length === 0 ? "Originals are looked for only in .stemma/originals/. Save a folder on this computer with `originals add <folder>` or pass --originals <folder>."
           : `Originals are looked for in .stemma/originals/ and in: ${originals.places.join(", ")}`,
         "The served pages hold passage text, source page text, other record contents, and the report's text when there is one.",
         opened ? "Your browser was asked to open it. If no page appears, open this file in your browser:" : "To open it, open this file in your browser:",

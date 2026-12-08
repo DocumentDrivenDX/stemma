@@ -10,8 +10,8 @@ import { isAbsolute, join, resolve } from "node:path";
 import { showControls } from "@stemma/records";
 import { findProject, findProjectsBelow, inputsChanged, mayShowTheSame, PROJECT_SEARCH, scanInputs } from "@stemma/workspace";
 import {
-  createHighlighter, createOriginals, createSession, type LaunchFile, type Listening, listen, type Lock, lockDirectory, lockHolder, openInBrowser,
-  ProcessGone, type Session, type SnapshotProcess, Snapshots, spawnSnapshotProcess, takeLock, writeLaunchFile, serveMcp, type ToolResult,
+  createHighlighter, createOriginals, createSession, type LaunchFile, type Listening, listen, type Lock, lockDirectory, lockHolder, openInBrowser, originalPlaces,
+  ProcessGone, readSavedOriginals, type Session, type SnapshotProcess, Snapshots, spawnSnapshotProcess, takeLock, writeLaunchFile, serveMcp, type ToolResult,
   AGENT_LIMITS, recordRoute, SEARCH_LIMITS,
 } from "@stemma/server";
 import { highlightCommand, pageAssets, typesetPagesOf, workerCommand } from "./browse.ts";
@@ -276,12 +276,14 @@ export function mcpTools(options: { project?: string | undefined; idleMinutes?: 
         files.delete(code);
         if (how === "used") opened.push(at);
       });
+      const saved = readSavedOriginals(dataDirectory(), project);
+      const savedPlaces = saved.length === 0 ? [] : [...new Set((await originalPlaces(project, saved)).places)];
       // The snapshot may be replaced while the server runs, so it is asked for each time.
       const server = await listen({
         assets, session,
         check: async () => (held?.root === project && !held.starting && held.failure === undefined ? held.snapshots.check() : { state: "rebuilding" }),
         used: () => (used = now()),
-        originals: createOriginals(project, []),
+        originals: createOriginals(project, savedPlaces),
         highlighter: createHighlighter(highlightCommand()),
         typeset: typesetPagesOf(project),
       });

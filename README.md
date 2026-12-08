@@ -85,6 +85,13 @@ On first use Claude fetches a pinned copy of the Bun runtime, checks it against 
 digest shipped in the plugin, and keeps it in the plugin's own data directory. It
 changes no system or shell setting, and Claude's usual permission prompts apply.
 
+Stemma runs locally on your computer inside a local session (Claude Code, Claude
+Desktop's local Code tab, or Antigravity) against a local folder or clone of
+your project. It has no hosted website or online URL: when you ask Claude to
+browse your evidence or open the explorer (web interface), Claude starts a local
+server on your computer and opens your browser directly. Claude chat and web
+sessions cannot run Stemma's local tools or start the explorer.
+
 To run `stemma check` in another repository's CI without the plugin, each
 release also attaches the command line as one file, `stemma.js`, with its
 SHA-256. [docs/release-file.md](docs/release-file.md) gives the download
@@ -109,6 +116,7 @@ address, the Bun version it needs and an example step.
 - "What does that book say on page 89?"
 - "Are any of my source files missing or changed?"
 - "Let me browse and search my evidence."
+- "Open the web interface and remember that my PDFs live in this folder."
 - "Show me that citation on my screen."
 
 ## Before you add material

@@ -1301,10 +1301,14 @@ too large; or it could not be drawn.
   `no_page_mapping`), with `why` in words. A view with no highlight has no page.
   No page is worked out any other way.
 - **Where a file is looked for.** Only at `.stemma/originals/<sha256>` in the
-  project, and in the files and folders named with `--originals`. Nothing else in
-  the project is looked at, and no recorded address is ever fetched. No symbolic
+  project, in the files and folders named with `--originals`, and in the places
+  saved on this computer for this project (`originals add`), kept under the
+  plugin's data directory in `originals/<sha256 of the project's real path>.json`
+  (directory mode 700, file mode 600, at most 64 KiB, read as a plain file only).
+  Nothing else in the project is looked at, no file inside the repository can
+  name a place, and no recorded address is ever fetched. No symbolic
   link is followed: `.stemma`, `originals`, and the file in it must be plain
-  directories and a plain file, a named path that is a link is not looked in, and
+  directories and a plain file, a named or saved path that is a link is not looked in, and
   no link met inside a named folder is followed. Names inside a named folder that
   begin with a dot are passed over. Only files of the recorded size are read, and
   one search looks at no more than 100,000 entries.
@@ -1861,10 +1865,13 @@ one `open` in 5 seconds and 30 in an hour are accepted. When the opener or any
 other step fails after the server is listening, the code is ended, and a server
 started by that call is stopped.
 
-**Originals** are looked for only in `.stemma/originals/` in the project: no
-tool takes a path, so no other place can be named. To show originals kept
-elsewhere, the author's agent stops this server and runs `browse` with
-`--originals`.
+**Originals** are looked for in `.stemma/originals/` in the project and in any
+places the author saved on this computer for this project (`originals add`,
+stored in the plugin's data directory as M describes): no tool takes a path, no
+tool returns a saved path, and nothing is read from the store until `open`
+starts the HTTP server. A place saved while the server is already running takes
+effect after `stop` and `open`, or the author's agent can stop this server and
+run `browse` with `--originals`.
 
 **One server for a project.** Before it listens, `mcp` and `browse` alike take
 a lock: a file of mode 600 in `serve/` of the plugin's data directory (the
