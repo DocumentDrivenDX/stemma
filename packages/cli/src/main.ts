@@ -32,6 +32,7 @@ import { group as restricted } from "./commands/restricted.ts";
 import { group as retire } from "./commands/retire.ts";
 import { group as setup } from "./commands/setup.ts";
 import { group as rounds } from "./commands/rounds.ts";
+import { group as ruling } from "./commands/ruling.ts";
 import { group as review } from "./commands/review.ts";
 import { group as reviewed } from "./commands/reviewed.ts";
 import { group as source } from "./commands/source.ts";
@@ -48,6 +49,7 @@ import { runtimeProblem } from "./runtime.ts";
 export const GROUPS: CommandGroup[] = [
   project,
   setup,
+  ruling,
   voice,
   plan,
   ingest,
