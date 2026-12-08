@@ -22,6 +22,7 @@ import { group as ledger } from "./commands/ledger.ts";
 import { group as library } from "./commands/library.ts";
 import { group as map } from "./commands/map.ts";
 import { group as mcp } from "./commands/mcp.ts";
+import { group as originals } from "./commands/originals.ts";
 import { group as passage } from "./commands/passage.ts";
 import { group as plan } from "./commands/plan.ts";
 import { group as project } from "./commands/project.ts";
@@ -80,6 +81,7 @@ export const GROUPS: CommandGroup[] = [
   restricted,
   map,
   browse,
+  originals,
   mcp,
   unbuilt,
 ];

@@ -13,9 +13,10 @@ description: |
   check citations, quotations, pages, metadata, identifiers, records, or the
   project and explain what is open; have it judged, as a recorded model
   judgment, whether cited passages support claims; compare or review source text; show what a
-  source says on a page; browse and search the records, served on the author's
-  own computer or as an offline page; find out which sources are missing,
-  damaged, or changed; take over a Word or PDF chapter; audit a chapter's
+  source says on a page; browse and search the records, or open the explorer
+  (web interface), served on the author's own computer or as an offline page;
+  remember where original PDFs and page images live on this computer; find out
+  which sources are missing, damaged, or changed; take over a Word or PDF chapter; audit a chapter's
   argument and citations; say from the records how AI was used; or choose,
   extend, or learn a voice profile for drafts from the author's own writing.
 argument-hint: "[mode] [intent or scope]"
@@ -589,7 +590,8 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `ledger [--chapter <id>] [--actionable]` | Project each citation in the project (or one chapter) into a numbered checking row: sentence, source and locator, linked passage extract (or held source page address for an unlinked citation), open check findings, recorded model support verdict, and any `audit_finding` repair proposal. `--actionable` lists only rows with an open finding, a non-`supported`/stale model judgment, or a proposed repair. Writes nothing and exits 0 |
 | `ledger sheet <file> [--chapter <id>] [--actionable]` | Write or refresh a `docsync.sheet/1` JSON citation ledger inside the project (for syncing with `.xlsx`, Google Sheets, or Office 365 through `docsync`): updates file-owned cells from Stemma records, keeps all sheet-owned answers (`verdict`, `ruling`, `fix`, `specialist`, `reviewer`, `note`) intact, and marks removed citations `retired` |
 | `graph neighbors <record id> [--depth <n>] [--limit <n>]` | What a record is connected to, and how much was left out |
-| `browse [--no-open] [--idle-minutes <n>] [--originals <path>]...` | Serve the explorer to the author's browser on this computer until stopped. Run it only as a background command (see Browsing the records) |
+| `browse [--no-open] [--idle-minutes <n>] [--originals <path>]...` | Serve the explorer (web interface) to the author's browser on this computer until stopped. Run it only as a background command (see Browsing the records) |
+| `originals add <path>...` / `originals remove <path>...` / `originals list` | Save, remove, or list folders and files on this computer where `browse` and the `open` tool look for original PDFs and page images for this project. Kept outside the repository in the plugin data directory; writes nothing in the project |
 | `mcp` | The Stemma tools your host starts for you (see Stemma's tools). Never run it yourself |
 | `graph export --audience author --page` / `graph status` | Make one offline page for browsing and searching the records; say whether an export is current |
 | `annotate --finding <finding key> --effect explain\|dismiss --reason <text> --actor <kind>:<name>` | Save a note on one finding; an explanation leaves it open, and only a person dismisses. The key is in `.stemma/reports/check.json` |
@@ -691,11 +693,17 @@ and a person's review in it is what that person recorded, not proof. Report
 
 ## Browsing the records
 
-When the author asks to see, browse or search their evidence, use the `open` tool
-when you have it, and otherwise start `browse` for them. The explorer is the same.
-`open` looks for original PDFs and page images only in `.stemma/originals/`: when
-theirs are in another folder and they want to see original pages, call `stop` and
-start `browse` with `--originals` instead. `browse` serves their whole project to a browser on their own computer, opens
+When the author asks to see, browse or search their evidence, or asks for the
+explorer, web interface or browser view, use the `open` tool when you have it,
+and otherwise start `browse` for them. There is no online URL: the explorer is
+served locally on their computer on demand, and needs a local session. Both
+`open` and `browse` look for original PDFs and page images in `.stemma/originals/`
+and in any folders saved on this computer for this project (`originals add <folder>`).
+When their originals live in a folder outside the project and they have not
+saved it yet, save it once with `originals add <folder>` (only on their word; do
+not search their computer for it). If `open` was already running when a folder
+was saved, call `stop` and then `open` again (or pass `--originals` to `browse`).
+`browse` serves their whole project to a browser on their own computer, opens
 that browser, shows every source view however large the project, and follows
 their edits. Use the offline page instead (below) when they want a file to keep
 or give to someone, or when you have neither the tools nor a background command.
@@ -873,23 +881,30 @@ included. It is the chapter files as read, not the PDF.
   never work one out by searching the original.
 
 **Showing originals.** The project holds no originals, so the page can show one
-only from `.stemma/originals/` in the project or from a place named with
-`--originals` (relative names are taken from the project). A file is used only
+only from `.stemma/originals/` in the project, from places saved on this
+computer for this project (`originals add <folder>`), or from a place named with
+`--originals` (relative names are taken from the project). Saved places are kept
+outside the repository in the plugin's data directory (keyed by that data
+directory and the project's real path, so moving the project or using another
+git worktree or host data directory requires saving the folder again), so no
+local path enters git and no repository file can name a place. A file is used only
 when its size and SHA-256 are those the source file records, whatever its name.
 Symbolic links are not followed, so name the real folder; pass on any
 `originals_place` warning.
 
 - Find out where their originals are before you start: ask, or use what they
   have told you or an ingest plan of theirs names. Do not search their computer
-  for them, and name the narrowest folder that holds them. Never copy originals
-  into the project to make them show, and never fetch one for this: `browse`
-  fetches nothing, a recorded web address included. If they want a file fetched,
-  that is `ingest --fetch`, run only when they ask.
+  for them, and name the narrowest folder that holds them. Once they name a
+  folder, offer `originals add <folder>` so `open` and `browse` find it on later
+  runs too. Never copy originals into the project to make them show, and never
+  fetch one for this: `browse` fetches nothing, a recorded web address included.
+  If they want a file fetched, that is `ingest --fetch`, run only when they ask.
 - When the page says why an original is not shown, ask them to read you the
   reason, then act on it:
   - **Not held**: no file with the recorded digest is where it looks. Ask where
-    the file is, stop `browse`, and start it again with that `--originals`.
-    `excerpt` says whether a copy is in the project or its cache.
+    the file is, save that folder with `originals add <folder>` (or pass
+    `--originals`), stop the running explorer (`stop` or `browse`), and open it
+    again. `excerpt` says whether a copy is in the project or its cache.
   - **Digest mismatch**: a file there differs from the one that was converted,
     perhaps downloaded again, annotated or re-saved. Find the unchanged file; do
     not alter records to match another one.

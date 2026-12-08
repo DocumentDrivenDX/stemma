@@ -134,6 +134,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
     "mcp-browser": "the MCP server's page in a browser",
     "mcp-tools": "the MCP tools over a whole project",
     "originals-browser": "original pages in a browser",
+    "originals-places": "machine-local saved originals places in `originals`, `browse`, and MCP `open`",
     "passage-batch": "capturing many passages from one input, and table rows by label",
     "passage-link-browser": "a taken-over chapter's quotations linked, then highlighted in a browser",
     pdf: "PDF conversion, page maps, quotation and page checks",
