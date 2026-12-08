@@ -1304,7 +1304,10 @@ too large; or it could not be drawn.
   project, in the files and folders named with `--originals`, and in the places
   saved on this computer for this project (`originals add`), kept under the
   plugin's data directory in `originals/<sha256 of the project's real path>.json`
-  (directory mode 700, file mode 600, at most 64 KiB, read as a plain file only).
+  (directory mode 700, file mode 600, at most 64 KiB, read as a plain file only,
+  holding absolute paths only). Because it is keyed by the data directory and the
+  project's real path, moving the project, using a different git worktree, or
+  switching to another host data directory requires saving the folder again.
   Nothing else in the project is looked at, no file inside the repository can
   name a place, and no recorded address is ever fetched. No symbolic
   link is followed: `.stemma`, `originals`, and the file in it must be plain
@@ -1868,7 +1871,9 @@ started by that call is stopped.
 **Originals** are looked for in `.stemma/originals/` in the project and in any
 places the author saved on this computer for this project (`originals add`,
 stored in the plugin's data directory as M describes): no tool takes a path, no
-tool returns a saved path, and nothing is read from the store until `open`
+tool returns a saved path (when saved places are unavailable, `open` reports
+only the count as `saved_originals_unavailable` and points to `originals list`),
+and nothing is read from the store until `open`
 starts the HTTP server. A place saved while the server is already running takes
 effect after `stop` and `open`, or the author's agent can stop this server and
 run `browse` with `--originals`.
@@ -2016,7 +2021,7 @@ words still stand at the passage's address, and nothing about support.
 | Graph beyond the measured size | Export succeeds with a warning and the counts | yes | Scope by chapter |
 | Browser refuses to load | The page names the failing file or record | no | Re-export; report |
 | A served request breaks a rule of M | Refused with a status and code; nothing is read from the snapshot | no | Open the page from `browse` |
-| An original cannot be shown (M, "Originals") | The page says which reason and why, and keeps the text | no | Name where the originals are with `--originals`, or none |
+| An original cannot be shown (M, "Originals") | The page says which reason and why, and keeps the text | no | Save the folder with `originals add` or pass `--originals` |
 | A served answer would be larger than 8 MiB, or a search is outside its bounds (M) | `answer_too_large` or `bad_request`; nothing else is affected | no | Ask for less; use the Search view |
 | The inputs changed (M) | `index_stale` until rebuilt; the page says so | yes | Wait; the page loads again |
 | A rebuild fails (M) | State `failed` with what is wrong; no earlier data is served | after a change | Fix the project; run `check` |

@@ -162,7 +162,7 @@ export function originalSource(server: Server, read: Read, engine: PdfEngine, lo
 
 const How = ({ reason }: { reason: Reason }) => (
   reason === "not_held" || reason === "changed"
-    ? <p>To show it, put the recorded file where Stemma looks: stop <code>browse</code> and start it again with <code>--originals</code> and the folder that holds your originals, or ask your assistant to. No web address is fetched.</p>
+    ? <p>To show it, ask your assistant to save the folder that holds your originals (<code>originals add &lt;folder&gt;</code>) and open the explorer again, or run <code>browse --originals &lt;folder&gt;</code> for a one-time session. No web address is fetched.</p>
     : null
 );
 

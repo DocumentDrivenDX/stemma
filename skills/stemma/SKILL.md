@@ -882,8 +882,10 @@ included. It is the chapter files as read, not the PDF.
 only from `.stemma/originals/` in the project, from places saved on this
 computer for this project (`originals add <folder>`), or from a place named with
 `--originals` (relative names are taken from the project). Saved places are kept
-outside the repository in the plugin's data directory, so no local path enters
-git and no repository file can name a place. A file is used only
+outside the repository in the plugin's data directory (keyed by that data
+directory and the project's real path, so moving the project or using another
+git worktree or host data directory requires saving the folder again), so no
+local path enters git and no repository file can name a place. A file is used only
 when its size and SHA-256 are those the source file records, whatever its name.
 Symbolic links are not followed, so name the real folder; pass on any
 `originals_place` warning.

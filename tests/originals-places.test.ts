@@ -1,10 +1,12 @@
 // Machine-local saved originals places (`originals add|remove|list`, `browse`,
 // and MCP `open`; CONTRACT-002 B; CONTRACT-005 M & N, "Originals"; SEC-038, SEC-041).
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { platform } from "node:os";
 import { join } from "node:path";
-import { readSavedOriginals, savedOriginalsPath, writeSavedOriginals } from "@stemma/server";
+import {
+  inspectSavedOriginals, mergeOriginalPlaces, OriginalsStoreError, readSavedOriginals, savedOriginalsPath, writeSavedOriginals,
+} from "@stemma/server";
 import { mcpTools } from "../packages/cli/src/mcp.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { newNonce, requestMac, responseProof } from "./browse-http.ts";
@@ -72,15 +74,39 @@ describe("machine-local originals store (CONTRACT-005 M)", () => {
     expect(readSavedOriginals(data, root)).toEqual([]);
   });
 
-  test("ignores a symlinked or unreadable store file", () => {
-    if (!linkable) return;
+  test("ignores a symlinked or unreadable store file and refuses oversized or unknown-schema writes", () => {
     const { root, data, pdfFolder } = makeProject();
-    const target = join(temporary(), "elsewhere.json");
-    writeFileSync(target, JSON.stringify({ schema: "stemma.originals/0", places: [pdfFolder] }));
     const savedPath = savedOriginalsPath(data, root);
     mkdirSync(join(data, "originals"), { recursive: true });
-    symlinkSync(target, savedPath);
+
+    // Unknown schema & damaged JSON are distinguished from absent
+    writeFileSync(savedPath, JSON.stringify({ schema: "stemma.originals/1", places: [pdfFolder] }));
+    expect(inspectSavedOriginals(data, root).state).toBe("unusable");
     expect(readSavedOriginals(data, root)).toEqual([]);
+
+    writeFileSync(savedPath, "{not-json");
+    expect(inspectSavedOriginals(data, root).state).toBe("unusable");
+
+    // Relative path in store is unusable
+    writeFileSync(savedPath, JSON.stringify({ schema: "stemma.originals/0", places: ["relative/dir"] }));
+    expect(inspectSavedOriginals(data, root).state).toBe("unusable");
+
+    // Oversized write is refused before writing
+    rmSync(savedPath, { force: true });
+    const huge = Array.from({ length: 400 }, (_, i) => `/tmp/very-long-directory-name-for-originals-store-size-limit-test-${String(i).padStart(4, "0")}-${"x".repeat(160)}`);
+    expect(() => writeSavedOriginals(data, root, huge)).toThrow(OriginalsStoreError);
+    expect(existsSync(savedPath)).toBe(false);
+
+    // mergeOriginalPlaces preserves order and deduplicates
+    expect(mergeOriginalPlaces(["/a", "/b"], ["/b", "/c"])).toEqual(["/a", "/b", "/c"]);
+
+    if (linkable) {
+      const target = join(temporary(), "elsewhere.json");
+      writeFileSync(target, JSON.stringify({ schema: "stemma.originals/0", places: [pdfFolder] }));
+      symlinkSync(target, savedPath);
+      expect(inspectSavedOriginals(data, root).state).toBe("unusable");
+      expect(readSavedOriginals(data, root)).toEqual([]);
+    }
   });
 });
 
@@ -140,6 +166,95 @@ describe("originals CLI (CONTRACT-002 B)", () => {
       expect(linked.exit).toBe(5);
       expect(readSavedOriginals(data, root)).toEqual([]);
     }
+
+    // One good path and one bad path saves nothing
+    const mixed = await runCli(["originals", "add", pdfFolder, join(root, "nope"), "--project", root], env);
+    expect(mixed.exit).toBe(5);
+    expect(readSavedOriginals(data, root)).toEqual([]);
+  });
+
+  test("serializes simultaneous adds, protects unusable stores, handles STEMMA_DATA unset, case variants, and deleted linked ancestors", async () => {
+    const { root, data, pdfFolder } = makeProject();
+    const env = { STEMMA_DATA: data };
+    const snap = (dir: string): string[] => readdirSync(dir, { recursive: true }).map(String).sort();
+    const beforeFiles = snap(root);
+
+    // STEMMA_DATA unset exits 4
+    const noData = await runCli(["originals", "list", "--project", root], {});
+    expect(noData.exit).toBe(4);
+
+    // 8 simultaneous adds all succeed without losing any entry
+    const base = temporary();
+    const folders = Array.from({ length: 8 }, (_, i) => {
+      const dir = join(base, `lib-${i}`);
+      mkdirSync(dir);
+      return dir;
+    });
+    const bundle = await shipped();
+    const children = folders.map((dir) =>
+      Bun.spawn([process.execPath, ...ISOLATION_FLAGS, bundle, "originals", "add", dir, "--project", root], {
+        env: { PATH: process.env.PATH ?? "", ...env },
+        stdout: "pipe",
+        stderr: "pipe",
+      }));
+    const exits = await Promise.all(children.map((c) => c.exited));
+    expect(exits).toEqual(Array(8).fill(0));
+    expect(readSavedOriginals(data, root)).toHaveLength(8);
+
+    // Case variants on macOS/Windows deduplicate to one saved place
+    if (platform() === "darwin" || platform() === "win32") {
+      const upper = join(base, "CaseDir");
+      mkdirSync(upper);
+      const lower = join(base, "casedir");
+      const added = await runCli(["originals", "add", upper, lower, "--project", root, "--format", "json"], env);
+      expect(added.exit).toBe(0);
+      const parsed = JSON.parse(added.stdout);
+      expect(parsed.added).toHaveLength(1);
+      expect(parsed.already_saved).toHaveLength(1);
+    }
+
+    // Remove through a symlinked ancestor whose intermediate folder was later deleted
+    if (linkable) {
+      const realParent = join(base, "real-parent");
+      const realLeaf = join(realParent, "nested", "leaf");
+      mkdirSync(realLeaf, { recursive: true });
+      const linkParent = join(base, "link-parent");
+      symlinkSync(realParent, linkParent);
+      expect((await runCli(["originals", "add", join(linkParent, "nested", "leaf"), "--project", root], env)).exit).toBe(0);
+      rmSync(join(realParent, "nested"), { recursive: true, force: true });
+      const removed = await runCli(["originals", "remove", join(linkParent, "nested", "leaf"), "--project", root, "--format", "json"], env);
+      expect(removed.exit).toBe(0);
+      expect(JSON.parse(removed.stdout).removed).toHaveLength(1);
+    }
+
+    // Unknown schema file: list warns, add/remove refuse with exit 5 and leave file intact
+    const savedPath = savedOriginalsPath(data, root);
+    const foreign = JSON.stringify({ schema: "stemma.originals/99", places: [pdfFolder] });
+    writeFileSync(savedPath, foreign);
+    const listedBad = await runCli(["originals", "list", "--project", root, "--format", "json"], env);
+    expect(listedBad.exit).toBe(0);
+    expect(JSON.parse(listedBad.stdout).warnings).toHaveLength(1);
+    const addBad = await runCli(["originals", "add", pdfFolder, "--project", root], env);
+    expect(addBad.exit).toBe(5);
+    expect(readFileSync(savedPath, "utf8")).toBe(foreign);
+    const removeBad = await runCli(["originals", "remove", pdfFolder, "--project", root], env);
+    expect(removeBad.exit).toBe(5);
+    expect(readFileSync(savedPath, "utf8")).toBe(foreign);
+
+    // Unwritable data directory gives clean exit 5 (not 70)
+    if (!WINDOWS) {
+      const roData = join(temporary(), "ro-data");
+      mkdirSync(roData, { mode: 0o500 });
+      try {
+        const roRes = await runCli(["originals", "add", pdfFolder, "--project", root], { STEMMA_DATA: roData });
+        expect(roRes.exit).toBe(5);
+      } finally {
+        chmodSync(roData, 0o700);
+      }
+    }
+
+    // Project directory completely untouched
+    expect(snap(root)).toEqual(beforeFiles);
   });
 });
 
@@ -191,6 +306,29 @@ describe("browse and MCP open use saved originals places (CONTRACT-005 M & N)", 
       const got = await fetchOriginal(address, sha(pdfBytes), redeemed.json.secret as string);
       expect([got.status, got.proved]).toEqual([200, true]);
       expect(Buffer.compare(Buffer.from(got.bytes), Buffer.from(pdfBytes))).toBe(0);
+    } finally {
+      await tools.close();
+    }
+  });
+
+  test("MCP open reports unavailable saved places by count only without revealing paths", async () => {
+    const { root, data, pdfFolder } = makeProject();
+    const gone = realpathSync(pdfFolder);
+    writeSavedOriginals(data, root, [gone]);
+    rmSync(pdfFolder, { recursive: true, force: true });
+
+    const tools = mcpTools({
+      project: root,
+      dataDirectory: data,
+      open: async () => true,
+      bounds: { openedMs: 50 },
+    });
+    try {
+      const opened = await tools.call("open", {});
+      expect(opened.isError).toBeUndefined();
+      expect(opened.text).toContain("saved_originals_unavailable");
+      expect(opened.text).toContain("originals list");
+      expect(opened.text).not.toContain("external-pdfs");
     } finally {
       await tools.close();
     }

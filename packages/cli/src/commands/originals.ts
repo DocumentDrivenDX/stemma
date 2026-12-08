@@ -6,9 +6,12 @@ export const group: CommandGroup = {
   name: "originals",
   options: {},
   usage: [
-    "  originals add <path>...   save folders or files on this computer where browse and the MCP explorer look for originals",
-    "  originals remove <path>... remove saved originals places for this project on this computer",
-    "  originals list            list saved originals places for this project on this computer",
+    "  originals add <path>...",
+    "             save folders or files on this computer where browse and the MCP explorer look for originals",
+    "  originals remove <path>...",
+    "             remove saved originals places for this project on this computer",
+    "  originals list",
+    "             list saved originals places for this project on this computer",
   ],
   commands: {
     "originals add": { options: [], run: (options, rest) => originalsAdd(options, rest) },

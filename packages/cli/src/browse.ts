@@ -5,8 +5,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inputsChanged, mayShowTheSame, scanInputs } from "@stemma/workspace";
 import {
-  type Assets, BuildFailure, type Built, createHighlighter, createOriginals, createSession, type LaunchFile, listen, openInBrowser, originalPlaces, PDF_SCRIPTS, type PdfAssets,
-  pdfData, type SnapshotEvent, Snapshots, spawnSnapshotProcess, writeLaunchFile, type Lock, lockDirectory, mergeOriginalPlaces, readSavedOriginals, takeLock, type TypesetPages, createPreviewer,
+  type Assets, BuildFailure, type Built, createHighlighter, createOriginals, createSession, type LaunchFile, listen, openInBrowser, PDF_SCRIPTS, type PdfAssets,
+  pdfData, type SnapshotEvent, Snapshots, spawnSnapshotProcess, writeLaunchFile, type Lock, lockDirectory, resolveProjectOriginals, takeLock, type TypesetPages, createPreviewer,
 } from "@stemma/server";
 import { builtPages, builtPdf } from "./built-pages.ts";
 import { CommandError, type Options, requireProject, usageError, VERSION } from "./context.ts";
@@ -96,10 +96,8 @@ export interface BrowseDependencies {
 export async function browse(options: Options, dependencies: BrowseDependencies = {}): Promise<number> {
   const root = requireProject(options);
   const idle = idleMinutes(options) * 60_000;
-  // Relative names are relative to the project, as for `ingest`. Saved places are machine-local.
-  const saved = readSavedOriginals(lockDirectory(), root);
-  const checkedOriginals = await originalPlaces(root, mergeOriginalPlaces(options.originals ?? [], saved));
-  const originals = { places: [...new Set(checkedOriginals.places)], warnings: checkedOriginals.warnings };
+  // Relative names are relative to the project, as for `ingest`. Saved places are machine-local (when STEMMA_DATA is set).
+  const originals = await resolveProjectOriginals(process.env.STEMMA_DATA || undefined, root, options.originals ?? []);
   const json = options.format === "json";
   const say = (line: string) => process.stdout.write(`${line}\n`);
   // With --format json, standard output is the one object; everything else is said on standard error.
