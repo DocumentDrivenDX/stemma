@@ -106,6 +106,10 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   record trace <record id | chp-id:line | chp-id#sentence>
   status <passage id | source id | citation key>... [--input <file|->]
              whether each passage still checks, what it rests on, and who recorded and reviewed it; writes nothing, exits 0
+  ledger [--chapter <id>] [--actionable]
+             show each citation as one checking row: sentence, source, locator, extract, findings, model verdict, repair
+  ledger sheet <file> [--chapter <id>] [--actionable]
+             write or refresh a docsync.sheet/1 JSON ledger for syncing with .xlsx, Google Sheets, or Office 365
   report record --input <file|-> --actor <kind>:<name>   add the notes, claims, attestations, citations and cited sentences a file lists
   key rename <source id|key> <new key> --actor <kind>:<name>
   resolve <source id|key>... --actor <kind>:<name> [--via crossref|internet_archive --identifier <value>] [--chapters]
