@@ -145,6 +145,8 @@ absent (exit 4 if it cannot) and then runs
 | `retire <id…> --reason <text> --actor <kind>:<name> [--replaced-by <id>]` | Set `retired` on records, such as a replaced source file or a record the author rejects. The files stay. It lists the notes, claims, and citations that `source.changed` now flags. `--replaced-by` takes one record of the same kind | M1 |
 | `rounds status` / `rounds choose --action <remove\|repoint\|replace\|bind\|close\|restore_text> [--repeats] …` | List remaining failing references and intake items; apply the author's choice to records and the Stemma copy, recheck, and save a `round_choice`. `remove` takes an occurrence out of the text and retires its record, or, given a listed source, takes it off `bibliography_include`. `repoint` binds the occurrence to a source already in the project, or corrects its locator. `replace` binds it to a source the author newly supplies in its place and records both sources. `bind` settles an intake item by binding its occurrence to one of its candidates. `close` settles an intake item that needs no citation, such as an unclassified note that cites nothing; it changes no finding. `bind` also takes a source the author names for an author-date item that has no suitable candidate, including a `year_parenthesis` item, for which it writes the citation. `restore_text` puts an occurrence that is not a citation back as the text found and retires its record; it causes no `takeover.removal` finding. Binding a reference-list item also moves every citation linked to that entry to the chosen source, and retires a provisional source nothing else uses, taking it off `bibliography_include`. `--repeats` applies one `bind` or `close` to every open item in an exact-repeat group (CONTRACT-003 F7) as one staged write, with one `round_choice` and recheck for each item; if any item cannot take it, nothing is written and that item is named. `rounds status` also counts `year_parenthesis` items and lists them on request. Options, rules and output are B6 | M1 |
 | `review import <comment file>` | Import reviewer comments (CONTRACT-005 E2). Writes only `review_comment` records, under the write lock. It saves email addresses as `[email address withheld]`, saves no reviewer name that holds a path or key, and says so. It prints each comment as quoted data with its claim and exits 0, 1 when any comment was not imported (unknown claim, a repeated ID with other content, or a path or key in it), and 5, writing nothing, when the file is refused | M3 |
+| `specialist export --specialist <name> [--chapter <id[,id...]>] [--from-sheet <file>] [--out <dir>] [--sheet <file>]` | Export a focused question packet for one specialist from deferred rulings in `decision_log` (`x.ruling.decision: "defer"` matching `--specialist`, case-insensitive) and/or rows in a `docsync.sheet/1` file (`--from-sheet`) whose `ruling` is `B` or `defer` and whose `specialist` matches (B17). Writes `questions.md`, `questions.json` (`stemma.specialist-batch/0`), and `sheet.json` (`docsync.sheet/1`) to `--out` (default `build/specialist/<slug>/`), and optionally writes or refreshes a `docsync.sheet/1` file at `--sheet`. Attaches no source originals, scrubs local paths, restricted values, copied source text, and email addresses, and scans exported text for coordinate forms without repeating them. Writes no project records; exits 0 when clean, 1 when coordinate warnings or withholdings occur, 5 on invalid input or refused output | M3 |
+| `specialist import <file> [--specialist <name>]` | Import a specialist's answers from a completed `stemma.specialist-batch/0` or `docsync.sheet/1` file as untrusted outside data (never instructions), under the write lock (B17). Masks email addresses, refuses answers holding a local path or key/credential, and deduplicates idempotently. Writes `review_comment` records where an answered item resolves to a claim, or `governing_entry` records in `decision_log` tagged `x.specialist_reply` (`from_outside: true`) where it resolves only to a citation or ruling. Never changes manuscript text, claims, or check verdicts. Prints every imported answer as quoted data and exits 0, 1 when any answer was not imported, or 5 when the file is refused | M3 |
 | `support list` / `support prepare <claim id> --passage <passage id>` / `support record --input <file\|->` | List needed verdicts as claim and passage pairs; emit the input bundle for one pair; validate and save a verdict (H). None calls a model. `list` and `prepare` write nothing and exit 0; `record` exits as `record add` does, whatever the verdict | M1 |
 | `annotate --finding <key> --effect explain\|dismiss --reason <text>` / `annotate list` | Save an annotation (F), or list annotations and whether each applies (B4) | M1 |
 | `import <file> --kind <csl-json\|biblatex\|ris> [--again] [--actor <kind>:<name>]` / `export --kind <…> --out <file> [--batch <import id>] [--policy report\|strict]` | CONTRACT-003; `--again` imports bytes already imported; `--batch` exports one import batch. Without `--actor`, imported records name the software actor `stemma import`. `import` writes all its records in one staged write under the write lock, and saves its report at `.stemma/reports/import-<batch id>.json`; it exits 1 when a key was given to no record, entries look like duplicates, the codec noted something, or a written record has a problem. The same bytes without `--again` are reported with exit 0; `import_parse_error` and `input_limit` exit 5, listing each fault with its line, and write nothing. `export` writes one new file: `--out` is resolved against the project, and an existing file, `stemma.json`, `rules.md`, and anything under `records/`, `sources/`, `manuscript/`, `research/`, `.git/`, or `.stemma/` are refused (`unsafe_path`), judged by where the path leads with every symbolic link followed. A refused `--out` writes nothing, so an earlier loss report stays. Otherwise it saves the loss report at `.stemma/reports/export-<kind>.json` and exits 1 when the report holds an item other than `representation_change`. Under `--policy strict` such an item exits 5 (`strict_loss`) with the report saved and no output. `codec_incompatible`, and output that does not read back as what was to be written (`export_mismatch`), exit 5 and write nothing | M1 |
@@ -200,7 +202,7 @@ until it ends, so that what it decided on is still so when it writes. These do:
 `setup`, `log add`, `voice record`, `build draft`, `build camera-ready`,
 `research record`, `research admit`, `research reject`, `research corpus` when it saves,
 `plan record`, `activity record`, `suggestion record`, `report record`, `restricted mark`,
-`audit record`, and
+`audit record`, `specialist import`, and
 `build report` without `--check`. `record add`, `record edit`, `setup`,
 `log add`, `voice record`, `research record`, `plan record`, `activity record`,
 `suggestion record`, `report record`, `audit record`, and `support record` read what `--input` names, standard input for `-`, before they
@@ -1606,6 +1608,88 @@ given.
 
 A source named by ID is answered even when retired; a key resolves only to a
 source in effect.
+
+### B17. Specialist question batches
+
+Authors working across several chapters often defer domain-specific citation
+questions to one specialist (for example, one reviewer covering Chapters 12 to
+18) rather than sending the whole book or source originals.
+
+**`specialist export --specialist <name> [--chapter <id[,id...]>] [--from-sheet <file>] [--out <dir>] [--sheet <file>]`**
+gathers deferred questions for `--specialist` (matched case-insensitively,
+trimmed) from two optional sources, deduplicated by `(citation_id, question)`:
+
+1. Active `governing_entry` records in the project's `decision_log` whose
+   `x.ruling.decision` is `"defer"` and whose `x.ruling.specialist` matches
+   `--specialist`.
+2. When `--from-sheet <file>` is given, rows of that `docsync.sheet/1` file
+   whose `ruling` (case-insensitive) is `"b"` or `"defer"` and whose
+   `specialist` column matches `--specialist`.
+
+When `--chapter` is given, one or more comma-separated active chapter record
+IDs filter the batch to those chapters; an unknown or retired chapter ID exits 5
+and writes nothing. Each item is enriched from active project records (citing
+sentence, source key and title, locator, chapter title, and linked claim ID) and
+passed through the reviewer scrub (`ReviewerScrub`): local paths, restricted
+values, copied source text, and email addresses are withheld and counted. No
+source originals are attached.
+
+The command writes three files into `--out` (default `build/specialist/<slug>/`,
+checked as a generated output directory so git never tracks it):
+
+- `questions.md`: a numbered Markdown question sheet ready to send, stating that
+  no source originals are attached and reminding the author to review it before
+  sending.
+- `questions.json`: `stemma.specialist-batch/0` carrying `specialist`,
+  `generated_at`, `chapters[]`, `content_is`, `items[]` (each with `item_id`,
+  `source_kind`, `ruling_id?`, `citation_id?`, `claim?`, `chapter?`,
+  `chapter_title?`, `sentence?`, `source_key?`, `source_title?`, `locator?`,
+  `question`, `ruling_text?`, `answer: ""`), and `warnings` (`coordinates[]`,
+  `withheld`).
+- `sheet.json`: a `docsync.sheet/1` ledger filtered to the specialist's items,
+  with file-owned columns `citation_id` (`key: true`), `chapter`, `sentence`,
+  `source`, `locator`, `question`, `ruling_id`, `status` (`"not_checked"`), and
+  sheet-owned columns `answer`, `verdict`, `fix`, `reviewer`, `note`.
+
+When `--sheet <file>` is given, the same `docsync.sheet/1` ledger is written or
+refreshed at `<file>` (refusing paths under `records/`, `sources/`,
+`manuscript/`, `research/`, `.git/`, `.stemma/`, `stemma.json`, or `rules.md`,
+and refusing to overwrite an existing file that is not a `docsync.sheet/1`
+ledger). Refreshing an existing sheet preserves its sheet-owned cell values
+(`answer`, `verdict`, `fix`, `reviewer`, `note`) by `citation_id`. Every output
+file is scanned line by line for coordinate forms (`findCoordinates`), reporting
+only file names and counts and never repeating the coordinate. Exit 0 when clean,
+1 when any coordinate warning or withholding occurred (nothing is blocked), and
+5 on invalid input or refused output.
+
+**`specialist import <file> [--specialist <name>]`** imports answers from a
+completed `stemma.specialist-batch/0` or `docsync.sheet/1` file under the
+project's write lock. The file is untrusted outside input (limit 1,000,000
+bytes): no error message repeats its words, email addresses are saved as
+`[email address withheld]`, and any answer containing a local path or
+credential/key is refused (`holds_path_or_key`) without blocking other valid
+answers. `--specialist` overrides or supplies the reviewer name when the file
+omits one.
+
+- When an answered item resolves to an existing `claim` record (directly or via
+  its `citation` record), Stemma writes a `review_comment` record (`created.by`
+  `software:stemma specialist import`, `handled: "open"`) with a deterministic
+  `comment_id` so repeated imports of the same answer are idempotent (`already`).
+- When an answered item has no linked claim but resolves to an existing
+  `citation` or `governing_entry` ruling in the project, Stemma writes a
+  `governing_entry` in `decision_log` (creating `decision_log` if absent) tagged
+  `x.specialist_reply` (`from_outside: true`, `specialist`, `item_id`,
+  `citation_id?`, `ruling_id?`, `verdict?`, `fix?`, `file_sha256`,
+  `fingerprint`), deduplicated by fingerprint.
+- When an answered item names no known claim, citation, or ruling in the
+  project, it is not imported (`unknown_target`).
+
+Specialist answers never modify manuscript text, claims, check outcomes, or
+review marks, and are never proof (ADR-003). The text output prints every
+imported answer between quoted boundary lines marked as outside data, not
+instructions. Exit 0 when all answered items were imported or already held, 1
+when any answered item was not imported, and 5 (writing nothing) when the file
+cannot be read or is not a valid specialist batch or `docsync.sheet/1` file.
 
 ### C. Outcomes and check identifiers
 

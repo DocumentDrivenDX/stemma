@@ -34,6 +34,7 @@ import { group as setup } from "./commands/setup.ts";
 import { group as rounds } from "./commands/rounds.ts";
 import { group as review } from "./commands/review.ts";
 import { group as reviewed } from "./commands/reviewed.ts";
+import { group as specialist } from "./commands/specialist.ts";
 import { group as source } from "./commands/source.ts";
 import { group as status } from "./commands/status.ts";
 import { group as suggestion } from "./commands/suggestion.ts";
@@ -53,6 +54,7 @@ export const GROUPS: CommandGroup[] = [
   ingest,
   source,
   review,
+  specialist,
   passage,
   cite,
   build,
