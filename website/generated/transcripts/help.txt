@@ -80,6 +80,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   build reviewer
              a package for a reviewer: PDF, offline explorer, redacted report and disclosure; no source text
   build report [<dir>] [--check] [--pdf]
+  spot-check <citation or passage id>... [--out <file>] [--originals <path>]... [--note <text>]
+             build an author working PDF showing original source pages with deterministic highlights or scan estimates
   takeover <file.docx|file.pdf> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]
              take one Word or PDF chapter into the project: records, an unverified graph and a Stemma
              copy; the originals are only read. Run once for each file. --library reads a .bib, .json,
