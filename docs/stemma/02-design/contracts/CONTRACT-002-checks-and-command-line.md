@@ -154,7 +154,7 @@ absent (exit 4 if it cannot) and then runs
 | `research record --input <file\|-> --actor <kind>:<name>` / `research corpus <query>… [--save --actor <kind>:<name>]` / `research admit <id\|key>` / `research reject <id\|key>` `--actor person:<name> [--reason <text>] [--search <id>]` / `research coverage` | Save a search that was run elsewhere and its candidates; search the project's source files offline; record the author's decision, as `source admit` or `reject` does, and run the corpus checks; review the log (B8). None uses the network | M2 (coverage is P1) |
 | `setup --input <file\|-> --actor <kind>:<name>` | Write the stated thesis, audience, scope, style, constructs, methodology, and missing governing records; never overwrites without a named choice (B6) | M2 |
 | `log add --record <governing record id> --input <file\|-> --actor <kind>:<name>` | Add a changelog, errata, decision-log, or register entry (B6) | M2 |
-| `ruling record (--input <file\|-> \| --from-sheet <file>) --actor person:<name> [--version <label>] [--date <YYYY-MM-DD>] [--log-changes]` / `ruling list [--chapter <id>] [--decision accept\|modify\|keep\|defer] [--specialist <name>]` | Record one or a batch of the author's dated, word-for-word editorial rulings (`accept`/`A`, `modify`/`M`, `keep`/`K`, `defer`/`B` with a specialist) in the project's `decision_log` as `governing_entry` records (creating missing governing records if needed), from JSON or from sheet-owned `ruling` cells in a `docsync.sheet/1` ledger. Refuses non-`person:` actors and `Q` (show-page) entries in `--input` with exit 5; in `--from-sheet`, lists `Q` rows to spot-check and skips already-recorded identical rulings. With `--log-changes`, also writes linked dated entries into `changelog` and `errata` for each `accept` or `modify` ruling. `ruling list` lists recorded rulings filtered by chapter, decision, or specialist; writes nothing | M2 |
+| `ruling record (--input <file\|-> \| --from-sheet <file>) --actor person:<name> [--version <label>] [--date <YYYY-MM-DD>] [--log-changes]` / `ruling list [--chapter <id>] [--decision accept\|modify\|keep\|defer] [--specialist <name>]` | Record one or a batch of the author's dated editorial rulings (`accept`/`A`, `modify`/`M`, `keep`/`K`, `defer`/`B` with a specialist) in the project's `decision_log` as `governing_entry` records under `x["stemma.ruling"]` (B17), from JSON or from sheet-owned `ruling` cells in a `docsync.sheet/1` ledger. Refuses non-`person:` actors, unsafe local paths/credentials in any field, and `Q` (show-page) entries in `--input` with exit 5. In `--from-sheet`, requires sheet-owned ruling columns, checks `reviewer` attribution, lists `Q` rows safely, skips and reports incomplete/retired/other-reviewer rows, and deduplicates against the latest ruling per target using sheet-owned cells only. With `--log-changes`, also writes linked dated entries into `changelog` (worded as not yet applied) and into `errata` when `cause` is stated, backfilling missing links on re-import. `ruling list` lists recorded rulings chronologically; writes nothing | M2 |
 | `activity record --input <file\|-> [--actor <kind>:<name>]` | Save an `ai_activity` record (B9) | M2 |
 | `suggestion record --input <file\|-> --actor model:<name>` | Save the constructs and method a model suggests for a taken-over chapter, each with passages copied from it, in effect and unreviewed (B10) | M2 |
 | `plan record --input <file\|-> --actor <kind>:<name>` / `plan bundle [<chapter>] [--claim <id>]...` | Save an outline or chapter specification, in effect and unreviewed; return the drafting inputs for one chapter with the review state of each, or with no chapter the planning inputs (B9) | M2 |
@@ -204,7 +204,7 @@ until it ends, so that what it decided on is still so when it writes. These do:
 `audit record`, and
 `build report` without `--check`. `record add`, `record edit`, `setup`,
 `log add`, `ruling record`, `voice record`, `research record`, `plan record`, `activity record`,
-`suggestion record`, `report record`, `audit record`, and `support record` read what `--input` names, standard input for `-`, before they
+`suggestion record`, `report record`, `audit record`, and `support record` read what `--input` (or `--from-sheet` for `ruling record`) names, standard input for `-`, before they
 take the lock, so that a slow writer of that input, or one that itself runs a
 command, is not kept waiting by them or keeps others waiting; each reads the
 project only under the lock. While one holds it, another of them in the same
@@ -1607,6 +1607,54 @@ given.
 
 A source named by ID is answered even when retired; a key resolves only to a
 source in effect.
+
+### B17. Batch editorial rulings
+
+**`ruling record (--input <file|-> | --from-sheet <file>) --actor person:<name> [--version <label>] [--date <YYYY-MM-DD>] [--log-changes]`**
+records the author's editorial decisions (`accept`/`A`, `modify`/`M`, `keep`/`K`,
+`defer`/`B` with a specialist) as dated `governing_entry` records in the
+project's `decision_log`. Default `--date` is the current UTC calendar day
+(`YYYY-MM-DD`). A ruling records what the author decided; it is never proof of
+accuracy (ADR-003) and never edits the manuscript.
+
+- **Stored shape (CONTRACT-001 K).** Each `decision_log` entry stores metadata
+  under `x["stemma.ruling"]` (`decision`, `code`, `sequence`, `citation?`,
+  `occurrence?`, `claim?`, `audit_finding?`, `specialist?`, `question?`,
+  `needs_question?`, `generated_text?`, `supersedes?`, `sheet_fingerprint?`).
+  Every finalized field is screened by `refuseUnsafe` (no local paths,
+  credentials, or secret URL parameters). Governing records (`decision_log`,
+  `changelog`, `errata`) are created lazily only when an entry is actually
+  written to them.
+- **JSON input (`--input`).** Accepts one object or a non-empty array of objects
+  with fields `decision`, `text`, and optional `citation`, `fix`, `cause`,
+  `specialist`, `question`, `chapter`, `claim`, `audit_finding`, `date`,
+  `version`. Refuses unknown fields, non-`person:` actors, `Q`, `defer` without
+  `specialist`, and inactive references with exit 5 and writes nothing.
+- **Spreadsheet input (`--from-sheet`).** Reads a `docsync.sheet/1` file whose
+  `columns` declare `ruling` (and `fix`, `specialist`, `note` when present) as
+  `owner: "sheet"`. Splits repeated citation keys (`cit-…#2`) into base
+  citation ID + `occurrence`. Uses an exhaustive switch on decision: marks
+  generated fallback wording with `generated_text: true`, skips and reports
+  incomplete `modify` rows (no `fix` and no `note`), ambiguous multi-proposal
+  `accept` rows (` | `), rows whose `reviewer` differs from `--actor`, and
+  retired or unresolvable citations/chapters without blocking the rest of the
+  batch. Leaves `question` unset (with `needs_question: true`) when a `defer`
+  row has no `note`. Deduplicates ONLY against the latest recorded ruling for
+  the same target using `sheet_fingerprint` (computed strictly from sheet-owned
+  cells, never file-owned `proposed_fix`), so changing `A → K → A` records the
+  return to `A` while refreshing `proposed_fix` does not duplicate an unchanged
+  ruling. Surfaces `Q` rows separately, placing only validated active citation
+  IDs in command hints.
+- **`--log-changes`.** For `accept` and `modify` rulings, writes a linked
+  `changelog` entry worded as not yet applied to the manuscript, and writes a
+  linked `errata` entry only when `cause` is stated (US-063). Both carry
+  `x["stemma.ruling_entry"]`, `x["stemma.decision"]`, and optional
+  `x["stemma.citation"]`. Re-running `--from-sheet` with `--log-changes`
+  backfills missing linked entries on already-recorded identical rulings.
+- **`ruling list [--chapter <id>] [--decision …] [--specialist <name>]`** sorts
+  active rulings by `date`, `created_at`, `sequence`, and `id`, prints all text
+  through `printable()`, refuses an unknown `--chapter` with exit 5, and writes
+  nothing. JSON returns `{count, rulings[]}`.
 
 ### C. Outcomes and check identifiers
 

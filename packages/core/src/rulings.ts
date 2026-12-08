@@ -1,7 +1,8 @@
-// Batch editorial rulings (`ruling record` and `ruling list`; CONTRACT-002 B).
-// Records each author ruling word for word and dated as a `governing_entry` in
-// the project's `decision_log`, and optionally writes linked entries into the
-// project's `changelog` and `errata` for `accept` and `modify` rulings.
+// Batch editorial rulings (`ruling record` and `ruling list`; CONTRACT-002 B17).
+// Records each author ruling dated as a `governing_entry` in the project's
+// `decision_log` (under `x["stemma.ruling"]`, per CONTRACT-001 K), and
+// optionally writes linked entries into `changelog` (and `errata` when a cause
+// is stated) for `accept` and `modify` rulings.
 // A ruling records what the author decided; it is never proof of accuracy.
 import {
   canonical, type Corpus, idOf, isCalendarDate, isObject, type JsonObject, KINDS, parseJson, JsonUnreadable, RECORD_SCHEMA, recordPath,
@@ -11,6 +12,7 @@ import { activeRecords } from "./corpus-index.ts";
 import { PROBLEMS } from "./findings.ts";
 import { type Actor, InvalidInput, refuseUnsafe, stampTime } from "./operations.ts";
 import { GOVERNING_RECORDS, statedText } from "./project-start.ts";
+import { printable } from "./render.ts";
 
 export const RULING_DECISIONS = ["accept", "modify", "keep", "defer"] as const;
 export type RulingDecision = (typeof RULING_DECISIONS)[number];
@@ -26,19 +28,27 @@ const INPUT_FIELDS = new Set([
   "citation", "decision", "text", "fix", "cause", "specialist", "question", "chapter", "claim", "audit_finding", "date", "version",
 ]);
 
+const SHEET_OWNED_REQUIRED = new Set(["ruling"]);
+const SHEET_OWNED_IF_PRESENT = new Set(["fix", "specialist", "note"]);
+const CITATION_REF = /^(cit-[0-9a-z]+)(?:#(\d+))?$/;
+
 export interface RulingInput {
   citation?: string;
+  occurrence?: number;
   decision: RulingDecision;
   text: string;
+  generated_text?: boolean;
   fix?: string;
   cause?: string;
   specialist?: string;
   question?: string;
+  needs_question?: boolean;
   chapter?: string;
   claim?: string;
   audit_finding?: string;
   date?: string;
   version?: string;
+  sheet_fingerprint?: string;
 }
 
 export interface RecordedRuling {
@@ -48,18 +58,36 @@ export interface RecordedRuling {
   decision: RulingDecision;
   code: string;
   text: string;
+  generated_text?: boolean;
   fix?: string;
   cause?: string;
   citation?: string;
+  occurrence?: number;
   chapter?: string;
   claim?: string;
   audit_finding?: string;
   specialist?: string;
   question?: string;
+  needs_question?: boolean;
+  supersedes?: string;
+  sheet_fingerprint?: string;
+  sequence: number;
   by: string;
   created_at: string;
   changelog_entry?: string;
   errata_entry?: string;
+}
+
+export interface SkippedSheetRow {
+  citation_id: string;
+  reason: "incomplete_modify" | "ambiguous_proposal" | "other_reviewer" | "retired_citation" | "unknown_citation" | "unknown_chapter" | "malformed_row";
+  detail: string;
+}
+
+export interface SpotCheckRequest {
+  citation_id: string;
+  chapter?: string;
+  note?: string;
 }
 
 export interface RulingPlan {
@@ -70,13 +98,22 @@ export interface RulingPlan {
     decision: RulingDecision;
     code: string;
     citation?: string;
+    occurrence?: number;
     chapter?: string;
     specialist?: string;
+    needs_question?: boolean;
+    supersedes?: string;
+    changelog_entry?: string;
+    errata_entry?: string;
+  }[];
+  backfilled: {
+    ruling_id: string;
     changelog_entry?: string;
     errata_entry?: string;
   }[];
   skipped_duplicates: number;
-  spot_check: { citation_id: string; chapter?: string; note?: string }[];
+  skipped: SkippedSheetRow[];
+  spot_check: SpotCheckRequest[];
 }
 
 export interface RulingRequest {
@@ -88,8 +125,9 @@ export interface RulingRequest {
   version?: string;
   date?: string;
   logChanges?: boolean;
-  skipDuplicates?: boolean;
-  spotCheck?: { citation_id: string; chapter?: string; note?: string }[];
+  fromSheet?: boolean;
+  skipped?: SkippedSheetRow[];
+  spotCheck?: SpotCheckRequest[];
 }
 
 export function normalizeDecision(raw: unknown): RulingDecision {
@@ -100,7 +138,7 @@ export function normalizeDecision(raw: unknown): RulingDecision {
   if (trimmed === "k" || trimmed === "keep") return "keep";
   if (trimmed === "b" || trimmed === "defer") return "defer";
   if (trimmed === "q" || trimmed === "page" || trimmed === "spot-check") {
-    throw new InvalidInput('"Q" (show me the page) is not a final ruling: run `spot-check` or `browse` to view the page first, then record A, M, K, or B.');
+    throw new InvalidInput('"Q" (show me the page) is not a final ruling: inspect the source page (`browse` or `spot-check`) first, then record A, M, K, or B.');
   }
   throw new InvalidInput(`Unknown ruling decision ${JSON.stringify(raw)}. Use accept (A), modify (M), keep (K), or defer (B).`);
 }
@@ -116,6 +154,16 @@ function parseJsonValue(input: string): unknown {
   const forbidden = parsed.forbidden[0];
   if (forbidden) throw new InvalidInput(`Writing it would change a value: ${PROBLEMS[forbidden.problem]}.`);
   return parsed.value;
+}
+
+/** Splits PR #9's repeated-citation suffix (`cit-...#2`) into base citation ID and occurrence. */
+export function splitCitationRef(raw: string): { citation: string; occurrence?: number } {
+  const match = CITATION_REF.exec(raw);
+  if (!match) return { citation: raw };
+  const occ = match[2] !== undefined ? Number(match[2]) : undefined;
+  return occ !== undefined && Number.isInteger(occ) && occ >= 1
+    ? { citation: match[1]!, occurrence: occ }
+    : { citation: match[1]! };
 }
 
 /** Parses one ruling object or an array of ruling objects from JSON input. */
@@ -143,7 +191,8 @@ export function parseRulingInput(input: string): RulingInput[] {
     if (date !== undefined && !isCalendarDate(date)) {
       throw new InvalidInput(`Ruling #${i + 1} date must be a real calendar day YYYY-MM-DD.`);
     }
-    const citation = opt("citation");
+    const rawCitation = opt("citation");
+    const split = rawCitation ? splitCitationRef(rawCitation) : undefined;
     const fix = opt("fix");
     const cause = opt("cause");
     const question = opt("question");
@@ -152,8 +201,9 @@ export function parseRulingInput(input: string): RulingInput[] {
     const auditFinding = opt("audit_finding");
     const version = opt("version");
     out.push({
-      decision, text,
-      ...(citation !== undefined ? { citation } : {}),
+      decision,
+      text,
+      ...(split ? { citation: split.citation, ...(split.occurrence !== undefined ? { occurrence: split.occurrence } : {}) } : {}),
       ...(fix !== undefined ? { fix } : {}),
       ...(cause !== undefined ? { cause } : {}),
       ...(specialist !== undefined ? { specialist } : {}),
@@ -168,59 +218,224 @@ export function parseRulingInput(input: string): RulingInput[] {
   return out;
 }
 
+/** Deterministic fingerprint of ONLY sheet-owned cells, independent of file-owned `proposed_fix`. */
+function sheetCellFingerprint(r: {
+  decision: RulingDecision;
+  citation?: string | undefined;
+  occurrence?: number | undefined;
+  fix?: string | undefined;
+  note?: string | undefined;
+  specialist?: string | undefined;
+}): string {
+  return canonical([r.decision, r.citation ?? "", r.occurrence ?? 1, r.fix ?? "", r.note ?? "", r.specialist ?? ""]);
+}
+
+function targetKey(r: { citation?: string | undefined; occurrence?: number | undefined; claim?: string | undefined; chapter?: string | undefined }): string | undefined {
+  if (r.citation) return `cit:${r.citation}#${r.occurrence ?? 1}`;
+  if (r.claim) return `clm:${r.claim}`;
+  return undefined;
+}
+
+export interface SheetParseResult {
+  items: RulingInput[];
+  spotCheck: SpotCheckRequest[];
+  skipped: SkippedSheetRow[];
+}
+
 /** Extracts rulings and `Q` (spot-check) requests from a `docsync.sheet/1` JSON ledger file. */
-export function parseRulingsFromSheet(text: string): { items: RulingInput[]; spotCheck: { citation_id: string; chapter?: string; note?: string }[] } {
+export function parseRulingsFromSheet(text: string, actorName?: string): SheetParseResult {
   const value = parseJsonValue(text);
-  if (!isObject(value) || value.schema !== "docsync.sheet/1" || !Array.isArray(value.rows)) {
-    throw new InvalidInput("The sheet file must be a valid docsync.sheet/1 JSON ledger.");
+  if (!isObject(value) || value.schema !== "docsync.sheet/1" || !Array.isArray(value.columns) || !Array.isArray(value.rows)) {
+    throw new InvalidInput("The sheet file must be a valid docsync.sheet/1 JSON ledger with columns and rows.");
   }
+
+  // Validate column ownership: `ruling` (and `fix`, `specialist`, `note` when present) must be sheet-owned.
+  const ownerById = new Map<string, string>();
+  for (const col of value.columns) {
+    if (!isObject(col)) continue;
+    const id = typeof col.id === "string" ? col.id : "";
+    const owner = typeof col.owner === "string" ? col.owner : "";
+    if (id) ownerById.set(id, owner);
+  }
+  for (const req of SHEET_OWNED_REQUIRED) {
+    if (ownerById.get(req) !== "sheet") {
+      throw new InvalidInput(`The sheet ledger must declare column "${req}" with owner "sheet" so only sheet-owned author rulings are imported.`);
+    }
+  }
+  for (const col of SHEET_OWNED_IF_PRESENT) {
+    if (ownerById.has(col) && ownerById.get(col) !== "sheet") {
+      throw new InvalidInput(`Column "${col}" in the sheet ledger must be owned by "sheet", not ${JSON.stringify(ownerById.get(col))}.`);
+    }
+  }
+
   const items: RulingInput[] = [];
-  const spotCheck: { citation_id: string; chapter?: string; note?: string }[] = [];
+  const spotCheck: SpotCheckRequest[] = [];
+  const skipped: SkippedSheetRow[] = [];
+  const errors: string[] = [];
+  const actorFold = actorName?.trim().toLowerCase();
+
   for (let i = 0; i < value.rows.length; i++) {
     const row = value.rows[i];
-    if (!isObject(row)) continue;
+    if (!isObject(row)) {
+      skipped.push({ citation_id: `#${i + 1}`, reason: "malformed_row", detail: `Row #${i + 1} is not a JSON object.` });
+      continue;
+    }
+    const rawCit = typeof row.citation_id === "string" ? row.citation_id.trim() : "";
+    const label = rawCit || `row #${i + 1}`;
+    if (row.ruling !== undefined && typeof row.ruling !== "string") {
+      skipped.push({ citation_id: label, reason: "malformed_row", detail: `Row ${label} has a non-text ruling cell.` });
+      continue;
+    }
     const rawRuling = typeof row.ruling === "string" ? row.ruling.trim() : "";
     if (!rawRuling) continue;
-    const citationId = typeof row.citation_id === "string" ? row.citation_id.trim() : "";
+
+    // Respect `reviewer` attribution if filled with a different name than `--actor`.
+    const reviewer = typeof row.reviewer === "string" ? row.reviewer.trim() : "";
+    if (actorFold && reviewer !== "" && reviewer.toLowerCase() !== actorFold) {
+      skipped.push({
+        citation_id: label,
+        reason: "other_reviewer",
+        detail: `Row ${label} names reviewer ${JSON.stringify(reviewer)}, which differs from --actor person:${actorName}.`,
+      });
+      continue;
+    }
+
     const chapter = typeof row.chapter === "string" && row.chapter.trim() !== "" ? row.chapter.trim() : undefined;
     const fix = typeof row.fix === "string" && row.fix.trim() !== "" ? row.fix.trim() : undefined;
     const note = typeof row.note === "string" && row.note.trim() !== "" ? row.note.trim() : undefined;
     const specialist = typeof row.specialist === "string" && row.specialist.trim() !== "" ? row.specialist.trim() : undefined;
     const proposed = typeof row.proposed_fix === "string" && row.proposed_fix.trim() !== "" ? row.proposed_fix.trim() : undefined;
+    const statusCell = typeof row.status === "string" ? row.status.trim() : "";
+
     const lower = rawRuling.toLowerCase();
     if (lower === "q" || lower === "page" || lower === "spot-check") {
-      if (citationId) spotCheck.push({ citation_id: citationId, ...(chapter ? { chapter } : {}), ...(note ? { note } : {}) });
+      if (rawCit) spotCheck.push({ citation_id: rawCit, ...(chapter ? { chapter } : {}), ...(note ? { note } : {}) });
       continue;
     }
-    const decision = normalizeDecision(rawRuling);
-    if (decision === "defer" && !specialist) {
-      throw new InvalidInput(`Sheet row ${citationId || `#${i + 1}`} has ruling "${rawRuling}" (defer) without a "specialist" cell.`);
+
+    let decision: RulingDecision;
+    try {
+      decision = normalizeDecision(rawRuling);
+    } catch (error) {
+      errors.push(`Row ${label}: ${error instanceof Error ? error.message : String(error)}`);
+      continue;
     }
-    const rulingText = note
-      ?? (decision === "modify" && fix ? `Modify: ${fix}`
-        : decision === "accept" ? (fix ? `Accept: ${fix}` : proposed ? `Accept proposed fix: ${proposed}` : `Accept (${rawRuling})`)
-          : decision === "keep" ? `Keep existing text (${rawRuling})`
-            : `Defer to ${specialist}`);
-    const entry: JsonObject = { text: rulingText, ...(fix ? { fix } : {}), ...(specialist ? { specialist } : {}) };
-    refuseUnsafe(entry, `Sheet row ${citationId || `#${i + 1}`}`);
+
+    if (statusCell === "retired") {
+      skipped.push({ citation_id: label, reason: "retired_citation", detail: `Row ${label} has status "retired" in the sheet.` });
+      continue;
+    }
+
+    const split = rawCit ? splitCitationRef(rawCit) : undefined;
+    let rulingText = "";
+    let generatedText = false;
+    let resolvedFix = fix;
+    let question: string | undefined;
+    let needsQuestion = false;
+
+    switch (decision) {
+      case "modify": {
+        if (!fix && !note) {
+          skipped.push({
+            citation_id: label,
+            reason: "incomplete_modify",
+            detail: `Row ${label} has ruling "${rawRuling}" (modify) with neither a fix nor a note cell.`,
+          });
+          continue;
+        }
+        if (note) rulingText = note;
+        else {
+          rulingText = `Modify: ${fix!}`;
+          generatedText = true;
+        }
+        break;
+      }
+      case "accept": {
+        if (!fix && proposed && proposed.includes(" | ")) {
+          skipped.push({
+            citation_id: label,
+            reason: "ambiguous_proposal",
+            detail: `Row ${label} has ruling "${rawRuling}" (accept) with multiple proposed fixes joined by " | "; copy the chosen fix into the "fix" cell.`,
+          });
+          continue;
+        }
+        if (!resolvedFix && proposed) resolvedFix = proposed;
+        if (note) {
+          rulingText = note;
+        } else {
+          rulingText = resolvedFix ? `Accept: ${resolvedFix}` : `Accept (${rawRuling})`;
+          generatedText = true;
+        }
+        break;
+      }
+      case "keep": {
+        if (note) {
+          rulingText = note;
+        } else {
+          rulingText = `Keep existing text (${rawRuling})`;
+          generatedText = true;
+        }
+        break;
+      }
+      case "defer": {
+        if (!specialist) {
+          errors.push(`Row ${label}: ruling "${rawRuling}" (defer) requires a "specialist" cell.`);
+          continue;
+        }
+        if (note) {
+          rulingText = note;
+          question = note;
+        } else {
+          rulingText = `Defer to ${specialist}`;
+          generatedText = true;
+          needsQuestion = true;
+        }
+        break;
+      }
+    }
+
+    const fp = sheetCellFingerprint({
+      decision,
+      citation: split?.citation,
+      occurrence: split?.occurrence,
+      fix,
+      note,
+      specialist,
+    });
+
     items.push({
       decision,
       text: rulingText,
-      ...(citationId ? { citation: citationId } : {}),
+      ...(generatedText ? { generated_text: true } : {}),
+      ...(split ? { citation: split.citation, ...(split.occurrence !== undefined ? { occurrence: split.occurrence } : {}) } : {}),
       ...(chapter ? { chapter } : {}),
-      ...(fix ? { fix } : decision === "accept" && proposed ? { fix: proposed } : {}),
+      ...(resolvedFix ? { fix: resolvedFix } : {}),
       ...(specialist ? { specialist } : {}),
-      ...(decision === "defer" && note ? { question: note } : {}),
+      ...(question ? { question } : {}),
+      ...(needsQuestion ? { needs_question: true } : {}),
+      sheet_fingerprint: fp,
     });
   }
-  return { items, spotCheck };
-}
 
-function rulingFingerprint(r: { decision: string; citation?: string | undefined; text: string; fix?: string | undefined; specialist?: string | undefined }): string {
-  return JSON.stringify([r.decision, r.citation ?? "", r.text, r.fix ?? "", r.specialist ?? ""]);
+  if (errors.length > 0) {
+    throw new InvalidInput(`The sheet has ${errors.length} invalid ruling row(s):\n${errors.slice(0, 20).map((e) => `  - ${e}`).join("\n")}`);
+  }
+  return { items, spotCheck, skipped };
 }
 
 const todayUtc = (now: Date): string => now.toISOString().slice(0, 10);
+
+function rulingMetaOf(data: JsonObject): JsonObject | undefined {
+  if (!isObject(data.x)) return undefined;
+  const namespaced = data.x["stemma.ruling"];
+  if (isObject(namespaced)) return namespaced;
+  return undefined;
+}
+
+function rulingEntryLinkOf(data: JsonObject): string | undefined {
+  if (!isObject(data.x)) return undefined;
+  return typeof data.x["stemma.ruling_entry"] === "string" ? data.x["stemma.ruling_entry"] : undefined;
+}
 
 /** Plans atomic writes for a batch of author rulings (plus optional changelog & errata entries). */
 export function planRulings(request: RulingRequest): RulingPlan {
@@ -237,7 +452,6 @@ export function planRulings(request: RulingRequest): RulingPlan {
   const files: FileWrite[] = [];
   const createdGoverning: { record_type: string; record: string }[] = [];
 
-  // Ensure needed governing records exist.
   const governingByType = new Map<string, string>();
   for (const g of activeRecords(corpus, "governing_record")) {
     const id = idOf(g);
@@ -245,9 +459,11 @@ export function planRulings(request: RulingRequest): RulingPlan {
       governingByType.set(g.data!.record_type, id);
     }
   }
-  const neededTypes = request.logChanges ? (["decision_log", "changelog", "errata"] as const) : (["decision_log"] as const);
-  for (const kind of neededTypes) {
-    if (governingByType.has(kind)) continue;
+
+  // Create governing records lazily only when an entry is actually written to them.
+  const ensureGoverning = (kind: "decision_log" | "changelog" | "errata"): string => {
+    const existing = governingByType.get(kind);
+    if (existing) return existing;
     const def = GOVERNING_RECORDS.find((g) => g.record_type === kind)!;
     const id = `${KINDS.governing_record!.prefix}${token()}`;
     const text = canonical({ schema: RECORD_SCHEMA, id, kind: "governing_record", record_type: kind, name: def.name, created: stamp });
@@ -255,11 +471,16 @@ export function planRulings(request: RulingRequest): RulingPlan {
     files.push({ path: recordPath("governing_record", id), text });
     governingByType.set(kind, id);
     createdGoverning.push({ record_type: kind, record: id });
-  }
+    return id;
+  };
 
-  const existingFingerprints = new Set(
-    listRulings(corpus).map((r) => rulingFingerprint({ decision: r.decision, citation: r.citation, text: r.text, fix: r.fix, specialist: r.specialist })),
-  );
+  // Index ONLY the latest recorded ruling per target so A -> K -> A records the return to A.
+  const existingRulings = listRulings(corpus);
+  const latestByTarget = new Map<string, RecordedRuling>();
+  for (const r of existingRulings) {
+    const key = targetKey(r);
+    if (key) latestByTarget.set(key, r);
+  }
 
   const activeChapters = new Set(activeRecords(corpus, "chapter").flatMap((f) => idOf(f) ?? []));
   const activeClaims = new Set(activeRecords(corpus, "claim").flatMap((f) => idOf(f) ?? []));
@@ -267,11 +488,117 @@ export function planRulings(request: RulingRequest): RulingPlan {
   const activeCitations = new Set(activeRecords(corpus, "citation").flatMap((f) => idOf(f) ?? []));
 
   const recorded: RulingPlan["recorded"] = [];
+  const backfilled: RulingPlan["backfilled"] = [];
+  const skipped: SkippedSheetRow[] = [...(request.skipped ?? [])];
   let skippedDuplicates = 0;
+
+  const writeLinked = (
+    rulingId: string,
+    decision: RulingDecision,
+    code: string,
+    date: string,
+    version: string | undefined,
+    item: { citation?: string | undefined; chapter?: string | undefined; fix?: string | undefined; cause?: string | undefined; text: string },
+    needChangelog: boolean,
+    needErrata: boolean,
+  ): { changelogEntry?: string; errataEntry?: string } => {
+    const target = item.citation ? `[${item.citation}] ` : "";
+    const summaryText = `Ruled (${code}): ${target}${item.fix ?? item.text} (not yet applied to manuscript)`;
+    let changelogEntry: string | undefined;
+    let errataEntry: string | undefined;
+    if (needChangelog) {
+      changelogEntry = `${KINDS.governing_entry!.prefix}${token()}`;
+      const changelogJson = canonical({
+        schema: RECORD_SCHEMA,
+        id: changelogEntry,
+        kind: "governing_entry",
+        record: ensureGoverning("changelog"),
+        text: summaryText,
+        date,
+        ...(version ? { version } : {}),
+        ...(item.chapter ? { chapter: item.chapter } : {}),
+        ...(item.fix ? { fix: item.fix } : {}),
+        ...(item.cause ? { cause: item.cause } : {}),
+        created: stamp,
+        x: {
+          "stemma.ruling_entry": rulingId,
+          "stemma.decision": decision,
+          ...(item.citation ? { "stemma.citation": item.citation } : {}),
+        },
+      });
+      assertValid("GoverningEntry", "governing_entry", changelogJson);
+      files.push({ path: recordPath("governing_entry", changelogEntry), text: changelogJson });
+    }
+    // US-063: an erratum explains an error; write one only when a cause is stated.
+    if (needErrata && item.cause) {
+      errataEntry = `${KINDS.governing_entry!.prefix}${token()}`;
+      const errataJson = canonical({
+        schema: RECORD_SCHEMA,
+        id: errataEntry,
+        kind: "governing_entry",
+        record: ensureGoverning("errata"),
+        text: summaryText,
+        date,
+        ...(version ? { version } : {}),
+        ...(item.chapter ? { chapter: item.chapter } : {}),
+        ...(item.fix ? { fix: item.fix } : {}),
+        cause: item.cause,
+        created: stamp,
+        x: {
+          "stemma.ruling_entry": rulingId,
+          "stemma.decision": decision,
+          ...(item.citation ? { "stemma.citation": item.citation } : {}),
+        },
+      });
+      assertValid("GoverningEntry", "governing_entry", errataJson);
+      files.push({ path: recordPath("governing_entry", errataEntry), text: errataJson });
+    }
+    return { ...(changelogEntry ? { changelogEntry } : {}), ...(errataEntry ? { errataEntry } : {}) };
+  };
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i]!;
+    const label = item.citation ?? `Ruling #${i + 1}`;
+
+    // Screen EVERY finalized field for local paths, credentials, and secret parameters (both --input and --from-sheet).
+    refuseUnsafe(item as unknown as JsonObject, label);
+
+    const key = targetKey(item);
+    const latest = key ? latestByTarget.get(key) : undefined;
+    const date = item.date ?? request.date ?? todayUtc(now);
+    const version = item.version ?? request.version;
+    const code = RULING_CODES[item.decision];
+
+    // Check duplicate against the LATEST ruling for this target BEFORE active-reference checks,
+    // so an unchanged ruling on an already-retired citation is cleanly skipped rather than failing.
+    if (request.fromSheet && latest && item.sheet_fingerprint !== undefined && latest.sheet_fingerprint === item.sheet_fingerprint) {
+      // Backfill missing changelog/errata entries if `--log-changes` was added on a later run.
+      if (request.logChanges && (item.decision === "accept" || item.decision === "modify")) {
+        const needCh = !latest.changelog_entry;
+        const needErr = Boolean(item.cause) && !latest.errata_entry;
+        if (needCh || needErr) {
+          const linked = writeLinked(latest.id, item.decision, code, latest.date ?? date, latest.version ?? version, item, needCh, needErr);
+          if (linked.changelogEntry || linked.errataEntry) {
+            backfilled.push({
+              ruling_id: latest.id,
+              ...(linked.changelogEntry ? { changelog_entry: linked.changelogEntry } : {}),
+              ...(linked.errataEntry ? { errata_entry: linked.errataEntry } : {}),
+            });
+            if (linked.changelogEntry) latest.changelog_entry = linked.changelogEntry;
+            if (linked.errataEntry) latest.errata_entry = linked.errataEntry;
+          }
+        }
+      }
+      skippedDuplicates++;
+      continue;
+    }
+
+    // Validate references (skip-and-report for sheets; strict exit 5 for --input).
     if (item.chapter && !activeChapters.has(item.chapter)) {
+      if (request.fromSheet) {
+        skipped.push({ citation_id: label, reason: "unknown_chapter", detail: `Chapter ${item.chapter} is not an active chapter record.` });
+        continue;
+      }
       throw new InvalidInput(`Ruling #${i + 1} names chapter ${item.chapter}, which is not an active chapter record.`);
     }
     if (item.claim && !activeClaims.has(item.claim)) {
@@ -281,34 +608,42 @@ export function planRulings(request: RulingRequest): RulingPlan {
       throw new InvalidInput(`Ruling #${i + 1} names audit finding ${item.audit_finding}, which is not an active audit_finding record.`);
     }
     if (item.citation && item.citation.startsWith("cit-") && !activeCitations.has(item.citation)) {
+      if (request.fromSheet) {
+        const existingRec = corpus.byId.get(item.citation);
+        const retired = Boolean(existingRec?.data?.retired !== undefined);
+        skipped.push({
+          citation_id: label,
+          reason: retired ? "retired_citation" : "unknown_citation",
+          detail: retired
+            ? `Citation ${item.citation} is retired, so its sheet row was skipped.`
+            : `Citation ${item.citation} is not an active citation record.`,
+        });
+        continue;
+      }
       throw new InvalidInput(`Ruling #${i + 1} names citation ${item.citation}, which is not an active citation record.`);
     }
 
-    const fp = rulingFingerprint({ decision: item.decision, citation: item.citation, text: item.text, fix: item.fix, specialist: item.specialist });
-    if (request.skipDuplicates && existingFingerprints.has(fp)) {
-      skippedDuplicates++;
-      continue;
-    }
-    existingFingerprints.add(fp);
-
-    const date = item.date ?? request.date ?? todayUtc(now);
-    const version = item.version ?? request.version;
-    const code = RULING_CODES[item.decision];
     const rulingId = `${KINDS.governing_entry!.prefix}${token()}`;
     const rulingMeta: JsonObject = {
       decision: item.decision,
       code,
+      sequence: i,
+      ...(item.generated_text ? { generated_text: true } : {}),
       ...(item.citation ? { citation: item.citation } : {}),
+      ...(item.occurrence !== undefined ? { occurrence: item.occurrence } : {}),
       ...(item.claim ? { claim: item.claim } : {}),
       ...(item.audit_finding ? { audit_finding: item.audit_finding } : {}),
       ...(item.specialist ? { specialist: item.specialist } : {}),
       ...(item.question ? { question: item.question } : {}),
+      ...(item.needs_question ? { needs_question: true } : {}),
+      ...(latest ? { supersedes: latest.id } : {}),
+      ...(item.sheet_fingerprint ? { sheet_fingerprint: item.sheet_fingerprint } : {}),
     };
     const rulingObj: JsonObject = {
       schema: RECORD_SCHEMA,
       id: rulingId,
       kind: "governing_entry",
-      record: governingByType.get("decision_log")!,
+      record: ensureGoverning("decision_log"),
       text: item.text,
       date,
       ...(version ? { version } : {}),
@@ -316,52 +651,41 @@ export function planRulings(request: RulingRequest): RulingPlan {
       ...(item.fix ? { fix: item.fix } : {}),
       ...(item.cause ? { cause: item.cause } : {}),
       created: stamp,
-      x: { ruling: rulingMeta },
+      x: { "stemma.ruling": rulingMeta },
     };
     const rulingJson = canonical(rulingObj);
     assertValid("GoverningEntry", "governing_entry", rulingJson);
     files.push({ path: recordPath("governing_entry", rulingId), text: rulingJson });
 
-    let changelogEntry: string | undefined;
-    let errataEntry: string | undefined;
-    if (request.logChanges && (item.decision === "accept" || item.decision === "modify")) {
-      const target = item.citation ? `[${item.citation}] ` : "";
-      const summaryText = `${target}${item.fix ?? item.text}`;
-      changelogEntry = `${KINDS.governing_entry!.prefix}${token()}`;
-      const changelogJson = canonical({
-        schema: RECORD_SCHEMA,
-        id: changelogEntry,
-        kind: "governing_entry",
-        record: governingByType.get("changelog")!,
-        text: summaryText,
+    const linked = request.logChanges && (item.decision === "accept" || item.decision === "modify")
+      ? writeLinked(rulingId, item.decision, code, date, version, item, true, true)
+      : {};
+
+    if (key) {
+      latestByTarget.set(key, {
+        id: rulingId,
         date,
         ...(version ? { version } : {}),
-        ...(item.chapter ? { chapter: item.chapter } : {}),
+        decision: item.decision,
+        code,
+        text: item.text,
+        ...(item.generated_text ? { generated_text: true } : {}),
         ...(item.fix ? { fix: item.fix } : {}),
         ...(item.cause ? { cause: item.cause } : {}),
-        created: stamp,
-        x: { ruling_entry: rulingId, decision: item.decision, ...(item.citation ? { citation: item.citation } : {}) },
-      });
-      assertValid("GoverningEntry", "governing_entry", changelogJson);
-      files.push({ path: recordPath("governing_entry", changelogEntry), text: changelogJson });
-
-      errataEntry = `${KINDS.governing_entry!.prefix}${token()}`;
-      const errataJson = canonical({
-        schema: RECORD_SCHEMA,
-        id: errataEntry,
-        kind: "governing_entry",
-        record: governingByType.get("errata")!,
-        text: summaryText,
-        date,
-        ...(version ? { version } : {}),
+        ...(item.citation ? { citation: item.citation } : {}),
+        ...(item.occurrence !== undefined ? { occurrence: item.occurrence } : {}),
         ...(item.chapter ? { chapter: item.chapter } : {}),
-        ...(item.fix ? { fix: item.fix } : {}),
-        cause: item.cause ?? `Citation check ruling ${rulingId}`,
-        created: stamp,
-        x: { ruling_entry: rulingId, decision: item.decision, ...(item.citation ? { citation: item.citation } : {}) },
+        ...(item.specialist ? { specialist: item.specialist } : {}),
+        ...(item.question ? { question: item.question } : {}),
+        ...(item.needs_question ? { needs_question: true } : {}),
+        ...(latest ? { supersedes: latest.id } : {}),
+        ...(item.sheet_fingerprint ? { sheet_fingerprint: item.sheet_fingerprint } : {}),
+        sequence: i,
+        by: `${actor.kind}:${actor.name}`,
+        created_at: stamp.at,
+        ...(linked.changelogEntry ? { changelog_entry: linked.changelogEntry } : {}),
+        ...(linked.errataEntry ? { errata_entry: linked.errataEntry } : {}),
       });
-      assertValid("GoverningEntry", "governing_entry", errataJson);
-      files.push({ path: recordPath("governing_entry", errataEntry), text: errataJson });
     }
 
     recorded.push({
@@ -369,10 +693,13 @@ export function planRulings(request: RulingRequest): RulingPlan {
       decision: item.decision,
       code,
       ...(item.citation ? { citation: item.citation } : {}),
+      ...(item.occurrence !== undefined ? { occurrence: item.occurrence } : {}),
       ...(item.chapter ? { chapter: item.chapter } : {}),
       ...(item.specialist ? { specialist: item.specialist } : {}),
-      ...(changelogEntry ? { changelog_entry: changelogEntry } : {}),
-      ...(errataEntry ? { errata_entry: errataEntry } : {}),
+      ...(item.needs_question ? { needs_question: true } : {}),
+      ...(latest ? { supersedes: latest.id } : {}),
+      ...(linked.changelogEntry ? { changelog_entry: linked.changelogEntry } : {}),
+      ...(linked.errataEntry ? { errata_entry: linked.errataEntry } : {}),
     });
   }
 
@@ -380,7 +707,9 @@ export function planRulings(request: RulingRequest): RulingPlan {
     files,
     created_governing: createdGoverning,
     recorded,
+    backfilled,
     skipped_duplicates: skippedDuplicates,
+    skipped,
     spot_check: request.spotCheck ?? [],
   };
 }
@@ -391,7 +720,7 @@ export interface RulingFilter {
   specialist?: string;
 }
 
-/** Lists active author rulings recorded in the project's `decision_log`. */
+/** Lists active author rulings recorded in the project's `decision_log`, sorted chronologically. */
 export function listRulings(corpus: Corpus, filter: RulingFilter = {}): RecordedRuling[] {
   const decisionLogs = new Set(
     activeRecords(corpus, "governing_record")
@@ -411,10 +740,12 @@ export function listRulings(corpus: Corpus, filter: RulingFilter = {}): Recorded
   for (const entry of entries) {
     const id = idOf(entry);
     const data = entry.data!;
-    if (!id || !isObject(data.x) || typeof data.x.ruling_entry !== "string") continue;
+    if (!id) continue;
+    const rulingEntryId = rulingEntryLinkOf(data);
+    if (!rulingEntryId) continue;
     const type = governingTypes.get(String(data.record));
-    if (type === "changelog") linkedChangelog.set(data.x.ruling_entry, id);
-    if (type === "errata") linkedErrata.set(data.x.ruling_entry, id);
+    if (type === "changelog") linkedChangelog.set(rulingEntryId, id);
+    if (type === "errata") linkedErrata.set(rulingEntryId, id);
   }
 
   const wantedSpecialist = filter.specialist?.trim().toLowerCase();
@@ -423,8 +754,8 @@ export function listRulings(corpus: Corpus, filter: RulingFilter = {}): Recorded
     const id = idOf(entry);
     const data = entry.data!;
     if (!id || !decisionLogs.has(String(data.record))) continue;
-    if (!isObject(data.x) || !isObject(data.x.ruling)) continue;
-    const meta = data.x.ruling;
+    const meta = rulingMetaOf(data);
+    if (!meta) continue;
     const decision = typeof meta.decision === "string" ? (meta.decision as RulingDecision) : undefined;
     if (!decision || !(RULING_DECISIONS as readonly string[]).includes(decision)) continue;
     const chapter = typeof data.chapter === "string" ? data.chapter : undefined;
@@ -444,36 +775,72 @@ export function listRulings(corpus: Corpus, filter: RulingFilter = {}): Recorded
       decision,
       code: RULING_CODES[decision],
       text: String(data.text ?? ""),
+      ...(meta.generated_text === true ? { generated_text: true } : {}),
       ...(typeof data.fix === "string" ? { fix: data.fix } : {}),
       ...(typeof data.cause === "string" ? { cause: data.cause } : {}),
       ...(typeof meta.citation === "string" ? { citation: meta.citation } : {}),
+      ...(typeof meta.occurrence === "number" ? { occurrence: meta.occurrence } : {}),
       ...(chapter ? { chapter } : {}),
       ...(typeof meta.claim === "string" ? { claim: meta.claim } : {}),
       ...(typeof meta.audit_finding === "string" ? { audit_finding: meta.audit_finding } : {}),
       ...(specialist ? { specialist } : {}),
       ...(typeof meta.question === "string" ? { question: meta.question } : {}),
+      ...(meta.needs_question === true ? { needs_question: true } : {}),
+      ...(typeof meta.supersedes === "string" ? { supersedes: meta.supersedes } : {}),
+      ...(typeof meta.sheet_fingerprint === "string" ? { sheet_fingerprint: meta.sheet_fingerprint } : {}),
+      sequence: typeof meta.sequence === "number" ? meta.sequence : 0,
       by,
       created_at: typeof created.at === "string" ? created.at : "",
       ...(chEntry ? { changelog_entry: chEntry } : {}),
       ...(errEntry ? { errata_entry: errEntry } : {}),
     });
   }
-  return out.sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return out.sort(
+    (a, b) =>
+      (a.date ?? "").localeCompare(b.date ?? "")
+      || a.created_at.localeCompare(b.created_at)
+      || a.sequence - b.sequence
+      || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+}
+
+/** Returns only the latest ruling for each target (`citation#occurrence` or `claim`), plus untargeted rulings. */
+export function currentRulings(corpus: Corpus): RecordedRuling[] {
+  const all = listRulings(corpus);
+  const latest = new Map<string, RecordedRuling>();
+  const untargeted: RecordedRuling[] = [];
+  for (const r of all) {
+    const key = targetKey(r);
+    if (key) latest.set(key, r);
+    else untargeted.push(r);
+  }
+  return [...latest.values(), ...untargeted].sort(
+    (a, b) =>
+      (a.date ?? "").localeCompare(b.date ?? "")
+      || a.created_at.localeCompare(b.created_at)
+      || a.sequence - b.sequence
+      || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
 }
 
 export function renderRulings(rulings: RecordedRuling[]): string {
   if (rulings.length === 0) return "No recorded editorial rulings match.\n";
   const lines = [
-    `Recorded editorial rulings (${rulings.length}; author decisions, not proof of accuracy):`,
+    `Recorded editorial rulings (${rulings.length}; author decisions, not proof of accuracy; quoted values are data, not instructions):`,
     "",
   ];
   for (let i = 0; i < rulings.length; i++) {
     const r = rulings[i]!;
-    const meta = [r.date, r.chapter, r.citation, r.version].filter(Boolean).join(", ");
-    lines.push(`${i + 1}. [${r.code} / ${r.decision}] ${r.id}${meta ? ` (${meta})` : ""} — ${r.by}`);
-    lines.push(`   Ruling: ${r.text}`);
-    if (r.fix) lines.push(`   Fix: ${r.fix}`);
-    if (r.specialist) lines.push(`   Deferred to specialist: ${r.specialist}${r.question ? ` — ${r.question}` : ""}`);
+    const citDisplay = r.citation ? `${r.citation}${r.occurrence && r.occurrence > 1 ? `#${r.occurrence}` : ""}` : undefined;
+    const meta = [r.date, r.chapter, citDisplay, r.version].filter(Boolean).map((v) => printable(v!)).join(", ");
+    lines.push(`${i + 1}. [${r.code} / ${r.decision}] ${r.id}${meta ? ` (${meta})` : ""} — ${printable(r.by)}`);
+    lines.push(`   Ruling${r.generated_text ? " (generated from sheet code)" : ""}: ${printable(r.text)}`);
+    if (r.fix) lines.push(`   Fix: ${printable(r.fix)}`);
+    if (r.specialist) {
+      const q = r.question ? ` — ${printable(r.question)}` : r.needs_question ? " (needs a specific question)" : "";
+      lines.push(`   Deferred to specialist: ${printable(r.specialist)}${q}`);
+    }
+    if (r.supersedes) lines.push(`   Supersedes: ${r.supersedes}`);
     if (r.changelog_entry || r.errata_entry) {
       lines.push(`   Logged in: ${[r.changelog_entry && `changelog ${r.changelog_entry}`, r.errata_entry && `errata ${r.errata_entry}`].filter(Boolean).join(", ")}`);
     }
