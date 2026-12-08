@@ -586,6 +586,8 @@ address without that part, as the refusal says; do not disguise it to get it in.
 | `record show <id>` / `record search "<words>" [--kind <kind>] [--limit <n>] [--offset <n>]` | The explorer's record page (fields, states, links both ways, and references it cannot show) and its search; writes nothing |
 | `record trace <record id \| chp-id:line \| chp-id#<sentence digest>>` | From a sentence to its claims, evidence, passages and sources, or from a claim, note, passage, source or citation back to the sentences; lists every broken, missing or withheld link. A sentence of a document outside the manuscript is traced from its citation ID |
 | `status <psg-id \| source id \| citation key>... [--input <file\|->] [--format json]` | For each passage named: whether its words and locator still stand in the source file held here, the source file and original it rests on, their capture time and version, who recorded it, a person's review, and any newer capture; for each source, its source files and passages. Writes nothing and exits 0 whatever it finds. Its JSON (`schema_version` 1) is the form scripts outside Stemma rely on (see Reading and tracing records) |
+| `ledger [--chapter <id>] [--actionable]` | Project each citation in the project (or one chapter) into a numbered checking row: sentence, source and locator, linked passage extract (or held source page address for an unlinked citation), open check findings, recorded model support verdict, and any `audit_finding` repair proposal. `--actionable` lists only rows with an open finding, a non-`supported`/stale model judgment, or a proposed repair. Writes nothing and exits 0 |
+| `ledger sheet <file> [--chapter <id>] [--actionable]` | Write or refresh a `docsync.sheet/1` JSON citation ledger inside the project (for syncing with `.xlsx`, Google Sheets, or Office 365 through `docsync`): updates file-owned cells from Stemma records, keeps all sheet-owned answers (`verdict`, `ruling`, `fix`, `specialist`, `reviewer`, `note`) intact, and marks removed citations `retired` |
 | `graph neighbors <record id> [--depth <n>] [--limit <n>]` | What a record is connected to, and how much was left out |
 | `browse [--no-open] [--idle-minutes <n>] [--originals <path>]...` | Serve the explorer to the author's browser on this computer until stopped. Run it only as a background command (see Browsing the records) |
 | `mcp` | The Stemma tools your host starts for you (see Stemma's tools). Never run it yourself |
@@ -1356,18 +1358,34 @@ Build whenever the author asks, whatever is open.
   `typesetting_failed` means Typst ran and could not typeset: give what it said.
   It is not a missing tool, which is `typst_unavailable`.
 
-## Editing a manuscript in a shared doc or Word file
+## Editing a manuscript in a shared doc, Word file, or spreadsheet ledger
 
-When the author wants to edit or discuss a manuscript file in a Claude Doc, or
-keep it in step with a Word file that co-authors edit, such as one in a OneDrive,
-Dropbox or iCloud Drive folder, or bring a reviewer's edits back, use the
-`docsync` skill. It comes from a separate plugin that Claude Code installs with
-Stemma. Word files need docsync 0.2.0 or later; if the installed one has no Word
-commands, tell the author it needs updating. Do not sync by exporting a doc or
-converting a Word file over the manuscript, or by copying text across by hand. If
-the skill is not available, say that shared editing needs the docsync plugin
-(https://github.com/DocumentDrivenDX/docsync), install it only if the author
-asks, and carry on in the file. Nothing else in Stemma uses it.
+When the author wants to edit or discuss a manuscript file in a Claude Doc,
+keep it in step with a Word file that co-authors edit (such as one in a OneDrive,
+Dropbox or iCloud Drive folder), bring a reviewer's edits back, or review a
+citation ledger in a spreadsheet (`.xlsx`, Google Sheet, or Office 365 workbook),
+use the `docsync` skill. It comes from a separate plugin that Claude Code installs with
+Stemma. Word files and spreadsheet ledgers need a `docsync` version that has those
+commands; if the installed one lacks them, tell the author it needs updating. Do
+not sync by exporting a doc or converting a Word file over the manuscript, or by
+copying text across by hand. If the skill is not available, say that shared
+editing needs the docsync plugin (https://github.com/DocumentDrivenDX/docsync),
+install it only if the author asks, and carry on in the file. Nothing else in
+Stemma uses it.
+
+- **Spreadsheet citation ledgers.** Run `ledger sheet <file>` (for example
+  `ledger/citations.json`, outside `records/`, `sources/`, `manuscript/`, and
+  `.stemma/`) to write or refresh a `docsync.sheet/1` JSON ledger from Stemma's
+  records, then use `docsync` (`sheet bind`, `sheet push`, `sheet pull`) to keep
+  that committed JSON file in step with `.xlsx`, Google Sheets, or Office 365.
+  Refreshing updates only file-owned columns (`citation_id`, `chapter`,
+  `sentence`, `source`, `locator`, `extract`, `findings`, `model_verdict`,
+  `proposed_fix`, `status`) and preserves every sheet-owned cell (`verdict`,
+  `ruling`, `fix`, `specialist`, `reviewer`, `note`, and any custom columns).
+  Tell the author before the first push that anyone shared on the spreadsheet
+  can read the sentences and extracts in the ledger, and pass on any coordinate
+  warning. `model_verdict` is a recorded model judgment, never proof; `verdict`
+  is written by the person on the sheet. Never commit `.xlsx` files or tokens.
 
 - Before the first doc, tell the author it is a hosted copy of the whole
   manuscript, quotations included. Before the first Word file in a shared folder,

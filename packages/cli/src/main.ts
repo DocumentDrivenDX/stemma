@@ -18,6 +18,7 @@ import { group as files } from "./commands/files.ts";
 import { group as graph } from "./commands/graph.ts";
 import { group as ingest } from "./commands/ingest.ts";
 import { group as key } from "./commands/key.ts";
+import { group as ledger } from "./commands/ledger.ts";
 import { group as library } from "./commands/library.ts";
 import { group as map } from "./commands/map.ts";
 import { group as mcp } from "./commands/mcp.ts";
@@ -62,6 +63,7 @@ export const GROUPS: CommandGroup[] = [
   library,
   record,
   status,
+  ledger,
   report,
   key,
   resolve,
