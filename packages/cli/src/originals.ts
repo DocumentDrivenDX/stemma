@@ -103,7 +103,7 @@ export async function originalsAdd(options: Options, paths: string[]): Promise<n
     const lines = [
       ...(result.added.length > 0 ? [`Saved ${result.added.length} originals place(s) on this computer for this project (outside the repository):`, ...result.added.map((p) => `  ${p}`)] : []),
       ...(result.alreadySaved.length > 0 ? [`Already saved (${result.alreadySaved.length}):`, ...result.alreadySaved.map((p) => `  ${p}`)] : []),
-      "Used by `browse` and the explorer's `open` tool on this computer. If the explorer is already running, stop it and open it again to use new places.",
+      "Used by `browse`, `spot-check`, and the explorer's `open` tool on this computer. If the explorer is already running, stop it and open it again to use new places.",
     ];
     emit(options, { places: result.places, added: result.added, already_saved: result.alreadySaved }, `${lines.join("\n")}\n`);
     return 0;

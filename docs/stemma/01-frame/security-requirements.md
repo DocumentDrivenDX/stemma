@@ -138,10 +138,11 @@ controls cover only its instructions and its own commands.
 
 ### Data Protection
 
-- **SEC-015**: No binary of a source is written into the project: converters
-  write only text source files, originals go only to the ignored
-  `.stemma/originals/` cache, a stray file in `sources/` is reported, and a
-  changed or missing part is detected by digest.
+- **SEC-015**: No binary of a source is written into tracked project files:
+  converters write only text source files, originals go only to the ignored
+  `.stemma/originals/` cache (and author-only `spot-check` working PDFs go only
+  to a git-ignored `.pdf` path under `build/`), a stray file in `sources/` is
+  reported, and a changed or missing part is detected by digest.
 - **SEC-016**: A seeded structured restricted value appears in no tracked file,
   derived file, report field, or reviewer output. A restricted-store path inside
   the project is refused.

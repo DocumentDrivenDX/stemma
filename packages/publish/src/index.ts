@@ -10,3 +10,4 @@ export * from "./print.ts";
 export * from "./report.ts";
 export * from "./typst.ts";
 export * from "./manuscript.ts";
+export * from "./spot-check.ts";

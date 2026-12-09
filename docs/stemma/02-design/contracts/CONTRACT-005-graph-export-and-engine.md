@@ -1355,7 +1355,10 @@ too large; or it could not be drawn.
 - **What is shown is the whole file's page.** An original can show what the
   source text and an export leave out, such as a download stamp that names a
   person, or a restricted position. It is shown on the author's computer only,
-  and no export holds it.
+  and no reviewer or graph export holds it. The one explicit author-only
+  exception is `spot-check` (CONTRACT-002 B), which writes a git-ignored working
+  PDF on the author's computer for page-level verification and marks every packet
+  as not for distribution.
 
 **Highlighting on originals.** A highlight on an original is a claim that the
 quoted words are there. A wrong one is the worst failure this page can have, so
