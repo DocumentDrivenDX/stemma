@@ -1,5 +1,5 @@
 // Targeted specialist question batches (`specialist export` and `specialist import`;
-// CONTRACT-002 B17). Exports deferred questions for one specialist across one or
+// CONTRACT-002 B18). Exports deferred questions for one specialist across one or
 // more chapters as Markdown, structured JSON (`stemma.specialist-batch/0`), and a
 // `docsync.sheet/1` ledger, and imports answers back as untrusted outside data.
 import {

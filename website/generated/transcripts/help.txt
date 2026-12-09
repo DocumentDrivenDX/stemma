@@ -8,6 +8,10 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              record the stated thesis, audience, scope, citation style, constructs and methodology, and
              create the missing changelog, errata and decision log; replaces nothing unless the input names it
   log add --record <governing record id> --input <file|-> --actor <kind>:<name>
+  ruling record (--input <file|-> | --from-sheet <file>) --actor person:<name> [--version <label>] [--date <YYYY-MM-DD>] [--log-changes]
+             record dated, word-for-word author rulings (A/accept, M/modify, K/keep, B/defer) in the decision log, and optionally log accepted/modified changes in changelog and errata
+  ruling list [--chapter <id>] [--decision accept|modify|keep|defer] [--specialist <name>]
+             list recorded editorial rulings
   voice show [<shipped profile id>]
              the shipped voice profiles and the one the project has in effect; or one shipped profile
   voice record --input <file|-> --actor <kind>:<name>
@@ -82,6 +86,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   build reviewer
              a package for a reviewer: PDF, offline explorer, redacted report and disclosure; no source text
   build report [<dir>] [--check] [--pdf]
+  spot-check <citation or passage id>... [--out <file>] [--originals <path>]... [--note <text>]
+             build an author working PDF showing original source pages with deterministic highlights or scan estimates
   takeover <file.docx|file.pdf> [--library <file>]... [--again] [--separate] [--actor <kind>:<name>]
              take one Word or PDF chapter into the project: records, an unverified graph and a Stemma
              copy; the originals are only read. Run once for each file. --library reads a .bib, .json,
@@ -108,6 +114,10 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   record trace <record id | chp-id:line | chp-id#sentence>
   status <passage id | source id | citation key>... [--input <file|->]
              whether each passage still checks, what it rests on, and who recorded and reviewed it; writes nothing, exits 0
+  ledger [--chapter <id>] [--actionable]
+             show each citation as one checking row: sentence, source, locator, extract, findings, model verdict, repair
+  ledger sheet <file> [--chapter <id>] [--actionable]
+             write or refresh a docsync.sheet/1 JSON ledger for syncing with .xlsx, Google Sheets, or Office 365
   report record --input <file|-> --actor <kind>:<name>   add the notes, claims, attestations, citations and cited sentences a file lists
   key rename <source id|key> <new key> --actor <kind>:<name>
   resolve <source id|key>... --actor <kind>:<name> [--via crossref|internet_archive --identifier <value>] [--chapters]
@@ -151,7 +161,13 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   map places [--audience author]
   browse [--no-open] [--idle-minutes <n>] [--originals <path>]...
              serves the explorer to a browser on this computer until stopped;
-             originals are shown from .stemma/originals/ and the named places
+             originals are shown from .stemma/originals/, named places, and places saved with `originals add`
+  originals add <path>...
+             save folders or files on this computer where browse and the MCP explorer look for originals
+  originals remove <path>...
+             remove saved originals places for this project on this computer
+  originals list
+             list saved originals places for this project on this computer
   mcp [--idle-minutes <n>] [--opener <program>]
              read-only tools for an agent over standard input and output (MCP);
              the plugin declares it, and the host starts it

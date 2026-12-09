@@ -1,5 +1,5 @@
 // Targeted specialist question batches (`specialist export` and `specialist import`;
-// CONTRACT-002 B17). All records and names are invented.
+// CONTRACT-002 B18). All records and names are invented.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -164,7 +164,7 @@ async function runCli(args: string[]): Promise<{ code: number; stdout: string; s
   return { code: done.exitCode, stdout: done.stdout.toString(), stderr: done.stderr.toString() };
 }
 
-describe("specialist export and import (CONTRACT-002 B17)", () => {
+describe("specialist export and import (CONTRACT-002 B18)", () => {
   test("exports deferred rulings with docsync.sheet/1 column `id`s, page ranges, claim provenance, stable row keys, and non-ASCII slug hashing", () => {
     const root = makeProject();
     const corpus = loadCorpus(readProject(root));

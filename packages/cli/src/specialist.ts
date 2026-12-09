@@ -1,4 +1,4 @@
-// `specialist export` and `specialist import` (CONTRACT-002 B17).
+// `specialist export` and `specialist import` (CONTRACT-002 B18).
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {

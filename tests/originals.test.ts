@@ -448,7 +448,7 @@ describe("US-121 the built command", () => {
     const dir = writeOriginalsProject(pdfTie(bytes));
     const run = await Run.command(["browse", "--no-open", "--project", dir]);
     await run.until(() => run.stdout.includes("without use"));
-    expect(run.stdout).toContain("Originals are looked for only in .stemma/originals/. Name where yours are with --originals <folder>.");
+    expect(run.stdout).toContain("Originals are looked for only in .stemma/originals/. Save a folder on this computer with `originals add <folder>` or pass --originals <folder>.");
     await run.stop();
     mkdirSync(join(dir, ".stemma/originals"), { recursive: true });
     writeFileSync(join(dir, ".stemma/originals", sha(bytes)), bytes);

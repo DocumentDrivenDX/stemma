@@ -18,9 +18,11 @@ import { group as files } from "./commands/files.ts";
 import { group as graph } from "./commands/graph.ts";
 import { group as ingest } from "./commands/ingest.ts";
 import { group as key } from "./commands/key.ts";
+import { group as ledger } from "./commands/ledger.ts";
 import { group as library } from "./commands/library.ts";
 import { group as map } from "./commands/map.ts";
 import { group as mcp } from "./commands/mcp.ts";
+import { group as originals } from "./commands/originals.ts";
 import { group as passage } from "./commands/passage.ts";
 import { group as plan } from "./commands/plan.ts";
 import { group as project } from "./commands/project.ts";
@@ -32,10 +34,12 @@ import { group as restricted } from "./commands/restricted.ts";
 import { group as retire } from "./commands/retire.ts";
 import { group as setup } from "./commands/setup.ts";
 import { group as rounds } from "./commands/rounds.ts";
+import { group as ruling } from "./commands/ruling.ts";
 import { group as review } from "./commands/review.ts";
 import { group as reviewed } from "./commands/reviewed.ts";
 import { group as specialist } from "./commands/specialist.ts";
 import { group as source } from "./commands/source.ts";
+import { group as spotCheck } from "./commands/spot-check.ts";
 import { group as status } from "./commands/status.ts";
 import { group as suggestion } from "./commands/suggestion.ts";
 import { group as support } from "./commands/support.ts";
@@ -49,6 +53,7 @@ import { runtimeProblem } from "./runtime.ts";
 export const GROUPS: CommandGroup[] = [
   project,
   setup,
+  ruling,
   voice,
   plan,
   ingest,
@@ -58,12 +63,14 @@ export const GROUPS: CommandGroup[] = [
   passage,
   cite,
   build,
+  spotCheck,
   takeover,
   suggestion,
   rounds,
   library,
   record,
   status,
+  ledger,
   report,
   key,
   resolve,
@@ -80,6 +87,7 @@ export const GROUPS: CommandGroup[] = [
   restricted,
   map,
   browse,
+  originals,
   mcp,
   unbuilt,
 ];
