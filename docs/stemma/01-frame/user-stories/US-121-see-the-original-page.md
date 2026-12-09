@@ -49,7 +49,7 @@ original itself is US-123.
 
 ## Edge Cases
 
-- **No `--originals`**: Only the project's cache is looked in; the page says how to name more places.
+- **No `--originals` and no saved places**: Only the project's cache is looked in; the page says how to save a folder (`originals add`) or pass `--originals`.
 - **A named path that is a link or missing**: The command warns and does not look in it.
 - **A TIFF page image**: Said not to be shown; it is not converted.
 

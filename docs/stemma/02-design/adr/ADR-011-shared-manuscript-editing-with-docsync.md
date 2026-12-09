@@ -28,10 +28,16 @@ leaves a paragraph with brackets to be written back by hand.
 We will use [docsync](https://github.com/DocumentDrivenDX/docsync), a separate
 DocumentDrivenDX plugin, to keep a manuscript file in step with a shared copy: a
 Claude Doc, or, from docsync 0.2.0, a Word file that co-authors edit, typically
-in a folder a cloud drive syncs. For a Word file docsync changes the affected
+in a folder a cloud drive syncs, and to keep a committed `docsync.sheet/1`
+citation-ledger JSON file in step with a spreadsheet (`.xlsx`, Google Sheet, or
+Office 365 workbook). For a Word file docsync changes the affected
 text in the existing file instead of rebuilding it, and commits a text snapshot
 of the last synced state, never the file
 ([design](https://github.com/DocumentDrivenDX/docsync/blob/main/docs/word.md)).
+For a spreadsheet ledger, Stemma writes and refreshes the file-owned columns of
+the JSON ledger (`stemma ledger sheet <file>`) while preserving every
+sheet-owned cell, and docsync moves cells between that committed JSON file and
+the spreadsheet ([sheet design](https://github.com/DocumentDrivenDX/docsync/blob/main/docs/sheet.md)).
 This is not Word export (FR-40), which stays deferred: nothing builds a
 publication in Word. The Claude Docs part is a TypeScript port of `draftsync` on
 the same pinned Bun, with those manuscript cases handled and nothing specific to
