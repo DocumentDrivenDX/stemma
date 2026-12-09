@@ -481,6 +481,7 @@ export function planRulings(request: RulingRequest): RulingPlan {
     const key = targetKey(r);
     if (key) latestByTarget.set(key, r);
   }
+  let nextSequence = existingRulings.reduce((max, r) => Math.max(max, r.sequence), -1) + 1;
 
   const activeChapters = new Set(activeRecords(corpus, "chapter").flatMap((f) => idOf(f) ?? []));
   const activeClaims = new Set(activeRecords(corpus, "claim").flatMap((f) => idOf(f) ?? []));
@@ -624,10 +625,11 @@ export function planRulings(request: RulingRequest): RulingPlan {
     }
 
     const rulingId = `${KINDS.governing_entry!.prefix}${token()}`;
+    const seq = nextSequence++;
     const rulingMeta: JsonObject = {
       decision: item.decision,
       code,
-      sequence: i,
+      sequence: seq,
       ...(item.generated_text ? { generated_text: true } : {}),
       ...(item.citation ? { citation: item.citation } : {}),
       ...(item.occurrence !== undefined ? { occurrence: item.occurrence } : {}),
@@ -680,7 +682,7 @@ export function planRulings(request: RulingRequest): RulingPlan {
         ...(item.needs_question ? { needs_question: true } : {}),
         ...(latest ? { supersedes: latest.id } : {}),
         ...(item.sheet_fingerprint ? { sheet_fingerprint: item.sheet_fingerprint } : {}),
-        sequence: i,
+        sequence: seq,
         by: `${actor.kind}:${actor.name}`,
         created_at: stamp.at,
         ...(linked.changelogEntry ? { changelog_entry: linked.changelogEntry } : {}),
@@ -795,10 +797,31 @@ export function listRulings(corpus: Corpus, filter: RulingFilter = {}): Recorded
       ...(errEntry ? { errata_entry: errEntry } : {}),
     });
   }
-  return out.sort(
+  return sortRulings(out);
+}
+
+/**
+ * Sorts rulings chronologically, breaking same-second ties by `supersedes` chain
+ * depth and monotonic `sequence` before falling back to record ID.
+ */
+function sortRulings(rulings: RecordedRuling[]): RecordedRuling[] {
+  const byId = new Map(rulings.map((r) => [r.id, r]));
+  const depthCache = new Map<string, number>();
+  const depthOf = (id: string, visiting = new Set<string>()): number => {
+    const cached = depthCache.get(id);
+    if (cached !== undefined) return cached;
+    if (visiting.has(id)) return 0;
+    visiting.add(id);
+    const r = byId.get(id);
+    const depth = r?.supersedes && byId.has(r.supersedes) ? depthOf(r.supersedes, visiting) + 1 : 0;
+    depthCache.set(id, depth);
+    return depth;
+  };
+  return rulings.sort(
     (a, b) =>
       (a.date ?? "").localeCompare(b.date ?? "")
       || a.created_at.localeCompare(b.created_at)
+      || depthOf(a.id) - depthOf(b.id)
       || a.sequence - b.sequence
       || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
@@ -814,13 +837,7 @@ export function currentRulings(corpus: Corpus): RecordedRuling[] {
     if (key) latest.set(key, r);
     else untargeted.push(r);
   }
-  return [...latest.values(), ...untargeted].sort(
-    (a, b) =>
-      (a.date ?? "").localeCompare(b.date ?? "")
-      || a.created_at.localeCompare(b.created_at)
-      || a.sequence - b.sequence
-      || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-  );
+  return sortRulings([...latest.values(), ...untargeted]);
 }
 
 export function renderRulings(rulings: RecordedRuling[]): string {

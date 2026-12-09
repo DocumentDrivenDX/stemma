@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { listRulings } from "@stemma/core";
+import { currentRulings, listRulings, planRulings } from "@stemma/core";
 import { canonical, loadCorpus, normalizeSentence, sha256 } from "@stemma/records";
 import { readProject } from "@stemma/workspace";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
@@ -271,5 +271,62 @@ describe("ruling record and ruling list (CONTRACT-002 B)", () => {
     expect(jRetired.recorded).toHaveLength(1);
     expect(jRetired.recorded[0].citation).toBe("cit-00000003");
     expect(jRetired.skipped.some((s: { reason: string }) => s.reason === "retired_citation")).toBe(true);
+  });
+
+  test("preserves A -> K -> A order when rulings are recorded within the same UTC second with reverse-sorted IDs", () => {
+    const root = makeProject();
+    const sameMoment = new Date("2026-04-19T12:00:00.000Z");
+    const actor = { kind: "person" as const, name: "oystein" };
+    // Adversarial tokens sorted backwards alphabetically (z > m > a) for the 3 rulings.
+    const tokens = ["gvr00001", "zzzz0001", "mmmm0002", "aaaa0003"];
+    let cursor = 0;
+    const nextToken = () => tokens[cursor++]!;
+
+    const apply = (plan: ReturnType<typeof planRulings>) => {
+      for (const file of plan.files) write(root, file.path, file.text);
+    };
+
+    const pA1 = planRulings({
+      corpus: loadCorpus(readProject(root)),
+      items: [{ decision: "accept", citation: "cit-00000001", chapter: "chp-00000012", text: "Accept 1", sheet_fingerprint: "fp-a" }],
+      actor,
+      now: sameMoment,
+      token: nextToken,
+      fromSheet: true,
+    });
+    expect(pA1.recorded).toHaveLength(1);
+    apply(pA1);
+
+    const pK = planRulings({
+      corpus: loadCorpus(readProject(root)),
+      items: [{ decision: "keep", citation: "cit-00000001", chapter: "chp-00000012", text: "Keep", sheet_fingerprint: "fp-k" }],
+      actor,
+      now: sameMoment,
+      token: nextToken,
+      fromSheet: true,
+    });
+    expect(pK.recorded).toHaveLength(1);
+    expect(pK.recorded[0]!.supersedes).toBe(pA1.recorded[0]!.id);
+    apply(pK);
+
+    const pA2 = planRulings({
+      corpus: loadCorpus(readProject(root)),
+      items: [{ decision: "accept", citation: "cit-00000001", chapter: "chp-00000012", text: "Accept 2", sheet_fingerprint: "fp-a" }],
+      actor,
+      now: sameMoment,
+      token: nextToken,
+      fromSheet: true,
+    });
+    expect(pA2.recorded).toHaveLength(1);
+    expect(pA2.recorded[0]!.supersedes).toBe(pK.recorded[0]!.id);
+    apply(pA2);
+
+    const corpus = loadCorpus(readProject(root));
+    const ordered = listRulings(corpus);
+    expect(ordered.map((r) => r.id)).toEqual([pA1.recorded[0]!.id, pK.recorded[0]!.id, pA2.recorded[0]!.id]);
+    expect(ordered.map((r) => r.sequence)).toEqual([0, 1, 2]);
+    const current = currentRulings(corpus);
+    expect(current).toHaveLength(1);
+    expect(current[0]!.id).toBe(pA2.recorded[0]!.id);
   });
 });
