@@ -8,6 +8,10 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
              record the stated thesis, audience, scope, citation style, constructs and methodology, and
              create the missing changelog, errata and decision log; replaces nothing unless the input names it
   log add --record <governing record id> --input <file|-> --actor <kind>:<name>
+  ruling record (--input <file|-> | --from-sheet <file>) --actor person:<name> [--version <label>] [--date <YYYY-MM-DD>] [--log-changes]
+             record dated, word-for-word author rulings (A/accept, M/modify, K/keep, B/defer) in the decision log, and optionally log accepted/modified changes in changelog and errata
+  ruling list [--chapter <id>] [--decision accept|modify|keep|defer] [--specialist <name>]
+             list recorded editorial rulings
   voice show [<shipped profile id>]
              the shipped voice profiles and the one the project has in effect; or one shipped profile
   voice record --input <file|-> --actor <kind>:<name>

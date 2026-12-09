@@ -86,6 +86,7 @@ export const FAST: string[] = [
   "right-to-left",
   "restricted-sites",
   "reviewer",
+  "rulings",
   "runtime",
   "search-fold",
   "site-furniture",

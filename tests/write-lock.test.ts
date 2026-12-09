@@ -43,7 +43,7 @@ const files = (root: string, directory = ""): string[] => readdirSync(join(root,
 const WRITERS = [
   "annotate", "build camera-ready", "build draft", "build report","fmt", "import", "ingest", "key rename", "passage capture", "passage link","record add", "record edit", "resolve", "retire",
   "review add", "reviewed", "build reviewer", "review import","rounds choose", "source admit", "source capture", "source compare", "source convert", "source enrich", "source label", "source locate", "source refetch",
-  "source reject", "source seal", "source tag", "source title", "source verify", "support record", "takeover", "setup", "log add", "voice record",
+  "source reject", "source seal", "source tag", "source title", "source verify", "support record", "takeover", "setup", "log add", "ruling record", "voice record",
   "research record", "research admit", "research reject", "research corpus",
   "plan record", "activity record", "suggestion record", "report record", "restricted mark", "audit record", "ledger sheet",
 ];
@@ -76,6 +76,7 @@ describe("every command that writes takes the lock first", () => {
     "audit record": ["--input", input, "--actor", "model:m"],
     "suggestion record": ["--input", input, "--actor", "model:m"],
     "log add": ["--record", "gvr-aaaaaaaaaaaa", "--input", input, "--actor", "person:A"],
+    "ruling record": ["--input", input, "--actor", "person:A"],
     "research record": ["--input", input, "--actor", "person:A"],
     "report record": ["--input", input, "--actor", "person:A"],
   });
