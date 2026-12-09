@@ -152,6 +152,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
     "search-served": "served search against a brute-force scan",
     "source-names": "naming sources by citation key, and copying captured titles",
     "source-view-cli": "`excerpt` showing a quotation in its source",
+    specialist: "targeted specialist question batch export and import",
     "spot-check": "`spot-check` working PDF typeset by the pinned Typst with embedded original pages",
     "preview-cli": "previews typeset by the pinned Typst",
     "reviewer-build-cli": "`build reviewer` typeset by the pinned Typst, and a reviewer's comments from the offline page to `review import`",

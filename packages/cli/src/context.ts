@@ -39,7 +39,7 @@ export interface Options {
   summary?: boolean; full?: boolean; only?: string;
   action?: string; item?: string; locator?: string; prefix?: string; suffix?: string; occurrence?: string; repeats?: boolean; unlinked?: boolean;
   "from-sheet"?: string; version?: string; date?: string; "log-changes"?: boolean; decision?: string; specialist?: string;
-  actionable?: boolean;
+  actionable?: boolean; sheet?: string;
 }
 
 export const sqliteVersion = (): string => {

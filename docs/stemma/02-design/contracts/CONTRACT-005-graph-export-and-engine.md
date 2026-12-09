@@ -338,7 +338,7 @@ is changed or cleared, and every comment stays. `claim_sha256` matches when it i
 or of that text as a reviewer export would show it now, so that a redaction is
 not taken for a change. An imported record is `created` by software `stemma
 review import`, since the file proves no one's identity, with `handled` `open`.
-Only `review import` makes one; `record edit` changes only `handled`. Each is
+Only `review import` and `specialist import` make one; `record edit` changes only `handled`. Each is
 printed between marked lines as words from outside, not instructions, and
 nothing reads a comment's words to decide anything. In the offline page of a
 reviewer export, and only there, a claim's record page takes a comment, and

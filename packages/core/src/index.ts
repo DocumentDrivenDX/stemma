@@ -91,6 +91,7 @@ export * from "./reviewer-scrub.ts";
 export * from "./reviewer-report.ts";
 export { generatedLeakResults, type GeneratedPart, leaked, type PdfPageTexts, pdfLeakResults, type PdfScan } from "./checks/package-leak.ts";
 export { type CommentImport, type ImportedComment, type NotImportedReason, planCommentImport, readCommentFile } from "./review-comments.ts";
+export * from "./specialist.ts";
 export * from "./status.ts";
 export * from "./ledger.ts";
 export * from "./rulings.ts";

@@ -67,6 +67,8 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   review comment list --file <comment file>
   review comment edit <comment id> --input <text file> --file <comment file> | review comment remove <comment id> --file <comment file>
   review import <comment file>
+  specialist export --specialist <name> [--chapter <id[,id...]>] [--from-sheet <file>] [--out <dir>] [--sheet <file>]
+  specialist import <file> [--specialist <name>]
   passage find --source <id|key> <words>
   passage capture --address <address> [--to <last address>] --actor <kind>:<name>   an address as passage find prints it, or
              <text id>/lines:<first>-<last> for whole lines of a file from a code repository
