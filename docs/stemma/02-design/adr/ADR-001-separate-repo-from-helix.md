@@ -7,6 +7,7 @@ ddx:
     home: repo
   depends_on:
     - stemma.product-vision
+    - helix:helix.prd
 ---
 
 # ADR-001: Stemma is a separate repository from HELIX

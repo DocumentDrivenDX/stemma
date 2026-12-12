@@ -8,6 +8,7 @@ ddx:
   depends_on:
     - stemma.prd
     - stemma.concerns
+    - helix:FEAT-006
 ---
 
 # ADR-007: Project test automation is local first and never blocks work

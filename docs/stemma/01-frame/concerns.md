@@ -7,6 +7,7 @@ ddx:
     home: repo
   depends_on:
     - stemma.prd
+    - helix:FEAT-006
 ---
 
 # Project Concerns
