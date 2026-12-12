@@ -688,6 +688,15 @@ export const TEMPLATES = {
   "coordinate.stray:check_error": explain(
     "The check itself failed while running, so this was not checked.", "This is a defect in Stemma, not a pass.",
     ["Report the defect together with the Stemma version."]),
+  "catalog.revert_resurrected:reverted_line": explain(
+    "A current head still reaches a line an authorized revert introduced.",
+    "A later merge or copy can put that line back without anyone choosing it. Citations that use it stay unchecked until a later save supersedes it.",
+    ["Inspect the reverted version and the current head, named in the evidence. Correct the record, or save the version you mean with `record edit --keep` and `--after-revert` for each reverted digest."]),
+  "catalog.revert_resurrected:history_unavailable": explain(
+    "The history this check needs is not available, so a reverted line could not be looked for.",
+    "A shallow clone, a missing blob, or a revert message that names a commit this repository cannot verify leaves the question open.",
+    ["Fetch the missing history, or check the project from a complete clone."]),
+  "catalog.revert_resurrected:check_error": CHECK_FAILED,
 } satisfies Record<string, Explanation>;
 
 export type TemplateId = keyof typeof TEMPLATES;

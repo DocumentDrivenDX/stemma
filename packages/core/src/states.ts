@@ -48,6 +48,7 @@ export const CHECKS_WITHOUT_STATE: Record<string, string> = {
   "meta.resolver": "reads saved catalogue lookups",
   "id.resolves": "reads saved catalogue lookups",
   "coordinate.stray": "reads research notes",
+  "catalog.revert_resurrected": "reads git history",
   "restricted.leak": "reads the restricted store outside the project, which nothing made from records reads",
 };
 

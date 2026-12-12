@@ -3988,6 +3988,9 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
   "sha256": {
    "type": "string",
    "required": true
+  },
+  "bytes": {
+   "type": "integer"
   }
  },
  "SourceText": {

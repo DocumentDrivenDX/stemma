@@ -1,3 +1,4 @@
+export * from "./catalog.ts";
 export * from "./corpus.ts";
 export * from "./documents.ts";
 export * from "./comment-file.ts";
