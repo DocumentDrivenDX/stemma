@@ -5,11 +5,13 @@
 import { type Stats } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { segmentHash } from "@stemma/records";
+import { catalogGit } from "./catalog-git.ts";
 
 /** Files at the top of the project that are read when present. */
 const FILES = ["stemma.json", "rules.md"];
 /** Directories read whole. `report/` may name a template that begins with a dot, so nothing there is skipped. */
-const DIRECTORIES = ["records", "sources", "manuscript", "research", "report"];
+const DIRECTORIES = ["catalog", "records", "sources", "manuscript", "research", "report"];
 const HIDDEN_READ = new Set(["report"]);
 const AT_ONCE = 64;
 
@@ -88,6 +90,16 @@ export async function scanInputs(root: string): Promise<InputScan> {
     mark.names = names.join("\0");
     for (const name of names) if (name !== "\0unreadable") queue.push(`${path}/${name}`);
   });
+  if ([...marks.keys()].some(segmentHash)) {
+    const ref = catalogGit(root, ["symbolic-ref", "-q", "HEAD"]).stdout.toString().trim();
+    const paths = catalogGit(root, ["rev-parse", "--path-format=absolute", "--git-path", "HEAD", "--git-path", "packed-refs",
+      ...(ref ? ["--git-path", ref] : [])]);
+    const tracked = paths.status === 0 ? paths.stdout.toString().trimEnd().split("\n") : [];
+    tracked.push(join(root, ".stemma/pending-catalog.json"));
+    await Promise.all(tracked.map(async (full) => {
+      marks.set(full, { full, stat: seen(await statOf(full)) });
+    }));
+  }
   return { marks };
 }
 

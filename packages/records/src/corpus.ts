@@ -88,7 +88,7 @@ export interface ProjectContent {
   records: SourceFile[];
   /** Every file under sources/. */
   sources: SourceFile[];
-  /** Files under catalog/, when the project has been ported. Absent on a project that still uses one JSON file per record. */
+  /** Files under catalog/ when the checkout expects or holds segments. */
   catalog?: SourceFile[];
   /**
    * The catalog paths Git and the write journal require. `unverifiable` when neither can say,
@@ -361,17 +361,7 @@ function loadText(directory: string, files: Map<string, SourceFile>, manifest: L
       parts.push(storedPart(file, index, part.front, part.blocks, parsed));
     }
   }
-  const original = isObject(data.original) ? data.original : {};
-  if (paged && data.coverage === "all" && typeof original.page_count === "number") {
-    const have = new Set(entries.map((e) => Number(e.index)));
-    const missing = Array.from({ length: Math.min(original.page_count, 100_000) }, (_, i) => i).filter((i) => !have.has(i));
-    if (missing.length > 0 || have.size !== original.page_count) {
-      damage.push({
-        code: "page_count", path: manifest.path,
-        detail: `the original has ${original.page_count} pages and ${have.size} are listed${missing.length > 0 ? `; missing index ${missing.slice(0, 20).join(", ")}` : ""}`,
-      });
-    }
-  }
+  checkPageCount(data, manifest.path, entries, paged, damage);
   const strays: SourceFile[] = [];
   for (const [path, file] of files) {
     if (listed.has(path) || path === manifest.path) continue;
@@ -387,6 +377,20 @@ function loadText(directory: string, files: Map<string, SourceFile>, manifest: L
   return { text: { manifest, directory, parts, damage, usable, notHeld }, partFiles, strays };
 }
 
+function checkPageCount(data: JsonObject, path: string, entries: JsonObject[], paged: boolean, damage: Damage[]): void {
+  const original = isObject(data.original) ? data.original : {};
+  if (paged && data.coverage === "all" && typeof original.page_count === "number") {
+    const have = new Set(entries.map((e) => Number(e.index)));
+    const missing = Array.from({ length: Math.min(original.page_count, 100_000) }, (_, i) => i).filter((i) => !have.has(i));
+    if (missing.length > 0 || have.size !== original.page_count) {
+      damage.push({
+        code: "page_count", path,
+        detail: `the original has ${original.page_count} pages and ${have.size} are listed${missing.length > 0 ? `; missing index ${missing.slice(0, 20).join(", ")}` : ""}`,
+      });
+    }
+  }
+}
+
 /** `text.md` sliced by the recorded lengths. A missing file is text not held, not a smaller source. */
 function loadMarked(
   directory: string, files: Map<string, SourceFile>, manifest: LoadedFile, parsed: ParsedParts, entries: JsonObject[], paged: boolean,
@@ -400,7 +404,7 @@ function loadMarked(
     const index = Number(entry.index);
     if (index <= previous || (!paged && index !== previous + 1)) damage.push({ code: "part_sequence", path: `${directory}/text.md`, detail: `index ${index} after ${previous}` });
     previous = index;
-    if (!Number.isSafeInteger(entry.bytes)) damage.push({ code: "part_index", path: `${directory}/text.md`, detail: `index ${index} has no byte length` });
+    if (!Number.isSafeInteger(entry.bytes) || Number(entry.bytes) < 1) damage.push({ code: "part_index", path: `${directory}/text.md`, detail: `index ${index} has no byte length` });
   }
   const held = files.get(`${directory}/text.md`);
   const text = held ? textOf(held) : undefined;
@@ -411,25 +415,24 @@ function loadMarked(
     if ("problem" in cut) damage.push({ code: "part_edited", path: `${directory}/text.md`, detail: cut.problem });
     else {
       partFiles.push({
-        path: `${directory}/text.md`, ...(held.bytes ? { bytes: held.bytes } : {}), state: "ok", formattable: true, canonical: true, problems: [], references: [],
+        path: `${directory}/text.md`, ...(held.bytes ? { bytes: held.bytes } : {}), state: "ok", formattable: false, canonical: true, problems: [], references: [],
       });
       entries.forEach((entry, i) => {
         const index = Number(entry.index);
         const slice = cut.slices[i]!;
         const file: SourceFile = { path: `${directory}/text.md`, bytes: new TextEncoder().encode(slice) };
         if (fileDigest(slice) !== entry.sha256) damage.push({ code: "part_edited", path: `${directory}/text.md`, detail: `index ${index}` });
-        const split = splitFrontMatter(slice);
-        if ("problem" in split) damage.push({ code: "part_unreadable", path: `${directory}/text.md`, detail: `index ${index}` });
-        else {
-          const { blocks, problems: grammar } = parseBlocks(split.body, split.bodyLine);
-          if (grammar.length > 0) damage.push({ code: "part_unreadable", path: `${directory}/text.md`, detail: `index ${index}` });
-          const said = Number(split.front.index);
-          if (said !== index) damage.push({ code: "part_index", path: `${directory}/text.md`, detail: `the part says index ${said}` });
-          parts.push(storedPart(file, index, split.front, blocks, parsed));
+        const { loaded, part } = loadPart(file, paged);
+        if (!part || blocking(loaded.problems)) damage.push({ code: "part_unreadable", path: file.path, detail: `index ${index}` });
+        if (part) {
+          const said = Number(part.front.index);
+          if (said !== index) damage.push({ code: "part_index", path: file.path, detail: `the part says index ${said}` });
+          parts.push(storedPart(file, index, part.front, part.blocks, parsed));
         }
       });
     }
   }
+  checkPageCount(manifest.data!, manifest.path, entries, paged, damage);
   const strays: SourceFile[] = [];
   for (const [path, file] of files) {
     if (listed.has(path) || path === manifest.path) continue;
@@ -492,9 +495,14 @@ function readOnce(content: ProjectContent, settings: LoadedFile): () => Document
   };
 }
 
-export function loadCorpus(content: ProjectContent): Corpus {
-  const settings = loadFile(content.settings, "project");
-  const found = loadSources(content.sources);
+export function loadCorpus(content: ProjectContent, draft: readonly { path: string; text: string }[] = []): Corpus {
+  const encoder = new TextEncoder();
+  const planned = new Map(draft.map(({ path, text }) => [path, { path, bytes: encoder.encode(text) }]));
+  const over = (files: SourceFile[], prefix: string) => planned.size === 0 ? files
+    : [...files.filter((file) => !planned.has(file.path)), ...[...planned.values()].filter((file) => file.path.startsWith(prefix))];
+  const settings = loadFile(planned.get("stemma.json") ?? content.settings, "project");
+  const sources = over(content.sources, "sources/");
+  const found = loadSources(sources);
   const files = content.catalog ?? [];
   const expectation = content.catalogExpectation;
   const expected = expectation && "paths" in expectation ? expectation.paths : undefined;
@@ -508,6 +516,11 @@ export function loadCorpus(content: ProjectContent): Corpus {
   const findings = [...new Map([...committedFindings, ...checkoutFindings]
     .map((finding) => [`${finding.head}:${finding.digest}:${finding.revert}`, finding])).values()];
   const records = lives ? catalogRecords(lives, content, new Set(checkoutFindings.map((finding) => finding.head))) : content.records.map((file) => loadFile(file, "record"));
+  if (planned.size > 0) {
+    const replaced = records.filter((file) => !planned.has(file.path));
+    records.length = 0;
+    records.push(...replaced, ...[...planned.values()].filter((file) => file.path.startsWith("records/")).map((file) => loadFile(file, "record")));
+  }
   records.push(...found.manifests, ...found.stray);
   records.sort((a, b) => compareCodePoints(a.path, b.path));
   const byId = new Map<string, LoadedFile>();
@@ -533,8 +546,8 @@ export function loadCorpus(content: ProjectContent): Corpus {
       ? { findings }
       : undefined;
   const corpus: Corpus = {
-    settings, records, partFiles: found.partFiles, texts, sources: content.sources, catalogFiles: ported ? files : [], byId,
-    manuscript: content.manuscript, research: content.research, binaries: content.binaries ?? (() => []),
+    settings, records, partFiles: found.partFiles, texts, sources, catalogFiles: ported ? files : [], byId,
+    manuscript: over(content.manuscript, "manuscript/"), research: content.research, binaries: content.binaries ?? (() => []),
     asset: content.asset ?? (() => ({ problem: "not_here" })), documents: readOnce(content, settings),
     ...(catalogRevert ? { catalogRevert } : {}),
     ...(lives || loss.length > 0 || reverted.size > 0 ? { catalog: {

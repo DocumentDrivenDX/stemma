@@ -221,8 +221,7 @@ export function planReportRecords(request: ReportRecordsRequest): ReportRecords 
     spread();
     const kept = entries.filter((one) => one.why === undefined);
     if (kept.length === 0) break;
-    const encoder = new TextEncoder();
-    const would = loadCorpus({ ...content, records: [...content.records, ...kept.map((one) => ({ path: one.made!.path, bytes: encoder.encode(one.made!.text) }))] });
+    const would = loadCorpus(content, kept.map((one) => one.made!));
     const byPath = new Map(kept.map((one) => [one.made!.path, one]));
     const problems = new Map<Entry, string[]>();
     for (const found of validateFiles(would, new Set(byPath.keys()))) {

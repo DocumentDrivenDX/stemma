@@ -154,10 +154,9 @@ function classifiedRevert(root: string, commit: string, body: string, linesAt: M
   if (reverted !== named || git(root, ["merge-base", "--is-ancestor", reverted, "HEAD"]).status !== 0) return "unverifiable";
   const parents = parentsOf(root, reverted);
   const base = match[2] ?? parents?.[0] ?? "";
-  if (!parents || !parents.includes(base) || (parents.length > 1 && !match[2])
-    || git(root, ["merge-base", "--is-ancestor", base, "HEAD"]).status !== 0) return "unverifiable";
+  if (!parents || (match[2] && !parents.includes(base)) || (parents.length > 1 && !match[2])) return "unverifiable";
   const after = commitLines(root, reverted, linesAt);
-  const before = commitLines(root, base, linesAt);
+  const before = base ? commitLines(root, base, linesAt) : new Set<string>();
   const now = commitLines(root, commit, linesAt);
   if (!after || !before || !now) return "unverifiable";
   const introduced = [...after].filter((line) => !before.has(line));

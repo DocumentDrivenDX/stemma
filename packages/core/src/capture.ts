@@ -3,9 +3,9 @@
 // sealing a person's edits, comparison runs, and reviews. Nothing here touches a
 // file; the caller writes what these functions return.
 import {
-  type Block, canonical, type Corpus, fileDigest, idOf, isObject, isRecordId, isRetired, type Json, type JsonObject, JsonUnreadable,
-  KINDS, assembleMarkedText, checkPageSegments, pageLabels, type PageSegment, parseBlocks, parseJson, partFile, partMarker, readMarkedSlices, RECORD_SCHEMA, recordPath, serializeManifest,
-  serializePart, slugOf, splitFrontMatter, textDigest, checkShape, type Problem, type RepositoryFile, type VersionBasis,
+  type Block, canonical, type Corpus, fileDigest, idOf, isObject, isRecordId, isRetired, type Json, type JsonObject, JsonUnreadable, type LoadedPart,
+  KINDS, assembleMarkedText, checkPageSegments, pageLabels, type PageSegment, parseBlocks, parseJson, partFile, readBlocks, readMarkedSlices, RECORD_SCHEMA, recordPath, serializeManifest,
+  serializePart, slugOf, splitFrontMatter, textDigest, checkShape, type Problem, type RepositoryFile, type VersionBasis, validatePart,
 } from "@stemma/records";
 import { type Actor, InvalidInput } from "./operations.ts";
 import { viewOf } from "./matching/texts.ts";
@@ -209,13 +209,16 @@ export function planSourceText(corpus: Corpus, request: NewSourceText): SourceTe
   const id = `${KINDS.source_text!.prefix}${token()}`;
   const directory = directoryFor(corpus, request.name, named?.citation_key, id);
   const files: FileWrite[] = [];
-  let size = 0;
-  const entries = partTexts(converted).map(({ index, file, sha256, text }) => {
-    size += Buffer.byteLength(text);
-    files.push({ path: `${directory}/${file}`, text });
-    return { index, file, sha256 };
-  });
-  if (size > LIMITS.text_bytes) throw new InvalidInput("The converted text is larger than the limit of 100 MiB.");
+  const parts = partTexts(converted);
+  const marked = (corpus.catalog?.lines.length ?? 0) > 0;
+  const entries = parts.map(({ index, file, sha256, text }) => marked
+    ? { index, file: "text.md", sha256, bytes: Buffer.byteLength(text) }
+    : { index, file, sha256 });
+  if (parts.reduce((sum, part) => sum + Buffer.byteLength(part.text), 0) > LIMITS.text_bytes) {
+    throw new InvalidInput("The converted text is larger than the limit of 100 MiB.");
+  }
+  if (marked && parts.length > 0) files.push({ path: `${directory}/text.md`, text: assembleMarkedText(parts) });
+  else files.push(...parts.map(({ file, text }) => ({ path: `${directory}/${file}`, text })));
   const identity = { ...converted.identity, ...request.identity };
   const note = [request.note, ...converted.notes].filter(Boolean).join(" ");
   const front = {
@@ -301,7 +304,7 @@ export function planLabel(corpus: Corpus, id: string, segments: PageSegment[], a
     return value ? { ...entry, sha256: value.sha256, ...(entry.file === "text.md" ? { bytes: Buffer.byteLength(value.text) } : {}) } : entry;
   });
   files.push({ path: text.manifest.path, text: serializeManifest({ ...data, pages, changed: stamp(actor, now) }, manifestBody(text.manifest.bytes!)) });
-  return { files, changed: files.length - 1 };
+  return { files, changed: updated.size };
 }
 
 export interface Seal {
@@ -312,33 +315,52 @@ export interface Seal {
   changed_passages: string[];
 }
 
-/**
- * Cuts text.md at each listed part's marker. Each marker must occur once, in listed
- * order, as its own line, and the markers must cover the file. Otherwise undefined:
- * a marker inside a slice, a missing marker, or trailing structure is ambiguous.
- */
-function markedPartSlices(text: string, indexes: number[]): Map<number, string> | undefined {
-  const normal = Buffer.from(text.replace(/\r\n/g, "\n").replace(/\r/g, "\n"), "utf8");
-  const places: { index: number; at: number }[] = [];
-  for (const index of indexes) {
-    const marker = Buffer.from(partMarker(index), "utf8");
-    const first = normal.indexOf(marker);
-    if (first < 0 || normal.indexOf(marker, first + marker.length) >= 0) return undefined;
-    if (first !== 0 && normal[first - 1] !== 0x0a) return undefined;
-    places.push({ index, at: first });
+/** The unique valid split preserving the most recorded part digests. */
+function markedPartSlices(raw: string, entries: JsonObject[], paged: boolean, path: string) {
+  const text = raw.replace(/\r\n/g, "\n");
+  const points = new Map<number, { from: number; start: number }[]>();
+  for (const match of text.matchAll(/^<!-- stemma:part (0|[1-9][0-9]*) -->\n(?=---\n)/gm)) {
+    const index = Number(match[1]);
+    const point = { from: match.index, start: match.index + match[0].length };
+    const group = points.get(index) ?? [];
+    group.push(point);
+    points.set(index, group);
   }
-  places.sort((a, b) => a.at - b.at);
-  if (places.map((place) => place.index).join(",") !== indexes.join(",")) return undefined;
-  if (places[0]?.at !== 0) return undefined;
-  const slices = new Map<number, string>();
-  for (let i = 0; i < places.length; i++) {
-    const marker = Buffer.from(partMarker(places[i]!.index), "utf8");
-    const start = places[i]!.at + marker.length;
-    const end = i + 1 < places.length ? places[i + 1]!.at : normal.length;
-    if (start > end) return undefined;
-    slices.set(places[i]!.index, normal.subarray(start, end).toString("utf8"));
+  interface Split { start: number; score: number; tied: boolean; part?: LoadedPart; slice?: string; next?: Split }
+  let following: Split[] = [{ start: text.length, score: 0, tied: false }];
+  for (const entry of entries.slice().reverse()) {
+    const index = Number(entry.index);
+    const splits: Split[] = [];
+    for (const { from, start } of points.get(index) ?? []) {
+      let best: Split | undefined;
+      for (const next of following) {
+        if (next.start <= start) continue;
+        const slice = text.slice(start, next.start);
+        const head = splitFrontMatter(slice);
+        if ("problem" in head || head.front.index !== index || validatePart(head.front, paged).length > 0) continue;
+        const parsed = parseBlocks(head.body, head.bodyLine);
+        if (parsed.problems.length > 0) continue;
+        const score = next.score + Number(fileDigest(slice) === entry.sha256);
+        if (!best || score > best.score) {
+          best = { start: from, score, tied: next.tied, slice, next, part: { index, path, front: head.front, blocks: readBlocks(parsed.blocks) } };
+        } else if (score === best.score) best.tied = true;
+      }
+      if (best) splits.push(best);
+    }
+    following = splits;
   }
-  return slices;
+  const chosen = following.find((split) => split.start === 0);
+  if (!chosen || chosen.tied) {
+    const boundaries = entries.map((entry) => `part ${entry.index} at ${(points.get(Number(entry.index)) ?? []).map((point) => point.from + 1).join(", ") || "no marker"}`);
+    throw new InvalidInput(`No unique valid split of text.md keeps the most unchanged parts. Candidate marker positions (characters) are ${boundaries.join(", ")}.`);
+  }
+  const parts: LoadedPart[] = [];
+  const slices: string[] = [];
+  for (let at: Split | undefined = chosen; at?.part; at = at.next) {
+    parts.push(at.part);
+    slices.push(at.slice!);
+  }
+  return { parts, slices };
 }
 
 /** `source seal`: records a person's edits to part files. */
@@ -353,11 +375,11 @@ export function planSeal(corpus: Corpus, id: string, actor: Actor, now: Date, to
   if (bad.length > 0) throw new InvalidInput(`These parts are not in the source file format, so nothing was sealed: ${bad.map((f) => f.path).join(", ")}.`);
   const data = text.manifest.data!;
   const none: Seal = { files: [], edited: [], stale_reviews: [], stale_runs: [], changed_passages: [] };
-  const finish = (pages: JsonObject[], edited: number[]): Seal => {
+  const finish = (pages: JsonObject[], edited: number[], parts = text.parts): Seal => {
     const conversion = data.conversion as JsonObject;
     const added = `Edited by ${actor.name} on ${time(now).slice(0, 10)}${note ? `: ${note}` : "."}`;
     const manifest = { ...data, pages, changed: stamp(actor, now), conversion: { ...conversion, note: [conversion.note, added].filter(Boolean).join(" ") } };
-    const sealed = { ...text, damage: [], usable: true };
+    const sealed = { ...text, manifest: { ...text.manifest, data: manifest }, parts, damage: [], usable: true };
     const of = (kind: string) => corpus.records.filter((f) => f.state === "ok" && f.data?.kind === kind && !isRetired(f.data));
     const texts = new SourceTexts({ ...corpus, texts: new Map(corpus.texts).set(id, sealed) });
     return {
@@ -372,23 +394,15 @@ export function planSeal(corpus: Corpus, id: string, actor: Actor, now: Date, to
   if (listed.length > 0 && listed.every((entry) => entry.file === "text.md") && text.damage.some((item) => item.code === "part_edited")) {
     const raw = fileText(corpus, `${text.directory}/text.md`);
     if (raw === undefined) throw new InvalidInput(`${text.directory}/text.md cannot be read, so nothing was sealed.`);
-    const slices = markedPartSlices(raw, listed.map((entry) => Number(entry.index)));
-    if (!slices) throw new InvalidInput("The part markers in text.md do not mark each listed part once, in order, covering the file. Nothing was sealed.");
-    for (const [index, slice] of slices) {
-      const split = splitFrontMatter(slice);
-      if ("problem" in split) throw new InvalidInput(`Part ${index} is not a source part, so nothing was sealed.`);
-      if (parseBlocks(split.body, split.bodyLine).problems.length > 0) throw new InvalidInput(`Part ${index} is not in the source file format, so nothing was sealed.`);
-    }
-    const pages = listed.map((entry) => {
-      const index = Number(entry.index);
-      const slice = slices.get(index)!;
+    const { parts, slices } = markedPartSlices(raw, listed, data.paged === true, `${text.directory}/text.md`);
+    const pages = listed.map((entry, i) => {
+      const slice = slices[i]!;
       const digest = fileDigest(slice);
       const bytes = Buffer.byteLength(slice);
-      if (digest === entry.sha256 && bytes === Number(entry.bytes)) return entry;
-      return { ...entry, sha256: digest, bytes };
+      return digest === entry.sha256 && bytes === entry.bytes ? entry : { ...entry, sha256: digest, bytes };
     });
     const edited = pages.flatMap((entry, i) => entry === listed[i] ? [] : [Number(entry.index)]);
-    return edited.length === 0 ? none : finish(pages, edited);
+    return edited.length === 0 ? none : finish(pages, edited, parts);
   }
   const edited = text.damage.flatMap((item) => {
     const index = Number(/index (\d+)/.exec(item.detail ?? "")?.[1]);

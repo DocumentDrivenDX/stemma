@@ -10,7 +10,7 @@ import { projectRelative, safeTarget, writeProjectFile } from "@stemma/workspace
 import { CommandError, emit, openCorpus, type Options, requireProject, tools, usageError, VERSION } from "./context.ts";
 import { storeForChecks } from "./restricted-store.ts";
 
-const RESERVED_DIRS = ["records", "sources", "manuscript", "research", ".stemma", ".git"];
+const RESERVED_DIRS = ["catalog", "records", "sources", "manuscript", "research", ".stemma", ".git"];
 const RESERVED_FILES = ["stemma.json", "rules.md"];
 
 const within = (base: string, path: string): boolean => {
@@ -51,7 +51,7 @@ function validateSheetTarget(root: string, target: string): { rel: string; full:
   }
   if (RESERVED_DIRS.some((d) => within(join(projectReal, d), targetReal))
     || RESERVED_FILES.some((f) => targetReal === join(projectReal, f))) {
-    refuse("choose a file outside records/, sources/, manuscript/, research/, .git/, .stemma/, stemma.json, and rules.md.");
+    refuse("choose a file outside catalog/, records/, sources/, manuscript/, research/, .git/, .stemma/, stemma.json, and rules.md.");
   }
   const existing = lstatSync(full, { throwIfNoEntry: false });
   if (existing !== undefined && (existing.isSymbolicLink() || !existing.isFile())) {

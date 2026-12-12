@@ -162,7 +162,7 @@ export function readProject(root: string): ProjectContent {
     manuscript: listFiles(root, "manuscript"),
     research: listFiles(root, "research"),
     // Those under records/ and sources/ are already reported as misplaced.
-    binaries: () => repositoryFiles(root).filter((path) => !/^(records|sources)\//.test(path) && isBinary(join(root, path))).sort(),
+    binaries: () => repositoryFiles(root).filter((path) => !/^(records|sources)\//.test(path) && !(expectation && path.startsWith("catalog/")) && isBinary(join(root, path))).sort(),
     asset: (path) => readAsset(root, path),
     documents: (patterns) => readDocuments(root, patterns),
   };
@@ -205,7 +205,7 @@ export function safeTarget(root: string, path: string): string {
 }
 
 /** What the project is made of. It is written only under the write lock; generated files under `.stemma/` need none. */
-const PROJECT_CONTENT_PATH = /^(?:(?:records|sources|manuscript)\/|(?:stemma\.json|rules\.md)$)/;
+const PROJECT_CONTENT_PATH = /^(?:(?:records|sources|manuscript|catalog)\/|(?:stemma\.json|rules\.md)$)/;
 
 export function writeProjectFile(root: string, path: string, text: string): void {
   if (LEGACY_RECORD.test(path)) {

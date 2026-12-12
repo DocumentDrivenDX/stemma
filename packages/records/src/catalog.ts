@@ -1,7 +1,7 @@
 // The catalog layout (CONTRACT-001 Catalog).
 // A segment is immutable. Currency is the prev links, not file names, line order, or clocks.
 // Completeness of the file set is Git's tree plus the write journal, which the caller passes as `expected`.
-import { compareCodePoints, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
+import { canonical, compareCodePoints, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
 import { KINDS, recordPath } from "./kinds.ts";
 
 /** A line plus its LF must fit in this many bytes. The digest does not include the LF. */
@@ -54,9 +54,9 @@ function lineDigest(fields: Record<string, unknown>): string {
   return sha256(compact(copy));
 }
 
-function encodeLine(fields: Record<string, unknown>): string {
+function encodeLine(fields: Record<string, unknown>): { text: string; digest: string } {
   const digest = lineDigest(fields);
-  return `${compact({ ...fields, digest })}\n`;
+  return { digest, text: `${compact({ ...fields, digest })}\n` };
 }
 
 /** True only when a real immutable segment marks this project as converted. */
@@ -256,8 +256,8 @@ export function headPath(body: JsonObject): string {
 
 interface SaveFile { path: string; text: string }
 
-function pack(lines: string[]): SaveFile[] {
-  const ordered = [...lines].sort((a, b) => compareCodePoints(lineDigestOf(a), lineDigestOf(b)));
+function pack(lines: { text: string; digest: string }[]): SaveFile[] {
+  const ordered = lines.sort((a, b) => compareCodePoints(a.digest, b.digest));
   const files: SaveFile[] = [];
   let text = "";
   let size = 0;
@@ -268,22 +268,17 @@ function pack(lines: string[]): SaveFile[] {
     size = 0;
   };
   for (const line of ordered) {
-    const bytes = Buffer.byteLength(line);
+    const bytes = Buffer.byteLength(line.text);
     if (bytes > LINE_CAP) throw new Error("line_too_large");
     if (size + bytes > LINE_CAP) flush();
-    text += line;
+    text += line.text;
     size += bytes;
   }
   flush();
   return files;
 }
 
-function lineDigestOf(line: string): string {
-  const { value } = parseJson(line.slice(0, -1));
-  return String((value as JsonObject).digest);
-}
-
-function putLine(body: JsonObject, prev: string[], after: string[] = []): string {
+function putLine(body: JsonObject, prev: string[], after: string[] = []) {
   const fields: Record<string, unknown> = { body, id: body.id, op: "put" };
   if (after.length > 0) fields.after_revert = [...after].sort(compareCodePoints);
   if (prev.length > 0) fields.prev = [...prev].sort(compareCodePoints);
@@ -292,35 +287,43 @@ function putLine(body: JsonObject, prev: string[], after: string[] = []): string
 
 /** One catalog put, including an explicit acknowledgement of reverted digests. */
 export function catalogPut(body: JsonObject, prev: string[] = [], after: string[] = []): string {
-  return putLine(body, prev, after);
+  return putLine(body, prev, after).text;
 }
 
 /**
  * The next save once a catalog exists: new segment files of these records.
  * `expected` is the catalog Git and the journal currently require. A legacy path is not written.
  */
-export function nextCatalogSave(existing: StoredFile[], records: { text: string }[], expected?: readonly string[], afterRevert?: ReadonlyMap<string, string[]>): { path: string; text: string }[] {
+export function nextCatalogSave(existing: StoredFile[], records: SaveFile[], expected?: readonly string[], options: {
+  afterRevert?: ReadonlyMap<string, string[]>;
+  replacing?: ReadonlyMap<string, Uint8Array>;
+  keep?: boolean;
+} = {}): SaveFile[] {
   const read = readCatalog(existing, expected);
   if (read.problems.length > 0) {
     const { path, detail } = read.problems[0]!;
     throw new Error(`The catalog is incomplete at ${path}. ${detail}`);
   }
-  const heads = new Map<string, string[]>();
-  for (const head of read.heads) {
-    const list = heads.get(head.id) ?? [];
-    list.push(head.digest);
-    heads.set(head.id, list);
-  }
-  const lines: string[] = [];
+  const heads = versionsById(read.heads);
+  const lines = [];
+  const saved = new Set<string>();
   for (const record of records) {
     const { value, forbidden } = parseJson(record.text);
-    if (forbidden.length > 0 || !isObject(value) || typeof value.id !== "string" || typeof value.kind !== "string") {
-      throw new Error("A catalog line needs a record object with an id and a kind.");
+    if (forbidden.length > 0 || !isObject(value) || typeof value.id !== "string" || typeof value.kind !== "string" || headPath(value) !== record.path) {
+      throw new Error("A catalog line needs a record object whose ID and kind match its logical path.");
     }
-    const prev = heads.get(value.id) ?? [];
-    const line = putLine(value, prev, afterRevert?.get(value.id));
-    lines.push(line);
-    heads.set(value.id, [lineDigestOf(line)]);
+    const current = heads.get(value.id) ?? [];
+    if (saved.has(value.id) || (current.length > 1 && !options.keep)) {
+      throw new Error(`There is more than one version for ${value.id}. Inspect the heads and choose one with record edit --keep.`);
+    }
+    if (options.replacing) {
+      const before = options.replacing.get(record.path);
+      if ((!before && current.length > 0) || (before && (!current[0] || !Buffer.from(canonical(current[0].body)).equals(before)))) {
+        throw new Error(`${record.path} changed since the request was read, or already exists.`);
+      }
+    }
+    lines.push(putLine(value, current.map((head) => head.digest), options.afterRevert?.get(value.id)));
+    saved.add(value.id);
   }
   return pack(lines);
 }

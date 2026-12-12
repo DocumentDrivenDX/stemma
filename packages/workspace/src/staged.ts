@@ -158,7 +158,7 @@ const PART_FILE = /^sources\/([a-z0-9][a-z0-9-]{0,79})\/(?:pages\/p|sections\/s)
 type SaveFile = { path: string; text: string };
 
 /** Turn logical record files into immutable segments only on a converted project. */
-export function catalogSaveFiles(root: string, records: SaveFile[], afterRevert?: ReadonlyMap<string, string[]>): SaveFile[] | undefined {
+export function catalogSaveFiles(root: string, records: SaveFile[], options?: Parameters<typeof nextCatalogSave>[3]): SaveFile[] | undefined {
   const catalog = listFiles(root, "catalog");
   const { expectation } = catalogCheckout(root, catalog);
   if (!expectation && !catalogFilesOf(catalog)) return undefined;
@@ -167,7 +167,7 @@ export function catalogSaveFiles(root: string, records: SaveFile[], afterRevert?
   }
   const expected = expectation && "paths" in expectation ? expectation.paths : undefined;
   try {
-    return nextCatalogSave(catalog, records, expected, afterRevert);
+    return nextCatalogSave(catalog, records, expected, options);
   } catch (error) {
     throw new UnsafePath(error instanceof Error ? error.message : "catalog");
   }
@@ -180,7 +180,7 @@ export function catalogSaveFiles(root: string, records: SaveFile[], afterRevert?
 export function writeStaged(root: string, files: SaveFile[], replacing: Map<string, Uint8Array>): void {
   assertWriteLock(root, files[0]?.path ?? JOURNAL);
   const records = files.filter((file) => LEGACY_RECORD.test(file.path));
-  const segments = records.length > 0 ? catalogSaveFiles(root, records) : undefined;
+  const segments = records.length > 0 ? catalogSaveFiles(root, records, { replacing }) : undefined;
   if (segments) files = [...files.filter((file) => !LEGACY_RECORD.test(file.path)), ...segments];
   const add = files.filter((file) => segmentHash(file.path)).map((file) => file.path);
   const origin = add.length > 0 ? pendingOrigin(root) : undefined;

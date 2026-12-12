@@ -24,7 +24,7 @@ const within = (base: string, path: string): boolean => {
 };
 
 /** Directories whose files are the project itself. */
-const PROJECT_CONTENT = ["records", "sources", "manuscript", "research"];
+const PROJECT_CONTENT = ["catalog", "records", "sources", "manuscript", "research"];
 
 /**
  * Throws unless every named file may be generated in `directory`. In a git work

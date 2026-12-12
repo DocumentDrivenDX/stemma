@@ -1,6 +1,6 @@
 // `record edit`, `source admit` and `reject`, and `key rename` (CONTRACT-002 B).
 // Each writes under the project's write lock, and only over the bytes it read.
-import { type Actor, type EditPlan, InvalidInput, MARK_LIMITS, planAdmission, planEdit, planKeep, planKeyRename, printable, PUBLIC_NOTICE, renderFindings, searchesListing, SourceTexts } from "@stemma/core";
+import { type Actor, type EditPlan, InvalidInput, MARK_LIMITS, planAdmission, planEdit, planKeep, planKeyRename, printable, PUBLIC_NOTICE, renderFindings, searchesListing, SourceTexts, stampTime } from "@stemma/core";
 import { checksOf } from "./restricted-store.ts";
 import { canonical, type CatalogLine, type Corpus, headPath, isObject, isRetired, loadCorpus, loadFile } from "@stemma/records";
 import { catalogSaveFiles, historicalVersions, randomToken, readProject, withWriteLock, writeStaged } from "@stemma/workspace";
@@ -69,7 +69,7 @@ export function stageCatalogEdit(root: string, options: Options, corpus: Corpus,
   versions?: Map<string, CatalogLine>): { path: string; text: string }[] {
   const digests = options["after-revert"] ?? [];
   const after = acknowledgements(options, corpus, versions ?? (digests.length ? namedVersions(root, corpus, digests) : new Map()), ids, actor);
-  const made = catalogSaveFiles(root, files, after);
+  const made = catalogSaveFiles(root, files, { afterRevert: after, keep: options.keep !== undefined });
   if (!made) throw new InvalidInput("Catalog versions and acknowledgements require a converted project.");
   writeStaged(root, made, new Map());
   return made;
@@ -105,7 +105,7 @@ function applyEdit(options: Options, root: string, id: string, input: string | u
   let next = record;
   if (!next && after.length > 0) {
     const file = editable.byId.get(id)!;
-    next = { id, path: file.path, text: canonical({ ...file.data, changed: { at: now.toISOString().replace(/\.\d+Z$/, "Z"), by: actor } }) };
+    next = { id, path: file.path, text: canonical({ ...file.data, changed: { at: stampTime(now), by: actor } }) };
   }
   if (!next) {
     emit(options, result, `Nothing differs from what ${id} holds, so nothing was written.\n`);

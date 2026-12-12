@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { catalogPut, type JsonObject, loadCorpus, sha256 } from "@stemma/records";
-import { readProject } from "@stemma/workspace";
+import { catalogPut, type JsonObject, loadCorpus } from "@stemma/records";
+import { inputsChanged, readProject, scanInputs } from "@stemma/workspace";
 import { builtCli, temporary } from "./helpers.ts";
-import { smallProject } from "./small-project.ts";
+import { catalogFixture, putSegment, smallProject } from "./small-project.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 
 const cli = builtCli(join(temporary(), "dist"));
@@ -15,20 +15,8 @@ async function run(args: string[]) {
   return { code: done.exitCode, out: done.stdout.toString(), err: done.stderr.toString() };
 }
 
-function putSegment(root: string, text: string): string {
-  const path = `catalog/seg-${sha256(text)}.jsonl`;
-  mkdirSync(join(root, "catalog"), { recursive: true });
-  writeFileSync(join(root, path), text);
-  return path;
-}
-
-/** Build the accepted catalog layout directly; this fixture never invokes migration. */
 function convertedProject(root = smallProject()): { root: string; firstId: string; firstBody: JsonObject } {
-  const { records } = readProject(root);
-  const bodies = records.map((file) => JSON.parse(new TextDecoder().decode(file.bytes!)) as JsonObject);
-  const firstBody = bodies.find((body) => body.kind === "citation")!;
-  putSegment(root, bodies.map((body) => catalogPut(body)).join(""));
-  for (const file of records) rmSync(join(root, file.path));
+  const firstBody = catalogFixture(root).find((body) => body.kind === "citation")!;
   return { root, firstId: String(firstBody.id), firstBody };
 }
 
@@ -91,13 +79,17 @@ describe("catalog reader and record commands", () => {
     git(repository, "add", ".");
     git(repository, "commit", "-m", "Catalog");
     git(repository, "switch", "-c", "topic");
+    const scan = await scanInputs(root);
     const added = { ...firstBody, id: "cit-pending00001" };
     writeFileSync(join(root, "add.json"), JSON.stringify({ ...added, quotation: undefined, locator: undefined }));
     const result = await run(["record", "add", "citation", "--input", "add.json", "--project", root]);
     expect(result.code, result.out + result.err).toBe(0);
     expect(readFileSync(join(root, ".gitattributes"), "utf8")).toContain("catalog/** text eol=lf");
     expect((await run(["record", "show", added.id, "--project", root])).code).toBe(0);
+    expect(await inputsChanged(root, scan)).toBe(true);
+    const topicScan = await scanInputs(root);
     git(repository, "switch", "main");
+    expect(await inputsChanged(root, topicScan)).toBe(true);
     expect((await run(["record", "show", firstId, "--project", root])).code).toBe(0);
     expect((await run(["record", "show", added.id, "--project", root])).code).toBe(5);
     git(repository, "switch", "topic");
@@ -177,6 +169,29 @@ describe("catalog reader and record commands", () => {
     git(root, "add", "catalog", ".gitattributes");
     git(root, "commit", "-m", "Acknowledge reverted version");
     expect((await run(["check", "--all", "--project", root, "--format", "json"])).out).not.toContain("catalog.revert_resurrected");
+  });
+
+  test("plan and report commands publish their logical records to catalog segments", async () => {
+    const { root } = convertedProject();
+    const args = ["--project", root, "--format", "json"];
+    writeFileSync(join(root, "outline.json"), JSON.stringify({
+      plan_type: "outline", body: "An invented outline.", chapters: [{ title: "The invented reef" }],
+    }));
+    const plan = await run(["plan", "record", "--input", "outline.json", "--actor", "person:Fixture", ...args]);
+    expect(plan.code, plan.out + plan.err).toBe(0);
+    const bundle = await run(["plan", "bundle", ...args]);
+    expect(bundle.code, bundle.out + bundle.err).toBe(0);
+    expect(bundle.out).toContain("An invented outline.");
+    writeFileSync(join(root, "report-records.json"), JSON.stringify({
+      claims: [{ ref: "reef", text: "The reef was deeper.", role: "claim" }],
+      sentences: [{ text: "The reef was deeper.", cites: ["psg-onepage00001"], claims: ["reef"] }],
+    }));
+    const records = await run(["report", "record", "--input", "report-records.json", "--actor", "person:Fixture", ...args]);
+    expect(records.code, records.out + records.err).toBe(0);
+    expect(JSON.parse(records.out).written).toHaveLength(2);
+    const built = await run(["build", "report", "report", ...args]);
+    expect(built.code, built.out + built.err).toBeLessThan(2);
+    expect(readProject(root).records).toEqual([]);
   });
 
   test("migrate apply reports that conversion is not built and writes nothing", async () => {

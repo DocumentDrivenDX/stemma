@@ -6,7 +6,7 @@
 import { type Chapter, type CitationItem, LOCATOR_TERMS } from "@stemma/manuscript";
 import {
   canonical, citationKeys, type Corpus, idOf, isObject, isRetired, type JsonObject, KINDS, loadCorpus, type LoadedFile,
-  type ProjectContent, RECORD_SCHEMA, recordPath, sha256, type SourceFile,
+  type ProjectContent, RECORD_SCHEMA, recordPath, sha256,
 } from "@stemma/records";
 import type { FileWrite } from "./capture.ts";
 import { active, currentSource, hasManuscript, listedSources, sourcesByKey } from "./checks/bibliography.ts";
@@ -81,21 +81,18 @@ const text = (data: JsonObject, name: string): string | undefined => (typeof dat
 class Draft {
   private readonly planned = new Map<string, string>();
   private held: Corpus | undefined;
-  constructor(private readonly content: ProjectContent) {}
+  private readonly before: Corpus;
+  constructor(private readonly content: ProjectContent) {
+    this.before = this.held = loadCorpus(content);
+  }
 
   get corpus(): Corpus {
-    if (this.held) return this.held;
-    const laid = new Map([...this.planned].map(([path, value]): [string, SourceFile] => [path, { path, bytes: new TextEncoder().encode(value) }]));
-    const over = (list: SourceFile[], root: string) => [...list.filter((f) => !laid.has(f.path)), ...[...laid.values()].filter((f) => f.path.startsWith(root))];
-    return (this.held = loadCorpus({
-      ...this.content, settings: laid.get("stemma.json") ?? this.content.settings,
-      records: over(this.content.records, "records/"), manuscript: over(this.content.manuscript, "manuscript/"),
-    }));
+    return this.held ??= loadCorpus(this.content, this.files);
   }
 
   private original(path: string): Uint8Array | undefined {
     if (path === "stemma.json") return this.content.settings.bytes;
-    return [...this.content.records, ...this.content.manuscript].find((f) => f.path === path)?.bytes;
+    return [...this.before.records, ...this.before.manuscript].find((file) => file.path === path)?.bytes;
   }
 
   put(path: string, value: string): void {

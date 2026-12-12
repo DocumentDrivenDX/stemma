@@ -71,6 +71,8 @@ export function dataIdentity(corpus: Corpus): DataIdentity {
     // Why the report is not read, which its view says.
     ...(report?.problem === undefined ? [] : [`problem ${JSON.stringify(report.problem)}`]),
     ...(corpus.research.length === 0 ? [] : [`research ${corpus.research.length}`]),
+    ...(corpus.catalog ? [`catalog ${sha256(corpus.catalog.heads.filter((head) => corpus.byId.has(head.id))
+      .map((head) => head.digest).sort().map((digest) => `${digest}\n`).join(""))}`] : []),
   ];
   return { corpus_digest, data_identity: sha256(all.map((line) => `${line}\n`).join("")) };
 }

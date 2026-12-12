@@ -45,15 +45,19 @@ export function catalogCompleteness(corpus: Corpus): Result[] {
   if (catalog.unverifiable) findings.push(result({
     check, outcome: "unverifiable", reason: "history_unavailable", subject: "catalog", locus: "catalog",
   }));
+  if (findings.length === 0) findings.push(result({ check, outcome: "pass", subject: "catalog", locus: "catalog" }));
   return findings;
 }
 
 export function recordClashes(corpus: Corpus): Result[] {
-  const heads = corpus.catalog?.heads ?? [];
-  return [...versionsById(heads)].flatMap(([id, versions]) => versions.length < 2 ? [] : [result({
-    check: "record.clash", outcome: "fail", reason: "multiple_heads", subject: id, locus: id,
-    evidence: versions.map((head: CatalogLine) => ({
-      name: "head", class: "location", value: `${head.digest} at ${head.path}:${head.row}`,
-    })),
-  })]);
+  const catalog = corpus.catalog;
+  if (!catalog) return [];
+  const check = "record.clash";
+  return [...versionsById(catalog.heads)].flatMap(([id, versions]) => {
+    const evidence = versions.map((head: CatalogLine) => ({
+      name: "head", class: "location" as const, value: `${head.digest} at ${head.path}:${head.row}`,
+    }));
+    if (versions.length > 1) return [result({ check, outcome: "fail", reason: "multiple_heads", subject: id, locus: id, evidence })];
+    return catalog.unverifiable || catalog.problems.length > 0 ? [] : [result({ check, outcome: "pass", subject: id, locus: id, evidence })];
+  });
 }

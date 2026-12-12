@@ -37,6 +37,21 @@ const chapterCitations = (made: TakenOver) => {
 };
 
 describe("passage link over a taken-over chapter", () => {
+  test("a converted project supports takeover, passage linking and rounds", () => {
+    const made = takenOverChapter(true);
+    made.hold("adair2017");
+    const { body } = link(made);
+    expect(body.linked.length).toBeGreaterThan(0);
+    const source = corpusOf(made.book).texts.values().next().value;
+    expect(source?.parts.every((part) => part.path.endsWith("/text.md"))).toBe(true);
+    const target = body.linked[0]!.citation!;
+    const done = made.book.json("rounds", "choose", "--action", "remove", "--citation", target, ...AUTHOR);
+    expect([0, 1], done.out + done.err).toContain(done.code);
+    expect(corpusOf(made.book).byId.get(target)?.data?.retired).toBeDefined();
+    expect(JSON.stringify(done.json)).toContain("takeover.removal");
+    expect(made.book.files().filter((file) => file.startsWith("records/"))).toEqual([]);
+  }, 60_000);
+
   test("links nothing, and says why, while no cited source's text is held", () => {
     const made = takenOverChapter();
     const before = snapshot(made);

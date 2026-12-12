@@ -14,7 +14,7 @@ import {
   canonical, fileDigest, type Corpus, idOf, isObject, isRetired, type JsonObject, parseJson, readVersion, recordedConverter, type RepositoryFile, rulesFor, type VersionBasis, versionWords,
 } from "@stemma/records";
 import {
-  FetchRefused, fetchBytes, findOriginal, hashFile, IMAGE_TYPES,type Original, randomToken, readOriginal, writeProjectFile, writeSourceDirectory,
+  FetchRefused, fetchBytes, findOriginal, hashFile, IMAGE_TYPES,type Original, randomToken, readOriginal, writeProjectFile, writeStaged, writeSourceDirectory,
 } from "@stemma/workspace";
 import { CommandError, emit, namedFile, openCorpus, type Options, reportRecords, requireActor, requireProject, tools, usageError, USER_AGENT, written } from "./context.ts";
 import { TIME } from "./enrich.ts";
@@ -357,8 +357,12 @@ export function sourceLabel(options: Options, text: string | undefined): number 
   const root = requireProject(options);
   const corpus = openCorpus(root);
   const plan = planLabel(corpus, text, parsePageMap(namedFile(root, options["page-map"], LIMITS.page_map_bytes)!), actor, new Date());
-  for (const file of plan.files) writeProjectFile(root, file.path, file.text);
-  emit(options, { text, changed: plan.changed }, `Changed the page labels of ${plan.changed} page file(s). The words are unchanged.\n`);
+  if (plan.files.length > 0) {
+    const before = new Map(corpus.sources.flatMap((file) => file.bytes ? [[file.path, file.bytes] as const] : []));
+    writeStaged(root, plan.files, new Map(plan.files.map((file) => [file.path, before.get(file.path)!])));
+  }
+  const unit = plan.files.some((file) => file.path.endsWith("/text.md")) ? "page(s)" : "page file(s)";
+  emit(options, { text, changed: plan.changed }, `Changed the page labels of ${plan.changed} ${unit}. The words are unchanged.\n`);
   return 0;
 }
 

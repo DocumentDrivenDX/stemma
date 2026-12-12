@@ -281,7 +281,7 @@ export const partMarker = (index: number): string => `<!-- stemma:part ${index} 
 
 /** One `text.md`: each marker, then exactly the part's own bytes. A marker-shaped line inside a part stays in that part. */
 export function assembleMarkedText(parts: { index: number; text: string }[]): string {
-  return parts.map((part) => `${partMarker(part.index)}${part.text}`).join("");
+  return parts.map((part) => `${partMarker(part.index)}${part.text.replace(/\r\n/g, "\n")}`).join("");
 }
 
 /**
@@ -289,7 +289,7 @@ export function assembleMarkedText(parts: { index: number; text: string }[]): st
  * A marker inside a slice is body, because the next marker is not searched for.
  */
 export function readMarkedSlices(text: string, parts: { index: number; bytes: number }[]): { slices: string[] } | { problem: string } {
-  const normal = Buffer.from(text.replace(/\r\n/g, "\n").replace(/\r/g, "\n"), "utf8");
+  const normal = Buffer.from(text.replace(/\r\n/g, "\n"), "utf8");
   let offset = 0;
   const slices: string[] = [];
   for (const part of parts) {
