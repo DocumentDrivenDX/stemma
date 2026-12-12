@@ -1,237 +1,140 @@
-// Pending catalog saves (data design). A separate local record from the crash journal.
-// It keeps the worktree, the starting HEAD, and the expected paths and hashes until
-// Git commits those bytes or the author discards the save. It applies only on the
-// worktree and branch lineage it was made on. Committed files match by content.
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { compareCodePoints, sha256 } from "@stemma/records";
-import { headCatalogPaths, headCommit } from "./tree-state.ts";
+// Pending saves describe unpublished segments on one worktree and branch.
+import { readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { type SourceFile, segmentHash, sha256 } from "@stemma/records";
+import { catalogEntries, catalogGit, readBlobs } from "./catalog-git.ts";
 
 const PENDING = ".stemma/pending-catalog.json";
-const SEGMENT = /^catalog\/seg-([0-9a-f]{64})\.jsonl$/;
+const OID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
-export interface PendingPath { path: string; sha256: string }
-export interface PendingSave { id: string; head: string; add: PendingPath[]; remove: PendingPath[] }
+export interface PendingSpec { head: string; branch: string; add: string[] }
+interface PendingSave extends PendingSpec { id: string }
 interface PendingFile { worktree: string; saves: PendingSave[] }
 
-function git(root: string, args: string[]): { status: number | null; stdout: Buffer } {
-  const result = spawnSync("git", ["--no-optional-locks", "-C", root, ...args], { maxBuffer: 64 * 1024 * 1024 });
-  return { status: result.status, stdout: Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.alloc(0) };
+export function pendingOrigin(root: string): Omit<PendingSpec, "add"> | undefined {
+  const ref = catalogGit(root, ["symbolic-ref", "-q", "HEAD"]);
+  const rev = catalogGit(root, ["rev-parse", "--verify", "-q", "HEAD"]);
+  if (ref.status !== 0 && rev.status !== 0) return undefined;
+  return { branch: ref.stdout.toString().trim(), head: rev.stdout.toString().trim() };
 }
 
-function ownRepo(root: string): string | undefined {
+export function validPending(value: unknown): value is PendingSpec {
+  if (!value || typeof value !== "object") return false;
+  const save = value as PendingSpec;
+  return typeof save.branch === "string" && typeof save.head === "string" && (save.head === "" || OID.test(save.head))
+    && Array.isArray(save.add) && save.add.every((path) => typeof path === "string" && segmentHash(path));
+}
+
+function readPending(root: string): PendingSave[] {
   try {
-    const project = realpathSync(root);
-    const top = git(project, ["rev-parse", "--show-toplevel"]);
-    return top.status === 0 ? top.stdout.toString().trim() : undefined;
-  } catch {
-    return undefined;
-  }
+    const file = JSON.parse(readFileSync(join(root, PENDING), "utf8")) as PendingFile;
+    if (file.worktree === realpathSync(root) && Array.isArray(file.saves)) {
+      return file.saves.filter((save) => validPending(save) && /^[0-9a-f]{64}$/.test(save.id));
+    }
+  } catch { /* Missing or unreadable pending data cannot explain files in the checkout. */ }
+  return [];
 }
 
-function here(root: string): string {
-  try {
-    return realpathSync(root);
-  } catch {
-    return root;
-  }
-}
-
-const HEX = /^[0-9a-f]{64}$/;
-
-function listedPaths(entries: PendingPath[]): PendingPath[] {
-  return [...entries].map((entry) => ({ path: entry.path, sha256: entry.sha256 })).sort((a, b) => compareCodePoints(a.path, b.path) || compareCodePoints(a.sha256, b.sha256));
-}
-
-/** Stable for one published save. A later settlement keeps this id; it is not recomputed. */
-function saveId(save: { head: string; add: PendingPath[]; remove: PendingPath[] }): string {
-  return sha256(JSON.stringify({ add: listedPaths(save.add), head: save.head, remove: listedPaths(save.remove) }));
-}
-
-function asSave(value: unknown): PendingSave | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const save = value as Partial<PendingSave>;
-  if (typeof save.head !== "string" || !Array.isArray(save.add) || !Array.isArray(save.remove)) return undefined;
-  const add = save.add.filter((entry) => entry && typeof entry.path === "string" && typeof entry.sha256 === "string");
-  const remove = save.remove.filter((entry) => entry && typeof entry.path === "string" && typeof entry.sha256 === "string");
-  const id = typeof save.id === "string" && HEX.test(save.id) ? save.id : saveId({ head: save.head, add, remove });
-  return { id, head: save.head, add, remove };
-}
-
-function readPending(root: string): PendingFile | undefined {
+function writePending(root: string, saves: PendingSave[]): void {
   const path = join(root, PENDING);
-  if (!existsSync(path)) return undefined;
-  try {
-    const value = JSON.parse(readFileSync(path, "utf8")) as Partial<PendingFile>;
-    if (typeof value.worktree !== "string" || !Array.isArray(value.saves)) return undefined;
-    const saves = value.saves.flatMap((save) => {
-      const parsed = asSave(save);
-      return parsed ? [parsed] : [];
-    });
-    return { worktree: value.worktree, saves };
-  } catch {
-    return undefined;
-  }
-}
-
-function writePending(root: string, file: PendingFile): void {
-  const path = join(root, PENDING);
-  if (file.saves.length === 0) {
+  if (saves.length === 0) {
     rmSync(path, { force: true });
     return;
   }
-  mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(file)}\n`);
+  writeFileSync(temporary, `${JSON.stringify({ worktree: realpathSync(root), saves })}\n`);
   renameSync(temporary, path);
 }
 
-function applies(root: string, save: PendingSave): boolean {
-  if (save.head === "") return true;
-  if (!ownRepo(root)) return false;
-  const current = headCommit(root);
-  if (!current) return false;
-  if (save.head === current) return true;
-  return git(root, ["merge-base", "--is-ancestor", save.head, current]).status === 0;
-}
-
-function blobSha(root: string, path: string): string | undefined {
-  const listed = git(root, ["ls-tree", "-r", "-z", "HEAD", "--", path]);
-  if (listed.status !== 0) return undefined;
-  const text = listed.stdout.toString();
-  const line = text.split("\0").find((entry) => entry.endsWith(`\t${path}`));
-  const sha = line?.split(/\s+/)[2];
-  return sha && /^[0-9a-f]{40,64}$/.test(sha) ? sha : undefined;
-}
-
-function blobMatches(root: string, commit: string, entry: PendingPath): boolean {
-  const listed = git(root, ["ls-tree", "-r", "-z", commit, "--", entry.path]);
-  if (listed.status !== 0) return false;
-  const line = listed.stdout.toString().split("\0").find((row) => row.endsWith(`\t${entry.path}`));
-  const sha = line?.split(/\s+/)[2];
-  if (!sha || !/^[0-9a-f]{40,64}$/.test(sha)) return false;
-  const blob = git(root, ["cat-file", "blob", sha]);
-  return blob.status === 0 && sha256(blob.stdout) === entry.sha256;
-}
-
-/** True once any commit from the save's HEAD through the current HEAD stored these bytes. A later revert does not reopen the save. */
-function addCommitted(root: string, saveHead: string, entry: PendingPath): boolean {
-  if (blobMatches(root, "HEAD", entry)) return true;
-  if (saveHead === "") return false;
-  const listed = git(root, ["rev-list", `${saveHead}..HEAD`, "--", entry.path]);
-  if (listed.status !== 0) return false;
-  return listed.stdout.toString().split("\n").filter(Boolean).some((commit) => blobMatches(root, commit, entry));
-}
-
-function removalCommitted(root: string, entry: PendingPath): boolean {
-  if (!ownRepo(root) || !headCommit(root)) return false;
-  return blobSha(root, entry.path) === undefined;
-}
-
-function stillOpen(root: string, save: PendingSave): PendingSave | undefined {
-  const add = save.add.filter((entry) => !addCommitted(root, save.head, entry));
-  const remove = save.remove.filter((entry) => !removalCommitted(root, entry));
-  if (add.length === 0 && remove.length === 0) return undefined;
-  return { id: save.id, head: save.head, add, remove };
-}
-
-function openSaves(root: string): PendingSave[] {
-  const file = readPending(root);
-  if (!file || file.worktree !== here(root)) return [];
-  let changed = false;
-  const saves = file.saves.flatMap((save) => {
-    if (!applies(root, save)) return [save];
-    const open = stillOpen(root, save);
-    if (open === undefined || open.add.length !== save.add.length || open.remove.length !== save.remove.length) changed = true;
-    return open ? [open] : [];
-  });
-  if (changed) writePending(root, { worktree: file.worktree, saves });
-  return saves.filter((save) => applies(root, save));
-}
-
-/**
- * Paths the checkout must hold: HEAD's catalog, plus pending adds on this lineage,
- * minus pending removals. Undefined when this is still a legacy project.
- * `unverifiable` when catalog files are on disk and neither Git nor a pending save can account for them.
- */
-export function catalogExpectation(root: string): { paths: string[] } | { unverifiable: true } | undefined {
-  const head = headCatalogPaths(root);
-  const saves = openSaves(root);
-  let onDisk = false;
-  try {
-    onDisk = readdirSync(join(root, "catalog"), { withFileTypes: true }).some((entry) => /^seg-[0-9a-f]{64}\.jsonl$/.test(entry.name));
-  } catch { /* no catalog directory */ }
-  if (!head.known && saves.every((save) => save.add.length === 0)) return onDisk ? { unverifiable: true } : undefined;
-  const paths = new Set(head.known ? head.paths : []);
+/** Settle all matching paths with one blob query, including committed saves later removed. */
+function openSaves(root: string, saves: PendingSave[], tree: Map<string, string> | undefined): PendingSave[] {
+  if (saves.length === 0) return [];
+  const origin = pendingOrigin(root);
+  const commits = new Map<string, string[]>();
+  if (origin?.head && saves.some((save) => save.branch === origin.branch && save.head !== "" && save.head !== origin.head)) {
+    const listed = catalogGit(root, ["rev-list", "--parents", origin.head]);
+    if (listed.status === 0) for (const row of listed.stdout.toString().trim().split("\n")) {
+      const [id, ...parents] = row.split(" ");
+      commits.set(id!, parents);
+    }
+  }
+  const active: PendingSave[] = [];
   for (const save of saves) {
-    for (const entry of save.remove) paths.delete(entry.path);
-    for (const entry of save.add) paths.add(entry.path);
+    const sameBranch = origin && origin.branch === save.branch;
+    if (sameBranch && (save.head === "" || save.head === origin.head || commits.has(save.head))) active.push(save);
   }
-  if (paths.size === 0 && !onDisk) return undefined;
-  return { paths: [...paths].sort(compareCodePoints) };
-}
-
-/**
- * A pending replacement whose inputs have left HEAD while an output is still uncommitted.
- * Pending records do not excuse a missing line in committed history.
- */
-export function strandedPending(root: string): string[] {
-  const head = headCatalogPaths(root);
-  const have = new Set(head.known ? head.paths : []);
-  const stranded: string[] = [];
-  for (const save of openSaves(root)) {
-    const inputsGone = save.remove.length > 0 && save.remove.every((entry) => !have.has(entry.path));
-    if (inputsGone && save.add.length > 0) stranded.push(...save.add.map((entry) => entry.path));
+  if (!origin?.head || !tree || active.length === 0) return active;
+  const wanted = new Set(active.flatMap((save) => save.add));
+  const matches = new Map<string, { commit: string; blob: string }[]>();
+  // A path missing from HEAD after the branch advanced could have been committed and then reverted.
+  // Inspect changed paths only, and only if any pending file could have left the tree.
+  const checkHistory = active.some((save) => save.head !== origin.head && save.add.some((path) => !tree.has(path)));
+  if (checkHistory) {
+    const history = catalogGit(root, ["log", "--no-show-signature", "--full-history", "-m", "--no-renames", "--raw", "--no-abbrev",
+      "--format=COMMIT %H", "--relative", origin.head, "--", "catalog"]);
+    let commit = "";
+    if (history.status === 0) for (const row of history.stdout.toString().split("\n")) {
+      if (row.startsWith("COMMIT ")) commit = row.slice(7);
+      const match = /^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) [AMT]\t(.+)$/.exec(row);
+      if (!match || !wanted.has(match[2]!)) continue;
+      const [, blob, path] = match;
+      const found = matches.get(path!) ?? [];
+      found.push({ commit, blob: blob! });
+      matches.set(path!, found);
+    }
   }
-  return [...new Set(stranded)].sort(compareCodePoints);
+  const blobs = readBlobs(root, [...wanted].flatMap((path) => [
+    ...(tree.has(path) ? [tree.get(path)!] : []), ...(matches.get(path) ?? []).map((match) => match.blob),
+  ]));
+  const hashes = new Map(blobs && [...blobs].map(([id, bytes]) => [id, sha256(bytes)]));
+  const beforeSave = new Map<string, Set<string>>();
+  function ancestors(head: string): Set<string> {
+    const saved = beforeSave.get(head);
+    if (saved) return saved;
+    const seen = new Set<string>();
+    const queue = [head];
+    for (const id of queue) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      queue.push(...(commits.get(id) ?? []));
+    }
+    beforeSave.set(head, seen);
+    return seen;
+  }
+  return active.flatMap((save) => {
+      const add = save.add.filter((path) => {
+        const expected = segmentHash(path);
+        if (hashes.get(tree.get(path) ?? "") === expected) return false;
+        return !(matches.get(path) ?? []).some(({ commit, blob }) =>
+          commits.has(commit) && hashes.get(blob) === expected && !ancestors(save.head).has(commit));
+      });
+      return add.length > 0 ? [{ ...save, add }] : [];
+  });
 }
 
-/** Records one published save. Paths Git already has by content are left out. The id is chosen once, from the published paths. */
-export function recordPendingSave(root: string, save: { head: string; add: PendingPath[]; remove: PendingPath[]; id?: string }): void {
-  const published = {
-    head: save.head,
-    add: save.add.filter((entry) => SEGMENT.test(entry.path)),
-    remove: save.remove.filter((entry) => SEGMENT.test(entry.path)),
-  };
-  const id = typeof save.id === "string" && HEX.test(save.id) ? save.id : saveId(published);
-  const open = stillOpen(root, { id, ...published });
-  if (!open) return;
-  const project = here(root);
-  const current = readPending(root);
-  const file: PendingFile = current?.worktree === project ? current : { worktree: project, saves: [] };
-  file.saves.push(open);
-  writePending(root, file);
+export function catalogCheckout(root: string, disk: SourceFile[]) {
+  const tree = catalogEntries(root, "HEAD");
+  const saves = openSaves(root, readPending(root), tree);
+  const paths = tree && [...new Set([...tree.keys(), ...saves.flatMap((save) => save.add)])];
+  const expectation = paths?.length || disk.some((file) => segmentHash(file.path))
+    ? paths ? { paths } : { unverifiable: true as const }
+    : undefined;
+  return { expectation, saves, tree };
 }
 
-/** Open saves on this worktree, with the paths each one still expects to add. */
-export function pendingCatalogSaves(root: string): { id: string; add: string[] }[] {
-  return openSaves(root).map((save) => ({ id: save.id, add: save.add.map((entry) => entry.path) }));
+/** Called under the write lock by the journal, and idempotent on recovery. */
+export function recordPendingSave(root: string, save: PendingSpec): void {
+  const id = sha256(JSON.stringify(save));
+  const saves = readPending(root);
+  if (!saves.some((entry) => entry.id === id)) writePending(root, [...saves, { ...save, id }]);
 }
 
-/**
- * Removes one pending save from this worktree. Segment files and Git are left as they are.
- * Undefined when this worktree has no save with that id. `unexplained` are added paths still
- * on disk, not in HEAD, and not in a remaining save.
- */
 export function discardPendingSave(root: string, id: string): { unexplained: string[] } | undefined {
-  const file = readPending(root);
-  if (!file || file.worktree !== here(root)) return undefined;
-  const index = file.saves.findIndex((save) => save.id === id);
-  if (index < 0) return undefined;
-  const gone = file.saves[index]!;
-  file.saves.splice(index, 1);
-  writePending(root, file);
-  const kept = new Set(file.saves.flatMap((save) => save.add.map((entry) => entry.path)));
-  const head = headCatalogPaths(root);
-  const committed = new Set(head.known ? head.paths : []);
-  const unexplained = [...new Set(gone.add.map((entry) => entry.path))]
-    .filter((path) => !kept.has(path) && !committed.has(path) && existsSync(join(root, path)))
-    .sort(compareCodePoints);
-  return { unexplained };
-}
-
-/** sha256 named by a segment path, for a file this process just wrote. */
-export function segmentHash(path: string): string | undefined {
-  return SEGMENT.exec(path)?.[1];
+  const saves = readPending(root);
+  const gone = saves.find((save) => save.id === id);
+  if (!gone) return undefined;
+  writePending(root, saves.filter((save) => save !== gone));
+  const { expectation } = catalogCheckout(root, []);
+  const expected = new Set(expectation && "paths" in expectation ? expectation.paths : []);
+  return { unexplained: gone.add.filter((path) => !expected.has(path) && Bun.file(join(root, path)).size > 0) };
 }

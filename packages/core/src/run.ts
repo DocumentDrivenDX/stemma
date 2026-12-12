@@ -7,7 +7,7 @@ import { active, citeKeyResults, hasManuscript, uncitedResults } from "./checks/
 import { cited, manuscriptOf, positionOf } from "./checks/cited.ts";
 import { manuscriptFileResults } from "./checks/manuscript-files.ts";
 import { constructCompleteResults, constructCreditResults } from "./checks/constructs.ts";
-import { revertResults } from "./checks/catalog.ts";
+import { catalogCompleteness, recordClashes, revertResults } from "./checks/catalog.ts";
 import { coordinateResults } from "./checks/coordinates.ts";
 import { documentResults } from "./checks/documents.ts";
 import { changedResults } from "./checks/changed.ts";
@@ -152,7 +152,9 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "document.sentence": documentResults,
   "restricted.leak": (c, x) => guardedRestricted(c, x.restricted ?? NO_STORE),
   "coordinate.stray": coordinateResults,
+  "catalog.incomplete": catalogCompleteness,
   "catalog.revert_resurrected": revertResults,
+  "record.clash": recordClashes,
   "image.alt": altResults,
   "image.credit": creditResults,
   "image.metadata": metadataResults,

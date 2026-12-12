@@ -1,0 +1,45 @@
+import { spawnSync } from "node:child_process";
+import { segmentHash } from "@stemma/records";
+
+export function catalogGit(root: string, args: string[], input?: Buffer | string): { status: number | null; stdout: Buffer } {
+  const result = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-C", root, ...args], {
+    input, maxBuffer: 256 * 1024 * 1024,
+  });
+  return { status: result.status, stdout: Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.alloc(0) };
+}
+
+export function readBlobs(root: string, shas: string[]): Map<string, Buffer> | undefined {
+  const unique = [...new Set(shas)];
+  const found = new Map<string, Buffer>();
+  if (unique.length === 0) return found;
+  const result = catalogGit(root, ["cat-file", "--batch"], Buffer.from(unique.map((sha) => `${sha}\n`).join("")));
+  if (result.status !== 0) return undefined;
+  let offset = 0;
+  const bytes = result.stdout;
+  for (const sha of unique) {
+    const headerEnd = bytes.indexOf(0x0a, offset);
+    if (headerEnd < 0) return undefined;
+    const header = bytes.subarray(offset, headerEnd).toString();
+    offset = headerEnd + 1;
+    if (header.endsWith(" missing")) return undefined;
+    const [object, type, length] = header.split(" ");
+    if (object !== sha || type !== "blob") return undefined;
+    const size = Number(length);
+    if (!Number.isInteger(size) || size < 0 || bytes[offset + size] !== 0x0a) return undefined;
+    found.set(sha, bytes.subarray(offset, offset + size));
+    offset += size + 1;
+  }
+  return found;
+}
+
+/** Git reports paths relative to the project when ls-tree runs from its directory. */
+export function catalogEntries(root: string, commit: string): Map<string, string> | undefined {
+  const listed = catalogGit(root, ["ls-tree", "-z", commit, "--", "-r", "catalog/"]);
+  if (listed.status !== 0) return undefined;
+  const files = new Map<string, string>();
+  for (const entry of listed.stdout.toString().split("\0")) {
+    const match = /^(?:100644|100755) blob ([0-9a-f]+)\t(.+)$/.exec(entry);
+    if (match && segmentHash(match[2]!)) files.set(match[2]!, match[1]!);
+  }
+  return files;
+}

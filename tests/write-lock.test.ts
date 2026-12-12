@@ -41,7 +41,7 @@ const files = (root: string, directory = ""): string[] => readdirSync(join(root,
 
 /** The commands that write the project. `init` takes the lock itself, as there is no project before it. */
 const WRITERS = [
-  "annotate", "build camera-ready", "build draft", "build report", "catalog discard-pending", "fmt", "import", "ingest", "key rename", "migrate", "passage capture", "passage link","record add", "record edit", "resolve", "retire",
+  "annotate", "build camera-ready", "build draft", "build report", "catalog discard-pending", "fmt", "import", "ingest", "key rename", "passage capture", "passage link","record add", "record edit", "resolve", "retire",
   "review add", "reviewed", "build reviewer", "review import","rounds choose", "source admit", "source capture", "source compare", "source convert", "source enrich", "source label", "source locate", "source refetch",
   "source reject", "source seal", "source tag", "source title", "source verify", "support record", "takeover", "setup", "log add", "ruling record", "voice record",
   "research record", "research admit", "research reject", "research corpus",

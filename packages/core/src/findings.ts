@@ -688,6 +688,20 @@ export const TEMPLATES = {
   "coordinate.stray:check_error": explain(
     "The check itself failed while running, so this was not checked.", "This is a defect in Stemma, not a pass.",
     ["Report the defect together with the Stemma version."]),
+  "catalog.incomplete:missing_or_invalid": explain(
+    "The catalog is incomplete.", "Stemma cannot account for every record version in this checkout.",
+    ["Compare the named path with Git. Recover missing bytes, or commit or move aside an unexplained segment."]),
+  "catalog.incomplete:pending_save": explain(
+    "A pending catalog save is incomplete.", "Its expected bytes could not be found or read in this checkout.",
+    ["Recover the segment, or run `catalog discard-pending <save-id>` with the save ID if you intentionally discarded the save."]),
+  "catalog.incomplete:history_unavailable": explain(
+    "Catalog completeness could not be verified.", "The files can be read locally, but the committed history is unavailable.",
+    ["Use a complete Git checkout to verify the catalog against its history."]),
+  "catalog.incomplete:check_error": CHECK_FAILED,
+  "record.clash:multiple_heads": explain(
+    "This record has more than one current version.", "No version can be used as the current record until a save supersedes the conflicting versions.",
+    ["Inspect the named versions and use `record edit --keep <digest>` to save the version you intend."]),
+  "record.clash:check_error": CHECK_FAILED,
   "catalog.revert_resurrected:reverted_line": explain(
     "A current head still reaches a line an authorized revert introduced.",
     "A later merge or copy can put that line back without anyone choosing it. Citations that use it stay unchecked until a later save supersedes it.",

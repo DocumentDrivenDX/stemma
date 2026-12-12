@@ -1,6 +1,6 @@
 // catalog.revert_resurrected: a current head still reaches a line an authorized
 // revert introduced. The history walk lives in the workspace; this check reports it.
-import type { Corpus } from "@stemma/records";
+import { type CatalogLine, type Corpus, versionsById } from "@stemma/records";
 import { result } from "../findings.ts";
 import type { Result } from "../report.ts";
 
@@ -24,4 +24,36 @@ export function revertResults(corpus: Corpus): Result[] {
       { name: "inspect", class: "metadata", value: `git show ${finding.revert}:catalog and the current head ${finding.head}` },
     ],
   }));
+}
+
+export function catalogCompleteness(corpus: Corpus): Result[] {
+  const catalog = corpus.catalog;
+  if (!catalog) return [];
+  const check = "catalog.incomplete";
+  const findings = catalog.problems.map(({ path, detail, id }) => {
+    const save = catalog.saves.find((save) => save.add.includes(path));
+    return result({
+      check, outcome: "fail", reason: save ? "pending_save" : "missing_or_invalid", subject: id ?? path,
+      locus: `${path}:${detail}`,
+      evidence: [
+        { name: "location", class: "location", value: path },
+        { name: "problem", class: "metadata", value: detail },
+        ...(save ? [{ name: "pending_save", class: "metadata" as const, value: save.id }] : []),
+      ],
+    });
+  });
+  if (catalog.unverifiable) findings.push(result({
+    check, outcome: "unverifiable", reason: "history_unavailable", subject: "catalog", locus: "catalog",
+  }));
+  return findings;
+}
+
+export function recordClashes(corpus: Corpus): Result[] {
+  const heads = corpus.catalog?.heads ?? [];
+  return [...versionsById(heads)].flatMap(([id, versions]) => versions.length < 2 ? [] : [result({
+    check: "record.clash", outcome: "fail", reason: "multiple_heads", subject: id, locus: id,
+    evidence: versions.map((head: CatalogLine) => ({
+      name: "head", class: "location", value: `${head.digest} at ${head.path}:${head.row}`,
+    })),
+  })]);
 }

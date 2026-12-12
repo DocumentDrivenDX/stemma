@@ -7,12 +7,12 @@ import {
   renameSync, rmSync, writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { canonical, nextCatalogSave, PROJECT_FORMAT, PROJECT_SCHEMA, type ProjectContent, type SourceFile } from "@stemma/records";
+import { canonical, catalogFilesOf, PROJECT_FORMAT, PROJECT_SCHEMA, type ProjectContent, type SourceFile } from "@stemma/records";
 import { catalogHistory } from "./catalog-history.ts";
-import { catalogExpectation, pendingCatalogSaves, strandedPending } from "./pending-catalog.ts";
+import { catalogCheckout } from "./pending-catalog.ts";
 import { readAsset } from "./assets.ts";
 import { readDocuments } from "./documents.ts";
-import { assertWriteLock, withWriteLock, writeStaged } from "./staged.ts";
+import { assertWriteLock, catalogSaveFiles, LEGACY_RECORD, withWriteLock, writeStaged } from "./staged.ts";
 
 export * from "./assets.ts";
 export * from "./discover.ts";
@@ -148,19 +148,17 @@ function readReport(root: string): ProjectContent["report"] {
 }
 
 export function readProject(root: string): ProjectContent {
-  const expectation = catalogExpectation(root);
-  const history = catalogHistory(root);
-  const stranded = strandedPending(root);
-  const saves = pendingCatalogSaves(root);
+  const catalog = listFiles(root, "catalog");
+  const { expectation, saves, tree } = catalogCheckout(root, catalog);
+  const history = catalogHistory(root, catalogFilesOf(catalog), tree);
   const content: ProjectContent = {
     settings: sourceFile(root, "stemma.json"),
     records: listFiles(root, "records"),
     sources: listFiles(root, "sources"),
-    catalog: listFiles(root, "catalog"),
+    ...(expectation ? { catalog } : {}),
     ...(expectation ? { catalogExpectation: expectation } : {}),
     ...("ok" in history ? {} : { catalogHistory: history }),
     ...(saves.length > 0 ? { catalogSaves: saves } : {}),
-    ...(stranded.length > 0 ? { catalogPending: { stranded } } : {}),
     manuscript: listFiles(root, "manuscript"),
     research: listFiles(root, "research"),
     // Those under records/ and sources/ are already reported as misplaced.
@@ -209,28 +207,11 @@ export function safeTarget(root: string, path: string): string {
 /** What the project is made of. It is written only under the write lock; generated files under `.stemma/` need none. */
 const PROJECT_CONTENT_PATH = /^(?:(?:records|sources|manuscript)\/|(?:stemma\.json|rules\.md)$)/;
 
-const LEGACY_RECORD = /^records\/[a-z-]+\/[0-9a-z-]+\.json$/;
-
 export function writeProjectFile(root: string, path: string, text: string): void {
-  // Once a project has been ported, a record save is a new catalog line, not another JSON file.
-  if (LEGACY_RECORD.test(path) && listFiles(root, "catalog").some((file) => /^catalog\/seg-[0-9a-f]{64}\.jsonl$/.test(file.path))) {
+  if (LEGACY_RECORD.test(path)) {
     assertWriteLock(root, path);
-    if (listFiles(root, "records").some((file) => /^records\/.*\.json$/.test(file.path))) {
-      throw new UnsafePath("Legacy record files are still beside the catalog. Finish migrate before writing a record.");
-    }
-    const expectation = catalogExpectation(root);
-    const paths = expectation && "paths" in expectation
-      ? expectation.paths
-      : listFiles(root, "catalog").filter((file) => /^catalog\/seg-[0-9a-f]{64}\.jsonl$/.test(file.path)).map((file) => file.path);
-    if (paths.length === 0) throw new UnsafePath("Catalog completeness cannot be checked, so nothing was written.");
-    let files;
-    try {
-      files = nextCatalogSave(listFiles(root, "catalog"), [{ text }], paths);
-    } catch (error) {
-      throw new UnsafePath(error instanceof Error ? error.message : "catalog");
-    }
-    writeStaged(root, files, new Map());
-    return;
+    const segments = catalogSaveFiles(root, [{ path, text }]);
+    if (segments) return writeStaged(root, segments, new Map());
   }
   const full = safeTarget(root, path);
   if (PROJECT_CONTENT_PATH.test(path)) assertWriteLock(root, path);

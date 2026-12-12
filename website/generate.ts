@@ -137,6 +137,14 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "Warns about written map coordinates in project files, without repeating the value.",
     limits: "Recognizes only geo: addresses, degrees with N, S, E and W, and comma-separated decimal pairs with at least three decimal places. It cannot tell whether a site is restricted.",
   },
+  "catalog.incomplete": {
+    summary: "Reports missing, unexplained or invalid catalog segments and exact lines lost from committed history.",
+    limits: "A project copied without its Git history can verify only the segment bytes and links it holds.",
+  },
+  "record.clash": {
+    summary: "Lists the current versions when more than one head remains for a record.",
+    limits: "The check identifies the conflicting versions. The author chooses the content to keep.",
+  },
   "catalog.revert_resurrected": {
     summary: "Reports a catalog line an authorized revert introduced when a current head still reaches it through prev, and the walk has not stopped at a save that names the line in after_revert.",
     limits: "It reads the selected commit's catalog and the revert messages in its history. A shallow clone, a missing blob, or a revert that names a commit this repository cannot verify is unverifiable. It does not report a line that is simply absent; that is a loss. Pending saves are not part of the walk.",

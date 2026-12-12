@@ -26,6 +26,7 @@ export function fileResults(file: LoadedFile): Result[] {
   const finding = (outcome: "fail" | "unverifiable", reason: string, locus: string, extra: Evidence[] = []) =>
     result({ check, outcome, reason, subject, locus: `${file.path}#${locus}`, evidence: [...evidence, ...extra] });
 
+  if (file.unreadable === "catalog_withheld") return [];
   if (file.state === "unreadable") {
     return [finding("unverifiable", "record_unreadable", "file", [{ name: "problem", class: "metadata", value: file.unreadable! }])];
   }

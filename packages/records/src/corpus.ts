@@ -4,7 +4,7 @@ import { documentPatterns, type DocumentsRead } from "./documents.ts";
 import {canonical, compareCodePoints, decodeUtf8, digest, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
 import { PROJECT_FORMAT, PROJECT_SCHEMA, RECORD_SCHEMA } from "./kinds.ts";
 import { Recent, SOURCE_TEXT_KEPT } from "./recent.ts";
-import { type CatalogRevertFinding, catalogFilesOf, headPath, readCatalog } from "./catalog.ts";
+import { type CatalogProblem, type CatalogRead, type CatalogRevertFinding, catalogFilesOf, headPath, readCatalog } from "./catalog.ts";
 import {
   type Block, fileDigest, parseBlocks, partFile, readBlocks, readMarkedSlices, serializeManifest, serializePart, SOURCE_DIRECTORY_NAME, splitFrontMatter,
 } from "./sourcefile.ts";
@@ -31,7 +31,7 @@ export interface LoadedFile {
   bytes?: Uint8Array;
   /** `ok` files take part in checks, including files that break a rule. */
   state: "ok" | "unreadable" | "version_unsupported" | "stray";
-  unreadable?: JsonUnreadable["problem"] | "cannot_open" | "catalog_incomplete" | "catalog_unverifiable" | "catalog_pending" | "catalog_resurrected" | "layout_both";
+  unreadable?: JsonUnreadable["problem"] | "cannot_open" | "catalog_withheld";
   data?: JsonObject;
   canonical?: boolean;
   /** False when rewriting the file in canonical form would change a value. */
@@ -99,8 +99,6 @@ export interface ProjectContent {
   catalogHistory?: { loss: string[]; resurrected: CatalogRevertFinding[] } | { unverifiable: true };
   /** Open pending saves on this worktree, so a missing segment can name the save. */
   catalogSaves?: { id: string; add: string[] }[];
-  /** A pending replacement whose inputs left HEAD while its output is still uncommitted. */
-  catalogPending?: { stranded: string[] };
   rules?: SourceFile;
   manuscript: SourceFile[];
   /** Every file under research/: the author's and the assistant's research notes. */
@@ -165,6 +163,8 @@ export interface Corpus {
   sources: SourceFile[];
   /** Catalog files, raw, when this commit has a catalog. The corpus digest uses their bytes. */
   catalogFiles: SourceFile[];
+  catalog?: CatalogRead & { unverifiable: boolean; saves: { id: string; add: string[] }[] };
+
   /** Reverted lines a current head still reaches, or a history check that could not be finished. Absent when there is nothing to report. */
   catalogRevert?: { unverifiable: true } | { findings: CatalogRevertFinding[] };
   /** Readable records by ID. */
@@ -492,56 +492,19 @@ function readOnce(content: ProjectContent, settings: LoadedFile): () => Document
   };
 }
 
-function catalogNotice(problem: "catalog_incomplete" | "catalog_unverifiable" | "catalog_pending" | "layout_both"): LoadedFile {
-  const path = problem === "layout_both" ? "layout" : problem === "catalog_unverifiable" ? "unverifiable" : problem === "catalog_pending" ? "pending" : "incomplete";
-  return { path: `catalog/${path}`, state: "unreadable", unreadable: problem, formattable: false, problems: [], references: [] };
-}
-
 export function loadCorpus(content: ProjectContent): Corpus {
   const settings = loadFile(content.settings, "project");
   const found = loadSources(content.sources);
-  const catalog = content.catalog ?? [];
+  const files = content.catalog ?? [];
   const expectation = content.catalogExpectation;
-  const expectedPaths = expectation && "paths" in expectation ? expectation.paths : undefined;
-  const unverifiable = Boolean(expectation && "unverifiable" in expectation);
+  const expected = expectation && "paths" in expectation ? expectation.paths : undefined;
   const history = content.catalogHistory;
-  const historyLoss = Boolean(history && "loss" in history && history.loss.length > 0);
-  const historyUnverifiable = Boolean(history && "unverifiable" in history);
-  const ported = catalogFilesOf(catalog) || (expectedPaths?.length ?? 0) > 0 || unverifiable || historyLoss || historyUnverifiable;
-  const notices: LoadedFile[] = [];
-  let recordSources = content.records;
-  if (ported) {
-    // A path list is the checkout. History loss is separate and pending saves cannot repair it.
-    const read = readCatalog(catalog, expectedPaths);
-    const legacy = content.records.filter((file) => /^records\/.*\.json$/.test(file.path));
-    if (historyLoss) {
-      const missing = !historyLoss && read.problem ? /^missing segment: (\S+)/.exec(read.problem) : undefined;
-      const owner = missing ? content.catalogSaves?.find((save) => save.add.includes(missing[1]!)) : undefined;
-      const notice = catalogNotice("catalog_incomplete");
-      if (owner) notice.path = `catalog/pending/${owner.id}`;
-      notices.push(notice);
-      recordSources = [];
-    } else {
-      if (read.problem) notices.push(catalogNotice("catalog_incomplete"));
-      const findings = history && "resurrected" in history ? history.resurrected : [];
-      const blockedHeads = new Set(findings.map((finding) => finding.head));
-      const blockedLines = new Set(findings.map((finding) => finding.line));
-      const withheld = (head: { digest: string; line: string }) => blockedHeads.has(head.digest) || blockedLines.has(head.line);
-      const kept = read.heads.filter((head) => !withheld(head));
-      recordSources = kept.map((head) => ({ path: headPath(head.body), bytes: new TextEncoder().encode(canonical(head.body)) }));
-      for (const head of read.heads) if (withheld(head)) {
-        notices.push({ path: headPath(head.body), state: "unreadable", unreadable: "catalog_resurrected", formattable: false, problems: [], references: [] });
-      }
-      if (!expectedPaths || historyUnverifiable) notices.push(catalogNotice("catalog_unverifiable"));
-      if (legacy.length > 0) notices.push(catalogNotice("layout_both"));
-    }
-    if ((content.catalogPending?.stranded.length ?? 0) > 0) notices.push(catalogNotice("catalog_pending"));
-  }
-  const records = [
-    ...recordSources.map((file) => loadFile(file, "record")),
-    ...notices,
-    ...found.manifests, ...found.stray,
-  ].sort((a, b) => compareCodePoints(a.path, b.path));
+  const ported = catalogFilesOf(files) || Boolean(expected?.length);
+  const lives = ported ? readCatalog(files, expected) : undefined;
+  const loss = history && "loss" in history ? history.loss : [];
+  const records = lives ? catalogRecords(lives, content, history) : content.records.map((file) => loadFile(file, "record"));
+  records.push(...found.manifests, ...found.stray);
+  records.sort((a, b) => compareCodePoints(a.path, b.path));
   const byId = new Map<string, LoadedFile>();
   const unreadableIds = new Set<string>();
   for (const file of records) {
@@ -565,14 +528,44 @@ export function loadCorpus(content: ProjectContent): Corpus {
       ? { findings: history.resurrected }
       : undefined;
   const corpus: Corpus = {
-    settings, records, partFiles: found.partFiles, texts, sources: content.sources, catalogFiles: catalog, byId,
+    settings, records, partFiles: found.partFiles, texts, sources: content.sources, catalogFiles: ported ? files : [], byId,
     manuscript: content.manuscript, research: content.research, binaries: content.binaries ?? (() => []),
     asset: content.asset ?? (() => ({ problem: "not_here" })), documents: readOnce(content, settings),
     ...(catalogRevert ? { catalogRevert } : {}),
+    ...(lives || loss.length > 0 ? { catalog: {
+      lines: lives?.lines ?? [], heads: lives?.heads ?? [],
+      problems: [...lives?.problems ?? [], ...loss.map((line): CatalogProblem =>
+        ({ path: "catalog", detail: `Committed history lost the exact line with SHA-256 ${line}.` }))],
+      unverifiable: (ported && !expected) || Boolean(history && "unverifiable" in history),
+      saves: content.catalogSaves ?? [],
+    } } : {}),
+
   };
   if (content.rules) corpus.rules = content.rules;
   if (content.report) corpus.report = content.report;
   return corpus;
+}
+
+function catalogRecords(read: CatalogRead, content: ProjectContent, history: ProjectContent["catalogHistory"]): LoadedFile[] {
+  for (const legacy of content.records.filter((file) => /^records\/.*\.json$/.test(file.path))) {
+    read.problems.push({ path: legacy.path, detail: "A legacy record shares the project with catalog segments." });
+  }
+  const counts = new Map<string, number>();
+  for (const head of read.heads) counts.set(head.id, (counts.get(head.id) ?? 0) + 1);
+  const reverted = history && "resurrected" in history ? history.resurrected : [];
+  const records = [];
+  const seen = new Set<string>();
+  for (const head of read.heads) {
+    if (seen.has(head.id)) continue;
+    seen.add(head.id);
+    const path = headPath(head.body);
+    if (counts.get(head.id)! > 1 || reverted.some((line) => line.head === head.digest || line.line === head.line)) {
+      records.push({ path, state: "unreadable", unreadable: "catalog_withheld", formattable: false, problems: [], references: [] } satisfies LoadedFile);
+    } else {
+      records.push({ ...loadFile({ path, bytes: new TextEncoder().encode(canonical(head.body)) }, "record"), formattable: false });
+    }
+  }
+  return records;
 }
 
 /** CONTRACT-001 E. An unreadable file has no canonical form, so its bytes are digested. */

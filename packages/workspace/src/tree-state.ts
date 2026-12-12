@@ -30,51 +30,6 @@ export function commitTime(root: string): number | undefined {
   return found ? Number(found[1]) : undefined;
 }
 
-/**
- * Catalog paths in HEAD, relative to the project. `known` is false when there is
- * no commit to compare with, or git cannot be asked. An empty list is a commit
- * that has no catalog.
- */
-export function headCatalogPaths(root: string): { known: true; paths: string[] } | { known: false } {
-  let project: string;
-  try {
-    project = realpathSync(root);
-  } catch {
-    return { known: false };
-  }
-  const git = (args: string[]) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-C", project, ...args],
-    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  const top = git(["rev-parse", "--show-toplevel"]);
-  if (top.status !== 0) return { known: false };
-  const head = git(["rev-parse", "--verify", "--quiet", "HEAD"]);
-  if (head.status !== 0) return { known: false };
-  const prefix = git(["rev-parse", "--show-prefix"]);
-  if (prefix.status !== 0) return { known: false };
-  const under = prefix.stdout.replace(/\n$/, "");
-  const tree = git(["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", `${under}catalog`]);
-  if (tree.status !== 0) return { known: false };
-  // A project is converted only by real immutable segments. Other files under
-  // catalog/ belong to an unconverted project's own data.
-  const paths = tree.stdout.split("\0").filter(Boolean).map((path) => path.slice(under.length))
-    .filter((path) => /^catalog\/seg-[0-9a-f]{64}\.jsonl$/.test(path));
-  return { known: true, paths };
-}
-
-/** The commit checked out, when there is one. */
-export function headCommit(root: string): string | undefined {
-  let project: string;
-  try {
-    project = realpathSync(root);
-  } catch {
-    return undefined;
-  }
-  const git = (args: string[]) => spawnSync("git", ["--no-optional-locks", "-C", project, ...args], { encoding: "utf8" });
-  const top = git(["rev-parse", "--show-toplevel"]);
-  if (top.status !== 0) return undefined;
-  const read = git(["rev-parse", "--verify", "--quiet", "HEAD"]);
-  return read.status === 0 ? read.stdout.trim() : undefined;
-}
-
 export function treeState(root: string): TreeState {
   const unknown: TreeState = { available: false, changed: [] };
   const project = realpathSync(root);

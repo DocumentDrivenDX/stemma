@@ -177,6 +177,45 @@
     ]
   },
   {
+    "id": "catalog.incomplete",
+    "summary": "Reports missing, unexplained or invalid catalog segments and exact lines lost from committed history.",
+    "limits": "A project copied without its Git history can verify only the segment bytes and links it holds.",
+    "findings": [
+      {
+        "reason": "missing_or_invalid",
+        "message": "The catalog is incomplete.",
+        "why": "Stemma cannot account for every record version in this checkout.",
+        "suggestions": [
+          "Compare the named path with Git. Recover missing bytes, or commit or move aside an unexplained segment."
+        ]
+      },
+      {
+        "reason": "pending_save",
+        "message": "A pending catalog save is incomplete.",
+        "why": "Its expected bytes could not be found or read in this checkout.",
+        "suggestions": [
+          "Recover the segment, or run `catalog discard-pending <save-id>` with the save ID if you intentionally discarded the save."
+        ]
+      },
+      {
+        "reason": "history_unavailable",
+        "message": "Catalog completeness could not be verified.",
+        "why": "The files can be read locally, but the committed history is unavailable.",
+        "suggestions": [
+          "Use a complete Git checkout to verify the catalog against its history."
+        ]
+      },
+      {
+        "reason": "check_error",
+        "message": "The check itself failed while running, so this was not checked.",
+        "why": "This is a defect in Stemma, not a pass.",
+        "suggestions": [
+          "Report the defect together with the Stemma version."
+        ]
+      }
+    ]
+  },
+  {
     "id": "catalog.revert_resurrected",
     "summary": "Reports a catalog line an authorized revert introduced when a current head still reaches it through prev, and the walk has not stopped at a save that names the line in after_revert.",
     "limits": "It reads the selected commit's catalog and the revert messages in its history. A shallow clone, a missing blob, or a revert that names a commit this repository cannot verify is unverifiable. It does not report a line that is simply absent; that is a loss. Pending saves are not part of the walk.",
@@ -1312,6 +1351,29 @@
         "why": "The unreadable file may be the claim of yours whose words are quoted.",
         "suggestions": [
           "Repair the files named in the evidence (see the record.valid findings), then run `check` again."
+        ]
+      },
+      {
+        "reason": "check_error",
+        "message": "The check itself failed while running, so this was not checked.",
+        "why": "This is a defect in Stemma, not a pass.",
+        "suggestions": [
+          "Report the defect together with the Stemma version."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "record.clash",
+    "summary": "Lists the current versions when more than one head remains for a record.",
+    "limits": "The check identifies the conflicting versions. The author chooses the content to keep.",
+    "findings": [
+      {
+        "reason": "multiple_heads",
+        "message": "This record has more than one current version.",
+        "why": "No version can be used as the current record until a save supersedes the conflicting versions.",
+        "suggestions": [
+          "Inspect the named versions and use `record edit --keep <digest>` to save the version you intend."
         ]
       },
       {
