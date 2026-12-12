@@ -54,7 +54,7 @@ text changes, the author sees what depends on it.
   printed pages differ from file positions, conversions silently lose or reorder
   text, and the research behind a book does not travel with it.
 - **Desired outcome**: Every source used is captured in the repository as
-  structured, page-split or section-split text with its metadata, verified by
+  structured text in one marked file per source, with its metadata, verified by
   script as far as scripts can, and open to a person's review.
 
 ## Functional Areas
@@ -77,7 +77,7 @@ text changes, the author sees what depends on it.
 Domain terms: a **source record** describes a work; its bibliographic content
 belongs to FEAT-003. An **original** is a file, page images, or a paper or other
 physical object. A **source file** is the converted text of one original,
-a manifest with one file for each page or section (CONTRACT-007). A **printed
+a manifest and one `text.md` whose parts are marked (CONTRACT-007). A **printed
 page label** is the number printed on the page, which can differ from its
 position in a file. A **passage address** names pages or sections of a source
 file, their digests, and offsets in them.
@@ -132,7 +132,7 @@ EXA-02 (FR-102, FR-90, P0, M2). A passage must be able to take such a block whol
 
 WEB-01 (FR-103, FR-84, P0, M2). Conversion of a web page must tell its own content from the rest of the site by stated rules from its markup; keep the rest, marked and never matched as source text; and mark what the rules cannot settle as undetermined, dropping nothing. **Built, with limits** (CONTRACT-007 I, rules version 3), for HTML pages converted from then on, tested on invented pages; sources converted earlier keep all of the page as source text until converted again. A part the markup marks neither way is not seen as the site's.
 
-WEB-02 (FR-103, P0, M2). A change only to the rest of the site must renumber no place in the content and change no passage. **Built, with limits**, under rules version 3, tested on invented pages: the content's places and passage digests stay the same. The page still gives other bytes and part files, so restoring text not held (HLD-03) needs the rest of the site unchanged too.
+WEB-02 (FR-103, P0, M2). A change only to the rest of the site must renumber no place in the content and change no passage. **Built, with limits**, under rules version 3, tested on invented pages: the content's places and passage digests stay the same. The page still gives other bytes, so restoring text not held (HLD-03) needs the rest of the site unchanged too.
 
 #### Iterative capture
 
@@ -160,7 +160,7 @@ CNV-04 (FR-84, P0, M1). The same original, options, and tool versions must give 
 
 CNV-05 (FR-84, P0, M1). No language model may produce or correct source text. Recognized text must be labelled as recognized.
 
-TXT-01 (FR-8, P0, M1). A paged source must give each page its own file with its original position, printed label or why it has none, and how the label was determined; a source without pages must be located by chapter and paragraph.
+TXT-01 (FR-8, P0, M1). A paged source must give each page its own marked part in `text.md`, with its original position, printed label or why it has none, and how the label was determined. A source without pages must be located by chapter and paragraph.
 
 TXT-02 (FR-8, P0, M1). Method, tool versions, and quality must be recorded for each page or section.
 

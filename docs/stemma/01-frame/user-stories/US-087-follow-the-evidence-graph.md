@@ -28,14 +28,14 @@ Records are the source of truth and must outlive any tool. Legacy bibliography f
 
 ## Walkthrough
 
-1. Priya opens the record file for a claim and reads it.
+1. Priya opens a claim through the reader and reads it.
 2. They follow its links to a note, a passage, and a source record.
 3. After editing a file by hand, they load the graph.
 4. Stemma names the link they broke, the file, and the reason, and does not present the graph as complete.
 
 ## Acceptance Criteria
 
-- [ ] **US-087-AC1** — Given a fixture with one of each record kind in FR-62 and its references, when the graph loads, then each is a separate plain JSON file with a UMF definition for its type.
+- [ ] **US-087-AC1** — Given one of each FR-62 kind, when the graph loads, then each is canonical JSON with a UMF definition: one catalog line, or one JSON file when the commit has no catalog.
 - [ ] **US-087-AC2** — Given a claim linked through a note and passage to a source, when Priya follows the links, then each link resolves to exactly one record.
 - [ ] **US-087-AC3** — Given a record that does not match its definition, when the graph loads, then the failure names the file and reason.
 - [ ] **US-087-AC4** — Given a duplicate identity or a dangling link, when the graph loads, then each is reported and none is silently merged or dropped.
@@ -46,7 +46,7 @@ Records are the source of truth and must outlive any tool. Legacy bibliography f
 - [ ] **US-087-AC9** — Given seeded definitions that the graph's consumers reject, when validation runs, then each is reported, even when a UMF validator accepts it.
 - [ ] **US-087-AC10** — Given records in an older format, when the migration runs twice, then the second run changes nothing.
 - [ ] **US-087-AC11** — Given a record with a value preserved from a legacy file, when it is normalized for hashing, then the stored legacy value is unchanged.
-- [ ] **US-087-AC12** — Given a takeover finding, an author's round choice, and an imported reviewer comment, when the graph loads, then each is a record in its own plain JSON file.
+- [ ] **US-087-AC12** — Given a takeover finding, an author's round choice, and an imported reviewer comment, when the graph loads, then each is a record under AC1.
 
 ## Edge Cases
 
@@ -57,7 +57,7 @@ Records are the source of truth and must outlive any tool. Legacy bibliography f
 
 | Scenario | AC ID | Input / State | Action | Expected Result |
 |----------|-------|---------------|--------|-----------------|
-| One file per record | US-087-AC1 | Synthetic project with all listed kinds | Load | Each record in its own JSON file with a definition |
+| One record, one JSON value | US-087-AC1 | Synthetic project with all listed kinds | Load | Each record is one catalog line, or one JSON file when there is no catalog |
 | Trace | US-087-AC2 | Claim `c-1` to note to passage to source | Follow links | One record at each step |
 | Bad field | US-087-AC3 | Claim whose confidence field has the wrong kind of value | Load | File and reason named |
 | Dangling | US-087-AC4 | Note linked to a deleted source; two files with one identity | Load | Both problems reported |
@@ -68,7 +68,7 @@ Records are the source of truth and must outlive any tool. Legacy bibliography f
 | Consumer rejection | US-087-AC9 | Seeded definition using a name the arras loader rejects | Validate | Reported |
 | Migration | US-087-AC10 | Old-format fixture | Migrate twice | No change on second run |
 | Legacy value | US-087-AC11 | Preserved field with composed and decomposed accents | Hash and reread | Stored value unchanged |
-| New kinds | US-087-AC12 | One of each | Load | Three separate record files |
+| New kinds | US-087-AC12 | One of each | Load | Three records, each under AC1 |
 
 ## Dependencies
 

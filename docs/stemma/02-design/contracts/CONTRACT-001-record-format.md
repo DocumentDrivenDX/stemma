@@ -37,7 +37,7 @@ implements this contract.
 
 ## Scope and Boundaries
 
-- In scope: record files, project settings, the standing-rules file, the
+- In scope: catalog segments, project settings, the standing-rules file, the
   restricted store, and the rules the schema cannot express.
 - Out of scope: check outcomes (CONTRACT-002), legacy formats (CONTRACT-003),
   graph export (CONTRACT-005), and manuscript markup (CONTRACT-006). The shapes
@@ -68,11 +68,11 @@ DocumentDrivenDX schema format) core `0.10.0` document using the `umf.ddd`
 |---|---|---|
 | `stemma.json` | One `Project` object, schema `stemma.project/0` | yes |
 | `rules.md` | Standing rules (J) | yes |
-| `records/<kind directory>/<id>.json` | One record per file | yes |
+| `catalog/seg-<64 hex>.jsonl` | Immutable record lines, named by the SHA-256 of the file bytes (Catalog) | yes |
 | `manuscript/` | Stemma's own copy of the manuscript, one marked-up Markdown file per chapter (CONTRACT-006) | yes |
-| `sources/<name>/` | Source files: a manifest record and its page or section files (CONTRACT-007) | yes |
+| `sources/<name>/` | A manifest and one `text.md`, or part files until that source is migrated (CONTRACT-007) | yes |
 | `research/` | Research notes: Markdown that is not a record (L) | yes |
-| `.gitattributes` | `eol=lf` for the five paths above, and for `research/**/*.md` | yes |
+| `.gitattributes` | `eol=lf` for the paths in this table, and for `research/**/*.md` | yes |
 | `.stemma/` | Derived index, reports, and the originals cache `originals/<sha256>` | no |
 | `build/` | Build outputs and graph exports (CONTRACT-005) | no, except as CONTRACT-005 allows |
 
@@ -109,8 +109,7 @@ that the author can decide whether to keep it.
 
 A record ID is `<prefix><token>`, where the token matches `[0-9a-z]{8,40}`.
 Tools SHOULD generate 20 random lowercase Crockford base32 characters. An ID is
-assigned once, is never reused, and carries no meaning. The file name is
-`<id>.json`.
+assigned once, is never reused, and carries no meaning. The id is not a file name.
 
 | Kind | Prefix | Directory | Holds |
 |---|---|---|---|
@@ -119,7 +118,7 @@ assigned once, is never reused, and carries no meaning. The file name is
 | `source_text` | `txt-` | `sources/<name>/source.md` | One conversion of an original: identity, ties to the original, converter, and part digests (CONTRACT-007) |
 | `upstream` | `ups-` | `upstreams` | One fetched or supplied original: address, retrieval time, hash, other locations of it, identifiers, lookups to make |
 | `text_review` | `rvw-` | `text-reviews` | One review of source text by a person, or a model's flag |
-| `comparison_run` | `run-` | `comparison-runs` | One recorded comparison of source text, with each page's agreement |
+| `comparison_run` | `run-` | `comparison-runs` | One comparison; `pages` lists only parts that differ |
 | `passage` | `psg-` | `passages` | Selected text at a passage address, with typed locator |
 | `note` | `nte-` | `notes` | Extract, paraphrase, or comment |
 | `claim` | `clm-` | `claims` | Claim, thesis, rival reading, or objection |
@@ -156,12 +155,89 @@ assigned once, is never reused, and carries no meaning. The file name is
 | `image` | `img-` | `images` | Credit, rights, and permission of an image |
 | `conversion` | `cnv-` | `conversions` | A recorded TIFF or EPS conversion |
 
-A `source_text` record is the front matter of its manifest; every other record
-is one JSON file under `records/`.
+The Directory column is the kind name. It is not a path. A `source_text` record
+is the front matter of its manifest (CONTRACT-007). Every other record is a
+line in `catalog/`.
 
+### Catalog
+
+A segment is `catalog/seg-<64 lowercase hex>.jsonl`, named by the SHA-256 of
+its bytes. It is immutable and holds one or more lines. Each line is UTF-8
+without a BOM, with one LF. Its exact keys are `op` (`put`), `id`, `body`,
+`digest`, and optional `prev` and `after_revert`. The body is a valid record of the kind its ID
+names, and `body.id` equals `id`. Use D's JSON rules recursively, with no
+formatting whitespace. `digest` is lowercase hex SHA-256 of the same object
+without `digest` and without the LF. Bad names, bytes, or lines make the
+catalog incomplete. Different bytes at an existing hash are a write error.
+
+`prev` is omitted on a root. Otherwise it is a nonempty array of unique
+64-digit lowercase hex digests, sorted by code point. Each names an existing line
+of the same id. A missing digest, a digest of another id, or a cycle makes the
+catalog incomplete. A writer refuses a `put` that omits `prev` when that id
+already has a line. Continuing a head, including a retired one, names that head.
+`after_revert` is a sorted, unique list of 64-digit lowercase hex digests
+the author explicitly acknowledged for that ID (CONTRACT-002 B3). Omit an
+empty list. The acknowledged lines need not be present.
+
+Which line is current depends only on these links. File names, line order, and
+clocks do not count. A digest is superseded when a same-id line lists it in
+`prev`. The heads are the digests that are not superseded.
+
+One head is current, even when `body.retired` is set. Two or more heads are a
+clash. Neither wins. Byte-identical lines are one operation.
+
+A resolution is a new `put` whose `prev` lists every open head of that id. A
+`prev` that lists only some leaves the others open. Two roots of one id with
+different bodies are a clash. `record.clash` names each head (CONTRACT-002).
+
+Retirement is a `put` of the full body. The body keeps its citation key and
+`replaced_by`, and `retired` is set. There is no bodyless delete. The retired
+line stays loadable and linkable. `replaced_by` names a record of the same kind.
 Every record has `schema` (`stemma.record/0`), `id`, `kind`, and `created`.
-Removal sets `retired`; the file stays. `replaced_by` MUST name a record of the
-same kind.
+
+Check the selected Git commit's own catalog tree, even when it has no catalog
+paths. Compare each reachable commit with every parent, including side
+branches. Every exact line in a removed or replaced parent segment must be in
+the **selected** tree unless an authorized revert still accounts for its
+absence. A later repair therefore clears the finding. A cached ancestor may
+supply its history evidence. Include all newly reachable parents and compare
+the accumulated evidence against the selected tree again. A shallow boundary
+or unavailable parent blob makes the history check unverifiable.
+
+Recognize Git's default revert text `This reverts commit <oid>.` or, for a
+merge, `This reverts commit <oid>, reversing changes made to <parent-oid>.`
+(which Git wraps across lines). Both IDs must be full Git object IDs. The
+reverted commit must be reachable and the named mainline must be its parent.
+A **reverted line** is a line the reverted commit introduced relative to the chosen parent. It counts even if the revert did not remove it, as when compaction had copied it into another file, or if the revert left broken links. A revert excuses a line's absence only if the revert itself removed the line and left valid links, and no descendant of it in the selected history contains the line.
+
+For each reverted line in the selected tree, walk back through `prev` from every current head of that ID, starting with the head itself. Do not go past a save that names the line in `after_revert`. If the walk reaches the line, report it.
+
+Check the checkout separately against HEAD and that worktree's recorded pending
+saves. Pending data cannot satisfy the history check. Report missing, altered,
+or unexplained paths, and a pending replacement whose inputs left HEAD while
+its output is still uncommitted. A shallow checkout can check the selected
+tree against its files. Without Git, validate the available files and links and
+report completeness as unverifiable. A tree with no catalog may have legacy
+records; catalog and legacy record files together are `layout_both`.
+The checks distinguish loss, missing evidence and clashes. Affected citations
+stay unchecked in builds (CONTRACT-002).
+
+A save writes only its own lines to new segments. It never compacts. Each
+segment is at most 48 MiB (50,331,648 bytes) including LFs. Split before the cap
+and refuse an oversized line (`line_too_large`). Validate all splits before
+publishing.
+
+Compaction is an explicit operation when the catalog matches HEAD, with no
+staged catalog changes or unfinished merge. It commits only its catalog
+changes. Take the lowest size range `[2^k, 2^(k+1))` bytes
+with eight files, for `k = 0…21`. Take its first eight paths in order and
+concatenate their lines in that order, keeping the first copy of each distinct
+line. Verify that every input line survives. Retain the output path if it
+already exists, including when it is an input, and remove the other inputs.
+Repeat until no range qualifies. Files at or above 4 MiB stay as they are.
+After compaction there are at most 154 small files plus
+`floor(catalog bytes / 4 MiB)` large files. Saves add their own segments until
+the next compaction. A raw merge can hold the union of the parents' paths.
 
 A source's `citation_key` matches `[A-Za-z0-9_]([A-Za-z0-9_:.-]{0,126}[A-Za-z0-9_])?`.
 Keys and `key_aliases` MUST be unique across all sources, retired ones
@@ -213,7 +289,12 @@ All digests are lowercase hexadecimal SHA-256.
 | `SourceBinding.record_sha256` | Canonical form of an object holding the source's `type`, `subtype`, `title`, `contributions`, `issued`, `dates`, `bib`, `identifiers`, `relations`, `extents`, and `locator_label`, each if present |
 | `SourceBinding.text_sha256` | For each non-retired source file of the source, the digest of the canonical form of its list of part text digests; sorted |
 | `ItemBinding.content_sha256` | For a source: canonical form of its current `SourceBinding`. For another record: its `content_sha256` as defined above |
-| Corpus digest | UTF-8 lines `<path><TAB><digest>` LF, sorted by path code point, for every record file and `stemma.json` (record digest), every file under `sources/` (digest of its bytes with LF endings), and `rules.md` (digest of its text with LF endings) |
+| Corpus digest | Lines of `<path><TAB><digest>` and LF, sorted by path. Each `catalog/` file by its bytes. `stemma.json`, plus legacy record files only when `catalog/` is absent, by record digest. Each `sources/` file and `rules.md` by LF text bytes |
+
+The corpus digest is the physical input identity. A compaction that replaces
+files changes it even when the heads do not. The logical graph identity is
+those heads and does not include segment paths. A missing restricted store
+stays the export exception in CONTRACT-005. It is not an incomplete catalog.
 
 ### F. Links
 
@@ -529,17 +610,40 @@ reading questioned and any suggestion, and a note. `source_details` also names
 the `fields` confirmed and the source's `record_sha256`. A review by a model or
 software actor is a flag or note, never a person's verification; a model's
 outcome MUST be `flagged`. A review is current only while its digests equal
-current values. A `comparison_run` records an automated comparison: `method`
-(`reconversion`, a fresh conversion of the original with the recorded settings;
-or `supplied_text`, another text of the same pages), whether it is
-`independent` of the converter, the tools, what it compared against and that
-file's hash, and for each part a digest of what was compared (the part's text
-digest; for a reconversion, joined with its as-converted reading, so that
-marking a correction ends the run), the words compared, the words differing, agreement in thousandths, and the differing readings (up to 20
-a part, with the full count). It is current only while the part digests are
-unchanged and its tool versions match the current ones. For Stemma's own
-converter, a reconversion's version matches when it is the one whose rules this
-build applies to that source file's recorded version (CONTRACT-007 I).
+current values.
+
+A `comparison_run` records one automated comparison (ADR-014). Its key is the
+source text ID, scope, `part_set_sha256`, method and its digest profile, tool
+versions, and the other input's identity. `method` is `reconversion` (a
+fresh conversion with the recorded settings) or `supplied_text` (another text).
+It also records whether it is `independent` of the converter.
+
+`scope` is a nonempty list of inclusive `{from, through}` ranges of part
+indexes. Sort by `from` and join adjacent ranges. Ranges must not overlap.
+`pages` lists only differing parts inside those ranges. Agreement is inferred
+only inside them. `words` and `agreed_words` are the totals for the scope.
+
+`part_set_sha256` is the SHA-256 of the ordered lines `index:digest` for the
+indexes in the scope, with a final LF. It uses the compared digest, not the
+part's file digest. A new run uses this short form.
+
+A stored run without `scope` keeps its listed rows and is read without rewriting.
+
+Each listed part has the compared digest, the words compared, the words
+differing, agreement in thousandths, and up to 20 differing readings, with the
+full count. The compared digest is the part's text digest. For a reconversion
+it is joined with the as-converted reading, so that marking a correction ends
+the run. A short run is current when `part_set_sha256` matches the scope, each
+listed difference still names that part's digest, and the tool versions match.
+For legacy runs, the listed digests must match. Supplied-text runs cover only
+those rows. Reconversions also need a row for every current part and matching
+versions for the tools this build knows.
+For `source.original`, a short reconversion must cover every current part.
+Choose the newest current full reconversion, even when a newer run is stale.
+
+For Stemma's own converter, a reconversion's version matches when it is the one
+whose rules this build applies to that source file's recorded version
+(CONTRACT-007 I).
 
 **Notes, claims, constructs, methods.** A note of type `extract` or
 `paraphrase` MUST name at least one passage. A record is in effect from the

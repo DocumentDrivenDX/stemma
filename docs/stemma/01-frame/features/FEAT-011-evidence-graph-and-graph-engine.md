@@ -79,8 +79,9 @@ N/A — authors reach records through other features; the stories trace the task
   constructs, methodology, places, chapters, searches, annotations, confirmations, admission
   decisions, takeover findings, the author's round choices, and imported reviewer
   comments, together with the project's references.
-- REC-02. Each record must be one plain JSON file whose structure is defined in
-  UMF.
+- REC-02. Each record must be canonical JSON whose structure is defined in
+  UMF. In a commit that has a catalog, the record is one segment line. In a
+  commit with no catalog, it is one JSON file.
 - REC-03. Each record must have an identity, and a link must resolve to exactly
   one record by identity.
 - REC-04. The system must serialize the same record content the same way every
