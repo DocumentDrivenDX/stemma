@@ -505,7 +505,12 @@ The **data identity** is the SHA-256 of these lines, each followed by LF:
    `unreadable` for one that is missing or cannot be read), a tab, and its path;
 4. when the report is not read for more than a file's own bytes, `problem ` and
    the reason (L);
-5. when there are research notes, `research ` and how many there are.
+5. when there are research notes, `research ` and how many there are;
+6. when the checkout has a catalog, `catalog ` and the SHA-256 of the
+   current head digests exposed as readable records, sorted by digest and
+   each followed by LF. The same segment bytes can yield different records
+   after a branch switch, a pending-save discard or a revert. This line
+   captures the resulting selection.
 
 Each path and reason is written as a JSON string, so that no name can be read as
 part of another line. The manuscript files are those under `manuscript/` and,
@@ -514,7 +519,7 @@ when the project has `report/report.json`, that file and the template it names
 `""`. Paths count because what an export shows depends on them: a chapter's ID is
 its file's name, a misnamed chapter file is refused, and of two files that use
 one citation ID the first in path order keeps it (CONTRACT-006). With no line of
-parts 2 to 5, the identity is the SHA-256 of the corpus digest and LF. Pages show
+parts 2 to 6, the identity is the SHA-256 of the corpus digest and LF. Pages show
 its first 12 characters. `graph status` compares it, so a manuscript edit or
 rename makes an export stale. Of research notes, nothing they say is exported,
 only their number, as an omission count: part 5 covers that number, so adding or
