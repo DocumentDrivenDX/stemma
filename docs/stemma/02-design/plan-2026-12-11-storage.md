@@ -236,7 +236,7 @@ unacknowledged path.
    tool-version and full-part freshness. `source.original` chooses the newest
    current full reconversion when a newer run is partial or stale.
 2. **Reader and checks.** Validate committed history separately from pending
-   saves. Cache the removed-line and revert evidence by commit. Acceptance:
+   saves. Derive removed-line and revert evidence from Git. Acceptance:
    detect loss followed by an unrelated commit and clear it after exact
    recovery. Detect reverted lines under current heads after normal, successive and
    criss-cross merges, squash, rebase, cherry-pick and revert-of-revert. Also detect a line still present after a revert of a commit that changed both a chapter and a record, when compaction came between them.

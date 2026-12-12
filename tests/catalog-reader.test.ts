@@ -129,8 +129,13 @@ describe("catalog reader and record commands", () => {
     git(root, "rm", "-r", "catalog");
     git(root, "commit", "-m", "Accidentally removed the catalog");
     git(root, "commit", "--allow-empty", "-m", "Unrelated follow-up");
+    mkdirSync(join(root, ".stemma"), { recursive: true });
+    const oldCache = join(root, ".stemma", "catalog-history.json");
+    const cached = JSON.stringify({ version: 5, commits: { [git(root, "rev-parse", "HEAD")]: { excused: [], voided: [], reverted: [] } } });
+    writeFileSync(oldCache, cached);
     const args = ["check", "--all", "--project", root, "--format", "json"];
     expect((await run(args)).out).toContain("Committed history lost the exact line");
+    expect(readFileSync(oldCache, "utf8")).toBe(cached);
     git(root, "restore", "--source", initial, "--worktree", "--staged", "catalog");
     git(root, "commit", "-m", "Recovered exact catalog");
     expect((await run(args)).out).not.toContain("Committed history lost the exact line");

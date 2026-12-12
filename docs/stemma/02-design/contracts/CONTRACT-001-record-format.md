@@ -199,10 +199,9 @@ Check the selected Git commit's own catalog tree, even when it has no catalog
 paths. Compare each reachable commit with every parent, including side
 branches. Every exact line in a removed or replaced parent segment must be in
 the **selected** tree unless an authorized revert still accounts for its
-absence. A later repair therefore clears the finding. A cached ancestor may
-supply its history evidence. Include all newly reachable parents and compare
-the accumulated evidence against the selected tree again. A shallow boundary
-or unavailable parent blob makes the history check unverifiable.
+absence. A later repair therefore clears the finding. Derive the evidence
+from Git. A shallow boundary or unavailable parent blob makes the history
+check unverifiable.
 
 Recognize Git's default revert text `This reverts commit <oid>.` or, for a
 merge, `This reverts commit <oid>, reversing changes made to <parent-oid>.`

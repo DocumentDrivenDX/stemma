@@ -6,22 +6,11 @@
 // through prev from a current head reaches it. The walk stops at a save whose
 // after_revert names that line. Pending saves are not part of this check.
 // A shallow history, or a blob the walk needs, is unverifiable.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { type CatalogLine, type CatalogRevertFinding, linkProblem, currentHeads, revertedHeads, segmentHash, segmentLines, sha256, versionsById } from "@stemma/records";
 import { catalogEntries, catalogGit as git, readBlobs } from "./catalog-git.ts";
 
-const CACHE = ".stemma/catalog-history.json";
-const CACHE_VERSION = 5;
 const FULL_OID = "(?:[0-9a-f]{40}|[0-9a-f]{64})";
 
-interface Evidence {
-  demanded: string[];
-  excused: [string, string][];
-  voided: [string, string][];
-  reverted: [string, string][];
-}
-interface CacheFile { version: number; commits: Record<string, Evidence> }
 interface Touch { commit: string; removed: string[]; added: Map<string, string> }
 interface Hist {
   demanded: Set<string>;
@@ -173,23 +162,6 @@ function classifiedRevert(root: string, commit: string, body: string, linesAt: M
   return { introduced, excused };
 }
 
-function readCache(root: string): Record<string, Evidence> {
-  try {
-    const value = JSON.parse(readFileSync(join(root, CACHE), "utf8")) as CacheFile;
-    return value.version === CACHE_VERSION && value.commits ? value.commits : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeCache(root: string, commits: Record<string, Evidence>): void {
-  const path = join(root, CACHE);
-  mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify({ version: CACHE_VERSION, commits })}\n`);
-  renameSync(temporary, path);
-}
-
 function addMembers(map: Map<string, Set<string>>, key: string, members: Iterable<string>): void {
   let set = map.get(key);
   if (!set) map.set(key, set = new Set());
@@ -198,26 +170,6 @@ function addMembers(map: Map<string, Set<string>>, key: string, members: Iterabl
 
 function unionMaps(into: Map<string, Set<string>>, from: Map<string, Set<string>>): void {
   for (const [key, members] of from) addMembers(into, key, members);
-}
-
-function pairsOf(map: Map<string, Set<string>>): [string, string][] {
-  const pairs: [string, string][] = [];
-  for (const [key, members] of map) for (const member of members) pairs.push([key, member]);
-  return pairs.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
-}
-
-function mapOf(pairs: [string, string][] | undefined): Map<string, Set<string>> {
-  const map = new Map<string, Set<string>>();
-  for (const [key, member] of pairs ?? []) addMembers(map, key, [member]);
-  return map;
-}
-
-function sets(entry: Evidence): Hist {
-  return { demanded: new Set(entry.demanded ?? []), excused: mapOf(entry.excused), voided: mapOf(entry.voided), reverted: mapOf(entry.reverted) };
-}
-
-function evidenceOf(hist: Hist): Evidence {
-  return { demanded: [...hist.demanded].sort(), excused: pairsOf(hist.excused), voided: pairsOf(hist.voided), reverted: pairsOf(hist.reverted) };
 }
 
 /** Reverted lines present in HEAD that a current head still reaches. Empty when the catalog itself cannot be read. */
@@ -278,7 +230,6 @@ export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, 
   if (shallow) return onDisk || touches.size > 0 || tree.size > 0 ? { unverifiable: true } : NO_HISTORY;
   if (touches.size === 0 && tree.size === 0) return NO_HISTORY;
 
-  const cache = readCache(root);
   const rev = git(root, ["rev-list", "--reverse", "--topo-order", "--parents", "HEAD"]);
   if (rev.status !== 0) return { unverifiable: true };
   const commits = rev.stdout.toString().trim().split("\n").map((line) => {
@@ -290,29 +241,36 @@ export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, 
   if (!blobs) return { unverifiable: true };
   const bodies = commitBodies(root);
   if (!bodies) return { unverifiable: true };
-  const linesAt = new Map<string, Set<string>>();
   const state = new Map<string, Hist>();
 
+  const children = new Map<string, number>();
+  for (const { parents } of commits) {
+    for (const parent of parents) children.set(parent, (children.get(parent) ?? 0) + 1);
+  }
   for (const { commit, parents } of commits) {
-    const cached = cache[commit];
-    if (cached && parents.every((parent) => state.has(parent) || cache[parent])) {
-      for (const parent of parents) if (!state.has(parent) && cache[parent]) state.set(parent, sets(cache[parent]!));
-      state.set(commit, sets(cached));
+    const priorStates = parents.map((parent) => {
+      const prior = state.get(parent)!;
+      const left = children.get(parent)! - 1;
+      if (left === 0) state.delete(parent);
+      else children.set(parent, left);
+      return prior;
+    });
+    const touch = touches.get(commit);
+    // An ordinary commit on one branch contributes no new catalog evidence.
+    if (!touch && priorStates.length === 1) {
+      state.set(commit, priorStates[0]!);
       continue;
     }
     const demanded = new Set<string>();
     const excused = new Map<string, Set<string>>();
     const voided = new Map<string, Set<string>>();
     const reverted = new Map<string, Set<string>>();
-    for (const parent of parents) {
-      const prior = state.get(parent);
-      if (!prior) continue;
+    for (const prior of priorStates) {
       for (const line of prior.demanded) demanded.add(line);
       unionMaps(excused, prior.excused);
       unionMaps(voided, prior.voided);
       unionMaps(reverted, prior.reverted);
     }
-    const touch = touches.get(commit);
     if (touch) {
       for (const blob of touch.removed) {
         const lines = blobs.get(blob);
@@ -329,22 +287,15 @@ export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, 
         for (const revert of excused.get(line) ?? []) addMembers(voided, line, [revert]);
       }
     }
-    const found = touch ? classifiedRevert(root, commit, bodies.get(commit) ?? "", linesAt) : "no";
+    const found = touch ? classifiedRevert(root, commit, bodies.get(commit) ?? "", new Map()) : "no";
     if (found === "unverifiable") return { unverifiable: true };
     if (found !== "no") {
       for (const line of found.introduced) addMembers(reverted, line, [commit]);
       for (const line of found.excused) addMembers(excused, line, [commit]);
     }
-    const hist = { demanded, excused, voided, reverted };
-    state.set(commit, hist);
-    cache[commit] = evidenceOf(hist);
+    state.set(commit, { demanded, excused, voided, reverted });
   }
 
-  try {
-    writeCache(root, cache);
-  } catch {
-    // The check stands without the cache. The next read walks again.
-  }
   const atHead = state.get(headId) ?? { demanded: new Set<string>(), excused: new Map(), voided: new Map(), reverted: new Map() };
   const present = headLines(root, tree);
   if (!present) return { unverifiable: true };
