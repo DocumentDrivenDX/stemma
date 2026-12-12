@@ -28,8 +28,8 @@ ddx:
 ## Purpose
 
 Defines how the text of a source is held in the author's repository: one
-directory for each conversion of an original, with a manifest and one Markdown
-file for each page, or for each section of a source that has no pages.
+directory for each conversion of an original, with a manifest and one
+Markdown file of marked pages or sections.
 Converters write it, a person may correct it, and checks, excerpts, builds, and
 the explorer read it. A clone of the repository holds everything those readers
 need.
@@ -55,8 +55,9 @@ need.
 | Path | Content |
 |---|---|
 | `sources/<name>/source.md` | The manifest: one `source_text` record |
-| `sources/<name>/pages/p<index>.md` | One page of a paged source; `<index>` has at least four digits |
-| `sources/<name>/sections/s<index>.md` | One section of a source with no pages |
+| `sources/<name>/text.md` | Every part of that source, in order, each after its marker |
+| `sources/<name>/pages/p<index>.md` | One page, read only until this source is migrated; `<index>` has at least four digits |
+| `sources/<name>/sections/s<index>.md` | One section, read only until this source is migrated |
 
 `<name>` matches `[a-z0-9][a-z0-9-]{0,79}`. It is there for people and carries
 no meaning: the record ID in the manifest identifies the source file. A
@@ -65,11 +66,44 @@ and from the record ID otherwise. `sources/` holds nothing else: any other file
 there, a binary included, is reported.
 
 All files are UTF-8 without a byte-order mark, with LF line endings and one
-final newline, and no Unicode normalization. Each starts with a line `---`, one
-JSON object in the canonical form of CONTRACT-001 D, and a line `---`. That JSON
-is also valid YAML.
+final newline, and no Unicode normalization. A manifest and a part file each
+start with a line `---`, one JSON object in the canonical form of CONTRACT-001
+D, and a line `---`. That JSON is also valid YAML. `text.md` starts with a
+part marker. Front matter inside it belongs to a slice, not to the file.
 
-A page or section file is a **part**.
+A page or section file is a **part**. So is each marked span of `text.md`.
+
+### Marked text
+
+A new conversion writes `text.md` and `source.md`, and no file under `pages/`
+or `sections/`. A directory holds `text.md` or those part files, not both. Both
+is `source.pages`.
+
+`text.md` holds the parts in index order. Normalize CRLF to LF before reading
+markers or counting bytes. Each part is a marker line whose
+entire text is `<!-- stemma:part N -->`, then a newline, then exactly `bytes`
+of the part. N is the decimal index with no padding. Those bytes are the front
+matter and body a part file holds, and they start with `---`. The next marker
+begins at that offset. After the last part, the reader must be at end of file.
+
+A part entry's `file` is `text.md`. It records `bytes`, the slice length, and
+`sha256` of those same LF-normalized bytes, excluding the marker.
+
+A marker-shaped line inside the slice, including one whose next line is `---`,
+is body and stays inside the digest. A new conversion writes a source-text `<`
+as `&lt;` (Escaping). A legacy part is copied by its recorded length, so a raw
+marker inside it does not split the slice. An index that skips or repeats is
+`source.pages`.
+
+Until `migrate storage` rewrites a source, a reader MUST accept `pages/` and
+`sections/` when the manifest names them and `text.md` is absent. A new write
+MUST NOT add those files. A leftover part file after conversion to `text.md`
+is unlisted, which `source.pages` fails.
+
+A wholly absent `text.md`, when every listed part file is also absent, is text
+not held (H), not damage. A `text.md` that is present but short, or whose slice
+digest differs, is damaged. Restore assembles one `text.md` and writes it only
+when every slice length and digest matches. A mismatch writes nothing.
 
 ### B. Manifest
 
@@ -85,7 +119,7 @@ its fields:
 | `conversion` | `method`, `tools` with versions, `recognition` (who or what recognized the characters, as far as known), `level`, `scripts`, and `note` |
 | `paged` | Whether the parts are pages |
 | `coverage` | `all`: every page, or the whole text, is in the parts, blank pages included. `partial`: some is not, and `coverage_note` says which and why |
-| `pages` | The part list, in order: `index`, `file` (relative to the directory), and `sha256` of that file |
+| `pages` | The part list, in order: `index`, `file` (relative to the directory), `sha256`, and for `text.md` the slice `bytes` |
 
 The manifest's body, after the front matter, is free Markdown for people. It is
 not source text.
@@ -245,8 +279,9 @@ joined the same way. Each offset range maps back to the parts it lies in.
 
 ### H. Digests and passage addresses
 
-- A part entry's `sha256` is the digest of the part file's bytes with CRLF
-  turned into LF.
+- A part entry's `sha256` is the digest of the part bytes with CRLF turned
+  into LF. For `text.md` those bytes are the marked span in "Marked text", not
+  the marker line. For a part file they are the file.
 - The **text digest** of a part is the digest of the canonical form of
   `{"furniture": …, "main": …, "notes": …}`, its three streams, with the
   `boilerplate` blocks of basis `site-furniture` left out. A review, a
@@ -265,9 +300,13 @@ joined the same way. Each offset range maps back to the parts it lies in.
   directory, are reported by `source.pages` (CONTRACT-002 C). Checks and
   excerpts do not use the text of such a source file.
 - A person edits a part, using `corrected` where words change, then records the
-  edit with `source seal`, which updates the digests and stamps `changed`. git
-  holds the history. A model may flag a suspected error in a `text_review`; it
-  never edits.
+  edit with `source seal`. For marked text, normalize line endings and find
+  whole-file splits at valid markers and part front matter in the manifest's
+  index order. Prefer the split with the most unchanged part digests. If no
+  valid split exists or more than one ties, report the candidate boundaries
+  and write nothing. The chosen split supplies new lengths and digests and the
+  manifest gets `changed`. Git holds the history. A model may flag an error in
+  a `text_review`; it never edits.
 - A source file is retired, never deleted by a command (CONTRACT-001 C).
 
 **Lines (FR-100).** The text of a repository file has one part whose main stream
@@ -290,8 +329,8 @@ H is broken. The manifest, with each part's digest, is still the record of what
 the text was. A source file with some parts missing or changed is **damaged**.
 Either way the text is not used.
 
-**Restoring text that is not held.** Given the original, a converter may write
-the absent parts again. It converts with the settings the manifest records:
+**Restoring text.** Given the original, a converter may restore missing or
+damaged text. It converts with the settings the manifest records:
 whether the text was recognized, the original's type, and the converter version,
 which chooses the rules (I). Page labels are in the
 parts, not the manifest, so it tries each way it knows to set them: the page map
@@ -299,12 +338,18 @@ and page-number data a supplied ingest plan names for that original, the labels
 proposed from the pages' own text, with and then without the numbers found by
 their place on the page (CONTRACT-002 B), which an earlier Stemma did not use,
 and no labels. It writes parts only when one
-conversion gives exactly the listed part files, each with the digest the
-manifest records; then it writes only those files. Otherwise it writes nothing
-and reports what differed. Supplied or typed text, text a person corrected or
+conversion gives every listed part with the digest the manifest records.
+For a legacy manifest, it stages those parts, updates the manifest's paths and
+measured lengths, and publishes `text.md` and the manifest together, removing
+any replaced part files. A damaged part whose original cannot reproduce the
+recorded digest needs the recorded copy from Git or the author's files.
+If the digests do not match, it writes nothing and reports what differed.
+Supplied or typed text, text a person corrected or
 relabelled by hand, and text made by other converter versions may not be
 reproducible this way; it then has to come from wherever the author keeps it.
-No step uses a part's expected digest to shape a conversion.
+No step uses a part's expected digest to shape a conversion. When the manifest
+names `text.md`, restore follows Marked text: one file, written only when every
+slice length and digest matches.
 
 The same conversion and the same condition apply to bytes a recorded address
 gave that are not the original, as when a page differs on each request. Parts

@@ -40,7 +40,7 @@ ddx:
 
 | Requirement | Technical Capability | Component | Priority |
 |---|---|---|---|
-| REC-01, REC-02, REC-03 (FR-62) | Generated record types and validators from the UMF schema; one file per record | `records`, record repository | P0 |
+| REC-01, REC-02, REC-03 (FR-62) | Generated record types and validators from the UMF schema; one segment line per save of a record | `records`, record repository | P0 |
 | REC-04, REC-05, REC-06 | Strict parser, canonical writer, name rules, digests | `records` | P0 |
 | REC-07 | Versioned, repeatable migration | `core` use case, record repository | P0 |
 | INT-01 to INT-04 | Staged loader that returns graph, problems, and completeness | `records`, `workspace` | P0 |
@@ -108,14 +108,14 @@ erDiagram
 - **BR-1104** — Code-point order: key and record sorting compare Unicode code points. The default JavaScript string sort compares UTF-16 units and is not used.
 - **BR-1105** — Load stages: parse, structure, record rules, then graph rules (placement, unique IDs and citation keys, reference targets, case-colliding names). Every stage reports all its findings.
 - **BR-1106** — No silent repair: loading rewrites nothing. A failed or newer-version record stays byte-identical, is reported, and is not offered as a valid record.
-- **BR-1107** — Visible incompleteness: a load with an error marks the result incomplete. Queries, views, reports, and builds over it say so and list what was skipped; export of an incomplete graph stops as a tool failure (CONTRACT-005).
-- **BR-1108** — Files first: a write validates the resulting graph, writes record files through the staged, journaled write of the Data Design, then refreshes the index. No operation writes only the index.
+- **BR-1107** — Visible incompleteness: a load that cannot read the catalog, or finds it incomplete, marks the result incomplete. Queries, views, reports, and builds say so and list what was skipped. Export of that load stops as a tool failure (CONTRACT-005). An open clash is not this failure. The load can name both heads, and export is not stopped for the clash alone.
+- **BR-1108** — Files first: a write validates the resulting graph, writes a new catalog segment through the staged, journaled write of the Data Design, then refreshes the index. No operation writes only the index.
 - **BR-1109** — Freshness by content: before a query, the store compares the corpus digest computed from current file content. File times are not evidence. A mismatch refreshes or returns `index_stale`.
 - **BR-1110** — Atomic rebuild: a rebuild writes a new database and renames it into place. A refresh runs in one transaction. Graph-level problems are recomputed after every refresh.
 - **BR-1111** — Derived versions: an index schema or `search-fold` version change forces a rebuild.
 - **BR-1112** — Check baseline: "changed" means different from the inputs remembered by the last completed check, never from the last index refresh. Inputs are records, settings, rules, manuscript and source files, and profile and tool versions. No baseline means scope `all`.
 - **BR-1113** — Conservative closure: the closure holds every check subject whose old or new input set meets a changed input. Reverse references alone are not enough. Deleting an attestation changes the completeness of the claim it points to, and renaming a key changes citations that hold no record ID. When the closure cannot be bounded, it widens to the whole project. `--changed` results must equal the same results under `--all`.
-- **BR-1114** — Retirement keeps links: retired records stay loadable, indexed, and linkable. A file deleted by hand enters the closure through its remembered inputs and yields dangling references.
+- **BR-1114** — Retirement keeps the body: the current line is a `put` whose body still has the citation key and `replaced_by`, with `retired` set. It stays loadable, indexed, and linkable. A current line removed outside that `put` does not retire the id. `record.clash` names each head's file and line.
 - **BR-1115** — Repeatable migration: `migrate` follows the Data Design and runs only on the author's request. `migrate --list` lists file changes and the review marks, support records, confirmations, and annotations that would end; `migrate --apply` writes that list. It needs a project it can read, preserves IDs, legacy values, and unknown fields, and changes nothing on a second run.
 - **BR-1116** — Export is one way: export reads a complete load, filters by audience before writing, and is never read back. A reviewer export uses an allow list, so a new field stays out until listed.
 
@@ -132,7 +132,7 @@ erDiagram
 ### Component: Record repository (`packages/workspace`)
 
 - **Purpose**: Files behind the `RecordRepository` port.
-- **Responsibilities**: Enumerate in path order; report conflict markers, unexpected files under `records/`, and names that differ only by case; project lock; staged write and journal recovery; apply migrations.
+- **Responsibilities**: Enumerate in path order; report conflict markers, unexpected files under `catalog/` or `records/`, and names that differ only by case; project lock; staged write and journal recovery; apply migrations.
 - **Requirements Addressed**: REC-02, REC-05, REC-07, INT-03, IDX-02.
 - **Interfaces**: Core ports; CONTRACT-001 B.
 - **Owned by TDs**: US-087, US-088.

@@ -30,7 +30,7 @@ Printed page numbers often differ from positions in a file, front matter uses it
 ## Walkthrough
 
 1. Margit captures a PDF with roman-numbered front matter and a body starting at page 31.
-2. Stemma writes one file for each page with its label and how the label was determined.
+2. Stemma writes one `text.md`. Each page is a marked part with its label and how the label was determined.
 3. Margit opens printed page 41 and sees that page's text, without its running head.
 4. For a text with no pages, she finds a passage by chapter and paragraph.
 

@@ -26,9 +26,8 @@ Owns how the evidence graph is stored. It does not own citation rules
 
 ## Components
 
-- Records: one canonical JSON file each, in git, with structure defined in UMF
-  (the DocumentDrivenDX schema format).
-- Source text: Markdown source files in git, one per page or section; originals stay outside, tied by content hash.
+- Records: canonical JSON in git. One segment line each once a catalog exists, and one JSON file each until then (ADR-002).
+- Source text: Markdown in git, one `text.md` per source, or one file per page until that source is migrated. Originals stay outside, tied by content hash.
 - Indexes and graph databases: SQLite, derived and rebuildable.
 - Restricted values: a store outside the repository.
 

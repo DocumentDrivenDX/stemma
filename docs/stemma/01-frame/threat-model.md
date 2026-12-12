@@ -18,10 +18,8 @@ ddx:
 
 ## Executive Summary
 
-**System Overview**: a plugin skill, a command line, plain record files in git,
-a restricted coordinate store, a Typst build, a browser explorer (an offline file,
-or served on the loopback address by a local server, ADR-012), all run by
-one author with an AI agent.
+**System Overview**: a plugin, a command line, catalog segments and source files in git,
+a restricted store, a Typst build, and a browser explorer (ADR-012), run by one author with an AI agent.
 **Key Assets**: the author's machine; the captured source texts and unpublished material;
 restricted site positions; the integrity of citation evidence; the release
 supply chain.

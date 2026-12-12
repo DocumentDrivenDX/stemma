@@ -70,15 +70,15 @@ reviewed content changes. No language model produces or corrects source text.
 
 ## Scope
 
-Stemma runs on the author's computer: a plugin skill that an agent host loads, a
-command line on Bun, a project directory of record files, and, from M3 (the
-third delivery step), a browser explorer, which a local server on the author's
-computer can also serve (ADR-012). There is no hosted Stemma server, account, or
+Stemma runs on the author's computer as a plugin, a Bun command line, catalog
+segments, source files, and, from M3, a browser explorer a local server can
+serve (ADR-012). There is no hosted Stemma server, account, or
 database of record. The drivers are the PRD's M1 pilot (checks and takeover),
 M2 (new project to typeset PDF), and M3 (explorer and maps). Basic PDF
 typesetting is part of the M1 pilot: a watermarked draft or an unwatermarked basic
-PDF, each with its report. No finding stops a build (ADR-003). A full graph engine and ChatGPT support are
-P1 and delay neither the pilot nor the first Claude release. Windows is native:
+PDF, each with its report. No finding stops a build (ADR-003), and a full graph
+engine and ChatGPT support are P1 and delay neither the pilot nor the first
+Claude release. Windows is native:
 no required feature needs a Linux subsystem or Docker.
 
 Outside the boundary: the agent host and its model, git, resolver services, and
@@ -142,16 +142,17 @@ graph TB
 
 ### The graph in the repository and in the browser
 
-The knowledge graph lives in the author's repository as canonical record files
-(ADR-002). The browser never reads or writes them directly. `graph export`
+The knowledge graph lives in the author's repository as the current heads of
+immutable segments (ADR-002). The browser never reads or writes them directly. `graph export`
 projects them into an arras module and graph file, filtered for an audience. In
 the offline page, arras's static client holds both in memory and answers every
 read, so no server application runs. A static file host can serve the page, or
 Stemma builds one offline HTML file with the data inlined. `browse` instead
 holds both in a process on the author's computer, where the same arras client
 answers the reads that the page forwards over the loopback interface (ADR-012,
-CONTRACT-005 M). The export is derived
-(ADR-006). It is never committed: a fresh clone rebuilds it with
+CONTRACT-005 M).
+
+The export is derived (ADR-006). It is never committed: a fresh clone rebuilds it with
 `graph export --audience author --page` before browsing (CONTRACT-005 C). A page
 cannot see edits made after it loads, so the reliable update
 is a new export or build and a reload. After an edit the agent rebuilds the
@@ -163,7 +164,7 @@ it (ADR-008).
 
 ```mermaid
 graph LR
-    Records["Record files in git (canonical)"] -->|graph export| Export["arras module and graph (derived)"]
+    Records["Catalog heads in git (canonical)"] -->|graph export| Export["arras module and graph (derived)"]
     Export -->|fetched or inlined| Client["arras static client in the browser"]
     Client --> Views["Browse, search, connected views"]
     Records -->|rebuild| Index["SQLite index (derived)"]

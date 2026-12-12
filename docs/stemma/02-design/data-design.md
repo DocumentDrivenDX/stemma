@@ -10,6 +10,7 @@ ddx:
     - stemma.adr-002
     - stemma.adr-006
     - stemma.adr-010
+    - stemma.adr-014
     - CONTRACT-001
     - CONTRACT-005
     - CONTRACT-006
@@ -29,7 +30,7 @@ ddx:
 - Scope: storage for one author's project: the evidence graph, source files,
   derived data, and their lifecycle. Shapes and rules are in CONTRACT-001, source
   files in CONTRACT-007; graph exports and the query port are in CONTRACT-005.
-- Storage systems: record files and source files in git, an ignored originals
+- Storage systems: catalog segments and source files in git, an ignored originals
   cache, a restricted store, a SQLite index, and generated outputs.
 - Main concerns: one source of truth, deterministic rebuild, a chain from each
   original to each citation, restricted material, three operating systems.
@@ -40,10 +41,10 @@ ddx:
 
 | Entity or Store | Purpose | Key Fields | Volume / Growth | Notes |
 |-----------------|---------|------------|-----------------|-------|
-| Record files | The evidence graph and source of truth | `id`, `kind` (CONTRACT-001 C) | Hundreds of sources for a large humanities book (assumption); passages and links assumed in the thousands to tens of thousands | In git; one record per file |
+| Catalog segments | The evidence graph and source of truth | `id`, `kind` (CONTRACT-001 C) | Thousands of questions, each with thousands of references. One file per record does not meet that | In git; immutable JSON Lines. Current heads are the records (ADR-002) |
 | `stemma.json`, `rules.md` | Settings, trim size, and standing rules | `project_id`, rule IDs | One each | In git |
 | `manuscript/` | Stemma's copy of the manuscript, marked-up Markdown (CONTRACT-006) | chapter ID file names | One book | In git; takeover and fixes write here, never to originals |
-| Source files | Each captured source's whole text, page by page or section by section (CONTRACT-007) | manifest `id`, part digests | About a megabyte of text for a book, one file per page (assumption) | In git under `sources/` |
+| Source files | Each captured source's whole text, one `text.md` of marked parts (CONTRACT-007) | manifest `id`, part digests | The worked example holds 12,824,216 bytes in 5,022 parts across fourteen sources | In git under `sources/`. One `text.md` per source (ADR-010) |
 | Originals cache | Originals fetched or supplied for conversion and comparison | SHA-256 | As large as the originals | `.stemma/originals/`, ignored; nothing depends on it |
 | Restricted store | Exact restricted coordinates | location ID | Small | Outside the project |
 | Saved lookups | Catalogue and identifier responses that checks read | source, identifier, query, date | Per lookup | `resolution` records, in git, with the response |
@@ -56,7 +57,7 @@ ddx:
 
 | Data | Committed |
 |---|---|
-| The graph as record files, settings, rules, manuscript text | Yes |
+| The graph as catalog segments, settings, rules, manuscript text | Yes |
 | The whole text of every captured source, as source files | Yes. Anyone who can read the repository can read it |
 | Passage quotes and note extracts | Yes, inside records |
 | Preserved legacy values | Yes, inside records, as imported |
@@ -65,15 +66,16 @@ ddx:
 | Index and reports | Never |
 | Generated browser graph, typeset outputs | Never; rebuilt when needed |
 
-Record files are canonical. After a fresh clone, `graph export --audience author
+Current heads are canonical. After a fresh clone, `graph export --audience author
 --page` rebuilds the browser graph from the repository alone (CONTRACT-005 C).
 An export is never edited or read back.
 
 ### Source files and originals
 
 - A source file is the working text of one captured original: its manifest is a
-  `source_text` record, and its parts are one file for each page or section
-  (CONTRACT-007). Every check, excerpt, build, and view reads these files.
+  `source_text` record, and its parts are marked spans of one `text.md`
+  (CONTRACT-007, ADR-010). Every check, excerpt, build, and view reads these
+  files. Part files remain readable until that source is migrated.
 - Originals are never committed. An `upstream` record keeps the address,
   retrieval time, hash, size, and identifiers of each fetched or supplied
   original; the manifest keeps the hash and size of what was converted, or the
@@ -89,7 +91,9 @@ An export is never edited or read back.
   when every part has its recorded digest (CONTRACT-007 H).
 - Verifying against an original is optional. Given the file, by path or from the
   originals cache, `source verify` and `ingest` match its hash, convert it again
-  with the recorded settings, and record the per-page comparison.
+  with the recorded settings, and record the comparison. ADR-014 stores the
+  part set once and lists only parts that differ. A run that lists every part
+  stays valid. The writer still stores a row per part.
 - A part edited by hand is reported until `source seal` records the new digests.
   git keeps the history. Reviews and comparison runs bind to page text digests,
   so they go stale on a change of words and not on a change of layout.
@@ -122,8 +126,12 @@ The ones that shape storage:
 | plan, ai_activity, audit_finding, governing, voice, image, and other feature records | chapters, claims, sources | CONTRACT-001 G | N:M | Kept |
 | place records | place, evidence | sourced assertion | N:1, N:M | RESTRICT |
 
-Deletion is retirement: no record file is removed by a Stemma command, so no
-reference silently dangles. A file deleted by hand yields `reference_dangling`.
+Deletion is retirement: a `put` of the full body, with `retired` set, the
+citation key, and `replaced_by` kept (CONTRACT-001). The earlier line stays.
+There is no bodyless delete. A reference to a retired id stays linkable and is
+reported. Two heads are `record.clash`. Removing a current line outside that
+`put` does not retire the id, and a surviving line whose `prev` is then missing
+makes the catalog incomplete.
 
 ## Access Patterns and Constraints
 
@@ -142,7 +150,7 @@ Logical index tables (internal; they may change with the index version):
 | Table | Primary key | Content |
 |---|---|---|
 | `meta` | name | Index schema version, corpus digest, fold profile |
-| `record` | id | Kind, relative path, record digest, canonical JSON, retired flag |
+| `record` | id | Kind, record digest, canonical JSON, retired flag. Segment path and line are a lookup aid and are omitted from `index dump` |
 | `link` | source ID, field path, ordinal | Target ID and expected kinds |
 | `source_key` | folded key | Source ID, alias flag |
 | `search_text` | record ID, field | Text under `search-fold` |
@@ -152,9 +160,15 @@ A full-text virtual table may be built over `search_text`.
 
 **Rebuild determinism**
 
-- Input is only the record files, source files, `stemma.json`, and `rules.md`. The index holds
+- Input is only the current heads, source files, `stemma.json`, and `rules.md`. The index holds
   no fact of its own: no generated ID, sequence, or timestamp.
-- Files are processed in path order by code point, never directory order.
+- Heads are the digest-set difference of `prev` (CONTRACT-001). File names,
+  line order, and clocks do not choose a head. Other files are processed in
+  path order by code point, never directory order.
+- `index dump` omits segment path, line, and the physical corpus digest from
+  `meta`. It reports physical load problems separately. Two dumps of the same
+  heads compare equal when only the catalog's file layout differs. A missing or
+  cut-short segment makes the catalog incomplete.
 - `index dump` writes each logical table in the order above, rows sorted by
   primary key by code point, one canonical JSON object per line, LF. It excludes
   full-text structures and anything machine specific.
@@ -194,6 +208,11 @@ other systems are unmeasured.
   commands of CONTRACT-002 B3; it checks the paths and the bytes it replaces, not
   the resulting graph. Other commands replace one file at a time. Atomicity
   across three file systems is unproven.
+- Pending catalog saves have a separate local record after publishing. Keep
+  the worktree, starting HEAD, and expected paths and hashes until Git commits
+  them or the author explicitly discards the pending save. Match committed
+  files by content. Report pending saves separately from committed damage,
+  and keep pending records scoped to their worktree and branch lineage.
 - After a git merge, `validate` reports duplicate keys, dangling references, and
   conflict markers. Correctness does not depend on a custom merge driver.
 
@@ -231,6 +250,9 @@ account and disk protection.
   alive.
 - Rollback: the author commits before migrating, and rollback is git. `migrate`
   warns when the tree is not clean. Older tools open newer projects read-only.
+  The storage migration's pin, staged check, replay, unmigrated branch, and
+  revert limits are the storage plan. A revert that drops a line a later line
+  names leaves the catalog incomplete.
 - Backfill or cleanup: takeover is an import (CONTRACT-003), not a migration.
   The move from the disposable index to the graph engine needs no data
   migration.

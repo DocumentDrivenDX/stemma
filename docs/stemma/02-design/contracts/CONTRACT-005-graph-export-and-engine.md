@@ -41,8 +41,9 @@ interface shared by the disposable index and the later graph engine.
 
 ### A. What is canonical
 
-The evidence graph stored in the author's repository is the record files
-(CONTRACT-001). The arras files below are a one-way projection of them. A tool
+The evidence graph stored in the author's repository is the current heads of
+the catalog segments (CONTRACT-001). A `source_text` record stays the manifest.
+The arras files below are a one-way projection of those heads. A tool
 MUST NOT read a graph export as input to a record, a check, or a build decision,
 and MUST NOT accept an edited export. Deleting every export and index loses no
 fact.
@@ -77,7 +78,7 @@ Record files in the repository are canonical. The generated browser graph is not
 committed: `init` MUST ignore `build/`, and no command adds an export to git.
 Every output directory, the default included, MUST be refused when:
 
-- it holds the project, or is under `records/`, `sources/`, `manuscript/`, or
+- it holds the project, or is under `catalog/`, `records/`, `sources/`, `manuscript/`, or
   `research/`;
 - it is in a git work tree, in the project or not, and git does not ignore every
   file to be written there (git never ignores a tracked file), or git cannot say;
@@ -157,7 +158,7 @@ typeset by its command (M, "Preview").
 Stock arras static pages do not open from a local file. The single file is a
 Stemma-built page until arras offers one. A page that opens from a repository
 checkout therefore needs either the single file or a static host. Writes are
-refused by the profile; edits go to record files, followed by a new export.
+refused by the profile; edits go to the catalog, followed by a new export.
 
 ### E. Audiences
 
@@ -450,7 +451,7 @@ read interface, so features do not change at the switch.
 
 | Operation | Result |
 |---|---|
-| `rebuild()` | Index built from record files only |
+| `rebuild()` | Index built from current catalog heads and source files only |
 | `status()` | Corpus digest, indexed digest, index schema version, `fresh` |
 | `get(id)` / `list(kind, filter, after, limit)` | Records; lists ordered by ID in code point order with keyset paging |
 | `links(id, direction, relation?)` | Forward or derived reverse references with the field path |
@@ -458,7 +459,7 @@ read interface, so features do not change at the switch.
 | `search(text, kinds, limit)` | Matches under the `search-fold` profile, ordered by rank then ID |
 | `dump()` | Canonical logical dump (Data Design) |
 
-- There is no write operation. A change is made to record files and then
+- There is no write operation. A change is made to the catalog and then
   indexed.
 - A query MUST NOT answer from a stale index: it refreshes first or returns
   `index_stale`.
@@ -495,9 +496,11 @@ The **data identity** is the SHA-256 of these lines, each followed by LF:
 1. the corpus digest;
 2. for each file whose bytes the corpus digest does not pin, in path order,
    `bytes `, the SHA-256 of its bytes, a tab, and its path. These are
-   `stemma.json` and each record file under `records/` that is read but is not in
-   canonical form, and each file under `sources/` that is not UTF-8 or begins
-   with a byte-order mark;
+   `stemma.json` and each legacy record file under `records/` that is read but
+   is not in canonical form, and each file under `sources/` that is not UTF-8 or
+   begins with a byte-order mark. Catalog segments are inside
+   the corpus digest (CONTRACT-001 E), so this list does not repeat them. A
+   legacy record file is an input only when the commit has no catalog file;
 3. for each manuscript file, in path order, the SHA-256 of its bytes (or
    `unreadable` for one that is missing or cannot be read), a tab, and its path;
 4. when the report is not read for more than a file's own bytes, `problem ` and
@@ -1651,11 +1654,15 @@ it holds a key, without sending the key.
   are not covered (see below). WebCrypto is available because a browser treats a
   loopback address as a secure context.
 
-**Freshness.** Data older than the record files is never presented as current.
+**Freshness.** Data older than the current heads is never presented as current.
 
-- The inputs are those of the data identity (J) and the export: `stemma.json`,
-  `rules.md`, and every file under `records/`, `sources/`, `manuscript/`,
-  `research/`, and `report/`.
+- The inputs are the physical files of the data identity (J) and the export:
+  `stemma.json`, `rules.md`, every segment under `catalog/`,
+  `records/` only when that commit has no catalog file, `sources/`,
+  `manuscript/`, `research/`, and `report/`. The logical identity is the
+  resolved heads (CONTRACT-001). A compaction changes the physical digest when
+  the files change, even if the heads do not. A missing restricted store stays
+  the exception above. It does not make the catalog incomplete.
 - Before it answers any `/api/` call but `session`, and `/original`, the server makes a stat scan
   of the inputs (name, kind, size, inode, and modification and change times, to
   about a microsecond where the system keeps it) that started after the request
@@ -1994,7 +2001,7 @@ words still stand at the passage's address, and nothing about support.
 - Versioning: the manifest schema, mapping, and port share this contract's
   version. The arras version is pinned; an upgrade regenerates the conformance
   data and reruns the load test.
-- Precedence: record files, then CONTRACT-001, then this mapping. Where arras
+- Precedence: current catalog heads, then CONTRACT-001, then this mapping. Where arras
   contracts differ from this text, arras governs what loads.
 - Added types, properties, and manifest fields are compatible. Renaming a type,
   property, or relationship is not.

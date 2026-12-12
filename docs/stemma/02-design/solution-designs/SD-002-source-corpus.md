@@ -49,7 +49,7 @@ ddx:
 |---|---|---|---|
 | STO-01 to STO-03 (FR-6) | Upstream records, original ties, documented fetch routes | Capture | P0 |
 | CNV-01 to CNV-05 (FR-84) | One converter per format, deterministic, no model | Converters | P0 |
-| TXT-01 to TXT-03 (FR-8) | Page and section files with labels and their basis | Converters, source format | P0 |
+| TXT-01 to TXT-03 (FR-8) | Marked parts in one `text.md`, with labels and their basis | Converters, source format | P0 |
 | STR-01 to STR-03 (FR-87) | Structure checks, cross-page streams, page checks | Checks | P0 |
 | PIP-01, PIP-02 (FR-85, FR-86) | One pipeline command; checks read only the project | Pipeline | P0 |
 | VER-01 to VER-04 (FR-88, FR-89) | Comparison runs and text reviews bound to page digests | Verification records | P0 |
@@ -75,7 +75,8 @@ ddx:
 |---|---|---|
 | One extracted text file for each copy | Page boundaries, running heads, notes, and folios are lost or mixed; completeness cannot be checked | Rejected |
 | Structured JSON for each page | Checkable, but a person cannot read or correct it comfortably | Rejected |
-| One Markdown file for each page or section, with annotations (CONTRACT-007) | Readable, diffable, checkable, and addressable | Selected |
+| One Markdown file for each page or section, with annotations | Readable and checkable. The worked example is 5,022 such files. The file count does not meet a large corpus | Not selected. The owner accepted `text.md` on 2026-12-11 |
+| One Markdown file per source, parts marked (CONTRACT-007) | The same checks, fewer files when a source has many pages. A slice of all 5,022 worked-example parts matched the part file | Selected (ADR-010) |
 
 ### Recognition
 
@@ -93,8 +94,10 @@ three systems; both are unproven (PRD open question).
 `pdfjs-dist` 6.5.438 (Apache-2.0), approved by the product owner, installed with
 install scripts off and pinned in `bun.lock`, behind `packages/extract`.
 
-**Selected Approach**: Converters write CONTRACT-007 source files; every later
-reader works from them. **Architecture/ADR impact**: ADR-010.
+**Selected Approach**: Converters write CONTRACT-007 source files, one `text.md`
+per source. Readers work from the marked parts. **Architecture/ADR impact**:
+ADR-010. ADR-014 stores only the parts that differ and does not change these
+files. The storage plan records migration and the measurements.
 
 ## Domain Model
 
