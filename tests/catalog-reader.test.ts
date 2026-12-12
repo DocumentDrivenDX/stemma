@@ -28,6 +28,19 @@ function git(root: string, ...args: string[]): string {
 }
 
 describe("catalog reader and record commands", () => {
+  test("init leaves a project's catalog binary bytes unchanged when committed", async () => {
+    const root = temporary();
+    const path = "catalog/photo.png";
+    mkdirSync(join(root, "catalog"));
+    writeFileSync(join(root, path), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 13, 10, 0xff]));
+    git(root, "init", "-b", "main");
+    git(root, "config", "core.autocrlf", "true");
+    expect((await run(["init", "--project", root])).code).toBe(0);
+    git(root, "add", ".gitattributes", path);
+    git(root, "commit", "-m", "Keep the original binary");
+    expect(git(root, "rev-parse", `HEAD:${path}`)).toBe(git(root, "hash-object", "--no-filters", path));
+  });
+
   test("a catalog segment is required to select the converted layout", async () => {
     const root = smallProject();
     mkdirSync(join(root, "catalog"), { recursive: true });
@@ -84,7 +97,7 @@ describe("catalog reader and record commands", () => {
     writeFileSync(join(root, "add.json"), JSON.stringify({ ...added, quotation: undefined, locator: undefined }));
     const result = await run(["record", "add", "citation", "--input", "add.json", "--project", root]);
     expect(result.code, result.out + result.err).toBe(0);
-    expect(readFileSync(join(root, ".gitattributes"), "utf8")).toContain("catalog/** text eol=lf");
+    expect(readFileSync(join(root, ".gitattributes"), "utf8")).toContain("catalog/seg-*.jsonl text eol=lf");
     expect((await run(["record", "show", added.id, "--project", root])).code).toBe(0);
     expect(await inputsChanged(root, scan)).toBe(true);
     const topicScan = await scanInputs(root);

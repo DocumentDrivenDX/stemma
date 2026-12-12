@@ -237,7 +237,7 @@ Write each rule under a level-two heading with a number that is never reused,
 for example "RULE-001 Spell the town as the charter does".
 `;
 
-const ATTRIBUTES = ["stemma.json", "rules.md", "records/**", "catalog/**", "manuscript/**", "sources/**", "research/**/*.md"].map((p) => `${p} text eol=lf`);
+const ATTRIBUTES = ["stemma.json", "rules.md", "records/**", "catalog/seg-*.jsonl", "manuscript/**", "sources/**", "research/**/*.md"].map((p) => `${p} text eol=lf`);
 /** Originals in these formats stay out of git even when they are put in the project folder. */
 const ORIGINAL_FORMATS = ["pdf", "doc", "docx", "odt", "rtf", "pages", "epub", "mobi", "ppt", "pptx", "key", "xls", "xlsx", "numbers", "zip"];
 const anyCase = (extension: string) => [...extension].map((c) => `[${c}${c.toUpperCase()}]`).join("");

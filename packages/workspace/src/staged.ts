@@ -188,8 +188,8 @@ export function writeStaged(root: string, files: SaveFile[], replacing: Map<stri
     const attributes = safeTarget(root, ".gitattributes");
     const before = existsSync(attributes) ? readFileSync(attributes) : undefined;
     const text = before?.toString() ?? "";
-    if (!text.split(/\r?\n/).includes("catalog/** text eol=lf")) {
-      files = [...files, { path: ".gitattributes", text: `${text}${text && !text.endsWith("\n") ? "\n" : ""}catalog/** text eol=lf\n` }];
+    if (!text.split(/\r?\n/).includes("catalog/seg-*.jsonl text eol=lf")) {
+      files = [...files, { path: ".gitattributes", text: `${text}${text && !text.endsWith("\n") ? "\n" : ""}catalog/seg-*.jsonl text eol=lf\n` }];
       if (before) replacing = new Map(replacing).set(".gitattributes", before);
     }
   }
