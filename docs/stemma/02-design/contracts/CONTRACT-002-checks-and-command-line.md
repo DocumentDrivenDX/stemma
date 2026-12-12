@@ -1737,7 +1737,7 @@ already holds specialist answers):
   scrubbed.
 
 When `--sheet <file>` is given, the live `docsync.sheet/1` ledger is written or
-refreshed at `<file>` (refusing paths under `catalog/`, `records/`, `sources/`,
+refreshed at `<file>` (refusing catalog segment paths and paths under `records/`, `sources/`,
 `manuscript/`, `research/`, `.git/`, `.stemma/`, `stemma.json`, or `rules.md`,
 refusing collisions with `--out` or `--from-sheet`, and refusing to overwrite a
 file that is not a specialist `docsync.sheet/1` ledger). Refreshing preserves
@@ -1799,7 +1799,7 @@ reviewed or not.
 | `catalog.incomplete` | FR-62 | A compaction, merge, or other transition loses a line outside the deliberate revert rule (CONTRACT-001) | The expected catalog or a parent blob needed for comparison is unavailable, a segment is missing or altered, or a line or its ancestry is invalid |
 | `catalog.revert_resurrected` | FR-62 | The walk in CONTRACT-001 reaches a reverted line. Name the head, returned digest, location and revert. Show the reverted and current versions or say how to inspect them. Suggest a correction or `record edit --keep` with explicit `--after-revert` digests. Affected citations stay unchecked | Required revert history is unavailable |
 | `record.clash` | FR-62 | Two or more heads for one id. The result names each head's digest, file, and line, and a resolution is a `put` whose `prev` lists every one. One result per id. One head passes, retired body included | the catalog is incomplete. A clash is not that case |
-| `project.binary` | FR-84, FR-85 | A file outside `catalog/`, `records/` and `sources/` that git tracks or would add is binary (a NUL byte in its first 8000 bytes, or a PDF or ZIP signature). Without git, every file outside hidden, `build/`, and `node_modules/` directories is read. A binary under `catalog/`, `records/` or `sources/` is `record.valid`'s. One result for each file; one pass when there is none | none |
+| `project.binary` | FR-84, FR-85 | A file other than a catalog segment or a file under `records/` or `sources/` that git tracks or would add is binary (a NUL byte in its first 8000 bytes, or a PDF or ZIP signature). Without git, every file outside hidden, `build/`, and `node_modules/` directories is read. `record.valid` checks files under `records/` and `sources/`. `catalog.incomplete` checks segments. One result for each file and one pass when there is none | none |
 | `source.held` | FR-9 | A cited source has no non-retired source file holding text (`no_source_file`, `no_text`) | an unreadable or damaged source file, or one whose text is not held (`text_not_held`) |
 | `source.pages` | FR-87 | A source file's part is missing (while others are present), edited without sealing, unlisted, out of sequence, or its pages do not run `0` to the original's page count minus one; or `text.md` and part files both exist; or a slice digest differs | a part cannot be read, or no listed part is here (`not_held`, FR-98) |
 | `source.labels` | FR-87 | A printed label repeats, goes backwards, or advances further than the pages do, or a folio differs from its page's label | none |

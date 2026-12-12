@@ -1,5 +1,6 @@
 // Where generated files may be written (CONTRACT-005 C): never where git would
 // take them in, and never among the files the project is made of.
+import { segmentHash } from "@stemma/records";
 import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -24,7 +25,13 @@ const within = (base: string, path: string): boolean => {
 };
 
 /** Directories whose files are the project itself. */
-const PROJECT_CONTENT = ["catalog", "records", "sources", "manuscript", "research"];
+const PROJECT_CONTENT = ["records", "sources", "manuscript", "research"];
+
+/** A generated file or directory must not occupy a path reserved for a segment. */
+export function isCatalogOutputPath(project: string, target: string): boolean {
+  const [directory, entry] = relative(project.toLowerCase(), target.toLowerCase()).split(sep);
+  return directory === "catalog" && entry !== undefined && segmentHash(`catalog/${entry}`) !== undefined;
+}
 
 /**
  * Throws unless every named file may be generated in `directory`. In a git work
@@ -40,7 +47,8 @@ export function checkOutputDirectory(root: string, directory: string, names: str
   if (existsSync(directory) && !statSync(directory).isDirectory()) refuse("It is not a directory.");
   const target = realOf(directory);
   if (within(target, project)) refuse("It holds the project itself.");
-  if (PROJECT_CONTENT.some((name) => within(join(project, name), target))) refuse("It is among the files the project is made of.");
+  if (isCatalogOutputPath(project, target) || names.some((name) => isCatalogOutputPath(project, join(target, name)))
+    || PROJECT_CONTENT.some((name) => within(join(project, name), target))) refuse("It is among the files the project is made of.");
   let existing = target;
   while (!existsSync(existing)) existing = dirname(existing);
   const git = (args: string[]) => spawnSync("git", ["-C", existing, ...args], { encoding: "utf8" });
@@ -92,7 +100,7 @@ export function checkNewFile(root: string, path: string): void {
   // that a link into the project's files is called that, not a file already there.
   const project = realpathSync(root).toLowerCase();
   const target = landing!.toLowerCase();
-  if ([...PROJECT_CONTENT, ".git", ".stemma"].some((name) => within(join(project, name), target))
+  if (isCatalogOutputPath(project, target) || [...PROJECT_CONTENT, ".git", ".stemma"].some((name) => within(join(project, name), target))
     || ["stemma.json", "rules.md"].some((name) => target === join(project, name))) {
     refuse("It is, or leads through a symbolic link, among the files the project is made of or Stemma works with.");
   }

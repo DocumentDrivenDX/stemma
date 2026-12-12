@@ -50,7 +50,8 @@ const isDirectory = (mode: number) => (mode & 0o170000) === 0o040000;
 const namesOf = async (root: string, path: string): Promise<string[]> => {
   try {
     const hidden = HIDDEN_READ.has(path.split("/")[0]!);
-    return (await readdir(join(root, path))).filter((name) => hidden || !name.startsWith(".")).sort();
+    return (await readdir(join(root, path)))
+      .filter((name) => path === "catalog" ? segmentHash(`catalog/${name}`) : hidden || !name.startsWith(".")).sort();
   } catch {
     return ["\0unreadable"];
   }
@@ -85,7 +86,7 @@ export async function scanInputs(root: string): Promise<InputScan> {
     const stat = await statOf(full);
     const mark: Mark = { full, stat: seen(stat) };
     marks.set(path, mark);
-    if (!isDirectory(stat.mode) || FILES.includes(path)) return;
+    if (!isDirectory(stat.mode) || FILES.includes(path) || segmentHash(path)) return;
     const names = await namesOf(root, path);
     mark.names = names.join("\0");
     for (const name of names) if (name !== "\0unreadable") queue.push(`${path}/${name}`);

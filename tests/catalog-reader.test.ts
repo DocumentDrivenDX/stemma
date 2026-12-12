@@ -48,6 +48,16 @@ describe("catalog reader and record commands", () => {
     const before = loadCorpus(readProject(root));
     expect(before.byId.size).toBeGreaterThan(0);
     expect(before.catalog).toBeUndefined();
+    const exported = await run(["export", "--kind", "ris", "--out", "catalog/x.ris", "--project", root]);
+    expect(exported.code, exported.out + exported.err).toBe(1);
+    expect(readFileSync(join(root, "catalog/x.ris"), "utf8")).toContain("TY  -");
+    const reserved = await run(["export", "--kind", "ris", "--out", `catalog/seg-${"a".repeat(64)}.jsonl`, "--project", root]);
+    expect(reserved.code).toBe(5);
+
+    catalogFixture(root);
+    const converted = readProject(root);
+    expect(converted.catalog).toHaveLength(1);
+    expect(loadCorpus(converted).catalog?.problems).toEqual([]);
   });
 
   test("read and add through the CLI on a converted project without Git", async () => {
@@ -115,6 +125,17 @@ describe("catalog reader and record commands", () => {
     for (const segment of readdirSync(join(root, "catalog"))) rmSync(join(root, "catalog", segment));
     git(repository, "restore", "nested project/catalog");
     expect((await run(["record", "show", added.id, "--project", root])).code).toBe(0);
+    const combined = readdirSync(join(root, "catalog")).map((name) => readFileSync(join(root, "catalog", name), "utf8")).join("");
+    git(repository, "rm", "-r", "nested project/catalog");
+    putSegment(root, combined);
+    git(repository, "add", "nested project/catalog");
+    git(repository, "commit", "-m", "Combine the committed segments");
+    const second = { ...added, id: "cit-pending00002" };
+    writeFileSync(join(root, "add.json"), JSON.stringify({ ...second, quotation: undefined, locator: undefined }));
+    expect((await run(["record", "add", "citation", "--input", "add.json", "--project", root])).code).toBe(0);
+    const pending = JSON.parse(readFileSync(join(root, ".stemma/pending-catalog.json"), "utf8"));
+    expect(pending.saves).toHaveLength(1);
+    expect(git(repository, "status", "--short", "--", "nested project/catalog")).toContain(pending.saves[0].add[0]);
   });
 
   test("committed removal remains visible after another commit and clears after exact recovery", async () => {
@@ -136,6 +157,12 @@ describe("catalog reader and record commands", () => {
     const args = ["check", "--all", "--project", root, "--format", "json"];
     expect((await run(args)).out).toContain("Committed history lost the exact line");
     expect(readFileSync(oldCache, "utf8")).toBe(cached);
+    writeFileSync(join(root, "source.json"), JSON.stringify({ title: { value: "A new source" } }));
+    const refused = await run(["record", "add", "source", "--input", "source.json", "--actor", "person:Fixture", "--project", root, "--format", "json"]);
+    expect(refused.code).toBe(5);
+    expect(refused.out + refused.err).toContain("catalog_problem");
+    expect(refused.out + refused.err).toContain("Run `check`");
+    expect(readProject(root).records).toEqual([]);
     git(root, "restore", "--source", initial, "--worktree", "--staged", "catalog");
     git(root, "commit", "-m", "Recovered exact catalog");
     expect((await run(args)).out).not.toContain("Committed history lost the exact line");

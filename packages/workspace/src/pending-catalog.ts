@@ -47,11 +47,11 @@ function writePending(root: string, saves: PendingSave[]): void {
 }
 
 /** Settle all matching paths with one blob query, including committed saves later removed. */
-function openSaves(root: string, saves: PendingSave[], tree: Map<string, string> | undefined): PendingSave[] {
-  if (saves.length === 0) return [];
+function settleSaves(root: string, saves: PendingSave[], tree: Map<string, string> | undefined) {
+  if (saves.length === 0) return { active: [], inactive: [] };
   const origin = pendingOrigin(root);
   const commits = new Map<string, string[]>();
-  if (origin?.head && saves.some((save) => save.branch === origin.branch && save.head !== "" && save.head !== origin.head)) {
+  if (origin?.head && saves.some((save) => save.branch === origin.branch && save.head !== origin.head)) {
     const listed = catalogGit(root, ["rev-list", "--parents", origin.head]);
     if (listed.status === 0) for (const row of listed.stdout.toString().trim().split("\n")) {
       const [id, ...parents] = row.split(" ");
@@ -59,11 +59,13 @@ function openSaves(root: string, saves: PendingSave[], tree: Map<string, string>
     }
   }
   const active: PendingSave[] = [];
+  const inactive: PendingSave[] = [];
   for (const save of saves) {
     const sameBranch = origin && origin.branch === save.branch;
     if (sameBranch && (save.head === "" || save.head === origin.head || commits.has(save.head))) active.push(save);
+    else inactive.push(save);
   }
-  if (!origin?.head || !tree || active.length === 0) return active;
+  if (!origin?.head || !tree || active.length === 0) return { active, inactive };
   const wanted = new Set(active.flatMap((save) => save.add));
   const matches = new Map<string, { commit: string; blob: string }[]>();
   // A path missing from HEAD after the branch advanced could have been committed and then reverted.
@@ -87,10 +89,11 @@ function openSaves(root: string, saves: PendingSave[], tree: Map<string, string>
     ...(tree.has(path) ? [tree.get(path)!] : []), ...(matches.get(path) ?? []).map((match) => match.blob),
   ]));
   const hashes = new Map(blobs && [...blobs].map(([id, bytes]) => [id, sha256(bytes)]));
-  const beforeSave = new Map<string, Set<string>>();
+  // On a linear branch an index answers reachability in constant space per save.
+  // On a merge history retain only the ancestors needed by the current save.
+  const linear = [...commits.values()].every((parents) => parents.length <= 1);
+  const position = linear ? new Map([...commits.keys()].map((commit, i) => [commit, i])) : undefined;
   function ancestors(head: string): Set<string> {
-    const saved = beforeSave.get(head);
-    if (saved) return saved;
     const seen = new Set<string>();
     const queue = [head];
     for (const id of queue) {
@@ -98,23 +101,29 @@ function openSaves(root: string, saves: PendingSave[], tree: Map<string, string>
       seen.add(id);
       queue.push(...(commits.get(id) ?? []));
     }
-    beforeSave.set(head, seen);
     return seen;
   }
-  return active.flatMap((save) => {
-      const add = save.add.filter((path) => {
-        const expected = segmentHash(path);
-        if (hashes.get(tree.get(path) ?? "") === expected) return false;
-        return !(matches.get(path) ?? []).some(({ commit, blob }) =>
-          commits.has(commit) && hashes.get(blob) === expected && !ancestors(save.head).has(commit));
-      });
-      return add.length > 0 ? [{ ...save, add }] : [];
+  const pending = active.flatMap((save) => {
+    let beforeSave: Set<string> | undefined;
+    const alreadyReachable = (commit: string) => {
+      if (save.head === "") return false;
+      if (position) return position.get(commit)! >= position.get(save.head)!;
+      return (beforeSave ??= ancestors(save.head)).has(commit);
+    };
+    const add = save.add.filter((path) => {
+      const expected = segmentHash(path);
+      if (hashes.get(tree.get(path) ?? "") === expected) return false;
+      return !(matches.get(path) ?? []).some(({ commit, blob }) =>
+        commits.has(commit) && hashes.get(blob) === expected && !alreadyReachable(commit));
+    });
+    return add.length > 0 ? [{ ...save, add }] : [];
   });
+  return { active: pending, inactive };
 }
 
 export function catalogCheckout(root: string, disk: SourceFile[]) {
   const tree = catalogEntries(root, "HEAD");
-  const saves = openSaves(root, readPending(root), tree);
+  const { active: saves } = settleSaves(root, readPending(root), tree);
   const paths = tree && [...new Set([...tree.keys(), ...saves.flatMap((save) => save.add)])];
   const expectation = paths?.length || disk.some((file) => segmentHash(file.path))
     ? paths ? { paths } : { unverifiable: true as const }
@@ -126,15 +135,18 @@ export function catalogCheckout(root: string, disk: SourceFile[]) {
 export function recordPendingSave(root: string, save: PendingSpec): void {
   const id = sha256(JSON.stringify(save));
   const saves = readPending(root);
-  if (!saves.some((entry) => entry.id === id)) writePending(root, [...saves, { ...save, id }]);
+  if (!saves.some((entry) => entry.id === id)) saves.push({ ...save, id });
+  const { active, inactive } = settleSaves(root, saves, catalogEntries(root, "HEAD"));
+  writePending(root, [...inactive, ...active]);
 }
 
 export function discardPendingSave(root: string, id: string): { unexplained: string[] } | undefined {
   const saves = readPending(root);
   const gone = saves.find((save) => save.id === id);
   if (!gone) return undefined;
-  writePending(root, saves.filter((save) => save !== gone));
-  const { expectation } = catalogCheckout(root, []);
-  const expected = new Set(expectation && "paths" in expectation ? expectation.paths : []);
+  const tree = catalogEntries(root, "HEAD");
+  const { active, inactive } = settleSaves(root, saves.filter((save) => save !== gone), tree);
+  writePending(root, [...inactive, ...active]);
+  const expected = new Set([...(tree?.keys() ?? []), ...active.flatMap((save) => save.add)]);
   return { unexplained: gone.add.filter((path) => !expected.has(path) && Bun.file(join(root, path)).size > 0) };
 }

@@ -7,7 +7,7 @@ import {
   renameSync, rmSync, writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { canonical, catalogFilesOf, PROJECT_FORMAT, PROJECT_SCHEMA, type ProjectContent, type SourceFile } from "@stemma/records";
+import { canonical, PROJECT_FORMAT, PROJECT_SCHEMA, segmentHash, type ProjectContent, type SourceFile } from "@stemma/records";
 import { catalogHistory } from "./catalog-history.ts";
 import { catalogCheckout } from "./pending-catalog.ts";
 import { readAsset } from "./assets.ts";
@@ -63,6 +63,18 @@ export function listFiles(root: string, directory: string): SourceFile[] {
     const entry = lstatSync(join(root, path));
     return entry.isDirectory() ? listFiles(root, path) : [sourceFile(root, path)];
   });
+}
+
+/** List direct segment entries only. Other files in catalog/ belong to the author. */
+export function listCatalogFiles(root: string): SourceFile[] {
+  const directory = join(root, "catalog");
+  try {
+    if (!lstatSync(directory).isDirectory()) return [];
+    return readdirSync(directory).map((name) => `catalog/${name}`)
+      .filter(segmentHash).map((path) => sourceFile(root, path));
+  } catch {
+    return [];
+  }
 }
 
 /** The start of a file is enough to tell: git also takes a NUL byte there to mean binary. */
@@ -148,9 +160,9 @@ function readReport(root: string): ProjectContent["report"] {
 }
 
 export function readProject(root: string): ProjectContent {
-  const catalog = listFiles(root, "catalog");
+  const catalog = listCatalogFiles(root);
   const { expectation, saves, tree } = catalogCheckout(root, catalog);
-  const history = catalogHistory(root, catalogFilesOf(catalog), tree);
+  const history = catalogHistory(root, catalog.length > 0, tree);
   const content: ProjectContent = {
     settings: sourceFile(root, "stemma.json"),
     records: listFiles(root, "records"),
@@ -162,7 +174,7 @@ export function readProject(root: string): ProjectContent {
     manuscript: listFiles(root, "manuscript"),
     research: listFiles(root, "research"),
     // Those under records/ and sources/ are already reported as misplaced.
-    binaries: () => repositoryFiles(root).filter((path) => !/^(records|sources)\//.test(path) && !(expectation && path.startsWith("catalog/")) && isBinary(join(root, path))).sort(),
+    binaries: () => repositoryFiles(root).filter((path) => !/^(records|sources)\//.test(path) && !segmentHash(path) && isBinary(join(root, path))).sort(),
     asset: (path) => readAsset(root, path),
     documents: (patterns) => readDocuments(root, patterns),
   };
@@ -205,7 +217,7 @@ export function safeTarget(root: string, path: string): string {
 }
 
 /** What the project is made of. It is written only under the write lock; generated files under `.stemma/` need none. */
-const PROJECT_CONTENT_PATH = /^(?:(?:records|sources|manuscript|catalog)\/|(?:stemma\.json|rules\.md)$)/;
+const PROJECT_CONTENT_PATH = /^(?:(?:records|sources|manuscript)\/|(?:stemma\.json|rules\.md)$)/;
 
 export function writeProjectFile(root: string, path: string, text: string): void {
   if (LEGACY_RECORD.test(path)) {
@@ -214,7 +226,7 @@ export function writeProjectFile(root: string, path: string, text: string): void
     if (segments) return writeStaged(root, segments, new Map());
   }
   const full = safeTarget(root, path);
-  if (PROJECT_CONTENT_PATH.test(path)) assertWriteLock(root, path);
+  if (PROJECT_CONTENT_PATH.test(path) || segmentHash(path)) assertWriteLock(root, path);
   mkdirSync(dirname(full), { recursive: true });
   const temporary = `${full}.${randomBytes(6).toString("hex")}.tmp`;
   try {

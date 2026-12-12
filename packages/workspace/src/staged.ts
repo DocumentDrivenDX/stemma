@@ -5,8 +5,9 @@
 // time holds the project's write lock. Hand edits bypass both.
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { catalogFilesOf, nextCatalogSave, segmentHash, sha256 } from "@stemma/records";
-import { listFiles, randomToken, safeTarget, UnsafePath, writeProjectFile } from "./index.ts";
+import { nextCatalogSave, segmentHash, sha256 } from "@stemma/records";
+import { listCatalogFiles, listFiles, randomToken, safeTarget, UnsafePath, writeProjectFile } from "./index.ts";
+import { catalogHistory } from "./catalog-history.ts";
 import { catalogCheckout, type PendingSpec, pendingOrigin, recordPendingSave, validPending } from "./pending-catalog.ts";
 
 const LOCK = ".stemma/write.lock";
@@ -17,6 +18,7 @@ const STAGING = ".stemma/staging";
 export class ProjectBusy extends Error {}
 /** A file changed between being read and being written, so nothing was written. */
 export class StaleInput extends Error {}
+export class CatalogSaveRefused extends Error {}
 
 const running = (pid: number): boolean => {
   try {
@@ -159,17 +161,23 @@ type SaveFile = { path: string; text: string };
 
 /** Turn logical record files into immutable segments only on a converted project. */
 export function catalogSaveFiles(root: string, records: SaveFile[], options?: Parameters<typeof nextCatalogSave>[3]): SaveFile[] | undefined {
-  const catalog = listFiles(root, "catalog");
-  const { expectation } = catalogCheckout(root, catalog);
-  if (!expectation && !catalogFilesOf(catalog)) return undefined;
+  const catalog = listCatalogFiles(root);
+  const { expectation, tree } = catalogCheckout(root, catalog);
+  if (!expectation && catalog.length === 0) {
+    const history = catalogHistory(root, false, tree);
+    if ("unverifiable" in history || history.loss.length > 0) {
+      throw new CatalogSaveRefused("The expected catalog is missing or its history cannot be checked. Restore any lost segments from Git.");
+    }
+    return undefined;
+  }
   if (listFiles(root, "records").some((file) => /^records\/.*\.json$/.test(file.path))) {
-    throw new UnsafePath("Legacy record files are still beside the catalog.");
+    throw new CatalogSaveRefused("Legacy record files are still beside the catalog.");
   }
   const expected = expectation && "paths" in expectation ? expectation.paths : undefined;
   try {
     return nextCatalogSave(catalog, records, expected, options);
   } catch (error) {
-    throw new UnsafePath(error instanceof Error ? error.message : "catalog");
+    throw new CatalogSaveRefused(error instanceof Error ? error.message : "The catalog could not be read.");
   }
 }
 

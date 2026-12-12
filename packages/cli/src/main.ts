@@ -5,7 +5,7 @@ import "./collector.ts";
 import { ActorNeeded, DuplicateOriginal, InvalidInput } from "@stemma/core";
 import { Unconvertible } from "@stemma/extract";
 import { canonical } from "@stemma/records";
-import { AlreadyInitialized, ProjectBusy, StaleInput, UnsafePath, UnsupportedFile } from "@stemma/workspace";
+import { AlreadyInitialized, CatalogSaveRefused, ProjectBusy, StaleInput, UnsafePath, UnsupportedFile } from "@stemma/workspace";
 import { group as annotate } from "./commands/annotate.ts";
 import { group as audit } from "./commands/audit.ts";
 import { group as browse } from "./commands/browse.ts";
@@ -165,6 +165,7 @@ export async function main(argv: string[]): Promise<number> {
       : error instanceof ProjectBusy ? new CommandError(3, "busy", "Another Stemma command is writing in this project. Wait for it to finish. If none is running, delete .stemma/write.lock.")
       : error instanceof StaleInput ? new CommandError(5, "stale_input", "A file changed while the command ran, so nothing was written. Run it again.", [error.message])
       : error instanceof ActorNeeded ? usageError("The input has no `created` stamp, so say who is adding it with --actor.")
+      : error instanceof CatalogSaveRefused ? new CommandError(5, "catalog_problem", `The catalog could not be saved. ${error.message} Run \`check\` for catalog findings. Nothing was written.`)
       : error instanceof UnsafePath ? new CommandError(5, "unsafe_path", "That path leaves the project, is not a plain file, or would overwrite something. Nothing was written there.", [error.message])
       : error instanceof AlreadyInitialized ? new CommandError(5, "already_initialized", "This directory already holds stemma.json; init changed nothing.")
       : new CommandError(70, "internal_error", `Internal error; no result may be read as a pass. ${error instanceof Error ? error.message : ""}`);
