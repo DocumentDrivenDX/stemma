@@ -123,6 +123,9 @@ describe("catalog reader and record commands", () => {
     git(root, "add", ".");
     git(root, "commit", "-m", "Catalog");
     const initial = git(root, "rev-parse", "HEAD");
+    writeFileSync(join(root, "notes.txt"), "Unrelated change");
+    git(root, "add", "notes.txt");
+    git(root, "commit", "-m", "Rebased notes revert", "-m", `This reverts commit ${"f".repeat(initial.length)}.`);
     git(root, "rm", "-r", "catalog");
     git(root, "commit", "-m", "Accidentally removed the catalog");
     git(root, "commit", "--allow-empty", "-m", "Unrelated follow-up");
@@ -131,6 +134,51 @@ describe("catalog reader and record commands", () => {
     git(root, "restore", "--source", initial, "--worktree", "--staged", "catalog");
     git(root, "commit", "-m", "Recovered exact catalog");
     expect((await run(args)).out).not.toContain("Committed history lost the exact line");
+  });
+
+  test("a later merge does not authorize an earlier revert of an unreachable save", async () => {
+    const { root, firstBody } = convertedProject();
+    git(root, "init", "-b", "main");
+    git(root, "add", ".");
+    git(root, "commit", "-m", "Catalog");
+    git(root, "switch", "-c", "topic");
+    const line = catalogPut({ ...firstBody, id: "cit-branch000001" });
+    const segment = putSegment(root, line);
+    git(root, "add", segment);
+    git(root, "commit", "-m", "Topic save");
+    const topic = git(root, "rev-parse", "HEAD");
+    git(root, "switch", "main");
+    putSegment(root, line);
+    git(root, "add", segment);
+    git(root, "commit", "-m", "Main save");
+    git(root, "rm", segment);
+    git(root, "commit", "-m", "Remove the main save", "-m", `This reverts commit ${topic}.`);
+    git(root, "merge", "--no-ff", "-s", "ours", "topic", "-m", "Join topic history");
+    const args = ["check", "--all", "--project", root, "--format", "json"];
+    expect((await run(args)).out).toContain("Committed history lost the exact line");
+    git(root, "restore", "--source", topic, "--worktree", "--staged", segment);
+    git(root, "commit", "-m", "Restore the lost segment");
+    expect((await run(args)).out).not.toContain("Committed history lost the exact line");
+  });
+
+  test("repairing a segment with a blank row and a torn tail clears the finding", async () => {
+    const { root } = convertedProject();
+    git(root, "init", "-b", "main");
+    git(root, "add", ".");
+    git(root, "commit", "-m", "Catalog");
+    const initial = git(root, "rev-parse", "HEAD");
+    const segment = `catalog/${readdirSync(join(root, "catalog"))[0]!}`;
+    const [first, second] = readFileSync(join(root, segment), "utf8").split("\n");
+    writeFileSync(join(root, segment), `${first}\n\n${second!.slice(0, 10)}`);
+    git(root, "add", segment);
+    git(root, "commit", "-m", "Damage the catalog segment");
+    const args = ["check", "--all", "--project", root, "--format", "json"];
+    expect((await run(args)).out).toContain("Committed history lost the exact line");
+    git(root, "restore", "--source", initial, "--worktree", "--staged", segment);
+    git(root, "commit", "-m", "Restore the exact catalog bytes");
+    const repaired = await run(args);
+    expect(repaired.out).not.toContain("Committed history lost the exact line");
+    expect(repaired.out).not.toContain("history_unavailable");
   });
 
   test("keep resolves a clash by explicitly superseding both heads", async () => {

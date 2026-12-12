@@ -218,7 +218,7 @@
   {
     "id": "catalog.revert_resurrected",
     "summary": "Reports a catalog line an authorized revert introduced when a current head still reaches it through prev, and the walk has not stopped at a save that names the line in after_revert.",
-    "limits": "It reads the selected commit's catalog and the revert messages in its history. A shallow clone, a missing blob, or a revert that names a commit this repository cannot verify is unverifiable. It does not report a line that is simply absent; that is a loss. Pending saves are not part of the walk.",
+    "limits": "It reads the selected commit's catalog and the revert messages in its history. A shallow clone or a missing blob needed by the check makes it unverifiable. A revert message excuses no loss when its target was unreachable from the revert itself. It does not report a line that is simply absent; that is a loss. Pending saves are not part of the walk.",
     "findings": [
       {
         "reason": "reverted_line",
@@ -231,7 +231,7 @@
       {
         "reason": "history_unavailable",
         "message": "The history this check needs is not available, so a reverted line could not be looked for.",
-        "why": "A shallow clone, a missing blob, or a revert message that names a commit this repository cannot verify leaves the question open.",
+        "why": "A shallow clone or a missing blob needed by the check leaves the question open.",
         "suggestions": [
           "Fetch the missing history, or check the project from a complete clone."
         ]

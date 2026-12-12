@@ -161,7 +161,10 @@ validates all old digests and publishes the new manifest and framed text in
 one operation (CONTRACT-007 H). It never estimates a missing part length.
 The migration leaves comparison records unchanged. It validates the staged
 result before publishing and uses the journal for restart or rollback. A
-successful repeat is a no-op.
+successful repeat is a no-op. Before writing anything, refuse records with
+no kind or an empty ID. On repeat migration after a revert, each new root put
+lists every earlier reverted version of that record in `after_revert` so
+successive migrations do not reintroduce a finding.
 
 When main has migrated, merge its last pre-migration commit into the topic
 while both trees use the legacy layout. Resolve any genuine editorial

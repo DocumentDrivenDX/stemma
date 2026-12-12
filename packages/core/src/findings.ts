@@ -708,7 +708,7 @@ export const TEMPLATES = {
     ["Inspect the reverted version and the current head, named in the evidence. Correct the record, or save the version you mean with `record edit --keep` and `--after-revert` for each reverted digest."]),
   "catalog.revert_resurrected:history_unavailable": explain(
     "The history this check needs is not available, so a reverted line could not be looked for.",
-    "A shallow clone, a missing blob, or a revert message that names a commit this repository cannot verify leaves the question open.",
+    "A shallow clone or a missing blob needed by the check leaves the question open.",
     ["Fetch the missing history, or check the project from a complete clone."]),
   "catalog.revert_resurrected:check_error": CHECK_FAILED,
 } satisfies Record<string, Explanation>;

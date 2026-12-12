@@ -12,7 +12,7 @@ import { type CatalogLine, type CatalogRevertFinding, linkProblem, currentHeads,
 import { catalogEntries, catalogGit as git, readBlobs } from "./catalog-git.ts";
 
 const CACHE = ".stemma/catalog-history.json";
-const CACHE_VERSION = 4;
+const CACHE_VERSION = 5;
 const FULL_OID = "(?:[0-9a-f]{40}|[0-9a-f]{64})";
 
 interface Evidence {
@@ -34,23 +34,27 @@ export type { CatalogRevertFinding as CatalogResurrection };
 export type CatalogHistory = { unverifiable: true } | { loss: string[]; resurrected: CatalogRevertFinding[]; reverted: ReadonlyMap<string, Set<string>> };
 const NO_HISTORY: CatalogHistory = { loss: [], resurrected: [], reverted: new Map() };
 
-function lineSet(bytes: Buffer): Set<string> | undefined {
-  if (bytes.length === 0 || bytes[bytes.length - 1] !== 0x0a) return undefined;
-  const rows = bytes.subarray(0, -1).toString("utf8").split("\n");
-  if (rows.some((row) => row === "")) return undefined;
-  return new Set(rows.map((row) => sha256(row)));
+function lineSet(bytes: Buffer): Set<string> {
+  const lines = new Set<string>();
+  let start = 0;
+  for (let end = bytes.indexOf(0x0a); end >= 0; end = bytes.indexOf(0x0a, start)) {
+    if (end > start) lines.add(sha256(bytes.subarray(start, end)));
+    start = end + 1;
+  }
+  // A complete row may have lost only its final LF. A torn JSON suffix is not a row.
+  if (start < bytes.length) {
+    const last = bytes.subarray(start);
+    try {
+      JSON.parse(last.toString("utf8"));
+      lines.add(sha256(last));
+    } catch { /* incomplete final row */ }
+  }
+  return lines;
 }
 
 function blobLines(root: string, shas: string[]): Map<string, Set<string>> | undefined {
   const blobs = readBlobs(root, shas);
-  if (!blobs) return undefined;
-  const found = new Map<string, Set<string>>();
-  for (const [sha, bytes] of blobs) {
-    const lines = lineSet(bytes);
-    if (!lines) return undefined;
-    found.set(sha, lines);
-  }
-  return found;
+  return blobs && new Map([...blobs].map(([sha, bytes]) => [sha, lineSet(bytes)]));
 }
 
 function headLines(root: string, entries: Map<string, string>): Set<string> | undefined {
@@ -143,18 +147,19 @@ function commitBodies(root: string): Map<string, string> | undefined {
  * Absence is excused only for those this revert itself removed, and only when
  * the revert left a catalog whose links still resolve. Git's revert text may
  * wrap. Both object IDs must be complete. A named mainline must be a parent of
- * the reverted commit. A matching message that cannot be verified is unverifiable.
- * A message that does not match is not a revert.
+ * the reverted commit. A message whose target was unreachable from the revert
+ * contributes no evidence.
  */
 function classifiedRevert(root: string, commit: string, body: string, linesAt: Map<string, Set<string>>): { introduced: string[]; excused: string[] } | "no" | "unverifiable" {
   const match = new RegExp(`^This reverts commit (${FULL_OID})(?:,\\s+reversing\\s+changes made to\\s+(${FULL_OID}))?\\.$`, "m").exec(body);
   if (!match) return "no";
   const named = match[1]!;
   const reverted = git(root, ["rev-parse", "--verify", `${named}^{commit}`]).stdout.toString().trim();
-  if (reverted !== named || git(root, ["merge-base", "--is-ancestor", reverted, "HEAD"]).status !== 0) return "unverifiable";
+  if (reverted !== named || git(root, ["merge-base", "--is-ancestor", reverted, commit]).status !== 0) return "no";
   const parents = parentsOf(root, reverted);
   const base = match[2] ?? parents?.[0] ?? "";
-  if (!parents || (match[2] && !parents.includes(base)) || (parents.length > 1 && !match[2])) return "unverifiable";
+  if (!parents) return "unverifiable";
+  if ((match[2] && !parents.includes(base)) || (parents.length > 1 && !match[2])) return "no";
   const after = commitLines(root, reverted, linesAt);
   const before = base ? commitLines(root, base, linesAt) : new Set<string>();
   const now = commitLines(root, commit, linesAt);
@@ -288,9 +293,7 @@ export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, 
   const linesAt = new Map<string, Set<string>>();
   const state = new Map<string, Hist>();
 
-  const hadCatalog = new Set<string>();
   for (const { commit, parents } of commits) {
-    if (touches.has(commit) || parents.some((parent) => hadCatalog.has(parent))) hadCatalog.add(commit);
     const cached = cache[commit];
     if (cached && parents.every((parent) => state.has(parent) || cache[parent])) {
       for (const parent of parents) if (!state.has(parent) && cache[parent]) state.set(parent, sets(cache[parent]!));
@@ -326,7 +329,7 @@ export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, 
         for (const revert of excused.get(line) ?? []) addMembers(voided, line, [revert]);
       }
     }
-    const found = hadCatalog.has(commit) ? classifiedRevert(root, commit, bodies.get(commit) ?? "", linesAt) : "no";
+    const found = touch ? classifiedRevert(root, commit, bodies.get(commit) ?? "", linesAt) : "no";
     if (found === "unverifiable") return { unverifiable: true };
     if (found !== "no") {
       for (const line of found.introduced) addMembers(reverted, line, [commit]);

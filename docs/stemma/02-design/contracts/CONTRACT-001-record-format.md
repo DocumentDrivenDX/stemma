@@ -207,7 +207,12 @@ or unavailable parent blob makes the history check unverifiable.
 Recognize Git's default revert text `This reverts commit <oid>.` or, for a
 merge, `This reverts commit <oid>, reversing changes made to <parent-oid>.`
 (which Git wraps across lines). Both IDs must be full Git object IDs. The
-reverted commit must be reachable and the named mainline must be its parent.
+named mainline must be a parent of the reverted commit. Ignore revert messages
+on commits that change no catalog segment. If the named commit is unreachable
+from the revert commit itself, the message excuses no lines. Continue checking
+the history and report any loss. Recover a lost segment from Git and commit the
+repair. In a damaged historical segment, compare the complete lines it still
+holds, including a complete final row that has lost its LF.
 A **reverted line** is a line the reverted commit introduced relative to the chosen parent. It counts even if the revert did not remove it, as when compaction had copied it into another file, or if the revert left broken links. A revert excuses a line's absence only if the revert itself removed the line and left valid links, and no descendant of it in the selected history contains the line.
 
 For each reverted line in the selected tree, walk back through `prev` from every current head of that ID, starting with the head itself. Do not go past a save that names the line in `after_revert`. If the walk reaches the line, report it.
