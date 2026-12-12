@@ -7,6 +7,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Corpus, loadCorpus } from "@stemma/records";
 import { readProject } from "@stemma/workspace";
+import { catalogFixture } from "./small-project.ts";
 import { zip } from "./helpers.ts";
 import { ACQUIRED, AUTHOR, Book } from "./sources-book.ts";
 
@@ -71,8 +72,12 @@ export interface TakenOver {
   hold: (key: string) => void;
 }
 
-export function takenOverChapter(): TakenOver {
+export function takenOverChapter(converted = false): TakenOver {
   const book = new Book();
+  if (converted) {
+    book.source("unrelatedfixture");
+    catalogFixture(book.project);
+  }
   const file = join(book.base, "tolls.docx");
   writeFileSync(file, chapterFile());
   const taken = book.run("takeover", file);

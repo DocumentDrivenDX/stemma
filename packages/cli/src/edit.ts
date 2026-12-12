@@ -1,9 +1,9 @@
 // `record edit`, `source admit` and `reject`, and `key rename` (CONTRACT-002 B).
 // Each writes under the project's write lock, and only over the bytes it read.
-import { type Actor, type EditPlan, MARK_LIMITS, planAdmission, planEdit, planKeyRename, printable, PUBLIC_NOTICE, renderFindings, searchesListing, SourceTexts } from "@stemma/core";
+import { type Actor, type EditPlan, InvalidInput, MARK_LIMITS, planAdmission, planEdit, planKeep, planKeyRename, printable, PUBLIC_NOTICE, renderFindings, searchesListing, SourceTexts, stampTime } from "@stemma/core";
 import { checksOf } from "./restricted-store.ts";
-import { type Corpus, isObject, isRetired, loadCorpus } from "@stemma/records";
-import { randomToken, readProject, withWriteLock, writeStaged } from "@stemma/workspace";
+import { canonical, type CatalogLine, type Corpus, headPath, isObject, isRetired, loadCorpus, loadFile } from "@stemma/records";
+import { catalogSaveFiles, historicalVersions, randomToken, readProject, withWriteLock, writeStaged } from "@stemma/workspace";
 import { emit, openCorpus, type Options, readInput, reportRecords, requireActor, requireProject, underWriteLock, usageError, written } from "./context.ts";
 
 /** Writes the files together: those the corpus was read from must still be as they were read, and the rest must be new. Call it only while holding the lock. */
@@ -21,31 +21,106 @@ const reviewWords = (review: Exclude<EditPlan["review"], "none">, by: string): s
   not_reviewed: "It was not reviewed before this edit and is not now.",
 })[review];
 
+function namedVersions(root: string, corpus: Corpus, digests: string[]): Map<string, CatalogLine> {
+  if (!corpus.catalog || digests.some((value) => !/^[0-9a-f]{64}$/.test(value))) {
+    throw new InvalidInput("Catalog versions are named by a 64-digit lowercase digest in a converted project.");
+  }
+  const wanted = new Set(digests);
+  const found = new Map(corpus.catalog.lines.filter((line) => wanted.delete(line.digest)).map((line) => [line.digest, line]));
+  for (const line of historicalVersions(root, wanted)) found.set(line.digest, line);
+  return found;
+}
+
+export function acknowledgements(options: Options, corpus: Corpus, versions: Map<string, CatalogLine>, ids: string[], actor: Actor) {
+  const digests = options["after-revert"] ?? [];
+  if (digests.length > 0 && actor.kind !== "person") throw new InvalidInput("Use --actor person:<name> to acknowledge reverted content.");
+  const after = new Map<string, string[]>();
+  for (const digest of new Set(digests)) {
+    const line = versions.get(digest);
+    if (!line || !ids.includes(line.id) || !corpus.catalog?.reverted.has(line.line)) {
+      throw new InvalidInput(`${printable(digest)} does not name a verified reverted version of a record in this save.`);
+    }
+    after.set(line.id, [...after.get(line.id) ?? [], digest]);
+  }
+  return after;
+}
+
+/** An unambiguous withheld head remains available when an author corrects or retires it. */
+export function editableCatalogHeads(corpus: Corpus, ids: string[]): Corpus {
+  if (!corpus.catalog) return corpus;
+  const byId = new Map(corpus.byId);
+  const records = [...corpus.records];
+  for (const id of ids) {
+    if (byId.has(id)) continue;
+    const heads = corpus.catalog.heads.filter((head) => head.id === id);
+    if (heads.length !== 1) continue;
+    const body = heads[0]!.body;
+    const path = headPath(body);
+    const file = loadFile({ path, bytes: new TextEncoder().encode(canonical(body)) }, "record");
+    if (file.state !== "ok") continue;
+    byId.set(id, file);
+    const index = records.findIndex((item) => item.path === path);
+    if (index >= 0) records[index] = file;
+  }
+  return { ...corpus, byId, records };
+}
+
+export function stageCatalogEdit(root: string, options: Options, corpus: Corpus, actor: Actor, ids: string[], files: { path: string; text: string }[],
+  versions?: Map<string, CatalogLine>): { path: string; text: string }[] {
+  const digests = options["after-revert"] ?? [];
+  const after = acknowledgements(options, corpus, versions ?? (digests.length ? namedVersions(root, corpus, digests) : new Map()), ids, actor);
+  const made = catalogSaveFiles(root, files, { afterRevert: after, keep: options.keep !== undefined });
+  if (!made) throw new InvalidInput("Catalog versions and acknowledgements require a converted project.");
+  writeStaged(root, made, new Map());
+  return made;
+}
+
 export function recordEdit(options: Options, id: string | undefined): Promise<number> {
   if (!id) throw usageError("record edit needs a record ID.");
-  if (!options.input) throw usageError("record edit needs --input <file> or --input - for standard input.");
+  if (Boolean(options.input) === Boolean(options.keep)) throw usageError("record edit takes one of --input <file|-> or --keep <digest>.");
   const actor = requireActor(options, "record edit records who changed the record, and the review mark depends on it");
   const root = requireProject(options);
-  const input = readInput(root, options.input);
+  const input = options.input ? readInput(root, options.input) : undefined;
   return underWriteLock(options, () => applyEdit(options, root, id, input, actor));
 }
 
-function applyEdit(options: Options, root: string, id: string, input: string, actor: Actor): number {
+function applyEdit(options: Options, root: string, id: string, input: string | undefined, actor: Actor): number {
   const corpus = openCorpus(root);
-  const { record, ...result } = planEdit({ corpus, id, input, actor, now: new Date() });
-  if (!record) {
+  const now = new Date();
+  if (options.keep) {
+    if (actor.kind !== "person") throw new InvalidInput("Use --actor person:<name> to keep a named version.");
+    const versions = namedVersions(root, corpus, [options.keep, ...(options["after-revert"] ?? [])]);
+    const chosen = versions.get(options.keep);
+    if (!chosen || chosen.id !== id) throw new InvalidInput(`The named version of ${printable(id)} is unavailable in the catalog or reachable Git history.`);
+    const heads = corpus.catalog!.heads.filter((head) => head.id === id);
+    const record = planKeep(chosen, heads, actor, now);
+    const files = stageCatalogEdit(root, options, corpus, actor, [id], [record], versions);
+    const digest = JSON.parse(files[0]!.text).digest as string;
+    return reportRecords(options, written(root, [record.path]), `Kept ${id} as ${digest}.\n`,
+      { id, kept: chosen.digest, digest, path: record.path });
+  }
+  const editable = editableCatalogHeads(corpus, [id]);
+  const { record, ...result } = planEdit({ corpus: editable, id, input: input!, actor, now });
+  const after = options["after-revert"] ?? [];
+  let next = record;
+  if (!next && after.length > 0) {
+    const file = editable.byId.get(id)!;
+    next = { id, path: file.path, text: canonical({ ...file.data, changed: { at: stampTime(now), by: actor } }) };
+  }
+  if (!next) {
     emit(options, result, `Nothing differs from what ${id} holds, so nothing was written.\n`);
     return 0;
   }
-  put(root, corpus, [record]);
+  if (after.length > 0) stageCatalogEdit(root, options, corpus, actor, [id], [next]);
+  else stage(root, corpus, [next]);
   const head = [
     `Changed ${id} (${result.kind}): ${result.fields.map(printable).join(", ")}`,
-    `  ${record.path}`,
+    `  ${next.path}`,
     ...(result.review === "none" ? [] : [reviewWords(result.review, printable(`${actor.kind}:${actor.name}`))]),
     // Said wherever a position is recorded (FR-81).
     ...(result.kind === "place_location" && result.fields.includes("geometry") && corpus.byId.get(id)?.data?.sensitivity === undefined ? [PUBLIC_NOTICE, MARK_LIMITS] : []),
   ].join("\n");
-  return reportRecords(options, written(root, [record.path]), `${head}\n`, { ...result, by: actor, path: record.path });
+  return reportRecords(options, written(root, [next.path]), `${head}\n`, { ...result, by: actor, path: next.path });
 }
 
 /** Writes the author's decision, and says what was written. */

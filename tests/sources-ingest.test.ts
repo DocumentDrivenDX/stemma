@@ -6,6 +6,7 @@ import { cpSync, existsSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { type CheckReport } from "@stemma/core";
 import { fetchBytes, FetchRefused } from "@stemma/workspace";
+import { catalogFixture } from "./small-project.ts";
 import { AUTHOR, Book, bundleCli, evidence, of, reefPdf, run, verdicts } from "./sources-book.ts";
 
 bundleCli();
@@ -49,6 +50,35 @@ describe("ingest (FR-86)", () => {
     expect(withoutComparison(again)).toEqual(withoutComparison(report));
     expect(of(again, "source.original").flatMap((r) => evidence(r, "fresh_conversion"))[0]).toContain("none recorded");
     expect(again.body.inputs).toEqual(report.body.inputs);
+  });
+
+  test("a converted source restores exact marked bytes, labels all pages and seals a longer edited slice", () => {
+    const book = new Book();
+    const source = book.source("author1850");
+    catalogFixture(book.project);
+    book.file("reef.pdf", reefPdf());
+    const first = book.run("ingest", "--plan", book.file("plan.json", JSON.stringify(plan(source))), ...AUTHOR);
+    expect([0, 1], first.out + first.err).toContain(first.code);
+    const path = "sources/author1850/text.md";
+    const original = book.read(path);
+    expect(book.files().filter((file) => file.startsWith("sources/author1850/"))).toEqual([
+      "sources/author1850/source.md", path,
+    ]);
+    rmSync(join(book.project, path));
+    const restored = book.run("ingest", "--reconvert", ...AUTHOR);
+    expect([0, 1], restored.out + restored.err).toContain(restored.code);
+    expect(book.read(path)).toBe(original);
+    const manifest = JSON.parse(book.read("sources/author1850/source.md").split("---\n")[1]!);
+    const map = book.file("map.json", JSON.stringify([{ first_index: 0, last_index: 4, style: "arabic", first_label: "21", evidence: "author_statement" }]));
+    const labelled = book.json("source", "label", manifest.id, "--page-map", map, ...AUTHOR);
+    expect(labelled.code, labelled.out + labelled.err).toBe(0);
+    expect(labelled.json.changed).toBe(5);
+    expect(book.read(path)).toContain("Nothing else is known.");
+    expect(verdicts(book.check(), "source.pages")).toEqual(["pass"]);
+    book.write(path, book.read(path).replace("the water deep", "the surrounding water was remarkably deep").replace(/\n/g, "\r\n"));
+    const sealed = book.run("source", "seal", manifest.id, ...AUTHOR);
+    expect(sealed.code, sealed.out + sealed.err).toBe(0);
+    expect(verdicts(book.check(), "source.pages")).toEqual(["pass"]);
   });
 
   test("FEAT-002 PIP-03 one line per source and a summary; --full prints each step. A plan names a source by its key, and one it does not hold is refused", () => {

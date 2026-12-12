@@ -397,15 +397,8 @@ export function planPassageLinks(request: PassageLinkRequest): PassageLinkPlan {
   }
 
   // Each link is tried as the browser will try it, over the files as they would be written.
-  const replaced = new Map(candidates.map((c) => [c.file.path, c.text]));
-  const encoded = (text: string) => new TextEncoder().encode(text);
-  const after = candidates.length === 0 ? undefined : new SourceViews(loadCorpus({
-    ...content,
-    records: [
-      ...content.records.map((r) => (replaced.has(r.path) ? { ...r, bytes: encoded(replaced.get(r.path)!) } : r)),
-      ...[...made.values()].map((f) => ({ path: f.path, bytes: encoded(f.text) })),
-    ],
-  }));
+  const after = candidates.length === 0 ? undefined : new SourceViews(loadCorpus(content,
+    [...candidates.map(({ file, text }) => ({ path: file.path, text })), ...made.values()]));
   const files: { path: string; text: string }[] = [];
   const replacing = new Map<string, Uint8Array>();
   const used = new Set<string>();

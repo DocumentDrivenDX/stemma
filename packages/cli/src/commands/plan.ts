@@ -6,7 +6,7 @@ import {
   type PlanRecordPlan, printable, validateFiles,
 } from "@stemma/core";
 import { canonical, type Corpus, showControls } from "@stemma/records";
-import { randomToken, readProject, writeProjectFile, writeStaged } from "@stemma/workspace";
+import { randomToken, writeProjectFile, writeStaged } from "@stemma/workspace";
 import { actorOf, emit, openCorpus, type Options, readInput, reportRecords, requireActor, requireProject, underWriteLock, usageError } from "../context.ts";
 import { SHIPPED_VOICES } from "../voices.ts";
 import { type CommandGroup, LIST, STRING } from "./command.ts";
@@ -94,7 +94,7 @@ function activity(options: Options): Promise<number> {
     const corpus = openCorpus(root);
     const actor = actorOf(options);
     const made = planActivity({ corpus, input, ...(actor ? { actor } : {}), now: new Date(), token: randomToken });
-    if (readProject(root).records.some((f) => f.path === made.path)) throw new InvalidInput(`${made.path} already exists.`);
+    if (corpus.records.some((f) => f.path === made.path) || corpus.catalog?.lines.some((line) => line.id === made.id)) throw new InvalidInput(`${made.path} already exists.`);
     writeProjectFile(root, made.path, made.text);
     return reportRecords(options, validateFiles(openCorpus(root), new Set([made.path])),
       `Recorded ${made.id}. It states what was reported as done; a disclosure is only as complete as these records.\n  ${made.path}\n`,

@@ -5,8 +5,8 @@
 // original, or bytes a recorded address gave that differ from it, as a page
 // does that differs on each request; the digests decide in both cases.
 import { InvalidInput, LIMITS, parsePageMap, partTexts, printable } from "@stemma/core";
-import { isObject, type JsonObject, type LoadedText, recordedConverter, rulesFor } from "@stemma/records";
-import { type Original, writeProjectFile } from "@stemma/workspace";
+import { assembleMarkedText, isObject, type JsonObject, type LoadedText, recordedConverter, rulesFor, serializeManifest, splitFrontMatter } from "@stemma/records";
+import { type Original, writeProjectFile, writeStaged } from "@stemma/workspace";
 import { namedFile, tools } from "./context.ts";
 import { type ConversionOptions, convertOriginal } from "./conversion.ts";
 import { canConvertAgain } from "./sources.ts";
@@ -38,7 +38,7 @@ function settings(media: string, entry: JsonObject | undefined, base: string): {
  * `from`, the bytes converted are not the original: that address gave them.
  */
 export async function restoreText(
-  root: string, text: LoadedText, original: Original & { name: string }, entry: JsonObject | undefined, base: string, from?: string,
+  root: string, text: LoadedText, original: Original & { name: string }, entry: JsonObject | undefined, base: string, markedLayout = false, from?: string,
 ): Promise<{ restored: boolean; said: string }> {
   const data = text.manifest.data!;
   const where = `${text.directory}/`;
@@ -49,7 +49,9 @@ export async function restoreText(
   if (files.length !== 1 || (!from && files[0]!.sha256 !== original.sha256) || !canConvertAgain(conversion, original.media_type)) {
     return not("Its text was supplied by a tool or typed, so Stemma cannot make it from the original. Copy it from wherever you keep it.");
   }
-  const wanted = list(data.pages).map((p) => ({ index: Number(p.index), file: String(p.file), sha256: String(p.sha256) }));
+  const wanted = list(data.pages).map((p) => ({ index: Number(p.index), file: String(p.file), sha256: String(p.sha256), bytes: p.bytes }));
+  const marked = wanted.length > 0 && wanted.every((part) => part.file === "text.md");
+  const port = markedLayout && !marked;
   let closest: { differing: number[]; parts: number } | undefined;
   const failures: string[] = [];
   const version = recordedConverter(data);
@@ -63,12 +65,30 @@ export async function restoreText(
       failures.push(error.message);
       continue;
     }
-    const byFile = new Map(made.map((p) => [p.file, p]));
-    const differing = wanted.filter((p) => byFile.get(p.file)?.sha256 !== p.sha256).map((p) => p.index);
+    const byIndex = new Map(made.map((part) => [part.index, part]));
+    const differing = wanted.filter((part) => {
+      const copy = byIndex.get(part.index);
+      return !copy || copy.sha256 !== part.sha256 || (marked
+        ? Buffer.byteLength(copy.text.replace(/\r\n/g, "\n")) !== part.bytes
+        : copy.file !== part.file);
+    }).map((part) => part.index);
     if (differing.length === 0 && made.length === wanted.length) {
-      // Every part is checked before the first one is written. Only listed files are written.
-      for (const part of wanted) writeProjectFile(root, `${text.directory}/${part.file}`, byFile.get(part.file)!.text);
-      const done = `restored ${wanted.length} ${data.paged === true ? "page" : "section"} file(s) of ${where}`;
+      if (marked || port) {
+        const slices = wanted.map((part) => byIndex.get(part.index)!);
+        const output = { path: `${text.directory}/text.md`, text: assembleMarkedText(slices) };
+        if (port) {
+          const manifest = text.manifest;
+          const bytes = manifest.bytes!;
+          const split = splitFrontMatter(new TextDecoder().decode(bytes));
+          if ("problem" in split) return not("The source manifest cannot be read.");
+          const pages = slices.map((slice) => ({ index: slice.index, file: "text.md", sha256: slice.sha256,
+            bytes: Buffer.byteLength(slice.text.replace(/\r\n/g, "\n")) }));
+          writeStaged(root, [output, { path: manifest.path, text: serializeManifest({ ...data, pages }, split.body) }], new Map([[manifest.path, bytes]]));
+        } else writeStaged(root, [output], new Map());
+      } else for (const part of wanted) {
+        writeProjectFile(root, `${text.directory}/${part.file}`, byIndex.get(part.index)!.text);
+      }
+      const done = `restored ${wanted.length} ${data.paged === true ? "page" : "section"}${marked || port ? "(s) in " : " file(s) of "}${where}`;
       const proven = `${how ? ` (converted ${how})` : ""}. Each has the digest the manifest records.`;
       return {
         restored: true,

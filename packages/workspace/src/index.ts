@@ -7,10 +7,12 @@ import {
   renameSync, rmSync, writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { canonical, PROJECT_FORMAT, PROJECT_SCHEMA, type ProjectContent, type SourceFile } from "@stemma/records";
+import { canonical, PROJECT_FORMAT, PROJECT_SCHEMA, segmentHash, type ProjectContent, type SourceFile } from "@stemma/records";
+import { catalogHistory } from "./catalog-history.ts";
+import { catalogCheckout } from "./pending-catalog.ts";
 import { readAsset } from "./assets.ts";
 import { readDocuments } from "./documents.ts";
-import { assertWriteLock, withWriteLock, writeStaged } from "./staged.ts";
+import { assertWriteLock, catalogSaveFiles, LEGACY_RECORD, withWriteLock, writeStaged } from "./staged.ts";
 
 export * from "./assets.ts";
 export * from "./discover.ts";
@@ -21,6 +23,8 @@ export * from "./outputs.ts";
 export * from "./restricted.ts";
 export * from "./staged.ts";
 export * from "./tree-state.ts";
+export * from "./catalog-history.ts";
+export * from "./pending-catalog.ts";
 
 export function findProject(start: string): string | undefined {
   for (let dir = resolve(start); ; dir = dirname(dir)) {
@@ -40,7 +44,7 @@ function sourceFile(root: string, path: string): SourceFile {
 }
 
 /** Every non-hidden file below `directory`; links and special files are listed without content. */
-function listFiles(root: string, directory: string): SourceFile[] {
+export function listFiles(root: string, directory: string): SourceFile[] {
   let stat;
   try {
     stat = lstatSync(join(root, directory));
@@ -59,6 +63,18 @@ function listFiles(root: string, directory: string): SourceFile[] {
     const entry = lstatSync(join(root, path));
     return entry.isDirectory() ? listFiles(root, path) : [sourceFile(root, path)];
   });
+}
+
+/** List direct segment entries only. Other files in catalog/ belong to the author. */
+export function listCatalogFiles(root: string): SourceFile[] {
+  const directory = join(root, "catalog");
+  try {
+    if (!lstatSync(directory).isDirectory()) return [];
+    return readdirSync(directory).map((name) => `catalog/${name}`)
+      .filter(segmentHash).map((path) => sourceFile(root, path));
+  } catch {
+    return [];
+  }
 }
 
 /** The start of a file is enough to tell: git also takes a NUL byte there to mean binary. */
@@ -144,14 +160,21 @@ function readReport(root: string): ProjectContent["report"] {
 }
 
 export function readProject(root: string): ProjectContent {
+  const catalog = listCatalogFiles(root);
+  const { expectation, saves, tree } = catalogCheckout(root, catalog);
+  const history = catalogHistory(root, catalog.length > 0, tree);
   const content: ProjectContent = {
     settings: sourceFile(root, "stemma.json"),
     records: listFiles(root, "records"),
     sources: listFiles(root, "sources"),
+    ...(expectation ? { catalog } : {}),
+    ...(expectation ? { catalogExpectation: expectation } : {}),
+    ...("unverifiable" in history || history.loss.length > 0 || history.reverted.size > 0 ? { catalogHistory: history } : {}),
+    ...(saves.length > 0 ? { catalogSaves: saves } : {}),
     manuscript: listFiles(root, "manuscript"),
     research: listFiles(root, "research"),
     // Those under records/ and sources/ are already reported as misplaced.
-    binaries: () => repositoryFiles(root).filter((path) => !/^(records|sources)\//.test(path) && isBinary(join(root, path))).sort(),
+    binaries: () => repositoryFiles(root).filter((path) => !/^(records|sources)\//.test(path) && !segmentHash(path) && isBinary(join(root, path))).sort(),
     asset: (path) => readAsset(root, path),
     documents: (patterns) => readDocuments(root, patterns),
   };
@@ -197,8 +220,13 @@ export function safeTarget(root: string, path: string): string {
 const PROJECT_CONTENT_PATH = /^(?:(?:records|sources|manuscript)\/|(?:stemma\.json|rules\.md)$)/;
 
 export function writeProjectFile(root: string, path: string, text: string): void {
+  if (LEGACY_RECORD.test(path)) {
+    assertWriteLock(root, path);
+    const segments = catalogSaveFiles(root, [{ path, text }]);
+    if (segments) return writeStaged(root, segments, new Map());
+  }
   const full = safeTarget(root, path);
-  if (PROJECT_CONTENT_PATH.test(path)) assertWriteLock(root, path);
+  if (PROJECT_CONTENT_PATH.test(path) || segmentHash(path)) assertWriteLock(root, path);
   mkdirSync(dirname(full), { recursive: true });
   const temporary = `${full}.${randomBytes(6).toString("hex")}.tmp`;
   try {
@@ -221,7 +249,7 @@ Write each rule under a level-two heading with a number that is never reused,
 for example "RULE-001 Spell the town as the charter does".
 `;
 
-const ATTRIBUTES = ["stemma.json", "rules.md", "records/**", "manuscript/**", "sources/**", "research/**/*.md"].map((p) => `${p} text eol=lf`);
+const ATTRIBUTES = ["stemma.json", "rules.md", "records/**", "catalog/seg-*.jsonl", "manuscript/**", "sources/**", "research/**/*.md"].map((p) => `${p} text eol=lf`);
 /** Originals in these formats stay out of git even when they are put in the project folder. */
 const ORIGINAL_FORMATS = ["pdf", "doc", "docx", "odt", "rtf", "pages", "epub", "mobi", "ppt", "pptx", "key", "xls", "xlsx", "numbers", "zip"];
 const anyCase = (extension: string) => [...extension].map((c) => `[${c}${c.toUpperCase()}]`).join("");

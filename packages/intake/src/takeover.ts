@@ -153,18 +153,6 @@ const active = (corpus: Corpus, kind: string) =>
 
 const toFile = (record: JsonObject): PlannedFile => ({ path: recordPath(String(record.kind), String(record.id)), text: canonical(record) });
 
-/** The project with planned files laid over it. */
-function overlaid(content: ProjectContent, files: PlannedFile[]): Corpus {
-  const planned = new Map(files.map((f) => [f.path, { path: f.path, bytes: new TextEncoder().encode(f.text) }]));
-  const lay = (list: ProjectContent["records"], root: string) => [
-    ...list.filter((f) => !planned.has(f.path)), ...[...planned.values()].filter((f) => f.path.startsWith(root)),
-  ];
-  return loadCorpus({
-    ...content, settings: planned.get("stemma.json") ?? content.settings,
-    records: lay(content.records, "records/"), manuscript: lay(content.manuscript, "manuscript/"),
-  });
-}
-
 /** What stops a project being compared with a new file. */
 function mustBeReadable(corpus: Corpus): void {
   const unread = corpus.records
@@ -188,7 +176,7 @@ const preservedData = (source: JsonObject): string[] => (Array.isArray(source.le
 
 /** The staged graph, checked as one (BR-1501). Problems the project already had are not this import's. */
 function assertSound(content: ProjectContent, corpus: Corpus, files: PlannedFile[], chapter?: string): Corpus {
-  const staged = overlaid(content, files);
+  const staged = loadCorpus(content, files);
   const added = new Set(files.map((f) => f.path));
   const had = new Set(validateFiles(corpus, new Set(["stemma.json"])).map((r) => r.finding_key));
   const broken = [

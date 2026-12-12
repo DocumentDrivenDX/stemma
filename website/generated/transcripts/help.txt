@@ -108,10 +108,13 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   export --kind <csl-json|biblatex|ris> --out <new file> [--batch <import id>] [--policy report|strict]
              write the project's sources as one library, with a report of what the file cannot hold
   record add <kind> --input <file|-> [--actor <kind>:<name>]   one JSON object, or an array of them added together or not at all
-  record edit <id> --input <file|-> --actor <kind>:<name>
+  record edit <id> --input <file|-> --actor <kind>:<name> [--after-revert <digest> ...]
+  record edit <id> --keep <digest> --actor person:<name> [--after-revert <digest> ...]
   record show <id>
   record search <text> [--kind <kind>] [--limit <n>] [--offset <n>]
   record trace <record id | chp-id:line | chp-id#sentence>
+  migrate --list | --apply <digest>               not built
+  catalog discard-pending <save-id>              drop one pending catalog save, and leave its files
   status <passage id | source id | citation key>... [--input <file|->]
              whether each passage still checks, what it rests on, and who recorded and reviewed it; writes nothing, exits 0
   ledger [--chapter <id>] [--actionable]
@@ -126,7 +129,7 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   rules check
   check [--changed | --all] [--summary | --full | --only <check>]   a very long report is printed as a summary by check
   excerpt --source <id|key> --pages <printed pages> | --passage <id> | --citation <id> | --quotation <id>
-  retire <record id...> --reason <text> --actor <kind>:<name> [--replaced-by <id>]
+  retire <record id...> --reason <text> --actor <kind>:<name> [--replaced-by <id>] [--after-revert <digest> ...]
   unreviewed list
              records whose review mark does not apply, with their passages; writes nothing
   reviewed <id@sha256>... --actor person:<name>

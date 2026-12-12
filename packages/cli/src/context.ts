@@ -18,7 +18,7 @@ export class CommandError extends Error {
 }
 
 export interface Options {
-  project?: string; format: "text" | "json"; input?: string; actor?: string; changed?: boolean; all?: boolean;
+  project?: string; format: "text" | "json"; input?: string; keep?: string; "after-revert"?: string[]; actor?: string; changed?: boolean; all?: boolean;
   source?: string; origin?: string; "acquired-at"?: string; "source-version"?: string; "held-at"?: string; description?: string;
   image?: string[]; "text-layer"?: string; transcription?: string; method?: string; recognition?: string; tool?: string;
   "tool-version"?: string; "page-map"?: string; "auto-pages"?: boolean; "page-numbers"?: string; identity?: string;
@@ -35,7 +35,7 @@ export interface Options {
   repository?: string; commit?: string; path?: string; claim?: string[];
   export?: string; file?: string; reviewer?: string;
   "restricted-dir"?: string; class?: string; release?: string; branch?: string;
-  save?: boolean; search?: string; row?: string; table?: string;
+  save?: boolean; search?: string; row?: string; table?: string; list?: boolean; apply?: string;
   summary?: boolean; full?: boolean; only?: string;
   action?: string; item?: string; locator?: string; prefix?: string; suffix?: string; occurrence?: string; repeats?: boolean; unlinked?: boolean;
   "from-sheet"?: string; version?: string; date?: string; "log-changes"?: boolean; decision?: string; specialist?: string;

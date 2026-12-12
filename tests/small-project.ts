@@ -4,8 +4,10 @@
 // Reading it takes milliseconds where the worked example takes about a second,
 // so tests that start a server, rebuild or search many times use it. Nothing in
 // it is a real source.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { catalogPut, type JsonObject, sha256 } from "@stemma/records";
+import { readProject } from "@stemma/workspace";
 import { temporary } from "./helpers.ts";
 import { content, PAGES, type Page, project } from "./source-view-fixture.ts";
 
@@ -50,4 +52,21 @@ export function smallProject(dir = join(temporary(), "small")): string {
   put("report/report.json", JSON.stringify(REPORT));
   put("report/report.src", TEMPLATE);
   return dir;
+}
+
+
+export function putSegment(root: string, text: string): string {
+  const path = `catalog/seg-${sha256(text)}.jsonl`;
+  mkdirSync(join(root, "catalog"), { recursive: true });
+  writeFileSync(join(root, path), text);
+  return path;
+}
+
+/** Make a converted fixture with the accepted record layout, without running migration. */
+export function catalogFixture(root: string): JsonObject[] {
+  const { records } = readProject(root);
+  const bodies = records.map((file) => JSON.parse(new TextDecoder().decode(file.bytes!)) as JsonObject);
+  putSegment(root, bodies.map((body) => catalogPut(body)).join(""));
+  for (const file of records) rmSync(join(root, file.path));
+  return bodies;
 }

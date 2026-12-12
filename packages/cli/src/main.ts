@@ -5,11 +5,12 @@ import "./collector.ts";
 import { ActorNeeded, DuplicateOriginal, InvalidInput } from "@stemma/core";
 import { Unconvertible } from "@stemma/extract";
 import { canonical } from "@stemma/records";
-import { AlreadyInitialized, ProjectBusy, StaleInput, UnsafePath, UnsupportedFile } from "@stemma/workspace";
+import { AlreadyInitialized, CatalogSaveRefused, ProjectBusy, StaleInput, UnsafePath, UnsupportedFile } from "@stemma/workspace";
 import { group as annotate } from "./commands/annotate.ts";
 import { group as audit } from "./commands/audit.ts";
 import { group as browse } from "./commands/browse.ts";
 import { group as build } from "./commands/build.ts";
+import { group as catalog } from "./commands/catalog.ts";
 import { group as check } from "./commands/check.ts";
 import { group as cite } from "./commands/cite.ts";
 import { type Command, type CommandGroup, FLAG, STRING } from "./commands/command.ts";
@@ -21,6 +22,7 @@ import { group as key } from "./commands/key.ts";
 import { group as ledger } from "./commands/ledger.ts";
 import { group as library } from "./commands/library.ts";
 import { group as map } from "./commands/map.ts";
+import { group as migrate } from "./commands/migrate.ts";
 import { group as mcp } from "./commands/mcp.ts";
 import { group as originals } from "./commands/originals.ts";
 import { group as passage } from "./commands/passage.ts";
@@ -69,6 +71,8 @@ export const GROUPS: CommandGroup[] = [
   rounds,
   library,
   record,
+  migrate,
+  catalog,
   status,
   ledger,
   report,
@@ -161,6 +165,7 @@ export async function main(argv: string[]): Promise<number> {
       : error instanceof ProjectBusy ? new CommandError(3, "busy", "Another Stemma command is writing in this project. Wait for it to finish. If none is running, delete .stemma/write.lock.")
       : error instanceof StaleInput ? new CommandError(5, "stale_input", "A file changed while the command ran, so nothing was written. Run it again.", [error.message])
       : error instanceof ActorNeeded ? usageError("The input has no `created` stamp, so say who is adding it with --actor.")
+      : error instanceof CatalogSaveRefused ? new CommandError(5, "catalog_problem", `The catalog could not be saved. ${error.message} Run \`check\` for catalog findings. Nothing was written.`)
       : error instanceof UnsafePath ? new CommandError(5, "unsafe_path", "That path leaves the project, is not a plain file, or would overwrite something. Nothing was written there.", [error.message])
       : error instanceof AlreadyInitialized ? new CommandError(5, "already_initialized", "This directory already holds stemma.json; init changed nothing.")
       : new CommandError(70, "internal_error", `Internal error; no result may be read as a pass. ${error instanceof Error ? error.message : ""}`);

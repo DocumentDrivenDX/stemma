@@ -48,6 +48,9 @@ export const CHECKS_WITHOUT_STATE: Record<string, string> = {
   "meta.resolver": "reads saved catalogue lookups",
   "id.resolves": "reads saved catalogue lookups",
   "coordinate.stray": "reads research notes",
+  "catalog.incomplete": "reads the checkout and its git history",
+  "catalog.revert_resurrected": "reads git history",
+  "record.clash": "reports the versions of records withheld from the explorer",
   "restricted.leak": "reads the restricted store outside the project, which nothing made from records reads",
 };
 
@@ -110,7 +113,9 @@ export function recordStates(corpus: Corpus): RecordStates {
   }
 
   const context = { texts: new SourceTexts(corpus), tools: {} };
-  const left = Object.entries(CHECKS_WITHOUT_STATE).map(([check, why]) => ({ check, why }));
+  const left = Object.entries(CHECKS_WITHOUT_STATE)
+    .filter(([check]) => corpus.catalog || (!check.startsWith("catalog.") && check !== "record.clash"))
+    .map(([check, why]) => ({ check, why }));
   const ran: string[] = [];
   const results = STATE_CHECKS.flatMap((check) => {
     const errors: string[] = [];

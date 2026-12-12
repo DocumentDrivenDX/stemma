@@ -161,7 +161,10 @@ validates all old digests and publishes the new manifest and framed text in
 one operation (CONTRACT-007 H). It never estimates a missing part length.
 The migration leaves comparison records unchanged. It validates the staged
 result before publishing and uses the journal for restart or rollback. A
-successful repeat is a no-op.
+successful repeat is a no-op. Before writing anything, refuse records with
+no kind or an empty ID. On repeat migration after a revert, each new root put
+lists every earlier reverted version of that record in `after_revert` so
+successive migrations do not reintroduce a finding.
 
 When main has migrated, merge its last pre-migration commit into the topic
 while both trees use the legacy layout. Resolve any genuine editorial
@@ -233,7 +236,7 @@ unacknowledged path.
    tool-version and full-part freshness. `source.original` chooses the newest
    current full reconversion when a newer run is partial or stale.
 2. **Reader and checks.** Validate committed history separately from pending
-   saves. Cache the removed-line and revert evidence by commit. Acceptance:
+   saves. Derive removed-line and revert evidence from Git. Acceptance:
    detect loss followed by an unrelated commit and clear it after exact
    recovery. Detect reverted lines under current heads after normal, successive and
    criss-cross merges, squash, rebase, cherry-pick and revert-of-revert. Also detect a line still present after a revert of a commit that changed both a chapter and a record, when compaction came between them.

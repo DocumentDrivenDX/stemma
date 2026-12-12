@@ -8,7 +8,6 @@ export const group: CommandGroup = {
   usage: [],
   commands: {},
   notYet: [
-    "migrate",
     "index",
     "checkpoint",
     "authorship",

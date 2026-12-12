@@ -6,7 +6,7 @@ import {
   planSpecialistImport, readSpecialistReplyFile, ReviewerScrub, SPECIALIST_BATCH_SCHEMA, specialistSlug,
 } from "@stemma/core";
 import { canonical, COMMENT_LIMITS, EMAIL_WITHHELD, isObject, sha256, showControls } from "@stemma/records";
-import { checkOutputDirectory, randomToken, RefusedOutput, writeOutputFiles, writeStaged } from "@stemma/workspace";
+import { checkOutputDirectory, isCatalogOutputPath, randomToken, RefusedOutput, writeOutputFiles, writeStaged } from "@stemma/workspace";
 import { CommandError, emit, openCorpus, type Options, requireProject, usageError } from "./context.ts";
 import { storeForChecks } from "./restricted-store.ts";
 
@@ -47,7 +47,7 @@ function checkSheetTarget(root: string, path: string, outDir: string, fromSheetP
   } catch {
     return refuse("The path cannot be resolved.");
   }
-  if (RESERVED_DIRS.some((d) => within(join(project, d), landing)) || RESERVED_FILES.some((f) => landing === join(project, f))) {
+  if (isCatalogOutputPath(project, landing) || RESERVED_DIRS.some((d) => within(join(project, d), landing)) || RESERVED_FILES.some((f) => landing === join(project, f))) {
     refuse("It lies among the files the project is made of or Stemma works with.");
   }
   if (within(outLanding, landing) || within(landing, outLanding)) {

@@ -3,8 +3,8 @@
 // mark records what a person said, so a person's edit keeps it and a model's or
 // script's edit ends it (CONTRACT-001 G).
 import {
-  canonical, type Corpus, hidesGeometry, idOf, isObject, isRetired, type Json, type JsonObject, JsonUnreadable, maybeRestricted,
-  KINDS, type LoadedFile, normalizeSentence, parseJson, RECORD_SCHEMA, recordPath, sha256,
+  canonical, type CatalogLine, type Corpus, headPath, hidesGeometry, idOf, isObject, isRetired, type Json, type JsonObject, JsonUnreadable, maybeRestricted,
+  KINDS, type LoadedFile, loadFile, normalizeSentence, parseJson, RECORD_SCHEMA, recordPath, sha256,
 } from "@stemma/records";
 import type { FileWrite, RecordWrite } from "./capture.ts";
 import { assertValid } from "./capture.ts";
@@ -198,6 +198,42 @@ export function planEdit(request: EditRequest): EditPlan {
     next.changes = [...(Array.isArray(data.changes) ? data.changes : []), ...log];
   }
   return { id, kind, fields, review, record: { id, path: file.path, text: canonical(next) } };
+}
+
+/** Keep the chosen body and its own review, while logging what changed from every live head. */
+export function planKeep(chosen: CatalogLine, heads: CatalogLine[], actor: Actor, now: Date): RecordWrite {
+  const { id, body } = chosen;
+  const path = headPath(body);
+  const held = loadFile({ path, bytes: new TextEncoder().encode(canonical(body)) }, "record");
+  if (held.state !== "ok" || held.problems.some((problem) => problem.reason === "record_invalid")) {
+    throw new InvalidInput(`The chosen version of ${id} is not a valid record. See ${chosen.path}:${chosen.row}.`);
+  }
+  if (hidesGeometry(body) || heads.some((head) => hidesGeometry(head.body))) {
+    throw new InvalidInput(`A version of ${id} holds a restricted position. Use \`restricted mark ${id}\` to move it to the restricted store.`);
+  }
+  refuseRestrictedWrite(body);
+  const stamp = { at: stampTime(now), by: { ...actor } };
+  const next: JsonObject = { ...structuredClone(body), changed: stamp };
+  if (body.kind === "source") {
+    const changes = new Map<string, JsonObject>();
+    const shown = (value: Json) => typeof value === "string" ? value : JSON.stringify(value);
+    for (const head of heads) {
+      for (const field of new Set([...Object.keys(body), ...Object.keys(head.body)])) {
+        if (Object.hasOwn(BOOKKEEPING, field) || field === "changes" || JSON.stringify(head.body[field]) === JSON.stringify(body[field])) continue;
+        const previous = head.body[field];
+        const value = body[field];
+        const change: JsonObject = { ...stamp, field, ...(value === undefined
+          ? { action: "removed", value: shown(previous!) }
+          : { action: "replaced", value: shown(value), ...(previous === undefined ? {} : { previous: shown(previous) }) }) };
+        changes.set(canonical(change), change);
+      }
+    }
+    if (changes.size > 0) next.changes = [...(Array.isArray(body.changes) ? body.changes : []), ...changes.values()];
+  }
+  if (isObject(body.review) && isReviewed(held)) {
+    next.review = { ...body.review, content_sha256: itemOf({ ...held, data: next })!.content_sha256 };
+  }
+  return { id, path, text: canonical(next) };
 }
 
 // ---------- source admit and reject ----------

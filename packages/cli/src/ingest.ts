@@ -244,6 +244,7 @@ export async function ingest(options: Options, check: (options: Options) => numb
     let path = findOriginal(root, wanted, places);
     const others: Other[] = [];
     const absent = mine.filter(([, t]) => t.notHeld);
+    const markedLayout = (corpus.catalog?.lines.length ?? 0) > 0;
     const prefix = `  ${label}: `;
     const told = (line: string) => about(label, line.startsWith(prefix) ? line.slice(prefix.length) : line.trim());
     if (!path && options.fetch) path = await fetchOriginal(root, data, label, told, absent.length > 0 ? others : undefined);
@@ -255,7 +256,7 @@ export async function ingest(options: Options, check: (options: Options) => numb
     for (const [, loaded] of absent) {
       const entry = entries.find((e) => e.source === data.source && text(e.url) === text(data.url));
       if (original) {
-        about(label, (await restoreText(root, loaded, original, entry, base)).said);
+        about(label, (await restoreText(root, loaded, original, entry, base, markedLayout)).said);
         continue;
       }
       // Bytes that are not the original may still hold the same text. Only the manifest's digests can say so.
@@ -263,7 +264,7 @@ export async function ingest(options: Options, check: (options: Options) => numb
       for (const other of others) {
         // A repository file is read as lines whatever its content looks like.
         if (!fromRepository && mediaType(other.bytes, new URL(other.url).pathname) !== data.media_type) continue;
-        const done = await restoreText(root, loaded, { ...other, size: other.bytes.length, media_type: String(data.media_type), name: other.url }, entry, base, other.url);
+        const done = await restoreText(root, loaded, { ...other, size: other.bytes.length, media_type: String(data.media_type), name: other.url }, entry, base, markedLayout, other.url);
         about(label, done.said);
         if ((restored = done.restored)) break;
       }

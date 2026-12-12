@@ -1,0 +1,313 @@
+// How far back a removed catalog line is checked (CONTRACT-001 Catalog).
+// The selected commit's own tree must still hold every line that a reachable parent
+// segment lost or replaced, unless an authorized revert removed it, left valid links,
+// and no descendant of that revert in the selected history contains the line.
+// A reverted line that is still in the selected tree is reported when a walk back
+// through prev from a current head reaches it. The walk stops at a save whose
+// after_revert names that line. Pending saves are not part of this check.
+// A shallow history, or a blob the walk needs, is unverifiable.
+import { type CatalogLine, type CatalogRevertFinding, linkProblem, currentHeads, revertedHeads, segmentHash, segmentLines, sha256, versionsById } from "@stemma/records";
+import { catalogEntries, catalogGit as git, readBlobs } from "./catalog-git.ts";
+
+const FULL_OID = "(?:[0-9a-f]{40}|[0-9a-f]{64})";
+
+interface Touch { commit: string; removed: string[]; added: Map<string, string> }
+interface Hist {
+  demanded: Set<string>;
+  excused: Map<string, Set<string>>;
+  voided: Map<string, Set<string>>;
+  reverted: Map<string, Set<string>>;
+}
+
+export type { CatalogRevertFinding as CatalogResurrection };
+export type CatalogHistory = { unverifiable: true } | { loss: string[]; resurrected: CatalogRevertFinding[]; reverted: ReadonlyMap<string, Set<string>> };
+const NO_HISTORY: CatalogHistory = { loss: [], resurrected: [], reverted: new Map() };
+
+function lineSet(bytes: Buffer): Set<string> {
+  const lines = new Set<string>();
+  let start = 0;
+  for (let end = bytes.indexOf(0x0a); end >= 0; end = bytes.indexOf(0x0a, start)) {
+    if (end > start) lines.add(sha256(bytes.subarray(start, end)));
+    start = end + 1;
+  }
+  // A complete row may have lost only its final LF. A torn JSON suffix is not a row.
+  if (start < bytes.length) {
+    const last = bytes.subarray(start);
+    try {
+      JSON.parse(last.toString("utf8"));
+      lines.add(sha256(last));
+    } catch { /* incomplete final row */ }
+  }
+  return lines;
+}
+
+function blobLines(root: string, shas: string[]): Map<string, Set<string>> | undefined {
+  const blobs = readBlobs(root, shas);
+  return blobs && new Map([...blobs].map(([sha, bytes]) => [sha, lineSet(bytes)]));
+}
+
+function headLines(root: string, entries: Map<string, string>): Set<string> | undefined {
+  const blobs = blobLines(root, [...entries.values()]);
+  if (!blobs) return undefined;
+  const lines = new Set<string>();
+  for (const set of blobs.values()) for (const line of set) lines.add(line);
+  return lines;
+}
+
+/** Undefined when a blob is missing. A parse or link problem is false: the revert did not leave valid links. */
+function linksValid(root: string, commit: string): boolean | undefined {
+  const entries = catalogEntries(root, commit);
+  if (!entries) return undefined;
+  const blobs = readBlobs(root, [...entries.values()]);
+  if (!blobs) return undefined;
+  const lines: CatalogLine[] = [];
+  for (const [path, oid] of entries) {
+    const parsed = segmentLines(path, blobs.get(oid)!);
+    if (parsed.problems.length > 0) return false;
+    lines.push(...parsed.lines);
+  }
+  return [...versionsById(lines).values()].every((group) => !linkProblem(group));
+}
+
+function parseTouches(text: string): Touch[] {
+  const byCommit = new Map<string, Touch>();
+  const order: string[] = [];
+  let current: Touch | undefined;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("COMMIT ")) {
+      const commit = line.slice(7);
+      if (!commit) continue;
+      const existing = byCommit.get(commit);
+      if (existing) current = existing;
+      else {
+        current = { commit, removed: [], added: new Map() };
+        byCommit.set(commit, current);
+        order.push(commit);
+      }
+      continue;
+    }
+    const match = /^:(\d+) (\d+) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])\t(.+)$/.exec(line);
+    if (!match || !current || !segmentHash(match[6]!)) continue;
+    if (match[5] !== "A") current.removed.push(match[3]!);
+    if (match[5] !== "D") current.added.set(match[6]!, match[4]!);
+  }
+  return order.map((commit) => byCommit.get(commit)!);
+}
+
+function commitLines(root: string, commit: string, cache: Map<string, Set<string>>): Set<string> | undefined {
+  const hit = cache.get(commit);
+  if (hit) return hit;
+  const entries = catalogEntries(root, commit);
+  if (!entries) return undefined;
+  const blobs = blobLines(root, [...entries.values()]);
+  if (!blobs) return undefined;
+  const lines = new Set<string>();
+  for (const set of blobs.values()) for (const line of set) lines.add(line);
+  cache.set(commit, lines);
+  return lines;
+}
+
+function parentsOf(root: string, commit: string): string[] | undefined {
+  const listed = git(root, ["cat-file", "-p", commit]);
+  if (listed.status !== 0) return undefined;
+  const parents: string[] = [];
+  for (const line of listed.stdout.toString().split("\n")) {
+    if (line === "") break;
+    if (line.startsWith("parent ")) parents.push(line.slice(7).trim());
+  }
+  return parents;
+}
+
+function commitBodies(root: string): Map<string, string> | undefined {
+  const result = git(root, ["log", "--no-show-signature", "--format=%x1e%H%x1f%B", "HEAD"]);
+  if (result.status !== 0) return undefined;
+  const bodies = new Map<string, string>();
+  for (const record of result.stdout.toString().split("\x1e")) {
+    const tab = record.indexOf("\x1f");
+    if (tab < 0) continue;
+    const commit = record.slice(0, tab).replace(/^\n/, "").trim();
+    if (commit) bodies.set(commit, record.slice(tab + 1));
+  }
+  return bodies;
+}
+
+/**
+ * Lines the reverted commit introduced relative to the parent it names.
+ * Absence is excused only for those this revert itself removed, and only when
+ * the revert left a catalog whose links still resolve. Git's revert text may
+ * wrap. Both object IDs must be complete. A named mainline must be a parent of
+ * the reverted commit. A message whose target was unreachable from the revert
+ * contributes no evidence.
+ */
+function classifiedRevert(root: string, commit: string, body: string, linesAt: Map<string, Set<string>>): { introduced: string[]; excused: string[] } | "no" | "unverifiable" {
+  const match = new RegExp(`^This reverts commit (${FULL_OID})(?:,\\s+reversing\\s+changes made to\\s+(${FULL_OID}))?\\.$`, "m").exec(body);
+  if (!match) return "no";
+  const named = match[1]!;
+  const reverted = git(root, ["rev-parse", "--verify", `${named}^{commit}`]).stdout.toString().trim();
+  if (reverted !== named || git(root, ["merge-base", "--is-ancestor", reverted, commit]).status !== 0) return "no";
+  const parents = parentsOf(root, reverted);
+  const base = match[2] ?? parents?.[0] ?? "";
+  if (!parents) return "unverifiable";
+  if ((match[2] && !parents.includes(base)) || (parents.length > 1 && !match[2])) return "no";
+  const after = commitLines(root, reverted, linesAt);
+  const before = base ? commitLines(root, base, linesAt) : new Set<string>();
+  const now = commitLines(root, commit, linesAt);
+  if (!after || !before || !now) return "unverifiable";
+  const introduced = [...after].filter((line) => !before.has(line));
+  const parent = parentsOf(root, commit)?.[0];
+  const old = parent && commitLines(root, parent, linesAt);
+  const valid = linksValid(root, commit);
+  if (!old || valid === undefined) return "unverifiable";
+  const excused = valid ? introduced.filter((line) => old.has(line) && !now.has(line)) : [];
+  return { introduced, excused };
+}
+
+function addMembers(map: Map<string, Set<string>>, key: string, members: Iterable<string>): void {
+  let set = map.get(key);
+  if (!set) map.set(key, set = new Set());
+  for (const member of members) set.add(member);
+}
+
+function unionMaps(into: Map<string, Set<string>>, from: Map<string, Set<string>>): void {
+  for (const [key, members] of from) addMembers(into, key, members);
+}
+
+/** Reverted lines present in HEAD that a current head still reaches. Empty when the catalog itself cannot be read. */
+function resurrectedAt(root: string, reverted: Map<string, Set<string>>): CatalogRevertFinding[] | undefined {
+  const entries = catalogEntries(root, "HEAD");
+  if (!entries) return undefined;
+  const blobs = readBlobs(root, [...entries.values()]);
+  if (!blobs) return undefined;
+  const lines: CatalogLine[] = [];
+  for (const [path, oid] of entries) {
+    const parsed = segmentLines(path, blobs.get(oid)!);
+    lines.push(...parsed.lines);
+  }
+
+  return revertedHeads(lines, [...versionsById(lines).values()].filter((group) => !linkProblem(group)).flatMap(currentHeads), reverted);
+}
+
+function catalogTouches(root: string): Map<string, Touch> | undefined {
+  const raw = git(root, ["log", "--no-show-signature", "--full-history", "-m", "--no-renames", "--relative", "--format=COMMIT %H",
+    "--raw", "--no-abbrev", "HEAD", "--", "catalog"]);
+  if (raw.status !== 0) return undefined;
+  return new Map(parseTouches(raw.stdout.toString()).filter((touch) => touch.added.size || touch.removed.length)
+    .map((touch) => [touch.commit, touch]));
+}
+
+/** Look up named historical catalog operations without opening each historical tree. */
+export function historicalVersions(root: string, wanted: ReadonlySet<string>): CatalogLine[] {
+  if (wanted.size === 0) return [];
+  const touches = catalogTouches(root);
+  if (!touches) return [];
+  const names = new Map<string, string>();
+  for (const touch of touches.values()) {
+    for (const [path, oid] of touch.added) names.set(oid, path);
+  }
+  const blobs = readBlobs(root, [...names.keys()]);
+  if (!blobs) return [];
+  const found = new Map<string, CatalogLine>();
+  for (const [oid, bytes] of blobs) {
+    for (const line of segmentLines(names.get(oid)!, bytes).lines) {
+      if (wanted.has(line.digest)) found.set(line.digest, line);
+    }
+  }
+  return [...found.values()];
+}
+
+/**
+ * Loss is a line removed anywhere in HEAD's reachable history that the selected
+ * tree no longer holds and that no authorized revert still excuses. A revert's
+ * excuse ends once any descendant contains the line. Pending saves cannot fill
+ * that gap. Without Git, or with a shallow clone, the check is unverifiable
+ * once a catalog exists. A project that has never had a catalog is fine.
+ */
+export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, string> | undefined): CatalogHistory {
+  if (!tree) return onDisk ? { unverifiable: true } : NO_HISTORY;
+  const touches = catalogTouches(root);
+  if (!touches) return { unverifiable: true };
+  const shallow = git(root, ["rev-parse", "--is-shallow-repository"]).stdout.toString().trim() === "true";
+  if (shallow) return onDisk || touches.size > 0 || tree.size > 0 ? { unverifiable: true } : NO_HISTORY;
+  if (touches.size === 0 && tree.size === 0) return NO_HISTORY;
+
+  const rev = git(root, ["rev-list", "--reverse", "--topo-order", "--parents", "HEAD"]);
+  if (rev.status !== 0) return { unverifiable: true };
+  const commits = rev.stdout.toString().trim().split("\n").map((line) => {
+    const [commit, ...parents] = line.split(" ");
+    return { commit: commit!, parents };
+  });
+  const headId = commits.at(-1)!.commit;
+  const blobs = blobLines(root, [...touches.values()].flatMap((touch) => touch.removed));
+  if (!blobs) return { unverifiable: true };
+  const bodies = commitBodies(root);
+  if (!bodies) return { unverifiable: true };
+  const state = new Map<string, Hist>();
+
+  const children = new Map<string, number>();
+  for (const { parents } of commits) {
+    for (const parent of parents) children.set(parent, (children.get(parent) ?? 0) + 1);
+  }
+  for (const { commit, parents } of commits) {
+    const priorStates = parents.map((parent) => {
+      const prior = state.get(parent)!;
+      const left = children.get(parent)! - 1;
+      if (left === 0) state.delete(parent);
+      else children.set(parent, left);
+      return prior;
+    });
+    const touch = touches.get(commit);
+    // An ordinary commit on one branch contributes no new catalog evidence.
+    if (!touch && priorStates.length === 1) {
+      state.set(commit, priorStates[0]!);
+      continue;
+    }
+    const demanded = new Set<string>();
+    const excused = new Map<string, Set<string>>();
+    const voided = new Map<string, Set<string>>();
+    const reverted = new Map<string, Set<string>>();
+    for (const prior of priorStates) {
+      for (const line of prior.demanded) demanded.add(line);
+      unionMaps(excused, prior.excused);
+      unionMaps(voided, prior.voided);
+      unionMaps(reverted, prior.reverted);
+    }
+    if (touch) {
+      for (const blob of touch.removed) {
+        const lines = blobs.get(blob);
+        if (!lines) return { unverifiable: true };
+        for (const line of lines) demanded.add(line);
+      }
+    }
+    // An excuse can be voided only when a descendant adds a segment containing the line.
+    // A commit with no catalog additions cannot return a line absent from all its parents.
+    if (excused.size > 0 && touch?.added.size) {
+      const added = blobLines(root, [...touch.added.values()]);
+      if (!added) return { unverifiable: true };
+      for (const lines of added.values()) for (const line of lines) {
+        for (const revert of excused.get(line) ?? []) addMembers(voided, line, [revert]);
+      }
+    }
+    const found = touch ? classifiedRevert(root, commit, bodies.get(commit) ?? "", new Map()) : "no";
+    if (found === "unverifiable") return { unverifiable: true };
+    if (found !== "no") {
+      for (const line of found.introduced) addMembers(reverted, line, [commit]);
+      for (const line of found.excused) addMembers(excused, line, [commit]);
+    }
+    state.set(commit, { demanded, excused, voided, reverted });
+  }
+
+  const atHead = state.get(headId) ?? { demanded: new Set<string>(), excused: new Map(), voided: new Map(), reverted: new Map() };
+  const present = headLines(root, tree);
+  if (!present) return { unverifiable: true };
+  const stillExcused = (line: string): boolean => {
+    const reverts = atHead.excused.get(line);
+    if (!reverts) return false;
+    const gone = atHead.voided.get(line);
+    for (const revert of reverts) if (!gone?.has(revert)) return true;
+    return false;
+  };
+  const loss = [...atHead.demanded].filter((line) => !present.has(line) && !stillExcused(line)).sort();
+  const resurrected = atHead.reverted.size > 0 ? resurrectedAt(root, atHead.reverted) : [];
+  if (!resurrected) return { unverifiable: true };
+  return { loss, resurrected, reverted: atHead.reverted };
+}

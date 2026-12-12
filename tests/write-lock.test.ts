@@ -41,7 +41,7 @@ const files = (root: string, directory = ""): string[] => readdirSync(join(root,
 
 /** The commands that write the project. `init` takes the lock itself, as there is no project before it. */
 const WRITERS = [
-  "annotate", "build camera-ready", "build draft", "build report","fmt", "import", "ingest", "key rename", "passage capture", "passage link","record add", "record edit", "resolve", "retire",
+  "annotate", "build camera-ready", "build draft", "build report", "catalog discard-pending", "fmt", "import", "ingest", "key rename", "passage capture", "passage link","record add", "record edit", "resolve", "retire",
   "review add", "reviewed", "build reviewer", "review import","rounds choose", "source admit", "source capture", "source compare", "source convert", "source enrich", "source label", "source locate", "source refetch",
   "source reject", "source seal", "source tag", "source title", "source verify", "support record", "takeover", "setup", "log add", "ruling record", "voice record",
   "research record", "research admit", "research reject", "research corpus",
@@ -60,7 +60,8 @@ describe("every command that writes takes the lock first", () => {
     const contract = readFileSync(join(ROOT, "docs/stemma/02-design/contracts/CONTRACT-002-checks-and-command-line.md"), "utf8");
     const listed = /These do:([\s\S]*?)without `--check`\./.exec(contract)![1]!;
     const named = [...`${listed}`.matchAll(/`([^`]+)`/g)].map((m) => m[1]!.replace(/\s+/g, " "));
-    expect(named.sort()).toEqual(["init", ...WRITERS].sort());
+    expect(contract).toContain("The three catalog maintenance commands\nalso take the project lock when implemented.");
+    expect(named.sort()).toEqual(["init", ...WRITERS.filter((name) => !name.startsWith("catalog "))].sort());
     expect(Object.keys(commands).filter((name) => commands[name]!.writes).sort()).toEqual([...WRITERS].sort());
   });
 
