@@ -225,6 +225,65 @@ describe("catalog migration", () => {
     expect((await list(root)).add.some((path) => path.startsWith("catalog/"))).toBe(true);
   });
 
+  test.each([
+    { shown: ["records/sources", "sources"], hidden: SMALL_CITATION },
+    { shown: ["records"], hidden: "sources/volume1850/source.md" },
+  ])("migration refuses when a sparse checkout hides $hidden", async ({ shown, hidden }) => {
+    const root = project();
+    const plan = await list(root);
+    git(root, "sparse-checkout", "set", "--cone", ...shown);
+    for (const args of [["--list"], ["--apply", plan.digest]]) {
+      const refused = await run(root, "migrate", ...args, json);
+      expect(refused.code, refused.out + refused.err).toBe(5);
+      expect(refused.out).toContain(hidden);
+      expect(refused.out).toContain("git sparse-checkout disable");
+      expect(git(root, "status", "--porcelain")).toBe("");
+    }
+    git(root, "sparse-checkout", "disable");
+    expect((await list(root)).digest).toBe(plan.digest);
+    git(root, "sparse-checkout", "set", "--cone", "records", "sources", "catalog");
+    expect(existsSync(join(root, "report/report.src"))).toBe(false);
+    expect((await list(root)).digest).toBe(plan.digest);
+    await apply(root, plan);
+  });
+
+  test.each([
+    { rules: ["--cone", "records", "sources"], excluded: "catalog/seg-" },
+    { rules: ["--no-cone", "/*", "!/sources/*/text.md"], excluded: "sources/volume1850/text.md" },
+  ])("migration refuses before creating $excluded outside the sparse checkout", async ({ rules, excluded }) => {
+    const root = project();
+    const plan = await list(root);
+    git(root, "sparse-checkout", "set", ...rules);
+    for (const args of [["--list"], ["--apply", plan.digest]]) {
+      const refused = await run(root, "migrate", ...args, json);
+      expect(refused.code, refused.out + refused.err).toBe(5);
+      expect(refused.out).toContain(excluded);
+      expect(refused.out).toContain("git sparse-checkout disable");
+      expect(git(root, "status", "--porcelain")).toBe("");
+    }
+    expect(plan.remove.every((path) => existsSync(join(root, path)))).toBe(true);
+    git(root, "sparse-checkout", "disable");
+    await apply(root, plan);
+    commit(root, "Convert with all outputs visible");
+    const clone = join(temporary(), "clone");
+    git(root, "clone", "--", root, clone);
+    expect((await run(clone, "record", "show", SMALL_CITATION)).code).toBe(0);
+  });
+
+  test("migration recovery refuses when the sparse rules change before publication", async () => {
+    const root = project();
+    const plan = await list(root);
+    await interrupt(root, plan, "journal");
+    git(root, "sparse-checkout", "set", "--cone", "records", "sources");
+    const refused = await run(root, "migrate", "--apply", plan.digest, json);
+    expect(refused.code, refused.out + refused.err).toBe(5);
+    expect(refused.out).toContain("git sparse-checkout disable");
+    expect(plan.remove.every((path) => existsSync(join(root, path)))).toBe(true);
+    expect(plan.add.every((path) => !existsSync(join(root, path)))).toBe(true);
+    git(root, "sparse-checkout", "disable");
+    await apply(root, plan);
+  });
+
   test("Git ignore rules block migration output and flag even committed segments", async () => {
     const root = project();
     const plan = await list(root);

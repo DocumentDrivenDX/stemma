@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { nextCatalogSave, segmentHash, sha256 } from "@stemma/records";
 import { listCatalogFiles, listFiles, randomToken, safeTarget, UnsafePath, writeProjectFile } from "./index.ts";
 import { treeState } from "./tree-state.ts";
-import { checkMigrationIgnores } from "./catalog-git.ts";
+import { checkMigrationIgnores, checkMigrationSparseOutputs } from "./catalog-git.ts";
 import { catalogHistory } from "./catalog-history.ts";
 import { MIGRATION_RECEIPT, PENDING, catalogCheckout, isMigrationSave, type PendingSpec, type PendingOrigin, pendingOrigin, recordPendingSave, validPending } from "./pending-catalog.ts";
 
@@ -178,8 +178,10 @@ function moveMigration(root: string, token: string, plan: MigrationJournal): voi
     if (error instanceof StaleInput || error instanceof UnsafePath) throw new MigrationInterrupted(error.message);
     throw error;
   }
-  // Ignore rules can change outside the checkout and while a journal is waiting.
-  checkMigrationIgnores(root, plan.publish.filter((file) => !file.before).map((file) => file.path));
+  // Git's rules can change without changing HEAD while a journal is waiting.
+  const additions = plan.publish.filter((file) => !file.before).map((file) => file.path);
+  checkMigrationIgnores(root, additions);
+  checkMigrationSparseOutputs(root, additions);
   for (const { path, after } of plan.publish) {
     if (fileHash(root, path) === after) continue;
     const target = safeTarget(root, path);

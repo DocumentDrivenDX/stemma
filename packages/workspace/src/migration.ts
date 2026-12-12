@@ -1,11 +1,12 @@
 // The migration plan is bound to Git and to the bytes the reader will use.
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   assembleMarkedText, canonical, decodeUtf8, fileDigest, headPath, isObject, loadCorpus, migrationSegments,
   parseJson, type JsonObject, type ProjectContent, type SourceFile, readMarkedSlices, segmentHash, segmentLines,
   serializeManifest, sha256, splitFrontMatter, validateRecord,
 } from "@stemma/records";
-import { catalogGit, checkMigrationIgnores, gitIgnored, MigrationRefused, readBlobs } from "./catalog-git.ts";
+import { catalogGit, checkMigrationIgnores, checkMigrationSparseOutputs, gitIgnored, MigrationRefused, readBlobs } from "./catalog-git.ts";
 import { historicalVersions } from "./catalog-history.ts";
 import { readProject, safeTarget } from "./index.ts";
 import { pendingOrigin } from "./pending-catalog.ts";
@@ -25,9 +26,22 @@ const textOf = (file: SourceFile): string => {
   }
 };
 
+function checkSparseInputs(root: string): void {
+  const listed = catalogGit(root, ["ls-files", "-t", "-z", "--", "records/", "sources/", "catalog/", ".gitattributes", "stemma.json"]);
+  if (listed.status !== 0) refuse("Git could not list the files needed for migration.");
+  const hidden = listed.stdout.toString().split("\0").filter((entry) => entry.startsWith("S "))
+    .map((entry) => entry.slice(2))
+    .filter((path) => (path === ".gitattributes" || path === "stemma.json" || segmentHash(path)
+      || (path.startsWith("records/") && path.endsWith(".json") && !path.includes("/."))
+      || /^sources\/[a-z0-9][a-z0-9-]{0,79}\/(?:source\.md|text\.md|(?:pages\/p|sections\/s)\d{4,}\.md)$/.test(path))
+      && !existsSync(join(root, path)));
+  if (hidden.length) refuse(`The sparse checkout hides files needed for migration: ${hidden.map((path) => JSON.stringify(path)).join(", ")}. Run git sparse-checkout disable to show them, then list the migration again.`);
+}
+
 export function planMigration(root: string) {
-  const content = readProject(root);
   const origin = pendingOrigin(root);
+  if (origin?.head) checkSparseInputs(root);
+  const content = readProject(root);
   const state = treeState(root);
   const legacy = content.records.filter((file) => file.path.endsWith(".json"));
   const strays = content.records.filter((file) => !file.path.endsWith(".json"));
@@ -199,7 +213,9 @@ export function planMigration(root: string) {
   }
 
   if (changes.length > 0) {
-    checkMigrationIgnores(root, changes.filter((file) => !file.before).map((file) => file.path));
+    const additions = changes.filter((file) => !file.before).map((file) => file.path);
+    checkMigrationIgnores(root, additions);
+    checkMigrationSparseOutputs(root, additions);
     const originals = new Map([...remove, ...changes.flatMap((file) => file.before ? [{ path: file.path, before: file.before }] : [])]
       .map((file) => [file.path, file.before]));
     const index = catalogGit(root, ["ls-files", "--stage", "-z", "--", "records", "sources", ".gitattributes"]);
