@@ -4,7 +4,7 @@
 // file; the caller writes what these functions return.
 import {
   type Block, canonical, type Corpus, fileDigest, idOf, isObject, isRecordId, isRetired, type Json, type JsonObject, JsonUnreadable,
-  KINDS, checkPageSegments, pageLabels, type PageSegment, parseJson, partFile, RECORD_SCHEMA, recordPath, serializeManifest,
+  KINDS, assembleMarkedText, checkPageSegments, pageLabels, type PageSegment, parseBlocks, parseJson, partFile, partMarker, readMarkedSlices, RECORD_SCHEMA, recordPath, serializeManifest,
   serializePart, slugOf, splitFrontMatter, textDigest, checkShape, type Problem, type RepositoryFile, type VersionBasis,
 } from "@stemma/records";
 import { type Actor, InvalidInput } from "./operations.ts";
@@ -272,7 +272,7 @@ export function planLabel(corpus: Corpus, id: string, segments: PageSegment[], a
   if (!text.usable) throw new InvalidInput("That source file is damaged. `check` explains why; repair it or seal your edit first.");
   if (text.manifest.data!.paged !== true) throw new InvalidInput("This source has no pages, so there are no pages to label.");
   const wanted = new Map(applyPageMap(text.parts.map((p) => ({ index: p.index, label: { status: "undetermined" } })), segments).map((p) => [p.index, p.label as { status: string; label?: string; basis?: string }]));
-  const digests = new Map<number, string>();
+  const updated = new Map<number, { text: string; sha256: string }>();
   const files: FileWrite[] = [];
   for (const part of text.parts) {
     const label = wanted.get(part.index)!;
@@ -280,12 +280,26 @@ export function planLabel(corpus: Corpus, id: string, segments: PageSegment[], a
     const front = { ...rest, label_status: label.status, ...(label.label !== undefined ? { label: label.label } : {}), ...(label.basis !== undefined ? { label_basis: label.basis } : {}) };
     if (canonical(front) === canonical(part.front)) continue;
     const written = serializePart(front, part.blocks);
-    files.push({ path: part.path, text: written });
-    digests.set(part.index, fileDigest(written));
+    updated.set(part.index, { text: written, sha256: fileDigest(written) });
   }
-  if (files.length === 0) return { files, changed: 0 };
+  if (updated.size === 0) return { files, changed: 0 };
+  if (text.parts.some((part) => part.path.endsWith("/text.md"))) {
+    const sourcePath = `${text.directory}/text.md`;
+    const bytes = fileText(corpus, sourcePath);
+    const slices = bytes ? readMarkedSlices(bytes, (text.manifest.data!.pages as JsonObject[]).map((entry) => ({ index: Number(entry.index), bytes: Number(entry.bytes) }))) : undefined;
+    if (!slices || "problem" in slices) throw new InvalidInput("That source file's marked text cannot be read.");
+    files.push({ path: sourcePath, text: assembleMarkedText(text.parts.map((part, position) => ({ index: part.index, text: updated.get(part.index)?.text ?? slices.slices[position]! }))) });
+  } else {
+    for (const [index, value] of updated) {
+      const part = text.parts.find((item) => item.index === index)!;
+      files.push({ path: part.path, text: value.text });
+    }
+  }
   const data = text.manifest.data!;
-  const pages = (data.pages as JsonObject[]).map((e) => (digests.has(Number(e.index)) ? { ...e, sha256: digests.get(Number(e.index))! } : e));
+  const pages = (data.pages as JsonObject[]).map((entry) => {
+    const value = updated.get(Number(entry.index));
+    return value ? { ...entry, sha256: value.sha256, ...(entry.file === "text.md" ? { bytes: Buffer.byteLength(value.text) } : {}) } : entry;
+  });
   files.push({ path: text.manifest.path, text: serializeManifest({ ...data, pages, changed: stamp(actor, now) }, manifestBody(text.manifest.bytes!)) });
   return { files, changed: files.length - 1 };
 }
@@ -298,6 +312,35 @@ export interface Seal {
   changed_passages: string[];
 }
 
+/**
+ * Cuts text.md at each listed part's marker. Each marker must occur once, in listed
+ * order, as its own line, and the markers must cover the file. Otherwise undefined:
+ * a marker inside a slice, a missing marker, or trailing structure is ambiguous.
+ */
+function markedPartSlices(text: string, indexes: number[]): Map<number, string> | undefined {
+  const normal = Buffer.from(text.replace(/\r\n/g, "\n").replace(/\r/g, "\n"), "utf8");
+  const places: { index: number; at: number }[] = [];
+  for (const index of indexes) {
+    const marker = Buffer.from(partMarker(index), "utf8");
+    const first = normal.indexOf(marker);
+    if (first < 0 || normal.indexOf(marker, first + marker.length) >= 0) return undefined;
+    if (first !== 0 && normal[first - 1] !== 0x0a) return undefined;
+    places.push({ index, at: first });
+  }
+  places.sort((a, b) => a.at - b.at);
+  if (places.map((place) => place.index).join(",") !== indexes.join(",")) return undefined;
+  if (places[0]?.at !== 0) return undefined;
+  const slices = new Map<number, string>();
+  for (let i = 0; i < places.length; i++) {
+    const marker = Buffer.from(partMarker(places[i]!.index), "utf8");
+    const start = places[i]!.at + marker.length;
+    const end = i + 1 < places.length ? places[i + 1]!.at : normal.length;
+    if (start > end) return undefined;
+    slices.set(places[i]!.index, normal.subarray(start, end).toString("utf8"));
+  }
+  return slices;
+}
+
 /** `source seal`: records a person's edits to part files. */
 export function planSeal(corpus: Corpus, id: string, actor: Actor, now: Date, tools: Record<string, string>, note?: string): Seal {
   if (actor.kind !== "person") {
@@ -308,23 +351,52 @@ export function planSeal(corpus: Corpus, id: string, actor: Actor, now: Date, to
   if (blocking.length > 0) throw new InvalidInput(`Sealing records edits only. Repair these first: ${blocking.map((d) => `${d.code} at ${d.path}`).join(", ")}.`);
   const bad = corpus.partFiles.filter((f) => f.path.startsWith(`${text.directory}/`) && (f.state !== "ok" || f.problems.some((p) => p.reason === "record_invalid")));
   if (bad.length > 0) throw new InvalidInput(`These parts are not in the source file format, so nothing was sealed: ${bad.map((f) => f.path).join(", ")}.`);
-  const edited = text.damage.map((d) => Number(/index (\d+)/.exec(d.detail ?? "")?.[1]));
-  if (edited.length === 0) return { files: [], edited, stale_reviews: [], stale_runs: [], changed_passages: [] };
   const data = text.manifest.data!;
-  const pages = (data.pages as JsonObject[]).map((e) => ({ ...e, sha256: fileDigest(fileText(corpus, `${text.directory}/${String(e.file)}`)!) }));
-  const conversion = data.conversion as JsonObject;
-  const added = `Edited by ${actor.name} on ${time(now).slice(0, 10)}${note ? `: ${note}` : "."}`;
-  const manifest = { ...data, pages, changed: stamp(actor, now), conversion: { ...conversion, note: [conversion.note, added].filter(Boolean).join(" ") } };
-  const sealed = { ...text, damage: [], usable: true };
-  const of = (kind: string) => corpus.records.filter((f) => f.state === "ok" && f.data?.kind === kind && !isRetired(f.data));
-  const texts = new SourceTexts({ ...corpus, texts: new Map(corpus.texts).set(id, sealed) });
-  return {
-    files: [{ path: text.manifest.path, text: serializeManifest(manifest, manifestBody(text.manifest.bytes!)) }],
-    edited,
-    stale_reviews: of("text_review").filter((r) => r.data!.text === id && !currentReview(r.data!, sealed)).map((r) => idOf(r)!),
-    stale_runs: of("comparison_run").filter((r) => r.data!.text === id && !currentRun(r.data!, sealed, tools)).map((r) => idOf(r)!),
-    changed_passages: of("passage").filter((p) => p.data!.text === id && textAt(texts, p.data!).state === "changed").map((p) => idOf(p)!),
+  const none: Seal = { files: [], edited: [], stale_reviews: [], stale_runs: [], changed_passages: [] };
+  const finish = (pages: JsonObject[], edited: number[]): Seal => {
+    const conversion = data.conversion as JsonObject;
+    const added = `Edited by ${actor.name} on ${time(now).slice(0, 10)}${note ? `: ${note}` : "."}`;
+    const manifest = { ...data, pages, changed: stamp(actor, now), conversion: { ...conversion, note: [conversion.note, added].filter(Boolean).join(" ") } };
+    const sealed = { ...text, damage: [], usable: true };
+    const of = (kind: string) => corpus.records.filter((f) => f.state === "ok" && f.data?.kind === kind && !isRetired(f.data));
+    const texts = new SourceTexts({ ...corpus, texts: new Map(corpus.texts).set(id, sealed) });
+    return {
+      files: [{ path: text.manifest.path, text: serializeManifest(manifest, manifestBody(text.manifest.bytes!)) }],
+      edited,
+      stale_reviews: of("text_review").filter((r) => r.data!.text === id && !currentReview(r.data!, sealed)).map((r) => idOf(r)!),
+      stale_runs: of("comparison_run").filter((r) => r.data!.text === id && !currentRun(r.data!, sealed, tools)).map((r) => idOf(r)!),
+      changed_passages: of("passage").filter((p) => p.data!.text === id && textAt(texts, p.data!).state === "changed").map((p) => idOf(p)!),
+    };
   };
+  const listed = (Array.isArray(data.pages) ? data.pages : []).filter(isObject);
+  if (listed.length > 0 && listed.every((entry) => entry.file === "text.md") && text.damage.some((item) => item.code === "part_edited")) {
+    const raw = fileText(corpus, `${text.directory}/text.md`);
+    if (raw === undefined) throw new InvalidInput(`${text.directory}/text.md cannot be read, so nothing was sealed.`);
+    const slices = markedPartSlices(raw, listed.map((entry) => Number(entry.index)));
+    if (!slices) throw new InvalidInput("The part markers in text.md do not mark each listed part once, in order, covering the file. Nothing was sealed.");
+    for (const [index, slice] of slices) {
+      const split = splitFrontMatter(slice);
+      if ("problem" in split) throw new InvalidInput(`Part ${index} is not a source part, so nothing was sealed.`);
+      if (parseBlocks(split.body, split.bodyLine).problems.length > 0) throw new InvalidInput(`Part ${index} is not in the source file format, so nothing was sealed.`);
+    }
+    const pages = listed.map((entry) => {
+      const index = Number(entry.index);
+      const slice = slices.get(index)!;
+      const digest = fileDigest(slice);
+      const bytes = Buffer.byteLength(slice);
+      if (digest === entry.sha256 && bytes === Number(entry.bytes)) return entry;
+      return { ...entry, sha256: digest, bytes };
+    });
+    const edited = pages.flatMap((entry, i) => entry === listed[i] ? [] : [Number(entry.index)]);
+    return edited.length === 0 ? none : finish(pages, edited);
+  }
+  const edited = text.damage.flatMap((item) => {
+    const index = Number(/index (\d+)/.exec(item.detail ?? "")?.[1]);
+    return Number.isInteger(index) ? [index] : [];
+  });
+  if (edited.length === 0) return none;
+  const pages = listed.map((entry) => ({ ...entry, sha256: fileDigest(fileText(corpus, `${text.directory}/${String(entry.file)}`)!) }));
+  return finish(pages, edited);
 }
 
 export interface ComparisonRequest {

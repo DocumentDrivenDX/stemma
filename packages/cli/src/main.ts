@@ -10,6 +10,7 @@ import { group as annotate } from "./commands/annotate.ts";
 import { group as audit } from "./commands/audit.ts";
 import { group as browse } from "./commands/browse.ts";
 import { group as build } from "./commands/build.ts";
+import { group as catalog } from "./commands/catalog.ts";
 import { group as check } from "./commands/check.ts";
 import { group as cite } from "./commands/cite.ts";
 import { type Command, type CommandGroup, FLAG, STRING } from "./commands/command.ts";
@@ -21,6 +22,7 @@ import { group as key } from "./commands/key.ts";
 import { group as ledger } from "./commands/ledger.ts";
 import { group as library } from "./commands/library.ts";
 import { group as map } from "./commands/map.ts";
+import { group as migrate } from "./commands/migrate.ts";
 import { group as mcp } from "./commands/mcp.ts";
 import { group as originals } from "./commands/originals.ts";
 import { group as passage } from "./commands/passage.ts";
@@ -69,6 +71,8 @@ export const GROUPS: CommandGroup[] = [
   rounds,
   library,
   record,
+  migrate,
+  catalog,
   status,
   ledger,
   report,

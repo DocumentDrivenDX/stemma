@@ -7,7 +7,9 @@ import {
   renameSync, rmSync, writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { canonical, PROJECT_FORMAT, PROJECT_SCHEMA, type ProjectContent, type SourceFile } from "@stemma/records";
+import { canonical, nextCatalogSave, PROJECT_FORMAT, PROJECT_SCHEMA, type ProjectContent, type SourceFile } from "@stemma/records";
+import { catalogHistory } from "./catalog-history.ts";
+import { catalogExpectation, pendingCatalogSaves, strandedPending } from "./pending-catalog.ts";
 import { readAsset } from "./assets.ts";
 import { readDocuments } from "./documents.ts";
 import { assertWriteLock, withWriteLock, writeStaged } from "./staged.ts";
@@ -21,6 +23,8 @@ export * from "./outputs.ts";
 export * from "./restricted.ts";
 export * from "./staged.ts";
 export * from "./tree-state.ts";
+export * from "./catalog-history.ts";
+export * from "./pending-catalog.ts";
 
 export function findProject(start: string): string | undefined {
   for (let dir = resolve(start); ; dir = dirname(dir)) {
@@ -40,7 +44,7 @@ function sourceFile(root: string, path: string): SourceFile {
 }
 
 /** Every non-hidden file below `directory`; links and special files are listed without content. */
-function listFiles(root: string, directory: string): SourceFile[] {
+export function listFiles(root: string, directory: string): SourceFile[] {
   let stat;
   try {
     stat = lstatSync(join(root, directory));
@@ -144,10 +148,19 @@ function readReport(root: string): ProjectContent["report"] {
 }
 
 export function readProject(root: string): ProjectContent {
+  const expectation = catalogExpectation(root);
+  const history = catalogHistory(root);
+  const stranded = strandedPending(root);
+  const saves = pendingCatalogSaves(root);
   const content: ProjectContent = {
     settings: sourceFile(root, "stemma.json"),
     records: listFiles(root, "records"),
     sources: listFiles(root, "sources"),
+    catalog: listFiles(root, "catalog"),
+    ...(expectation ? { catalogExpectation: expectation } : {}),
+    ...("ok" in history ? {} : { catalogHistory: history }),
+    ...(saves.length > 0 ? { catalogSaves: saves } : {}),
+    ...(stranded.length > 0 ? { catalogPending: { stranded } } : {}),
     manuscript: listFiles(root, "manuscript"),
     research: listFiles(root, "research"),
     // Those under records/ and sources/ are already reported as misplaced.
@@ -196,7 +209,29 @@ export function safeTarget(root: string, path: string): string {
 /** What the project is made of. It is written only under the write lock; generated files under `.stemma/` need none. */
 const PROJECT_CONTENT_PATH = /^(?:(?:records|sources|manuscript)\/|(?:stemma\.json|rules\.md)$)/;
 
+const LEGACY_RECORD = /^records\/[a-z-]+\/[0-9a-z-]+\.json$/;
+
 export function writeProjectFile(root: string, path: string, text: string): void {
+  // Once a project has been ported, a record save is a new catalog line, not another JSON file.
+  if (LEGACY_RECORD.test(path) && listFiles(root, "catalog").some((file) => /^catalog\/seg-[0-9a-f]{64}\.jsonl$/.test(file.path))) {
+    assertWriteLock(root, path);
+    if (listFiles(root, "records").some((file) => /^records\/.*\.json$/.test(file.path))) {
+      throw new UnsafePath("Legacy record files are still beside the catalog. Finish migrate before writing a record.");
+    }
+    const expectation = catalogExpectation(root);
+    const paths = expectation && "paths" in expectation
+      ? expectation.paths
+      : listFiles(root, "catalog").filter((file) => /^catalog\/seg-[0-9a-f]{64}\.jsonl$/.test(file.path)).map((file) => file.path);
+    if (paths.length === 0) throw new UnsafePath("Catalog completeness cannot be checked, so nothing was written.");
+    let files;
+    try {
+      files = nextCatalogSave(listFiles(root, "catalog"), [{ text }], paths);
+    } catch (error) {
+      throw new UnsafePath(error instanceof Error ? error.message : "catalog");
+    }
+    writeStaged(root, files, new Map());
+    return;
+  }
   const full = safeTarget(root, path);
   if (PROJECT_CONTENT_PATH.test(path)) assertWriteLock(root, path);
   mkdirSync(dirname(full), { recursive: true });
@@ -221,7 +256,7 @@ Write each rule under a level-two heading with a number that is never reused,
 for example "RULE-001 Spell the town as the charter does".
 `;
 
-const ATTRIBUTES = ["stemma.json", "rules.md", "records/**", "manuscript/**", "sources/**", "research/**/*.md"].map((p) => `${p} text eol=lf`);
+const ATTRIBUTES = ["stemma.json", "rules.md", "records/**", "catalog/**", "manuscript/**", "sources/**", "research/**/*.md"].map((p) => `${p} text eol=lf`);
 /** Originals in these formats stay out of git even when they are put in the project folder. */
 const ORIGINAL_FORMATS = ["pdf", "doc", "docx", "odt", "rtf", "pages", "epub", "mobi", "ppt", "pptx", "key", "xls", "xlsx", "numbers", "zip"];
 const anyCase = (extension: string) => [...extension].map((c) => `[${c}${c.toUpperCase()}]`).join("");

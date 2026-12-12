@@ -131,6 +131,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
     "highlight-browser": "marks on originals against drawn pixels",
     "images-cli": "figures' images typeset by the pinned Typst, and `scan release` over picture files",
     ledger: "citation ledger projection and `docsync.sheet/1` export/refresh",
+    "catalog-reader": "reading converted projects and preserving legacy catalogs",
     "maps-browser": "the argument map and places map drawn in a browser, offline and served",
     "mcp-browser": "the MCP server's page in a browser",
     "mcp-tools": "the MCP tools over a whole project",

@@ -4,8 +4,9 @@ import { documentPatterns, type DocumentsRead } from "./documents.ts";
 import {canonical, compareCodePoints, decodeUtf8, digest, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
 import { PROJECT_FORMAT, PROJECT_SCHEMA, RECORD_SCHEMA } from "./kinds.ts";
 import { Recent, SOURCE_TEXT_KEPT } from "./recent.ts";
+import { type CatalogRevertFinding, catalogFilesOf, headPath, readCatalog } from "./catalog.ts";
 import {
-  type Block, fileDigest, parseBlocks, partFile, readBlocks, serializeManifest, serializePart, SOURCE_DIRECTORY_NAME, splitFrontMatter,
+  type Block, fileDigest, parseBlocks, partFile, readBlocks, readMarkedSlices, serializeManifest, serializePart, SOURCE_DIRECTORY_NAME, splitFrontMatter,
 } from "./sourcefile.ts";
 import { isObject, type Problem, type Reference, validatePart, validateProject, validateRecord } from "./validate.ts";
 
@@ -30,7 +31,7 @@ export interface LoadedFile {
   bytes?: Uint8Array;
   /** `ok` files take part in checks, including files that break a rule. */
   state: "ok" | "unreadable" | "version_unsupported" | "stray";
-  unreadable?: JsonUnreadable["problem"] | "cannot_open";
+  unreadable?: JsonUnreadable["problem"] | "cannot_open" | "catalog_incomplete" | "catalog_unverifiable" | "catalog_pending" | "catalog_resurrected" | "layout_both";
   data?: JsonObject;
   canonical?: boolean;
   /** False when rewriting the file in canonical form would change a value. */
@@ -87,6 +88,19 @@ export interface ProjectContent {
   records: SourceFile[];
   /** Every file under sources/. */
   sources: SourceFile[];
+  /** Files under catalog/, when the project has been ported. Absent on a project that still uses one JSON file per record. */
+  catalog?: SourceFile[];
+  /**
+   * The catalog paths Git and the write journal require. `unverifiable` when neither can say,
+   * in which case the lines present are loaded and completeness is reported as not checked.
+   */
+  catalogExpectation?: { paths: string[] } | { unverifiable: true };
+  /** Committed history lost a line, a current head still reaches a reverted line, or the history check cannot be finished. Pending saves are not this. */
+  catalogHistory?: { loss: string[]; resurrected: CatalogRevertFinding[] } | { unverifiable: true };
+  /** Open pending saves on this worktree, so a missing segment can name the save. */
+  catalogSaves?: { id: string; add: string[] }[];
+  /** A pending replacement whose inputs left HEAD while its output is still uncommitted. */
+  catalogPending?: { stranded: string[] };
   rules?: SourceFile;
   manuscript: SourceFile[];
   /** Every file under research/: the author's and the assistant's research notes. */
@@ -149,6 +163,10 @@ export interface Corpus {
   /** Source files by the ID of their manifest. */
   texts: Map<string, LoadedText>;
   sources: SourceFile[];
+  /** Catalog files, raw, when this commit has a catalog. The corpus digest uses their bytes. */
+  catalogFiles: SourceFile[];
+  /** Reverted lines a current head still reaches, or a history check that could not be finished. Absent when there is nothing to report. */
+  catalogRevert?: { unverifiable: true } | { findings: CatalogRevertFinding[] };
   /** Readable records by ID. */
   byId: Map<string, LoadedFile>;
   rules?: SourceFile;
@@ -316,6 +334,9 @@ function loadText(directory: string, files: Map<string, SourceFile>, manifest: L
   const partFiles: LoadedFile[] = [];
   const listed = new Set<string>();
   const entries = (Array.isArray(data.pages) ? data.pages : []).filter(isObject);
+  if (entries.length > 0 && entries.every((entry) => entry.file === "text.md")) {
+    return loadMarked(directory, files, manifest, parsed, entries, paged);
+  }
   let previous = -1;
   for (const entry of entries) {
     const index = Number(entry.index);
@@ -366,6 +387,64 @@ function loadText(directory: string, files: Map<string, SourceFile>, manifest: L
   return { text: { manifest, directory, parts, damage, usable, notHeld }, partFiles, strays };
 }
 
+/** `text.md` sliced by the recorded lengths. A missing file is text not held, not a smaller source. */
+function loadMarked(
+  directory: string, files: Map<string, SourceFile>, manifest: LoadedFile, parsed: ParsedParts, entries: JsonObject[], paged: boolean,
+): { text: LoadedText; partFiles: LoadedFile[]; strays: SourceFile[] } {
+  const damage: Damage[] = [];
+  const parts: LoadedPart[] = [];
+  const partFiles: LoadedFile[] = [];
+  const listed = new Set<string>([`${directory}/text.md`]);
+  let previous = -1;
+  for (const entry of entries) {
+    const index = Number(entry.index);
+    if (index <= previous || (!paged && index !== previous + 1)) damage.push({ code: "part_sequence", path: `${directory}/text.md`, detail: `index ${index} after ${previous}` });
+    previous = index;
+    if (!Number.isSafeInteger(entry.bytes)) damage.push({ code: "part_index", path: `${directory}/text.md`, detail: `index ${index} has no byte length` });
+  }
+  const held = files.get(`${directory}/text.md`);
+  const text = held ? textOf(held) : undefined;
+  if (!held || text === undefined) {
+    if (entries.length > 0) for (const entry of entries) damage.push({ code: "part_missing", path: `${directory}/text.md`, detail: `index ${entry.index}` });
+  } else if (!damage.some((item) => item.code === "part_index" || item.code === "part_sequence")) {
+    const cut = readMarkedSlices(text, entries.map((entry) => ({ index: Number(entry.index), bytes: Number(entry.bytes) })));
+    if ("problem" in cut) damage.push({ code: "part_edited", path: `${directory}/text.md`, detail: cut.problem });
+    else {
+      partFiles.push({
+        path: `${directory}/text.md`, ...(held.bytes ? { bytes: held.bytes } : {}), state: "ok", formattable: true, canonical: true, problems: [], references: [],
+      });
+      entries.forEach((entry, i) => {
+        const index = Number(entry.index);
+        const slice = cut.slices[i]!;
+        const file: SourceFile = { path: `${directory}/text.md`, bytes: new TextEncoder().encode(slice) };
+        if (fileDigest(slice) !== entry.sha256) damage.push({ code: "part_edited", path: `${directory}/text.md`, detail: `index ${index}` });
+        const split = splitFrontMatter(slice);
+        if ("problem" in split) damage.push({ code: "part_unreadable", path: `${directory}/text.md`, detail: `index ${index}` });
+        else {
+          const { blocks, problems: grammar } = parseBlocks(split.body, split.bodyLine);
+          if (grammar.length > 0) damage.push({ code: "part_unreadable", path: `${directory}/text.md`, detail: `index ${index}` });
+          const said = Number(split.front.index);
+          if (said !== index) damage.push({ code: "part_index", path: `${directory}/text.md`, detail: `the part says index ${said}` });
+          parts.push(storedPart(file, index, split.front, blocks, parsed));
+        }
+      });
+    }
+  }
+  const strays: SourceFile[] = [];
+  for (const [path, file] of files) {
+    if (listed.has(path) || path === manifest.path) continue;
+    if (/^(pages\/p|sections\/s)\d{4,}\.md$/.test(path.slice(directory.length + 1))) {
+      damage.push({ code: "part_unlisted", path });
+      partFiles.push(loadPart(file, paged).loaded);
+    } else strays.push(file);
+  }
+  const sound = manifest.state === "ok" && !blocking(manifest.problems);
+  const usable = sound && damage.length === 0 && partFiles.every((file) => file.state === "ok" && !blocking(file.problems));
+  const missing = damage.filter((item) => item.code === "part_missing");
+  const notHeld = sound && entries.length > 0 && !held && missing.length === entries.length && damage.length === entries.length;
+  return { text: { manifest, directory, parts, damage, usable, notHeld }, partFiles, strays };
+}
+
 /** Source directories, their manifests and parts, and files that do not belong. */
 function loadSources(sources: SourceFile[]) {
   const directories = new Map<string, Map<string, SourceFile>>();
@@ -413,11 +492,54 @@ function readOnce(content: ProjectContent, settings: LoadedFile): () => Document
   };
 }
 
+function catalogNotice(problem: "catalog_incomplete" | "catalog_unverifiable" | "catalog_pending" | "layout_both"): LoadedFile {
+  const path = problem === "layout_both" ? "layout" : problem === "catalog_unverifiable" ? "unverifiable" : problem === "catalog_pending" ? "pending" : "incomplete";
+  return { path: `catalog/${path}`, state: "unreadable", unreadable: problem, formattable: false, problems: [], references: [] };
+}
+
 export function loadCorpus(content: ProjectContent): Corpus {
   const settings = loadFile(content.settings, "project");
   const found = loadSources(content.sources);
+  const catalog = content.catalog ?? [];
+  const expectation = content.catalogExpectation;
+  const expectedPaths = expectation && "paths" in expectation ? expectation.paths : undefined;
+  const unverifiable = Boolean(expectation && "unverifiable" in expectation);
+  const history = content.catalogHistory;
+  const historyLoss = Boolean(history && "loss" in history && history.loss.length > 0);
+  const historyUnverifiable = Boolean(history && "unverifiable" in history);
+  const ported = catalogFilesOf(catalog) || (expectedPaths?.length ?? 0) > 0 || unverifiable || historyLoss || historyUnverifiable;
+  const notices: LoadedFile[] = [];
+  let recordSources = content.records;
+  if (ported) {
+    // A path list is the checkout. History loss is separate and pending saves cannot repair it.
+    const read = readCatalog(catalog, expectedPaths);
+    const legacy = content.records.filter((file) => /^records\/.*\.json$/.test(file.path));
+    if (historyLoss) {
+      const missing = !historyLoss && read.problem ? /^missing segment: (\S+)/.exec(read.problem) : undefined;
+      const owner = missing ? content.catalogSaves?.find((save) => save.add.includes(missing[1]!)) : undefined;
+      const notice = catalogNotice("catalog_incomplete");
+      if (owner) notice.path = `catalog/pending/${owner.id}`;
+      notices.push(notice);
+      recordSources = [];
+    } else {
+      if (read.problem) notices.push(catalogNotice("catalog_incomplete"));
+      const findings = history && "resurrected" in history ? history.resurrected : [];
+      const blockedHeads = new Set(findings.map((finding) => finding.head));
+      const blockedLines = new Set(findings.map((finding) => finding.line));
+      const withheld = (head: { digest: string; line: string }) => blockedHeads.has(head.digest) || blockedLines.has(head.line);
+      const kept = read.heads.filter((head) => !withheld(head));
+      recordSources = kept.map((head) => ({ path: headPath(head.body), bytes: new TextEncoder().encode(canonical(head.body)) }));
+      for (const head of read.heads) if (withheld(head)) {
+        notices.push({ path: headPath(head.body), state: "unreadable", unreadable: "catalog_resurrected", formattable: false, problems: [], references: [] });
+      }
+      if (!expectedPaths || historyUnverifiable) notices.push(catalogNotice("catalog_unverifiable"));
+      if (legacy.length > 0) notices.push(catalogNotice("layout_both"));
+    }
+    if ((content.catalogPending?.stranded.length ?? 0) > 0) notices.push(catalogNotice("catalog_pending"));
+  }
   const records = [
-    ...content.records.map((file) => loadFile(file, "record")),
+    ...recordSources.map((file) => loadFile(file, "record")),
+    ...notices,
     ...found.manifests, ...found.stray,
   ].sort((a, b) => compareCodePoints(a.path, b.path));
   const byId = new Map<string, LoadedFile>();
@@ -437,7 +559,17 @@ export function loadCorpus(content: ProjectContent): Corpus {
   for (const file of [settings, ...records]) checkReferences(file, byId, unreadableIds);
   checkAdmissions(records, byId);
   const texts = new Map(found.texts.flatMap((t) => (idOf(t.manifest) ? [[idOf(t.manifest)!, t] as const] : [])));
-  const corpus: Corpus = { settings, records, partFiles: found.partFiles, texts, sources: content.sources, byId, manuscript: content.manuscript, research: content.research, binaries: content.binaries ?? (() => []), asset: content.asset ?? (() => ({ problem: "not_here" })), documents: readOnce(content, settings) };
+  const catalogRevert = history && "unverifiable" in history
+    ? { unverifiable: true as const }
+    : history && "resurrected" in history && history.resurrected.length > 0
+      ? { findings: history.resurrected }
+      : undefined;
+  const corpus: Corpus = {
+    settings, records, partFiles: found.partFiles, texts, sources: content.sources, catalogFiles: catalog, byId,
+    manuscript: content.manuscript, research: content.research, binaries: content.binaries ?? (() => []),
+    asset: content.asset ?? (() => ({ problem: "not_here" })), documents: readOnce(content, settings),
+    ...(catalogRevert ? { catalogRevert } : {}),
+  };
   if (content.rules) corpus.rules = content.rules;
   if (content.report) corpus.report = content.report;
   return corpus;
@@ -445,10 +577,11 @@ export function loadCorpus(content: ProjectContent): Corpus {
 
 /** CONTRACT-001 E. An unreadable file has no canonical form, so its bytes are digested. */
 export function corpusDigest(corpus: Corpus): string {
-  const lines: [string, string][] = [corpus.settings, ...corpus.records.filter((f) => !f.path.startsWith("sources/"))].map((file) => [
-    file.path,
-    file.data ? digest(file.data) : file.bytes ? sha256(file.bytes) : "unreadable",
-  ]);
+  const catalog = corpus.catalogFiles.filter((file) => file.path.startsWith("catalog/"));
+  const recordDigest = (file: LoadedFile): string => file.data ? digest(file.data) : file.bytes ? sha256(file.bytes) : "unreadable";
+  const lines: [string, string][] = catalog.length > 0
+    ? [[corpus.settings.path, recordDigest(corpus.settings)], ...catalog.map((file): [string, string] => [file.path, file.bytes ? sha256(file.bytes) : "unreadable"])]
+    : [corpus.settings, ...corpus.records.filter((file) => !file.path.startsWith("sources/"))].map((file): [string, string] => [file.path, recordDigest(file)]);
   for (const file of corpus.sources) {
     lines.push([file.path, file.bytes ? fileDigest(new TextDecoder().decode(file.bytes)) : "unreadable"]);
   }

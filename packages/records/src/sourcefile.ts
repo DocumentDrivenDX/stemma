@@ -276,6 +276,38 @@ export function noteMarks(blocks: Block[]): { markers: string[]; notes: { label:
 export const partFile = (paged: boolean, index: number): string =>
   `${paged ? "pages/p" : "sections/s"}${String(index).padStart(4, "0")}.md`;
 
+/** The marker that opens one slice of `text.md`. The recorded length, not a later marker, ends the slice. */
+export const partMarker = (index: number): string => `<!-- stemma:part ${index} -->\n`;
+
+/** One `text.md`: each marker, then exactly the part's own bytes. A marker-shaped line inside a part stays in that part. */
+export function assembleMarkedText(parts: { index: number; text: string }[]): string {
+  return parts.map((part) => `${partMarker(part.index)}${part.text}`).join("");
+}
+
+/**
+ * Cuts `text.md` at the recorded lengths. The file is LF-normalized first, which is how a slice was stored.
+ * A marker inside a slice is body, because the next marker is not searched for.
+ */
+export function readMarkedSlices(text: string, parts: { index: number; bytes: number }[]): { slices: string[] } | { problem: string } {
+  const normal = Buffer.from(text.replace(/\r\n/g, "\n").replace(/\r/g, "\n"), "utf8");
+  let offset = 0;
+  const slices: string[] = [];
+  for (const part of parts) {
+    const marker = Buffer.from(partMarker(part.index), "utf8");
+    if (offset + marker.length > normal.length || !normal.subarray(offset, offset + marker.length).equals(marker)) {
+      return { problem: `index ${part.index} does not start at its marker` };
+    }
+    offset += marker.length;
+    if (!Number.isSafeInteger(part.bytes) || part.bytes < 0 || offset + part.bytes > normal.length) {
+      return { problem: `index ${part.index} is cut short` };
+    }
+    slices.push(normal.subarray(offset, offset + part.bytes).toString("utf8"));
+    offset += part.bytes;
+  }
+  if (offset !== normal.length) return { problem: "bytes follow the last slice" };
+  return { slices };
+}
+
 export const SOURCE_DIRECTORY_NAME = /^[a-z0-9][a-z0-9-]{0,79}$/;
 
 /** A name for a source directory taken from a citation key, or undefined when it gives no safe one. */

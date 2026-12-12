@@ -1,6 +1,6 @@
 // The `record` commands.
 import { InvalidInput, MARK_LIMITS, prepareRecord, prepareRecords, PUBLIC_NOTICE, recordList, validateFiles } from "@stemma/core";
-import { type JsonObject, KINDS, maybeRestricted, parseJson, PLACE_KINDS } from "@stemma/records";
+import { type JsonObject, KINDS, isObject, maybeRestricted, parseJson, PLACE_KINDS } from "@stemma/records";
 import { randomToken, readProject, writeProjectFile, writeStaged } from "@stemma/workspace";
 import { actorOf, openCorpus, type Options, readInput, reportRecords, requireProject, underWriteLock, usageError } from "../context.ts";
 import { recordEdit } from "../edit.ts";
@@ -23,6 +23,10 @@ function recordAdd(options: Options, kind: string | undefined): Promise<number> 
   if (list) return underWriteLock(options, () => addList(options, root, kind, list));
   return underWriteLock(options, () => {
     const corpus = openCorpus(root);
+    const supplied = parseJson(input).value;
+    if (isObject(supplied) && typeof supplied.id === "string" && corpus.byId.has(supplied.id)) {
+      throw new InvalidInput(`${supplied.id} already exists; record add does not overwrite.`);
+    }
     const actor = actorOf(options);
     const { id, path, text } = prepareRecord({ kind, input, corpus, ...(actor ? { actor } : {}), now: new Date(), token: randomToken });
     if (readProject(root).records.some((f) => f.path === path)) throw new InvalidInput(`${path} already exists; record add does not overwrite.`);

@@ -177,6 +177,37 @@
     ]
   },
   {
+    "id": "catalog.revert_resurrected",
+    "summary": "Reports a catalog line an authorized revert introduced when a current head still reaches it through prev, and the walk has not stopped at a save that names the line in after_revert.",
+    "limits": "It reads the selected commit's catalog and the revert messages in its history. A shallow clone, a missing blob, or a revert that names a commit this repository cannot verify is unverifiable. It does not report a line that is simply absent; that is a loss. Pending saves are not part of the walk.",
+    "findings": [
+      {
+        "reason": "reverted_line",
+        "message": "A current head still reaches a line an authorized revert introduced.",
+        "why": "A later merge or copy can put that line back without anyone choosing it. Citations that use it stay unchecked until a later save supersedes it.",
+        "suggestions": [
+          "Inspect the reverted version and the current head, named in the evidence. Correct the record, or save the version you mean with `record edit --keep` and `--after-revert` for each reverted digest."
+        ]
+      },
+      {
+        "reason": "history_unavailable",
+        "message": "The history this check needs is not available, so a reverted line could not be looked for.",
+        "why": "A shallow clone, a missing blob, or a revert message that names a commit this repository cannot verify leaves the question open.",
+        "suggestions": [
+          "Fetch the missing history, or check the project from a complete clone."
+        ]
+      },
+      {
+        "reason": "check_error",
+        "message": "The check itself failed while running, so this was not checked.",
+        "why": "This is a defect in Stemma, not a pass.",
+        "suggestions": [
+          "Report the defect together with the Stemma version."
+        ]
+      }
+    ]
+  },
+  {
     "id": "cite.format",
     "summary": "Run by a build of the chapter files. Each citation must be formatted as the records give it, with a source for its key and no difference between the version or number a record states and that of the text quoted, and a note whose citation names a passage must be given that passage's quotation.",
     "limits": "It does not judge the forms the citation style prints, which are unverified. It is not run by `check`.",
