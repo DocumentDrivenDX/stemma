@@ -215,8 +215,12 @@ holds, including a complete final row that has lost its LF.
 A **reverted line** is a line the reverted commit introduced relative to the chosen parent. It counts even if the revert did not remove it, as when compaction had copied it into another file, or if the revert left broken links. A revert excuses a line's absence only if the revert itself removed the line and left valid links, and no descendant of it in the selected history contains the line.
 
 When a revert removes a whole conversion and restores the old files holding those
-same record bodies, the conversion's lines do not count as reverted. Their absence
-is excused under the same rule until a descendant restores them.
+same record bodies, the lines that carried those records into the catalog do not
+count as reverted. Their absence is excused under the same rule until a descendant
+restores them. Saves made alongside the conversion still count as reverted.
+A new conversion retains those earlier conversion lines for records that are still
+present. An unchanged record reuses its earlier head, and a changed record
+continues it, so branches based on the earlier conversion keep their links.
 
 For each reverted line in the selected tree, walk back through `prev` from every current head of that ID, starting with the head itself. Do not go past a save that names the line in `after_revert`. If the walk reaches the line, report it.
 

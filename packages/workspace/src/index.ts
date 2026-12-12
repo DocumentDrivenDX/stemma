@@ -164,7 +164,7 @@ function readReport(root: string): ProjectContent["report"] {
 export function readProject(root: string): ProjectContent {
   const catalog = listCatalogFiles(root);
   const records = listFiles(root, "records");
-  const { expectation, saves, tree } = catalogCheckout(root, catalog, () => records);
+  const { expectation, saves, tree } = catalogCheckout(root, catalog);
   const history = catalogHistory(root, catalog.length > 0, tree);
   const content: ProjectContent = {
     settings: sourceFile(root, "stemma.json"),

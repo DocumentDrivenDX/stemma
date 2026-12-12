@@ -300,13 +300,20 @@ export function catalogPut(body: JsonObject, prev: string[] = [], after: string[
   return putLine(body, prev, after).text;
 }
 
-/** Encode the records moved by migration, retaining any recovered heads as predecessors. */
-export function migrationSegments(records: JsonObject[], recovered: CatalogLine[], afterRevert: ReadonlyMap<string, string[]>): SaveFile[] {
-  const heads = versionsById(recovered);
-  return pack(records.map((body) => {
+/** Convert the legacy records, reusing previously converted operations so
+ * branches based on an earlier conversion keep the same record ancestry. */
+export function migrationSegments(records: JsonObject[], recovered: CatalogLine[], returning: CatalogLine[], afterRevert: ReadonlyMap<string, string[]>): SaveFile[] {
+  const heads = versionsById([...recovered, ...returning]);
+  const lines = returning.map((line) => putLine(line.body, line.prev, line.after));
+  for (const body of records) {
     const id = String(body.id);
-    return putLine(body, currentHeads(heads.get(id) ?? []).map((line) => line.digest), afterRevert.get(id));
-  }));
+    const versions = currentHeads(heads.get(id) ?? []);
+    const after = afterRevert.get(id) ?? [];
+    const current = versions.length === 1 ? versions[0] : undefined;
+    if (current && canonical(current.body) === canonical(body) && after.every((digest) => current.after.includes(digest))) continue;
+    lines.push(putLine(body, versions.map((line) => line.digest), after));
+  }
+  return pack(lines);
 }
 
 /**
