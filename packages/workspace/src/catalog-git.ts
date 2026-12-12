@@ -68,3 +68,24 @@ export function checkMigrationIgnores(root: string, additions: string[]): void {
     `Git ignores files migration would add. Change the rules before migrating:\n${ignored.map(({ path, rule }) => `${path} (${rule})`).join("\n")}`,
   );
 }
+
+/** Ask Git about the paths before publishing them, even if they do not exist yet. */
+export function checkMigrationSparseOutputs(root: string, additions: string[]): void {
+  if (additions.length === 0) return;
+  const sparse = catalogGit(root, ["config", "--bool", "--get", "core.sparseCheckout"]);
+  if (sparse.status === 1 || (sparse.status === 0 && sparse.stdout.toString().trim() === "false")) return;
+
+  const advice = "Run git sparse-checkout disable to show them, then retry migration.";
+  const prefix = catalogGit(root, ["rev-parse", "--show-prefix"]);
+  const fromRoot = prefix.stdout.toString().replace(/\n$/, "");
+  const paths = additions.map((path) => fromRoot + path);
+  const checked = catalogGit(root, ["sparse-checkout", "check-rules", "-z"], `${paths.join("\0")}\0`);
+  if (sparse.status !== 0 || prefix.status !== 0 || checked.status !== 0) {
+    throw new MigrationRefused(`Git could not check the new files against the sparse checkout rules. ${advice}`);
+  }
+  const included = new Set(checked.stdout.toString().split("\0"));
+  const hidden = additions.filter((path) => !included.has(fromRoot + path));
+  if (hidden.length) throw new MigrationRefused(
+    `The sparse checkout excludes files migration would add: ${hidden.map((path) => JSON.stringify(path)).join(", ")}. ${advice}`,
+  );
+}

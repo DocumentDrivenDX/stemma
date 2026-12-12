@@ -73,6 +73,217 @@ describe("catalog migration", () => {
     expect(existsSync(join(root, ".stemma/pending-catalog.json"))).toBe(false);
   });
 
+  test.each(["edit", "delete", "fast-forward"])("a reset still restores legacy reads after a %s changes the legacy files", async (variant) => {
+    const root = project();
+    const corpus = loadCorpus(readProject(root));
+    const [other] = corpus.records.filter((file) => file.path.startsWith("records/") && file.data?.id !== SMALL_CITATION);
+    const oldFile = join(root, other!.path);
+    const original = readFileSync(oldFile);
+    if (variant === "fast-forward") {
+      git(root, "switch", "-c", "colleague");
+      writeFileSync(oldFile, canonical({ ...other!.data, x: { exemplar: "Colleague's edit" } }));
+      commit(root, "Colleague edits a record");
+      git(root, "switch", "main");
+    }
+    await apply(root, await list(root));
+    git(root, "reset", "--hard", "HEAD");
+    git(root, "clean", "-fd");
+    if (variant === "fast-forward") git(root, "merge", "--ff-only", "colleague");
+    else if (variant === "delete") git(root, "rm", "--", other!.path);
+    else writeFileSync(oldFile, canonical({ ...other!.data, x: { exemplar: "Hand edit" } }));
+    expect(variant === "delete" ? existsSync(oldFile) : readFileSync(oldFile).equals(original)).toBe(false);
+    const shown = await run(root, "record", "show", SMALL_CITATION);
+    expect(shown.code, shown.out + shown.err).toBe(0);
+    const patch = join(temporary(), "edit.json");
+    writeFileSync(patch, JSON.stringify({ set: { x: { exemplar: "New legacy edit" } } }));
+    const edited = await run(root, "record", "edit", SMALL_CITATION, "--input", patch, "--actor", "person:Fixture");
+    expect(edited.code, edited.out + edited.err).toBe(0);
+    expect(loadCorpus(readProject(root)).byId.get(SMALL_CITATION)?.data?.x).toEqual({ exemplar: "New legacy edit" });
+    expect(existsSync(join(root, ".stemma/pending-catalog.json"))).toBe(false);
+  });
+
+  test("deleting the only indexed record after undo leaves the conversion pending", async () => {
+    const root = project((root) => {
+      for (const { path } of readProject(root).records) {
+        if (!path.includes(SMALL_CITATION)) rmSync(join(root, path));
+      }
+    });
+    const plan = await list(root);
+    await apply(root, plan);
+    git(root, "reset", "--hard", "HEAD");
+    git(root, "clean", "-fd");
+    git(root, "rm", "--", plan.remove.find((path) => path.includes(SMALL_CITATION))!);
+    expect(readProject(root).catalogSaves).toHaveLength(1);
+  });
+
+  test.each([false, true])("git clean alone keeps the missing conversion pending (with source text: %s)", async (withText) => {
+    const root = project((root) => {
+      if (withText) return;
+      for (const path of ["sources", "records/citations", "records/passages"]) rmSync(join(root, path), { recursive: true });
+    });
+    await apply(root, await list(root));
+    git(root, "clean", "-fd");
+    const checked = await run(root, "check", "--all", json);
+    expect(checked.out).toContain("pending_save");
+    const input = join(temporary(), "source.json");
+    writeFileSync(input, JSON.stringify({ citation_key: "new1850" }));
+    const added = await run(root, "record", "add", "source", "--input", input, "--actor", "person:Fixture");
+    expect(added.code, added.out + added.err).toBe(5);
+    expect(readProject(root).catalogSaves).toHaveLength(1);
+    commit(root, "Commit the partial undo");
+    expect((await run(root, "check", "--all", json)).out).toContain("pending_save");
+  });
+
+  test("restoring only some indexed legacy files leaves the rest of the conversion pending", async () => {
+    const root = project();
+    await apply(root, await list(root));
+    git(root, "clean", "-fd");
+    git(root, "restore", "--", "records/sources", "sources");
+    expect(readProject(root).records.some(({ path }) => path.startsWith("records/sources/"))).toBe(true);
+    expect((await run(root, "check", "--all", json)).out).toContain("pending_save");
+  });
+
+  test.each([["reset", "clean"], ["clean", "reset"]])("git %s then %s restores only once both steps are done", async (first, second) => {
+    const root = project();
+    const original = [...loadCorpus(readProject(root)).byId.keys()].sort();
+    await apply(root, await list(root));
+    const args = (step: string) => step === "reset" ? ["reset", "--hard", "HEAD"] : ["clean", "-fd"];
+    git(root, ...args(first));
+    const halfway = readProject(root);
+    expect(halfway.catalogSaves).toHaveLength(1);
+    if (first === "reset") {
+      expect(halfway.records.some(({ path }) => path.includes(SMALL_CITATION))).toBe(true);
+      expect(halfway.catalog?.length).toBeGreaterThan(0);
+      expect((await run(root, "check", "--all", json)).out).toContain("A legacy record shares the project with catalog segments");
+    }
+    git(root, ...args(second));
+    const restored = readProject(root);
+    expect(restored.catalogSaves).toBeUndefined();
+    expect([...loadCorpus(restored).byId.keys()].sort()).toEqual(original);
+  });
+
+  test("an unstaged legacy deletion stays pending until Git stops expecting the file", async () => {
+    const root = project();
+    const plan = await list(root);
+    await apply(root, plan);
+    git(root, "reset", "--hard", "HEAD");
+    git(root, "clean", "-fd");
+    const path = plan.remove.find((name) => name.includes(SMALL_CITATION))!;
+    rmSync(join(root, path));
+    expect((await run(root, "check", "--all", json)).out).toContain("pending_save");
+    git(root, "add", "-u", "--", path);
+    expect(readProject(root).catalogSaves).toBeUndefined();
+  });
+
+  test("missing unpublished segments still count as pending when Git has not restored the legacy layout", async () => {
+    const root = project();
+    await apply(root, await list(root));
+    rmSync(join(root, "catalog"), { recursive: true });
+    const content = readProject(root);
+    expect(content.records.filter(({ path }) => path.endsWith(".json"))).toEqual([]);
+    expect(content.catalogSaves).toHaveLength(1);
+    const check = await run(root, "check", "--all", json);
+    expect(check.out).toContain("pending_save");
+    expect(check.out).toContain(content.catalogSaves![0]!.id);
+  });
+
+  test.each([false, true])("popping a converted stash after a Stemma write explains its segments (staged: %s)", async (staged) => {
+    const root = project();
+    await apply(root, await list(root));
+    if (staged) git(root, "add", "-A");
+    git(root, "stash", "push", "--include-untracked");
+    expect((await run(root, "record", "show", SMALL_CITATION)).code).toBe(0);
+    const fmt = await run(root, "fmt");
+    expect(fmt.code, fmt.out + fmt.err).toBe(0);
+    expect(existsSync(join(root, ".stemma/pending-catalog.json"))).toBe(true);
+    git(root, "stash", "pop");
+    const restored = loadCorpus(readProject(root));
+    expect(restored.catalog!.problems).toEqual([]);
+    expect(restored.byId.has(SMALL_CITATION)).toBe(true);
+  });
+
+  test("listing after a reset names a missing later save, without claiming both layouts are on disk", async () => {
+    const root = project();
+    await apply(root, await list(root));
+    const patch = join(temporary(), "edit.json");
+    writeFileSync(patch, JSON.stringify({ set: { x: { exemplar: "Later save" } } }));
+    const edited = await run(root, "record", "edit", SMALL_CITATION, "--input", patch, "--actor", "person:Fixture");
+    expect(edited.code, edited.out + edited.err).toBe(0);
+    const saves = readProject(root).catalogSaves!;
+    expect(saves).toHaveLength(2);
+    const later = saves[1]!.id;
+    git(root, "reset", "--hard", "HEAD");
+    git(root, "clean", "-fd");
+    const refused = await run(root, "migrate", "--list", json);
+    expect(refused.code).toBe(5);
+    expect(refused.out).toContain(later);
+    expect(refused.out).not.toContain(saves[0]!.id);
+    expect(refused.out).toContain("catalog discard-pending");
+    expect(refused.out).not.toContain("both present");
+    const discarded = await run(root, "catalog", "discard-pending", later);
+    expect(discarded.code, discarded.out + discarded.err).toBe(0);
+    expect((await list(root)).add.some((path) => path.startsWith("catalog/"))).toBe(true);
+  });
+
+  test.each([
+    { shown: ["records/sources", "sources"], hidden: SMALL_CITATION },
+    { shown: ["records"], hidden: "sources/volume1850/source.md" },
+  ])("migration refuses when a sparse checkout hides $hidden", async ({ shown, hidden }) => {
+    const root = project();
+    const plan = await list(root);
+    git(root, "sparse-checkout", "set", "--cone", ...shown);
+    for (const args of [["--list"], ["--apply", plan.digest]]) {
+      const refused = await run(root, "migrate", ...args, json);
+      expect(refused.code, refused.out + refused.err).toBe(5);
+      expect(refused.out).toContain(hidden);
+      expect(refused.out).toContain("git sparse-checkout disable");
+      expect(git(root, "status", "--porcelain")).toBe("");
+    }
+    git(root, "sparse-checkout", "disable");
+    expect((await list(root)).digest).toBe(plan.digest);
+    git(root, "sparse-checkout", "set", "--cone", "records", "sources", "catalog");
+    expect(existsSync(join(root, "report/report.src"))).toBe(false);
+    expect((await list(root)).digest).toBe(plan.digest);
+    await apply(root, plan);
+  });
+
+  test.each([
+    { rules: ["--cone", "records", "sources"], excluded: "catalog/seg-" },
+    { rules: ["--no-cone", "/*", "!/sources/*/text.md"], excluded: "sources/volume1850/text.md" },
+  ])("migration refuses before creating $excluded outside the sparse checkout", async ({ rules, excluded }) => {
+    const root = project();
+    const plan = await list(root);
+    git(root, "sparse-checkout", "set", ...rules);
+    for (const args of [["--list"], ["--apply", plan.digest]]) {
+      const refused = await run(root, "migrate", ...args, json);
+      expect(refused.code, refused.out + refused.err).toBe(5);
+      expect(refused.out).toContain(excluded);
+      expect(refused.out).toContain("git sparse-checkout disable");
+      expect(git(root, "status", "--porcelain")).toBe("");
+    }
+    expect(plan.remove.every((path) => existsSync(join(root, path)))).toBe(true);
+    git(root, "sparse-checkout", "disable");
+    await apply(root, plan);
+    commit(root, "Convert with all outputs visible");
+    const clone = join(temporary(), "clone");
+    git(root, "clone", "--", root, clone);
+    expect((await run(clone, "record", "show", SMALL_CITATION)).code).toBe(0);
+  });
+
+  test("migration recovery refuses when the sparse rules change before publication", async () => {
+    const root = project();
+    const plan = await list(root);
+    await interrupt(root, plan, "journal");
+    git(root, "sparse-checkout", "set", "--cone", "records", "sources");
+    const refused = await run(root, "migrate", "--apply", plan.digest, json);
+    expect(refused.code, refused.out + refused.err).toBe(5);
+    expect(refused.out).toContain("git sparse-checkout disable");
+    expect(plan.remove.every((path) => existsSync(join(root, path)))).toBe(true);
+    expect(plan.add.every((path) => !existsSync(join(root, path)))).toBe(true);
+    git(root, "sparse-checkout", "disable");
+    await apply(root, plan);
+  });
+
   test("Git ignore rules block migration output and flag even committed segments", async () => {
     const root = project();
     const plan = await list(root);
@@ -292,6 +503,47 @@ describe("catalog migration", () => {
     expect((await run(root, "check", "--all", json)).out).not.toContain("reverted_line");
   });
 
+  test("undoing the revert of a conversion with an edit restores only the unchanged records", async () => {
+    const root = project();
+    const before = loadCorpus(readProject(root));
+    const other = [...before.byId.values()].find(({ path, data }) => path.startsWith("records/") && data?.kind === "source")!;
+    const otherId = String(other.data!.id);
+    await apply(root, await list(root));
+    const patch = join(temporary(), "edit.json");
+    writeFileSync(patch, JSON.stringify({ set: { x: { exemplar: "Saved with the conversion" } } }));
+    const changed = await run(root, "record", "edit", SMALL_CITATION, "--input", patch, "--actor", "person:Fixture");
+    expect(changed.code, changed.out + changed.err).toBe(0);
+    commit(root, "Convert and edit one record");
+    git(root, "revert", "--no-edit", "HEAD");
+    git(root, "revert", "--no-edit", "HEAD");
+
+    const restored = loadCorpus(readProject(root));
+    expect([...restored.byId.keys()].sort()).toEqual([...before.byId.keys()].filter((id) => id !== SMALL_CITATION).sort());
+    expect(restored.catalogRevert).toMatchObject({ findings: [expect.objectContaining({ id: SMALL_CITATION })] });
+    expect((await run(root, "record", "show", otherId)).code).toBe(0);
+    const edited = await run(root, "record", "edit", otherId, "--input", patch, "--actor", "person:Fixture");
+    expect(edited.code, edited.out + edited.err).toBe(0);
+  });
+
+  test("undoing the revert of a squash also separates a legacy edit made before conversion", async () => {
+    const root = project();
+    const before = loadCorpus(readProject(root));
+    const legacy = before.byId.get(SMALL_CITATION)!;
+    git(root, "switch", "-c", "convert-and-edit");
+    writeFileSync(join(root, legacy.path), canonical({ ...legacy.data, x: { exemplar: "Edited before conversion" } }));
+    commit(root, "Edit the legacy citation");
+    await apply(root, await list(root));
+    commit(root, "Convert with the edit");
+    git(root, "switch", "main");
+    git(root, "merge", "--squash", "convert-and-edit");
+    commit(root, "Squash the legacy edit and conversion");
+    git(root, "revert", "--no-edit", "HEAD");
+    git(root, "revert", "--no-edit", "HEAD");
+    const restored = loadCorpus(readProject(root));
+    expect([...restored.byId.keys()].sort()).toEqual([...before.byId.keys()].filter((id) => id !== SMALL_CITATION).sort());
+    expect(restored.catalogRevert).toMatchObject({ findings: [expect.objectContaining({ id: SMALL_CITATION })] });
+  });
+
   test("a revert that restores different legacy content still reverts the catalog lines", async () => {
     const root = project();
     const record = loadCorpus(readProject(root)).byId.get(SMALL_CITATION)!;
@@ -305,18 +557,80 @@ describe("catalog migration", () => {
     expect((await run(root, "check", "--all", json)).out).toContain("reverted_line");
   });
 
-  test("third conversion acknowledges both earlier reverted versions", async () => {
+  test("third conversion acknowledges both earlier reverted edits", async () => {
     const root = project();
     const previous: string[] = [];
     for (let i = 0; i < 3; i++) {
       await apply(root, await list(root));
       const head = loadCorpus(readProject(root)).catalog!.heads.find((entry) => entry.id === SMALL_CITATION)!;
       expect(head.after).toEqual(previous.toSorted());
-      previous.push(head.digest);
-      commit(root, `Conversion ${i + 1}`);
-      if (i < 2) git(root, "revert", "--no-edit", "HEAD");
+      if (i === 2) break;
+      const patch = join(temporary(), "edit.json");
+      writeFileSync(patch, JSON.stringify({ set: { x: { exemplar: `Edit ${i + 1}` } } }));
+      const edited = await run(root, "record", "edit", SMALL_CITATION, "--input", patch, "--actor", "person:Fixture");
+      expect(edited.code, edited.out + edited.err).toBe(0);
+      previous.push(loadCorpus(readProject(root)).catalog!.heads.find((entry) => entry.id === SMALL_CITATION)!.digest);
+      commit(root, `Conversion and edit ${i + 1}`);
+      git(root, "revert", "--no-edit", "HEAD");
     }
     expect((await run(root, "check", "--all", json)).out).not.toContain("reverted_line");
+  });
+
+  test("repeating a conversion reuses the operations from a squash-merged topic", async () => {
+    const root = project();
+    git(root, "switch", "-c", "conversion-topic");
+    const first = await list(root);
+    await apply(root, first);
+    commit(root, "Convert on the topic");
+    git(root, "switch", "main");
+    git(root, "merge", "--squash", "conversion-topic");
+    commit(root, "Squash conversion");
+    git(root, "revert", "--no-edit", "HEAD");
+    const repeat = await list(root);
+    expect(repeat.add).toEqual(first.add);
+    await apply(root, repeat);
+    commit(root, "Convert again");
+    git(root, "merge", "--no-edit", "conversion-topic");
+    const post = loadCorpus(readProject(root));
+    expect(post.catalog!.problems).toEqual([]);
+    expect(post.catalog!.heads.length).toBe(post.byId.size - post.texts.size);
+    expect((await run(root, "record", "show", SMALL_CITATION)).code).toBe(0);
+    const check = await run(root, "check", "--all", json);
+    expect(check.out).not.toContain("multiple_heads");
+    expect(check.out).not.toContain("reverted_line");
+  });
+
+  test.each([false, true])("an earlier topic keeps its predecessor when merged (same record: %s)", async (sameRecord) => {
+    const root = project();
+    const before = loadCorpus(readProject(root));
+    const other = sameRecord ? before.byId.get(SMALL_CITATION)! : before.records.find((file) => file.data?.kind === "source")!;
+    await apply(root, await list(root));
+    const original = loadCorpus(readProject(root)).catalog!.heads.find((line) => line.id === SMALL_CITATION)!;
+    commit(root, "Convert");
+    git(root, "switch", "-c", "edit-topic");
+    const patch = join(temporary(), "edit.json");
+    writeFileSync(patch, JSON.stringify({ set: { x: { exemplar: "Topic edit" } } }));
+    const edited = await run(root, "record", "edit", SMALL_CITATION, "--input", patch, "--actor", "person:Fixture");
+    expect(edited.code, edited.out + edited.err).toBe(0);
+    commit(root, "Edit on the old conversion");
+    git(root, "switch", "main");
+    git(root, "revert", "--no-edit", "HEAD");
+    writeFileSync(join(root, other.path), canonical({ ...other.data, x: { exemplar: "Legacy edit on main" } }));
+    commit(root, "Edit a legacy record");
+    await apply(root, await list(root));
+    commit(root, "Convert again");
+    git(root, "merge", "--no-edit", "edit-topic");
+    const corpus = loadCorpus(readProject(root));
+    expect(corpus.catalog!.problems).toEqual([]);
+    expect(corpus.catalog!.lines.some((line) => line.digest === original.digest)).toBe(true);
+    if (sameRecord) {
+      expect(corpus.catalog!.heads.filter((line) => line.id === SMALL_CITATION).map((line) => line.body.x))
+        .toEqual(expect.arrayContaining([{ exemplar: "Topic edit" }, { exemplar: "Legacy edit on main" }]));
+      expect(corpus.byId.has(SMALL_CITATION)).toBe(false);
+    } else {
+      expect(corpus.byId.get(SMALL_CITATION)?.data?.x).toEqual({ exemplar: "Topic edit" });
+      expect(corpus.byId.get(String(other.data!.id))?.data?.x).toEqual({ exemplar: "Legacy edit on main" });
+    }
   });
 
   test("repeat conversion repairs a whole revert after a rebase", async () => {
@@ -451,6 +765,7 @@ async function interrupt(root: string, plan: Plan, stage: string): Promise<void>
       fs.renameSync(...args);
       const to = name(args[1]);
       if (stage === "journal" && to.endsWith("/.stemma/journal.json")) pause();
+      if (stage === "pending" && to.endsWith("/.stemma/pending-catalog.json")) pause();
       if (stage === "publishing" && to.includes("/catalog/seg-") && name(args[0]).includes("/.stemma/staging/")) pause();
     }
     export function rmSync(...args) {
@@ -543,6 +858,20 @@ describe("interrupted migration", () => {
     expect(interrupted.out).toContain("stale_input");
     expect(readFileSync(join(root, legacy))).toEqual(before);
     await apply(root, await list(root));
+  }, 20000);
+
+  test("a reset before the receipt still restores legacy reads on the first command", async () => {
+    const root = project();
+    const plan = await list(root);
+    await interrupt(root, plan, "pending");
+    expect(existsSync(join(root, ".stemma/migration-receipt.json"))).toBe(false);
+    git(root, "reset", "--hard", "HEAD");
+    git(root, "clean", "-fd");
+    git(root, "rm", "--", plan.remove.find((path) => path.startsWith("records/") && !path.includes(SMALL_CITATION))!);
+    const shown = await run(root, "record", "show", SMALL_CITATION);
+    expect(shown.code, shown.out + shown.err).toBe(0);
+    expect(existsSync(join(root, ".stemma/journal.json"))).toBe(false);
+    expect(existsSync(join(root, ".stemma/pending-catalog.json"))).toBe(false);
   }, 20000);
 
   test("a hand edit after interruption survives recovery", async () => {

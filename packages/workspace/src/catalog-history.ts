@@ -162,30 +162,41 @@ function legacyRecords(root: string, commit: string): Map<string, string> | unde
   return files;
 }
 
-/** Verify that the conversion removed those files and that its revert restored
- * the same saved records in the old layout, using Git trees alone. */
-function conversionRollback(root: string, base: string, converted: string, revert: string, added: Map<string, string>, trees: HistoryTrees): boolean {
+/** Identify the operations that carried the restored legacy records into the
+ * catalog. A save included beside the conversion still counts as a revert. */
+function conversionRollback(root: string, base: string, converted: string, revert: string, added: Map<string, string>, trees: HistoryTrees, earlier: ReadonlySet<string>): Set<string> {
+  const none = new Set<string>();
   const old = legacyRecords(root, base);
-  if (!old?.size || legacyRecords(root, converted)?.size !== 0) return false;
+  if (!old?.size || legacyRecords(root, converted)?.size !== 0) return none;
   const restored = legacyRecords(root, revert);
-  if (restored?.size !== old.size || [...old].some(([path, oid]) => restored.get(path) !== oid)) return false;
+  if (restored?.size !== old.size || [...old].some(([path, oid]) => restored.get(path) !== oid)) return none;
 
   const blobs = readBlobs(root, [...old.values()]);
   const catalog = trees.records(added);
-  if (!blobs || !catalog?.valid) return false;
-  const groups = [...versionsById(catalog.lines).values()];
-  if (groups.some((group) => linkProblem(group))) return false;
-  const heads = groups.flatMap(currentHeads);
-  const bodies = new Map(heads.map(({ id, body }) => [id, canonical(body)]));
-  if (heads.length !== old.size || bodies.size !== old.size) return false;
+  if (!blobs || !catalog?.valid) return none;
+  const groups = versionsById(catalog.lines);
+  if ([...groups.values()].some((group) => linkProblem(group))) return none;
+  const bodies = new Map<string, string>();
   for (const oid of old.values()) {
     try {
       const { value, forbidden } = parseJson(blobs.get(oid)!.toString("utf8"));
-      if (forbidden.length || !isObject(value) || typeof value.id !== "string" || bodies.get(value.id) !== canonical(value)) return false;
-      bodies.delete(value.id);
-    } catch { return false; }
+      if (forbidden.length || !isObject(value) || typeof value.id !== "string" || bodies.has(value.id)) return none;
+      bodies.set(value.id, canonical(value));
+    } catch { return none; }
   }
-  return bodies.size === 0;
+  const migrated = new Set<string>();
+  for (const [id, body] of bodies) {
+    const group = groups.get(id) ?? [];
+    const previous = group.filter((line) => earlier.has(line.line));
+    const earlierDigests = new Set(previous.map((line) => line.digest));
+    const matches = group.filter((line) => canonical(line.body) === body);
+    const carry = new Set(matches.filter((line) => !earlier.has(line.line)
+      && line.prev.every((prev) => earlierDigests.has(prev))).map((line) => line.line));
+    if (carry.size > 1 || (carry.size === 0 && !matches.some((line) => earlier.has(line.line)))) continue;
+    for (const line of previous) migrated.add(line.line);
+    for (const line of carry) migrated.add(line);
+  }
+  return migrated;
 }
 
 /**
@@ -196,7 +207,7 @@ function conversionRollback(root: string, base: string, converted: string, rever
  * the reverted commit. A message whose target was unreachable from the revert
  * contributes no evidence.
  */
-function classifiedRevert(root: string, commit: string, body: string, trees: HistoryTrees, touches: Map<string, Touch>): { introduced: string[]; excused: string[]; rollback?: true } | "no" | "unverifiable" {
+function classifiedRevert(root: string, commit: string, body: string, trees: HistoryTrees, touches: Map<string, Touch>, earlier: ReadonlySet<string>): { introduced: string[]; excused: string[]; rollback?: Set<string> } | "no" | "unverifiable" {
   const match = new RegExp(`^This reverts commit (${FULL_OID})(?:,\\s+reversing\\s+changes made to\\s+(${FULL_OID}))?\\.$`, "m").exec(body);
   if (!match) return "no";
   const named = match[1]!;
@@ -231,9 +242,9 @@ function classifiedRevert(root: string, commit: string, body: string, trees: His
   if (!now || !records) return "unverifiable";
   const valid = records.valid && [...versionsById(records.lines).values()].every((group) => !linkProblem(group));
   const excused = valid ? introduced.filter((line) => removed.has(line) && !now.has(line)) : [];
-  if (base && parentTree.size === 0 && resultTree.size === 0 && introduced.length === excused.length
-    && conversionRollback(root, base, reverted, commit, added, trees)) {
-    return { introduced: [], excused, rollback: true };
+  if (base && parentTree.size === 0 && resultTree.size === 0 && introduced.length === excused.length) {
+    const rollback = conversionRollback(root, base, reverted, commit, added, trees, earlier);
+    if (rollback.size) return { introduced: introduced.filter((line) => !rollback.has(line)), excused, rollback };
   }
   return { introduced, excused };
 }
@@ -362,12 +373,12 @@ export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, 
         for (const revert of excused.get(line) ?? []) addMembers(voided, line, [revert]);
       }
     }
-    const found = touch ? classifiedRevert(root, commit, bodies.get(commit) ?? "", trees, touches) : "no";
+    const found = touch ? classifiedRevert(root, commit, bodies.get(commit) ?? "", trees, touches, rolledBack) : "no";
     if (found === "unverifiable") return { unverifiable: true };
     if (found !== "no") {
       for (const line of found.introduced) addMembers(reverted, line, [commit]);
       for (const line of found.excused) addMembers(excused, line, [commit]);
-      if (found.rollback) for (const line of found.excused) rolledBack.add(line);
+      for (const line of found.rollback ?? []) rolledBack.add(line);
     }
     state.set(commit, { demanded, excused, voided, reverted, rolledBack });
   }

@@ -8,9 +8,9 @@ import { dirname, join } from "node:path";
 import { nextCatalogSave, segmentHash, sha256 } from "@stemma/records";
 import { listCatalogFiles, listFiles, randomToken, safeTarget, UnsafePath, writeProjectFile } from "./index.ts";
 import { treeState } from "./tree-state.ts";
-import { checkMigrationIgnores } from "./catalog-git.ts";
+import { checkMigrationIgnores, checkMigrationSparseOutputs } from "./catalog-git.ts";
 import { catalogHistory } from "./catalog-history.ts";
-import { MIGRATION_RECEIPT, PENDING, catalogCheckout, type PendingSpec, pendingOrigin, recordPendingSave, validPending } from "./pending-catalog.ts";
+import { MIGRATION_RECEIPT, PENDING, catalogCheckout, isMigrationSave, type PendingSpec, type PendingOrigin, pendingOrigin, recordPendingSave, validPending } from "./pending-catalog.ts";
 
 const LOCK = ".stemma/write.lock";
 const JOURNAL = ".stemma/journal.json";
@@ -87,8 +87,8 @@ function acquire(root: string): () => void {
 }
 
 function pruneUndoneMigration(root: string): void {
-  if (!existsSync(join(root, PENDING)) || !existsSync(join(root, MIGRATION_RECEIPT))) return;
-  if (listCatalogFiles(root).length === 0) catalogCheckout(root, [], () => listFiles(root, "records"), true);
+  if (!existsSync(join(root, PENDING))) return;
+  if (listCatalogFiles(root).length === 0) catalogCheckout(root, [], true);
 }
 
 /** Runs `work` while holding the write lock. A lock left by a process that has ended is taken over. */
@@ -128,7 +128,7 @@ const writable = (path: string): boolean => path === "stemma.json" || path === "
 interface Journal { token: string; files: string[]; pending?: PendingSpec; migration?: MigrationJournal }
 interface MigrationJournal {
   digest: string;
-  origin: Omit<PendingSpec, "add">;
+  origin: PendingOrigin;
   publish: { path: string; before?: string; after: string }[];
   remove: { path: string; before: string }[];
 }
@@ -171,12 +171,17 @@ function moveMigration(root: string, token: string, plan: MigrationJournal): voi
   } catch (error) {
     // Git or a hand edit superseded the migration. Keep the working files and
     // discard only our staging area, so another command can inspect the damage.
+    const reset = error instanceof StaleInput && listCatalogFiles(root).length === 0
+      && catalogCheckout(root, [], true, plan).undone.some((save) => isMigrationSave(save, plan));
     finishJournal(root);
+    if (reset) return;
     if (error instanceof StaleInput || error instanceof UnsafePath) throw new MigrationInterrupted(error.message);
     throw error;
   }
-  // Ignore rules can change outside the checkout and while a journal is waiting.
-  checkMigrationIgnores(root, plan.publish.filter((file) => !file.before).map((file) => file.path));
+  // Git's rules can change without changing HEAD while a journal is waiting.
+  const additions = plan.publish.filter((file) => !file.before).map((file) => file.path);
+  checkMigrationIgnores(root, additions);
+  checkMigrationSparseOutputs(root, additions);
   for (const { path, after } of plan.publish) {
     if (fileHash(root, path) === after) continue;
     const target = safeTarget(root, path);
@@ -192,7 +197,9 @@ function moveMigration(root: string, token: string, plan: MigrationJournal): voi
     if (current !== before) throw new StaleInput(path);
     rmSync(safeTarget(root, path));
   }
-  recordPendingSave(root, { ...plan.origin, add: plan.publish.filter((file) => segmentHash(file.path)).map((file) => file.path) });
+  recordPendingSave(root, {
+    ...plan.origin, migration: plan.digest, add: plan.publish.filter((file) => segmentHash(file.path)).map((file) => file.path),
+  });
   writeProjectFile(root, MIGRATION_RECEIPT, `${JSON.stringify(plan)}\n`);
   finishJournal(root);
 }
@@ -255,7 +262,7 @@ type SaveFile = { path: string; text: string };
 /** Turn logical record files into immutable segments only on a converted project. */
 export function catalogSaveFiles(root: string, records: SaveFile[], options?: Parameters<typeof nextCatalogSave>[3]): SaveFile[] | undefined {
   const catalog = listCatalogFiles(root);
-  const { expectation, tree } = catalogCheckout(root, catalog, () => listFiles(root, "records"));
+  const { expectation, tree } = catalogCheckout(root, catalog);
   if (!expectation && catalog.length === 0) {
     const history = catalogHistory(root, false, tree);
     if ("unverifiable" in history || history.loss.length > 0) {
