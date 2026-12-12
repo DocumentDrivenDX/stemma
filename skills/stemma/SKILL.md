@@ -619,6 +619,13 @@ is running.
 
 ## Stemma's tools
 
+When the author asks to convert a project to catalog storage, run
+`migrate --list` from the clean Git checkout and show the proposed changes.
+Apply the listed digest with `migrate --apply <digest>`. Keep all changed files
+together in one Git commit. If the run stops partway through, rerun the same
+apply command. The manifest and any legacy parts for missing or damaged source
+text stay in place until the recorded parts can be recovered.
+
 Where your host starts the plugin's MCP server (Claude Code does), you have the
 Stemma tools `status`, `search`, `source_view`, `open` and `stop` (in Claude
 Code, `mcp__plugin_stemma_stemma__search` and so on). If you do not have them,

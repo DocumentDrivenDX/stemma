@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { canonical, PROJECT_FORMAT, PROJECT_SCHEMA, segmentHash, type ProjectContent, type SourceFile } from "@stemma/records";
+import { gitIgnored } from "./catalog-git.ts";
 import { catalogHistory } from "./catalog-history.ts";
 import { catalogCheckout } from "./pending-catalog.ts";
 import { readAsset } from "./assets.ts";
@@ -18,6 +19,7 @@ export * from "./assets.ts";
 export * from "./discover.ts";
 export * from "./fetch.ts";
 export * from "./inputs.ts";
+export * from "./migration.ts";
 export * from "./originals.ts";
 export * from "./outputs.ts";
 export * from "./restricted.ts";
@@ -161,15 +163,21 @@ function readReport(root: string): ProjectContent["report"] {
 
 export function readProject(root: string): ProjectContent {
   const catalog = listCatalogFiles(root);
-  const { expectation, saves, tree } = catalogCheckout(root, catalog);
+  const records = listFiles(root, "records");
+  const { expectation, saves, tree } = catalogCheckout(root, catalog, () => records);
   const history = catalogHistory(root, catalog.length > 0, tree);
   const content: ProjectContent = {
     settings: sourceFile(root, "stemma.json"),
-    records: listFiles(root, "records"),
+    records,
     sources: listFiles(root, "sources"),
-    ...(expectation ? { catalog } : {}),
+    ...(expectation ? {
+      catalog,
+      ignoredCatalog: () => gitIgnored(root, [...new Set([
+        ...catalog.map((file) => file.path), ...("paths" in expectation ? expectation.paths : []),
+      ])]) ?? [],
+    } : {}),
     ...(expectation ? { catalogExpectation: expectation } : {}),
-    ...("unverifiable" in history || history.loss.length > 0 || history.reverted.size > 0 ? { catalogHistory: history } : {}),
+    ...("unverifiable" in history || history.loss.length > 0 || history.reverted.size > 0 || history.rolledBack.size > 0 ? { catalogHistory: history } : {}),
     ...(saves.length > 0 ? { catalogSaves: saves } : {}),
     manuscript: listFiles(root, "manuscript"),
     research: listFiles(root, "research"),

@@ -237,8 +237,7 @@ account and disk protection.
 ## Migration Strategy
 
 - Tooling: a versioned `migrate` step in the command line, one per format
-  increment; no database migration tool, because the index is rebuilt. Not
-  built: no format change has needed one yet, and `migrate` exits 2.
+  increment. The catalog migration uses this command. The index is rebuilt.
 - Approach: a migration runs only on the author's request. `migrate --list`
   lists every file change and the review marks, support records,
   confirmations, and annotations that will end, and writes nothing;
@@ -249,7 +248,8 @@ account and disk protection.
   and IDs. It changes no source text, and it never rewrites a binding to keep one
   alive.
 - Rollback: the author commits before migrating, and rollback is git. `migrate`
-  warns when the tree is not clean. Older tools open newer projects read-only.
+  requires a clean committed project tree before publishing. Older tools open
+  newer projects read-only.
   The storage migration's pin, staged check, replay, unmigrated branch, and
   revert limits are the storage plan. A revert that drops a line a later line
   names leaves the catalog incomplete.

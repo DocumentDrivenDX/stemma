@@ -691,6 +691,9 @@ export const TEMPLATES = {
   "catalog.incomplete:missing_or_invalid": explain(
     "The catalog is incomplete.", "Stemma cannot account for every record version in this checkout.",
     ["Compare the named path with Git. Recover missing bytes, or commit or move aside an unexplained segment."]),
+  "catalog.incomplete:ignored_segment": explain(
+    "A Git ignore rule matches this catalog segment.", "New catalog files that match the rule may be left out of commits.",
+    ["Change the named ignore rule and add the affected segment to Git."]),
   "catalog.incomplete:pending_save": explain(
     "A pending catalog save is incomplete.", "Its expected bytes could not be found or read in this checkout.",
     ["Recover the segment, or run `catalog discard-pending <save-id>` with the save ID if you intentionally discarded the save."]),

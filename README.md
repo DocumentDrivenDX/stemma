@@ -279,6 +279,12 @@ original file.
 
 ## Layout
 
+To move an existing project to the catalog format, start with a clean Git
+checkout and run `stemma migrate --list`. Read the proposed file changes, then
+run `stemma migrate --apply <digest>` with the digest from that list. Commit
+the migration together so it can be reverted with Git. Missing or damaged
+source text stays in its previous layout until the recorded parts are recovered.
+
 ```text
 .claude-plugin/   the plugin manifest
 skills/stemma/    the single public skill

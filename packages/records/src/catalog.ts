@@ -66,10 +66,20 @@ export function catalogFilesOf(files: StoredFile[]): boolean {
   return files.some((file) => SEGMENT.test(file.path));
 }
 
+export interface CatalogLoss {
+  line: string;
+  path: string;
+  /** Commit that removed the segment. The named blob is from a parent. */
+  commit: string;
+  blob: string;
+  id?: string;
+}
+
 export interface CatalogProblem {
   path: string;
   detail: string;
   id?: string;
+  loss?: CatalogLoss;
 }
 
 export interface CatalogRead {
@@ -288,6 +298,15 @@ function putLine(body: JsonObject, prev: string[], after: string[] = []) {
 /** One catalog put, including an explicit acknowledgement of reverted digests. */
 export function catalogPut(body: JsonObject, prev: string[] = [], after: string[] = []): string {
   return putLine(body, prev, after).text;
+}
+
+/** Encode the records moved by migration, retaining any recovered heads as predecessors. */
+export function migrationSegments(records: JsonObject[], recovered: CatalogLine[], afterRevert: ReadonlyMap<string, string[]>): SaveFile[] {
+  const heads = versionsById(recovered);
+  return pack(records.map((body) => {
+    const id = String(body.id);
+    return putLine(body, currentHeads(heads.get(id) ?? []).map((line) => line.digest), afterRevert.get(id));
+  }));
 }
 
 /**

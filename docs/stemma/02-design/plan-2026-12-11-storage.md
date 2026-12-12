@@ -261,7 +261,7 @@ unacknowledged path.
    trailing bytes fail. Update README, skill and command examples when the
    writer ships. Warn in README and the skill that dropping a save in a
    rebase while keeping a compaction that copied it can keep the dropped edit.
-4. **Migration.** Exercise interruption during staging, publishing and worktree
+4. **Migration.** Ship before catalog compaction. Exercise interruption during staging, publishing and worktree
    update; replay of old topics after merging the last pre-migration main; immediate
    and dependent reverts; and later restoration of an old missing or damaged
    source. An old topic's edited page is replayed into `text.md` with a new

@@ -146,6 +146,7 @@ export interface SourceTextPlan {
   files: FileWrite[];
   records: RecordWrite[];
   parts: number;
+  partDigests: string[];
   paged: boolean;
 }
 
@@ -249,7 +250,7 @@ export function planSourceText(corpus: Corpus, request: NewSourceText): SourceTe
   };
   assertValid("SourceText", "source_text", canonical(front));
   files.push({ path: `${directory}/source.md`, text: serializeManifest(front) });
-  return { source, new_source: !named, text: id, directory, files, records, parts: entries.length, paged: converted.paged };
+  return { source, new_source: !named, text: id, directory, files, records, parts: entries.length, partDigests: entries.map((entry) => entry.sha256), paged: converted.paged };
 }
 
 function loadedText(corpus: Corpus, id: string) {

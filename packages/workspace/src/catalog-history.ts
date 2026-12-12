@@ -6,22 +6,23 @@
 // through prev from a current head reaches it. The walk stops at a save whose
 // after_revert names that line. Pending saves are not part of this check.
 // A shallow history, or a blob the walk needs, is unverifiable.
-import { type CatalogLine, type CatalogRevertFinding, linkProblem, currentHeads, revertedHeads, segmentHash, segmentLines, sha256, versionsById } from "@stemma/records";
+import { canonical, isObject, parseJson, type CatalogLine, type CatalogRevertFinding, type CatalogLoss, linkProblem, currentHeads, revertedHeads, segmentHash, segmentLines, sha256, versionsById } from "@stemma/records";
 import { catalogEntries, catalogGit as git, readBlobs } from "./catalog-git.ts";
 
 const FULL_OID = "(?:[0-9a-f]{40}|[0-9a-f]{64})";
 
-interface Touch { commit: string; removed: string[]; added: Map<string, string> }
+interface Touch { commit: string; removed: Map<string, string>; added: Map<string, string> }
 interface Hist {
   demanded: Set<string>;
   excused: Map<string, Set<string>>;
   voided: Map<string, Set<string>>;
   reverted: Map<string, Set<string>>;
+  rolledBack: Set<string>;
 }
 
 export type { CatalogRevertFinding as CatalogResurrection };
-export type CatalogHistory = { unverifiable: true } | { loss: string[]; resurrected: CatalogRevertFinding[]; reverted: ReadonlyMap<string, Set<string>> };
-const NO_HISTORY: CatalogHistory = { loss: [], resurrected: [], reverted: new Map() };
+export type CatalogHistory = { unverifiable: true } | { loss: CatalogLoss[]; resurrected: CatalogRevertFinding[]; reverted: ReadonlyMap<string, Set<string>>; rolledBack: ReadonlySet<string> };
+const NO_HISTORY: CatalogHistory = { loss: [], resurrected: [], reverted: new Map(), rolledBack: new Set() };
 
 function lineSet(bytes: Buffer): Set<string> {
   const lines = new Set<string>();
@@ -54,19 +55,51 @@ function headLines(root: string, entries: Map<string, string>): Set<string> | un
   return lines;
 }
 
-/** Undefined when a blob is missing. A parse or link problem is false: the revert did not leave valid links. */
-function linksValid(root: string, commit: string): boolean | undefined {
-  const entries = catalogEntries(root, commit);
-  if (!entries) return undefined;
-  const blobs = readBlobs(root, [...entries.values()]);
-  if (!blobs) return undefined;
-  const lines: CatalogLine[] = [];
-  for (const [path, oid] of entries) {
-    const parsed = segmentLines(path, blobs.get(oid)!);
-    if (parsed.problems.length > 0) return false;
-    lines.push(...parsed.lines);
+/** Reuse immutable blob evidence across reverts in this read. Nothing is cached on disk. */
+class HistoryTrees {
+  private readonly bytes = new Map<string, Buffer>();
+  private readonly raw = new Map<string, Set<string>>();
+  private readonly parsed = new Map<string, ReturnType<typeof segmentLines>>();
+  constructor(readonly root: string) {}
+
+  private load(oids: string[]): boolean {
+    const missing = oids.filter((oid) => !this.bytes.has(oid));
+    const read = readBlobs(this.root, missing);
+    if (!read) return false;
+    for (const [oid, bytes] of read) this.bytes.set(oid, bytes);
+    return true;
   }
-  return [...versionsById(lines).values()].every((group) => !linkProblem(group));
+
+  hashes(oids: string[]): Set<string> | undefined {
+    if (!this.load(oids)) return undefined;
+    const result = new Set<string>();
+    for (const oid of oids) {
+      let lines = this.raw.get(oid);
+      if (!lines) {
+        lines = lineSet(this.bytes.get(oid)!);
+        this.raw.set(oid, lines);
+      }
+      for (const line of lines) result.add(line);
+    }
+    return result;
+  }
+
+  records(entries: Map<string, string>): { valid: boolean; lines: CatalogLine[] } | undefined {
+    if (!this.load([...entries.values()])) return undefined;
+    const lines: CatalogLine[] = [];
+    let valid = true;
+    for (const [path, oid] of entries) {
+      const key = `${path}:${oid}`;
+      let parsed = this.parsed.get(key);
+      if (!parsed) {
+        parsed = segmentLines(path, this.bytes.get(oid)!);
+        this.parsed.set(key, parsed);
+      }
+      if (parsed.problems.length > 0) valid = false;
+      for (const line of parsed.lines) lines.push(line);
+    }
+    return { valid, lines };
+  }
 }
 
 function parseTouches(text: string): Touch[] {
@@ -80,7 +113,7 @@ function parseTouches(text: string): Touch[] {
       const existing = byCommit.get(commit);
       if (existing) current = existing;
       else {
-        current = { commit, removed: [], added: new Map() };
+        current = { commit, removed: new Map(), added: new Map() };
         byCommit.set(commit, current);
         order.push(commit);
       }
@@ -88,23 +121,10 @@ function parseTouches(text: string): Touch[] {
     }
     const match = /^:(\d+) (\d+) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])\t(.+)$/.exec(line);
     if (!match || !current || !segmentHash(match[6]!)) continue;
-    if (match[5] !== "A") current.removed.push(match[3]!);
+    if (match[5] !== "A") current.removed.set(match[3]!, match[6]!);
     if (match[5] !== "D") current.added.set(match[6]!, match[4]!);
   }
   return order.map((commit) => byCommit.get(commit)!);
-}
-
-function commitLines(root: string, commit: string, cache: Map<string, Set<string>>): Set<string> | undefined {
-  const hit = cache.get(commit);
-  if (hit) return hit;
-  const entries = catalogEntries(root, commit);
-  if (!entries) return undefined;
-  const blobs = blobLines(root, [...entries.values()]);
-  if (!blobs) return undefined;
-  const lines = new Set<string>();
-  for (const set of blobs.values()) for (const line of set) lines.add(line);
-  cache.set(commit, lines);
-  return lines;
 }
 
 function parentsOf(root: string, commit: string): string[] | undefined {
@@ -131,6 +151,43 @@ function commitBodies(root: string): Map<string, string> | undefined {
   return bodies;
 }
 
+function legacyRecords(root: string, commit: string): Map<string, string> | undefined {
+  const listed = git(root, ["ls-tree", "-r", "-z", commit, "--", "records/"]);
+  if (listed.status !== 0) return undefined;
+  const files = new Map<string, string>();
+  for (const entry of listed.stdout.toString().split("\0")) {
+    const match = /^100(?:644|755) blob ([0-9a-f]+)\t([\s\S]+\.json)$/.exec(entry);
+    if (match) files.set(match[2]!, match[1]!);
+  }
+  return files;
+}
+
+/** Verify that the conversion removed those files and that its revert restored
+ * the same saved records in the old layout, using Git trees alone. */
+function conversionRollback(root: string, base: string, converted: string, revert: string, added: Map<string, string>, trees: HistoryTrees): boolean {
+  const old = legacyRecords(root, base);
+  if (!old?.size || legacyRecords(root, converted)?.size !== 0) return false;
+  const restored = legacyRecords(root, revert);
+  if (restored?.size !== old.size || [...old].some(([path, oid]) => restored.get(path) !== oid)) return false;
+
+  const blobs = readBlobs(root, [...old.values()]);
+  const catalog = trees.records(added);
+  if (!blobs || !catalog?.valid) return false;
+  const groups = [...versionsById(catalog.lines).values()];
+  if (groups.some((group) => linkProblem(group))) return false;
+  const heads = groups.flatMap(currentHeads);
+  const bodies = new Map(heads.map(({ id, body }) => [id, canonical(body)]));
+  if (heads.length !== old.size || bodies.size !== old.size) return false;
+  for (const oid of old.values()) {
+    try {
+      const { value, forbidden } = parseJson(blobs.get(oid)!.toString("utf8"));
+      if (forbidden.length || !isObject(value) || typeof value.id !== "string" || bodies.get(value.id) !== canonical(value)) return false;
+      bodies.delete(value.id);
+    } catch { return false; }
+  }
+  return bodies.size === 0;
+}
+
 /**
  * Lines the reverted commit introduced relative to the parent it names.
  * Absence is excused only for those this revert itself removed, and only when
@@ -139,7 +196,7 @@ function commitBodies(root: string): Map<string, string> | undefined {
  * the reverted commit. A message whose target was unreachable from the revert
  * contributes no evidence.
  */
-function classifiedRevert(root: string, commit: string, body: string, linesAt: Map<string, Set<string>>): { introduced: string[]; excused: string[] } | "no" | "unverifiable" {
+function classifiedRevert(root: string, commit: string, body: string, trees: HistoryTrees, touches: Map<string, Touch>): { introduced: string[]; excused: string[]; rollback?: true } | "no" | "unverifiable" {
   const match = new RegExp(`^This reverts commit (${FULL_OID})(?:,\\s+reversing\\s+changes made to\\s+(${FULL_OID}))?\\.$`, "m").exec(body);
   if (!match) return "no";
   const named = match[1]!;
@@ -149,16 +206,35 @@ function classifiedRevert(root: string, commit: string, body: string, linesAt: M
   const base = match[2] ?? parents?.[0] ?? "";
   if (!parents) return "unverifiable";
   if ((match[2] && !parents.includes(base)) || (parents.length > 1 && !match[2])) return "no";
-  const after = commitLines(root, reverted, linesAt);
-  const before = base ? commitLines(root, base, linesAt) : new Set<string>();
-  const now = commitLines(root, commit, linesAt);
-  if (!after || !before || !now) return "unverifiable";
-  const introduced = [...after].filter((line) => !before.has(line));
-  const parent = parentsOf(root, commit)?.[0];
-  const old = parent && commitLines(root, parent, linesAt);
-  const valid = linksValid(root, commit);
-  if (!old || valid === undefined) return "unverifiable";
-  const excused = valid ? introduced.filter((line) => old.has(line) && !now.has(line)) : [];
+  const added = touches.get(reverted)?.added;
+  if (!added?.size) return { introduced: [], excused: [] };
+  const candidate = trees.hashes([...added.values()]);
+  const parentTree = base ? catalogEntries(root, base) : new Map<string, string>();
+  if (!candidate || !parentTree) return "unverifiable";
+  const before = trees.hashes([...parentTree.values()]);
+  if (!before) return "unverifiable";
+  const introduced = [...candidate].filter((line) => !before.has(line));
+
+  const removals = touches.get(commit)!.removed;
+  if (introduced.length === 0 || removals.size === 0) return { introduced, excused: [] };
+  const prior = parentsOf(root, commit);
+  if (!prior?.length) return "unverifiable";
+  // A merge diff contains changes to every parent. Use its first parent's tree
+  // when determining what this revert itself removed.
+  const firstParent = prior.length > 1 ? catalogEntries(root, prior[0]!) : undefined;
+  if (prior.length > 1 && !firstParent) return "unverifiable";
+  const removed = trees.hashes([...(firstParent?.values() ?? removals.keys())]);
+  const resultTree = catalogEntries(root, commit);
+  if (!removed || !resultTree) return "unverifiable";
+  const now = trees.hashes([...resultTree.values()]);
+  const records = trees.records(resultTree);
+  if (!now || !records) return "unverifiable";
+  const valid = records.valid && [...versionsById(records.lines).values()].every((group) => !linkProblem(group));
+  const excused = valid ? introduced.filter((line) => removed.has(line) && !now.has(line)) : [];
+  if (base && parentTree.size === 0 && resultTree.size === 0 && introduced.length === excused.length
+    && conversionRollback(root, base, reverted, commit, added, trees)) {
+    return { introduced: [], excused, rollback: true };
+  }
   return { introduced, excused };
 }
 
@@ -173,30 +249,22 @@ function unionMaps(into: Map<string, Set<string>>, from: Map<string, Set<string>
 }
 
 /** Reverted lines present in HEAD that a current head still reaches. Empty when the catalog itself cannot be read. */
-function resurrectedAt(root: string, reverted: Map<string, Set<string>>): CatalogRevertFinding[] | undefined {
-  const entries = catalogEntries(root, "HEAD");
-  if (!entries) return undefined;
-  const blobs = readBlobs(root, [...entries.values()]);
-  if (!blobs) return undefined;
-  const lines: CatalogLine[] = [];
-  for (const [path, oid] of entries) {
-    const parsed = segmentLines(path, blobs.get(oid)!);
-    lines.push(...parsed.lines);
-  }
-
-  return revertedHeads(lines, [...versionsById(lines).values()].filter((group) => !linkProblem(group)).flatMap(currentHeads), reverted);
+function resurrectedAt(tree: Map<string, string>, reverted: Map<string, Set<string>>, trees: HistoryTrees): CatalogRevertFinding[] | undefined {
+  const records = trees.records(tree);
+  if (!records) return undefined;
+  return revertedHeads(records.lines, [...versionsById(records.lines).values()].filter((group) => !linkProblem(group)).flatMap(currentHeads), reverted);
 }
 
 function catalogTouches(root: string): Map<string, Touch> | undefined {
   const raw = git(root, ["log", "--no-show-signature", "--full-history", "-m", "--no-renames", "--relative", "--format=COMMIT %H",
     "--raw", "--no-abbrev", "HEAD", "--", "catalog"]);
   if (raw.status !== 0) return undefined;
-  return new Map(parseTouches(raw.stdout.toString()).filter((touch) => touch.added.size || touch.removed.length)
+  return new Map(parseTouches(raw.stdout.toString()).filter((touch) => touch.added.size || touch.removed.size)
     .map((touch) => [touch.commit, touch]));
 }
 
 /** Look up named historical catalog operations without opening each historical tree. */
-export function historicalVersions(root: string, wanted: ReadonlySet<string>): CatalogLine[] {
+export function historicalVersions(root: string, wanted: ReadonlySet<string>, byExactLine = false): CatalogLine[] {
   if (wanted.size === 0) return [];
   const touches = catalogTouches(root);
   if (!touches) return [];
@@ -209,7 +277,7 @@ export function historicalVersions(root: string, wanted: ReadonlySet<string>): C
   const found = new Map<string, CatalogLine>();
   for (const [oid, bytes] of blobs) {
     for (const line of segmentLines(names.get(oid)!, bytes).lines) {
-      if (wanted.has(line.digest)) found.set(line.digest, line);
+      if (wanted.has(byExactLine ? line.line : line.digest)) found.set(line.digest, line);
     }
   }
   return [...found.values()];
@@ -237,11 +305,13 @@ export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, 
     return { commit: commit!, parents };
   });
   const headId = commits.at(-1)!.commit;
-  const blobs = blobLines(root, [...touches.values()].flatMap((touch) => touch.removed));
+  const blobs = blobLines(root, [...touches.values()].flatMap((touch) => [...touch.removed.keys()]));
   if (!blobs) return { unverifiable: true };
   const bodies = commitBodies(root);
   if (!bodies) return { unverifiable: true };
   const state = new Map<string, Hist>();
+  const trees = new HistoryTrees(root);
+  const removedAt = new Map<string, CatalogLoss>();
 
   const children = new Map<string, number>();
   for (const { parents } of commits) {
@@ -265,17 +335,22 @@ export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, 
     const excused = new Map<string, Set<string>>();
     const voided = new Map<string, Set<string>>();
     const reverted = new Map<string, Set<string>>();
+    const rolledBack = new Set<string>();
     for (const prior of priorStates) {
       for (const line of prior.demanded) demanded.add(line);
       unionMaps(excused, prior.excused);
       unionMaps(voided, prior.voided);
       unionMaps(reverted, prior.reverted);
+      for (const line of prior.rolledBack) rolledBack.add(line);
     }
     if (touch) {
-      for (const blob of touch.removed) {
+      for (const [blob, path] of touch.removed) {
         const lines = blobs.get(blob);
         if (!lines) return { unverifiable: true };
-        for (const line of lines) demanded.add(line);
+        for (const line of lines) {
+          demanded.add(line);
+          if (!removedAt.has(line)) removedAt.set(line, { line, path, commit, blob });
+        }
       }
     }
     // An excuse can be voided only when a descendant adds a segment containing the line.
@@ -287,16 +362,17 @@ export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, 
         for (const revert of excused.get(line) ?? []) addMembers(voided, line, [revert]);
       }
     }
-    const found = touch ? classifiedRevert(root, commit, bodies.get(commit) ?? "", new Map()) : "no";
+    const found = touch ? classifiedRevert(root, commit, bodies.get(commit) ?? "", trees, touches) : "no";
     if (found === "unverifiable") return { unverifiable: true };
     if (found !== "no") {
       for (const line of found.introduced) addMembers(reverted, line, [commit]);
       for (const line of found.excused) addMembers(excused, line, [commit]);
+      if (found.rollback) for (const line of found.excused) rolledBack.add(line);
     }
-    state.set(commit, { demanded, excused, voided, reverted });
+    state.set(commit, { demanded, excused, voided, reverted, rolledBack });
   }
 
-  const atHead = state.get(headId) ?? { demanded: new Set<string>(), excused: new Map(), voided: new Map(), reverted: new Map() };
+  const atHead = state.get(headId) ?? { demanded: new Set<string>(), excused: new Map(), voided: new Map(), reverted: new Map(), rolledBack: new Set<string>() };
   const present = headLines(root, tree);
   if (!present) return { unverifiable: true };
   const stillExcused = (line: string): boolean => {
@@ -306,8 +382,21 @@ export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, 
     for (const revert of reverts) if (!gone?.has(revert)) return true;
     return false;
   };
-  const loss = [...atHead.demanded].filter((line) => !present.has(line) && !stillExcused(line)).sort();
-  const resurrected = atHead.reverted.size > 0 ? resurrectedAt(root, atHead.reverted) : [];
+  const loss = [...atHead.demanded].filter((line) => !present.has(line) && !stillExcused(line)).sort()
+    .map((line) => removedAt.get(line)!);
+  const lostBlobs = readBlobs(root, loss.map((entry) => entry.blob));
+  if (!lostBlobs) return { unverifiable: true };
+  const lostByBlob = new Map<string, Map<string, string>>();
+  for (const entry of loss) {
+    let ids = lostByBlob.get(entry.blob);
+    if (!ids) {
+      ids = new Map(segmentLines(entry.path, lostBlobs.get(entry.blob)!).lines.map((line) => [line.line, line.id]));
+      lostByBlob.set(entry.blob, ids);
+    }
+    const id = ids.get(entry.line);
+    if (id !== undefined) entry.id = id;
+  }
+  const resurrected = atHead.reverted.size > 0 ? resurrectedAt(tree, atHead.reverted, trees) : [];
   if (!resurrected) return { unverifiable: true };
-  return { loss, resurrected, reverted: atHead.reverted };
+  return { loss, resurrected, reverted: atHead.reverted, rolledBack: atHead.rolledBack };
 }

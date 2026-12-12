@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { type SourceFile, segmentHash, sha256 } from "@stemma/records";
 import { catalogEntries, catalogGit, readBlobs } from "./catalog-git.ts";
 
-const PENDING = ".stemma/pending-catalog.json";
+export const MIGRATION_RECEIPT = ".stemma/migration-receipt.json";
+export const PENDING = ".stemma/pending-catalog.json";
 const OID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
 export interface PendingSpec { head: string; branch: string; add: string[] }
@@ -121,9 +122,35 @@ function settleSaves(root: string, saves: PendingSave[], tree: Map<string, strin
   return { active: pending, inactive };
 }
 
-export function catalogCheckout(root: string, disk: SourceFile[]) {
+/** A Git reset can remove an entire unpublished conversion while the local
+ * receipt survives. Its own save is obsolete once the exact old records are back. */
+function undoneMigration(root: string, saves: PendingSave[], records: () => SourceFile[]): PendingSave | undefined {
+  try {
+    const receipt = JSON.parse(readFileSync(join(root, MIGRATION_RECEIPT), "utf8")) as {
+      origin: Omit<PendingSpec, "add">; publish: { path: string }[]; remove: { path: string; before: string }[];
+    };
+    const added = receipt.publish.filter((file) => segmentHash(file.path)).map((file) => file.path);
+    const migration = saves.find((save) => save.head === receipt.origin.head && save.branch === receipt.origin.branch
+      && save.add.length === added.length && save.add.every((path) => added.includes(path)));
+    if (!migration) return undefined;
+    const removed = receipt.remove.filter((file) => file.path.startsWith("records/") && file.path.endsWith(".json"));
+    if (removed.length === 0) return undefined;
+    const restored = new Map(records().map((file) => [file.path, file.bytes]));
+    return removed.every(({ path, before }) => {
+      const bytes = restored.get(path);
+      return bytes && sha256(bytes) === before;
+    }) ? migration : undefined;
+  } catch { /* No receipt showing that the old records have been restored. */ }
+}
+
+export function catalogCheckout(root: string, disk: SourceFile[], records: () => SourceFile[], pruneUndone = false) {
   const tree = catalogEntries(root, "HEAD");
-  const { active: saves } = settleSaves(root, readPending(root), tree);
+  const pending = readPending(root);
+  const { active } = settleSaves(root, pending, tree);
+  const undone = tree?.size === 0 && disk.length === 0 && active.length > 0
+    ? undoneMigration(root, active, records) : undefined;
+  if (undone && pruneUndone) writePending(root, pending.filter((save) => save.id !== undone.id));
+  const saves = active.filter((save) => save !== undone);
   const paths = tree && [...new Set([...tree.keys(), ...saves.flatMap((save) => save.add)])];
   const expectation = paths?.length || disk.some((file) => segmentHash(file.path))
     ? paths ? { paths } : { unverifiable: true as const }

@@ -43,3 +43,28 @@ export function catalogEntries(root: string, commit: string): Map<string, string
   }
   return files;
 }
+
+/** Match Git's effective ignore rules, including rules affecting tracked paths. */
+export function gitIgnored(root: string, paths: string[], includeTracked = true): { path: string; rule: string }[] | undefined {
+  if (paths.length === 0) return [];
+  const listed = catalogGit(root, ["check-ignore", ...(includeTracked ? ["--no-index"] : []), "-v", "-z", "--stdin"], `${paths.join("\0")}\0`);
+  if (listed.status === 1) return [];
+  if (listed.status !== 0) return undefined;
+  const fields = listed.stdout.toString().split("\0");
+  const ignored = [];
+  for (let i = 0; i + 3 < fields.length; i += 4) {
+    const [source, line, pattern, path] = fields.slice(i, i + 4) as [string, string, string, string];
+    if (!pattern.startsWith("!")) ignored.push({ path, rule: `${source}:${line}: ${pattern}` });
+  }
+  return ignored;
+}
+
+export class MigrationRefused extends Error {}
+
+export function checkMigrationIgnores(root: string, additions: string[]): void {
+  const ignored = gitIgnored(root, additions);
+  if (!ignored) throw new MigrationRefused("Git could not check the files migration would add against its ignore rules.");
+  if (ignored.length) throw new MigrationRefused(
+    `Git ignores files migration would add. Change the rules before migrating:\n${ignored.map(({ path, rule }) => `${path} (${rule})`).join("\n")}`,
+  );
+}
