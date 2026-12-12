@@ -18,7 +18,7 @@ export class CommandError extends Error {
 }
 
 export interface Options {
-  project?: string; format: "text" | "json"; input?: string; actor?: string; changed?: boolean; all?: boolean;
+  project?: string; format: "text" | "json"; input?: string; keep?: string; "after-revert"?: string[]; actor?: string; changed?: boolean; all?: boolean;
   source?: string; origin?: string; "acquired-at"?: string; "source-version"?: string; "held-at"?: string; description?: string;
   image?: string[]; "text-layer"?: string; transcription?: string; method?: string; recognition?: string; tool?: string;
   "tool-version"?: string; "page-map"?: string; "auto-pages"?: boolean; "page-numbers"?: string; identity?: string;

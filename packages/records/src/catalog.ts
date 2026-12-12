@@ -215,6 +215,38 @@ export function linkProblem(lines: CatalogLine[]): string | undefined {
   if (roots.length !== known.size) return "The catalog links form a cycle.";
 }
 
+/** Whether a current head reaches a version without an explicit acknowledgement on that path. */
+export function reachesVersion(start: string, target: string, versions: ReadonlyMap<string, CatalogLine>): boolean {
+  const seen = new Set<string>();
+  const stack = [start];
+  while (stack.length > 0) {
+    const digest = stack.pop()!;
+    if (seen.has(digest)) continue;
+    seen.add(digest);
+    const line = versions.get(digest);
+    if (!line || line.after.includes(target)) continue;
+    if (digest === target) return true;
+    stack.push(...line.prev);
+  }
+  return false;
+}
+
+export function revertedHeads(lines: CatalogLine[], heads: CatalogLine[], reverted: ReadonlyMap<string, Set<string>>): CatalogRevertFinding[] {
+  const versions = new Map(lines.map((line) => [line.digest, line]));
+  const byId = versionsById(heads);
+  const findings: CatalogRevertFinding[] = [];
+  for (const line of versions.values()) {
+    const reverts = reverted.get(line.line);
+    if (!reverts) continue;
+    for (const head of byId.get(line.id) ?? []) {
+      if (!reachesVersion(head.digest, line.digest, versions)) continue;
+      for (const revert of reverts) findings.push({ id: line.id, digest: line.digest, line: line.line,
+        head: head.digest, path: `${line.path}:${line.row}`, revert });
+    }
+  }
+  return findings;
+}
+
 /** The logical path a head is shown as. Callers still say `records/<kind>/<id>.json`. */
 export function headPath(body: JsonObject): string {
   const kind = String(body.kind);

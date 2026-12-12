@@ -11,6 +11,6 @@ function migrate(options: Options): never {
 export const group: CommandGroup = {
   name: "migrate",
   options: { list: FLAG, apply: STRING },
-  usage: [],
+  usage: ["  migrate --list | --apply <digest>               not built"],
   commands: { migrate: { options: ["list", "apply"], run: migrate } },
 };

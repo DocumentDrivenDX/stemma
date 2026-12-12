@@ -8,7 +8,7 @@
 // A shallow history, or a blob the walk needs, is unverifiable.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type CatalogLine, type CatalogRevertFinding, linkProblem, segmentHash, segmentLines, sha256, versionsById } from "@stemma/records";
+import { type CatalogLine, type CatalogRevertFinding, linkProblem, currentHeads, revertedHeads, segmentHash, segmentLines, sha256, versionsById } from "@stemma/records";
 import { catalogEntries, catalogGit as git, readBlobs } from "./catalog-git.ts";
 
 const CACHE = ".stemma/catalog-history.json";
@@ -22,7 +22,7 @@ interface Evidence {
   reverted: [string, string][];
 }
 interface CacheFile { version: number; commits: Record<string, Evidence> }
-interface Touch { commit: string; removed: string[]; added: string[] }
+interface Touch { commit: string; removed: string[]; added: Map<string, string> }
 interface Hist {
   demanded: Set<string>;
   excused: Map<string, Set<string>>;
@@ -31,7 +31,8 @@ interface Hist {
 }
 
 export type { CatalogRevertFinding as CatalogResurrection };
-export type CatalogHistory = { ok: true } | { unverifiable: true } | { loss: string[]; resurrected: CatalogRevertFinding[] };
+export type CatalogHistory = { unverifiable: true } | { loss: string[]; resurrected: CatalogRevertFinding[]; reverted: ReadonlyMap<string, Set<string>> };
+const NO_HISTORY: CatalogHistory = { loss: [], resurrected: [], reverted: new Map() };
 
 function lineSet(bytes: Buffer): Set<string> | undefined {
   if (bytes.length === 0 || bytes[bytes.length - 1] !== 0x0a) return undefined;
@@ -86,7 +87,7 @@ function parseTouches(text: string): Touch[] {
       const existing = byCommit.get(commit);
       if (existing) current = existing;
       else {
-        current = { commit, removed: [], added: [] };
+        current = { commit, removed: [], added: new Map() };
         byCommit.set(commit, current);
         order.push(commit);
       }
@@ -95,7 +96,7 @@ function parseTouches(text: string): Touch[] {
     const match = /^:(\d+) (\d+) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])\t(.+)$/.exec(line);
     if (!match || !current || !segmentHash(match[6]!)) continue;
     if (match[5] !== "A") current.removed.push(match[3]!);
-    if (match[5] !== "D") current.added.push(match[4]!);
+    if (match[5] !== "D") current.added.set(match[6]!, match[4]!);
   }
   return order.map((commit) => byCommit.get(commit)!);
 }
@@ -215,24 +216,8 @@ function evidenceOf(hist: Hist): Evidence {
   return { demanded: [...hist.demanded].sort(), excused: pairsOf(hist.excused), voided: pairsOf(hist.voided), reverted: pairsOf(hist.reverted) };
 }
 
-function reaches(start: string, target: string, byDigest: Map<string, CatalogLine>): boolean {
-  const seen = new Set<string>();
-  const stack = [start];
-  while (stack.length > 0) {
-    const digest = stack.pop()!;
-    if (seen.has(digest)) continue;
-    seen.add(digest);
-    const line = byDigest.get(digest);
-    if (!line) return false;
-    if (line.after.includes(target)) continue;
-    if (digest === target) return true;
-    for (const prev of line.prev) stack.push(prev);
-  }
-  return false;
-}
-
 /** Reverted lines present in HEAD that a current head still reaches. Empty when the catalog itself cannot be read. */
-function resurrectedAt(root: string, reverted: Map<string, Set<string>>, present: Set<string>): CatalogRevertFinding[] | undefined {
+function resurrectedAt(root: string, reverted: Map<string, Set<string>>): CatalogRevertFinding[] | undefined {
   const entries = catalogEntries(root, "HEAD");
   if (!entries) return undefined;
   const blobs = readBlobs(root, [...entries.values()]);
@@ -243,39 +228,35 @@ function resurrectedAt(root: string, reverted: Map<string, Set<string>>, present
     lines.push(...parsed.lines);
   }
 
-  const byDigest = new Map<string, CatalogLine>();
-  const paths = new Map<string, string[]>();
-  const byId = new Map<string, CatalogLine[]>();
-  for (const line of lines) {
-    if (!byDigest.has(line.digest)) byDigest.set(line.digest, line);
-    const at = paths.get(line.digest) ?? [];
-    at.push(line.path);
-    paths.set(line.digest, at);
-    const group = byId.get(line.id) ?? [];
-    group.push(line);
-    byId.set(line.id, group);
+  return revertedHeads(lines, [...versionsById(lines).values()].filter((group) => !linkProblem(group)).flatMap(currentHeads), reverted);
+}
+
+function catalogTouches(root: string): Map<string, Touch> | undefined {
+  const raw = git(root, ["log", "--no-show-signature", "--full-history", "-m", "--no-renames", "--relative", "--format=COMMIT %H",
+    "--raw", "--no-abbrev", "HEAD", "--", "catalog"]);
+  if (raw.status !== 0) return undefined;
+  return new Map(parseTouches(raw.stdout.toString()).filter((touch) => touch.added.size || touch.removed.length)
+    .map((touch) => [touch.commit, touch]));
+}
+
+/** Look up named historical catalog operations without opening each historical tree. */
+export function historicalVersions(root: string, wanted: ReadonlySet<string>): CatalogLine[] {
+  if (wanted.size === 0) return [];
+  const touches = catalogTouches(root);
+  if (!touches) return [];
+  const names = new Map<string, string>();
+  for (const touch of touches.values()) {
+    for (const [path, oid] of touch.added) names.set(oid, path);
   }
-  const headsOfId = (id: string): CatalogLine[] => {
-    const known = new Map<string, CatalogLine>();
-    for (const line of byId.get(id) ?? []) if (!known.has(line.digest)) known.set(line.digest, line);
-    const superseded = new Set([...known.values()].flatMap((line) => line.prev));
-    return [...known.values()].filter((line) => !superseded.has(line.digest));
-  };
-  const findings: CatalogRevertFinding[] = [];
-  const seenLine = new Map<string, CatalogLine>();
-  for (const line of lines) if (!seenLine.has(line.line)) seenLine.set(line.line, line);
-  for (const [raw, reverts] of reverted) {
-    if (!present.has(raw)) continue;
-    const sample = seenLine.get(raw);
-    if (!sample) continue;
-    const location = [...new Set(paths.get(sample.digest) ?? [])].sort()[0] ?? sample.path;
-    for (const head of headsOfId(sample.id)) {
-      if (!reaches(head.digest, sample.digest, byDigest)) continue;
-      for (const revert of reverts) findings.push({ digest: sample.digest, line: raw, id: sample.id, head: head.digest, path: location, revert });
+  const blobs = readBlobs(root, [...names.keys()]);
+  if (!blobs) return [];
+  const found = new Map<string, CatalogLine>();
+  for (const [oid, bytes] of blobs) {
+    for (const line of segmentLines(names.get(oid)!, bytes).lines) {
+      if (wanted.has(line.digest)) found.set(line.digest, line);
     }
   }
-  findings.sort((a, b) => a.line < b.line ? -1 : a.line > b.line ? 1 : a.head < b.head ? -1 : a.head > b.head ? 1 : a.revert < b.revert ? -1 : a.revert > b.revert ? 1 : 0);
-  return findings;
+  return [...found.values()];
 }
 
 /**
@@ -286,15 +267,12 @@ function resurrectedAt(root: string, reverted: Map<string, Set<string>>, present
  * once a catalog exists. A project that has never had a catalog is fine.
  */
 export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, string> | undefined): CatalogHistory {
-  if (!tree) return onDisk ? { unverifiable: true } : { ok: true };
-  const raw = git(root, ["log", "--no-show-signature", "--full-history", "-m", "--no-renames", "--relative", "--format=COMMIT %H",
-    "--raw", "--no-abbrev", "HEAD", "--", "catalog"]);
-  if (raw.status !== 0) return { unverifiable: true };
-  const touches = new Map(parseTouches(raw.stdout.toString()).filter((touch) => touch.added.length || touch.removed.length)
-    .map((touch) => [touch.commit, touch]));
+  if (!tree) return onDisk ? { unverifiable: true } : NO_HISTORY;
+  const touches = catalogTouches(root);
+  if (!touches) return { unverifiable: true };
   const shallow = git(root, ["rev-parse", "--is-shallow-repository"]).stdout.toString().trim() === "true";
-  if (shallow) return onDisk || touches.size > 0 || tree.size > 0 ? { unverifiable: true } : { ok: true };
-  if (touches.size === 0 && tree.size === 0) return { ok: true };
+  if (shallow) return onDisk || touches.size > 0 || tree.size > 0 ? { unverifiable: true } : NO_HISTORY;
+  if (touches.size === 0 && tree.size === 0) return NO_HISTORY;
 
   const cache = readCache(root);
   const rev = git(root, ["rev-list", "--reverse", "--topo-order", "--parents", "HEAD"]);
@@ -342,8 +320,8 @@ export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, 
     }
     // An excuse can be voided only when a descendant adds a segment containing the line.
     // A commit with no catalog additions cannot return a line absent from all its parents.
-    if (excused.size > 0 && touch?.added.length) {
-      const added = blobLines(root, touch.added);
+    if (excused.size > 0 && touch?.added.size) {
+      const added = blobLines(root, [...touch.added.values()]);
       if (!added) return { unverifiable: true };
       for (const lines of added.values()) for (const line of lines) {
         for (const revert of excused.get(line) ?? []) addMembers(voided, line, [revert]);
@@ -376,7 +354,7 @@ export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, 
     return false;
   };
   const loss = [...atHead.demanded].filter((line) => !present.has(line) && !stillExcused(line)).sort();
-  const resurrected = atHead.reverted.size > 0 ? resurrectedAt(root, atHead.reverted, present) : [];
+  const resurrected = atHead.reverted.size > 0 ? resurrectedAt(root, atHead.reverted) : [];
   if (!resurrected) return { unverifiable: true };
-  return loss.length === 0 && resurrected.length === 0 ? { ok: true } : { loss, resurrected };
+  return { loss, resurrected, reverted: atHead.reverted };
 }

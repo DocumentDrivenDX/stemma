@@ -157,7 +157,7 @@ export function readProject(root: string): ProjectContent {
     sources: listFiles(root, "sources"),
     ...(expectation ? { catalog } : {}),
     ...(expectation ? { catalogExpectation: expectation } : {}),
-    ...("ok" in history ? {} : { catalogHistory: history }),
+    ...("unverifiable" in history || history.loss.length > 0 || history.reverted.size > 0 ? { catalogHistory: history } : {}),
     ...(saves.length > 0 ? { catalogSaves: saves } : {}),
     manuscript: listFiles(root, "manuscript"),
     research: listFiles(root, "research"),

@@ -5,7 +5,7 @@ import { randomToken, readProject, writeProjectFile, writeStaged } from "@stemma
 import { actorOf, openCorpus, type Options, readInput, reportRecords, requireProject, underWriteLock, usageError } from "../context.ts";
 import { recordEdit } from "../edit.ts";
 import { recordSearch, recordShow, recordTrace } from "../inspect.ts";
-import { type CommandGroup, STRING } from "./command.ts";
+import { type CommandGroup, LIST, STRING } from "./command.ts";
 
 function placeNotice(id: string, record: JsonObject): string[] {
   if (record.kind !== "place_location") return [`A place, a name and a relation carry no restriction mark: it is each location that is marked. ${PUBLIC_NOTICE}`, MARK_LIMITS];
@@ -29,7 +29,7 @@ function recordAdd(options: Options, kind: string | undefined): Promise<number> 
     }
     const actor = actorOf(options);
     const { id, path, text } = prepareRecord({ kind, input, corpus, ...(actor ? { actor } : {}), now: new Date(), token: randomToken });
-    if (readProject(root).records.some((f) => f.path === path)) throw new InvalidInput(`${path} already exists; record add does not overwrite.`);
+    if (corpus.catalog?.lines.some((line) => line.id === id) || readProject(root).records.some((f) => f.path === path)) throw new InvalidInput(`${path} already exists; record add does not overwrite.`);
     writeProjectFile(root, path, text);
     // Where places are recorded, it is said what will be shown (FR-81, LOC-08).
     const notice = PLACE_KINDS.has(kind) ? placeNotice(id, parseJson(text).value as JsonObject) : [];
@@ -59,17 +59,18 @@ function addList(options: Options, root: string, kind: string, entries: unknown[
 
 export const group: CommandGroup = {
   name: "record",
-  options: { actor: STRING, input: STRING, kind: STRING, limit: STRING, offset: STRING },
+  options: { actor: STRING, input: STRING, keep: STRING, "after-revert": LIST, kind: STRING, limit: STRING, offset: STRING },
   usage: [
     "  record add <kind> --input <file|-> [--actor <kind>:<name>]   one JSON object, or an array of them added together or not at all",
-    "  record edit <id> --input <file|-> --actor <kind>:<name>",
+    "  record edit <id> --input <file|-> --actor <kind>:<name> [--after-revert <digest> ...]",
+    "  record edit <id> --keep <digest> --actor person:<name> [--after-revert <digest> ...]",
     "  record show <id>",
     "  record search <text> [--kind <kind>] [--limit <n>] [--offset <n>]",
     "  record trace <record id | chp-id:line | chp-id#sentence>",
   ],
   commands: {
     "record add": { options: ["actor", "input"], args: 1, writes: "after_input", run: (options, rest) => recordAdd(options, rest[0]) },
-    "record edit": { options: ["actor", "input"], args: 1, writes: "after_input", run: (options, rest) => recordEdit(options, rest[0]) },
+    "record edit": { options: ["actor", "input", "keep", "after-revert"], args: 1, writes: "after_input", run: (options, rest) => recordEdit(options, rest[0]) },
     "record show": { options: [], args: 1, run: (options, rest) => recordShow(options, rest[0]) },
     "record search": { options: ["kind", "limit", "offset"], args: 1, run: (options, rest) => recordSearch(options, rest[0]) },
     "record trace": { options: [], args: 1, run: (options, rest) => recordTrace(options, rest[0]) },

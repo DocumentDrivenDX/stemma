@@ -128,6 +128,57 @@ describe("catalog reader and record commands", () => {
     expect((await run(args)).out).not.toContain("Committed history lost the exact line");
   });
 
+  test("keep resolves a clash by explicitly superseding both heads", async () => {
+    const { root, firstId, firstBody } = convertedProject();
+    const initial = loadCorpus(readProject(root)).catalog!.heads.find((head) => head.id === firstId)!;
+    const line = catalogPut({ ...firstBody, x: { variant: "topic" } }, []);
+    const topic = JSON.parse(line).digest as string;
+    putSegment(root, line);
+    const check = await run(["check", "--all", "--project", root, "--format", "json"]);
+    expect(check.out).toContain("record.clash");
+    expect(check.out).toContain(topic);
+    expect(check.out).toContain(initial.digest);
+    const kept = await run(["record", "edit", firstId, "--keep", topic, "--actor", "person:Fixture", "--project", root, "--format", "json"]);
+    expect(kept.code, kept.out + kept.err).toBe(0);
+    const heads = loadCorpus(readProject(root)).catalog!.heads.filter((head) => head.id === firstId);
+    expect(heads).toHaveLength(1);
+    expect(heads[0]!.prev).toEqual([initial.digest, topic].sort());
+    expect(kept.out).toContain(heads[0]!.digest);
+    expect(heads[0]!.body.x).toEqual({ variant: "topic" });
+  });
+
+  test("keep can select a reverted version from reachable history and acknowledge a returned line", async () => {
+    const { root, firstId, firstBody } = convertedProject();
+    git(root, "init", "-b", "main");
+    git(root, "add", ".");
+    git(root, "commit", "-m", "Catalog");
+    const initial = loadCorpus(readProject(root)).catalog!.heads.find((head) => head.id === firstId)!;
+    const line = catalogPut({ ...firstBody, x: { variant: "future" } }, [initial.digest]);
+    const edit = JSON.parse(line).digest as string;
+    const segment = putSegment(root, line);
+    git(root, "add", segment);
+    git(root, "commit", "-m", "Original save");
+    const original = git(root, "rev-parse", "HEAD");
+    git(root, "revert", "--no-edit", original);
+    const keep = ["record", "edit", firstId, "--keep", edit, "--actor", "person:Fixture", "--project", root, "--format", "json"];
+    const kept = await run(keep);
+    expect(kept.code, kept.out + kept.err).toBe(0);
+    // Put the exact reverted line back on the branch and commit only that segment.
+    putSegment(root, line);
+    git(root, "add", segment);
+    git(root, "commit", "-m", "Returned original line");
+    expect((await run(["check", "--all", "--project", root, "--format", "json"])).out).toContain("catalog.revert_resurrected");
+    expect((await run([...keep, "--after-revert", initial.digest])).code).toBe(5);
+    const fixed = await run([...keep, "--after-revert", edit]);
+    expect(fixed.code, fixed.out + fixed.err).toBe(0);
+    const head = loadCorpus(readProject(root)).catalog!.heads.find((item) => item.id === firstId)!;
+    expect(head.after).toEqual([edit]);
+    expect((await run(["record", "show", firstId, "--project", root])).code).toBe(0);
+    git(root, "add", "catalog", ".gitattributes");
+    git(root, "commit", "-m", "Acknowledge reverted version");
+    expect((await run(["check", "--all", "--project", root, "--format", "json"])).out).not.toContain("catalog.revert_resurrected");
+  });
+
   test("migrate apply reports that conversion is not built and writes nothing", async () => {
     const root = smallProject();
     const before = readdirSync(join(root, "records", "citations"));

@@ -60,7 +60,8 @@ describe("every command that writes takes the lock first", () => {
     const contract = readFileSync(join(ROOT, "docs/stemma/02-design/contracts/CONTRACT-002-checks-and-command-line.md"), "utf8");
     const listed = /These do:([\s\S]*?)without `--check`\./.exec(contract)![1]!;
     const named = [...`${listed}`.matchAll(/`([^`]+)`/g)].map((m) => m[1]!.replace(/\s+/g, " "));
-    expect(named.sort()).toEqual(["init", ...WRITERS].sort());
+    expect(contract).toContain("The three catalog maintenance commands\nalso take the project lock when implemented.");
+    expect(named.sort()).toEqual(["init", ...WRITERS.filter((name) => !name.startsWith("catalog "))].sort());
     expect(Object.keys(commands).filter((name) => commands[name]!.writes).sort()).toEqual([...WRITERS].sort());
   });
 

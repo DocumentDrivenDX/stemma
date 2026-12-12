@@ -4,7 +4,7 @@ import { documentPatterns, type DocumentsRead } from "./documents.ts";
 import {canonical, compareCodePoints, decodeUtf8, digest, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
 import { PROJECT_FORMAT, PROJECT_SCHEMA, RECORD_SCHEMA } from "./kinds.ts";
 import { Recent, SOURCE_TEXT_KEPT } from "./recent.ts";
-import { type CatalogProblem, type CatalogRead, type CatalogRevertFinding, catalogFilesOf, headPath, readCatalog } from "./catalog.ts";
+import { type CatalogProblem, type CatalogRead, type CatalogRevertFinding, catalogFilesOf, headPath, readCatalog, revertedHeads } from "./catalog.ts";
 import {
   type Block, fileDigest, parseBlocks, partFile, readBlocks, readMarkedSlices, serializeManifest, serializePart, SOURCE_DIRECTORY_NAME, splitFrontMatter,
 } from "./sourcefile.ts";
@@ -96,7 +96,7 @@ export interface ProjectContent {
    */
   catalogExpectation?: { paths: string[] } | { unverifiable: true };
   /** Committed history lost a line, a current head still reaches a reverted line, or the history check cannot be finished. Pending saves are not this. */
-  catalogHistory?: { loss: string[]; resurrected: CatalogRevertFinding[] } | { unverifiable: true };
+  catalogHistory?: { loss: string[]; resurrected: CatalogRevertFinding[]; reverted: ReadonlyMap<string, Set<string>> } | { unverifiable: true };
   /** Open pending saves on this worktree, so a missing segment can name the save. */
   catalogSaves?: { id: string; add: string[] }[];
   rules?: SourceFile;
@@ -163,7 +163,7 @@ export interface Corpus {
   sources: SourceFile[];
   /** Catalog files, raw, when this commit has a catalog. The corpus digest uses their bytes. */
   catalogFiles: SourceFile[];
-  catalog?: CatalogRead & { unverifiable: boolean; saves: { id: string; add: string[] }[] };
+  catalog?: CatalogRead & { unverifiable: boolean; saves: { id: string; add: string[] }[]; reverted: ReadonlyMap<string, Set<string>> };
 
   /** Reverted lines a current head still reaches, or a history check that could not be finished. Absent when there is nothing to report. */
   catalogRevert?: { unverifiable: true } | { findings: CatalogRevertFinding[] };
@@ -502,7 +502,12 @@ export function loadCorpus(content: ProjectContent): Corpus {
   const ported = catalogFilesOf(files) || Boolean(expected?.length);
   const lives = ported ? readCatalog(files, expected) : undefined;
   const loss = history && "loss" in history ? history.loss : [];
-  const records = lives ? catalogRecords(lives, content, history) : content.records.map((file) => loadFile(file, "record"));
+  const reverted = history && "reverted" in history ? history.reverted : new Map<string, Set<string>>();
+  const checkoutFindings = lives && reverted.size ? revertedHeads(lives.lines, lives.heads, reverted) : [];
+  const committedFindings = history && "resurrected" in history ? history.resurrected : [];
+  const findings = [...new Map([...committedFindings, ...checkoutFindings]
+    .map((finding) => [`${finding.head}:${finding.digest}:${finding.revert}`, finding])).values()];
+  const records = lives ? catalogRecords(lives, content, new Set(checkoutFindings.map((finding) => finding.head))) : content.records.map((file) => loadFile(file, "record"));
   records.push(...found.manifests, ...found.stray);
   records.sort((a, b) => compareCodePoints(a.path, b.path));
   const byId = new Map<string, LoadedFile>();
@@ -524,20 +529,20 @@ export function loadCorpus(content: ProjectContent): Corpus {
   const texts = new Map(found.texts.flatMap((t) => (idOf(t.manifest) ? [[idOf(t.manifest)!, t] as const] : [])));
   const catalogRevert = history && "unverifiable" in history
     ? { unverifiable: true as const }
-    : history && "resurrected" in history && history.resurrected.length > 0
-      ? { findings: history.resurrected }
+    : findings.length > 0
+      ? { findings }
       : undefined;
   const corpus: Corpus = {
     settings, records, partFiles: found.partFiles, texts, sources: content.sources, catalogFiles: ported ? files : [], byId,
     manuscript: content.manuscript, research: content.research, binaries: content.binaries ?? (() => []),
     asset: content.asset ?? (() => ({ problem: "not_here" })), documents: readOnce(content, settings),
     ...(catalogRevert ? { catalogRevert } : {}),
-    ...(lives || loss.length > 0 ? { catalog: {
+    ...(lives || loss.length > 0 || reverted.size > 0 ? { catalog: {
       lines: lives?.lines ?? [], heads: lives?.heads ?? [],
       problems: [...lives?.problems ?? [], ...loss.map((line): CatalogProblem =>
         ({ path: "catalog", detail: `Committed history lost the exact line with SHA-256 ${line}.` }))],
       unverifiable: (ported && !expected) || Boolean(history && "unverifiable" in history),
-      saves: content.catalogSaves ?? [],
+      saves: content.catalogSaves ?? [], reverted,
     } } : {}),
 
   };
@@ -546,23 +551,22 @@ export function loadCorpus(content: ProjectContent): Corpus {
   return corpus;
 }
 
-function catalogRecords(read: CatalogRead, content: ProjectContent, history: ProjectContent["catalogHistory"]): LoadedFile[] {
+function catalogRecords(read: CatalogRead, content: ProjectContent, revertedHeads: Set<string>): LoadedFile[] {
   for (const legacy of content.records.filter((file) => /^records\/.*\.json$/.test(file.path))) {
     read.problems.push({ path: legacy.path, detail: "A legacy record shares the project with catalog segments." });
   }
   const counts = new Map<string, number>();
   for (const head of read.heads) counts.set(head.id, (counts.get(head.id) ?? 0) + 1);
-  const reverted = history && "resurrected" in history ? history.resurrected : [];
   const records = [];
   const seen = new Set<string>();
   for (const head of read.heads) {
     if (seen.has(head.id)) continue;
     seen.add(head.id);
     const path = headPath(head.body);
-    if (counts.get(head.id)! > 1 || reverted.some((line) => line.head === head.digest || line.line === head.line)) {
+    if (counts.get(head.id)! > 1 || revertedHeads.has(head.digest)) {
       records.push({ path, state: "unreadable", unreadable: "catalog_withheld", formattable: false, problems: [], references: [] } satisfies LoadedFile);
     } else {
-      records.push({ ...loadFile({ path, bytes: new TextEncoder().encode(canonical(head.body)) }, "record"), formattable: false });
+      records.push(loadFile({ path, bytes: new TextEncoder().encode(canonical(head.body)) }, "record"));
     }
   }
   return records;

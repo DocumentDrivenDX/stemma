@@ -21,7 +21,7 @@ export function revertResults(corpus: Corpus): Result[] {
       { name: "digest", class: "metadata", value: finding.digest },
       { name: "location", class: "location", value: finding.path },
       { name: "revert", class: "metadata", value: finding.revert },
-      { name: "inspect", class: "metadata", value: `git show ${finding.revert}:catalog and the current head ${finding.head}` },
+      { name: "inspect", class: "metadata", value: `Read ${finding.path} and look up the current head ${finding.head} in catalog/.` },
     ],
   }));
 }
