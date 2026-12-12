@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { cpSync, existsSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { canonical, sha256 } from "@stemma/records";
+import { catalogFixture } from "./small-project.ts";
 import { temporary } from "./helpers.ts";
 import { ACQUIRED, AUTHOR, Book, bundleCli, of, reef, verdicts } from "./sources-book.ts";
 
@@ -60,6 +61,21 @@ describe("capture (FR-6)", () => {
     cpSync(original, join(book.project, directory, "reef.pdf"));
     const stray = of(book.check(), "record.valid").find((r) => r.open && r.subject.endsWith("reef.pdf"))!;
     expect([stray.reason_code, stray.message]).toEqual(["record_misplaced", expect.stringContaining("does not belong")]);
+  });
+
+  test("repeating a capture in the catalog layout leaves the held text unchanged", () => {
+    const book = new Book();
+    const source = book.source("held1850");
+    catalogFixture(book.project);
+    const original = book.file("held.txt", "An invented line.\n");
+    const converted = book.convert(original, source);
+    expect(converted.code).toBeLessThan(2);
+    expect(existsSync(join(book.project, converted.directory, "text.md"))).toBe(true);
+    const files = book.files();
+    const repeated = book.convert(original, source);
+    expect(repeated.code).toBeLessThan(2);
+    expect(repeated.directory).toBe(converted.directory);
+    expect(book.files()).toEqual(files);
   });
 
   test("FR-7 rights are optional metadata and change no result", () => {

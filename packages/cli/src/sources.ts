@@ -11,7 +11,7 @@ import {
 } from "@stemma/core";
 import { PDFJS_VERSION, CONVERTER_VERSION, parseTranscription, removeStamps, Unconvertible, withoutStamps } from "@stemma/extract";
 import {
-  canonical, fileDigest, type Corpus, idOf, isObject, isRetired, type JsonObject, parseJson, readVersion, recordedConverter, type RepositoryFile, rulesFor, type VersionBasis, versionWords,
+  canonical, type Corpus, idOf, isObject, isRetired, type JsonObject, parseJson, readVersion, recordedConverter, type RepositoryFile, rulesFor, type VersionBasis, versionWords,
 } from "@stemma/records";
 import {
   FetchRefused, fetchBytes, findOriginal, hashFile, IMAGE_TYPES,type Original, randomToken, readOriginal, writeProjectFile, writeStaged, writeSourceDirectory,
@@ -150,14 +150,14 @@ export interface SourceVersion { version: string; version_basis?: VersionBasis }
 export const versionLine = (held: SourceVersion | undefined): string => `  version: ${versionWords(held?.version, held?.version_basis)}`;
 
 function sameText(corpus: Corpus, plan: SourceTextPlan, repository?: RepositoryFile) {
-  const digests = plan.files.filter((f) => !f.path.endsWith("/source.md")).map((f) => fileDigest(f.text)).join();
   // Equal lines from another commit or path are another capture.
   const named = (value: unknown) => canonical(isObject(value) ? value : null);
   for (const [text, loaded] of corpus.texts) {
     const data = loaded.manifest.data!;
+    const pages = data.pages as JsonObject[];
     if (data.source === plan.source && !isRetired(data) && loaded.usable
       && named((data.original as JsonObject).repository_file) === named(repository)
-      && (data.pages as JsonObject[]).map((p) => String(p.sha256)).join() === digests) return { text, directory: loaded.directory };
+      && pages.length === plan.partDigests.length && pages.every((page, i) => page.sha256 === plan.partDigests[i])) return { text, directory: loaded.directory };
   }
   return undefined;
 }

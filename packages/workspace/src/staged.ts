@@ -7,8 +7,10 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, 
 import { dirname, join } from "node:path";
 import { nextCatalogSave, segmentHash, sha256 } from "@stemma/records";
 import { listCatalogFiles, listFiles, randomToken, safeTarget, UnsafePath, writeProjectFile } from "./index.ts";
+import { treeState } from "./tree-state.ts";
+import { checkMigrationIgnores } from "./catalog-git.ts";
 import { catalogHistory } from "./catalog-history.ts";
-import { catalogCheckout, type PendingSpec, pendingOrigin, recordPendingSave, validPending } from "./pending-catalog.ts";
+import { MIGRATION_RECEIPT, PENDING, catalogCheckout, type PendingSpec, pendingOrigin, recordPendingSave, validPending } from "./pending-catalog.ts";
 
 const LOCK = ".stemma/write.lock";
 const JOURNAL = ".stemma/journal.json";
@@ -19,6 +21,7 @@ export class ProjectBusy extends Error {}
 /** A file changed between being read and being written, so nothing was written. */
 export class StaleInput extends Error {}
 export class CatalogSaveRefused extends Error {}
+export class MigrationInterrupted extends StaleInput {}
 
 const running = (pid: number): boolean => {
   try {
@@ -83,11 +86,17 @@ function acquire(root: string): () => void {
   };
 }
 
+function pruneUndoneMigration(root: string): void {
+  if (!existsSync(join(root, PENDING)) || !existsSync(join(root, MIGRATION_RECEIPT))) return;
+  if (listCatalogFiles(root).length === 0) catalogCheckout(root, [], () => listFiles(root, "records"), true);
+}
+
 /** Runs `work` while holding the write lock. A lock left by a process that has ended is taken over. */
 export function withWriteLock<T>(root: string, work: () => T): T {
   const release = acquire(root);
   try {
     finishInterrupted(root);
+    pruneUndoneMigration(root);
     return work();
   } finally {
     release();
@@ -99,6 +108,7 @@ export async function holdWriteLock<T>(root: string, work: () => T | Promise<T>)
   const release = acquire(root);
   try {
     finishInterrupted(root);
+    pruneUndoneMigration(root);
     return await work();
   } finally {
     release();
@@ -115,9 +125,92 @@ const writable = (path: string): boolean => path === "stemma.json" || path === "
   || Boolean(segmentHash(path))
   || /^(?:records\/[a-z-]+\/[0-9a-z-]+\.json|manuscript\/[0-9a-z-]+\.md|sources\/[a-z0-9][a-z0-9-]{0,79}\/(?:source\.md|text\.md|(?:pages\/p|sections\/s)\d{4,}\.md))$/.test(path);
 
-interface Journal { token: string; files: string[]; pending?: PendingSpec }
+interface Journal { token: string; files: string[]; pending?: PendingSpec; migration?: MigrationJournal }
+interface MigrationJournal {
+  digest: string;
+  origin: Omit<PendingSpec, "add">;
+  publish: { path: string; before?: string; after: string }[];
+  remove: { path: string; before: string }[];
+}
+const HASH = /^[0-9a-f]{64}$/;
+const removable = (path: string) => /^records\/.+\.json$/.test(path) || PART_FILE.test(path);
+const migrationTarget = (path: string) => Boolean(segmentHash(path)) || path === ".gitattributes"
+  || /^sources\/[a-z0-9][a-z0-9-]{0,79}\/(?:source|text)\.md$/.test(path);
+
+function validMigration(plan: MigrationJournal): boolean {
+  return Boolean(plan.origin?.head && validPending({ ...plan.origin, add: [] }) && HASH.test(plan.digest))
+    && Array.isArray(plan.publish) && plan.publish.length > 0 && plan.publish.every((file) => migrationTarget(file.path)
+      && HASH.test(file.after) && (file.before === undefined || HASH.test(file.before)))
+    && Array.isArray(plan.remove) && plan.remove.every((file) => removable(file.path) && HASH.test(file.before));
+}
+
+function finishJournal(root: string): void {
+  rmSync(safeTarget(root, JOURNAL), { force: true });
+  rmSync(join(root, STAGING), { recursive: true, force: true });
+}
+
+function fileHash(root: string, path: string): string | undefined {
+  const file = safeTarget(root, path);
+  return existsSync(file) ? sha256(readFileSync(file)) : undefined;
+}
+
+/** Verify both sides of every change again before resuming any interrupted replacement. */
+function moveMigration(root: string, token: string, plan: MigrationJournal): void {
+  const origin = pendingOrigin(root);
+  const staged = (path: string) => `${STAGING}/${token}/${path}`;
+  try {
+    if (origin?.head !== plan.origin.head || origin?.branch !== plan.origin.branch) throw new StaleInput("Git checkout");
+    for (const { path, before, after } of plan.publish) {
+      const current = fileHash(root, path);
+      if (current !== after && (current !== before || fileHash(root, staged(path)) !== after)) throw new StaleInput(path);
+    }
+    for (const { path, before } of plan.remove) {
+      const current = fileHash(root, path);
+      if (current !== undefined && current !== before) throw new StaleInput(path);
+    }
+  } catch (error) {
+    // Git or a hand edit superseded the migration. Keep the working files and
+    // discard only our staging area, so another command can inspect the damage.
+    finishJournal(root);
+    if (error instanceof StaleInput || error instanceof UnsafePath) throw new MigrationInterrupted(error.message);
+    throw error;
+  }
+  // Ignore rules can change outside the checkout and while a journal is waiting.
+  checkMigrationIgnores(root, plan.publish.filter((file) => !file.before).map((file) => file.path));
+  for (const { path, after } of plan.publish) {
+    if (fileHash(root, path) === after) continue;
+    const target = safeTarget(root, path);
+    mkdirSync(dirname(target), { recursive: true });
+    renameSync(safeTarget(root, staged(path)), target);
+  }
+  for (const { path, after } of plan.publish) {
+    if (fileHash(root, path) !== after) throw new StaleInput(path);
+  }
+  for (const { path, before } of plan.remove) {
+    const current = fileHash(root, path);
+    if (current === undefined) continue;
+    if (current !== before) throw new StaleInput(path);
+    rmSync(safeTarget(root, path));
+  }
+  recordPendingSave(root, { ...plan.origin, add: plan.publish.filter((file) => segmentHash(file.path)).map((file) => file.path) });
+  writeProjectFile(root, MIGRATION_RECEIPT, `${JSON.stringify(plan)}\n`);
+  finishJournal(root);
+}
+
+/** A repeat of an already published plan writes nothing. */
+export function migrationWasApplied(root: string, digest: string): boolean {
+  try {
+    const plan = JSON.parse(readFileSync(safeTarget(root, MIGRATION_RECEIPT), "utf8")) as MigrationJournal;
+    return plan.digest === digest && validMigration(plan)
+      && plan.publish.every((file) => fileHash(root, file.path) === file.after)
+      && plan.remove.every((file) => fileHash(root, file.path) === undefined);
+  } catch {
+    return false;
+  }
+}
 
 function move(root: string, journal: Journal): void {
+  if (journal.migration) return moveMigration(root, journal.token, journal.migration);
   for (const file of journal.files) {
     const staged = safeTarget(root, `${STAGING}/${journal.token}/${file}`);
     // A file no longer staged was put in place before the interruption.
@@ -127,8 +220,7 @@ function move(root: string, journal: Journal): void {
     renameSync(staged, target);
   }
   if (journal.pending) recordPendingSave(root, journal.pending);
-  rmSync(safeTarget(root, JOURNAL), { force: true });
-  rmSync(join(root, STAGING), { recursive: true, force: true });
+  finishJournal(root);
 }
 
 /**
@@ -148,6 +240,7 @@ function finishInterrupted(root: string): void {
     throw new UnsafePath(JOURNAL);
   }
   if (!journal.token || !/^[0-9a-z]{8,40}$/.test(journal.token) || !Array.isArray(journal.files) || !journal.files.every(writable)
+    || (journal.migration !== undefined && (!validMigration(journal.migration) || journal.files.length !== 0 || journal.pending !== undefined))
     || (journal.pending !== undefined && (!validPending(journal.pending) || journal.pending.add.some((file) => !journal.files.includes(file))))) throw new UnsafePath(JOURNAL);
   move(root, journal);
 }
@@ -162,7 +255,7 @@ type SaveFile = { path: string; text: string };
 /** Turn logical record files into immutable segments only on a converted project. */
 export function catalogSaveFiles(root: string, records: SaveFile[], options?: Parameters<typeof nextCatalogSave>[3]): SaveFile[] | undefined {
   const catalog = listCatalogFiles(root);
-  const { expectation, tree } = catalogCheckout(root, catalog);
+  const { expectation, tree } = catalogCheckout(root, catalog, () => listFiles(root, "records"));
   if (!expectation && catalog.length === 0) {
     const history = catalogHistory(root, false, tree);
     if ("unverifiable" in history || history.loss.length > 0) {
@@ -221,6 +314,35 @@ export function writeStaged(root: string, files: SaveFile[], replacing: Map<stri
   }
   const journal: Journal = { token, files: files.map((file) => file.path),
     ...(origin ? { pending: { ...origin, add } } : {}) };
+  writeProjectFile(root, JOURNAL, `${JSON.stringify(journal)}\n`);
+  move(root, journal);
+}
+
+/** Stage and verify a pinned migration, including the destinations of every removed file. */
+export function writeMigration(root: string, options: {
+  digest: string;
+  changes: readonly { path: string; bytes: Uint8Array; before?: string }[];
+  remove: MigrationJournal["remove"];
+  origin: MigrationJournal["origin"];
+  validate: (files: { path: string; bytes: Uint8Array }[]) => void;
+}): void {
+  assertWriteLock(root, JOURNAL);
+  const token = randomToken();
+  const publish = options.changes.map(({ path, bytes, before }) => ({
+    path, ...(before ? { before } : {}), after: sha256(bytes),
+  }));
+  const migration: MigrationJournal = { digest: options.digest, origin: options.origin, publish, remove: options.remove };
+  if (!validMigration(migration)) throw new UnsafePath("migration plan");
+  const staged = options.changes.map(({ path, bytes }) => {
+    const target = safeTarget(root, `${STAGING}/${token}/${path}`);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, bytes, { flag: "wx" });
+    return { path, bytes: readFileSync(target) };
+  });
+  options.validate(staged);
+  const tree = treeState(root);
+  if (!tree.available || tree.commit !== options.origin.head || tree.changed.length > 0) throw new StaleInput("Git checkout");
+  const journal: Journal = { token, files: [], migration };
   writeProjectFile(root, JOURNAL, `${JSON.stringify(journal)}\n`);
   move(root, journal);
 }

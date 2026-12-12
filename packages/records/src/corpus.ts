@@ -4,7 +4,7 @@ import { documentPatterns, type DocumentsRead } from "./documents.ts";
 import {canonical, compareCodePoints, decodeUtf8, digest, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
 import { PROJECT_FORMAT, PROJECT_SCHEMA, RECORD_SCHEMA } from "./kinds.ts";
 import { Recent, SOURCE_TEXT_KEPT } from "./recent.ts";
-import { type CatalogProblem, type CatalogRead, type CatalogRevertFinding, catalogFilesOf, headPath, readCatalog, revertedHeads } from "./catalog.ts";
+import { type CatalogProblem, type CatalogLoss, type CatalogRead, type CatalogRevertFinding, catalogFilesOf, headPath, readCatalog, revertedHeads } from "./catalog.ts";
 import {
   type Block, fileDigest, parseBlocks, partFile, readBlocks, readMarkedSlices, serializeManifest, serializePart, SOURCE_DIRECTORY_NAME, splitFrontMatter,
 } from "./sourcefile.ts";
@@ -90,13 +90,14 @@ export interface ProjectContent {
   sources: SourceFile[];
   /** Files under catalog/ when the checkout expects or holds segments. */
   catalog?: SourceFile[];
+  ignoredCatalog?: () => { path: string; rule: string }[];
   /**
    * The catalog paths Git and the write journal require. `unverifiable` when neither can say,
    * in which case the lines present are loaded and completeness is reported as not checked.
    */
   catalogExpectation?: { paths: string[] } | { unverifiable: true };
   /** Committed history lost a line, a current head still reaches a reverted line, or the history check cannot be finished. Pending saves are not this. */
-  catalogHistory?: { loss: string[]; resurrected: CatalogRevertFinding[]; reverted: ReadonlyMap<string, Set<string>> } | { unverifiable: true };
+  catalogHistory?: { loss: CatalogLoss[]; resurrected: CatalogRevertFinding[]; reverted: ReadonlyMap<string, Set<string>>; rolledBack?: ReadonlySet<string> } | { unverifiable: true };
   /** Open pending saves on this worktree, so a missing segment can name the save. */
   catalogSaves?: { id: string; add: string[] }[];
   rules?: SourceFile;
@@ -163,7 +164,7 @@ export interface Corpus {
   sources: SourceFile[];
   /** Catalog files, raw, when this commit has a catalog. The corpus digest uses their bytes. */
   catalogFiles: SourceFile[];
-  catalog?: CatalogRead & { unverifiable: boolean; saves: { id: string; add: string[] }[]; reverted: ReadonlyMap<string, Set<string>> };
+  catalog?: CatalogRead & { ignored?: ProjectContent["ignoredCatalog"]; unverifiable: boolean; saves: { id: string; add: string[] }[]; reverted: ReadonlyMap<string, Set<string>> };
 
   /** Reverted lines a current head still reaches, or a history check that could not be finished. Absent when there is nothing to report. */
   catalogRevert?: { unverifiable: true } | { findings: CatalogRevertFinding[] };
@@ -552,10 +553,10 @@ export function loadCorpus(content: ProjectContent, draft: readonly { path: stri
     ...(catalogRevert ? { catalogRevert } : {}),
     ...(lives || loss.length > 0 || reverted.size > 0 ? { catalog: {
       lines: lives?.lines ?? [], heads: lives?.heads ?? [],
-      problems: [...lives?.problems ?? [], ...loss.map((line): CatalogProblem =>
-        ({ path: "catalog", detail: `Committed history lost the exact line with SHA-256 ${line}.` }))],
+      problems: [...lives?.problems ?? [], ...loss.map((lost): CatalogProblem =>
+        ({ path: lost.path, detail: `Committed history lost the exact line with SHA-256 ${lost.line}.`, ...(lost.id ? { id: lost.id } : {}), loss: lost }))],
       unverifiable: (ported && !expected) || Boolean(history && "unverifiable" in history),
-      saves: content.catalogSaves ?? [], reverted,
+      saves: content.catalogSaves ?? [], reverted, ignored: content.ignoredCatalog,
     } } : {}),
 
   };
@@ -565,12 +566,13 @@ export function loadCorpus(content: ProjectContent, draft: readonly { path: stri
 }
 
 function catalogRecords(read: CatalogRead, content: ProjectContent, revertedHeads: Set<string>): LoadedFile[] {
-  for (const legacy of content.records.filter((file) => /^records\/.*\.json$/.test(file.path))) {
-    read.problems.push({ path: legacy.path, detail: "A legacy record shares the project with catalog segments." });
+  const records: LoadedFile[] = [];
+  for (const file of content.records) {
+    if (file.path.endsWith(".json")) read.problems.push({ path: file.path, detail: "A legacy record shares the project with catalog segments." });
+    else records.push(loadFile(file, "record"));
   }
   const counts = new Map<string, number>();
   for (const head of read.heads) counts.set(head.id, (counts.get(head.id) ?? 0) + 1);
-  const records = [];
   const seen = new Set<string>();
   for (const head of read.heads) {
     if (seen.has(head.id)) continue;
@@ -592,6 +594,11 @@ export function corpusDigest(corpus: Corpus): string {
   const lines: [string, string][] = catalog.length > 0
     ? [[corpus.settings.path, recordDigest(corpus.settings)], ...catalog.map((file): [string, string] => [file.path, file.bytes ? sha256(file.bytes) : "unreadable"])]
     : [corpus.settings, ...corpus.records.filter((file) => !file.path.startsWith("sources/"))].map((file): [string, string] => [file.path, recordDigest(file)]);
+  if (catalog.length > 0) {
+    for (const file of corpus.records) {
+      if (file.state === "stray" && file.path.startsWith("records/")) lines.push([file.path, recordDigest(file)]);
+    }
+  }
   for (const file of corpus.sources) {
     lines.push([file.path, file.bytes ? fileDigest(new TextDecoder().decode(file.bytes)) : "unreadable"]);
   }

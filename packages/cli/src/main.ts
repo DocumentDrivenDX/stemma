@@ -5,7 +5,7 @@ import "./collector.ts";
 import { ActorNeeded, DuplicateOriginal, InvalidInput } from "@stemma/core";
 import { Unconvertible } from "@stemma/extract";
 import { canonical } from "@stemma/records";
-import { AlreadyInitialized, CatalogSaveRefused, ProjectBusy, StaleInput, UnsafePath, UnsupportedFile } from "@stemma/workspace";
+import { AlreadyInitialized, CatalogSaveRefused, MigrationInterrupted, MigrationRefused, ProjectBusy, StaleInput, UnsafePath, UnsupportedFile } from "@stemma/workspace";
 import { group as annotate } from "./commands/annotate.ts";
 import { group as audit } from "./commands/audit.ts";
 import { group as browse } from "./commands/browse.ts";
@@ -120,6 +120,7 @@ const NOT_YET_SUB = new Set(notYet.filter((name) => name.includes(" ")));
 const TWO_WORDS = new Set([...Object.keys(COMMANDS), ...NOT_YET_SUB].filter((name) => name.includes(" ")).map((name) => name.split(" ")[0]!));
 
 export async function main(argv: string[]): Promise<number> {
+  let migration = false;
   let json = argv.includes("--format=json") || argv[argv.indexOf("--format") + 1] === "json";
   try {
     const wrong = runtimeProblem(Bun.version, process.execArgv);
@@ -155,14 +156,22 @@ export async function main(argv: string[]): Promise<number> {
     const options = { ...values, format } as Options;
     const run = () => command.run(options, rest);
     const writes = typeof command.writes === "function" ? command.writes(options) : command.writes === true;
+    migration = name === "migrate" && writes;
     return await (writes ? underWriteLock(options, run) : run());
   } catch (error) {
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    const storageProblem = code === "ENOSPC" || code === "EDQUOT" ? "There is no space left to write the migration. Free some space"
+      : code === "EROFS" || code === "EACCES" || code === "EPERM" ? "The migration could not write to the project folder. Make the folder writable"
+      : undefined;
     const known = error instanceof CommandError ? error
+      : migration && storageProblem ? new CommandError(5, "migration_storage", `${storageProblem} and run the same command again. No records or source text were lost.`)
       : error instanceof InvalidInput ? new CommandError(5, "invalid_input", `${error.message} Nothing was written.`)
       : error instanceof UnsupportedFile ? new CommandError(5, "unsupported_file", error.message)
       : error instanceof Unconvertible ? new CommandError(5, "invalid_input", `${error.message} Nothing was written.`)
       : error instanceof DuplicateOriginal ? new CommandError(5, "already_held", `A source file already holds this original: ${error.holders.map((h) => `source ${h.source} (${h.text})`).join(", ")}. Nothing was written and nothing was merged. To add another conversion or attach it to another source, name that source with --source.`, error.holders.map((h) => h.source))
       : error instanceof ProjectBusy ? new CommandError(3, "busy", "Another Stemma command is writing in this project. Wait for it to finish. If none is running, delete .stemma/write.lock.")
+      : error instanceof MigrationRefused ? new CommandError(5, "migration_refused", error.message)
+      : error instanceof MigrationInterrupted ? new CommandError(5, "stale_input", `Migration recovery stopped because ${error.message} changed. Inspect the working tree and restore the pre-migration files from Git if needed.`, [error.message])
       : error instanceof StaleInput ? new CommandError(5, "stale_input", "A file changed while the command ran, so nothing was written. Run it again.", [error.message])
       : error instanceof ActorNeeded ? usageError("The input has no `created` stamp, so say who is adding it with --actor.")
       : error instanceof CatalogSaveRefused ? new CommandError(5, "catalog_problem", `The catalog could not be saved. ${error.message} Run \`check\` for catalog findings. Nothing was written.`)

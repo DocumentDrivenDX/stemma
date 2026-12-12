@@ -287,13 +287,4 @@ describe("catalog reader and record commands", () => {
     expect(readProject(root).records).toEqual([]);
   });
 
-  test("migrate apply reports that conversion is not built and writes nothing", async () => {
-    const root = smallProject();
-    const before = readdirSync(join(root, "records", "citations"));
-    const result = await run(["migrate", "--apply", "0".repeat(64), "--project", root, "--format", "json"]);
-    expect(result.code).toBe(2);
-    expect(result.out + result.err).toContain("not_built");
-    expect(readdirSync(join(root, "records", "citations"))).toEqual(before);
-    expect(readdirSync(root)).not.toContain("catalog");
-  });
 });

@@ -113,7 +113,7 @@ The plugin runs this through its launcher: sh scripts/stemma.sh <data directory>
   record show <id>
   record search <text> [--kind <kind>] [--limit <n>] [--offset <n>]
   record trace <record id | chp-id:line | chp-id#sentence>
-  migrate --list | --apply <digest>               not built
+  migrate --list | --apply <digest>               list or apply the catalog migration
   catalog discard-pending <save-id>              drop one pending catalog save, and leave its files
   status <passage id | source id | citation key>... [--input <file|->]
              whether each passage still checks, what it rests on, and who recorded and reviewed it; writes nothing, exits 0

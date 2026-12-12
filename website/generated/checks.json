@@ -190,6 +190,14 @@
         ]
       },
       {
+        "reason": "ignored_segment",
+        "message": "A Git ignore rule matches this catalog segment.",
+        "why": "New catalog files that match the rule may be left out of commits.",
+        "suggestions": [
+          "Change the named ignore rule and add the affected segment to Git."
+        ]
+      },
+      {
         "reason": "pending_save",
         "message": "A pending catalog save is incomplete.",
         "why": "Its expected bytes could not be found or read in this checkout.",
