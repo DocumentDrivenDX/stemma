@@ -10,6 +10,8 @@ ddx:
     - stemma.adr-004
     - stemma.adr-009
     - CONTRACT-006
+    - helix:ADR-019
+    - helix:ADR-020
 ---
 
 # ADR-011: Shared manuscript editing uses the docsync plugin
