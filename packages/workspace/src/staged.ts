@@ -128,7 +128,14 @@ export async function holdWriteLock<T>(root: string, work: () => T | Promise<T>)
 }
 
 /** Whether this process currently holds the write lock for `root`. */
-export const hasWriteLock = (root: string): boolean => held.has(keyOf(root));
+export function hasWriteLock(root: string): boolean {
+  if (held.size === 0) return false;
+  try {
+    return held.has(keyOf(root));
+  } catch {
+    return false;
+  }
+}
 
 /** Fails where a command writes the project without the lock, which is a defect in that command. */
 export function assertWriteLock(root: string, path: string): void {
