@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
-  assembleMarkedText, canonical, decodeUtf8, fileDigest, headPath, isObject, loadCorpus, migrationSegments,
+  assembleMarkedText, canonical, CATALOG_PROJECT_FORMAT, decodeUtf8, fileDigest, headPath, isObject, loadCorpus, migrationSegments,
   parseJson, type JsonObject, type ProjectContent, type SourceFile, readMarkedSlices, segmentHash, segmentLines,
   serializeManifest, sha256, splitFrontMatter, validateRecord,
 } from "@stemma/records";
@@ -232,6 +232,9 @@ export function planMigration(root: string) {
       output(".gitattributes", encode(`${existing}${existing && !existing.endsWith("\n") ? "\n" : ""}${rule}\n`), attributeBytes);
     }
   }
+  if (changes.length > 0 && Number(old.settings.data!.format) < CATALOG_PROJECT_FORMAT) {
+    output("stemma.json", encode(canonical({ ...old.settings.data!, format: CATALOG_PROJECT_FORMAT })), content.settings.bytes);
+  }
   if (changes.length > 0) {
     checkMigrationGitOperation(root);
     if (!origin?.head) {
@@ -254,7 +257,7 @@ export function planMigration(root: string) {
     }
     const originals = new Map([...remove, ...changes.flatMap((file) => file.before ? [{ path: file.path, before: file.before }] : [])]
       .map((file) => [file.path, file.before]));
-    const index = catalogGit(root, ["ls-files", "--stage", "-z", "--", "records", "sources", ".gitattributes"]);
+    const index = catalogGit(root, ["ls-files", "--stage", "-z", "--", "records", "sources", ".gitattributes", "stemma.json"]);
     if (index.status !== 0) refuse("Git could not list the committed inputs to migrate.");
     const objects = new Map<string, string>();
     for (const entry of index.stdout.toString().split("\0")) {
@@ -280,13 +283,18 @@ export function planMigration(root: string) {
     ];
     const catalog = overlay(content.catalog ?? [], "catalog/");
     const preview: ProjectContent = {
-      ...content, records: overlay(content.records, "records/"), sources: overlay(content.sources, "sources/"), catalog,
+      ...content,
+      settings: paths.get("stemma.json") ?? content.settings,
+      records: overlay(content.records, "records/"),
+      sources: overlay(content.sources, "sources/"),
+      catalog,
       ...(catalog.length ? { catalogExpectation: { paths: catalog.map((file) => file.path) } } : {}),
       // Pending output can be checked against the proposed tree. The existing
       // commit still reports its own losses until the author commits the repair.
       ...(history && "loss" in history ? { catalogHistory: { ...history, loss: [], resurrected: [] } } : {}),
     };
     const result = loadCorpus(preview);
+    if (result.settings.state !== "ok") refuse("The staged stemma.json cannot be read.");
     if (result.catalog?.problems.length || result.catalogRevert && "findings" in result.catalogRevert) {
       refuse("The staged catalog would have an incomplete or reverted version.");
     }

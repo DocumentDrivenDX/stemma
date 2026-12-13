@@ -156,7 +156,7 @@ interface MigrationJournal {
 }
 const HASH = /^[0-9a-f]{64}$/;
 const removable = (path: string) => /^records\/.+\.json$/.test(path) || PART_FILE.test(path);
-const migrationTarget = (path: string) => Boolean(segmentHash(path)) || path === ".gitattributes"
+const migrationTarget = (path: string) => Boolean(segmentHash(path)) || path === ".gitattributes" || path === "stemma.json"
   || /^sources\/[a-z0-9][a-z0-9-]{0,79}\/(?:source|text)\.md$/.test(path);
 
 function validMigration(plan: MigrationJournal): boolean {

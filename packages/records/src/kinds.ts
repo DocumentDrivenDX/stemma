@@ -28,6 +28,8 @@ export const KINDS: Record<string, { prefix: string; directory: string }> = Obje
 export const RECORD_SCHEMA = "stemma.record/0";
 export const PROJECT_SCHEMA = "stemma.project/0";
 export const PROJECT_FORMAT = 0;
+/** Project format after catalog + marked-text conversion; older Stemma (<= 0.0.29) exits version_unsupported. */
+export const CATALOG_PROJECT_FORMAT = 1;
 
 /** A source text's record is its manifest, whose directory name carries no meaning (CONTRACT-007 A). */
 export function recordPath(kind: string, id: string): string {
