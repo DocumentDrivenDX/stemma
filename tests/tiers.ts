@@ -78,6 +78,7 @@ export const FAST: string[] = [
   "record-changes",
   "record-reading",
   "records",
+  "report-links",
   "report-records",
   "repository-files",
   "research",
