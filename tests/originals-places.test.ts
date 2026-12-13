@@ -4,9 +4,9 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { platform } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
-  inspectSavedOriginals, mergeOriginalPlaces, OriginalsStoreError, readSavedOriginals, savedOriginalsPath, withSavedOriginalsLock, writeSavedOriginals,
+  inspectSavedOriginals, inspectSavedOriginalsResolved, mergeOriginalPlaces, OriginalsStoreError, readSavedOriginals, savedOriginalsPath, writeSavedOriginals, writeSavedOriginalsResolved,
 } from "@stemma/server";
 import { mcpTools } from "../packages/cli/src/mcp.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
@@ -65,62 +65,45 @@ describe("machine-local originals store (CONTRACT-005 M)", () => {
     expect(readSavedOriginals(data, root)).toEqual([pdfFolder]);
     if (!WINDOWS) expect(statSync(savedPath).mode & 0o777).toBe(0o600);
 
-    // An older store can be keyed by another spelling of this same project
-    // (notably an 8.3 path on Windows). Its recorded project identifies it.
-    const alias = `${root}/.`;
-    const legacyPath = join(data, "originals", `${createHash("sha256").update(alias).digest("hex")}.json`);
-    const legacyBody = JSON.stringify({ schema: "stemma.originals/0", project: alias, places: [pdfFolder] });
-    rmSync(savedPath);
-    writeFileSync(legacyPath, legacyBody);
-    expect(readSavedOriginals(data, realpathSync.native(root))).toEqual([pdfFolder]);
-    expect(savedOriginalsPath(data, root)).toBe(savedPath);
-
     // A planted file inside the project is ignored.
     mkdirSync(join(root, ".stemma"), { recursive: true });
     writeFileSync(join(root, ".stemma/originals.json"), JSON.stringify({ schema: "stemma.originals/0", places: ["/etc"] }));
     expect(readSavedOriginals(data, root)).toEqual([pdfFolder]);
 
     writeSavedOriginals(data, root, []);
-    expect(existsSync(legacyPath)).toBe(false);
+    expect(existsSync(savedPath)).toBe(false);
     expect(readSavedOriginals(data, root)).toEqual([]);
   });
 
-  test("merges two keyed stores for one project, migrates on write, and waits on an older lock", async () => {
+  test("reads the older file, adds, and removes all without changing that file or bringing it back", () => {
     const { root, data, pdfFolder } = makeProject();
-    const nativePath = savedOriginalsPath(data, root);
-    const alias = `${root}/.`;
-    const legacyPath = join(data, "originals", `${createHash("sha256").update(alias).digest("hex")}.json`);
+    // realpathSync and realpathSync.native agree on this computer, so the test
+    // passes both resolved paths itself. `legacy` is only a second spelling.
+    const native = realpathSync.native(root);
+    const legacy = `${native}/.`;
+    const nativePath = join(data, "originals", `${createHash("sha256").update(native).digest("hex")}.json`);
+    const legacyPath = join(data, "originals", `${createHash("sha256").update(legacy).digest("hex")}.json`);
     const folderB = folderOf({ "other.pdf": originalPdf() }, join(temporary(), "external-b"));
-    const folderC = folderOf({ "third.pdf": originalPdf() }, join(temporary(), "external-c"));
+    const legacyBody = `${JSON.stringify({ schema: "stemma.originals/0", project: legacy, places: [pdfFolder] }, null, 2)}\n`;
 
+    expect(nativePath).not.toBe(legacyPath);
+    expect(savedOriginalsPath(data, root)).toBe(nativePath);
     mkdirSync(join(data, "originals"), { recursive: true });
-    writeFileSync(nativePath, JSON.stringify({ schema: "stemma.originals/0", project: realpathSync.native(root), places: [pdfFolder] }));
-    writeFileSync(legacyPath, JSON.stringify({ schema: "stemma.originals/0", project: alias, places: [folderB] }));
-    expect(readSavedOriginals(data, root)).toEqual([pdfFolder, folderB]);
+    writeFileSync(legacyPath, legacyBody);
 
-    writeSavedOriginals(data, root, [pdfFolder, folderB, folderC]);
-    expect(readSavedOriginals(data, root)).toEqual([pdfFolder, folderB, folderC]);
-    expect(existsSync(legacyPath)).toBe(false);
+    const found = inspectSavedOriginalsResolved(data, native, legacy);
+    expect(found).toEqual({ state: "ok", path: legacyPath, places: [pdfFolder] });
 
-    writeSavedOriginals(data, root, [pdfFolder, folderC]);
-    expect(readSavedOriginals(data, root)).toEqual([pdfFolder, folderC]);
+    writeSavedOriginalsResolved(data, native, legacy, [...found.places, folderB]);
+    expect(inspectSavedOriginalsResolved(data, native, legacy)).toEqual({ state: "ok", path: nativePath, places: [pdfFolder, folderB] });
+    expect(JSON.parse(readFileSync(nativePath, "utf8")).project).toBe(native);
+    expect(readFileSync(legacyPath, "utf8")).toBe(legacyBody);
 
-    writeSavedOriginals(data, root, []);
-    expect(readSavedOriginals(data, root)).toEqual([]);
-    expect(existsSync(nativePath)).toBe(false);
-
-    mkdirSync(join(data, "originals"), { recursive: true });
-    writeFileSync(legacyPath, JSON.stringify({ schema: "stemma.originals/0", project: alias, places: [pdfFolder] }));
-    const legacyLock = `${legacyPath}.lock`;
-    const holder = Bun.spawn(["sleep", "30"]);
-    writeFileSync(legacyLock, `${holder.pid}\n`, { flag: "wx" });
-    try {
-      await expect(withSavedOriginalsLock(data, root, () => 1)).rejects.toThrow(OriginalsStoreError);
-    } finally {
-      holder.kill();
-      rmSync(legacyLock, { force: true });
-    }
-  }, 10_000);
+    writeSavedOriginalsResolved(data, native, legacy, []);
+    expect(inspectSavedOriginalsResolved(data, native, legacy)).toEqual({ state: "ok", path: nativePath, places: [] });
+    expect(JSON.parse(readFileSync(nativePath, "utf8")).places).toEqual([]);
+    expect(readFileSync(legacyPath, "utf8")).toBe(legacyBody);
+  });
 
   test("ignores a symlinked or unreadable store file and refuses oversized or unknown-schema writes", () => {
     const { root, data, pdfFolder } = makeProject();
@@ -141,7 +124,7 @@ describe("machine-local originals store (CONTRACT-005 M)", () => {
 
     // Oversized write is refused before writing
     rmSync(savedPath, { force: true });
-    const huge = Array.from({ length: 400 }, (_, i) => `/tmp/very-long-directory-name-for-originals-store-size-limit-test-${String(i).padStart(4, "0")}-${"x".repeat(160)}`);
+    const huge = Array.from({ length: 400 }, (_, i) => resolve("/", "tmp", `very-long-directory-name-for-originals-store-size-limit-test-${String(i).padStart(4, "0")}-${"x".repeat(160)}`));
     expect(() => writeSavedOriginals(data, root, huge)).toThrow(OriginalsStoreError);
     expect(existsSync(savedPath)).toBe(false);
 
