@@ -147,6 +147,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
     "release-file": "the command line as one release file, built twice and run alone with `check`",
     report: "the coral report's committed output and stale findings",
     "report-view": "the manuscript view of a report",
+    "report-links": "`build report` refusing a report folder that is a link out of the project",
     "report-view-browser": "the manuscript view in a browser",
     scale: "run time growing in proportion to a project",
     "search-browser": "served search in a browser",

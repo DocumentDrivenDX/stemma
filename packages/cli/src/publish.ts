@@ -1,14 +1,14 @@
 // Citations and the research report (CONTRACT-002 B, CONTRACT-006 I): formatted
 // by citeproc-js with the pinned Chicago style, and typeset by the pinned Typst.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { CITEPROC_VERSION, type CiteItem, formatCitations, LOCALE, problemWords, STYLE, technicalWords } from "@stemma/cite";
 import { InvalidInput, runChecks } from "@stemma/core";
 import { storeForChecks } from "./restricted-store.ts";
 import { buildReport, compileTypst, evidenceLedger, ledgerWords, obtainTypst, ReportError, type ReportSpec, TYPST_VERSION } from "@stemma/publish";
 import { typstFailure } from "./chapter-build.ts";
 import { isObject, sha256 } from "@stemma/records";
-import { projectRelative } from "@stemma/workspace";
+import { projectRelative, safeTarget } from "@stemma/workspace";
 import { CommandError, emit, openCorpus, type Options, requireProject, tools, usageError } from "./context.ts";
 
 const readJson = (path: string, what: string): unknown => {
@@ -100,9 +100,14 @@ export async function buildReportCommand(options: Options, dir: string | undefin
     emit(options, { stale, notes: built.notes.length, uncompared, problems }, `${compared.map((n) => `${rel}/${n}`).join(", ")} are current: ${built.notes.length} notes.\n${after}`);
     return problems.length > 0 ? 1 : 0;
   }
-  for (const [name, text] of Object.entries(built.files)) writeFileSync(join(base, name), text);
-  mkdirSync(join(base, "build"), { recursive: true });
-  writeFileSync(join(base, "build/notes.json"), `${JSON.stringify({ notes: built.notes }, null, 1)}\n`);
+  // Wherever this command writes, the path has to stay inside the project, which
+  // safeTarget refuses when the report folder is a link out of it. Every target is
+  // settled before the first byte goes down, so a refused run writes nothing.
+  const written = new Map([...Object.keys(built.files), "build/notes.json", ...(options.pdf ? ["report.pdf"] : [])]
+    .map((name) => [name, safeTarget(root, join(rel, name))] as const));
+  for (const [name, text] of Object.entries(built.files)) writeFileSync(written.get(name)!, text);
+  mkdirSync(dirname(written.get("build/notes.json")!), { recursive: true });
+  writeFileSync(written.get("build/notes.json")!, `${JSON.stringify({ notes: built.notes }, null, 1)}\n`);
   const unverified = built.technical > 0 ? [`${technicalWords(built.technical)} ${rel}/verification.md lists them.`] : [];
   const lines = [...disclosure, `Wrote${Object.keys(built.files).map((n) => `${rel}/${n}`).join(", ")}: ${built.notes.length} notes, about ${built.words} words before the notes.`, ledgerWords(ledger), ...unverified, ...notCompared, ...problems];
   if (options.pdf) {
@@ -110,7 +115,7 @@ export async function buildReportCommand(options: Options, dir: string | undefin
     if (!data) throw new CommandError(4, "no_data_directory", "The plugin's data directory is not known, so the pinned Typst cannot be found or fetched. Run Stemma through its launcher.");
     try {
       const typst = await obtainTypst(data, (line) => process.stderr.write(`${line}\n`));
-      compileTypst(typst, base, join(base, "report.typ"), join(base, "report.pdf"));
+      compileTypst(typst, base, written.get("report.typ")!, written.get("report.pdf")!);
     } catch (error) {
       throw typstFailure(error, "The Markdown and Typst files were written; the PDF was not.", corpus, restricted) ?? error;
     }
