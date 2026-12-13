@@ -37,7 +37,7 @@ export function validPending(value: unknown): value is PendingSpec {
 function readPending(root: string): PendingSave[] {
   try {
     const file = JSON.parse(readFileSync(join(root, PENDING), "utf8")) as PendingFile;
-    if (file.worktree === realpathSync(root) && Array.isArray(file.saves)) {
+    if (typeof file.worktree === "string" && realpathSync.native(file.worktree) === realpathSync.native(root) && Array.isArray(file.saves)) {
       return file.saves.filter((save) => validPending(save) && HASH.test(save.id));
     }
   } catch { /* Missing or unreadable pending data cannot explain files in the checkout. */ }
@@ -51,7 +51,7 @@ function writePending(root: string, saves: PendingSave[]): void {
     return;
   }
   const temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify({ worktree: realpathSync(root), saves })}\n`);
+  writeFileSync(temporary, `${JSON.stringify({ worktree: realpathSync.native(root), saves })}\n`);
   renameSync(temporary, path);
 }
 

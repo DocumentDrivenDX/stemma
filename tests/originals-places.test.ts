@@ -1,6 +1,7 @@
 // Machine-local saved originals places (`originals add|remove|list`, `browse`,
 // and MCP `open`; CONTRACT-002 B; CONTRACT-005 M & N, "Originals"; SEC-038, SEC-041).
 import { afterAll, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { platform } from "node:os";
 import { join } from "node:path";
@@ -64,13 +65,23 @@ describe("machine-local originals store (CONTRACT-005 M)", () => {
     expect(readSavedOriginals(data, root)).toEqual([pdfFolder]);
     if (!WINDOWS) expect(statSync(savedPath).mode & 0o777).toBe(0o600);
 
+    // An older store can be keyed by another spelling of this same project
+    // (notably an 8.3 path on Windows). Its recorded project identifies it.
+    const alias = `${root}/.`;
+    const legacyPath = join(data, "originals", `${createHash("sha256").update(alias).digest("hex")}.json`);
+    const legacyBody = JSON.stringify({ schema: "stemma.originals/0", project: alias, places: [pdfFolder] });
+    rmSync(savedPath);
+    writeFileSync(legacyPath, legacyBody);
+    expect(readSavedOriginals(data, realpathSync.native(root))).toEqual([pdfFolder]);
+    expect(savedOriginalsPath(data, root)).toBe(legacyPath);
+
     // A planted file inside the project is ignored.
     mkdirSync(join(root, ".stemma"), { recursive: true });
     writeFileSync(join(root, ".stemma/originals.json"), JSON.stringify({ schema: "stemma.originals/0", places: ["/etc"] }));
     expect(readSavedOriginals(data, root)).toEqual([pdfFolder]);
 
     writeSavedOriginals(data, root, []);
-    expect(existsSync(savedPath)).toBe(false);
+    expect(existsSync(legacyPath)).toBe(false);
     expect(readSavedOriginals(data, root)).toEqual([]);
   });
 
@@ -114,7 +125,7 @@ describe("originals CLI (CONTRACT-002 B)", () => {
   test("add, list, and remove manage saved places without touching the project directory", async () => {
     const { root, data, pdfFolder } = makeProject();
     const env = { STEMMA_DATA: data };
-    const realFolder = realpathSync(pdfFolder);
+    const realFolder = realpathSync.native(pdfFolder);
 
     const listedEmpty = await runCli(["originals", "list", "--project", root, "--format", "json"], env);
     expect(listedEmpty.exit).toBe(0);
@@ -123,6 +134,8 @@ describe("originals CLI (CONTRACT-002 B)", () => {
     const added = await runCli(["originals", "add", pdfFolder, "--project", root, "--format", "json"], env);
     expect(added.exit).toBe(0);
     expect(JSON.parse(added.stdout)).toEqual({ places: [realFolder], added: [realFolder], already_saved: [] });
+    const aliasList = await runCli(["originals", "list", "--project", realpathSync.native(root), "--format", "json"], env);
+    expect(JSON.parse(aliasList.stdout)).toEqual({ places: [realFolder], valid: [realFolder], warnings: [] });
     // Nothing written inside the project.
     expect(existsSync(join(root, ".stemma/originals.json"))).toBe(false);
 
@@ -266,7 +279,7 @@ describe("browse and MCP open use saved originals places (CONTRACT-005 M & N)", 
 
     const one = await Browsing.start(root, [], env);
     try {
-      expect((one.info as unknown as { originals: string[] }).originals).toEqual([realpathSync(pdfFolder)]);
+      expect((one.info as unknown as { originals: string[] }).originals).toEqual([realpathSync.native(pdfFolder)]);
       const got = await fetchOriginal(one.info.address, sha(pdfBytes), one.secret);
       expect([got.status, got.proved]).toEqual([200, true]);
       expect(Buffer.compare(Buffer.from(got.bytes), Buffer.from(pdfBytes))).toBe(0);

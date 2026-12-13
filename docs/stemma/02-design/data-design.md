@@ -213,8 +213,25 @@ other systems are unmeasured.
   them or the author explicitly discards the pending save. Match committed
   files by content. Report pending saves separately from committed damage,
   and keep pending records scoped to their worktree and branch lineage.
+- Compare worktree identities and containment with native real paths. Windows
+  short and long names must share a write lock and pending-save record.
+  Read older pending records by resolving their stored worktree too. Saved
+  originals stores use the native identity for locking; an older keyed file
+  is reused when its recorded project resolves to the same directory.
+- File handles opened for storage reads and writes are closed before renaming
+  or removing those files. A failed migration rename leaves its journal for
+  recovery. There is no directory fsync; process-interruption tests do not
+  prove durability after power loss.
 - After a git merge, `validate` reports duplicate keys, dangling references, and
   conflict markers. Correctness does not depend on a custom merge driver.
+
+The 2026-12-12 storage checks used Bun 1.4.5 and Git 2.56.1 on arm64
+macOS 27.2.1. Synthetic checks exercised CRLF legacy files, LF catalog
+checkout under `core.autocrlf=true`, a failed manifest replacement followed
+by journal recovery, and reset/clean undo. An injected `EPERM` tests the
+recovery path, not Windows sharing semantics. Execution of these fixes on
+Windows, Linux and macOS 15 remains untested. Real Windows short names,
+sharing locks and long paths remain unproven.
 
 ## Validation and Security
 

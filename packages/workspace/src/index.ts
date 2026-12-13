@@ -202,8 +202,8 @@ const inside = (root: string, path: string): boolean => {
 /** The project-relative form of a path the caller named. */
 export function projectRelative(root: string, path: string): string {
   const full = resolve(root, path);
-  const real = existsSync(full) ? realpathSync(full) : full;
-  const base = inside(root, full) ? root : realpathSync(root);
+  const real = existsSync(full) ? realpathSync.native(full) : full;
+  const base = inside(root, full) ? root : realpathSync.native(root);
   const target = inside(root, full) ? full : real;
   if (!inside(base, target)) throw new UnsafePath(path);
   return relative(base, target).split(sep).join("/");
@@ -215,7 +215,7 @@ export function safeTarget(root: string, path: string): string {
   // The deepest existing parent must really be inside the project.
   let parent = dirname(full);
   while (!existsSync(parent)) parent = dirname(parent);
-  if (!inside(realpathSync(root), realpathSync(parent))) throw new UnsafePath(path);
+  if (!inside(realpathSync.native(root), realpathSync.native(parent))) throw new UnsafePath(path);
   try {
     if (!lstatSync(full).isFile()) throw new UnsafePath(path);
   } catch (error) {

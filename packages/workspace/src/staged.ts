@@ -38,7 +38,7 @@ const running = (pid: number): boolean => {
  */
 const held = new Map<string, number>();
 
-const keyOf = (root: string): string => join(realpathSync(root), LOCK);
+const keyOf = (root: string): string => join(realpathSync.native(root), LOCK);
 
 /** Makes a lock file, or throws ProjectBusy where a running process holds it. One left by a process that has ended is taken over. */
 export function createLock(path: string): void {

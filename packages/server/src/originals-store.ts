@@ -5,7 +5,7 @@
 // cloned repository can name a place on the author's computer.
 import { createHash, randomBytes } from "node:crypto";
 import {
-  chmodSync, closeSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
+  chmodSync, closeSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
 } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { originalPlaces, type Places } from "./originals.ts";
@@ -26,9 +26,29 @@ export type SavedOriginalsInspection =
   | { state: "ok"; path: string; places: string[] }
   | { state: "unusable"; path: string; reason: string; places: [] };
 
-export function savedOriginalsPath(directory: string, project: string): string {
-  const real = realpathSync(project);
+function storePath(directory: string, real: string): string {
   return join(directory, "originals", `${createHash("sha256").update(real).digest("hex")}.json`);
+}
+
+export function savedOriginalsPath(directory: string, project: string): string {
+  const real = realpathSync.native(project);
+  const path = storePath(directory, real);
+  if (lstatSync(path, { throwIfNoEntry: false })) return path;
+  // Before native realpath, Windows could key a store by the 8.3 spelling.
+  // Keep that store usable from either spelling, without copying or merging it.
+  let names: string[];
+  try { names = readdirSync(join(directory, "originals")); } catch { return path; }
+  for (const name of names) {
+    if (!/^[a-f0-9]{64}\.json$/.test(name)) continue;
+    const previous = join(directory, "originals", name);
+    try {
+      const stat = lstatSync(previous);
+      if (!stat.isFile() || stat.size > MAX_ORIGINALS_STORE_BYTES) continue;
+      const saved = JSON.parse(readFileSync(previous, "utf8"));
+      if (typeof saved?.project === "string" && realpathSync.native(saved.project) === real) return previous;
+    } catch { /* An unreadable or unrelated store cannot identify this project. */ }
+  }
+  return path;
 }
 
 /**
@@ -111,7 +131,8 @@ export async function withSavedOriginalsLock<T>(directory: string, project: stri
   } catch (error) {
     throw new OriginalsStoreError("io_error", `Cannot create or access the originals store directory ${dir}: ${error instanceof Error ? error.message : String(error)}.`, dir);
   }
-  const lockPath = `${savedOriginalsPath(directory, project)}.lock`;
+  // Always lock the native identity, including when an older store is reused.
+  const lockPath = `${storePath(directory, realpathSync.native(project))}.lock`;
   const deadline = Date.now() + LOCK_WAIT_MS;
   let acquired = false;
   while (!acquired) {
@@ -164,7 +185,7 @@ export function writeSavedOriginals(directory: string, project: string, places: 
     }
     return;
   }
-  const body = `${JSON.stringify({ schema: SCHEMA, project: realpathSync(project), places: unique }, null, 2)}\n`;
+  const body = `${JSON.stringify({ schema: SCHEMA, project: realpathSync.native(project), places: unique }, null, 2)}\n`;
   if (Buffer.byteLength(body) > MAX_ORIGINALS_STORE_BYTES) {
     throw new OriginalsStoreError(
       "too_large",
