@@ -162,9 +162,13 @@ function maybeAutoConvert(root: string): BeforeProjectWriteResult | undefined {
 }
 
 /** Scope automatic conversion to one command invocation, running only when the command is about to write project files. */
-export async function withAutoConvertScope<T>(allowed: boolean, work: () => T | Promise<T>): Promise<T> {
+export async function withAutoConvertScope<T>(
+  allowed: boolean,
+  work: () => T | Promise<T>,
+  options?: { restart?: boolean },
+): Promise<T> {
   autoConvertAttempted.clear();
-  const restore = setBeforeProjectWrite(allowed ? maybeAutoConvert : undefined);
+  const restore = setBeforeProjectWrite(allowed ? maybeAutoConvert : undefined, options);
   try {
     return await work();
   } finally {

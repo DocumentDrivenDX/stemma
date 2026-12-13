@@ -235,16 +235,20 @@ export async function convertAndWrite(request: ConvertRequest) {
     ...request.version,
     ...(repository ? { repository_file: repository } : {}),
   };
-  const plan = planSourceText(corpus, {
+  const planRequest = {
     converted, original: tie, actor, now: new Date(), token: randomToken,
     ...(options.source !== undefined ? { source: options.source } : {}), ...(identity ? { identity } : {}),
     ...(options["coverage-note"] ? { coverage_note: options["coverage-note"] } : {}),
     ...(options.note ? { note: options.note } : {}), ...(options.name ? { name: options.name } : {}),
-  });
+  };
+  let plan = planSourceText(corpus, planRequest);
   const labelled = converted.parts.filter((p) => p.label.status === "labelled").length;
   // The same conversion run again for the same source is already held: nothing is duplicated.
   const repeated = sameText(corpus, plan, repository);
   if (repeated) return { plan: { ...plan, text: repeated.text, directory: repeated.directory }, converted, notes, labelled, repository, repeated: true };
+  if (runBeforeProjectWrite(root)?.migrationDigest) {
+    plan = planSourceText(openCorpus(root), planRequest);
+  }
   writeSourceDirectory(root, plan.directory, plan.files, plan.records);
   return { plan, converted, notes, labelled, repository, repeated: false };
 }
@@ -356,14 +360,9 @@ export function sourceLabel(options: Options, text: string | undefined): number 
   const actor = requireActor(options, "source label records who set the labels");
   const root = requireProject(options);
   const segments = parsePageMap(namedFile(root, options["page-map"], LIMITS.page_map_bytes)!);
-  const now = new Date();
-  let corpus = openCorpus(root);
-  let plan = planLabel(corpus, text, segments, actor, now);
+  const corpus = openCorpus(root);
+  const plan = planLabel(corpus, text, segments, actor, new Date());
   if (plan.files.length > 0) {
-    if (runBeforeProjectWrite(root)?.migrationDigest) {
-      corpus = openCorpus(root);
-      plan = planLabel(corpus, text, segments, actor, now);
-    }
     const before = new Map(corpus.sources.flatMap((file) => file.bytes ? [[file.path, file.bytes] as const] : []));
     writeStaged(root, plan.files, new Map(plan.files.map((file) => [file.path, before.get(file.path)!])));
   }

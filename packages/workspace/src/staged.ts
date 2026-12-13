@@ -24,10 +24,17 @@ export class CatalogSaveRefused extends Error {}
 export class MigrationInterrupted extends StaleInput {}
 /** A filesystem space or permission fault stopped a migration cleanly. */
 export class MigrationStorageError extends Error {
-  constructor(readonly code: string, message: string) {
+  readonly precheck: boolean;
+  readonly path?: string;
+  constructor(readonly code: string, message: string, options?: { precheck?: boolean; path?: string }) {
     super(message);
+    this.precheck = options?.precheck === true;
+    if (options?.path !== undefined) this.path = options.path;
   }
 }
+
+/** Internal signal: automatic conversion finished before the first write, so the lock owner should re-plan once. */
+class ProjectConvertedRetry extends Error {}
 
 const STORAGE_FAULT_CODES = new Set(["ENOSPC", "EDQUOT", "EROFS", "EACCES", "EPERM"]);
 const storageFaultCode = (error: unknown): string | undefined => {
@@ -81,7 +88,7 @@ export function createLock(path: string): void {
 }
 
 /** Takes the write lock, or takes again one this process holds. Returns what gives it back. */
-function acquire(root: string): () => void {
+function acquire(root: string): { release: () => void; outermost: boolean } {
   const path = safeTarget(root, LOCK);
   const key = keyOf(root);
   const times = held.get(key) ?? 0;
@@ -94,13 +101,16 @@ function acquire(root: string): () => void {
     throw error;
   }
   held.set(key, times + 1);
-  return () => {
-    const left = held.get(key)! - 1;
-    if (left > 0) held.set(key, left);
-    else {
-      held.delete(key);
-      rmSync(path, { force: true });
-    }
+  return {
+    outermost: times === 0,
+    release: () => {
+      const left = held.get(key)! - 1;
+      if (left > 0) held.set(key, left);
+      else {
+        held.delete(key);
+        rmSync(path, { force: true });
+      }
+    },
   };
 }
 
@@ -111,10 +121,19 @@ function pruneUndoneMigration(root: string): void {
 
 /** Runs `work` while holding the write lock. A lock left by a process that has ended is taken over. */
 export function withWriteLock<T>(root: string, work: () => T): T {
-  const release = acquire(root);
+  const { release, outermost } = acquire(root);
   try {
     finishInterrupted(root);
     pruneUndoneMigration(root);
+    if (!outermost || !beforeProjectWriteRestart) return work();
+    canRestartOnConvert += 1;
+    try {
+      return work();
+    } catch (error) {
+      if (!(error instanceof ProjectConvertedRetry)) throw error;
+    } finally {
+      canRestartOnConvert -= 1;
+    }
     return work();
   } finally {
     release();
@@ -123,10 +142,19 @@ export function withWriteLock<T>(root: string, work: () => T): T {
 
 /** The same for work that ends later: the lock is held until it has ended. */
 export async function holdWriteLock<T>(root: string, work: () => T | Promise<T>): Promise<T> {
-  const release = acquire(root);
+  const { release, outermost } = acquire(root);
   try {
     finishInterrupted(root);
     pruneUndoneMigration(root);
+    if (!outermost || !beforeProjectWriteRestart) return await work();
+    canRestartOnConvert += 1;
+    try {
+      return await work();
+    } catch (error) {
+      if (!(error instanceof ProjectConvertedRetry)) throw error;
+    } finally {
+      canRestartOnConvert -= 1;
+    }
     return await work();
   } finally {
     release();
@@ -304,15 +332,23 @@ export interface BeforeProjectWriteResult {
 
 type BeforeProjectWriteHook = (root: string) => BeforeProjectWriteResult | undefined;
 let beforeProjectWriteHook: BeforeProjectWriteHook | undefined;
+let beforeProjectWriteRestart = false;
+let canRestartOnConvert = 0;
 const activeMigrations = new Map<string, string>();
 
 /** Configure the per-command automatic conversion hook (set by the CLI for converting commands). */
-export function setBeforeProjectWrite(hook: BeforeProjectWriteHook | undefined): () => void {
-  const previous = beforeProjectWriteHook;
+export function setBeforeProjectWrite(
+  hook: BeforeProjectWriteHook | undefined,
+  options?: { restart?: boolean },
+): () => void {
+  const previousHook = beforeProjectWriteHook;
+  const previousRestart = beforeProjectWriteRestart;
   beforeProjectWriteHook = hook;
+  beforeProjectWriteRestart = Boolean(hook && options?.restart);
   activeMigrations.clear();
   return () => {
-    beforeProjectWriteHook = previous;
+    beforeProjectWriteHook = previousHook;
+    beforeProjectWriteRestart = previousRestart;
     activeMigrations.clear();
   };
 }
@@ -321,7 +357,10 @@ export function setBeforeProjectWrite(hook: BeforeProjectWriteHook | undefined):
 export function runBeforeProjectWrite(root: string): BeforeProjectWriteResult | undefined {
   if (!beforeProjectWriteHook) return undefined;
   const result = beforeProjectWriteHook(root);
-  if (result?.migrationDigest) activeMigrations.set(keyOf(root), result.migrationDigest);
+  if (result?.migrationDigest) {
+    activeMigrations.set(keyOf(root), result.migrationDigest);
+    if (canRestartOnConvert > 0) throw new ProjectConvertedRetry();
+  }
   return result;
 }
 
@@ -397,7 +436,6 @@ export function writeStaged(root: string, files: SaveFile[], replacing: Map<stri
       throw new UnsafePath(`${file.path} is a part file, and this source is already stored as text.md.`);
     }
   }
-  const token = randomToken();
   for (const { path, text } of files) {
     if (!writable(path)) throw new UnsafePath(path);
     const hash = segmentHash(path);
@@ -407,6 +445,11 @@ export function writeStaged(root: string, files: SaveFile[], replacing: Map<stri
     if (before === undefined) {
       if (existsSync(target)) throw new UnsafePath(`${path} already exists`);
     } else if (!existsSync(target) || !readFileSync(target).equals(before)) throw new StaleInput(path);
+    checkWritableDirectory(dirname(target));
+    if (process.platform === "win32" && existsSync(target)) accessSync(target, constants.W_OK);
+  }
+  const token = randomToken();
+  for (const { path, text } of files) {
     writeProjectFile(root, `${STAGING}/${token}/${path}`, text);
   }
   const migrationDigest = activeMigrations.get(keyOf(root));
@@ -431,21 +474,46 @@ function checkWritableDirectory(directory: string): void {
 
 /** Verify write access to every publish and remove parent folder before staging or writing a journal. */
 function checkMigrationWritable(root: string, publish: readonly { path: string; before?: string }[], remove: readonly { path: string }[]): void {
-  const directories = new Set<string>([join(root, ".stemma")]);
-  for (const { path } of publish) directories.add(dirname(safeTarget(root, path)));
-  for (const { path } of remove) directories.add(dirname(safeTarget(root, path)));
-  try {
-    for (const dir of directories) checkWritableDirectory(dir);
-    if (process.platform === "win32") {
-      for (const { path, before } of publish) {
-        if (before !== undefined) accessSync(safeTarget(root, path), constants.W_OK);
-      }
-      for (const { path } of remove) accessSync(safeTarget(root, path), constants.W_OK);
+  const directories = new Map<string, string>([[join(root, ".stemma"), ".stemma"]]);
+  for (const { path } of publish) {
+    const dir = dirname(safeTarget(root, path));
+    const rel = dirname(path);
+    if (!directories.has(dir)) directories.set(dir, rel === "." ? "." : rel);
+  }
+  for (const { path } of remove) {
+    const dir = dirname(safeTarget(root, path));
+    const rel = dirname(path);
+    if (!directories.has(dir)) directories.set(dir, rel === "." ? "." : rel);
+  }
+  for (const [dir, rel] of directories) {
+    try {
+      checkWritableDirectory(dir);
+    } catch (error) {
+      const code = storageFaultCode(error);
+      if (code) throw new MigrationStorageError(code, error instanceof Error ? error.message : String(error), { precheck: true, path: rel });
+      throw error;
     }
-  } catch (error) {
-    const code = storageFaultCode(error);
-    if (code) throw new MigrationStorageError(code, error instanceof Error ? error.message : String(error));
-    throw error;
+  }
+  if (process.platform === "win32") {
+    for (const { path, before } of publish) {
+      if (before === undefined) continue;
+      try {
+        accessSync(safeTarget(root, path), constants.W_OK);
+      } catch (error) {
+        const code = storageFaultCode(error);
+        if (code) throw new MigrationStorageError(code, error instanceof Error ? error.message : String(error), { precheck: true, path });
+        throw error;
+      }
+    }
+    for (const { path } of remove) {
+      try {
+        accessSync(safeTarget(root, path), constants.W_OK);
+      } catch (error) {
+        const code = storageFaultCode(error);
+        if (code) throw new MigrationStorageError(code, error instanceof Error ? error.message : String(error), { precheck: true, path });
+        throw error;
+      }
+    }
   }
 }
 

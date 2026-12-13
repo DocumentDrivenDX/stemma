@@ -131,6 +131,9 @@ export const NO_AUTO_CONVERT = new Set([
   "ledger sheet",
 ]);
 
+/** Commands that may fetch over the network or stream output before writing, so they re-plan in place instead of restarting. */
+const NO_RESTART_ON_CONVERT = new Set(["ingest", "source refetch", "source locate", "resolve"]);
+
 export async function main(argv: string[]): Promise<number> {
   let migration = false;
   let json = argv.includes("--format=json") || argv[argv.indexOf("--format") + 1] === "json";
@@ -170,7 +173,8 @@ export async function main(argv: string[]): Promise<number> {
     const writes = typeof command.writes === "function" ? command.writes(options) : command.writes === true;
     migration = name === "migrate" && writes;
     const allowAutoConvert = !NO_AUTO_CONVERT.has(name);
-    return await withAutoConvertScope(allowAutoConvert, () => (writes ? underWriteLock(options, run) : run()));
+    const restart = !NO_RESTART_ON_CONVERT.has(name);
+    return await withAutoConvertScope(allowAutoConvert, () => (writes ? underWriteLock(options, run) : run()), { restart });
   } catch (error) {
     const code = error instanceof MigrationStorageError ? error.code : (error as NodeJS.ErrnoException | undefined)?.code;
     const storageProblem = code === "ENOSPC" || code === "EDQUOT" ? "There is no space left to write the migration. Free some space"

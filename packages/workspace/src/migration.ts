@@ -13,7 +13,7 @@ import {
 import { historicalVersions } from "./catalog-history.ts";
 import { listCatalogFiles, listFiles, readProject, safeTarget } from "./index.ts";
 import { migrationReceipt, pendingOrigin, type PendingOrigin } from "./pending-catalog.ts";
-import { assertWriteLock, writeMigration } from "./staged.ts";
+import { assertWriteLock, MigrationStorageError, writeMigration } from "./staged.ts";
 import { treeState } from "./tree-state.ts";
 
 export { MigrationRefused, type MigrationRefusalCode } from "./catalog-git.ts";
@@ -324,7 +324,7 @@ export function planMigration(root: string) {
   return { digest, origin, changes, remove, left, validate, previouslyReverted };
 }
 
-export type AutoConvertRefusalCode = MigrationRefusalCode | "previously_undone";
+export type AutoConvertRefusalCode = MigrationRefusalCode | "previously_undone" | "not_writable";
 
 export type AutoConvertResult =
   | { status: "not_needed" }
@@ -356,7 +356,7 @@ function shouldNotifyRefusal(root: string, head: string, code: AutoConvertRefusa
   const noticePath = join(root, AUTO_CONVERT_NOTICE);
   try {
     const existing = JSON.parse(readFileSync(noticePath, "utf8")) as Partial<AutoConvertNotice>;
-    if (existing.worktree === worktree && existing.head === head && existing.code === code) return false;
+    if (existing.worktree === worktree && existing.head === head && (existing.code === code || code === "uncommitted_changes")) return false;
   } catch { /* First notice, or unreadable notice file. */ }
   try {
     mkdirSync(dirname(noticePath), { recursive: true });
@@ -415,7 +415,16 @@ export function autoConvertProject(root: string): AutoConvertResult {
     const message = "A previous storage conversion was reverted in Git. Run `migrate --list` and `migrate --apply <digest>` when you are ready to convert again.";
     return { status: "refused", code: "previously_undone", message, notify: shouldNotifyRefusal(root, plan.origin?.head ?? head, "previously_undone") };
   }
-  writeMigration(root, { ...plan, origin: plan.origin! });
+  try {
+    writeMigration(root, { ...plan, origin: plan.origin! });
+  } catch (error) {
+    if (error instanceof MigrationStorageError && error.precheck) {
+      const where = error.path ? ` (${error.path})` : "";
+      const message = `Part of the project folder${where} is not writable, so conversion could not run. Make it writable before converting.`;
+      return { status: "refused", code: "not_writable", message, notify: shouldNotifyRefusal(root, plan.origin?.head ?? head, "not_writable") };
+    }
+    throw error;
+  }
   clearAutoConvertNotice(root);
   const add = plan.changes.filter((file) => !file.before).map((file) => file.path);
   const replace = plan.changes.filter((file) => file.before).map((file) => file.path);
