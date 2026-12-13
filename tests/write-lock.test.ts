@@ -2,7 +2,7 @@
 // command that writes holds it from its first read, and a conversion is one
 // staged write. All records are invented.
 import { beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canonical } from "@stemma/records";
 import { holdWriteLock, initProject, ProjectBusy, withWriteLock, writeProjectFile, writeSourceDirectory, writeStaged } from "@stemma/workspace";
@@ -171,7 +171,7 @@ describe("the lock", () => {
     const root = project();
     let during = false;
     await holdWriteLock(root, async () => {
-      withWriteLock(root, () => {});
+      withWriteLock(realpathSync.native(root), () => {});
       await Bun.sleep(1);
       during = existsSync(lockPath(root));
     });

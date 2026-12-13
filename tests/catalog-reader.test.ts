@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { catalogPut, type JsonObject, loadCorpus } from "@stemma/records";
 import { inputsChanged, readProject, scanInputs } from "@stemma/workspace";
@@ -108,6 +108,13 @@ describe("catalog reader and record commands", () => {
     const result = await run(["record", "add", "citation", "--input", "add.json", "--project", root]);
     expect(result.code, result.out + result.err).toBe(0);
     expect(readFileSync(join(root, ".gitattributes"), "utf8")).toContain("catalog/seg-*.jsonl text eol=lf");
+    // Receipts written with an older realpath spelling still belong to this
+    // worktree. This also models the short/long spelling change on Windows.
+    const pendingPath = join(root, ".stemma/pending-catalog.json");
+    const receipt = JSON.parse(readFileSync(pendingPath, "utf8"));
+    receipt.worktree = `${root}/.`;
+    writeFileSync(pendingPath, JSON.stringify(receipt));
+    expect(readProject(realpathSync.native(root)).catalogSaves).toHaveLength(1);
     expect((await run(["record", "show", added.id, "--project", root])).code).toBe(0);
     expect(await inputsChanged(root, scan)).toBe(true);
     const topicScan = await scanInputs(root);

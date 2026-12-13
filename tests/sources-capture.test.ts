@@ -5,7 +5,7 @@ import { cpSync, existsSync, readdirSync, readFileSync, symlinkSync } from "node
 import { join } from "node:path";
 import { canonical, sha256 } from "@stemma/records";
 import { catalogFixture } from "./small-project.ts";
-import { temporary } from "./helpers.ts";
+import { temporary, WINDOWS } from "./helpers.ts";
 import { ACQUIRED, AUTHOR, Book, bundleCli, of, reef, verdicts } from "./sources-book.ts";
 
 bundleCli();
@@ -46,10 +46,13 @@ describe("capture (FR-6)", () => {
       expect(book.run("source", "convert", hostile, "--source", source, "--name", name, ...AUTHOR, ...ACQUIRED).code).toBe(5);
     }
     // A source directory that is a link out of the project is not followed.
-    const outside = temporary();
-    symlinkSync(outside, join(book.project, "sources/linked"));
-    expect(book.run("source", "convert", hostile, "--source", source, "--name", "linked", ...AUTHOR, ...ACQUIRED).code).toBe(5);
-    expect(readdirSync(outside)).toEqual([]);
+    // Windows cannot create that link without a privilege this test does not have.
+    if (!WINDOWS) {
+      const outside = temporary();
+      symlinkSync(outside, join(book.project, "sources/linked"));
+      expect(book.run("source", "convert", hostile, "--source", source, "--name", "linked", ...AUTHOR, ...ACQUIRED).code).toBe(5);
+      expect(readdirSync(outside)).toEqual([]);
+    }
   });
 
   test("the same original for a second source is named and nothing is merged; a binary left in sources/ is reported", () => {

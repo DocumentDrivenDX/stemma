@@ -1,7 +1,7 @@
 // Machine-local originals places saved for a project on this computer
 // (CONTRACT-005 M, "Originals"; CONTRACT-005 N, "Originals"; SEC-038).
 // Kept outside the repository, under the plugin's data directory keyed by the
-// SHA-256 of the project's real path, so no local path enters git and no
+// SHA-256 of the project's native real path, so no local path enters git and no
 // cloned repository can name a place on the author's computer.
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -26,22 +26,27 @@ export type SavedOriginalsInspection =
   | { state: "ok"; path: string; places: string[] }
   | { state: "unusable"; path: string; reason: string; places: [] };
 
-export function savedOriginalsPath(directory: string, project: string): string {
-  const real = realpathSync(project);
+function storePath(directory: string, real: string): string {
   return join(directory, "originals", `${createHash("sha256").update(real).digest("hex")}.json`);
 }
 
+/** The native-key store file. Writes and the lock use this path. */
+export function savedOriginalsPath(directory: string, project: string): string {
+  return storePath(directory, realpathSync.native(project));
+}
+
 /**
- * Inspects the saved originals store for this project, distinguishing absent
- * from damaged, oversized, symlinked, or another schema version.
+ * The file named by `legacy` (the real path version 0.0.29 hashed), when that
+ * name differs from the native-key file and the file is present.
  */
-export function inspectSavedOriginals(directory: string, project: string): SavedOriginalsInspection {
-  let path: string;
-  try {
-    path = savedOriginalsPath(directory, project);
-  } catch {
-    return { state: "absent", path: join(directory, "originals"), places: [] };
-  }
+function olderStorePath(directory: string, native: string, legacy: string): string | undefined {
+  const current = storePath(directory, native);
+  const older = storePath(directory, legacy);
+  if (older === current) return undefined;
+  return lstatSync(older, { throwIfNoEntry: false }) ? older : undefined;
+}
+
+function readStore(path: string): SavedOriginalsInspection {
   const stat = lstatSync(path, { throwIfNoEntry: false });
   if (!stat) return { state: "absent", path, places: [] };
   if (stat.isSymbolicLink()) return { state: "unusable", path, reason: "it is a symbolic link, which is not followed", places: [] };
@@ -82,6 +87,31 @@ export function inspectSavedOriginals(directory: string, project: string): Saved
     }
   }
   return { state: "ok", path, places: out };
+}
+
+/**
+ * Inspects the list named by `native` (realpathSync.native). That file is the
+ * list whenever it exists. Only when it does not, the one older name is read.
+ * Tests pass both resolved paths when this computer's two realpath results match.
+ */
+export function inspectSavedOriginalsResolved(directory: string, native: string, legacy: string): SavedOriginalsInspection {
+  const path = storePath(directory, native);
+  if (lstatSync(path, { throwIfNoEntry: false })) return readStore(path);
+  const older = olderStorePath(directory, native, legacy);
+  if (older) return readStore(older);
+  return { state: "absent", path, places: [] };
+}
+
+/**
+ * Inspects the saved originals store for this project, distinguishing absent
+ * from damaged, oversized, symlinked, or another schema version.
+ */
+export function inspectSavedOriginals(directory: string, project: string): SavedOriginalsInspection {
+  try {
+    return inspectSavedOriginalsResolved(directory, realpathSync.native(project), realpathSync(project));
+  } catch {
+    return { state: "absent", path: join(directory, "originals"), places: [] };
+  }
 }
 
 /** Saved places for this project on this computer. Returns [] when absent or unusable. */
@@ -151,20 +181,8 @@ export async function withSavedOriginalsLock<T>(directory: string, project: stri
   }
 }
 
-/** Saves the places for this project on this computer, or removes the file when none remain. */
-export function writeSavedOriginals(directory: string, project: string, places: string[]): void {
-  const path = savedOriginalsPath(directory, project);
-  const dir = join(directory, "originals");
-  const unique = [...new Set(places.filter((p) => p.length > 0 && isAbsolute(p)))];
-  if (unique.length === 0) {
-    try {
-      rmSync(path, { force: true });
-    } catch (error) {
-      throw new OriginalsStoreError("io_error", `Cannot remove ${path}: ${error instanceof Error ? error.message : String(error)}.`, path);
-    }
-    return;
-  }
-  const body = `${JSON.stringify({ schema: SCHEMA, project: realpathSync(project), places: unique }, null, 2)}\n`;
+function writeStore(directory: string, path: string, project: string, places: string[]): void {
+  const body = `${JSON.stringify({ schema: SCHEMA, project, places }, null, 2)}\n`;
   if (Buffer.byteLength(body) > MAX_ORIGINALS_STORE_BYTES) {
     throw new OriginalsStoreError(
       "too_large",
@@ -172,6 +190,7 @@ export function writeSavedOriginals(directory: string, project: string, places: 
       path,
     );
   }
+  const dir = join(directory, "originals");
   try {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     chmodSync(dir, 0o700);
@@ -188,6 +207,34 @@ export function writeSavedOriginals(directory: string, project: string, places: 
   } finally {
     rmSync(temporary, { force: true });
   }
+}
+
+/**
+ * Writes the native-key file and records `native`. The older file is left as it
+ * is. An empty list leaves an empty native-key file when that older file exists,
+ * so a later read does not return it, and removes the native-key file otherwise.
+ */
+export function writeSavedOriginalsResolved(directory: string, native: string, legacy: string, places: string[]): void {
+  const path = storePath(directory, native);
+  const unique = [...new Set(places.filter((p) => p.length > 0 && isAbsolute(p)))];
+  if (unique.length === 0) {
+    if (olderStorePath(directory, native, legacy)) {
+      writeStore(directory, path, native, []);
+      return;
+    }
+    try {
+      rmSync(path, { force: true });
+    } catch (error) {
+      throw new OriginalsStoreError("io_error", `Cannot remove ${path}: ${error instanceof Error ? error.message : String(error)}.`, path);
+    }
+    return;
+  }
+  writeStore(directory, path, native, unique);
+}
+
+/** Saves the places for this project on this computer, or removes the file when none remain. */
+export function writeSavedOriginals(directory: string, project: string, places: string[]): void {
+  writeSavedOriginalsResolved(directory, realpathSync.native(project), realpathSync(project), places);
 }
 
 /** Merges explicit places with saved ones, deduplicated in order. */
