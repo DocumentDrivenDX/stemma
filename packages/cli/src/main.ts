@@ -5,7 +5,7 @@ import "./collector.ts";
 import { ActorNeeded, DuplicateOriginal, InvalidInput } from "@stemma/core";
 import { Unconvertible } from "@stemma/extract";
 import { canonical } from "@stemma/records";
-import { AlreadyInitialized, CatalogSaveRefused, MigrationInterrupted, MigrationRefused, ProjectBusy, StaleInput, UnsafePath, UnsupportedFile } from "@stemma/workspace";
+import { AlreadyInitialized, CatalogSaveRefused, MigrationInterrupted, MigrationRefused, MigrationStorageError, ProjectBusy, StaleInput, UnsafePath, UnsupportedFile } from "@stemma/workspace";
 import { group as annotate } from "./commands/annotate.ts";
 import { group as audit } from "./commands/audit.ts";
 import { group as browse } from "./commands/browse.ts";
@@ -48,7 +48,7 @@ import { group as support } from "./commands/support.ts";
 import { group as takeover } from "./commands/takeover.ts";
 import { group as unbuilt } from "./commands/unbuilt.ts";
 import { group as voice } from "./commands/voice.ts";
-import { CommandError, type Options, underWriteLock, usageError, VERSION } from "./context.ts";
+import { CommandError, type Options, underWriteLock, usageError, VERSION, withAutoConvertScope } from "./context.ts";
 import { runtimeProblem } from "./runtime.ts";
 
 /** Every command group, in the order --help lists them. */
@@ -119,8 +119,21 @@ const NOT_YET_SUB = new Set(notYet.filter((name) => name.includes(" ")));
 /** The first words of two-word commands. */
 const TWO_WORDS = new Set([...Object.keys(COMMANDS), ...NOT_YET_SUB].filter((name) => name.includes(" ")).map((name) => name.split(" ")[0]!));
 
+/** Write-lock commands that never trigger automatic storage conversion. */
+export const NO_AUTO_CONVERT = new Set([
+  "migrate",
+  "catalog discard-pending",
+  "fmt",
+  "build draft",
+  "build camera-ready",
+  "build report",
+  "build reviewer",
+  "ledger sheet",
+]);
+
 export async function main(argv: string[]): Promise<number> {
   let migration = false;
+  let wrote = false;
   let json = argv.includes("--format=json") || argv[argv.indexOf("--format") + 1] === "json";
   try {
     const wrong = runtimeProblem(Bun.version, process.execArgv);
@@ -156,15 +169,21 @@ export async function main(argv: string[]): Promise<number> {
     const options = { ...values, format } as Options;
     const run = () => command.run(options, rest);
     const writes = typeof command.writes === "function" ? command.writes(options) : command.writes === true;
+    wrote = writes || command.writes === "after_input" || (name === "passage capture" && options.save === true);
     migration = name === "migrate" && writes;
-    return await (writes ? underWriteLock(options, run) : run());
+    const allowAutoConvert = !NO_AUTO_CONVERT.has(name);
+    return await withAutoConvertScope(allowAutoConvert, () => (writes ? underWriteLock(options, run) : run()));
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    const code = error instanceof MigrationStorageError ? error.code : (error as NodeJS.ErrnoException | undefined)?.code;
     const storageProblem = code === "ENOSPC" || code === "EDQUOT" ? "There is no space left to write the migration. Free some space"
       : code === "EROFS" || code === "EACCES" || code === "EPERM" ? "The migration could not write to the project folder. Make the folder writable"
       : undefined;
+    const writeStorageProblem = code === "ENOSPC" || code === "EDQUOT" ? "There is no space left to write to the project folder. Free some space"
+      : code === "EROFS" || code === "EACCES" || code === "EPERM" ? "The project folder is not writable, so nothing was changed or converted. Make the folder writable"
+      : undefined;
     const known = error instanceof CommandError ? error
-      : migration && storageProblem ? new CommandError(5, "migration_storage", `${storageProblem} and run the same command again. No records or source text were lost.`)
+      : (migration || error instanceof MigrationStorageError) && storageProblem ? new CommandError(5, "migration_storage", `${storageProblem} and run the same command again. No records or source text were lost.`)
+      : wrote && writeStorageProblem ? new CommandError(5, "migration_storage", `${writeStorageProblem} and run the same command again. No records or source text were lost.`)
       : error instanceof InvalidInput ? new CommandError(5, "invalid_input", `${error.message} Nothing was written.`)
       : error instanceof UnsupportedFile ? new CommandError(5, "unsupported_file", error.message)
       : error instanceof Unconvertible ? new CommandError(5, "invalid_input", `${error.message} Nothing was written.`)

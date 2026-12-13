@@ -1,11 +1,11 @@
 // What every command shares: options, errors, output, and the tool versions.
 import { Database } from "bun:sqlite";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type Actor, InvalidInput, renderFindings, type Result, validateFiles } from "@stemma/core";
 import { CONVERTER_VERSION, PDFJS_VERSION } from "@stemma/extract";
 import { canonical, type Corpus, loadCorpus } from "@stemma/records";
-import { findProject, findProjectsBelow, holdWriteLock, readProject, withWriteLock, writeInterrupted } from "@stemma/workspace";
+import { autoConvertProject, findProject, findProjectsBelow, hasWriteLock, holdWriteLock, readProject, withWriteLock, writeInterrupted } from "@stemma/workspace";
 import manifest from "../../../.claude-plugin/plugin.json";
 
 export const VERSION: string = manifest.version;
@@ -96,9 +96,63 @@ export function readInput(root: string, input: string): string {
   }
 }
 
+let autoConvertAllowed = false;
+const autoConvertAttempted = new Set<string>();
+
+/** Scope automatic conversion to one command invocation, attempting each project at most once. */
+export async function withAutoConvertScope<T>(allowed: boolean, work: () => T | Promise<T>): Promise<T> {
+  const previous = autoConvertAllowed;
+  autoConvertAllowed = allowed;
+  autoConvertAttempted.clear();
+  try {
+    return await work();
+  } finally {
+    autoConvertAllowed = previous;
+    autoConvertAttempted.clear();
+  }
+}
+
+function maybeAutoConvert(root: string): void {
+  const result = autoConvertProject(root);
+  if (result.status === "converted") {
+    const leftLine = result.left.length === 0
+      ? []
+      : [`Left ${result.left.length} item(s) in place: ${result.left.map(({ path, reason }) => `${path} (${reason})`).join("; ")}.`];
+    process.stderr.write([
+      `Converted this project to Stemma's new storage format (${result.add.length} new, ${result.replace.length} changed, ${result.remove.length} legacy file(s) replaced).`,
+      ...leftLine,
+      "Commit the project changes together in Git. Older Stemma versions cannot read this format, so teammates should upgrade before pulling it.",
+      "To undo before committing: run `git reset --hard HEAD` and `git clean -fd` (this also discards uncommitted changes from this command; if this command also saved a record, run `stemma check` and `stemma catalog discard-pending <save-id>` to clear it). After committing: run `git revert <commit>`.",
+      "",
+    ].join("\n"));
+  } else if (result.status === "refused" && result.notify) {
+    if (result.code === "previously_undone") {
+      process.stderr.write([
+        "Automatic storage conversion did not run because a previous conversion was undone on this project; it remains in the old format and is still usable.",
+        "When you are ready to convert again, run `stemma migrate --list` and `stemma migrate --apply <digest>`.",
+        "",
+      ].join("\n"));
+    } else {
+      process.stderr.write([
+        "Automatic storage conversion did not run; this project remains in the old format and is still usable.",
+        `Reason: ${result.message}`,
+        "Once resolved, the next Stemma write will convert it, or run `stemma migrate --list` and `stemma migrate --apply <digest>`.",
+        "",
+      ].join("\n"));
+    }
+  }
+}
+
 export function openCorpus(root: string): Corpus {
   // A write that was interrupted is finished before anything is read (Data Design, Consistency).
   if (writeInterrupted(root)) withWriteLock(root, () => {});
+  if (autoConvertAllowed && hasWriteLock(root)) {
+    const key = realpathSync.native(root);
+    if (!autoConvertAttempted.has(key)) {
+      autoConvertAttempted.add(key);
+      maybeAutoConvert(root);
+    }
+  }
   const corpus = loadCorpus(readProject(root));
   const { state, data } = corpus.settings;
   if (state === "version_unsupported") {
