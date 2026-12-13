@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { platform } from "node:os";
 import { join } from "node:path";
 import {
-  inspectSavedOriginals, mergeOriginalPlaces, OriginalsStoreError, readSavedOriginals, savedOriginalsPath, writeSavedOriginals,
+  inspectSavedOriginals, mergeOriginalPlaces, OriginalsStoreError, readSavedOriginals, savedOriginalsPath, withSavedOriginalsLock, writeSavedOriginals,
 } from "@stemma/server";
 import { mcpTools } from "../packages/cli/src/mcp.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
@@ -73,7 +73,7 @@ describe("machine-local originals store (CONTRACT-005 M)", () => {
     rmSync(savedPath);
     writeFileSync(legacyPath, legacyBody);
     expect(readSavedOriginals(data, realpathSync.native(root))).toEqual([pdfFolder]);
-    expect(savedOriginalsPath(data, root)).toBe(legacyPath);
+    expect(savedOriginalsPath(data, root)).toBe(savedPath);
 
     // A planted file inside the project is ignored.
     mkdirSync(join(root, ".stemma"), { recursive: true });
@@ -84,6 +84,43 @@ describe("machine-local originals store (CONTRACT-005 M)", () => {
     expect(existsSync(legacyPath)).toBe(false);
     expect(readSavedOriginals(data, root)).toEqual([]);
   });
+
+  test("merges two keyed stores for one project, migrates on write, and waits on an older lock", async () => {
+    const { root, data, pdfFolder } = makeProject();
+    const nativePath = savedOriginalsPath(data, root);
+    const alias = `${root}/.`;
+    const legacyPath = join(data, "originals", `${createHash("sha256").update(alias).digest("hex")}.json`);
+    const folderB = folderOf({ "other.pdf": originalPdf() }, join(temporary(), "external-b"));
+    const folderC = folderOf({ "third.pdf": originalPdf() }, join(temporary(), "external-c"));
+
+    mkdirSync(join(data, "originals"), { recursive: true });
+    writeFileSync(nativePath, JSON.stringify({ schema: "stemma.originals/0", project: realpathSync.native(root), places: [pdfFolder] }));
+    writeFileSync(legacyPath, JSON.stringify({ schema: "stemma.originals/0", project: alias, places: [folderB] }));
+    expect(readSavedOriginals(data, root)).toEqual([pdfFolder, folderB]);
+
+    writeSavedOriginals(data, root, [pdfFolder, folderB, folderC]);
+    expect(readSavedOriginals(data, root)).toEqual([pdfFolder, folderB, folderC]);
+    expect(existsSync(legacyPath)).toBe(false);
+
+    writeSavedOriginals(data, root, [pdfFolder, folderC]);
+    expect(readSavedOriginals(data, root)).toEqual([pdfFolder, folderC]);
+
+    writeSavedOriginals(data, root, []);
+    expect(readSavedOriginals(data, root)).toEqual([]);
+    expect(existsSync(nativePath)).toBe(false);
+
+    mkdirSync(join(data, "originals"), { recursive: true });
+    writeFileSync(legacyPath, JSON.stringify({ schema: "stemma.originals/0", project: alias, places: [pdfFolder] }));
+    const legacyLock = `${legacyPath}.lock`;
+    const holder = Bun.spawn(["sleep", "30"]);
+    writeFileSync(legacyLock, `${holder.pid}\n`, { flag: "wx" });
+    try {
+      await expect(withSavedOriginalsLock(data, root, () => 1)).rejects.toThrow(OriginalsStoreError);
+    } finally {
+      holder.kill();
+      rmSync(legacyLock, { force: true });
+    }
+  }, 10_000);
 
   test("ignores a symlinked or unreadable store file and refuses oversized or unknown-schema writes", () => {
     const { root, data, pdfFolder } = makeProject();

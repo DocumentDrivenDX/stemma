@@ -14,6 +14,7 @@ const SCHEMA = "stemma.originals/0";
 export const MAX_ORIGINALS_STORE_BYTES = 64 * 1024;
 const LOCK_WAIT_MS = 5_000;
 const LOCK_SLEEP_MS = 15;
+const STORE_NAME = /^[a-f0-9]{64}\.json$/;
 
 export class OriginalsStoreError extends Error {
   constructor(readonly code: "unusable_store" | "too_large" | "busy" | "io_error", message: string, readonly path?: string) {
@@ -26,29 +27,99 @@ export type SavedOriginalsInspection =
   | { state: "ok"; path: string; places: string[] }
   | { state: "unusable"; path: string; reason: string; places: [] };
 
+type ReadableStore = { path: string; places: string[] };
+
 function storePath(directory: string, real: string): string {
   return join(directory, "originals", `${createHash("sha256").update(real).digest("hex")}.json`);
 }
 
+function projectReal(project: string): string {
+  return realpathSync.native(project);
+}
+
+/** The native-key store file path; always the write target. */
 export function savedOriginalsPath(directory: string, project: string): string {
-  const real = realpathSync.native(project);
-  const path = storePath(directory, real);
-  if (lstatSync(path, { throwIfNoEntry: false })) return path;
-  // Before native realpath, Windows could key a store by the 8.3 spelling.
-  // Keep that store usable from either spelling, without copying or merging it.
-  let names: string[];
-  try { names = readdirSync(join(directory, "originals")); } catch { return path; }
-  for (const name of names) {
-    if (!/^[a-f0-9]{64}\.json$/.test(name)) continue;
-    const previous = join(directory, "originals", name);
-    try {
-      const stat = lstatSync(previous);
-      if (!stat.isFile() || stat.size > MAX_ORIGINALS_STORE_BYTES) continue;
-      const saved = JSON.parse(readFileSync(previous, "utf8"));
-      if (typeof saved?.project === "string" && realpathSync.native(saved.project) === real) return previous;
-    } catch { /* An unreadable or unrelated store cannot identify this project. */ }
+  return storePath(directory, projectReal(project));
+}
+
+function storeBelongsToProject(path: string, real: string): boolean {
+  try {
+    const stat = lstatSync(path);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_ORIGINALS_STORE_BYTES) return false;
+    const saved = JSON.parse(readFileSync(path, "utf8"));
+    return typeof saved?.project === "string" && realpathSync.native(saved.project) === real;
+  } catch {
+    return false;
   }
-  return path;
+}
+
+function readableStore(path: string): ReadableStore | { state: "unusable"; reason: string } | undefined {
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  if (!stat) return undefined;
+  if (stat.isSymbolicLink()) return { state: "unusable", reason: "it is a symbolic link, which is not followed" };
+  if (!stat.isFile()) return { state: "unusable", reason: "it is not a regular file" };
+  if (stat.size > MAX_ORIGINALS_STORE_BYTES) {
+    return { state: "unusable", reason: `it is larger than ${MAX_ORIGINALS_STORE_BYTES} bytes` };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return { state: "unusable", reason: "it is not usable JSON" };
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return { state: "unusable", reason: "it is not a JSON object" };
+  }
+  const obj = parsed as { schema?: unknown; places?: unknown };
+  if (obj.schema !== SCHEMA) {
+    return {
+      state: "unusable",
+      reason: `its schema is ${typeof obj.schema === "string" ? JSON.stringify(obj.schema) : "missing"} (expected ${JSON.stringify(SCHEMA)})`,
+    };
+  }
+  if (!Array.isArray(obj.places)) return { state: "unusable", reason: "its `places` field is not a list" };
+  const seen = new Set<string>();
+  const places: string[] = [];
+  for (const item of obj.places) {
+    if (typeof item !== "string" || item.length === 0 || item.includes("\0") || !isAbsolute(item)) {
+      return { state: "unusable", reason: "it holds an entry that is not an absolute path" };
+    }
+    if (!seen.has(item)) {
+      seen.add(item);
+      places.push(item);
+    }
+  }
+  return { path, places };
+}
+
+function mergePlaces(sources: string[][]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const places of sources) {
+    for (const place of places) {
+      if (!seen.has(place)) {
+        seen.add(place);
+        out.push(place);
+      }
+    }
+  }
+  return out;
+}
+
+/** Older keyed store files for this project, sorted by name; excludes the native-key path. */
+function olderStorePaths(directory: string, real: string): string[] {
+  const natives = storePath(directory, real);
+  let names: string[];
+  try { names = readdirSync(join(directory, "originals")); } catch { return []; }
+  const out: string[] = [];
+  for (const name of names) {
+    if (!STORE_NAME.test(name)) continue;
+    const path = join(directory, "originals", name);
+    if (path === natives) continue;
+    if (storeBelongsToProject(path, real)) out.push(path);
+  }
+  out.sort();
+  return out;
 }
 
 /**
@@ -56,52 +127,27 @@ export function savedOriginalsPath(directory: string, project: string): string {
  * from damaged, oversized, symlinked, or another schema version.
  */
 export function inspectSavedOriginals(directory: string, project: string): SavedOriginalsInspection {
-  let path: string;
+  let real: string;
+  let natives: string;
   try {
-    path = savedOriginalsPath(directory, project);
+    real = projectReal(project);
+    natives = storePath(directory, real);
   } catch {
     return { state: "absent", path: join(directory, "originals"), places: [] };
   }
-  const stat = lstatSync(path, { throwIfNoEntry: false });
-  if (!stat) return { state: "absent", path, places: [] };
-  if (stat.isSymbolicLink()) return { state: "unusable", path, reason: "it is a symbolic link, which is not followed", places: [] };
-  if (!stat.isFile()) return { state: "unusable", path, reason: "it is not a regular file", places: [] };
-  if (stat.size > MAX_ORIGINALS_STORE_BYTES) {
-    return { state: "unusable", path, reason: `it is larger than ${MAX_ORIGINALS_STORE_BYTES} bytes`, places: [] };
+  const native = readableStore(natives);
+  if (native && "state" in native) {
+    return { state: "unusable", path: natives, reason: native.reason, places: [] };
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return { state: "unusable", path, reason: "it is not usable JSON", places: [] };
+  const older = olderStorePaths(directory, real);
+  const readable: string[][] = [];
+  if (native) readable.push(native.places);
+  for (const path of older) {
+    const parsed = readableStore(path);
+    if (parsed && !("state" in parsed)) readable.push(parsed.places);
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return { state: "unusable", path, reason: "it is not a JSON object", places: [] };
-  }
-  const obj = parsed as { schema?: unknown; places?: unknown };
-  if (obj.schema !== SCHEMA) {
-    return {
-      state: "unusable",
-      path,
-      reason: `its schema is ${typeof obj.schema === "string" ? JSON.stringify(obj.schema) : "missing"} (expected ${JSON.stringify(SCHEMA)})`,
-      places: [],
-    };
-  }
-  if (!Array.isArray(obj.places)) {
-    return { state: "unusable", path, reason: "its `places` field is not a list", places: [] };
-  }
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of obj.places) {
-    if (typeof item !== "string" || item.length === 0 || item.includes("\0") || !isAbsolute(item)) {
-      return { state: "unusable", path, reason: "it holds an entry that is not an absolute path", places: [] };
-    }
-    if (!seen.has(item)) {
-      seen.add(item);
-      out.push(item);
-    }
-  }
-  return { state: "ok", path, places: out };
+  if (readable.length === 0) return { state: "absent", path: natives, places: [] };
+  return { state: "ok", path: natives, places: mergePlaces(readable) };
 }
 
 /** Saved places for this project on this computer. Returns [] when absent or unusable. */
@@ -119,23 +165,8 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-/**
- * Serializes read-modify-write operations on the project's machine-local
- * originals file using an exclusive lock beside it (never inside the project).
- */
-export async function withSavedOriginalsLock<T>(directory: string, project: string, work: () => T | Promise<T>): Promise<T> {
-  const dir = join(directory, "originals");
-  try {
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    chmodSync(dir, 0o700);
-  } catch (error) {
-    throw new OriginalsStoreError("io_error", `Cannot create or access the originals store directory ${dir}: ${error instanceof Error ? error.message : String(error)}.`, dir);
-  }
-  // Always lock the native identity, including when an older store is reused.
-  const lockPath = `${storePath(directory, realpathSync.native(project))}.lock`;
-  const deadline = Date.now() + LOCK_WAIT_MS;
-  let acquired = false;
-  while (!acquired) {
+async function acquireLock(lockPath: string, deadline: number): Promise<void> {
+  while (true) {
     try {
       const fd = openSync(lockPath, "wx", 0o600);
       try {
@@ -143,13 +174,12 @@ export async function withSavedOriginalsLock<T>(directory: string, project: stri
       } finally {
         closeSync(fd);
       }
-      acquired = true;
+      return;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code;
       if (code !== "EEXIST") {
-        throw new OriginalsStoreError("io_error", `Cannot lock the originals store in ${dir}: ${error instanceof Error ? error.message : String(error)}.`, lockPath);
+        throw new OriginalsStoreError("io_error", `Cannot lock the originals store (${lockPath}): ${error instanceof Error ? error.message : String(error)}.`, lockPath);
       }
-      // Reclaim abandoned locks whose owner process has exited.
       try {
         const holder = Number(readFileSync(lockPath, "utf8").trim());
         if (holder > 0 && !pidAlive(holder)) {
@@ -165,16 +195,60 @@ export async function withSavedOriginalsLock<T>(directory: string, project: stri
       await Bun.sleep(LOCK_SLEEP_MS);
     }
   }
+}
+
+/**
+ * Serializes read-modify-write operations on the project's machine-local
+ * originals file using an exclusive lock beside it (never inside the project).
+ */
+export async function withSavedOriginalsLock<T>(directory: string, project: string, work: () => T | Promise<T>): Promise<T> {
+  const dir = join(directory, "originals");
   try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    chmodSync(dir, 0o700);
+  } catch (error) {
+    throw new OriginalsStoreError("io_error", `Cannot create or access the originals store directory ${dir}: ${error instanceof Error ? error.message : String(error)}.`, dir);
+  }
+  const real = projectReal(project);
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  const held: string[] = [];
+  try {
+    const nativeLock = `${storePath(directory, real)}.lock`;
+    await acquireLock(nativeLock, deadline);
+    held.push(nativeLock);
+    for (const path of olderStorePaths(directory, real)) {
+      const lockPath = `${path}.lock`;
+      await acquireLock(lockPath, deadline);
+      held.push(lockPath);
+    }
+  } catch (error) {
+    for (const lockPath of held) rmSync(lockPath, { force: true });
+    throw error;
+  }
+  try {
+    // olderStorePaths is consulted again inside work() once every lock is held.
     return await work();
   } finally {
-    rmSync(lockPath, { force: true });
+    for (const lockPath of held) rmSync(lockPath, { force: true });
+  }
+}
+
+function removeReadableOlderStores(directory: string, real: string): void {
+  for (const path of olderStorePaths(directory, real)) {
+    const parsed = readableStore(path);
+    if (!parsed || "state" in parsed) continue;
+    try {
+      rmSync(path, { force: true });
+    } catch (error) {
+      throw new OriginalsStoreError("io_error", `Cannot remove ${path}: ${error instanceof Error ? error.message : String(error)}.`, path);
+    }
   }
 }
 
 /** Saves the places for this project on this computer, or removes the file when none remain. */
 export function writeSavedOriginals(directory: string, project: string, places: string[]): void {
-  const path = savedOriginalsPath(directory, project);
+  const real = projectReal(project);
+  const path = storePath(directory, real);
   const dir = join(directory, "originals");
   const unique = [...new Set(places.filter((p) => p.length > 0 && isAbsolute(p)))];
   if (unique.length === 0) {
@@ -183,9 +257,10 @@ export function writeSavedOriginals(directory: string, project: string, places: 
     } catch (error) {
       throw new OriginalsStoreError("io_error", `Cannot remove ${path}: ${error instanceof Error ? error.message : String(error)}.`, path);
     }
+    removeReadableOlderStores(directory, real);
     return;
   }
-  const body = `${JSON.stringify({ schema: SCHEMA, project: realpathSync.native(project), places: unique }, null, 2)}\n`;
+  const body = `${JSON.stringify({ schema: SCHEMA, project: real, places: unique }, null, 2)}\n`;
   if (Buffer.byteLength(body) > MAX_ORIGINALS_STORE_BYTES) {
     throw new OriginalsStoreError(
       "too_large",
@@ -209,6 +284,7 @@ export function writeSavedOriginals(directory: string, project: string, places: 
   } finally {
     rmSync(temporary, { force: true });
   }
+  removeReadableOlderStores(directory, real);
 }
 
 /** Merges explicit places with saved ones, deduplicated in order. */

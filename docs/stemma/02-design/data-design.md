@@ -216,8 +216,11 @@ other systems are unmeasured.
 - Compare worktree identities and containment with native real paths. Windows
   short and long names must share a write lock and pending-save record.
   Read older pending records by resolving their stored worktree too. Saved
-  originals stores use the native identity for locking; an older keyed file
-  is reused when its recorded project resolves to the same directory.
+  originals places are read from every keyed store file for the project
+  (native identity first, then older keys in name order), without duplicates.
+  Writes always go to the native-key file and, after they succeed, drop older
+  keyed files that were merged into the read. All of those locks are taken
+  together so an older Stemma using another file name cannot race the update.
 - File handles opened for storage reads and writes are closed before renaming
   or removing those files. A failed migration rename leaves its journal for
   recovery. There is no directory fsync; process-interruption tests do not
