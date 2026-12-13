@@ -2,7 +2,7 @@
 import type { AssetRead } from "./image-path.ts";
 import { documentPatterns, type DocumentsRead } from "./documents.ts";
 import {canonical, compareCodePoints, decodeUtf8, digest, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
-import { PROJECT_FORMAT, PROJECT_SCHEMA, RECORD_SCHEMA } from "./kinds.ts";
+import { CATALOG_PROJECT_FORMAT, PROJECT_FORMAT, PROJECT_SCHEMA, RECORD_SCHEMA } from "./kinds.ts";
 import { Recent, SOURCE_TEXT_KEPT } from "./recent.ts";
 import { type CatalogProblem, type CatalogLoss, type CatalogRead, type CatalogRevertFinding, catalogFilesOf, headPath, readCatalog, revertedHeads } from "./catalog.ts";
 import {
@@ -63,7 +63,7 @@ export function loadFile(file: SourceFile, type: "record" | "project"): LoadedFi
     throw error;
   }
   const prefix = (type === "record" ? RECORD_SCHEMA : PROJECT_SCHEMA).split("/")[0]!;
-  if (isObject(value) && (newerVersion(value.schema, prefix) || (type === "project" && Number(value.format) > PROJECT_FORMAT))) {
+  if (isObject(value) && (newerVersion(value.schema, prefix) || (type === "project" && Number(value.format) > CATALOG_PROJECT_FORMAT))) {
     return { ...base, state: "version_unsupported" };
   }
   const validation = type === "record" ? validateRecord(value, file.path) : validateProject(value);

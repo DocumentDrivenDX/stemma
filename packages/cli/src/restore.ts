@@ -6,7 +6,7 @@
 // does that differs on each request; the digests decide in both cases.
 import { InvalidInput, LIMITS, parsePageMap, partTexts, printable } from "@stemma/core";
 import { assembleMarkedText, isObject, type JsonObject, type LoadedText, recordedConverter, rulesFor, serializeManifest, splitFrontMatter } from "@stemma/records";
-import { type Original, writeProjectFile, writeStaged } from "@stemma/workspace";
+import { type Original, runBeforeProjectWrite, writeProjectFile, writeStaged } from "@stemma/workspace";
 import { namedFile, tools } from "./context.ts";
 import { type ConversionOptions, convertOriginal } from "./conversion.ts";
 import { canConvertAgain } from "./sources.ts";
@@ -51,7 +51,7 @@ export async function restoreText(
   }
   const wanted = list(data.pages).map((p) => ({ index: Number(p.index), file: String(p.file), sha256: String(p.sha256), bytes: p.bytes }));
   const marked = wanted.length > 0 && wanted.every((part) => part.file === "text.md");
-  const port = markedLayout && !marked;
+  let port = markedLayout && !marked;
   let closest: { differing: number[]; parts: number } | undefined;
   const failures: string[] = [];
   const version = recordedConverter(data);
@@ -73,6 +73,7 @@ export async function restoreText(
         : copy.file !== part.file);
     }).map((part) => part.index);
     if (differing.length === 0 && made.length === wanted.length) {
+      if (runBeforeProjectWrite(root)?.migrationDigest && !marked) port = true;
       if (marked || port) {
         const slices = wanted.map((part) => byIndex.get(part.index)!);
         const output = { path: `${text.directory}/text.md`, text: assembleMarkedText(slices) };

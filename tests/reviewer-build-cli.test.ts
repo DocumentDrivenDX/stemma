@@ -158,7 +158,9 @@ describe("build reviewer", () => {
     const leak = (read(root, "build/reviewer/report.json").body.results as { check: string; finding_key: string; reason_code?: string }[])
       .find((r) => r.reason_code === "source_text_in_part")!;
     const noted = run(root, "annotate", "--finding", leak.finding_key, "--effect", "dismiss", "--reason", "SECRETREASON: printed on purpose", "--actor", "person:Quill Placeholder");
-    expect([noted.code, noted.err]).toEqual([0, ""]);
+    expect(noted.code, noted.out + noted.err).toBe(0);
+    // Automatic conversion refuses once because this fixture deliberately holds invalid legacy records.
+    expect(noted.err).toContain("Automatic storage conversion did not run");
     expect(run(root, "annotate", "list").out).toContain("applies: the finding it was written on is dismissed");
     const again = run(root, "build", "reviewer");
     expect(again.err).toBe("");

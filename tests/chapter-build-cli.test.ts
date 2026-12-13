@@ -174,10 +174,15 @@ describe("build draft and build camera-ready", () => {
     const archival = (read(root, "build/camera-ready/report.json").body.results as Found[]).filter((r) => r.open && r.check === "build.archival_pdf");
     expect(archival.map((r) => r.reason_code)).toEqual(["tool_limit"]);
     expect(existsSync(join(root, "build/camera-ready/archival-a2b.pdf"))).toBe(false);
+    const notices: string[] = [];
     for (const finding of [...openOf(root, "build/camera-ready"), ...archival]) {
       const noted = run(root, "annotate", "--finding", finding.finding_key, "--effect", "dismiss", "--reason", "set by hand", "--actor", "person:Author");
-      expect([noted.code, noted.err]).toEqual([0, ""]);
+      expect(noted.code, noted.out + noted.err).toBe(0);
+      if (noted.err) notices.push(noted.err);
     }
+    // The second write sees the first uncommitted legacy annotation and says why conversion did not run once.
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toContain("Automatic storage conversion did not run");
     expect(run(root, "annotate", "list").out).toContain("4 annotation(s), 4 applying");
     git(root, "add", ".");
     git(root, "commit", "-qm", "notes");

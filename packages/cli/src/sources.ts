@@ -14,7 +14,7 @@ import {
   canonical, type Corpus, idOf, isObject, isRetired, type JsonObject, parseJson, readVersion, recordedConverter, type RepositoryFile, rulesFor, type VersionBasis, versionWords,
 } from "@stemma/records";
 import {
-  FetchRefused, fetchBytes, findOriginal, hashFile, IMAGE_TYPES,type Original, randomToken, readOriginal, writeProjectFile, writeStaged, writeSourceDirectory,
+  FetchRefused, fetchBytes, findOriginal, hashFile, IMAGE_TYPES, type Original, randomToken, readOriginal, runBeforeProjectWrite, writeProjectFile, writeStaged, writeSourceDirectory,
 } from "@stemma/workspace";
 import { CommandError, emit, namedFile, openCorpus, type Options, reportRecords, requireActor, requireProject, tools, usageError, USER_AGENT, written } from "./context.ts";
 import { TIME } from "./enrich.ts";
@@ -235,16 +235,20 @@ export async function convertAndWrite(request: ConvertRequest) {
     ...request.version,
     ...(repository ? { repository_file: repository } : {}),
   };
-  const plan = planSourceText(corpus, {
+  const planRequest = {
     converted, original: tie, actor, now: new Date(), token: randomToken,
     ...(options.source !== undefined ? { source: options.source } : {}), ...(identity ? { identity } : {}),
     ...(options["coverage-note"] ? { coverage_note: options["coverage-note"] } : {}),
     ...(options.note ? { note: options.note } : {}), ...(options.name ? { name: options.name } : {}),
-  });
+  };
+  let plan = planSourceText(corpus, planRequest);
   const labelled = converted.parts.filter((p) => p.label.status === "labelled").length;
   // The same conversion run again for the same source is already held: nothing is duplicated.
   const repeated = sameText(corpus, plan, repository);
   if (repeated) return { plan: { ...plan, text: repeated.text, directory: repeated.directory }, converted, notes, labelled, repository, repeated: true };
+  if (runBeforeProjectWrite(root)?.migrationDigest) {
+    plan = planSourceText(openCorpus(root), planRequest);
+  }
   writeSourceDirectory(root, plan.directory, plan.files, plan.records);
   return { plan, converted, notes, labelled, repository, repeated: false };
 }
@@ -355,8 +359,9 @@ export function sourceLabel(options: Options, text: string | undefined): number 
   if (!text || !options["page-map"]) throw usageError("source label needs a source file ID and --page-map <file>.");
   const actor = requireActor(options, "source label records who set the labels");
   const root = requireProject(options);
+  const segments = parsePageMap(namedFile(root, options["page-map"], LIMITS.page_map_bytes)!);
   const corpus = openCorpus(root);
-  const plan = planLabel(corpus, text, parsePageMap(namedFile(root, options["page-map"], LIMITS.page_map_bytes)!), actor, new Date());
+  const plan = planLabel(corpus, text, segments, actor, new Date());
   if (plan.files.length > 0) {
     const before = new Map(corpus.sources.flatMap((file) => file.bytes ? [[file.path, file.bytes] as const] : []));
     writeStaged(root, plan.files, new Map(plan.files.map((file) => [file.path, before.get(file.path)!])));
