@@ -181,6 +181,26 @@ describe("automatic storage conversion: commands that convert and commands that 
     expect(git(root, "status", "--porcelain")).toBe("");
   });
 
+  test("retiring a source text on a legacy project re-plans against the converted manifest and keeps text.md intact", async () => {
+    const root = project();
+    const retired = await run(root, "retire", "txt-volumetext01", "--reason", "Invented duplicate", "--actor", "person:Fixture", json);
+    expect(retired.code, retired.out + retired.err).toBe(0);
+    // Conversion runs once and prints one notice, then retire re-plans against the converted manifest.
+    expect(retired.err.match(/Converted this project to Stemma's new storage format/g)).toHaveLength(1);
+    expect(isConverted(root)).toBe(true);
+
+    const manifest = readFileSync(join(root, "sources/volume1850/source.md"), "utf8");
+    expect(manifest).toContain('"file": "text.md"');
+    expect(manifest).not.toContain("pages/p");
+    expect(manifest).toContain('"retired"');
+
+    const checked = await run(root, "check", "--all", json);
+    expect(checked.out).not.toContain("does not belong there");
+    const corpus = loadCorpus(readProject(root));
+    expect(corpus.catalog?.problems).toEqual([]);
+    expect(corpus.texts.get("txt-volumetext01")?.usable).toBe(true);
+  });
+
   test("conversion raises stemma.json format to 1 so Stemma 0.0.29 exits version_unsupported while 0.0.30+ reads 0 and 1", async () => {
     // 1. Legacy project starts at format 0 and is readable.
     const root = project();
@@ -263,19 +283,31 @@ describe("automatic storage conversion: commands that convert and commands that 
     }
   });
 
-  test.skipIf(WINDOWS || process.getuid?.() === 0)("a partly writable checkout is refused before the first write and stays readable", async () => {
+  test.skipIf(WINDOWS || process.getuid?.() === 0)("a partly writable checkout refuses conversion before the first write and stays readable", async () => {
     const root = project();
     const locked = [
       join(root, "records/citations"),
       join(root, "records/passages"),
       join(root, "records/sources"),
     ];
+    const listed = await run(root, "migrate", "--list", json);
+    expect(listed.code, listed.out + listed.err).toBe(0);
+    const plan = JSON.parse(listed.out) as { digest: string };
+
     for (const dir of locked) chmodSync(dir, 0o555);
     try {
+      // Explicit migrate refuses with migration_storage before staging or journaling.
+      const applied = await run(root, "migrate", "--apply", plan.digest, json);
+      expect(applied.code).toBe(5);
+      expect(applied.out).toContain("migration_storage");
+      expect(isLegacy(root)).toBe(true);
+      expect(existsSync(join(root, ".stemma/journal.json"))).toBe(false);
+
+      // An edit targeting the read-only folder refuses conversion once, writes no journal, and leaves reads working.
       const edit = patchFile({ set: { x: { exemplar: "Partly read-only edit" } } });
       const refused = await run(root, "record", "edit", SMALL_CITATION, "--input", edit, "--actor", "person:Fixture", json);
-      expect(refused.code).toBe(5);
-      expect(refused.out).toContain("migration_storage");
+      expect(refused.code).not.toBe(0);
+      expect(refused.err).toContain("not writable");
       expect(isLegacy(root)).toBe(true);
       expect(existsSync(join(root, ".stemma/journal.json"))).toBe(false);
       expect(git(root, "status", "--porcelain")).toBe("");
@@ -293,6 +325,41 @@ describe("automatic storage conversion: commands that convert and commands that 
     expect(recovered.code, recovered.out + recovered.err).toBe(0);
     expect(isConverted(root)).toBe(true);
     expect(loadCorpus(readProject(root)).byId.get(SMALL_CITATION)?.data?.x).toEqual({ exemplar: "Writable again" });
+  });
+
+  test.skipIf(WINDOWS || process.getuid?.() === 0)("one unwritable legacy folder refuses automatic conversion once and lets unrelated writes succeed", async () => {
+    const root = project();
+    const pagesDir = join(root, "sources/volume1850/pages");
+    chmodSync(pagesDir, 0o555);
+    try {
+      const edit1 = patchFile({ set: { x: { exemplar: "Edit with read-only source folder 1" } } });
+      const first = await run(root, "record", "edit", SMALL_CITATION, "--input", edit1, "--actor", "person:Fixture", json);
+      expect(first.code, first.out + first.err).toBe(0);
+      expect(first.err).toContain("Automatic storage conversion did not run");
+      expect(first.err).toContain("sources/volume1850/pages");
+      expect(first.err).toContain("not writable");
+      expect(isLegacy(root)).toBe(true);
+      expect(existsSync(join(root, ".stemma/journal.json"))).toBe(false);
+      expect(loadCorpus(readProject(root)).byId.get(SMALL_CITATION)?.data?.x).toEqual({ exemplar: "Edit with read-only source folder 1" });
+
+      // A second write stays silent and still succeeds in the old format.
+      const edit2 = patchFile({ set: { x: { exemplar: "Edit with read-only source folder 2" } } });
+      const second = await run(root, "record", "edit", SMALL_CITATION, "--input", edit2, "--actor", "person:Fixture", json);
+      expect(second.code, second.out + second.err).toBe(0);
+      expect(second.err).toBe("");
+      expect(isLegacy(root)).toBe(true);
+      expect(loadCorpus(readProject(root)).byId.get(SMALL_CITATION)?.data?.x).toEqual({ exemplar: "Edit with read-only source folder 2" });
+    } finally {
+      chmodSync(pagesDir, 0o755);
+    }
+
+    // Once writable and committed, the next write converts cleanly.
+    commit(root, "Commit edits made while source folder was read-only");
+    const edit3 = patchFile({ set: { x: { exemplar: "Edit after source folder writable" } } });
+    const third = await run(root, "record", "edit", SMALL_CITATION, "--input", edit3, "--actor", "person:Fixture", json);
+    expect(third.code, third.out + third.err).toBe(0);
+    expect(isConverted(root)).toBe(true);
+    expect(loadCorpus(readProject(root)).byId.get(SMALL_CITATION)?.data?.x).toEqual({ exemplar: "Edit after source folder writable" });
   });
 });
 

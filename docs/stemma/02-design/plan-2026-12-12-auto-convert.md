@@ -34,10 +34,15 @@ nothing, leaves the project usable in the old format, and explains why once.
 Automatic conversion runs only when a command holds the project write lock
 (`.stemma/write.lock`), has validated its arguments, inputs, and target record
 or source, and is about to write its first project content file
-(`writeProjectFile`, `writeStaged`, or `source label` after `planLabel`). It
-runs at most once per command invocation. A command that fails validation (for
-example, an unknown record ID or a damaged input file) or makes no change never
-converts the project.
+(`writeProjectFile`, `writeStaged`, or `writeSourceDirectory`). It runs at most
+once per command invocation. When conversion succeeds before the first write,
+the write lock restarts the command callback once so every planned write
+(including source manifests, `text.md`, and `stemma.json`) is planned fresh
+against the converted project; network and streaming commands (`ingest`,
+`source refetch`, `source locate`, `resolve`) re-plan their source writes in
+place so they never re-fetch or double-print. A command that fails validation
+(for example, an unknown record ID or a damaged input file) or makes no change
+never converts the project.
 
 ### Commands that convert
 
@@ -101,9 +106,14 @@ project write:
   must write its report file). Before staging or writing `.stemma/journal.json`,
   `writeMigration` checks write access to `.stemma/` and to the parent folder of
   every file it will publish or remove (and on Windows, the files to replace or
-  remove). A wholly or partly read-only checkout therefore fails before the
-  first write (`migration_storage`, exit 5), leaving the working tree clean,
-  no journal behind, and reads working in the old format.
+  remove). If `.stemma/` itself cannot be locked, any write command fails before
+  writing (`migration_storage`, exit 5). If only another legacy folder is
+  unwritable, explicit `migrate --apply` fails before the first write
+  (`migration_storage`, exit 5), while automatic conversion treats the failed
+  precheck as a refusal (`not_writable`), explains why once, leaves nothing
+  staged or journaled, and lets the command proceed in the old format
+  (succeeding if its own target folder is writable, or failing before
+  journaling if its own target folder is not, so reads keep working).
 
 ## Edge cases and safety checks
 
