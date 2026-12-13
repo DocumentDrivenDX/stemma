@@ -5,7 +5,10 @@ import { join, resolve } from "node:path";
 import { type Actor, InvalidInput, renderFindings, type Result, validateFiles } from "@stemma/core";
 import { CONVERTER_VERSION, PDFJS_VERSION } from "@stemma/extract";
 import { canonical, type Corpus, loadCorpus } from "@stemma/records";
-import { autoConvertProject, findProject, findProjectsBelow, hasWriteLock, holdWriteLock, readProject, withWriteLock, writeInterrupted } from "@stemma/workspace";
+import {
+  autoConvertProject, type AutoConvertResult, type BeforeProjectWriteResult, findProject, findProjectsBelow,
+  hasWriteLock, holdWriteLock, readProject, setBeforeProjectWrite, withWriteLock, writeInterrupted,
+} from "@stemma/workspace";
 import manifest from "../../../.claude-plugin/plugin.json";
 
 export const VERSION: string = manifest.version;
@@ -96,23 +99,35 @@ export function readInput(root: string, input: string): string {
   }
 }
 
-let autoConvertAllowed = false;
 const autoConvertAttempted = new Set<string>();
 
-/** Scope automatic conversion to one command invocation, attempting each project at most once. */
-export async function withAutoConvertScope<T>(allowed: boolean, work: () => T | Promise<T>): Promise<T> {
-  const previous = autoConvertAllowed;
-  autoConvertAllowed = allowed;
-  autoConvertAttempted.clear();
-  try {
-    return await work();
-  } finally {
-    autoConvertAllowed = previous;
-    autoConvertAttempted.clear();
+function undoSteps(result: Extract<AutoConvertResult, { status: "converted" }>): string[] {
+  const restorePaths: string[] = [];
+  if (result.replace.includes("stemma.json")) restorePaths.push("stemma.json");
+  if (result.replace.includes(".gitattributes")) restorePaths.push(".gitattributes");
+  if (result.remove.some((p) => p.startsWith("records/"))) restorePaths.push("records");
+  if (result.replace.some((p) => p.startsWith("sources/")) || result.remove.some((p) => p.startsWith("sources/"))) restorePaths.push("sources");
+
+  const cleanPaths: string[] = [];
+  if (result.add.some((p) => p.startsWith("catalog/"))) cleanPaths.push("'catalog/seg-*.jsonl'");
+  if (result.add.some((p) => p.startsWith("sources/") && p.endsWith("/text.md"))) cleanPaths.push("'sources/*/text.md'");
+  if (result.add.includes(".gitattributes")) cleanPaths.push(".gitattributes");
+
+  const lines: string[] = [];
+  if (restorePaths.length > 0 || cleanPaths.length > 0) {
+    lines.push("To undo before committing, run from the project folder:");
+    if (restorePaths.length > 0) lines.push(`  git restore --source=HEAD --staged --worktree -- ${restorePaths.join(" ")}`);
+    if (cleanPaths.length > 0) lines.push(`  git clean -f -- ${cleanPaths.join(" ")}`);
   }
+  lines.push("After committing: run `git revert <commit>`.");
+  return lines;
 }
 
-function maybeAutoConvert(root: string): void {
+function maybeAutoConvert(root: string): BeforeProjectWriteResult | undefined {
+  if (!hasWriteLock(root)) return undefined;
+  const key = realpathSync.native(root);
+  if (autoConvertAttempted.has(key)) return undefined;
+  autoConvertAttempted.add(key);
   const result = autoConvertProject(root);
   if (result.status === "converted") {
     const leftLine = result.left.length === 0
@@ -121,11 +136,13 @@ function maybeAutoConvert(root: string): void {
     process.stderr.write([
       `Converted this project to Stemma's new storage format (${result.add.length} new, ${result.replace.length} changed, ${result.remove.length} legacy file(s) replaced).`,
       ...leftLine,
-      "Commit the project changes together in Git. Older Stemma versions cannot read this format, so teammates should upgrade before pulling it.",
-      "To undo before committing: run `git reset --hard HEAD` and `git clean -fd` (this also discards uncommitted changes from this command; if this command also saved a record, run `stemma check` and `stemma catalog discard-pending <save-id>` to clear it). After committing: run `git revert <commit>`.",
+      "Commit the project changes together in Git. Stemma 0.0.29 and earlier cannot open this format (version_unsupported), so teammates should upgrade before pulling it.",
+      ...undoSteps(result),
       "",
     ].join("\n"));
-  } else if (result.status === "refused" && result.notify) {
+    return { migrationDigest: result.digest, ...(result.settingsBumped ? { settingsBumped: result.settingsBumped } : {}) };
+  }
+  if (result.status === "refused" && result.notify) {
     if (result.code === "previously_undone") {
       process.stderr.write([
         "Automatic storage conversion did not run because a previous conversion was undone on this project; it remains in the old format and is still usable.",
@@ -141,18 +158,24 @@ function maybeAutoConvert(root: string): void {
       ].join("\n"));
     }
   }
+  return undefined;
+}
+
+/** Scope automatic conversion to one command invocation, running only when the command is about to write project files. */
+export async function withAutoConvertScope<T>(allowed: boolean, work: () => T | Promise<T>): Promise<T> {
+  autoConvertAttempted.clear();
+  const restore = setBeforeProjectWrite(allowed ? maybeAutoConvert : undefined);
+  try {
+    return await work();
+  } finally {
+    restore();
+    autoConvertAttempted.clear();
+  }
 }
 
 export function openCorpus(root: string): Corpus {
   // A write that was interrupted is finished before anything is read (Data Design, Consistency).
   if (writeInterrupted(root)) withWriteLock(root, () => {});
-  if (autoConvertAllowed && hasWriteLock(root)) {
-    const key = realpathSync.native(root);
-    if (!autoConvertAttempted.has(key)) {
-      autoConvertAttempted.add(key);
-      maybeAutoConvert(root);
-    }
-  }
   const corpus = loadCorpus(readProject(root));
   const { state, data } = corpus.settings;
   if (state === "version_unsupported") {

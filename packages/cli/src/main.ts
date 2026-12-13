@@ -133,7 +133,6 @@ export const NO_AUTO_CONVERT = new Set([
 
 export async function main(argv: string[]): Promise<number> {
   let migration = false;
-  let wrote = false;
   let json = argv.includes("--format=json") || argv[argv.indexOf("--format") + 1] === "json";
   try {
     const wrong = runtimeProblem(Bun.version, process.execArgv);
@@ -169,7 +168,6 @@ export async function main(argv: string[]): Promise<number> {
     const options = { ...values, format } as Options;
     const run = () => command.run(options, rest);
     const writes = typeof command.writes === "function" ? command.writes(options) : command.writes === true;
-    wrote = writes || command.writes === "after_input" || (name === "passage capture" && options.save === true);
     migration = name === "migrate" && writes;
     const allowAutoConvert = !NO_AUTO_CONVERT.has(name);
     return await withAutoConvertScope(allowAutoConvert, () => (writes ? underWriteLock(options, run) : run()));
@@ -178,12 +176,8 @@ export async function main(argv: string[]): Promise<number> {
     const storageProblem = code === "ENOSPC" || code === "EDQUOT" ? "There is no space left to write the migration. Free some space"
       : code === "EROFS" || code === "EACCES" || code === "EPERM" ? "The migration could not write to the project folder. Make the folder writable"
       : undefined;
-    const writeStorageProblem = code === "ENOSPC" || code === "EDQUOT" ? "There is no space left to write to the project folder. Free some space"
-      : code === "EROFS" || code === "EACCES" || code === "EPERM" ? "The project folder is not writable, so nothing was changed or converted. Make the folder writable"
-      : undefined;
     const known = error instanceof CommandError ? error
       : (migration || error instanceof MigrationStorageError) && storageProblem ? new CommandError(5, "migration_storage", `${storageProblem} and run the same command again. No records or source text were lost.`)
-      : wrote && writeStorageProblem ? new CommandError(5, "migration_storage", `${writeStorageProblem} and run the same command again. No records or source text were lost.`)
       : error instanceof InvalidInput ? new CommandError(5, "invalid_input", `${error.message} Nothing was written.`)
       : error instanceof UnsupportedFile ? new CommandError(5, "unsupported_file", error.message)
       : error instanceof Unconvertible ? new CommandError(5, "invalid_input", `${error.message} Nothing was written.`)
