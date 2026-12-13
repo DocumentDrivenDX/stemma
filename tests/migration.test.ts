@@ -557,6 +557,10 @@ describe("catalog migration", () => {
     expect((await run(root, "check", "--all", json)).out).toContain("reverted_line");
   });
 
+  // Three full convert-edit-revert cycles, each spawning the command line as its own
+  // process plus several git runs. On Windows a process start costs seconds, so the
+  // suite-wide 30-second timeout ends this before the work finishes; the work itself
+  // is the same as its neighbours, which pass there in 12-25 seconds.
   test("third conversion acknowledges both earlier reverted edits", async () => {
     const root = project();
     const previous: string[] = [];
@@ -574,7 +578,7 @@ describe("catalog migration", () => {
       git(root, "revert", "--no-edit", "HEAD");
     }
     expect((await run(root, "check", "--all", json)).out).not.toContain("reverted_line");
-  });
+  }, 120_000);
 
   test("repeating a conversion reuses the operations from a squash-merged topic", async () => {
     const root = project();
