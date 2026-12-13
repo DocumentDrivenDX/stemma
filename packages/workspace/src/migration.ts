@@ -243,18 +243,15 @@ export function planMigration(root: string) {
     if (!origin.branch) {
       return refuse("HEAD is detached (not on a branch). Switch to or create a branch before migrating.", "detached_head");
     }
+    const additions = changes.filter((file) => !file.before).map((file) => file.path);
+    checkMigrationIgnores(root, additions);
+    checkMigrationSparseOutputs(root, additions);
     if (!state.available || state.commit !== origin.head || state.changed.length > 0) {
       return refuse(
         `Migration needs a committed, clean Git checkout. Commit or move these changes before listing the migration${state.changed.length ? ` (${state.changed.join(", ")})` : ""}.`,
         "uncommitted_changes",
       );
     }
-  }
-
-  if (changes.length > 0) {
-    const additions = changes.filter((file) => !file.before).map((file) => file.path);
-    checkMigrationIgnores(root, additions);
-    checkMigrationSparseOutputs(root, additions);
     const originals = new Map([...remove, ...changes.flatMap((file) => file.before ? [{ path: file.path, before: file.before }] : [])]
       .map((file) => [file.path, file.before]));
     const index = catalogGit(root, ["ls-files", "--stage", "-z", "--", "records", "sources", ".gitattributes"]);
