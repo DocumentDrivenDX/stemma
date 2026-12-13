@@ -8,7 +8,7 @@ import { readProject } from "@stemma/workspace";
 import { NO_AUTO_CONVERT } from "../packages/cli/src/main.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { Browsing, endRuns } from "./browse-run.ts";
-import { builtCli, temporary, WINDOWS } from "./helpers.ts";
+import { builtCli, slashed, temporary, WINDOWS } from "./helpers.ts";
 import { start as startMcp } from "./mcp-project.ts";
 import { endMcp } from "./mcp-run.ts";
 import { smallProject, SMALL_CITATION } from "./small-project.ts";
@@ -437,10 +437,11 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
     commit(root, "Add b.txt");
 
     // Pause an interactive rebase at `edit` on the first commit: working tree is clean, HEAD is detached, rebase-merge exists.
+    // Git runs the editor string through its own shell, where a Windows path's backslashes are escapes, so hand it a quoted, forward-slashed path.
     const seq = join(temporary(), "seq.sh");
     writeFileSync(seq, "#!/bin/sh\nsed '1s/^pick /edit /' \"$1\" > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"\n", { mode: 0o755 });
     const rebased = Bun.spawnSync(["git", "-C", root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
-      "rebase", "-i", "HEAD~2"], { env: { ...process.env, GIT_SEQUENCE_EDITOR: seq } });
+      "rebase", "-i", "HEAD~2"], { env: { ...process.env, GIT_SEQUENCE_EDITOR: `"${slashed(seq)}"` } });
     expect(rebased.exitCode, rebased.stderr.toString()).toBe(0);
     expect(git(root, "status", "--porcelain")).toBe("");
 
