@@ -283,11 +283,13 @@ account and disk protection.
   source text, and it never rewrites a binding to keep one alive.
 - Rollback: the author commits before migrating, and rollback is git. `migrate`
   requires a clean committed project tree on a branch, with no merge, rebase,
-  or other Git operation in progress, before publishing. In 0.0.30,
-  `stemma.json` remains `format: 0`, so older Stemma releases do not reject
-  converted projects with `version_unsupported` and instead misread them;
-  teammates must upgrade before pulling converted branches
-  (`plan-2026-12-12-auto-convert.md`).
+  or other Git operation in progress, before publishing. Conversion raises
+  `stemma.json` from `format: 0` to `format: 1`, so older Stemma releases
+  (`<= 0.0.29`) exit 3 with `version_unsupported` instead of misreading the
+  converted layout; Stemma 0.0.30+ reads both `format: 0` and `format: 1`.
+  Automatic conversion also refuses on branches that have diverged in records,
+  sources, or catalog from upstream, the default branch, or another local
+  branch (`plan-2026-12-12-auto-convert.md`).
   The storage migration's pin, staged check, replay, unmigrated branch, and
   revert limits are the storage plan. A revert that drops a line a later line
   names leaves the catalog incomplete.
