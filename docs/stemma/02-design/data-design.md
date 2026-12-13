@@ -264,19 +264,30 @@ account and disk protection.
 ## Migration Strategy
 
 - Tooling: a versioned `migrate` step in the command line, one per format
-  increment. The catalog migration uses this command. The index is rebuilt.
-- Approach: a migration runs only on the author's request. `migrate --list`
-  lists every file change and the review marks, support records,
-  confirmations, and annotations that will end, and writes nothing;
-  `migrate --apply` with that list's digest writes them (CONTRACT-002 B). A
-  migration is deterministic and repeatable, needs a project whose records are
-  valid, writes through the staged write above, and reports every changed file.
-  Running it twice changes nothing. It preserves `legacy`, `x`, unknown fields,
-  and IDs. It changes no source text, and it never rewrites a binding to keep one
-  alive.
+  increment. The catalog migration uses this command, and automatic conversion
+  runs the same `planMigration` and `writeMigration` path
+  (`plan-2026-12-12-auto-convert.md`). The index is rebuilt.
+- Approach: explicit `migrate --list` lists every file change and the review
+  marks, support records, confirmations, and annotations that will end, and
+  writes nothing; `migrate --apply` with that list's digest writes them
+  (CONTRACT-002 B). Automatic conversion runs through that same path when a
+  project-writing command opens an eligible old project under the write lock,
+  never weakening any safety check of `migrate`; read-only commands, `browse`,
+  MCP tools, `fmt`, output-only builds, `ledger sheet`, `migrate`, and
+  `catalog` maintenance commands never auto-convert. Where `migrate` refuses,
+  automatic conversion refuses too, leaves the project usable in the old
+  format, and says why once on standard error. A migration is deterministic and
+  repeatable, needs a project whose records are valid, writes through the
+  staged write above, and reports every changed file. Running it twice changes
+  nothing. It preserves `legacy`, `x`, unknown fields, and IDs. It changes no
+  source text, and it never rewrites a binding to keep one alive.
 - Rollback: the author commits before migrating, and rollback is git. `migrate`
-  requires a clean committed project tree before publishing. Older tools open
-  newer projects read-only.
+  requires a clean committed project tree on a branch, with no merge, rebase,
+  or other Git operation in progress, before publishing. In 0.0.30,
+  `stemma.json` remains `format: 0`, so older Stemma releases do not reject
+  converted projects with `version_unsupported` and instead misread them;
+  teammates must upgrade before pulling converted branches
+  (`plan-2026-12-12-auto-convert.md`).
   The storage migration's pin, staged check, replay, unmigrated branch, and
   revert limits are the storage plan. A revert that drops a line a later line
   names leaves the catalog incomplete.
