@@ -1,4 +1,6 @@
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { segmentHash } from "@stemma/records";
 
 export function catalogGit(root: string, args: string[], input?: Buffer | string): { status: number | null; stdout: Buffer } {
@@ -59,13 +61,57 @@ export function gitIgnored(root: string, paths: string[], includeTracked = true)
   return ignored;
 }
 
-export class MigrationRefused extends Error {}
+export type MigrationRefusalCode =
+  | "merge_in_progress"
+  | "rebase_in_progress"
+  | "git_operation_in_progress"
+  | "detached_head"
+  | "uncommitted_changes"
+  | "not_git"
+  | "sparse_checkout"
+  | "ignored_output"
+  | "invalid_records"
+  | "mixed_layout"
+  | "catalog_incomplete"
+  | "history_unavailable"
+  | "other";
+
+export class MigrationRefused extends Error {
+  constructor(message: string, readonly code: MigrationRefusalCode = "other") {
+    super(message);
+  }
+}
+
+/** Refuse while a Git merge, rebase, cherry-pick, revert, or bisect is in progress in this worktree. */
+export function checkMigrationGitOperation(root: string): void {
+  const markers: readonly [string, MigrationRefusalCode, string][] = [
+    ["MERGE_HEAD", "merge_in_progress", "A Git merge is in progress. Finish or abort the merge before migrating."],
+    ["rebase-merge", "rebase_in_progress", "A Git rebase is in progress. Finish or abort the rebase before migrating."],
+    ["rebase-apply", "rebase_in_progress", "A Git rebase is in progress. Finish or abort the rebase before migrating."],
+    ["REBASE_HEAD", "rebase_in_progress", "A Git rebase is in progress. Finish or abort the rebase before migrating."],
+    ["CHERRY_PICK_HEAD", "git_operation_in_progress", "A Git cherry-pick is in progress. Finish or abort it before migrating."],
+    ["REVERT_HEAD", "git_operation_in_progress", "A Git revert is in progress. Finish or abort it before migrating."],
+    ["BISECT_LOG", "git_operation_in_progress", "A Git bisect is in progress. Finish or reset the bisect before migrating."],
+  ];
+  const result = catalogGit(root, ["rev-parse", ...markers.flatMap(([name]) => ["--git-path", name])]);
+  if (result.status !== 0) return;
+  const paths = result.stdout.toString().split("\n");
+  for (let i = 0; i < markers.length; i++) {
+    const rel = paths[i]?.trim();
+    if (!rel) continue;
+    if (existsSync(resolve(root, rel))) {
+      const [, code, message] = markers[i]!;
+      throw new MigrationRefused(message, code);
+    }
+  }
+}
 
 export function checkMigrationIgnores(root: string, additions: string[]): void {
   const ignored = gitIgnored(root, additions);
-  if (!ignored) throw new MigrationRefused("Git could not check the files migration would add against its ignore rules.");
+  if (!ignored) throw new MigrationRefused("Git could not check the files migration would add against its ignore rules.", "ignored_output");
   if (ignored.length) throw new MigrationRefused(
     `Git ignores files migration would add. Change the rules before migrating:\n${ignored.map(({ path, rule }) => `${path} (${rule})`).join("\n")}`,
+    "ignored_output",
   );
 }
 
@@ -81,11 +127,12 @@ export function checkMigrationSparseOutputs(root: string, additions: string[]): 
   const paths = additions.map((path) => fromRoot + path);
   const checked = catalogGit(root, ["sparse-checkout", "check-rules", "-z"], `${paths.join("\0")}\0`);
   if (sparse.status !== 0 || prefix.status !== 0 || checked.status !== 0) {
-    throw new MigrationRefused(`Git could not check the new files against the sparse checkout rules. ${advice}`);
+    throw new MigrationRefused(`Git could not check the new files against the sparse checkout rules. ${advice}`, "sparse_checkout");
   }
   const included = new Set(checked.stdout.toString().split("\0"));
   const hidden = additions.filter((path) => !included.has(fromRoot + path));
   if (hidden.length) throw new MigrationRefused(
     `The sparse checkout excludes files migration would add: ${hidden.map((path) => JSON.stringify(path)).join(", ")}. ${advice}`,
+    "sparse_checkout",
   );
 }

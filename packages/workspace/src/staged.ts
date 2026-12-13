@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { nextCatalogSave, segmentHash, sha256 } from "@stemma/records";
 import { listCatalogFiles, listFiles, randomToken, safeTarget, UnsafePath, writeProjectFile } from "./index.ts";
 import { treeState } from "./tree-state.ts";
-import { checkMigrationIgnores, checkMigrationSparseOutputs } from "./catalog-git.ts";
+import { checkMigrationGitOperation, checkMigrationIgnores, checkMigrationSparseOutputs } from "./catalog-git.ts";
 import { catalogHistory } from "./catalog-history.ts";
 import { MIGRATION_RECEIPT, PENDING, catalogCheckout, isMigrationSave, type PendingSpec, type PendingOrigin, pendingOrigin, recordPendingSave, validPending } from "./pending-catalog.ts";
 
@@ -22,6 +22,18 @@ export class ProjectBusy extends Error {}
 export class StaleInput extends Error {}
 export class CatalogSaveRefused extends Error {}
 export class MigrationInterrupted extends StaleInput {}
+/** A filesystem space or permission fault stopped a migration cleanly. */
+export class MigrationStorageError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+const STORAGE_FAULT_CODES = new Set(["ENOSPC", "EDQUOT", "EROFS", "EACCES", "EPERM"]);
+const storageFaultCode = (error: unknown): string | undefined => {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  return code && STORAGE_FAULT_CODES.has(code) ? code : undefined;
+};
 
 const running = (pid: number): boolean => {
   try {
@@ -115,6 +127,9 @@ export async function holdWriteLock<T>(root: string, work: () => T | Promise<T>)
   }
 }
 
+/** Whether this process currently holds the write lock for `root`. */
+export const hasWriteLock = (root: string): boolean => held.has(keyOf(root));
+
 /** Fails where a command writes the project without the lock, which is a defect in that command. */
 export function assertWriteLock(root: string, path: string): void {
   if (!held.has(keyOf(root))) throw new Error(`${path} was about to be written without the project's write lock.`);
@@ -179,29 +194,36 @@ function moveMigration(root: string, token: string, plan: MigrationJournal): voi
     throw error;
   }
   // Git's rules can change without changing HEAD while a journal is waiting.
+  checkMigrationGitOperation(root);
   const additions = plan.publish.filter((file) => !file.before).map((file) => file.path);
   checkMigrationIgnores(root, additions);
   checkMigrationSparseOutputs(root, additions);
-  for (const { path, after } of plan.publish) {
-    if (fileHash(root, path) === after) continue;
-    const target = safeTarget(root, path);
-    mkdirSync(dirname(target), { recursive: true });
-    renameSync(safeTarget(root, staged(path)), target);
+  try {
+    for (const { path, after } of plan.publish) {
+      if (fileHash(root, path) === after) continue;
+      const target = safeTarget(root, path);
+      mkdirSync(dirname(target), { recursive: true });
+      renameSync(safeTarget(root, staged(path)), target);
+    }
+    for (const { path, after } of plan.publish) {
+      if (fileHash(root, path) !== after) throw new StaleInput(path);
+    }
+    for (const { path, before } of plan.remove) {
+      const current = fileHash(root, path);
+      if (current === undefined) continue;
+      if (current !== before) throw new StaleInput(path);
+      rmSync(safeTarget(root, path));
+    }
+    recordPendingSave(root, {
+      ...plan.origin, migration: plan.digest, add: plan.publish.filter((file) => segmentHash(file.path)).map((file) => file.path),
+    });
+    writeProjectFile(root, MIGRATION_RECEIPT, `${JSON.stringify(plan)}\n`);
+    finishJournal(root);
+  } catch (error) {
+    const code = storageFaultCode(error);
+    if (code) throw new MigrationStorageError(code, error instanceof Error ? error.message : String(error));
+    throw error;
   }
-  for (const { path, after } of plan.publish) {
-    if (fileHash(root, path) !== after) throw new StaleInput(path);
-  }
-  for (const { path, before } of plan.remove) {
-    const current = fileHash(root, path);
-    if (current === undefined) continue;
-    if (current !== before) throw new StaleInput(path);
-    rmSync(safeTarget(root, path));
-  }
-  recordPendingSave(root, {
-    ...plan.origin, migration: plan.digest, add: plan.publish.filter((file) => segmentHash(file.path)).map((file) => file.path),
-  });
-  writeProjectFile(root, MIGRATION_RECEIPT, `${JSON.stringify(plan)}\n`);
-  finishJournal(root);
 }
 
 /** A repeat of an already published plan writes nothing. */
@@ -340,16 +362,26 @@ export function writeMigration(root: string, options: {
   }));
   const migration: MigrationJournal = { digest: options.digest, origin: options.origin, publish, remove: options.remove };
   if (!validMigration(migration)) throw new UnsafePath("migration plan");
-  const staged = options.changes.map(({ path, bytes }) => {
-    const target = safeTarget(root, `${STAGING}/${token}/${path}`);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, bytes, { flag: "wx" });
-    return { path, bytes: readFileSync(target) };
-  });
-  options.validate(staged);
-  const tree = treeState(root);
-  if (!tree.available || tree.commit !== options.origin.head || tree.changed.length > 0) throw new StaleInput("Git checkout");
+  let staged: { path: string; bytes: Uint8Array }[];
+  try {
+    staged = options.changes.map(({ path, bytes }) => {
+      const target = safeTarget(root, `${STAGING}/${token}/${path}`);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, bytes, { flag: "wx" });
+      return { path, bytes: readFileSync(target) };
+    });
+    options.validate(staged);
+    const tree = treeState(root);
+    if (!tree.available || tree.commit !== options.origin.head || tree.changed.length > 0) throw new StaleInput("Git checkout");
+    const journal: Journal = { token, files: [], migration };
+    writeProjectFile(root, JOURNAL, `${JSON.stringify(journal)}\n`);
+  } catch (error) {
+    // Nothing was journaled or published yet: discard partial staged files.
+    rmSync(join(root, STAGING, token), { recursive: true, force: true });
+    const code = storageFaultCode(error);
+    if (code) throw new MigrationStorageError(code, error instanceof Error ? error.message : String(error));
+    throw error;
+  }
   const journal: Journal = { token, files: [], migration };
-  writeProjectFile(root, JOURNAL, `${JSON.stringify(journal)}\n`);
   move(root, journal);
 }

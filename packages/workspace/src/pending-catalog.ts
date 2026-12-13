@@ -15,6 +15,7 @@ export interface MigrationSave {
   origin: PendingOrigin;
   digest: string;
   publish: { path: string }[];
+  remove?: { path: string }[];
 }
 interface PendingSave extends PendingSpec { id: string }
 interface PendingFile { worktree: string; saves: PendingSave[] }
@@ -130,11 +131,12 @@ function settleSaves(root: string, saves: PendingSave[], tree: Map<string, strin
   return { active: pending, inactive };
 }
 
-function migrationReceipt(root: string): MigrationSave | undefined {
+export function migrationReceipt(root: string): MigrationSave | undefined {
   try {
     const receipt = JSON.parse(readFileSync(join(root, MIGRATION_RECEIPT), "utf8")) as MigrationSave;
     if (HASH.test(receipt.digest) && Array.isArray(receipt.publish)
       && receipt.publish.every((file) => typeof file?.path === "string")
+      && (receipt.remove === undefined || (Array.isArray(receipt.remove) && receipt.remove.every((file) => typeof file?.path === "string")))
       && validPending({ ...receipt.origin, add: [] })) return receipt;
   } catch { /* An old pending save without a matching receipt stays pending. */ }
 }

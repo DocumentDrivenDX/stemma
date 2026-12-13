@@ -1,44 +1,68 @@
 // The migration plan is bound to Git and to the bytes the reader will use.
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
   assembleMarkedText, canonical, decodeUtf8, fileDigest, headPath, isObject, loadCorpus, migrationSegments,
   parseJson, type JsonObject, type ProjectContent, type SourceFile, readMarkedSlices, segmentHash, segmentLines,
   serializeManifest, sha256, splitFrontMatter, validateRecord,
 } from "@stemma/records";
-import { catalogGit, checkMigrationIgnores, checkMigrationSparseOutputs, gitIgnored, MigrationRefused, readBlobs } from "./catalog-git.ts";
+import {
+  catalogGit, checkMigrationGitOperation, checkMigrationIgnores, checkMigrationSparseOutputs, gitIgnored,
+  MigrationRefused, type MigrationRefusalCode, readBlobs,
+} from "./catalog-git.ts";
 import { historicalVersions } from "./catalog-history.ts";
-import { readProject, safeTarget } from "./index.ts";
-import { pendingOrigin } from "./pending-catalog.ts";
+import { listFiles, readProject, safeTarget } from "./index.ts";
+import { migrationReceipt, pendingOrigin } from "./pending-catalog.ts";
+import { assertWriteLock, writeMigration } from "./staged.ts";
 import { treeState } from "./tree-state.ts";
 
-export { MigrationRefused } from "./catalog-git.ts";
+export { MigrationRefused, type MigrationRefusalCode } from "./catalog-git.ts";
 interface MoveFile { path: string; bytes: Uint8Array; before?: string }
-const refuse = (message: string): never => { throw new MigrationRefused(message); };
+const refuse = (message: string, code: MigrationRefusalCode = "other"): never => { throw new MigrationRefused(message, code); };
 const lf = (text: string) => text.replace(/\r\n/g, "\n");
 const encode = (text: string) => new TextEncoder().encode(text);
 const textOf = (file: SourceFile): string => {
-  if (!file.bytes) return refuse(`${file.path} cannot be read as a regular file.`);
+  if (!file.bytes) return refuse(`${file.path} cannot be read as a regular file.`, "invalid_records");
   try {
     return decodeUtf8(file.bytes);
   } catch {
-    return refuse(`${file.path} cannot be read as UTF-8.`);
+    return refuse(`${file.path} cannot be read as UTF-8.`, "invalid_records");
   }
 };
 
+const AUTO_CONVERT_NOTICE = ".stemma/auto-convert-notice.json";
+
+/** Whether `root` lies inside a Git repository or linked worktree. */
+export function hasGitCheckout(root: string): boolean {
+  let at = realpathSync(root);
+  for (;;) {
+    if (existsSync(join(at, ".git"))) return true;
+    const parent = dirname(at);
+    if (parent === at) return false;
+    at = parent;
+  }
+}
+
+/** Fast check for legacy record files or legacy per-part source directories before inspecting Git. */
+export function hasLegacyStorage(root: string): boolean {
+  if (listFiles(root, "records").some((file) => file.path.endsWith(".json"))) return true;
+  return listFiles(root, "sources").some((file) => /\/(?:pages|sections)\//.test(file.path));
+}
+
 function checkSparseInputs(root: string): void {
   const listed = catalogGit(root, ["ls-files", "-t", "-z", "--", "records/", "sources/", "catalog/", ".gitattributes", "stemma.json"]);
-  if (listed.status !== 0) refuse("Git could not list the files needed for migration.");
+  if (listed.status !== 0) refuse("Git could not list the files needed for migration.", "sparse_checkout");
   const hidden = listed.stdout.toString().split("\0").filter((entry) => entry.startsWith("S "))
     .map((entry) => entry.slice(2))
     .filter((path) => (path === ".gitattributes" || path === "stemma.json" || segmentHash(path)
       || (path.startsWith("records/") && path.endsWith(".json") && !path.includes("/."))
       || /^sources\/[a-z0-9][a-z0-9-]{0,79}\/(?:source\.md|text\.md|(?:pages\/p|sections\/s)\d{4,}\.md)$/.test(path))
       && !existsSync(join(root, path)));
-  if (hidden.length) refuse(`The sparse checkout hides files needed for migration: ${hidden.map((path) => JSON.stringify(path)).join(", ")}. Run git sparse-checkout disable to show them, then list the migration again.`);
+  if (hidden.length) refuse(`The sparse checkout hides files needed for migration: ${hidden.map((path) => JSON.stringify(path)).join(", ")}. Run git sparse-checkout disable to show them, then list the migration again.`, "sparse_checkout");
 }
 
 export function planMigration(root: string) {
+  if (hasLegacyStorage(root)) checkMigrationGitOperation(root);
   const origin = pendingOrigin(root);
   if (origin?.head) checkSparseInputs(root);
   const content = readProject(root);
@@ -48,19 +72,19 @@ export function planMigration(root: string) {
   const attributes = safeTarget(root, ".gitattributes");
   const attributeBytes = existsSync(attributes) ? readFileSync(attributes) : undefined;
   const old = loadCorpus(content);
-  if (!old.settings.data || old.settings.state !== "ok") refuse("stemma.json cannot be read.");
+  if (!old.settings.data || old.settings.state !== "ok") refuse("stemma.json cannot be read.", "invalid_records");
   for (const file of [...strays, ...content.sources, ...content.catalog ?? []]) {
-    if (!file.bytes) refuse(`${file.path} cannot be read as a regular file. Restore it or replace the link with a plain file.`);
+    if (!file.bytes) refuse(`${file.path} cannot be read as a regular file. Restore it or replace the link with a plain file.`, "invalid_records");
   }
   if (content.catalogExpectation && legacy.length > 0) {
-    if (content.catalog?.length) refuse("Catalog segments and legacy record files are both present. Restore a complete project layout before migrating.");
+    if (content.catalog?.length) refuse("Catalog segments and legacy record files are both present. Restore a complete project layout before migrating.", "mixed_layout");
     const saves = content.catalogSaves ?? [];
     if (saves.length > 0) {
-      refuse(`Legacy records are here, but catalog segments from these pending saves are missing: ${saves.map((save) => save.id).join(", ")}. Run check for the missing segments. If you meant to discard a save, run catalog discard-pending with its save ID.`);
+      refuse(`Legacy records are here, but catalog segments from these pending saves are missing: ${saves.map((save) => save.id).join(", ")}. Run check for the missing segments. If you meant to discard a save, run catalog discard-pending with its save ID.`, "mixed_layout");
     }
-    refuse("Legacy records are here, but Git expects catalog segments that are missing. Restore a complete project layout before migrating.");
+    refuse("Legacy records are here, but Git expects catalog segments that are missing. Restore a complete project layout before migrating.", "mixed_layout");
   }
-  if (content.catalogExpectation && old.catalog?.problems.some((problem) => !problem.loss)) refuse("The catalog is incomplete. Run check and recover the affected segments before migrating.");
+  if (content.catalogExpectation && old.catalog?.problems.some((problem) => !problem.loss)) refuse("The catalog is incomplete. Run check and recover the affected segments before migrating.", "catalog_incomplete");
   const changes: MoveFile[] = [];
   const remove: { path: string; before: string }[] = [];
   const left = strays.map((file) => ({ path: file.path, reason: "This file is not a legacy record. It stays where it is." }));
@@ -120,15 +144,15 @@ export function planMigration(root: string) {
     recordPaths.set(body.id, path);
     drop(file);
   }
-  if (invalid.length) refuse(`Fix these legacy records before migrating:\n${invalid.join("\n")}`);
+  if (invalid.length) refuse(`Fix these legacy records before migrating:\n${invalid.join("\n")}`, "invalid_records");
   const history = content.catalogHistory;
-  if (records.size > 0 && history && "unverifiable" in history) refuse("Catalog history is unavailable. Use a complete Git checkout.");
+  if (records.size > 0 && history && "unverifiable" in history) refuse("Catalog history is unavailable. Use a complete Git checkout.", "history_unavailable");
   const lost = !content.catalogExpectation && history && "loss" in history ? history.loss : [];
   const recovered = [];
   if (lost.length > 0) {
-    if (content.catalogExpectation || records.size === 0) refuse("Recover the lost catalog segments with Git before migrating.");
+    if (content.catalogExpectation || records.size === 0) refuse("Recover the lost catalog segments with Git before migrating.", "catalog_incomplete");
     const blobs = readBlobs(root, lost.map((entry) => entry.blob));
-    if (!blobs) return refuse("The earlier catalog segment blobs are unavailable.");
+    if (!blobs) return refuse("The earlier catalog segment blobs are unavailable.", "history_unavailable");
     const paths = new Set<string>();
     for (const entry of lost) {
       if (paths.has(entry.path)) continue;
@@ -136,7 +160,7 @@ export function planMigration(root: string) {
       const bytes = blobs.get(entry.blob)!;
       const parsed = segmentLines(entry.path, bytes);
       if (parsed.problems.length || parsed.lines.some((line) => !records.has(line.id))) {
-        refuse(`Earlier segment ${entry.path} contains damaged history or records missing from the legacy files. If a Git revert brought back the old layout, undo that revert first, then restore the missing segment from Git if needed. Run check to see any remaining catalog findings.`);
+        refuse(`Earlier segment ${entry.path} contains damaged history or records missing from the legacy files. If a Git revert brought back the old layout, undo that revert first, then restore the missing segment from Git if needed. Run check to see any remaining catalog findings.`, "catalog_incomplete");
       }
       recovered.push(...parsed.lines);
       output(entry.path, bytes);
@@ -147,7 +171,7 @@ export function planMigration(root: string) {
   if (records.size > 0 && history && "reverted" in history) {
     const earlier = new Set([...history.reverted.keys(), ...history.rolledBack ?? []]);
     const prior = historicalVersions(root, earlier, true);
-    if (prior.length !== earlier.size) refuse("Earlier converted or reverted versions could not all be read from Git.");
+    if (prior.length !== earlier.size) refuse("Earlier converted or reverted versions could not all be read from Git.", "history_unavailable");
     const recoveredLines = new Set(recovered.map((line) => line.line));
     for (const line of prior) {
       if (!records.has(line.id)) continue;
@@ -163,7 +187,7 @@ export function planMigration(root: string) {
   try {
     for (const file of migrationSegments([...records.values()], recovered, returning, acknowledged)) output(file.path, encode(file.text));
   } catch (error) {
-    return refuse(error instanceof Error ? error.message : "The records cannot be encoded as catalog segments.");
+    return refuse(error instanceof Error ? error.message : "The records cannot be encoded as catalog segments.", "invalid_records");
   }
 
   const files = new Map(content.sources.map((file) => [file.path, file]));
@@ -183,11 +207,11 @@ export function planMigration(root: string) {
     }
     const oldManifest = files.get(source.manifest.path)!;
     const front = splitFrontMatter(textOf(oldManifest));
-    if ("problem" in front) return refuse(`${oldManifest.path} cannot be read as a source manifest.`);
+    if ("problem" in front) return refuse(`${oldManifest.path} cannot be read as a source manifest.`, "invalid_records");
     const parts = pages.map((entry) => {
       const original = files.get(`${source.directory}/${entry.file}`)!;
       const text = lf(textOf(original));
-      if (fileDigest(text) !== entry.sha256) refuse(`${original.path} differs from its recorded digest.`);
+      if (fileDigest(text) !== entry.sha256) refuse(`${original.path} differs from its recorded digest.`, "invalid_records");
       return { original, text, index: Number(entry.index), bytes: Buffer.byteLength(text) };
     });
     const marked = assembleMarkedText(parts);
@@ -208,8 +232,23 @@ export function planMigration(root: string) {
       output(".gitattributes", encode(`${existing}${existing && !existing.endsWith("\n") ? "\n" : ""}${rule}\n`), attributeBytes);
     }
   }
-  if (changes.length > 0 && (!origin?.head || !state.available || state.commit !== origin.head || state.changed.length > 0)) {
-    refuse(`Migration needs a committed, clean Git checkout. Commit or move these changes before listing the migration${state.changed.length ? ` (${state.changed.join(", ")})` : ""}.`);
+  if (changes.length > 0) {
+    checkMigrationGitOperation(root);
+    if (!origin?.head) {
+      return refuse(
+        `Migration needs a committed, clean Git checkout. Commit or move these changes before listing the migration${state.changed.length ? ` (${state.changed.join(", ")})` : ""}.`,
+        hasGitCheckout(root) ? "uncommitted_changes" : "not_git",
+      );
+    }
+    if (!origin.branch) {
+      return refuse("HEAD is detached (not on a branch). Switch to or create a branch before migrating.", "detached_head");
+    }
+    if (!state.available || state.commit !== origin.head || state.changed.length > 0) {
+      return refuse(
+        `Migration needs a committed, clean Git checkout. Commit or move these changes before listing the migration${state.changed.length ? ` (${state.changed.join(", ")})` : ""}.`,
+        "uncommitted_changes",
+      );
+    }
   }
 
   if (changes.length > 0) {
@@ -230,7 +269,7 @@ export function planMigration(root: string) {
       const blob = committed?.get(objects.get(path) ?? "");
       if (!blob || (sha256(blob) !== before && sha256(decodeUtf8(blob).replace(/\r?\n/g, "\r\n")) !== before
         && sha256(lf(decodeUtf8(blob))) !== before)) {
-        refuse(`${path} does not match a committed file. Preserve it in Git before migrating.`);
+        refuse(`${path} does not match a committed file. Preserve it in Git before migrating.`, "uncommitted_changes");
       }
     }
   }
@@ -275,5 +314,85 @@ export function planMigration(root: string) {
     changes: changes.map(({ path, before, bytes }) => ({ path, before, after: sha256(bytes) })),
     remove, left,
   }));
-  return { digest, origin, changes, remove, left, validate };
+  const previouslyReverted = !content.catalogExpectation && records.size > 0
+    && Boolean(history && !("unverifiable" in history) && (history.reverted.size > 0 || (history.rolledBack?.size ?? 0) > 0));
+  return { digest, origin, changes, remove, left, validate, previouslyReverted };
+}
+
+export type AutoConvertRefusalCode = MigrationRefusalCode | "previously_undone";
+
+export type AutoConvertResult =
+  | { status: "not_needed" }
+  | { status: "converted"; add: string[]; replace: string[]; remove: string[]; left: { path: string; reason: string }[]; digest: string }
+  | { status: "refused"; code: AutoConvertRefusalCode; message: string; notify: boolean };
+
+interface AutoConvertNotice { worktree: string; head: string; code: AutoConvertRefusalCode }
+
+function localConversionUndone(root: string, branch: string | undefined): boolean {
+  const receipt = migrationReceipt(root);
+  if (!receipt?.remove?.length || !branch || receipt.origin.branch !== branch) return false;
+  return receipt.publish.some((file) => !existsSync(join(root, file.path)))
+    && receipt.remove.some((file) => existsSync(join(root, file.path)));
+}
+
+function shouldNotifyRefusal(root: string, head: string, code: AutoConvertRefusalCode): boolean {
+  const worktree = realpathSync.native(root);
+  const noticePath = join(root, AUTO_CONVERT_NOTICE);
+  try {
+    const existing = JSON.parse(readFileSync(noticePath, "utf8")) as Partial<AutoConvertNotice>;
+    if (existing.worktree === worktree && existing.head === head && existing.code === code) return false;
+  } catch { /* First notice, or unreadable notice file. */ }
+  try {
+    mkdirSync(dirname(noticePath), { recursive: true });
+    writeFileSync(noticePath, `${JSON.stringify({ worktree, head, code })}\n`);
+  } catch { /* Local notice tracking is advisory only. */ }
+  return true;
+}
+
+function clearAutoConvertNotice(root: string): void {
+  try {
+    rmSync(join(root, AUTO_CONVERT_NOTICE), { force: true });
+  } catch { /* Ignore cleanup failure on notice file. */ }
+}
+
+/**
+ * Automatically convert an eligible old project using the exact same
+ * `planMigration` and `writeMigration` path as `stemma migrate`. Must only be
+ * called while holding the project write lock.
+ */
+export function autoConvertProject(root: string): AutoConvertResult {
+  assertWriteLock(root, ".stemma/journal.json");
+  if (!hasLegacyStorage(root)) return { status: "not_needed" };
+  if (!hasGitCheckout(root)) {
+    return { status: "refused", code: "not_git", message: "Migration needs a committed, clean Git checkout.", notify: false };
+  }
+  const origin = pendingOrigin(root);
+  const head = origin?.head ?? "";
+  if (localConversionUndone(root, origin?.branch)) {
+    const message = "A previous storage conversion was undone on this worktree. Run `migrate --list` and `migrate --apply <digest>` when you are ready to convert again.";
+    return { status: "refused", code: "previously_undone", message, notify: shouldNotifyRefusal(root, head, "previously_undone") };
+  }
+  let plan: ReturnType<typeof planMigration>;
+  try {
+    plan = planMigration(root);
+  } catch (error) {
+    if (error instanceof MigrationRefused) {
+      return { status: "refused", code: error.code, message: error.message, notify: shouldNotifyRefusal(root, head, error.code) };
+    }
+    throw error;
+  }
+  if (plan.changes.length === 0) {
+    clearAutoConvertNotice(root);
+    return { status: "not_needed" };
+  }
+  if (plan.previouslyReverted) {
+    const message = "A previous storage conversion was reverted in Git. Run `migrate --list` and `migrate --apply <digest>` when you are ready to convert again.";
+    return { status: "refused", code: "previously_undone", message, notify: shouldNotifyRefusal(root, plan.origin?.head ?? head, "previously_undone") };
+  }
+  writeMigration(root, { ...plan, origin: plan.origin! });
+  clearAutoConvertNotice(root);
+  const add = plan.changes.filter((file) => !file.before).map((file) => file.path);
+  const replace = plan.changes.filter((file) => file.before).map((file) => file.path);
+  const remove = plan.remove.map((file) => file.path);
+  return { status: "converted", add, replace, remove, left: plan.left, digest: plan.digest };
 }
