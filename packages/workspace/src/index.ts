@@ -7,13 +7,13 @@ import {
   renameSync, rmSync, writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { canonical, PROJECT_FORMAT, PROJECT_SCHEMA, segmentHash, type ProjectContent, type SourceFile } from "@stemma/records";
+import { canonical, CATALOG_PROJECT_FORMAT, isObject, parseJson, PROJECT_FORMAT, PROJECT_SCHEMA, segmentHash, type ProjectContent, type SourceFile } from "@stemma/records";
 import { gitIgnored } from "./catalog-git.ts";
 import { catalogHistory } from "./catalog-history.ts";
 import { catalogCheckout } from "./pending-catalog.ts";
 import { readAsset } from "./assets.ts";
 import { readDocuments } from "./documents.ts";
-import { assertWriteLock, catalogSaveFiles, LEGACY_RECORD, withWriteLock, writeStaged } from "./staged.ts";
+import { assertWriteLock, catalogSaveFiles, LEGACY_RECORD, runBeforeProjectWrite, withWriteLock, writeStaged } from "./staged.ts";
 
 export * from "./assets.ts";
 export * from "./discover.ts";
@@ -228,13 +228,20 @@ export function safeTarget(root: string, path: string): string {
 const PROJECT_CONTENT_PATH = /^(?:(?:records|sources|manuscript)\/|(?:stemma\.json|rules\.md)$)/;
 
 export function writeProjectFile(root: string, path: string, text: string): void {
-  if (LEGACY_RECORD.test(path)) {
+  const isProjectContent = PROJECT_CONTENT_PATH.test(path) || Boolean(segmentHash(path));
+  if (isProjectContent) {
     assertWriteLock(root, path);
+    const converted = runBeforeProjectWrite(root);
+    if (path === "stemma.json" && converted?.settingsBumped) {
+      const parsed = parseJson(text).value;
+      if (isObject(parsed)) text = canonical({ ...parsed, format: CATALOG_PROJECT_FORMAT });
+    }
+  }
+  if (LEGACY_RECORD.test(path)) {
     const segments = catalogSaveFiles(root, [{ path, text }]);
     if (segments) return writeStaged(root, segments, new Map());
   }
   const full = safeTarget(root, path);
-  if (PROJECT_CONTENT_PATH.test(path) || segmentHash(path)) assertWriteLock(root, path);
   mkdirSync(dirname(full), { recursive: true });
   const temporary = `${full}.${randomBytes(6).toString("hex")}.tmp`;
   try {

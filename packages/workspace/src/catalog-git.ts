@@ -66,6 +66,7 @@ export type MigrationRefusalCode =
   | "rebase_in_progress"
   | "git_operation_in_progress"
   | "detached_head"
+  | "diverged_branches"
   | "uncommitted_changes"
   | "not_git"
   | "sparse_checkout"
@@ -135,4 +136,82 @@ export function checkMigrationSparseOutputs(root: string, additions: string[]): 
     `The sparse checkout excludes files migration would add: ${hidden.map((path) => JSON.stringify(path)).join(", ")}. ${advice}`,
     "sparse_checkout",
   );
+}
+
+/**
+ * Refuse automatic conversion when converting this branch separately from a peer
+ * branch would create merge clashes or modify/delete conflicts that did not
+ * exist in the legacy layout:
+ * - Against upstream (`@{upstream}`) or the default branch (`main`/`master`/
+ *   `origin/HEAD`), check both directions for commits touching this project's
+ *   records, sources, or catalog.
+ * - Against any other local branch, check whether that branch has commits
+ *   touching this project's records, sources, or catalog that HEAD lacks.
+ */
+export function checkAutoConvertDivergence(root: string, currentBranch: string, currentHead: string): void {
+  const refs = catalogGit(root, ["for-each-ref", "--format=%(refname)\t%(objectname)", "refs/heads", "refs/remotes"]);
+  if (refs.status !== 0) return;
+  const byRef = new Map<string, string>();
+  for (const line of refs.stdout.toString().split("\n")) {
+    const [name, oid] = line.split("\t");
+    if (name && oid) byRef.set(name, oid);
+  }
+  const twoWay = new Map<string, string>();
+  const oneWay = new Map<string, string>();
+
+  const upstream = catalogGit(root, ["rev-parse", "--symbolic-full-name", "@{upstream}"]);
+  if (upstream.status === 0) {
+    const name = upstream.stdout.toString().trim();
+    const oid = byRef.get(name);
+    if (name && oid && name !== currentBranch) twoWay.set(name, oid);
+  }
+  const originHead = catalogGit(root, ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]);
+  const defaults = [
+    ...(originHead.status === 0 ? [originHead.stdout.toString().trim()] : []),
+    "refs/heads/main",
+    "refs/heads/master",
+    "refs/remotes/origin/main",
+    "refs/remotes/origin/master",
+  ];
+  for (const name of defaults) {
+    const oid = byRef.get(name);
+    if (name && oid && name !== currentBranch) twoWay.set(name, oid);
+  }
+  for (const [name, oid] of byRef) {
+    if (name.startsWith("refs/heads/") && name !== currentBranch && !twoWay.has(name)) {
+      oneWay.set(name, oid);
+    }
+  }
+
+  const cache = new Map<string, boolean>();
+  const hasRange = (range: string): boolean => {
+    let hit = cache.get(range);
+    if (hit === undefined) {
+      const listed = catalogGit(root, ["rev-list", "-n", "1", range, "--", "records", "sources", "catalog"]);
+      hit = listed.status === 0 && listed.stdout.toString().trim().length > 0;
+      cache.set(range, hit);
+    }
+    return hit;
+  };
+
+  const diverged: string[] = [];
+  for (const [name, oid] of twoWay) {
+    if (oid === currentHead) continue;
+    if (hasRange(`${currentHead}..${oid}`) || hasRange(`${oid}..${currentHead}`)) {
+      diverged.push(name.replace(/^refs\/(?:heads|remotes)\//, ""));
+    }
+  }
+  for (const [name, oid] of oneWay) {
+    if (oid === currentHead) continue;
+    if (hasRange(`${currentHead}..${oid}`)) {
+      diverged.push(name.replace(/^refs\/(?:heads|remotes)\//, ""));
+    }
+  }
+  if (diverged.length > 0) {
+    const unique = [...new Set(diverged)].sort();
+    throw new MigrationRefused(
+      `This branch has legacy record, source, or catalog commits that differ from ${unique.join(", ")}. Merge or align those branches before converting so they do not clash, or run \`migrate --list\` and \`migrate --apply <digest>\` when ready.`,
+      "diverged_branches",
+    );
+  }
 }

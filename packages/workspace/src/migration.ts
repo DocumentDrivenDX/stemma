@@ -7,12 +7,12 @@ import {
   serializeManifest, sha256, splitFrontMatter, validateRecord,
 } from "@stemma/records";
 import {
-  catalogGit, checkMigrationGitOperation, checkMigrationIgnores, checkMigrationSparseOutputs, gitIgnored,
-  MigrationRefused, type MigrationRefusalCode, readBlobs,
+  catalogGit, checkAutoConvertDivergence, checkMigrationGitOperation, checkMigrationIgnores, checkMigrationSparseOutputs,
+  gitIgnored, MigrationRefused, type MigrationRefusalCode, readBlobs,
 } from "./catalog-git.ts";
 import { historicalVersions } from "./catalog-history.ts";
-import { listFiles, readProject, safeTarget } from "./index.ts";
-import { migrationReceipt, pendingOrigin } from "./pending-catalog.ts";
+import { listCatalogFiles, listFiles, readProject, safeTarget } from "./index.ts";
+import { migrationReceipt, pendingOrigin, type PendingOrigin } from "./pending-catalog.ts";
 import { assertWriteLock, writeMigration } from "./staged.ts";
 import { treeState } from "./tree-state.ts";
 
@@ -328,14 +328,25 @@ export type AutoConvertRefusalCode = MigrationRefusalCode | "previously_undone";
 
 export type AutoConvertResult =
   | { status: "not_needed" }
-  | { status: "converted"; add: string[]; replace: string[]; remove: string[]; left: { path: string; reason: string }[]; digest: string }
+  | {
+    status: "converted";
+    add: string[];
+    replace: string[];
+    remove: string[];
+    left: { path: string; reason: string }[];
+    digest: string;
+    settingsBumped?: { before: Uint8Array; after: Uint8Array };
+  }
   | { status: "refused"; code: AutoConvertRefusalCode; message: string; notify: boolean };
 
 interface AutoConvertNotice { worktree: string; head: string; code: AutoConvertRefusalCode }
 
-function localConversionUndone(root: string, branch: string | undefined): boolean {
+function localConversionUndone(root: string, origin: PendingOrigin | undefined): boolean {
   const receipt = migrationReceipt(root);
-  if (!receipt?.remove?.length || !branch || receipt.origin.branch !== branch) return false;
+  if (!receipt?.remove?.length || !origin) return false;
+  const sameBranch = Boolean(origin.branch && receipt.origin.branch === origin.branch);
+  const sameCommit = Boolean(origin.head && receipt.origin.head === origin.head);
+  if (!sameBranch && !sameCommit) return false;
   return receipt.publish.some((file) => !existsSync(join(root, file.path)))
     && receipt.remove.some((file) => existsSync(join(root, file.path)));
 }
@@ -368,17 +379,27 @@ function clearAutoConvertNotice(root: string): void {
 export function autoConvertProject(root: string): AutoConvertResult {
   assertWriteLock(root, ".stemma/journal.json");
   if (!hasLegacyStorage(root)) return { status: "not_needed" };
+  // An already-converted project with stray/conflicted legacy records (e.g. a
+  // stopped rebase or older-Stemma write) is a mixed-layout problem, not an
+  // eligible legacy checkout.
+  if (listCatalogFiles(root).length > 0 && listFiles(root, "records").some((file) => file.path.endsWith(".json"))) {
+    return { status: "not_needed" };
+  }
   if (!hasGitCheckout(root)) {
     return { status: "refused", code: "not_git", message: "Migration needs a committed, clean Git checkout.", notify: false };
   }
   const origin = pendingOrigin(root);
   const head = origin?.head ?? "";
-  if (localConversionUndone(root, origin?.branch)) {
+  if (localConversionUndone(root, origin)) {
     const message = "A previous storage conversion was undone on this worktree. Run `migrate --list` and `migrate --apply <digest>` when you are ready to convert again.";
     return { status: "refused", code: "previously_undone", message, notify: shouldNotifyRefusal(root, head, "previously_undone") };
   }
+  const settingsPath = join(root, "stemma.json");
+  const settingsBefore = existsSync(settingsPath) ? new Uint8Array(readFileSync(settingsPath)) : undefined;
   let plan: ReturnType<typeof planMigration>;
   try {
+    checkMigrationGitOperation(root);
+    if (origin?.head && origin.branch) checkAutoConvertDivergence(root, origin.branch, origin.head);
     plan = planMigration(root);
   } catch (error) {
     if (error instanceof MigrationRefused) {
@@ -399,5 +420,7 @@ export function autoConvertProject(root: string): AutoConvertResult {
   const add = plan.changes.filter((file) => !file.before).map((file) => file.path);
   const replace = plan.changes.filter((file) => file.before).map((file) => file.path);
   const remove = plan.remove.map((file) => file.path);
-  return { status: "converted", add, replace, remove, left: plan.left, digest: plan.digest };
+  const bumped = plan.changes.find((file) => file.path === "stemma.json");
+  const settingsBumped = bumped && settingsBefore ? { before: settingsBefore, after: bumped.bytes } : undefined;
+  return { status: "converted", add, replace, remove, left: plan.left, digest: plan.digest, ...(settingsBumped ? { settingsBumped } : {}) };
 }

@@ -3,9 +3,9 @@
 // renames, and only then is anything put in place. An interrupted write is
 // finished, or its staged files discarded, by the next command. One writer at a
 // time holds the project's write lock. Hand edits bypass both.
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { nextCatalogSave, segmentHash, sha256 } from "@stemma/records";
+import { canonical, CATALOG_PROJECT_FORMAT, isObject, nextCatalogSave, parseJson, segmentHash, sha256 } from "@stemma/records";
 import { listCatalogFiles, listFiles, randomToken, safeTarget, UnsafePath, writeProjectFile } from "./index.ts";
 import { treeState } from "./tree-state.ts";
 import { checkMigrationGitOperation, checkMigrationIgnores, checkMigrationSparseOutputs } from "./catalog-git.ts";
@@ -83,10 +83,16 @@ export function createLock(path: string): void {
 /** Takes the write lock, or takes again one this process holds. Returns what gives it back. */
 function acquire(root: string): () => void {
   const path = safeTarget(root, LOCK);
-  mkdirSync(dirname(path), { recursive: true });
   const key = keyOf(root);
   const times = held.get(key) ?? 0;
-  if (times === 0) createLock(path);
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    if (times === 0) createLock(path);
+  } catch (error) {
+    const code = storageFaultCode(error);
+    if (code) throw new MigrationStorageError(code, error instanceof Error ? error.message : String(error));
+    throw error;
+  }
   held.set(key, times + 1);
   return () => {
     const left = held.get(key)! - 1;
@@ -286,7 +292,38 @@ export const writeInterrupted = (root: string): boolean => existsSync(join(root,
 
 export const LEGACY_RECORD = /^records\/[a-z-]+\/[0-9a-z-]+\.json$/;
 const PART_FILE = /^sources\/([a-z0-9][a-z0-9-]{0,79})\/(?:pages\/p|sections\/s)\d{4,}\.md$/;
+const CONTENT_PATH = /^(?:(?:records|sources|manuscript)\/|(?:stemma\.json|rules\.md)$)/;
 type SaveFile = { path: string; text: string };
+
+export interface BeforeProjectWriteResult {
+  /** Migration digest if automatic conversion ran during this write. */
+  migrationDigest?: string;
+  /** Pre- and post-conversion bytes of stemma.json if conversion bumped its format. */
+  settingsBumped?: { before: Uint8Array; after: Uint8Array };
+}
+
+type BeforeProjectWriteHook = (root: string) => BeforeProjectWriteResult | undefined;
+let beforeProjectWriteHook: BeforeProjectWriteHook | undefined;
+const activeMigrations = new Map<string, string>();
+
+/** Configure the per-command automatic conversion hook (set by the CLI for converting commands). */
+export function setBeforeProjectWrite(hook: BeforeProjectWriteHook | undefined): () => void {
+  const previous = beforeProjectWriteHook;
+  beforeProjectWriteHook = hook;
+  activeMigrations.clear();
+  return () => {
+    beforeProjectWriteHook = previous;
+    activeMigrations.clear();
+  };
+}
+
+/** Run the configured pre-write hook for `root`, recording any active migration digest for this command. */
+export function runBeforeProjectWrite(root: string): BeforeProjectWriteResult | undefined {
+  if (!beforeProjectWriteHook) return undefined;
+  const result = beforeProjectWriteHook(root);
+  if (result?.migrationDigest) activeMigrations.set(keyOf(root), result.migrationDigest);
+  return result;
+}
 
 /** Turn logical record files into immutable segments only on a converted project. */
 export function catalogSaveFiles(root: string, records: SaveFile[], options?: Parameters<typeof nextCatalogSave>[3]): SaveFile[] | undefined {
@@ -316,6 +353,30 @@ export function catalogSaveFiles(root: string, records: SaveFile[], options?: Pa
  */
 export function writeStaged(root: string, files: SaveFile[], replacing: Map<string, Uint8Array>): void {
   assertWriteLock(root, files[0]?.path ?? JOURNAL);
+  const converted = files.some((file) => CONTENT_PATH.test(file.path) || Boolean(segmentHash(file.path)))
+    ? runBeforeProjectWrite(root)
+    : undefined;
+  if (converted) {
+    const nextReplacing = new Map(replacing);
+    for (const [path, bytes] of replacing) {
+      if (LEGACY_RECORD.test(path)) {
+        nextReplacing.set(path, Buffer.from(Buffer.from(bytes).toString("utf8").replace(/\r\n/g, "\n")));
+      }
+    }
+    if (converted.settingsBumped && files.some((file) => file.path === "stemma.json")) {
+      const expectedBefore = nextReplacing.get("stemma.json");
+      if (!expectedBefore || !Buffer.from(expectedBefore).equals(converted.settingsBumped.before)) {
+        throw new StaleInput("stemma.json");
+      }
+      nextReplacing.set("stemma.json", converted.settingsBumped.after);
+      files = files.map((file) => {
+        if (file.path !== "stemma.json") return file;
+        const parsed = parseJson(file.text).value;
+        return isObject(parsed) ? { ...file, text: canonical({ ...parsed, format: CATALOG_PROJECT_FORMAT }) } : file;
+      });
+    }
+    replacing = nextReplacing;
+  }
   const records = files.filter((file) => LEGACY_RECORD.test(file.path));
   const segments = records.length > 0 ? catalogSaveFiles(root, records, { replacing }) : undefined;
   if (segments) files = [...files.filter((file) => !LEGACY_RECORD.test(file.path)), ...segments];
@@ -348,10 +409,44 @@ export function writeStaged(root: string, files: SaveFile[], replacing: Map<stri
     } else if (!existsSync(target) || !readFileSync(target).equals(before)) throw new StaleInput(path);
     writeProjectFile(root, `${STAGING}/${token}/${path}`, text);
   }
-  const journal: Journal = { token, files: files.map((file) => file.path),
-    ...(origin ? { pending: { ...origin, add } } : {}) };
+  const migrationDigest = activeMigrations.get(keyOf(root));
+  const journal: Journal = {
+    token,
+    files: files.map((file) => file.path),
+    ...(origin ? { pending: { ...origin, ...(migrationDigest ? { migration: migrationDigest } : {}), add } } : {}),
+  };
   writeProjectFile(root, JOURNAL, `${JSON.stringify(journal)}\n`);
   move(root, journal);
+}
+
+function checkWritableDirectory(directory: string): void {
+  let current = directory;
+  while (!existsSync(current)) {
+    const parent = dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  accessSync(current, constants.W_OK | constants.X_OK);
+}
+
+/** Verify write access to every publish and remove parent folder before staging or writing a journal. */
+function checkMigrationWritable(root: string, publish: readonly { path: string; before?: string }[], remove: readonly { path: string }[]): void {
+  const directories = new Set<string>([join(root, ".stemma")]);
+  for (const { path } of publish) directories.add(dirname(safeTarget(root, path)));
+  for (const { path } of remove) directories.add(dirname(safeTarget(root, path)));
+  try {
+    for (const dir of directories) checkWritableDirectory(dir);
+    if (process.platform === "win32") {
+      for (const { path, before } of publish) {
+        if (before !== undefined) accessSync(safeTarget(root, path), constants.W_OK);
+      }
+      for (const { path } of remove) accessSync(safeTarget(root, path), constants.W_OK);
+    }
+  } catch (error) {
+    const code = storageFaultCode(error);
+    if (code) throw new MigrationStorageError(code, error instanceof Error ? error.message : String(error));
+    throw error;
+  }
 }
 
 /** Stage and verify a pinned migration, including the destinations of every removed file. */
@@ -369,6 +464,7 @@ export function writeMigration(root: string, options: {
   }));
   const migration: MigrationJournal = { digest: options.digest, origin: options.origin, publish, remove: options.remove };
   if (!validMigration(migration)) throw new UnsafePath("migration plan");
+  checkMigrationWritable(root, publish, options.remove);
   let staged: { path: string; bytes: Uint8Array }[];
   try {
     staged = options.changes.map(({ path, bytes }) => {
