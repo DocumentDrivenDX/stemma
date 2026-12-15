@@ -435,6 +435,20 @@ describe("core neighbours: explicit and named (SD-016 slice 3b)", () => {
       ]);
     });
 
+  test("a bracket wrapped onto a later source line keeps reading order against a name written after it (SD-016 slice 1 review)",
+    () => {
+      // The paragraph wraps across three source lines: the bracket stands on the second line and Venn is
+      // written on the third. Whole-line strides put the bracket behind the name and reverse reading order;
+      // measured as characters of the sentence text, the bracket stands ahead.
+      const chapter = "# A chapter\n\nEarly words say much and\nmore about the weir [@other1850 page=\"9\"] and\nlater Venn argues the point. "
+        + `[${WORDS}[@volume1850 page=\"2\"]]{.claim ids=\"${CLAIM}\"}\n`;
+      const context = prepareContext(withAllNames(chapter), CLAIM).context!;
+      expect(context.neighbours).toEqual([
+        { kind: "explicit", key: "other1850", locator: { label: "page", value: "9" } },
+        { kind: "named", key: "venn2024" },
+      ]);
+    });
+
   test("a listed name opening a verbless sentence gives none: Venn is quiet today",
     () => {
       const chapter = `# A chapter\n\nVenn is quiet today. [${WORDS}[@volume1850 page=\"2\"]]{.claim ids="${CLAIM}"}\n`;

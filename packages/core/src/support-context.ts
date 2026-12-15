@@ -213,6 +213,49 @@ function listedNames(corpus: Corpus): Map<string, LoadedFile[]> {
   return byName;
 }
 
+/** Where each citation of one sentence stands within `sentence.text`: the block text offset its cluster wrote
+ * at, counted through the same white-space collapse `normalizeSentence` applies to the sentence's slice, so a
+ * bracket compares as a character of the text the named tokens read. Citations the block holds no event for,
+ * like a citation-only note's carried at its marker, come back absent and the caller falls back to line and
+ * column. */
+function sentencePlaces(chapter: Chapter, sentence: Sentence): Map<Citation, number> {
+  const block = chapter.blocks[sentence.block];
+  const wrote = new Map<Citation, number>();
+  for (const event of block?.inline ?? []) {
+    if (event.type !== "citations") continue;
+    for (const n of event.citations) {
+      const cite = chapter.citations[n];
+      if (cite !== undefined) wrote.set(cite, event.offset);
+    }
+  }
+  const stops = sentence.citations.flatMap((cite) => {
+    const at = wrote.get(cite);
+    return at === undefined ? [] : [[cite, at] as const];
+  }).sort((a, b) => a[1] - b[1]);
+  const places = new Map<Citation, number>();
+  if (stops.length === 0 || block === undefined) return places;
+  // Walk the sentence's slice of the block text and stamp each citation with the count of normalized
+  // characters before it: a white-space run collapses into one space once something was emitted, and a run
+  // at the front drops, as `normalizeSentence` trims.
+  let raw = Math.max(sentence.start, 0);
+  let norm = 0;
+  let pending = false;
+  let started = false;
+  for (const [cite, stop] of stops) {
+    while (raw < stop && raw < sentence.end && raw < block.text.length) {
+      const c = block.text[raw]!;
+      raw += 1;
+      if (/\s/u.test(c)) { pending = true; continue; }
+      if (pending && started) norm += 1;
+      pending = false;
+      norm += 1;
+      started = true;
+    }
+    places.set(cite, norm);
+  }
+  return places;
+}
+
 /**
  * The `explicit` and `named` neighbours of one citation (SD-016 section 3, slice 3b), from the manuscript
  * sentences and the source records only: the other keyed citations of the shown sentences — the held sentence
@@ -241,13 +284,17 @@ function detectNeighbours(corpus: Corpus, chapter: Chapter, use: Use, shownBefor
   ];
   const found: { neighbour: Neighbour; family?: string; distance: number; order: number; at: number }[] = [];
   for (const { sentence, distance } of scan) {
-    // The tie-break reads both kinds at one unit — characters from the sentence's first character (the review
-    // of 1d9968aa: `ordinal` counted equal occurrences, not place, so an explicit neighbour always stood ahead
-    // of a bare name written before it in the same sentence). A citation's column stands beside a token's start
-    // on the sentence's own line; a citation that fell to a later line of a wrapped paragraph adds whole-line
-    // strides, assuming no source line reaches 100,000 characters.
+    // The tie-break reads both kinds at one unit — characters of the sentence text, the frame the named
+    // tokens stand in (the review of 1d9968aa: `ordinal` counted equal occurrences, not place, so an explicit
+    // neighbour always stood ahead of a bare name written before it in the same sentence). Each citation
+    // takes the offset its cluster wrote at in the block text, walked through the same white-space collapse
+    // `normalizeSentence` applies, so a bracket and a bare name compare as characters of one text and a
+    // wrapped paragraph keeps reading order (the review of 7bc4deff: whole-line strides put a bracket on a
+    // later line behind names written after it). Citations the block holds no event for fall back to line
+    // and column, assuming no source line reaches 100,000 characters.
     const along = (line: number, column: number): number =>
       line === sentence.line ? column - sentence.column : (line - sentence.line) * 100_000 + column;
+    const places = sentencePlaces(chapter, sentence);
     // The keyed citations of this sentence and the sources they name, for the named rule below.
     const namedHere = new Set<string>();
     for (const cite of sentence.citations) {
@@ -266,7 +313,7 @@ function detectNeighbours(corpus: Corpus, chapter: Chapter, use: Use, shownBefor
           ...(cite.locator ? { locator: { label: field(cite.locator.label), value: field(cite.locator.value) } } : {}),
           ...(claim === undefined ? {} : { claim }),
         },
-        distance, order: sentence.start, at: along(cite.line, cite.column),
+        distance, order: sentence.start, at: places.get(cite) ?? along(cite.line, cite.column),
       });
     }
     const words = tokens(sentence.text);
