@@ -83,12 +83,33 @@ Rules.
 An implicit reference is a `neighbours` entry with a `kind`, not a new record
 type. Detection writes nothing to records and is deterministic (no model).
 
-- `explicit`: a keyed citation (today).
+Package rule: `@stemma/intake` depends on `@stemma/core`, and core depends only
+on `@stemma/records` and `@stemma/manuscript`, so core cannot import intake.
+By the time `prepareContext(corpus, claim)` runs, the reference list is source
+records and the prose is manuscript chapters. Kinds are therefore detected where
+their inputs live:
+
+- `explicit` (core): the other keyed citations in the claim's sentence and in
+  the sentences before and after it that share its block (`Sentence.block`,
+  `Sentence.citations` of the chapter read by `cited()`), keys resolved by
+  `sourcesByKey()`.
+- `named` (core): a source family name used as attribution with no bracket.
+  Fold each source's `contributions[].as_printed.family` and `citation_key`
+  with `foldName`/`describe()` (checks/metadata.ts); a whole-word match of a
+  family of at least 3 letters in the sentence, with no keyed citation in that
+  sentence naming the same source, gives a `named` neighbour listing every
+  matching source id. Several matches are all listed.
+- `ibid` and `pronoun` (intake, passed in): `bindNote` and the attribution
+  readers live in `@stemma/intake`. Core defines a `NeighbourHint` type and
+  `prepareContext` takes an optional `hints` argument (default none; core never
+  reads intake). The one caller that sees both packages, the CLI
+  (`packages/cli/src/commands/support.ts`), builds the hints with a new
+  `packages/intake/src/context-hints.ts` and passes them in. Library callers and
+  the benchmark pass none or build them the same way; with none, these two kinds
+  are simply absent. No other caller changes.
 - `ibid`: resolved or ambiguous; `ambiguous: true` lists every eligible
   predecessor source (from note binding).
 - `pronoun`: attribution with no recoverable antecedent: `antecedent: null`.
-- `named`: a name from the reference list used as attribution with no bracket,
-  with the candidate source (intake `candidate`).
 - `allusion`: sentence wording matching a claim's wording with no markup.
   Normalize both (lowercase, NFC, strip punctuation, collapse white space).
   `exact`: equal after normalization. `near`: both have at least 6 words and
@@ -114,11 +135,11 @@ its own gold (section 5); prose-07b gets none. Today column is the primary stage
 
 | Case | Today | Miss? | Design choice that fixes it |
 |---|---|---|---|
-| attrib-03a | intake `none`, gold `candidate` | miss | `named` neighbour; the intake gap is closed in slice 3 (intake work) |
+| attrib-03a | intake `none`, gold `candidate` | miss | primary stage: intake matcher returns `candidate` for a name in the reference list used without a bracket (slice 3a, intake); bundle row: `named` neighbour from records (slice 3b, core) |
 | attrib-03b | `none`, gold `none` | match | `pronoun` neighbour, `antecedent: null` (control for the bundle) |
 | ibid-04b | `uncertain` | match | `ibid` neighbour with `ambiguous: true` and both candidates (control) |
 | paraphrase-05b | `unverifiable:not_cited`, gold no word | miss | `allusion` neighbour from detection (slice 4) |
-| quotes-06b | `none`, gold no word | miss | two `explicit` neighbours in one sentence; reader reports the two-key target (slice 3) |
+| quotes-06b | `none`, gold no word | miss | two `explicit` neighbours in one sentence; `explicit` neighbours (slice 3b, core); the manuscript reader reports the two-key target for the primary stage (slice 3e) |
 | prose-07b | ledger `quiet_current`, gold flagged | miss | no bundle row: its sentence equals its claim (`proseChain` builds both from the inverted text), so the bundle shows a quiet ledger and nothing wrong. The fault is claim against passage, which is the judge's job; live advisory run only, a documented blind spot of the offline stage |
 | locator-08b | ledger `flagged:stale` | match | `ledger.passage_place = wrong_place` in the bundle; prompt: not `supported` without `problems` (control) |
 
@@ -164,7 +185,7 @@ words now and adds them to `VOCABULARY`: 05b `flag:allusion_exact`, 06b
 gold and every accepted list is frozen. A case counts as closed only when its
 stage observer returns that word from real detection logic on the case's inputs
 (not a constant, not a lookup by case id). Required: 3 of 5, namely 05b (slice
-4), 06b (slice 3), 12b (slice 7). 10b and 11b keep `no word for this`.
+4), 06b (slice 3e), 12b (slice 7). 10b and 11b keep `no word for this`.
 
 **Metrics.**
 1. Primary match, of 24 (needs both runs; baseline 16).
@@ -200,10 +221,29 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
 2. **Ledger fields in context.** Attach `status`, finding codes, `passage_place`
    from `buildLedger`; no extract, no foreign passage ids. Files:
    `support-context.ts`, `ledger.ts` (row picker export), test.
-3. **Neighbour references (intake and reader work).** `explicit`, `ibid`,
-   `pronoun`, `named` from intake and note binding; the reader reports a
-   two-key quote target; closes 03a, 06b. Its test also asserts reflist-01b stays `candidate` (explicit control-drift check). Files: `packages/intake/src/index.ts`,
-   `packages/manuscript/src/index.ts`, `support-context.ts`, test.
+3a. **Intake matcher: unbracketed named attribution (intake only).** A name that
+   matches the reference list, used as attribution with no bracketed form, returns
+   `candidate`. Closes the 03a primary stage. Its test asserts reflist-01a/b,
+   device-02a/b and attrib-03b are unchanged (reflist-01b stays `candidate`,
+   03b stays `none`). Files: `packages/intake/src/match.ts`, test.
+3b. **Core neighbours: `explicit` and `named`.** `prepareContext` fills these from
+   manuscript sentences and source records only (see section 3); no import from
+   intake. Files: `packages/core/src/support-context.ts`, test (a bundle test with
+   the 03a and 06b inputs; reflist-01b not touched here, 3a owns that check).
+3c. **`ibid` hints (intake plus CLI).** The `NeighbourHint` type and `hints`
+   argument in core; `packages/intake/src/context-hints.ts` classifies an ibid note
+   with `ibid()`/`bindNote` and lists predecessor candidates; the CLI support
+   command passes them. Files: `support-context.ts`, `context-hints.ts`,
+   `packages/intake/src/index.ts` (export), `packages/cli/src/commands/support.ts`, test.
+3d. **`pronoun` hints.** Extends `context-hints.ts`: a sentence whose subject is a
+   pronoun with an attribution verb and no antecedent (no keyed citation, no listed
+   family name in it or the sentence before) gives `pronoun`, `antecedent: null`.
+   Files: `context-hints.ts`, test.
+3e. **Reader: two-key quote target.** The manuscript reader marks a quotation
+   under a bracket of two or more keys as ambiguous instead of dropping the key
+   (closes the 06b primary stage; `Quotation.citation` stays absent as today, a new
+   field names the keys). Files: `packages/manuscript/src/model.ts`,
+   the reader module, test.
 4. **Allusion detection and `reference.implicit`.** Normalized match with the
    0.8 threshold; ledger finding; never `current`. Files: new check,
    `ledger.ts`, CONTRACT-002 C row, test.
@@ -225,7 +265,7 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
 9. **Metrics and baseline.** Metrics 1-6 in `run-benchmark.ts`; the main-branch
    baseline file. Files: `run-benchmark.ts`, baseline txt.
 
-Order: 1, 2, 3, 4, 5a, 5b, 6a, 6b, 7, 8, 9. Slices 7 and 8 are deterministic defects,
+Order: 1, 2, 3a, 3b, 3c, 3d, 3e, 4, 5a, 5b, 6a, 6b, 7, 8, 9. Slices 7 and 8 are deterministic defects,
 independent of the judge, and must land before slice 9, which runs the before/after
 gate because the accept thresholds need 12b and 09b closed.
 
