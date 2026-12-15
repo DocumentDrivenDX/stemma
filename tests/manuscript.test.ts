@@ -189,6 +189,16 @@ describe("quotations", () => {
     expect(twice!.keys).toBeUndefined();
   });
 
+  test("each quotation reads its own bracket, so two single-key brackets in one sentence compete with nothing (SD-016 slice 3f review)", () => {
+    const targets = (text: string) => chapter(text).quotations.map((q) => [q.form, q.keys]);
+    expect(targets('One says "Bright" [@venn2024] and "Dim" [@hue2023].\n')).toEqual([["double", undefined], ["double", undefined]]);
+    expect(targets('One says ["Bright"]{.quote} [@venn2024] and ["Dim"]{.quote} [@hue2023].\n')).toEqual([["marked", undefined], ["marked", undefined]]);
+    // A two-key bracket anywhere in the sentence still records its competition on the sentence's quotations, as
+    // the explicit-cite test above expects; single-key brackets never do.
+    const mixed = chapter('One says "Bright" [@venn2024; @hue2023] and "Dim" [@other1850].\n').quotations;
+    expect(mixed.map((q) => q.keys)).toEqual([["venn2024", "hue2023"], ["venn2024", "hue2023"]]);
+  });
+
   test("an explicit cite resolves the target, and the keys still record the competition", () => {
     const [resolved] = chapter('It was ["small"]{.quote cite="2"} [@a1; @b2].\n').quotations;
     expect(resolved!.citation?.key).toBe("b2");

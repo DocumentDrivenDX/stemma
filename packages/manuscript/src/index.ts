@@ -103,6 +103,8 @@ function readChapter(path: string, id: string, source: string): Chapter {
   const referenced = new Set<string>();
   /** The citations each cluster became, as indexes into the chapter's. */
   const clustered = new Map<Cluster, number[]>();
+  /** Which bracket every citation came from, so a quotation's competing keys are read within one bracket only (SD-016 slice 3f). */
+  const bracketOf = new Map<Citation, Cluster>();
   const attach = (target: Sentence, item: Citation | Parsed["inline"]["clusters"][number]["items"][number], at: Position): Citation => {
     const citation: Citation = { ...item, line: at.line, column: at.column, sentence: chapter.sentences.indexOf(target), ordinal: 0 };
     citation.ordinal = target.citations.filter(
@@ -126,7 +128,9 @@ function readChapter(path: string, id: string, source: string): Chapter {
         const made: number[] = [];
         for (const item of event.cluster.items) {
           made.push(chapter.citations.length);
-          placed.push({ citation: attach(here.sentence, item, event), places: [{ block: here.block, offset: here.offset }] });
+          const citation = attach(here.sentence, item, event);
+          bracketOf.set(citation, event.found);
+          placed.push({ citation, places: [{ block: here.block, offset: here.offset }] });
         }
         clustered.set(event.found, made);
         continue;
@@ -246,11 +250,21 @@ function readChapter(path: string, id: string, source: string): Chapter {
     return named;
   };
 
-  /** The distinct keys competing for a quotation, when two or more do (SD-016 slice 3f); absent when one key owns it. */
+  /** The distinct keys competing for a quotation within ONE bracket of two or more keys (SD-016 slice 3f); absent
+   * when no bracket holds more than one. The candidates' brackets decide it: two quotations of one sentence, each
+   * under its own single-key bracket, compete with nothing, because each quote has its own bracket (the review of
+   * slice 3f). Keys ride in reading order within the bracket they compete in. */
   const competingKeys = (candidates: Citation[]): string[] | undefined => {
-    const keys: string[] = [];
-    for (const item of candidates) if (!keys.includes(item.key)) keys.push(item.key);
-    return keys.length > 1 ? keys : undefined;
+    const groups = new Map<Cluster, string[]>();
+    for (const item of candidates) {
+      const bracket = bracketOf.get(item);
+      if (bracket === undefined) continue;
+      const keys = groups.get(bracket) ?? [];
+      if (!keys.includes(item.key)) keys.push(item.key);
+      groups.set(bracket, keys);
+    }
+    for (const keys of groups.values()) if (keys.length > 1) return keys;
+    return undefined;
   };
 
   const quoteGroups = new Map<QuoteGroup, Parsed[]>();
