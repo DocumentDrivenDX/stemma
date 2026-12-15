@@ -2941,7 +2941,12 @@ stance, or whose passage cannot be judged as it stands.
 source text: `needed[]` (cited pairs with no current record that can be
 prepared), `cannot_prepare[]` with why (a cited claim with no source passage
 among them), `recorded[]` (pairs with a current record, each with its verdict),
-and `cited_claims`.
+`implicit[]` (claims cited nowhere whose wording a bare manuscript sentence
+repeats, from a separate scan of the active claims because cited claims never
+enter `claimSupport()`; each entry holds the claim id, the kind — `allusion`
+today — and the locus of the allusive sentence, and no text. Added by SD-016
+slice 4c as an additive field, so a list written without it stays valid), and
+`cited_claims`.
 
 `support record` accepts that bundle plus `model`,
 `model_version?`, `separate_context`, `verdict`, `quoted`, `problems`, and

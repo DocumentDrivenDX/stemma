@@ -10,8 +10,13 @@ import { type CommandGroup, STRING } from "./command.ts";
 
 const line = (value: string): string => showControls(value).replace(/[\n\t]+/g, " ");
 
+/** The implicit references section (SD-016 slice 4c): IDs and loci only, no text, as the rest of the list holds none; `check` explains each finding on the claim record. */
+const implicitLines = (list: SupportList): string[] =>
+  list.implicit.length === 0 ? [] : ["", "Implicit references, claims cited nowhere whose wording a bare manuscript sentence repeats (`check` explains each):",
+    ...list.implicit.map((p) => `   ${line(p.claim)}  ${p.kind} at ${line(p.locus)}`)];
+
 function listText(list: SupportList): string {
-  if (list.cited_claims === 0) {
+  if (list.cited_claims === 0 && list.implicit.length === 0) {
     return "No claim is cited, so no claim-support judgment is needed. A cited claim is a claim in effect in a claim mark that holds a citation.\n";
   }
   const against = list.recorded.filter((r) => r.verdict !== "supported");
@@ -23,6 +28,7 @@ function listText(list: SupportList): string {
       ...list.cannot_prepare.map((p) => `   ${line(p.claim)}${p.passage ? `  ${line(p.passage)}` : ""}: ${p.why.replaceAll("_", " ")}. ${line(p.detail)}`)]),
     ...(list.recorded.length === 0 ? [] : ["", "Recorded judgments of a model, not verification:",
       ...list.recorded.map((p) => `   ${line(p.claim)}  ${line(p.passage)}: ${p.verdict.replaceAll("_", " ")} (${p.records.map(line).join(", ")})`)]),
+    ...implicitLines(list),
   ].join("\n")}\n`;
 }
 

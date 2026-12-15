@@ -7,7 +7,8 @@ import {
   canonical, type Corpus, findVerbatim, groupedByKey, idOf, isObject, isRetired, type JsonObject, JsonUnreadable, KINDS, type LoadedFile, parseJson,
   recordPath, RECORD_SCHEMA, sha256, supportVerdictProblems,
 } from "@stemma/records";
-import { cited } from "./checks/cited.ts";
+import { findAllusion, quotedText } from "./allusion.ts";
+import { cited, manuscriptOf } from "./checks/cited.ts";
 import { activeRecords, grouped, once } from "./corpus-index.ts";
 import type { RecordWrite } from "./capture.ts";
 import { PROBLEMS } from "./findings.ts";
@@ -15,6 +16,7 @@ import { SourceTexts } from "./matching/texts.ts";
 import { InvalidInput, stampTime } from "./operations.ts";
 import { anchorsOf, textAt } from "./passages.ts";
 import { type ContextOmitted, type NeighbourHint, prepareContext, type SupportContext } from "./support-context.ts";
+import { sentenceLoci } from "./sentence-loci.ts";
 import type { Evidence } from "./report.ts";
 import { claimLinks, isReviewed } from "./review.ts";
 
@@ -335,6 +337,15 @@ export function prepareSupport(corpus: Corpus, texts: SourceTexts, claim: string
 
 export interface NeededPair { claim: string; passage: string; why: "missing" | "stale" | "record_unreadable"; source: string }
 
+/** One implicit reference `support list` shows (SD-016 slice 4c): a claim cited nowhere whose wording a bare manuscript sentence alludes to. IDs and one locus only, no text at all (FR-61), as every entry of the list holds. */
+export interface ImplicitReference {
+  claim: string;
+  /** What found the implicit reference. Today only the extracted allusion matcher does (SD-016 section 3); the union grows when another detector arrives. */
+  kind: "allusion";
+  /** Where the allusive sentence stands, named as `record trace` names sentences: `<chapter id>#<digest prefix>#<n>`. */
+  locus: string;
+}
+
 export interface SupportList {
   schema: typeof SUPPORT_LIST_SCHEMA;
   /** Pairs with no current record, each of which `support prepare` can bundle. */
@@ -343,13 +354,62 @@ export interface SupportList {
   cannot_prepare: { claim: string; passage?: string; why: PairStatus | "no_source_passage"; detail: string }[];
   /** Pairs with a current record: what a model answered. */
   recorded: { claim: string; passage: string; verdict: Verdict; records: string[] }[];
+  /** Claims cited nowhere whose wording a bare sentence alludes to (SD-016 slice 4c), scanned apart from `claimSupport()`, which holds cited claims only. Additive: a list written without this field stays valid, and readers ignore fields they do not know. */
+  implicit: ImplicitReference[];
   cited_claims: number;
+}
+
+/**
+ * The claims cited nowhere whose wording a bare sentence alludes to (SD-016
+ * slice 4c): a separate scan of the active claims with the extracted matcher
+ * (`allusion.ts`), because `claimSupport()` holds cited claims only and a claim
+ * cited nowhere never enters it. Each entry holds the claim ID, the kind and the
+ * locus of the allusive sentence, and no text at all (FR-61), as the rest of the
+ * list holds none. The `reference.implicit` check (slice 4b) scans with the same
+ * matcher, so the two agree on what an implicit reference is.
+ */
+function implicitReferences(corpus: Corpus): ImplicitReference[] {
+  const held = new Set(cited(corpus).uses.flatMap((use) => use.claims));
+  const out: ImplicitReference[] = [];
+  for (const record of activeRecords(corpus, "claim")) {
+    const id = idOf(record);
+    // Rule 8 reads citation the same way: any use of a citation holds its claim, wherever it stands.
+    if (id === undefined || held.has(id)) continue;
+    const allusion = findAllusion(corpus, id);
+    if (!allusion) continue;
+    // The matcher chose a sentence this walk sees too, so its locus is always there.
+    out.push({ claim: id, kind: "allusion", locus: allusionLocus(corpus, id, allusion.text)! });
+  }
+  return out;
+}
+
+/**
+ * The locus of the sentence `findAllusion` matched, named as `record trace`
+ * names sentences. It walks the chapters in the reading order the matcher reads
+ * them and takes the first eligible sentence carrying those words, which is the
+ * matcher's own choice (exact beats near, ties break by reading order) found
+ * again through text equality: an earlier eligible sentence holding the same
+ * words would have been chosen over the matched one instead. Eligibility mirrors
+ * the matcher's: a sentence stands when it holds no citation and is not one of
+ * the claim's own marked spans.
+ */
+function allusionLocus(corpus: Corpus, claim: string, text: string): string | undefined {
+  for (const chapter of manuscriptOf(corpus).chapters) {
+    const own = new Set<number>();
+    for (const span of chapter.claims) if (span.ids.includes(claim)) for (const index of span.sentences) own.add(index);
+    const loci = sentenceLoci(chapter);
+    for (const [index, sentence] of chapter.sentences.entries()) {
+      if (own.has(index) || sentence.citations.length > 0) continue;
+      if (quotedText(sentence.text) === text) return loci[index];
+    }
+  }
+  return undefined;
 }
 
 /** What `support list` gives. It holds IDs and no claim or source text (FR-61). */
 export function supportList(corpus: Corpus, texts = new SourceTexts(corpus)): SupportList {
   const claims = claimSupport(corpus, texts);
-  const list: SupportList = { schema: SUPPORT_LIST_SCHEMA, needed: [], cannot_prepare: [], recorded: [], cited_claims: claims.length };
+  const list: SupportList = { schema: SUPPORT_LIST_SCHEMA, needed: [], cannot_prepare: [], recorded: [], implicit: implicitReferences(corpus), cited_claims: claims.length };
   for (const { id, claim, pairs } of claims) {
     if (pairs.length === 0) {
       list.cannot_prepare.push({ claim: id, why: "no_source_passage", detail: "no attestation in effect with a supporting stance reaches a passage" });

@@ -68,8 +68,8 @@ describe("which claims and passages need a judgment (BR-721)", () => {
     expect(verdicts(c)).toEqual([["fail", "missing", true]]);
     expect(run(c).not_run).toEqual([]);
     const list = supportList(c);
-    expect(list.needed).toEqual([{ claim: CLAIM, passage: "psg-onepage00001", why: "missing", source: VOLUME }]);
-    expect(list.cited_claims).toBe(1);
+    // The exact shape of the list (SD-016 slice 4c adds `implicit`): a field arrives only when this test says so.
+    expect(list).toEqual({ schema: "stemma.support-list/0", needed: [{ claim: CLAIM, passage: "psg-onepage00001", why: "missing", source: VOLUME }], cannot_prepare: [], recorded: [], implicit: [], cited_claims: 1 });
     expect(JSON.stringify(list)).not.toContain("lagoon.");
     expect(JSON.stringify(list)).not.toContain("nothing more is known");
   });
@@ -84,6 +84,24 @@ describe("which claims and passages need a judgment (BR-721)", () => {
       expect(shown).toContain(`claims that no citation is linked to, so no claim-support judgment of them is looked for: ${CLAIM}`);
       expect(shown).not.toContain("[support.current");
     }
+  });
+
+  test("a claim cited nowhere whose wording a bare sentence repeats shows in the list as an implicit reference, ids and locus only", () => {
+    // The paraphrase-05b shape: the claim record stands, no citation holds it, and one bare chapter repeats its wording.
+    const c = corpus({ chapter: `# A chapter\n\n${WORDS}\n` });
+    const list = supportList(c);
+    expect(list.cited_claims).toBe(0);
+    expect(list.implicit).toHaveLength(1);
+    const [found] = list.implicit;
+    expect(found!.claim).toBe(CLAIM);
+    expect(found!.kind).toBe("allusion");
+    expect(found!.locus).toMatch(/^chp-aaaaaaaaaaaa#[0-9a-f]{12}#0$/);
+    expect(JSON.stringify(list)).not.toContain("the lagoon");
+    expect(JSON.stringify(list)).not.toContain("Nothing more");
+    // The same scan the `reference.implicit` check runs, so the two agree on what is implicit.
+    expect(run(c).results.filter((r) => r.check === "reference.implicit").map((r) => r.subject)).toEqual([CLAIM]);
+    // A claim held by a citation use never surfaces here, wherever its sentence stands.
+    expect(supportList(corpus()).implicit).toEqual([]);
   });
 
   test("without a manuscript, a claim a citation record names is the cited one", () => {
@@ -447,6 +465,29 @@ describe("the command line", () => {
     expect(again.code).toBe(5);
     expect(JSON.parse(again.out).error.code).toBe("stale_input");
     expect(Array.from(new Bun.Glob("*.json").scanSync(dirname(path)))).toHaveLength(1);
+  });
+
+  test("the list shows implicit references of claims cited nowhere, ids and loci only (SD-016 slice 4c)", async () => {
+    const cli = await builtCli();
+    const root = join(temporary(), "support-implicit");
+    // The paraphrase-05b shape on disk: the claim record stands, no citation mark holds it, and one bare chapter repeats its wording.
+    const made = content(project({ records: chain() }));
+    for (const file of [made.settings, ...made.records, ...made.sources, { path: PATH, bytes: bytes(`# A chapter\n\n${WORDS}\n`) }]) {
+      mkdirSync(dirname(join(root, file.path)), { recursive: true });
+      writeFileSync(join(root, file.path), file.bytes!);
+    }
+    const stemma = (...args: string[]) => {
+      const done = Bun.spawnSync([process.execPath, "--no-install", "--no-env-file", NO_CONFIG_FLAG, cli, ...args, "--project", root]);
+      return { code: done.exitCode, out: done.stdout.toString(), err: done.stderr.toString() };
+    };
+    const shown = stemma("support", "list");
+    expect([shown.code, shown.err]).toEqual([0, ""]);
+    expect(shown.out).toContain("Implicit references, claims cited nowhere whose wording a bare manuscript sentence repeats (`check` explains each):");
+    expect(shown.out).toMatch(new RegExp(`${CLAIM}  allusion at chp-aaaaaaaaaaaa#[0-9a-f]{12}#0`));
+    expect(shown.out).not.toContain("known of the lagoon");
+    const json = JSON.parse(stemma("support", "list", "--format", "json").out);
+    expect(json.cited_claims).toBe(0);
+    expect(json.implicit).toEqual([{ claim: CLAIM, kind: "allusion", locus: expect.stringMatching(/^chp-aaaaaaaaaaaa#[0-9a-f]{12}#0$/) }]);
   });
 
   test("a changed sentence between prepare and record refuses with exit 5 and names the manuscript, while a moved ledger alone does not (SD-016 slice 5a review)", async () => {
