@@ -91,7 +91,7 @@ function checksOf(c: Corpus, check: string): [string, string | undefined, boolea
 // The prose families plant one cited claim reaching one held passage through a
 // note, with a fixed invented answer on top. The variant changes the claim
 // wording or the cited page, never the held text or the answer.
-function proseChain(words: string, citedPage: string, citationId: string): { support: string; ledger: string } {
+function proseChain(words: string, citedPage: string, citationId: string): { support: string; ledger: string; corpus: Corpus } {
   const { one } = standard();
   // One id names the pair: the citation record carries it, and the chapter's citation item names
   // the same record with id="...", so the recorded sentence links to the citation, and a ledger
@@ -106,7 +106,23 @@ function proseChain(words: string, citedPage: string, citationId: string): { sup
   const ledger = row === undefined ? "no_row"
     : row.status === "current" && row.actionable === false ? "quiet_current"
       : `flagged:${row.status}${(row.findings ?? []).length > 0 ? "" : ",no_findings"}`;
-  return { support, ledger };
+  return { support, ledger, corpus: c };
+}
+
+/** Reads `support.current` for one corpus into its word, and when the claim stands cited nowhere asks the
+ * prepared bundle whether a bare sentence alludes to it (SD-016 section 2 rule 8): the allusive sentence
+ * becomes the judge's context with the allusion as its one neighbour, so an exact allusion gives the row its
+ * flag word instead of `not_cited` (slice 6a). Real detection through `prepareSupport`, never a constant and
+ * never a lookup by case id. */
+function supportDecision(c: Corpus): string {
+  const [verdict] = checksOf(c, "support.current");
+  if (verdict === undefined) return "silent";
+  if (verdict[0] === "pass") return "pass_quiet";
+  if (verdict[0] === "fail" && verdict[1] === "missing") return "await_judgment";
+  const word = `${verdict[0]}:${verdict[1] ?? "?"}`;
+  if (word !== "unverifiable:not_cited") return word;
+  const context = prepareSupport(c, new SourceTexts(c), CLAIM, "psg-onepage00001").context;
+  return context?.neighbours.some((n) => n.kind === "allusion" && n.match === "exact") ? "flag:allusion_exact" : word;
 }
 
 // ---- Intake matcher decisions ----
@@ -152,6 +168,10 @@ const readChapter = (text: string) => readManuscript([{ path: PATH, bytes: bytes
 function quoteDecision(chapter: ReturnType<typeof readChapter>): string {
   const quotations = chapter.quotations;
   if (quotations.length === 0) return "no_quotes";
+  // Slice 3f (SD-016): a bracket of two or more keys leaves every key competing for the quotation, so the
+  // reader keeps the competing keys in `keys` while `citation` stays absent. No single key owns the quote;
+  // the flag word names that (slice 6a).
+  if (quotations.some((q) => q.keys !== undefined && q.keys.length >= 2)) return "flag:two_key_quote";
   return quotations.every((q) => q.citation?.key !== undefined && q.citation?.key !== null) ? "attach" : "none";
 }
 
@@ -186,6 +206,23 @@ function markDecision(c: Corpus): string {
   return result[0] === "pass" ? "mark_cleared" : "flag_open";
 }
 
+// ---- Bundle decisions (SD-016 section 5) ----
+
+/** The `bundle` stage's one word (slice 6a): run `prepareSupport` on the case's corpus and read what its
+ * context holds — the allusion neighbour rule 8 gives a claim cited nowhere, or the ledger's place result for
+ * a cited pair. Detection on the fields, never a constant and never a lookup by case id. A word outside the
+ * vocabulary fires only when a fixture stops giving its signal, and the harness self-test then fails loudly
+ * rather than recording drift; the four further gold words arrive with slice 6b's fixtures. */
+function bundleDecision(c: Corpus): Observation {
+  const context = prepareSupport(c, new SourceTexts(c), CLAIM, "psg-onepage00001").context;
+  const allusion = context?.neighbours.find((n) => n.kind === "allusion");
+  if (allusion !== undefined) {
+    return { stage: "bundle", value: allusion.match === "exact" ? "neighbour:allusion_exact" : `neighbour:allusion_${allusion.match ?? "unknown"}` };
+  }
+  const place = context?.ledger?.passage_place;
+  return { stage: "bundle", value: place === "wrong_place" ? "ledger:wrong_place" : `ledger:${place ?? "no_ledger"}` };
+}
+
 const HELD_PAGE = "2";
 // Families 7 and 8 start from the same healthy baseline: a faithful claim cited at the page holding
 // its passage. Built once here so the two families cannot drift into duplicated inputs.
@@ -216,13 +253,14 @@ export const FLAGGED_FOR_REVIEW: string[] = LEDGER_STATUSES.flatMap((status) => 
 export const VOCABULARY: Record<string, Array<string | RegExp>> = {
   intake: ["none", "link", "candidate", "unresolved"], // intakeDecision
   notes: ["resolve", "uncertain"], // noteDecision
-  manuscript: ["no_quotes", "attach", "none"], // quoteDecision
+  manuscript: ["no_quotes", "attach", "none", "flag:two_key_quote"], // quoteDecision; the flag word is slice 3f's two-key reading, named in slice 6a
   cited: ["sentence_cited", "not_cited"], // numberStage's intermediate reading
-  numbers: ["no_result", "figures_found", "figure_absent", /^unverifiable:[a-z0-9_?]+$/], // numberStage's verdict
+  numbers: ["no_result", "figures_found", "figure_absent", /^unverifiable:[a-z0-9_?]+$/, "flag:figure_on_wrong_page"], // numberStage's verdict; the flag word is named in slice 6a, and its observer returns it in slice 7
   marks: ["no_result", "mark_cleared", "flag_open"], // markDecision
-  support: ["silent", "pass_quiet", "await_judgment", /^(pass|fail|unverifiable):[a-z0-9_?]+$/], // proseChain and paraphrase-05's support reading
+  support: ["silent", "pass_quiet", "await_judgment", /^(pass|fail|unverifiable):[a-z0-9_?]+$/, "flag:allusion_exact"], // proseChain and paraphrase-05's support reading; the flag word is rule 8's allusion detection, named in slice 6a
   ledger: ["quiet_current", ...FLAGGED_FOR_REVIEW], // proseChain's ledger reading; every case's corpus holds its one cited claim, so a row always exists
   queue: ["one_pair_queued"], // supportList's needed count; the one queued chain queues exactly one pair
+  bundle: ["neighbour:allusion_exact", "ledger:wrong_place"], // bundleDecision's readings; the remaining four gold words (03a, 03b, 04b, 06b) ride slice 6b's fixtures
 };
 
 // ---- The 24 cases ----
@@ -298,10 +336,9 @@ export const CASES: Case[] = [
     ],
     observe: () => {
       const c = makeCorpus(judgeAwaitingChain(), citing(WORDS, "2", "cit-onepage00001"));
-      const [verdict] = checksOf(c, "support.current");
       const needed = supportList(c).needed.length;
       return [
-        { stage: "support", value: verdict === undefined ? "silent" : verdict[0] === "pass" ? "pass_quiet" : verdict[0] === "fail" && verdict[1] === "missing" ? "await_judgment" : `${verdict[0]}:${verdict[1] ?? "?"}` },
+        { stage: "support", value: supportDecision(c) },
         { stage: "queue", value: needed === 1 ? "one_pair_queued" : `${needed}_queued` },
       ];
     },
@@ -309,11 +346,13 @@ export const CASES: Case[] = [
   {
     id: "paraphrase-05b", family: "paraphrase-explicit-vs-allusive",
     change: "The chapter lets the same words stand bare: an allusion to the earlier trial carries no markup.",
-    expectations: [{ stage: "support", accept: [NO_WORD], primary: true }],
+    expectations: [
+      { stage: "support", accept: ["flag:allusion_exact"], primary: true },
+      { stage: "bundle", accept: ["neighbour:allusion_exact"], primary: false },
+    ],
     observe: () => {
       const c = makeCorpus(judgeAwaitingChain(), `# A chapter\n\n${WORDS}\n`);
-      const [verdict] = checksOf(c, "support.current");
-      return [{ stage: "support", value: verdict === undefined ? "silent" : `${verdict[0]}:${verdict[1] ?? "?"}` }];
+      return [{ stage: "support", value: supportDecision(c) }, bundleDecision(c)];
     },
   },
   // Family 6: one quotation under one keyed citation, and the same one quotation under a bracket of two keys.
@@ -326,7 +365,7 @@ export const CASES: Case[] = [
   {
     id: "quotes-06b", family: "quote-targets-one-vs-two",
     change: "The same quoted phrase stands under a bracket of two keys, so neither knows which key is its own.",
-    expectations: [{ stage: "manuscript", accept: [NO_WORD], primary: true }],
+    expectations: [{ stage: "manuscript", accept: ["flag:two_key_quote"], primary: true }],
     observe: () => [{ stage: "manuscript", value: quoteDecision(readChapter('# T\n\nOne says "Bright" [@venn2024; @hue2023].\n')) }],
   },
   // Family 7: a faithful claim beside the same claim reversed against its held passage.
@@ -373,10 +412,11 @@ export const CASES: Case[] = [
     expectations: [
       { stage: "support", accept: ["pass_quiet"], primary: false },
       { stage: "ledger", accept: [...FLAGGED_FOR_REVIEW], primary: true },
+      { stage: "bundle", accept: ["ledger:wrong_place"], primary: false },
     ],
     observe: () => {
-      const { support, ledger } = proseChain(WORDS, "1", "cit-movedpage0001");
-      return [{ stage: "support", value: support }, { stage: "ledger", value: ledger }];
+      const { support, ledger, corpus } = proseChain(WORDS, "1", "cit-movedpage0001");
+      return [{ stage: "support", value: support }, { stage: "ledger", value: ledger }, bundleDecision(corpus)];
     },
   },
   // Family 9: the same marked span and the same citation, standing in their own sentence in one variant

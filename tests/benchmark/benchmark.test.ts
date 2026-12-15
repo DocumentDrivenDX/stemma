@@ -5,7 +5,7 @@
 // count that drifts, two runs disagreeing, or a vocabulary holding a word no
 // observer on these inputs can return — not Stemma missing a case today.
 import { describe, expect, test } from "bun:test";
-import { CASES, NO_WORD, VOCABULARY } from "./cases.ts";
+import { CASES, NO_WORD, type Expectation, VOCABULARY } from "./cases.ts";
 import { renderTable, runBenchmark } from "./run-benchmark.ts";
 
 describe("benchmark slice (advisory)", () => {
@@ -70,6 +70,32 @@ describe("benchmark slice (advisory)", () => {
           }
         }
       }
+    }
+  });
+
+  test("slice 6a names the three flag words and migrates the 05b and 06b golds", () => {
+    // The three `flag:` words sit in the vocabulary beside the stages whose observers return them.
+    const holds = (stage: string, word: string): boolean => (VOCABULARY[stage] ?? []).includes(word);
+    expect(holds("support", "flag:allusion_exact")).toBe(true);
+    expect(holds("manuscript", "flag:two_key_quote")).toBe(true);
+    expect(holds("numbers", "flag:figure_on_wrong_page")).toBe(true);
+    // 05b and 06b carry their named golds now; 12b keeps the wordless gold until slice 7 gives its
+    // observer the detection, and 10b and 11b keep it for good (SD-016 section 5).
+    const primaryOf = (id: string): Expectation => {
+      const found = CASES.find((c) => c.id === id);
+      if (found === undefined) throw new Error(`no case ${id}`);
+      return found.expectations.find((e) => e.primary)!;
+    };
+    expect(primaryOf("paraphrase-05b").accept).toEqual(["flag:allusion_exact"]);
+    expect(primaryOf("quotes-06b").accept).toEqual(["flag:two_key_quote"]);
+    expect(primaryOf("numeric-12b").accept).toEqual([NO_WORD]);
+    const wordless = CASES.filter((c) => c.expectations.some((e) => e.primary && e.accept.includes(NO_WORD))).map((c) => c.id);
+    expect(wordless).toEqual(["heading-10b", "columns-11b", "numeric-12b"]);
+    // The two bundle rows ride fixtures that already hold a claim-passage pair: 05b via rule 8, 08b via
+    // its cited pair. The other four cases' rows arrive with slice 6b's fixtures.
+    for (const id of ["paraphrase-05b", "locator-08b"]) {
+      const found = CASES.find((c) => c.id === id);
+      expect(found?.expectations.some((e) => e.stage === "bundle"), `${id} has no bundle row`).toBe(true);
     }
   });
 
