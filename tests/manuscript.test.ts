@@ -57,6 +57,7 @@ describe("the contract example", () => {
     expect(chapter(EXAMPLE).needsSource.map((n) => n.sourced)).toEqual([false]);
     expect(chapter('[Trade fell.]{.needs-source}[@a1 page="2"]\n').needsSource[0]!.sourced).toBe(true);
     expect(chapter("[Trade fell.]{.needs-source}[@a1]\n").needsSource[0]!.sourced).toBe(false);
+    expect(chapter('Unmarked [@volume1850 page="2"][trade fell.]{.needs-source}\n').needsSource[0]!.sourced).toBe(false);
   });
 });
 

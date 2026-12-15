@@ -42,7 +42,7 @@ interface Parsed {
 }
 
 /** A citation and where it falls in its block's text, for deciding what a span holds. */
-interface Placed { citation: Citation; places: { block: number; offset: number }[] }
+interface Placed { citation: Citation; places: { block: number; offset: number; line?: number; column?: number }[] }
 
 /** The sentence holding an offset; a point between sentences belongs to the one before. */
 const sentenceAt = (ranges: Range[], offset: number): number => Math.max(0, ranges.findLastIndex((r) => r.start < offset));
@@ -133,7 +133,7 @@ function readChapter(path: string, id: string, source: string): Chapter {
           const citation = attach(here.sentence, item, event);
           bracketOf.set(citation, event.found);
           if (parsed.raw.note) fromNote.add(citation);
-          placed.push({ citation, places: [{ block: here.block, offset: here.offset }] });
+          placed.push({ citation, places: [{ block: here.block, offset: here.offset, line: event.line, column: event.column }] });
         }
         clustered.set(event.found, made);
         continue;
@@ -163,8 +163,13 @@ function readChapter(path: string, id: string, source: string): Chapter {
     if (!referenced.has(label)) throw malformed(`${a(noteKindOf(label))} is defined but never referred to`, note.at);
   }
 
-  const within = (parsed: Parsed, span: Range): Citation[] => placed
-    .filter((p) => p.places.some((at) => at.block === parsed.index && at.offset >= span.start && at.offset <= span.end))
+  const within = (parsed: Parsed, span: Range & Partial<Position>): Citation[] => placed
+    .filter((p) => p.places.some((at) => at.block === parsed.index
+      && at.offset >= span.start && at.offset <= span.end
+      // At the same visible-text offset, source order decides whether the citation
+      // precedes the opening mark or follows its content.
+      && !(at.offset === span.start && span.line !== undefined && span.column !== undefined && at.line !== undefined && at.column !== undefined
+        && (at.line < span.line || (at.line === span.line && at.column < span.column)))))
     .map((p) => p.citation);
   const indexOf = (parsed: Parsed, offset: number): number | undefined => {
     if (parsed.sentences.length === 0) return undefined;

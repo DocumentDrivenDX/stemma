@@ -216,11 +216,15 @@ describe("citations in a chapter file", () => {
       `The retry took 80 ms.[@volume1850 page="3"]`, "",
       `The retry took 80 ms.[@volume1850 page="2"]`, "",
       `The retry took 80 ms.[@volume1850 page="9"]`, "",
+      `The retry took 80 ms.[@volume1850 page="2"] and [@volume1850 page="3"]`, "",
+      `The retry took 80 ms.[@volume1850 page="3"] and [@volume1850 page="2"]`, "",
       `The survey recorded 70 sites.[@volume1850 page="2"]`, "",
     ].join("\n"), { pages }));
     expect(of(results, "number.present").map((r) => [value(r, "figures"), r.outcome, r.reason_code]).sort()).toEqual([
       ["70", "pass", undefined],
       ["80", "fail", "figure_on_wrong_page"],
+      ["80", "pass", undefined],
+      ["80", "pass", undefined],
       ["80", "pass", undefined],
       ["80", "pass", undefined],
     ]);

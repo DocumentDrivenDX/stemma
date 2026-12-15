@@ -66,8 +66,8 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     limits: "It tests range only, not that anything is on that page. Source files made from part of a work cover only that part. Pages in none of the known chapters are judged as before, and the check reads saved records rather than the network.",
   },
   "number.present": {
-    summary: "A figure in a sentence that cites one source must be in that source's text.",
-    limits: "It finds the figure anywhere in the source, not necessarily where cited or with the same meaning. Figures written as words are not read. Numbers marked as versions, section or standard numbers or other identifiers are not looked for, and the report lists them.",
+    summary: "A figure in a sentence that cites one source must be in that source's text, and where source pages and cited pages are known, on a cited page.",
+    limits: "Where locating can show that the figure occurs only on pages not cited, the report says so. Otherwise it finds the figure anywhere in the source, not necessarily where cited or with the same meaning. Figures written as words are not read. Numbers marked as versions, section or standard numbers or other identifiers are not looked for, and the report lists them.",
   },
   "meta.source": {
     summary: "A source record's title, authors, year and venue are compared with what its captured copy states about itself and with the text of its title page, or for a web page with the page's own headings and text.",
@@ -110,7 +110,7 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     limits: "A link shows only what a citation is recorded as cited for, not that the source supports the claim. A citation inside a mark whose claim is retired is left to claim.inactive. A citation with the key ? is left to cite.key.",
   },
   "draft.marked": {
-    summary: "A passage in the manuscript files marked as needing a source must have a citation with a source key and a locator, in the passage, in its sentence, or in a note marked there.",
+    summary: "A passage in the manuscript files marked as needing a source must have a citation with a source key and a locator in the passage, or in a note marked there. A citation elsewhere in the sentence does not source the passage.",
     limits: "It reads only what is marked: an unmarked assertion that needs a source is not found. It does not show that the cited source says it.",
   },
   "quote.self": {
