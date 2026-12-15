@@ -108,6 +108,45 @@ describe("the context bundle (SD-016 section 2)", () => {
     expect(prepareContext(corpus({ chapter: null }), "clm-nothing000001")).toEqual({ context: null, context_omitted: "not_cited" });
   });
 
+  describe("the allusive sentence of a bare claim (SD-016 section 2 rule 8, slice 4)", () => {
+    // The benchmark's paraphrase-05b chain built here as its case builds it: the same records, with the chapter
+    // letting the claimed words stand bare, carrying no markup at all.
+    const BARE = `# A chapter\n\n${WORDS}\n`;
+
+    test("paraphrase-05b's inputs give the rule-8 context with an allusion neighbour of match exact", () => {
+      const made = prepareContext(corpus({ chapter: BARE }), CLAIM);
+      expect(made.context_omitted).toBeUndefined();
+      const context = made.context!;
+      expect(context.sentence).toBe(WORDS);
+      expect(context.before).toBe("");
+      expect(context.after).toBe("");
+      expect(context.section).toEqual([]);
+      expect(context.ledger).toBeUndefined();
+      expect(context.neighbours).toEqual([{ kind: "allusion", match: "exact" }]);
+      expect(context.context_sha256).toBe(digestOf({ sentence: context.sentence, before: context.before, after: context.after, section: context.section, neighbours: context.neighbours, ledger: context.ledger }));
+    });
+
+    test("a rewording sharing at least six words at Jaccard 0.8 or better gives match near, and less gives nothing", () => {
+      // Eight words against the claim's seven: one word apart, so the sets overlap at 7/8 and both hold six or more.
+      const near = prepareContext(corpus({ chapter: `# A chapter\n\nNothing more is known of the lagoon itself.\n` }), CLAIM);
+      expect(near.context!.neighbours).toEqual([{ kind: "allusion", match: "near" }]);
+      expect(near.context!.sentence).toBe("Nothing more is known of the lagoon itself.");
+      // Five words fall under the six a near match needs, so whatever they share gives no neighbour.
+      const below = prepareContext(corpus({ chapter: `# A chapter\n\nThe lagoon hums at dusk.\n` }), CLAIM);
+      expect(below).toEqual({ context: null, context_omitted: "not_cited" });
+      // This one holds eight words but shares only two with the claim, well under the threshold.
+      const few = prepareContext(corpus({ chapter: `# A chapter\n\nThe lagoon held deep water and little else.\n` }), CLAIM);
+      expect(few).toEqual({ context: null, context_omitted: "not_cited" });
+    });
+
+    test("an exact match stands nearest, ahead of a near one further back", () => {
+      const chapter = `# A chapter\n\nNothing more is known of the lagoon itself. ${WORDS}\n`;
+      const context = prepareContext(corpus({ chapter }), CLAIM).context!;
+      expect(context.sentence).toBe(WORDS);
+      expect(context.neighbours).toEqual([{ kind: "allusion", match: "exact" }]);
+    });
+  });
+
   test("without a manuscript, a recorded sentence gives the sentence alone", () => {
     const { one } = standard();
     const records = chain().map((r) => (r.kind === "citation" ? citation("cit-onepage00001", one, { claims: [CLAIM], sentence: { text: WORDS, sha256: sha256(WORDS) } }) : r));

@@ -11,11 +11,14 @@
 // result (SD-016 section 2), attached from `ledger.ts`. No extract, no foreign passage id, no free text.
 // Slice 3b fills the `explicit` and `named` neighbours from the manuscript sentences and the source
 // records alone (SD-016 section 3); core still never imports intake, and the remaining kinds arrive as hints.
+// Slice 4 implements rule 8 (SD-016 section 2): a pair cited nowhere shows its judge the one bare sentence that
+// alludes to the claim instead of `not_cited`, and an `allusion` neighbour carries how the wording matched.
 import { canonical, citationKeys, idOf, isObject, type Corpus, type JsonObject, type LoadedFile, sha256 } from "@stemma/records";
 import { type Chapter, type Citation, type Sentence } from "@stemma/manuscript";
 import { cited, manuscriptOf, type Use } from "./checks/cited.ts";
 import { active, sourcesByKey } from "./checks/bibliography.ts";
 import { foldName } from "./checks/metadata.ts";
+import { activeRecords } from "./corpus-index.ts";
 import { isAttributionVerb } from "./attribution-verbs.ts";
 import { ledgerFactsForUse, type LedgerFacts } from "./ledger.ts";
 
@@ -38,6 +41,10 @@ export interface Neighbour {
   candidates?: string[];
   /** What a `pronoun` attribution points at; `null` when no antecedent could be recovered (SD-016 section 3). */
   antecedent?: string | null;
+  /** How an `allusion` matches the claim's wording (SD-016 section 3, slice 4): `exact` when the two are equal after
+   * normalization, `near` when both hold at least 6 words and their word sets reach Jaccard 0.8. Set only on an
+   * `allusion`, and only when rule 8 gives the allusive sentence as the context. */
+  match?: "exact" | "near";
 }
 
 /** One neighbour intake classified and handed to core instead of core detecting it itself (SD-016 section 3):
@@ -59,7 +66,7 @@ export interface SupportContext {
   after: string;
   /** The heading chain of the enclosing section, titles only, at most 4 headings of 120 code points each. */
   section: string[];
-  /** Other references in `before`, `sentence` or `after`, nearest first, at most 4. Slice 3b fills `explicit` and `named`; the other kinds arrive as hints (slice 3c). */
+  /** Other references in `before`, `sentence` or `after`, nearest first, at most 4. Slice 3b fills `explicit` and `named`; the other kinds arrive as hints (slice 3c), except `allusion`, which rule 8 detects for a claim cited nowhere (slice 4). */
   neighbours: Neighbour[];
   /** What the ledger knows about this citation when it was prepared (SD-016 slice 2): status, open finding
    * codes and ids, and the place result. Codes and ids only, capped at `CONTEXT_BOUNDS.ledgerFindings`, so no
@@ -280,6 +287,62 @@ function withHints(detected: Neighbour[], hints: readonly NeighbourHint[]): Neig
   return kept;
 }
 
+/** The words of one text as SD-016 section 3 reads them for an allusion: quoted text first, then lowercase,
+ * NFC already folded by `quotedText`, punctuation and symbols stripped to spaces, white space collapsed. */
+const wordsOf = (text: string): string[] =>
+  quotedText(text).toLowerCase().replace(/[\p{P}\p{S}]/gu, " ").split(/\s+/u).filter((word) => word !== "");
+
+/** One allusive sentence found for a claim (SD-016 section 2 rule 8, slice 4): its words as quoted, and how they matched. */
+interface Allusion {
+  text: string;
+  match: "exact" | "near";
+}
+
+/** How one candidate sentence matches the claim's wording: `exact` when equal after normalization, `near` when both
+ * hold at least 6 words and their word sets reach Jaccard 0.8 (compared as fifths, so no float decides), null below. */
+function allusionMatch(wanted: string[], got: string[]): "exact" | "near" | null {
+  if (got.length === wanted.length && got.every((word, i) => word === wanted[i])) return "exact";
+  if (wanted.length < 6 || got.length < 6) return null;
+  const kept = new Set(wanted);
+  const seen = new Set<string>();
+  let shared = 0;
+  for (const word of got) if (kept.has(word) && !seen.has(word)) { seen.add(word); shared++; }
+  const union = wanted.length + got.length - shared;
+  return shared * 5 >= union * 4 ? "near" : null;
+}
+
+/**
+ * The nearest bare sentence that alludes to the claim (SD-016 section 2 rule 8, slice 4), from the manuscript
+ * sentences alone: a sentence stands bare when it holds no citation and is not one of the claim's own marked
+ * spans, which carry the claim's markup rather than allude to it. The claim's wording comes from its record.
+ * Reading order decides ties: chapters in file order, sentences in position. No match gives undefined.
+ */
+function findAllusion(corpus: Corpus, claim: string): Allusion | undefined {
+  const record = activeRecords(corpus, "claim").find((file) => idOf(file) === claim);
+  const text = record !== undefined && isObject(record.data) && typeof record.data.text === "string" ? record.data.text : "";
+  if (text.trim() === "") return undefined;
+  const wanted = wordsOf(text);
+  if (wanted.length === 0) return undefined;
+  let best: Allusion | undefined;
+  let bestRank = 2; // exact beats near; nothing beats exact
+  for (const chapter of manuscriptOf(corpus).chapters) {
+    const own = new Set<number>();
+    for (const span of chapter.claims) if (span.ids.includes(claim)) for (const index of span.sentences) own.add(index);
+    chapter.sentences.forEach((sentence, index) => {
+      if (own.has(index) || sentence.citations.length > 0) return;
+      const held = quotedText(sentence.text);
+      if (held.trim() === "") return;
+      const match = allusionMatch(wanted, wordsOf(sentence.text));
+      if (match === null) return;
+      const rank = match === "exact" ? 0 : 1;
+      if (rank >= bestRank) return;
+      bestRank = rank;
+      best = { text: held, match };
+    });
+  }
+  return best;
+}
+
 /** The result of one preparation: a context, or none and the reason. */
 export interface PreparedContext {
   context: SupportContext | null;
@@ -317,14 +380,27 @@ export function fit(fields: ContextFields): { context: ContextFields | null; con
  * then `before`, then neighbours beyond the nearest 2, and gives up with
  * `bundle_too_large` only if what remains still exceeds the caps. A sentence
  * over 600 code points gives `sentence_too_long`; a pair cited nowhere gives
- * `not_cited`. The ledger fields ride along as codes and ids only (slice 2).
+ * `not_cited`, unless a bare sentence alludes to the claim's wording, which then
+ * becomes the context with the allusion as its one neighbour (rule 8, slice 4).
+ * The ledger fields ride along as codes and ids only (slice 2).
  * `hints` are the neighbour hints intake classifies and hands over (SD-016 section 3, slice 3c); core runs no
  * classifier itself, and with none given the `ibid` and `pronoun` kinds are absent. Same inputs, same bytes.
  */
 export function prepareContext(corpus: Corpus, claim: string, hints: readonly NeighbourHint[] = []): PreparedContext {
   const uses = cited(corpus).uses.filter((use) => use.claims.includes(claim));
   const use = uses.find((candidate) => candidate.sentence !== undefined && quotedText(candidate.sentence.text).trim() !== "");
-  if (!use?.sentence) return { context: null, context_omitted: "not_cited" };
+  if (!use?.sentence) {
+    // Rule 8 (SD-016 section 2, slice 4): a pair cited nowhere still shows its judge the one bare sentence that
+    // alludes to the claim's wording — the allusive sentence as `sentence`, the allusion as its one neighbour,
+    // no sides and no heading chain, and no ledger row because no citation holds one. This is what lets
+    // paraphrase-05b's claim, standing bare in its chapter, reach its judge with its allusion.
+    const allusion = findAllusion(corpus, claim);
+    if (!allusion) return { context: null, context_omitted: "not_cited" };
+    if (codePoints(allusion.text) > CONTEXT_BOUNDS.sentence) return { context: null, context_omitted: "sentence_too_long" };
+    const fitted = fit({ sentence: allusion.text, before: "", after: "", section: [], neighbours: [{ kind: "allusion", match: allusion.match }] });
+    if (!fitted.context) return { context: null, context_omitted: "bundle_too_large" };
+    return { context: { ...fitted.context, context_sha256: sha256(canonical(fitted.context)) } };
+  }
   const sentence = quotedText(use.sentence.text);
   if (codePoints(sentence) > CONTEXT_BOUNDS.sentence) return { context: null, context_omitted: "sentence_too_long" };
 
