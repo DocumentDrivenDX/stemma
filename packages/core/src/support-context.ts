@@ -73,7 +73,9 @@ export interface SupportContext {
    * extract, no foreign passage id and no restricted value rides along (rule 4). Null only when the corpus
    * holds no ledger row for the citation. */
   ledger?: LedgerFacts | null;
-  /** Digest of the canonical JSON of the fields above, to catch a `prepare` -> `record` race (FR-54; SD-016 section 2 rule 5). */
+  /** Digest of the canonical JSON of the fields above but `ledger`, to catch a `prepare` -> `record` race
+   * (FR-54; SD-016 section 2 rule 5). The ledger stays out of it (the review of 1d9968aa): recording mutates the
+   * ledger, so a bundle prepared before an earlier recording must still record even though its words never moved. */
   context_sha256: string;
 }
 
@@ -126,6 +128,15 @@ function sizeOf(fields: Omit<SupportContext, "context_sha256">): { codePoints: n
 
 const withinBounds = ({ codePoints: cps, bytes }: { codePoints: number; bytes: number }): boolean =>
   cps <= CONTEXT_BOUNDS.bundleCodePoints && bytes <= CONTEXT_BOUNDS.bundleBytes;
+
+/** The bundle's digest: the canonical JSON of every field but `ledger` (the review of 1d9968aa). Recording
+ * mutates the ledger, so a bundle prepared before an earlier recording must still record even though the words
+ * around its citation never moved. The ledger facts ride inside the bundle and print; only the digest leaves
+ * them out, and the record-time comparison in `support.ts` covers the words alone for the same reason. */
+const digestOf = (fields: ContextFields): string => {
+  const { ledger: _ledger, ...rest } = fields;
+  return sha256(canonical(rest));
+};
 
 /** Keeps the nearest whole sentences of one side, up to the side cap, in the order given (nearest first):
  * never cuts one mid-way, drops the furthest when the cap bites. `before` and `after` join them with spaces
@@ -405,7 +416,7 @@ export function prepareContext(corpus: Corpus, claim: string, hints: readonly Ne
     if (codePoints(allusion.text) > CONTEXT_BOUNDS.sentence) return { context: null, context_omitted: "sentence_too_long" };
     const fitted = fit({ sentence: allusion.text, before: "", after: "", section: [], neighbours: [{ kind: "allusion", match: allusion.match }] });
     if (!fitted.context) return { context: null, context_omitted: "bundle_too_large" };
-    return { context: { ...fitted.context, context_sha256: sha256(canonical(fitted.context)) } };
+    return { context: { ...fitted.context, context_sha256: digestOf(fitted.context) } };
   }
   const sentence = quotedText(use.sentence.text);
   if (codePoints(sentence) > CONTEXT_BOUNDS.sentence) return { context: null, context_omitted: "sentence_too_long" };
@@ -455,7 +466,8 @@ export function prepareContext(corpus: Corpus, claim: string, hints: readonly Ne
   const fitted = fit({ sentence, before, after, section, neighbours, ledger });
   if (!fitted.context) return { context: null, context_omitted: "bundle_too_large" };
 
-  return { context: { ...fitted.context, context_sha256: sha256(canonical(fitted.context)) } };
+  // The digest covers every field but the ledger (`digestOf`), so a changed ledger row leaves it standing.
+  return { context: { ...fitted.context, context_sha256: digestOf(fitted.context) } };
 }
 
 /**

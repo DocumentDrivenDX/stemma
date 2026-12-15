@@ -452,13 +452,20 @@ export function planSupportRecord(corpus: Corpus, request: { input: string; now:
   if (differing.length > 0) throw new StaleSupport(`These parts of the bundle are not what the project holds now: ${differing.join(", ")}.`);
   // Slice 5a catches the `prepare` -> `record` race (SD-016 section 2 rule 5): the judge answered about the
   // manuscript as `prepare` left it, so when the words around the citation moved since, the answer describes
-  // text the project no longer holds and nothing is saved. The digest is compared here alone — never stored,
-  // never joined into `differences()` — so a record stays current when only the sentence changes afterwards
-  // (FR-54). An input made before `context` existed carries no digest to verify, and stays valid.
+  // text the project no longer holds and nothing is saved. The comparison covers the words themselves — sentence,
+  // sides, heading chain and neighbours — and not the ledger (the review of 1d9968aa): recording mutates the
+  // ledger, so a bundle prepared before an earlier recording must still record, and the error below blames only
+  // the manuscript. It runs here alone — never stored, never joined into `differences()` — so a record stays
+  // current when only the sentence changes afterwards (FR-54). An input made before `context` existed stays valid.
   if (input.context !== undefined) {
-    const held = input.context === null ? null : isObject(input.context) && typeof input.context.context_sha256 === "string" ? input.context.context_sha256 : "";
-    const fresh = now.context == null ? null : now.context.context_sha256;
-    if (held !== fresh) throw new StaleSupport("The manuscript context around the citation changed since `support prepare` gave this bundle, so the judge would answer about words the project no longer holds.");
+    const words = (ctx: { sentence?: unknown; before?: unknown; after?: unknown; section?: unknown; neighbours?: unknown } | null): string =>
+      canonical(ctx === null ? null : { sentence: ctx.sentence ?? null, before: ctx.before ?? null, after: ctx.after ?? null, section: ctx.section ?? null, neighbours: ctx.neighbours ?? null });
+    // An unusable `context` stands as "", which no fresh bundle equals, so it is refused as before.
+    const held = input.context === null ? null : isObject(input.context) ? words(input.context) : "";
+    const fresh = now.context == null ? null : words(now.context);
+    if (held !== fresh) {
+      throw new StaleSupport("The manuscript context around the citation changed since `support prepare` gave this bundle, so the judge would answer about words the project no longer holds. Only the manuscript words count here: the ledger moving between `prepare` and `record` is not staleness.");
+    }
   }
 
   const id = `${KINDS.support_record!.prefix}${request.token()}`;

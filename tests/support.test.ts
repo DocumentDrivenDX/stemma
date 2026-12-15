@@ -151,14 +151,6 @@ describe("prepare and record (CONTRACT-002 H)", () => {
         },
         context_sha256: sha256(canonical({
           sentence: WORDS, before: "", after: "", section: ["A chapter"], neighbours: [],
-          ledger: {
-            status: "stale",
-            findings: [
-              { code: "claim.complete:fail:claim_incomplete", id: "999421eaeb2e46bbdea5180c2bb2cd589078ec655fa497cb6bb0cf3ae60c3829" },
-              { code: "support.current:fail:missing", id: "1fe9bee2604da5370d1b5fd1abec6ff9d1aca06d917c2bc6cf02afb20884c02d" },
-            ],
-            passage_place: "ok",
-          },
         })),
       },
     });
@@ -236,6 +228,18 @@ describe("prepare and record (CONTRACT-002 H)", () => {
     for (const altered of [{ claim_text: "All is known." }, { claim_text: "All is known.", claim_sha256: sha256("All is known.") }, { source: "src-other0000001" }]) {
       expect(() => planSupportRecord(corpus(), { input: JSON.stringify({ ...bundle(corpus()), ...altered, ...answer() }), now: new Date(AT), token })).toThrow(StaleSupport);
     }
+  });
+
+  test("a bundle prepared before an earlier recording still records, because the ledger moved and the words did not (SD-016 slice 5a review)", () => {
+    const c = corpus();
+    const input = JSON.stringify({ ...bundle(c), ...answer() });
+    const first = planSupportRecord(c, { input, now: new Date(AT), token });
+    // Recording moves the ledger: the row now holds this record, so its facts differ from the bundle's.
+    const after = corpus({ records: [...chain(), JSON.parse(first.text) as Rec] });
+    expect(bundle(after).context!.ledger).not.toEqual(JSON.parse(input).context!.ledger);
+    // The words around the citation never moved, so the same bundle records again instead of failing stale.
+    const second = planSupportRecord(after, { input, now: new Date(AT), token });
+    expect(second.verdict).toBe("supported");
   });
 
   test("`record add` cannot make a support record, so that no digest is typed", () => {
@@ -443,6 +447,37 @@ describe("the command line", () => {
     expect(again.code).toBe(5);
     expect(JSON.parse(again.out).error.code).toBe("stale_input");
     expect(Array.from(new Bun.Glob("*.json").scanSync(dirname(path)))).toHaveLength(1);
+  });
+
+  test("a changed sentence between prepare and record refuses with exit 5 and names the manuscript, while a moved ledger alone does not (SD-016 slice 5a review)", async () => {
+    const cli = await builtCli();
+    const root = join(temporary(), "support-sentence");
+    const made = content(project({ records: chain() }));
+    for (const file of [made.settings, ...made.records, ...made.sources, { path: PATH, bytes: bytes(CITING) }]) {
+      mkdirSync(dirname(join(root, file.path)), { recursive: true });
+      writeFileSync(join(root, file.path), file.bytes!);
+    }
+    const stemma = (...args: string[]) => {
+      const done = Bun.spawnSync([process.execPath, "--no-install", "--no-env-file", NO_CONFIG_FLAG, cli, ...args, "--project", root]);
+      return { code: done.exitCode, out: done.stdout.toString(), err: done.stderr.toString() };
+    };
+    const prepared = stemma("support", "prepare", CLAIM, "--passage", "psg-onepage00001");
+    expect(prepared.code).toBe(0);
+    const input = join(root, "..", "answer.json");
+    writeFileSync(input, JSON.stringify({ ...JSON.parse(prepared.out), ...answer() }));
+    // The same bundle records twice: the first recording moves the ledger, which is not staleness.
+    expect(stemma("support", "record", "--input", input)).toMatchObject({ code: 0 });
+    const twice = stemma("support", "record", "--input", input, "--format", "json");
+    expect([twice.code, twice.err]).toEqual([0, ""]);
+    // Now move the sentence itself: the same bundle refuses, and the refusal names the manuscript words.
+    writeFileSync(join(root, PATH), bytes(`# A chapter\n\n[All is known of the lagoon.[@volume1850 page="2"]]{.claim ids="${CLAIM}"}\n`));
+    const moved = stemma("support", "record", "--input", input, "--format", "json");
+    expect(moved.code).toBe(5);
+    const said = JSON.parse(moved.out);
+    expect(said.error.code).toBe("stale_input");
+    expect(said.error.message).toContain("The bundle no longer matches the project");
+    expect(said.error.message).toContain("manuscript context around the citation changed");
+    expect(said.error.message).toContain("the ledger moving between `prepare` and `record` is not staleness");
   });
 });
 

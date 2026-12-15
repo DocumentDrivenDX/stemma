@@ -2926,7 +2926,9 @@ list, one for each page of the address), `locator`, `source`, `prompt_id`,
 — `context` and `context_omitted`. `context` holds the manuscript around the
 citation: the cited sentence with up to two whole sentences on each side, the
 heading chain, the ledger's facts for the citation, and neighbouring references,
-with `context_sha256`, the digest of those fields; `context_omitted` says why
+with `context_sha256`, the digest of every one of those fields but the ledger's
+(the review of slice 5a: recording mutates the ledger, so the ledger stays out
+of the digest); `context_omitted` says why
 there is none (`not_cited`, `sentence_too_long`, or `bundle_too_large`). Every
 text field is quoted author text. It is printed in both formats and names the
 newest released prompt,
@@ -2953,10 +2955,13 @@ a blank `model` or `quoted`, a `supported` verdict that names a problem, or a
 prompt that was never released (`invalid_input`); and when any field of the
 bundle is not what `prepare` would give from the project now, the prompt version
 apart, or the pair can no longer be prepared (`stale_input`). The bundle's
-`context_sha256` is verified the same way: when the manuscript around the
-citation changed between `prepare` and `record`, the command exits 5
-(`stale_input`) rather than save an answer about words the project no longer
-holds. The context itself is stored nowhere and joins no comparison that judges
+context is compared the same way, on its words — the sentence, the sides, the
+heading chain and the neighbours — and not on the ledger's facts: recording
+mutates the ledger, so a bundle prepared before an earlier recording still
+records, and the ledger moving between `prepare` and `record` is not staleness.
+When the manuscript around the citation changed between `prepare` and `record`,
+the command exits 5 (`stale_input`) rather than save an answer about words the
+project no longer holds. The context itself is stored nowhere and joins no comparison that judges
 a record's currency, so a record stays current when only the sentence changes
 afterwards. The record's `created` and `checked` stamps name `model` as a model actor. `record add` does
 not make a support record. `separate_context` is the caller's statement; the command cannot

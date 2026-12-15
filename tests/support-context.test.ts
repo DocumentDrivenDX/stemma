@@ -54,7 +54,7 @@ describe("the context bundle (SD-016 section 2)", () => {
     expect(context.after).toBe("");
     expect(context.section).toEqual(["A chapter", "An inner part"]);
     expect(context.neighbours).toEqual([]);
-    expect(context.context_sha256).toBe(digestOf({ sentence: context.sentence, before: context.before, after: context.after, section: context.section, neighbours: context.neighbours, ledger: context.ledger }));
+    expect(context.context_sha256).toBe(digestOf({ sentence: context.sentence, before: context.before, after: context.after, section: context.section, neighbours: context.neighbours }));
   });
 
   test("same inputs give the same bytes, twice over", () => {
@@ -123,7 +123,7 @@ describe("the context bundle (SD-016 section 2)", () => {
       expect(context.section).toEqual([]);
       expect(context.ledger).toBeUndefined();
       expect(context.neighbours).toEqual([{ kind: "allusion", match: "exact" }]);
-      expect(context.context_sha256).toBe(digestOf({ sentence: context.sentence, before: context.before, after: context.after, section: context.section, neighbours: context.neighbours, ledger: context.ledger }));
+      expect(context.context_sha256).toBe(digestOf({ sentence: context.sentence, before: context.before, after: context.after, section: context.section, neighbours: context.neighbours }));
     });
 
     test("a rewording sharing at least six words at Jaccard 0.8 or better gives match near, and less gives nothing", () => {
@@ -290,11 +290,13 @@ describe("the ledger fields in context (SD-016 slice 2)", () => {
     expect(canonical(context.ledger)).not.toContain("nothing more is known");
   });
 
-  test("the ledger facts ride inside the digest, so a changed row changes the bundle bytes", () => {
+  test("the ledger rides inside the bundle but out of the digest, so a moved row does not stale an earlier bundle (SD-016 slice 5a review)", () => {
     const held = prepareContext(corpus({ chapter: RICH }), CLAIM).context!;
     const moved = prepareContext(corpus({ chapter: RICH.replace('page="2"', 'page="3"') }), CLAIM).context!;
     expect(moved.ledger!.passage_place).not.toBe(held.ledger!.passage_place);
-    expect(moved.context_sha256).not.toBe(held.context_sha256);
+    // The words around the citation never moved, so the digest stands: recording mutates the ledger, and a
+    // bundle prepared before an earlier recording must still record (the review of 1d9968aa).
+    expect(moved.context_sha256).toBe(held.context_sha256);
     // The same inputs give the same bytes again, ledger included.
     expect(prepareContext(corpus({ chapter: RICH }), CLAIM).context!.context_sha256).toBe(held.context_sha256);
   });
@@ -340,12 +342,12 @@ describe("core neighbours: explicit and named (SD-016 slice 3b)", () => {
     expect(neighbour).toBeTruthy();
     expect(neighbour!.locator!.label).toBe("page");
     expect(neighbour!.locator!.value).toBe("W".repeat(CONTEXT_BOUNDS.neighbourField));
-    expect([...neighbour!.locator!.value].length).toBeLessThanOrEqual(CONTEXT_BOUNDS.neighbourField);
+    expect([...(neighbour!.locator!.value as string)].length).toBeLessThanOrEqual(CONTEXT_BOUNDS.neighbourField);
     // No control or bidi character survives anywhere in the bundle, and the digest still covers the fields.
     const json = canonical(context);
     expect(json.includes("\u202E")).toBe(false);
     expect(json.includes("\u0007")).toBe(false);
-    expect(context.context_sha256).toBe(digestOf({ sentence: context.sentence, before: context.before, after: context.after, section: context.section, neighbours: context.neighbours, ledger: context.ledger }));
+    expect(context.context_sha256).toBe(digestOf({ sentence: context.sentence, before: context.before, after: context.after, section: context.section, neighbours: context.neighbours }));
   });
 
   test("a capitalized family name used as attribution becomes a named neighbour; a lowercase form, an unlisted name, and a verbless opening give none",

@@ -40,7 +40,7 @@ judged blind or not judged at all.
 | `section` | Heading chain of the enclosing section (titles only) | at most 4 headings, 120 characters each |
 | `ledger` | For this citation: `status`, open finding codes and ids, `passage_place` result (`ok`, `wrong_place`, `partly_on_page`, `place_unknown`) | at most 8 findings; no extract text; no passage ids of any source but the cited one |
 | `neighbours` | Other references in `before`/`sentence`/`after`: `kind`, key, locator, claim id | at most 4, nearest first |
-| `context_sha256` | Digest of the canonical JSON of the fields above | — |
+| `context_sha256` | Digest of the canonical JSON of the fields above, the `ledger` left out (recording mutates the ledger) | — |
 
 `neighbours[].kind` is a closed enum fixed in slice 1: `explicit`, `ibid`,
 `pronoun`, `named`, `allusion` (section 3).
@@ -66,8 +66,11 @@ Rules.
    `ledger`. Passages of other sources (refused by `support.passage_source`) are
    never named.
 5. **Digest scope (FR-54).** `context_sha256` exists only to catch a
-   `prepare` -> `record` race: `support record` recomputes it and exits 5
-   (`stale_input`) if the sentence changed between the two calls. It is not
+   `prepare` -> `record` race: `support record` compares the context's words —
+   the sentence, the sides, the heading chain and the neighbours — with the
+   `ledger` left out of both sides of the comparison, because recording mutates
+   the ledger, and exits 5 (`stale_input`) if the manuscript around the citation
+   changed between the two calls. It is not
    stored in the support record and is not compared by `differences()`
    (support.ts:189-195). A record therefore stays current when only the
    sentence changes, as FR-54 requires (prd.md:664-665). The prompt version is
@@ -297,8 +300,8 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
    paraphrase-05b's inputs give that rule-8 context with an `allusion` neighbour of
    `match: exact`. Files: new check, `ledger.ts`, `support-context.ts`, CONTRACT-002
    C row, test (five).
-5a. **Record side.** `support record` verifies `context_sha256` for the race only
-   (not stored), recomputing the bundle through `planSupportRecord` with the same
+5a. **Record side.** `support record` verifies the context around the citation
+   for the race only (the digest itself is not stored), recomputing the bundle through `planSupportRecord` with the same
    `hints` the CLI builds in `save()` (slice 3c); CONTRACT-002 H text; JSON schema.
    Tests: a bundle carrying an `ibid` neighbour is recorded successfully; a changed
    sentence between prepare and record gives `stale_input`. Files: `support.ts`,
