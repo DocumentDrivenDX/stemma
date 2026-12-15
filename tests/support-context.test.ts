@@ -327,6 +327,27 @@ describe("core neighbours: explicit and named (SD-016 slice 3b)", () => {
       ]);
     });
 
+  test("a wild neighbour field rides through quotedText and stays under the field bound, and the context still comes (SD-016 slice 3f review)", () => {
+    // A locator value holding a bidi override, a bell, and four hundred code points: the review caught these
+    // reaching the bundle intact. Truncation keeps the bundle small, so the fit check still passes.
+    const wild = "\u202E\u0007" + "W".repeat(400);
+    const chapter = "# A chapter\n\nAn early sentence cites [@volume1850 page=\"" + wild + "\"]. "
+      + `[${WORDS}[@venn2024 page="3"]]{.claim ids="${CLAIM}"}\n`;
+    const made = prepareContext(withVenn(chapter), CLAIM);
+    expect(made.context_omitted).toBeUndefined();
+    const context = made.context!;
+    const neighbour = context.neighbours.find((n) => n.kind === "explicit" && n.key === "volume1850");
+    expect(neighbour).toBeTruthy();
+    expect(neighbour!.locator!.label).toBe("page");
+    expect(neighbour!.locator!.value).toBe("W".repeat(CONTEXT_BOUNDS.neighbourField));
+    expect([...neighbour!.locator!.value].length).toBeLessThanOrEqual(CONTEXT_BOUNDS.neighbourField);
+    // No control or bidi character survives anywhere in the bundle, and the digest still covers the fields.
+    const json = canonical(context);
+    expect(json.includes("\u202E")).toBe(false);
+    expect(json.includes("\u0007")).toBe(false);
+    expect(context.context_sha256).toBe(digestOf({ sentence: context.sentence, before: context.before, after: context.after, section: context.section, neighbours: context.neighbours, ledger: context.ledger }));
+  });
+
   test("a capitalized family name used as attribution becomes a named neighbour; a lowercase form, an unlisted name, and a verbless opening give none",
     () => {
       const chapter = "# A chapter\n\n"

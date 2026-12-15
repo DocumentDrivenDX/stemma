@@ -92,6 +92,7 @@ export const CONTEXT_BOUNDS = {
   perSide: 2,
   headings: 4,
   headingTitle: 120,
+  neighbourField: 120,
   bundleCodePoints: 3000,
   bundleBytes: 12000,
   ledgerFindings: 8,
@@ -236,10 +237,15 @@ function detectNeighbours(corpus: Corpus, chapter: Chapter, use: Use, shownBefor
       for (const s of byKey.get(cite.key) ?? []) namedHere.add(idOf(s)!);
       if (isPrepared(cite)) continue;
       const claim = chapter.claims.find((span) => span.citations.includes(cite))?.ids[0];
+      // A key and a locator ride into the bundle as text a model reads, so they pass through `quotedText` like
+      // every other author field, cut to `neighbourField` code points (the review of 1d9968aa: control and bidi
+      // characters must not reach a prompt from a citation record). Truncation keeps the bundle small enough that
+      // the fit check still passes, so a wild locator degrades instead of costing the context.
+      const field = (text: string): string => truncate(quotedText(text), CONTEXT_BOUNDS.neighbourField);
       found.push({
         neighbour: {
-          kind: "explicit", key: cite.key,
-          ...(cite.locator ? { locator: { label: cite.locator.label, value: cite.locator.value } } : {}),
+          kind: "explicit", key: field(cite.key),
+          ...(cite.locator ? { locator: { label: field(cite.locator.label), value: field(cite.locator.value) } } : {}),
           ...(claim === undefined ? {} : { claim }),
         },
         distance, order: sentence.start, at: cite.ordinal,
