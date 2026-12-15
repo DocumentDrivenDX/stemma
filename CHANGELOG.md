@@ -5,6 +5,15 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- The benchmark now measures SD-016's accept thresholds against a saved
+  main-branch baseline (`docs/stemma/02-design/benchmark-baseline-2026-12-15.txt`):
+  run `bun tests/benchmark/run-benchmark.ts --baseline <file>` after
+  `bun scripts/benchmark-slice.ts`. All eight gates pass — primary match 21 of
+  24, A-case primary 6 of 7, bundle rows 6 of 6, no-word closed 3 of 5, control
+  drift 0 of 13, bound violations 0, false flags 0, two runs byte-identical.
+  The gate is advisory like the run itself: a missed threshold fails review,
+  never the build (ADR-007). Nothing was tuned and no threshold changed.
+  (SD-016, slice 9)
 - A `.needs-source` mark now clears only on a citation with a bound key and a
   locator inside the marked span itself, or in a note whose marker lies in the
   span or in a sentence it overlaps. A citation written elsewhere in the same

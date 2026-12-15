@@ -239,6 +239,22 @@ attach both and a diff. Metrics 1 and 4 compare the two runs; 2, 3, 5, 6 read
 the branch run against the baseline above. Any missed threshold or changed
 control fails review.
 
+**Gate result (slice 9).** Measured on `easel/sd-016-slice4a2-allusion` against
+[`benchmark-baseline-2026-12-15.txt`](./benchmark-baseline-2026-12-15.txt),
+main's run saved verbatim with its machine-readable rows; reproduce with
+`bun scripts/benchmark-slice.ts` on each side, and the gate with
+`bun tests/benchmark/run-benchmark.ts --baseline <file>`. Every threshold
+passes, so none was reached by tuning and no threshold changed:
+primary match **21 of 24** (baseline 16 plus 03a, 05b, 06b, 09b, 12b — the
+five the threshold names; still missed only 07b, 10b and 11b, the three allowed);
+A-case primary match **6 of 7** (all but 07b); `bundle` rows **6 of 6**;
+no-word closed **3 of 5** (05b, 06b and 12b hold their named words from real
+detection; 10b and 11b keep `no word for this`); control drift **0 of 13**;
+bound violations **0** over the six bundle inputs and the chains the prose and
+locator fixtures reach `prepareSupport` through; false flags **0**; two runs
+byte-identical. The diff between the two runs: six `bundle` rows added, five
+cases moved from miss to match, the three allowed misses unchanged.
+
 **Advisory live run (not a merge gate).** Before release, run a real model on the
 24 inputs (invented data only), once with context and once with an unanchored
 baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag rate.
