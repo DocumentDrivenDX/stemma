@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { escapeFenceRuns, foldName, NEIGHBOUR_KINDS, prepareContext, quotedText, fit, claimSupport, CONTEXT_BOUNDS, planSupportRecord, prepareSupport, SourceTexts, type Neighbour, type NeighbourHint, type NeighbourKind } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
-import { type Document, matchAuthorDate } from "../packages/intake/src/index.ts";
+import { type Document, type Paragraph, matchAuthorDate } from "../packages/intake/src/index.ts";
 import { fold } from "../packages/intake/src/text.ts";
 import { AT, citation, content, project, source, standard, VOLUME, type Rec } from "./source-view-fixture.ts";
 
@@ -425,7 +425,7 @@ describe("core neighbours: explicit and named (SD-016 slice 3b)", () => {
         paragraphs: [
           { text: item.doc, location: "body" },
           { text: "References", location: "body", headingLevel: 1 },
-          ...entries.map((text) => ({ text, location: "body" })),
+          ...entries.map((text): Paragraph => ({ text, location: "body" })),
         ],
       };
       const intakeNames = matchAuthorDate([intakeDoc]).namedAttributions.map((n) => n.text).sort();
