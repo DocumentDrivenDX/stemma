@@ -76,7 +76,7 @@ Rules.
    reader; neighbours ordered by position then id.
 7. **Prompt file.** The new rules live in `skills/stemma/prompts/support/2.md`.
    `1.md` stays released; records judged under 1 stay current.
-8. A pair cited nowhere gets `context: null` (`context_omitted: "not_cited"`).
+8. A pair cited nowhere gets `context: null` (`context_omitted: "not_cited"`), except that when slice 4 finds an allusion to the claim, `context` holds that allusive sentence as `sentence`, with the allusion as its one neighbour and no `before`/`after`. This is what lets paraphrase-05b (a claim that stands bare) show the judge its allusion.
 
 ## 3. How implicit or subtle references are represented
 
@@ -96,17 +96,35 @@ their inputs live:
 - `named` (core): a source family name used as attribution with no bracket.
   Fold each source's `contributions[].as_printed.family` and `citation_key`
   with `foldName`/`describe()` (checks/metadata.ts); a whole-word match of a
-  family of at least 3 letters in the sentence, with no keyed citation in that
-  sentence naming the same source, gives a `named` neighbour listing every
-  matching source id. Several matches are all listed.
+  family of at least 3 letters that is written capitalized in the sentence
+  (`Wood`, not `wood`) and is not the sentence's first word unless the next word
+  is an attribution verb (`says`, `argues`, `disagrees`, `finds`, `notes`, `holds`,
+  `claims`, `writes`; one list, shared with 3a) gives a `named` neighbour, unless a
+  keyed citation in that sentence already names the same source. This keeps `Wood
+  says...` and drops `Wood is hard.` and `Hunt for the lamp.`. Several matches are
+  all listed. 3a (intake, over a document's own reference list) and 3b (core, over
+  source records) are two implementations of one idea and may disagree; both use the
+  same capitalization rule and verb list, and slice 3b's test runs the 03a sentence
+  through both and fails if their answers differ.
 - `ibid` and `pronoun` (intake, passed in): `bindNote` and the attribution
   readers live in `@stemma/intake`. Core defines a `NeighbourHint` type and
-  `prepareContext` takes an optional `hints` argument (default none; core never
-  reads intake). The one caller that sees both packages, the CLI
-  (`packages/cli/src/commands/support.ts`), builds the hints with a new
-  `packages/intake/src/context-hints.ts` and passes them in. Library callers and
-  the benchmark pass none or build them the same way; with none, these two kinds
-  are simply absent. No other caller changes.
+  `prepareSupport` takes an optional `hints` argument (default none; core never
+  reads intake) and hands it to `prepareContext`. `planSupportRecord` also calls
+  `prepareSupport` (support.ts:428) to recompute the bundle and now its context
+  digest, so it takes the same `hints`; if it did not, a bundle with an `ibid` or
+  `pronoun` neighbour would fail `context_sha256` with a spurious `stale_input`.
+  The CLI (`packages/cli/src/commands/support.ts`), the one caller that sees both
+  packages, builds the hints with one function in both `prepare()` and `save()`
+  (the `support record` path), so both see the same neighbours. Tests and the
+  benchmark build hints the same way. With none, these two kinds are absent.
+  Hints come from `packages/intake/src/context-hints.ts`: it builds the
+  `NoteContext` that `bindNote` needs (note-binding.ts:190) from a `Corpus` and the
+  claim's note. `works`: one `Work` for each active source record (`id`,
+  `key` = `citation_key`, `descriptions` from intake's `describe(record)`,
+  `entries` empty). `cited`: the keys cited earlier in the chapter in reading
+  order, from `cited()`. `previous` and `previousCandidates`: from the chapter's
+  note before this one, when it holds exactly one resolved citation. `earlierUnbound`:
+  true when an earlier note of the chapter holds an unbound (`?`) citation.
 - `ibid`: resolved or ambiguous; `ambiguous: true` lists every eligible
   predecessor source (from note binding).
 - `pronoun`: attribution with no recoverable antecedent: `antecedent: null`.
@@ -139,7 +157,7 @@ its own gold (section 5); prose-07b gets none. Today column is the primary stage
 | attrib-03b | `none`, gold `none` | match | `pronoun` neighbour, `antecedent: null` (control for the bundle) |
 | ibid-04b | `uncertain` | match | `ibid` neighbour with `ambiguous: true` and both candidates (control) |
 | paraphrase-05b | `unverifiable:not_cited`, gold no word | miss | `allusion` neighbour from detection (slice 4) |
-| quotes-06b | `none`, gold no word | miss | two `explicit` neighbours in one sentence; `explicit` neighbours (slice 3b, core); the manuscript reader reports the two-key target for the primary stage (slice 3e) |
+| quotes-06b | `none`, gold no word | miss | two `explicit` neighbours in one sentence; `explicit` neighbours (slice 3b, core); the manuscript reader reports the two-key target for the primary stage (slice 3f; closed by the gold migration in 6a) |
 | prose-07b | ledger `quiet_current`, gold flagged | miss | no bundle row: its sentence equals its claim (`proseChain` builds both from the inverted text), so the bundle shows a quiet ledger and nothing wrong. The fault is claim against passage, which is the judge's job; live advisory run only, a documented blind spot of the offline stage |
 | locator-08b | ledger `flagged:stale` | match | `ledger.passage_place = wrong_place` in the bundle; prompt: not `supported` without `problems` (control) |
 
@@ -185,7 +203,7 @@ words now and adds them to `VOCABULARY`: 05b `flag:allusion_exact`, 06b
 gold and every accepted list is frozen. A case counts as closed only when its
 stage observer returns that word from real detection logic on the case's inputs
 (not a constant, not a lookup by case id). Required: 3 of 5, namely 05b (slice
-4), 06b (slice 3e), 12b (slice 7). 10b and 11b keep `no word for this`.
+4), 06b (slice 3f), 12b (slice 7). 10b and 11b keep `no word for this`.
 
 **Metrics.**
 1. Primary match, of 24 (needs both runs; baseline 16).
@@ -221,51 +239,79 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
 2. **Ledger fields in context.** Attach `status`, finding codes, `passage_place`
    from `buildLedger`; no extract, no foreign passage ids. Files:
    `support-context.ts`, `ledger.ts` (row picker export), test.
-3a. **Intake matcher: unbracketed named attribution (intake only).** A name that
-   matches the reference list, used as attribution with no bracketed form, returns
-   `candidate`. Closes the 03a primary stage. Its test asserts reflist-01a/b,
-   device-02a/b and attrib-03b are unchanged (reflist-01b stays `candidate`,
-   03b stays `none`). Files: `packages/intake/src/match.ts`, test.
+3a. **Intake matcher: unbracketed named attribution (intake only).** A capitalized
+   name that matches the reference list, followed by an attribution verb (the shared
+   list of section 3), and with no bracketed form, returns `candidate`. Closes the
+   03a primary stage. This is a user-visible change for every imported document, not
+   only the benchmark: a bare name now yields a `candidate` for the author to
+   confirm, where it yielded nothing. The slice adds a release note line and, if
+   intake behaviour is specified in CONTRACT-003, the sentence saying so (check and
+   say which). Its test asserts reflist-01a/b, device-02a/b and attrib-03b are
+   unchanged (reflist-01b stays `candidate`, 03b stays `none`) and that a bare
+   common word equal to a family name (`Wood is hard.` against a listed Wood) yields
+   no candidate. Files: `packages/intake/src/match.ts`, test, release note.
 3b. **Core neighbours: `explicit` and `named`.** `prepareContext` fills these from
-   manuscript sentences and source records only (see section 3); no import from
-   intake. Files: `packages/core/src/support-context.ts`, test (a bundle test with
-   the 03a and 06b inputs; reflist-01b not touched here, 3a owns that check).
-3c. **`ibid` hints (intake plus CLI).** The `NeighbourHint` type and `hints`
-   argument in core; `packages/intake/src/context-hints.ts` classifies an ibid note
-   with `ibid()`/`bindNote` and lists predecessor candidates; the CLI support
-   command passes them. Files: `support-context.ts`, `context-hints.ts`,
-   `packages/intake/src/index.ts` (export), `packages/cli/src/commands/support.ts`, test.
-3d. **`pronoun` hints.** Extends `context-hints.ts`: a sentence whose subject is a
+   manuscript sentences and source records only (section 3); no import from
+   intake. It builds its own invented fixture (a chapter with two keyed citations in
+   one block, one sentence with an unbracketed family name, and the 03a sentence),
+   since the 03a and 06b benchmark inputs hold no cited pair or manuscript; it also
+   runs the 03a sentence through 3a's matcher and asserts the two agree. Files:
+   `packages/core/src/support-context.ts`, test.
+3c. **Hints plumbing (core and CLI).** The `NeighbourHint` type; an optional `hints`
+   argument on `prepareContext`, `prepareSupport` and `planSupportRecord`
+   (forwarded in `support.ts`); a CLI function building hints, a stub returning none
+   here, called in both `prepare()` and `save()`. Stub test: a hand-made `ibid` hint
+   appears in the prepared bundle, and `support record` of that bundle succeeds.
+   Files: `support-context.ts`, `support.ts`, `packages/cli/src/commands/support.ts`,
+   test.
+3d. **`ibid` classifier (intake).** `packages/intake/src/context-hints.ts` classifies
+   an ibid note with `ibid()` and `bindNote` over the `NoteContext` described in
+   section 3, listing predecessor candidates, and the CLI function calls it. Files:
+   `context-hints.ts`, `packages/intake/src/index.ts` (export),
+   `packages/cli/src/commands/support.ts`, test.
+3e. **`pronoun` hints.** Extends `context-hints.ts`: a sentence whose subject is a
    pronoun with an attribution verb and no antecedent (no keyed citation, no listed
    family name in it or the sentence before) gives `pronoun`, `antecedent: null`.
    Files: `context-hints.ts`, test.
-3e. **Reader: two-key quote target.** The manuscript reader marks a quotation
-   under a bracket of two or more keys as ambiguous instead of dropping the key
-   (closes the 06b primary stage; `Quotation.citation` stays absent as today, a new
-   field names the keys). Files: `packages/manuscript/src/model.ts`,
-   the reader module, test.
+3f. **Reader: two-key quote target.** The manuscript reader keeps the keys of a
+   quotation under a bracket of two or more keys, in a new optional field
+   (`Quotation.citation` stays absent as today). The reader has three push sites
+   for quotations (`packages/manuscript/src/index.ts` near lines 274, 299 and 324);
+   all three set the field. The 06b observer `quoteDecision` (tests/benchmark/cases.ts)
+   and its gold are unchanged here and move to `flag:two_key_quote` only in slice 6a,
+   which is what closes 06b; this slice only supplies the detection. Its test
+   confirms the tests asserting `Quotation`'s shape (tests/manuscript-blocks.test.ts,
+   tests/manuscript.test.ts) still hold. Files: `packages/manuscript/src/model.ts`,
+   `packages/manuscript/src/index.ts`, test.
 4. **Allusion detection and `reference.implicit`.** Normalized match with the
    0.8 threshold; ledger finding; never `current`. Files: new check,
    `ledger.ts`, CONTRACT-002 C row, test.
 5a. **Record side.** `support record` verifies `context_sha256` for the race only
-   (not stored); CONTRACT-002 H text; JSON schema. Files: `support.ts`,
-   CONTRACT-002, schema, test.
+   (not stored), recomputing the bundle through `planSupportRecord` with the same
+   `hints` the CLI builds in `save()` (slice 3c); CONTRACT-002 H text; JSON schema.
+   Tests: a bundle carrying an `ibid` neighbour is recorded successfully; a changed
+   sentence between prepare and record gives `stale_input`. Files: `support.ts`,
+   `packages/cli/src/commands/support.ts`, CONTRACT-002, schema, test.
 5b. **Prompt side.** New `skills/stemma/prompts/support/2.md` with the rules of
    section 2; SKILL.md; release entry; prompt test.
 6a. **Vocabulary, gold migration and bundle rows on existing fixtures.** The three
-   `flag:` words, the 05b/06b/12b gold migration, and `bundle` rows for 05b, 06b,
-   08b, which already have a cited pair. Files: `cases.ts`, `benchmark.test.ts`.
-6b. **New fixtures for 03a, 03b, 04b.** Those cases hold only intake or note-binding
-   inputs, with no claim, passage or manuscript, so `prepareSupport` cannot run
-   on them: this slice adds a cited claim-passage pair and a manuscript for each
-   (invented), their three `bundle` rows, and the stub-judge ablation test.
+   `flag:` words, the 05b/06b/12b gold migration (this is what closes 06b: the
+   observer then returns `flag:two_key_quote` from 3f's keys), and `bundle` rows for
+   05b and 08b. 05b has a claim-passage pair but no citation (its chapter lets the
+   words stand bare), so its row relies on section 2 rule 8; 08b has a cited pair.
+   06b has neither, so its bundle row is in 6b. Files: `cases.ts`, `benchmark.test.ts`.
+6b. **New fixtures for 03a, 03b, 04b, 06b.** Those cases hold only intake,
+   note-binding or reader inputs, with no claim, passage or manuscript, so
+   `prepareSupport` cannot run on them: this slice adds a cited claim-passage pair
+   and a manuscript for each (invented), their four `bundle` rows, and the
+   stub-judge ablation test.
    Files: `cases.ts`, `benchmark.test.ts`, a fixture file.
 7. **`number.present` cited-page figure.** Closes 12b. Files: check, test.
 8. **`draft.marked` citation inside the marked sentence.** Closes 09b. Files: check, test.
 9. **Metrics and baseline.** Metrics 1-6 in `run-benchmark.ts`; the main-branch
    baseline file. Files: `run-benchmark.ts`, baseline txt.
 
-Order: 1, 2, 3a, 3b, 3c, 3d, 3e, 4, 5a, 5b, 6a, 6b, 7, 8, 9. Slices 7 and 8 are deterministic defects,
+Order: 1, 2, 3a, 3b, 3c, 3d, 3e, 3f, 4, 5a, 5b, 6a, 6b, 7, 8, 9. Slices 7 and 8 are deterministic defects,
 independent of the judge, and must land before slice 9, which runs the before/after
 gate because the accept thresholds need 12b and 09b closed.
 
