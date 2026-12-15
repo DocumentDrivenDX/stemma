@@ -2,9 +2,9 @@
 // its bounds, how it degrades instead of failing, and what the record keeps of it.
 // All text is invented; no model is called. These tests do not repeat the bundle
 // or record tests in support.test.ts: they cover the context fields, the caps, the
-// digest, the ledger fields (slice 2), and that `context` travels through `support record` unstored.
+// digest, the ledger fields (slice 2), the hint plumbing (slice 3c), and that `context` travels through `support record` unstored.
 import { describe, expect, test } from "bun:test";
-import { escapeFenceRuns, NEIGHBOUR_KINDS, prepareContext, quotedText, fit, claimSupport, CONTEXT_BOUNDS, planSupportRecord, prepareSupport, SourceTexts, type Neighbour, type NeighbourKind } from "@stemma/core";
+import { escapeFenceRuns, NEIGHBOUR_KINDS, prepareContext, quotedText, fit, claimSupport, CONTEXT_BOUNDS, planSupportRecord, prepareSupport, SourceTexts, type Neighbour, type NeighbourHint, type NeighbourKind } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
 import { type Document, matchAuthorDate } from "../packages/intake/src/index.ts";
 import { AT, citation, content, project, source, standard, VOLUME, type Rec } from "./source-view-fixture.ts";
@@ -367,5 +367,59 @@ describe("the record side of the context (FR-54; SD-016 section 2 rule 5)", () =
     const pair = support.pairs.find((p) => p.passage.id === "psg-onepage00001")!;
     expect(pair.status).toBe("supported");
     expect(pair.current.map((r) => r.changed)).toEqual([[]]);
+  });
+});
+
+// SD-016 slice 3c: the hints plumbing. Core classifies nothing: intake hands over what it detected (slices 3d
+// and 3e fill the list), and `prepareContext` folds each hint into the neighbours behind the detected ones.
+// These tests hand-make the hints the design asks for and check that they reach the bundle and that
+// `support record` accepts them; comparing the recomputed context digest is slice 5a's test.
+
+describe("hint plumbing: ibid and pronoun neighbours (SD-016 slice 3c)", () => {
+  const hints: NeighbourHint[] = [
+    { kind: "ibid", ambiguous: true, candidates: ["volume1850", "other1850"] },
+    { kind: "pronoun", antecedent: null },
+  ];
+  const answer = (): Rec => ({ model: "invented-judge", separate_context: true, verdict: "supported", quoted: "nothing more is known" });
+  let tokens = 0;
+  const token = () => `invented${String(++tokens).padStart(12, "0")}`;
+
+  test("a hand-made ibid hint appears in the prepared bundle, and rides inside the digest", () => {
+    const c = corpus({ chapter: RICH });
+    const plain = prepareSupport(c, new SourceTexts(c), CLAIM, "psg-onepage00001");
+    expect(plain.context!.neighbours).toEqual([]);
+    const bundle = prepareSupport(c, new SourceTexts(c), CLAIM, "psg-onepage00001", hints);
+    expect(bundle.context!.neighbours).toEqual(hints);
+    // The hints ride in the canonical JSON the digest covers, so a later comparison sees them.
+    expect(bundle.context!.context_sha256).not.toBe(plain.context!.context_sha256);
+  });
+
+  test("the hints ride behind the detected neighbours, a repeated one drops, and the cap holds the list at four", () => {
+    const chapter = "# A chapter\n\n"
+      + "An early sentence cites [@other1850 page=\"7\"]. "
+      + `[${WORDS}[@volume1850 page="2"]]{.claim ids="${CLAIM}"}\n`;
+    const context = prepareContext(corpus({ chapter }), CLAIM, [
+      { kind: "ibid", key: "volume1850" },
+      { kind: "pronoun", antecedent: null },
+      { kind: "ibid", key: "volume1850" },
+      { kind: "ibid", ambiguous: true, candidates: ["other1850"] },
+      { kind: "ibid", key: "other1850" },
+    ]).context!;
+    // The third hint repeats the first and drops; the fifth never enters, because the capped list stays at four.
+    expect(context.neighbours).toEqual([
+      { kind: "explicit", key: "other1850", locator: { label: "page", value: "7" } },
+      { kind: "ibid", key: "volume1850" },
+      { kind: "pronoun", antecedent: null },
+      { kind: "ibid", ambiguous: true, candidates: ["other1850"] },
+    ]);
+  });
+
+  test("`support record` of a bundle prepared with hints succeeds: the hints argument is accepted", () => {
+    // Nothing is compared here yet — slice 5a makes `planSupportRecord` check the recomputed context digest —
+    // so this only proves the hints argument is accepted on the way through, as slice 3c asks.
+    const c = corpus({ chapter: RICH });
+    const bundle = prepareSupport(c, new SourceTexts(c), CLAIM, "psg-onepage00001", hints);
+    const made = planSupportRecord(c, { input: JSON.stringify({ ...bundle, ...answer() }), now: new Date(AT), token, hints });
+    expect((JSON.parse(made.text) as Rec).verdict).toBe("supported");
   });
 });

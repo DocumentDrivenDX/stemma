@@ -14,7 +14,7 @@ import { PROBLEMS } from "./findings.ts";
 import { SourceTexts } from "./matching/texts.ts";
 import { InvalidInput, stampTime } from "./operations.ts";
 import { anchorsOf, textAt } from "./passages.ts";
-import { type ContextOmitted, prepareContext, type SupportContext } from "./support-context.ts";
+import { type ContextOmitted, type NeighbourHint, prepareContext, type SupportContext } from "./support-context.ts";
 import type { Evidence } from "./report.ts";
 import { claimLinks, isReviewed } from "./review.ts";
 
@@ -307,8 +307,10 @@ const INPUT_FIELDS = [
   "prompt_id", "prompt_version",
 ] as const;
 
-/** The bundle for one claim and one passage offered as its support, from the records and source text as they are. */
-export function prepareSupport(corpus: Corpus, texts: SourceTexts, claim: string, passage: string): SupportInput {
+/** The bundle for one claim and one passage offered as its support, from the records and source text as they
+ * are. `hints` are the neighbour hints intake classifies and hands over (SD-016 section 3, slice 3c); with none
+ * given, the `ibid` and `pronoun` kinds are absent from the context. */
+export function prepareSupport(corpus: Corpus, texts: SourceTexts, claim: string, passage: string, hints: readonly NeighbourHint[] = []): SupportInput {
   const record = claimsById(corpus).get(claim);
   if (!record) throw new InvalidInput(`No claim in effect has the ID ${claim}.`);
   if (record.problems.some((p) => p.reason === "record_invalid")) throw new InvalidInput(`The claim ${claim} breaks a record rule. \`check\` explains it.`);
@@ -320,7 +322,7 @@ export function prepareSupport(corpus: Corpus, texts: SourceTexts, claim: string
   if (state.state !== "ok") throw new InvalidInput(`The passage ${passage} cannot be judged: ${state.why.join("; ")}.`);
   const data = state.record!.data!;
   if (state.record!.problems.some((p) => p.reason === "record_invalid")) throw new InvalidInput(`The passage ${passage} breaks a record rule. \`check\` explains it.`);
-  const context = prepareContext(corpus, claim);
+  const context = prepareContext(corpus, claim, hints);
   return {
     schema: SUPPORT_INPUT_SCHEMA,
     claim, claim_text: claimText(record), claim_sha256: sha256(claimText(record)),
@@ -409,7 +411,7 @@ export function answerProblems(answer: JsonObject, passageText: string): string[
  * the answer's fields added. It is saved only while the bundle still says what
  * the project holds.
  */
-export function planSupportRecord(corpus: Corpus, request: { input: string; now: Date; token: () => string }): RecordWrite & { verdict: Verdict; model: string } {
+export function planSupportRecord(corpus: Corpus, request: { input: string; now: Date; token: () => string; hints?: readonly NeighbourHint[] }): RecordWrite & { verdict: Verdict; model: string } {
   let parsed;
   try {
     parsed = parseJson(request.input);
@@ -435,7 +437,10 @@ export function planSupportRecord(corpus: Corpus, request: { input: string; now:
   }
   let now: SupportInput;
   try {
-    now = prepareSupport(corpus, new SourceTexts(corpus), String(input.claim), String(input.passage));
+    // The same hints the caller built for `prepare` ride along (SD-016 section 3): when slice 5a makes this
+    // compare the recomputed context digest, a bundle prepared with an `ibid` or `pronoun` hint must not fail
+    // it with a spurious `stale_input` just because the hints differ here.
+    now = prepareSupport(corpus, new SourceTexts(corpus), String(input.claim), String(input.passage), request.hints ?? []);
   } catch (error) {
     if (error instanceof InvalidInput) throw new StaleSupport(error.message);
     throw error;

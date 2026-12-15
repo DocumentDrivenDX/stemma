@@ -31,6 +31,22 @@ export interface Neighbour {
   locator?: JsonObject;
   /** The claim ID this neighbour points at, where one is known. */
   claim?: string;
+  /** An `ibid` whose referent cannot be told apart stands `ambiguous`, and `candidates` lists every eligible
+   * predecessor source, nearest first (SD-016 section 3). */
+  ambiguous?: boolean;
+  /** The candidate keys of an ambiguous `ibid`, nearest first. */
+  candidates?: string[];
+  /** What a `pronoun` attribution points at; `null` when no antecedent could be recovered (SD-016 section 3). */
+  antecedent?: string | null;
+}
+
+/** One neighbour intake classified and handed to core instead of core detecting it itself (SD-016 section 3):
+ * an `ibid`, resolved or ambiguous, and a `pronoun` attribution with no recoverable antecedent. Core never
+ * imports or runs intake: `prepareContext` takes an optional list of these hints (default none) and folds each
+ * into the bundle's neighbours, so with none given the `ibid` and `pronoun` kinds are simply absent. Slices 3d
+ * and 3e fill the list; slice 3c builds the plumbing around it. */
+export interface NeighbourHint extends Neighbour {
+  kind: "ibid" | "pronoun";
 }
 
 /** The surrounding context of one citation (SD-016 section 2). Every text field is quoted author text. */
@@ -229,6 +245,19 @@ function detectNeighbours(corpus: Corpus, chapter: Chapter, use: Use, nearby: Se
     .slice(0, NEIGHBOUR_MAX).map((entry) => entry.neighbour);
 }
 
+/** Folds the hints into the detected neighbours (SD-016 section 3, slice 3c): each hint joins the list as its
+ * own entry behind the detected ones, which carry positions, and a hint repeating a kept neighbour of the same
+ * kind and key drops out. Core classifies nothing here; the list stays capped at `NEIGHBOUR_MAX`, nearest first. */
+function withHints(detected: Neighbour[], hints: readonly NeighbourHint[]): Neighbour[] {
+  const kept = [...detected];
+  for (const hint of hints) {
+    if (kept.length >= NEIGHBOUR_MAX) break;
+    if (kept.some((n) => n.kind === hint.kind && n.key === hint.key)) continue;
+    kept.push(hint);
+  }
+  return kept;
+}
+
 /** The result of one preparation: a context, or none and the reason. */
 export interface PreparedContext {
   context: SupportContext | null;
@@ -266,9 +295,11 @@ export function fit(fields: ContextFields): { context: ContextFields | null; con
  * then `before`, then neighbours beyond the nearest 2, and gives up with
  * `bundle_too_large` only if what remains still exceeds the caps. A sentence
  * over 600 code points gives `sentence_too_long`; a pair cited nowhere gives
- * `not_cited`. The ledger fields ride along as codes and ids only (slice 2). Same inputs, same bytes.
+ * `not_cited`. The ledger fields ride along as codes and ids only (slice 2).
+ * `hints` are the neighbour hints intake classifies and hands over (SD-016 section 3, slice 3c); core runs no
+ * classifier itself, and with none given the `ibid` and `pronoun` kinds are absent. Same inputs, same bytes.
  */
-export function prepareContext(corpus: Corpus, claim: string): PreparedContext {
+export function prepareContext(corpus: Corpus, claim: string, hints: readonly NeighbourHint[] = []): PreparedContext {
   const uses = cited(corpus).uses.filter((use) => use.claims.includes(claim));
   const use = uses.find((candidate) => candidate.sentence !== undefined && quotedText(candidate.sentence.text).trim() !== "");
   if (!use?.sentence) return { context: null, context_omitted: "not_cited" };
@@ -299,6 +330,9 @@ export function prepareContext(corpus: Corpus, claim: string): PreparedContext {
       neighbours = detectNeighbours(corpus, chapter, use, nearby, place, chapter.sentences.indexOf(held));
     }
   }
+  // Slice 3c: the hints intake hands over (`ibid` and `pronoun`) fold in behind the detected neighbours, each
+  // riding into the bundle as its own entry; with none given those two kinds are absent (SD-016 section 3).
+  neighbours = withHints(neighbours, hints);
 
   // Degrading, not failing (SD-016 section 2 rule 2): `fit` drops in this order while the bundle is over its caps.
   // Slice 2: the ledger's own view of this citation rides along as codes and ids only, capped at
