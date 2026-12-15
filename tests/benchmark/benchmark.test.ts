@@ -147,7 +147,10 @@ describe("benchmark slice (advisory)", () => {
     // reaches no bundle would leave the verdict standing, and the ablation would fail. An absent field has
     // nothing to drop and stands aside; the digest field is derived from the others and is not routed content.
     const fields: Array<keyof SupportContext> = ["sentence", "before", "after", "section", "neighbours", "ledger"];
-    for (const { id, context } of bundleInputs()) {
+    for (const { id, context: prepared } of bundleInputs()) {
+      // Adjacent prose is present in the routing contract even when today's six prepared
+      // fixtures happen to leave `after` empty. Force one real value through the stub.
+      const context = id === "attrib-03a" ? { ...prepared, after: "The next sentence supplies adjacent context." } : prepared;
       const full = stubJudgeVerdict(context);
       expect(full, `${id}: the stub abstains`).not.toBe("abstain:no_context");
       for (const field of fields) {
@@ -155,6 +158,12 @@ describe("benchmark slice (advisory)", () => {
         const copy = { ...context } as Record<string, unknown>;
         delete copy[field];
         expect(stubJudgeVerdict(copy as unknown as SupportContext), `${id}: dropping ${field} left the verdict standing`).not.toBe(full);
+      }
+      if (id === "attrib-03a") {
+        expect(context.after).toBe("The next sentence supplies adjacent context.");
+        const withoutAfter = { ...context } as Record<string, unknown>;
+        delete withoutAfter.after;
+        expect(stubJudgeVerdict(withoutAfter as unknown as SupportContext)).not.toBe(full);
       }
     }
   });
