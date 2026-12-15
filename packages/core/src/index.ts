@@ -73,6 +73,7 @@ export * from "./evidence-documents.ts";
 export * from "./document-text.ts";
 export * from "./document-file.ts";
 export * from "./intake-groups.ts";
+export * from "./attribution-verbs.ts";
 export { type ChoicePlan, type ChoiceRequest, planChoice, ROUND_ACTIONS, type RoundAction } from "./rounds.ts";
 export { renderChoice, renderRoundsStatus, type RoundsStatus, roundsStatus } from "./rounds-status.ts";
 export * from "./support.ts";

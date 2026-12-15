@@ -940,3 +940,76 @@ describe("US-113: years alone after a citation", () => {
     expect(read(text)).toBe("unlinked mixed_parts");
   });
 });
+
+// SD-016 slice 3a: a family name used as attribution with no bracketed form returns a candidate.
+describe("SD-016 slice 3a: unbracketed named attribution", () => {
+  const VENN = "Venn, E. 2024. Quiet Lamps. Vale Press.";
+  const withList = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, VENN);
+  /** The names offered, each with its place and the entries it could name. */
+  const named = (r: AuthorDateResult) => r.namedAttributions.map((n) => `${n.text}@${n.start}-${n.end} -> ${n.entries.map((e) => `${e.file}:${e.paragraph} (${e.why})`).join("; ")}`);
+  /** As the benchmark reads intake (tests/benchmark/cases.ts): brackets alone decide, so the controls below cannot drift. */
+  const intakeDecision = (r: AuthorDateResult): string => {
+    const items = r.brackets.flatMap((b) => ("items" in b ? b.items : []));
+    if (items.length === 0) return "none";
+    if (items.every((i) => i.state === "linked")) return "link";
+    if (items.some((i) => i.state === "unresolved" && i.candidates.length > 0)) return "candidate";
+    return "unresolved";
+  };
+
+  test("the benchmark controls keep their decisions (reflist-01a/b, device-02a/b, attrib-03b)", () => {
+    // reflist-01a: the list sits in the same document as the prose that cites it.
+    expect(intakeDecision(matchAuthorDate([withList("Our unit found it. (Venn 2024)")]))).toBe("link");
+    // reflist-01b: the list sits in another document, so the bracket stays a candidate; the prose names no family.
+    const cross = matchAuthorDate([doc("a.docx", "Our unit found it. (Venn 2024)"), doc("b.docx", { h: 1, text: "References" }, VENN)]);
+    expect(intakeDecision(cross)).toBe("candidate");
+    expect(named(cross)).toEqual([]);
+    // device-02a: the bracket follows the author's name and cites the listed work.
+    expect(intakeDecision(matchAuthorDate([withList("Venn (2024) found it.")]))).toBe("link");
+    // device-02b: the same bracket follows a unit's name instead of an author's.
+    expect(intakeDecision(matchAuthorDate([withList("Our unit (2024) found it.")]))).toBe("none");
+    // attrib-03b: the attribution is pronoun-only, and no name stands bare either.
+    const she = matchAuthorDate([withList("She disputed it.")]);
+    expect(intakeDecision(she)).toBe("none");
+    expect(named(she)).toEqual([]);
+  });
+
+  test("a bare family name before an attribution verb offers the entries of the document's own list", () => {
+    const r = matchAuthorDate([withList("Venn disagrees with the method.")]);
+    expect(named(r)).toEqual(["Venn@0-4 -> one.docx:2 (matches)"]);
+    expect(r.namedAttributions[0]!.sentence).toBe("Venn disagrees with the method.");
+    expect(r.namedAttributions[0]!.entries[0]).toMatchObject({ file: "one.docx", paragraph: 2, asFound: VENN });
+    expect(r.counts.examined).toBe(0);
+  });
+
+  test("a capitalized common word equal to a family name yields no candidate", () => {
+    // SD-016 §3 keeps `Wood says...` and drops `Wood is hard.` and `Hunt for the lamp.`.
+    const woodDoc = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, "Wood, R. 2020. Hard Words. Vale Press.");
+    expect(matchAuthorDate([woodDoc("Wood is hard.")]).namedAttributions).toEqual([]);
+    expect(matchAuthorDate([woodDoc("Hunt for the lamp.")]).namedAttributions).toEqual([]);
+    const says = matchAuthorDate([woodDoc("Wood says the lamps are quiet.")]);
+    expect(says.namedAttributions.map((n) => n.text)).toEqual(["Wood"]);
+    // A name written lowercase is no attribution.
+    expect(matchAuthorDate([withList("venn disagrees with the method.")]).namedAttributions).toEqual([]);
+  });
+
+  test("a family of fewer than three letters is no attribution", () => {
+    const d = doc("one.docx", "Zu disagrees with the method.", { h: 1, text: "References" }, "Zu, K. 2020. Quiet Lamps. Vale Press.");
+    expect(matchAuthorDate([d]).namedAttributions).toEqual([]);
+  });
+
+  test("a keyed citation in the same sentence already naming the source drops the bare name", () => {
+    const r = matchAuthorDate([withList("Venn disagrees with the method (Venn 2024).")]);
+    expect(r.namedAttributions).toEqual([]);
+    expect(r.brackets.map((b) => b.state)).toEqual(["linked"]);
+  });
+
+  test("every listed name in a sentence is offered, wherever it stands", () => {
+    const d = doc("one.docx", "Brel argues that Venn disagrees.", { h: 1, text: "References" },
+      "Brel, K. 2001. Weirs. Vale Press.", "Venn, E. 2024. Quiet Lamps. Vale Press.");
+    const r = matchAuthorDate([d]);
+    expect(r.namedAttributions.map((n) => n.text)).toEqual(["Brel", "Venn"]);
+    // The same name twice in one sentence is offered once, at its first stand.
+    const twice = matchAuthorDate([withList("Venn disagrees, and Venn holds.")]);
+    expect(twice.namedAttributions.map((n) => n.text)).toEqual(["Venn"]);
+  });
+});
