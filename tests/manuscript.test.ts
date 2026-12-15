@@ -193,10 +193,12 @@ describe("quotations", () => {
     const targets = (text: string) => chapter(text).quotations.map((q) => [q.form, q.keys]);
     expect(targets('One says "Bright" [@venn2024] and "Dim" [@hue2023].\n')).toEqual([["double", undefined], ["double", undefined]]);
     expect(targets('One says ["Bright"]{.quote} [@venn2024] and ["Dim"]{.quote} [@hue2023].\n')).toEqual([["marked", undefined], ["marked", undefined]]);
-    // A two-key bracket anywhere in the sentence still records its competition on the sentence's quotations, as
-    // the explicit-cite test above expects; single-key brackets never do.
+    // Each quotation reads the bracket written after it (the review of b49db2bb): Bright keeps the two-key
+    // bracket's competition, while Dim stands under its own single-key bracket, cites it, and competes with
+    // nothing — an earlier bracket of the sentence belongs to the quotation before it.
     const mixed = chapter('One says "Bright" [@venn2024; @hue2023] and "Dim" [@other1850].\n').quotations;
-    expect(mixed.map((q) => q.keys)).toEqual([["venn2024", "hue2023"], ["venn2024", "hue2023"]]);
+    expect(mixed.map((q) => q.keys)).toEqual([["venn2024", "hue2023"], undefined]);
+    expect(mixed.map((q) => q.citation?.key ?? null)).toEqual([null, "other1850"]);
   });
 
   test("an explicit cite resolves the target, and the keys still record the competition", () => {
