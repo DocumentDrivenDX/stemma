@@ -109,8 +109,8 @@ cases carry 22 distinct inputs (07a = 08a, 10a = 11a), and rates below count
 
 The 24 split into three groups, 7 + 4 + 13.
 
-**A. Judge-context cases (7).** Each gets a new `bundle` observation row with
-its own gold (section 5). Today column is the primary stage's baseline.
+**A. Judge-context cases (7).** Six get a new `bundle` observation row with
+its own gold (section 5); prose-07b gets none. Today column is the primary stage's baseline.
 
 | Case | Today | Miss? | Design choice that fixes it |
 |---|---|---|---|
@@ -119,7 +119,7 @@ its own gold (section 5). Today column is the primary stage's baseline.
 | ibid-04b | `uncertain` | match | `ibid` neighbour with `ambiguous: true` and both candidates (control) |
 | paraphrase-05b | `unverifiable:not_cited`, gold no word | miss | `allusion` neighbour from detection (slice 4) |
 | quotes-06b | `none`, gold no word | miss | two `explicit` neighbours in one sentence; reader reports the two-key target (slice 3) |
-| prose-07b | ledger `quiet_current`, gold flagged | miss | bundle carries `sentence` beside `claim_text` and the ledger codes; only a real judge can flag it, so offline it stays a miss and is measured in the advisory live run only |
+| prose-07b | ledger `quiet_current`, gold flagged | miss | no bundle row: its sentence equals its claim (`proseChain` builds both from the inverted text), so the bundle shows a quiet ledger and nothing wrong. The fault is claim against passage, which is the judge's job; live advisory run only, a documented blind spot of the offline stage |
 | locator-08b | ledger `flagged:stale` | match | `ledger.passage_place = wrong_place` in the bundle; prompt: not `supported` without `problems` (control) |
 
 Today 3 of 7 match (03b, 04b, 08b). Baseline is 3/7.
@@ -147,35 +147,36 @@ Offline therefore proves plumbing, not judge quality: the right fields reach the
 bundle, within bounds, with the right neighbour kinds. Judge quality is measured
 only in the advisory live run (end of section).
 
-**Offline observation: the `bundle` stage.** For each A case the observer runs
+**Offline observation: the `bundle` stage.** For each A case except 07b the observer runs
 `prepareSupport` and reports one word from a closed list, with a gold fixed here,
 before any code: 03a `neighbour:named`; 03b `neighbour:pronoun_no_antecedent`;
 04b `neighbour:ibid_ambiguous`; 05b `neighbour:allusion_exact`; 06b
-`neighbour:explicit_x2`; 07b `ledger:sentence_differs_from_claim`; 08b
-`ledger:wrong_place`. An optional scripted-judge stub, labelled as a stub, maps a
+`neighbour:explicit_x2`; 08b `ledger:wrong_place`. There is no 07b row (section 4). That is six rows. An optional scripted-judge stub, labelled as a stub, maps a
 bundle to a verdict as a pure function of its fields; an ablation test drops one
 field and requires the verdict to change, proving each field is routed. It says
 nothing about real judges.
 
-**No-word cases (Q: not moving the goalposts).** Gold stays fixed: for 05b, 06b,
-10b, 11b, 12b the gold decision is "flag it", spelled `no word for this` until an
-observer can say it. A case counts as closed only when its own stage observer
-returns a flagging word produced by real detection logic from the case's inputs
-(not a constant, not a lookup by case id) and that word is in the stage's
-accepted list. Required: at least 3 of the 5, namely 05b (slice 4), 06b
-(slice 3), 12b (slice 8). 10b and 11b may stay open.
+**No-word cases.** The gold decision for 05b, 06b, 10b, 11b, 12b is "flag it",
+spelled `no word for this` because no observer can say it. Slice 6 names the
+words now and adds them to `VOCABULARY`: 05b `flag:allusion_exact`, 06b
+`flag:two_key_quote`, 12b `flag:figure_on_wrong_page`. Migrating a gold from
+`no word for this` to its named word is the only gold edit allowed; every other
+gold and every accepted list is frozen. A case counts as closed only when its
+stage observer returns that word from real detection logic on the case's inputs
+(not a constant, not a lookup by case id). Required: 3 of 5, namely 05b (slice
+4), 06b (slice 3), 12b (slice 8). 10b and 11b keep `no word for this`.
 
 **Metrics.**
 1. Primary match, of 24 (needs both runs; baseline 16).
-2. A-case primary match, of 7 (baseline 3), and `bundle` rows matched, of 7 (the
+2. A-case primary match, of 7 (baseline 3), and `bundle` rows matched, of 6 (the
    stage exists only on the branch, so the main run has no bundle rows).
 3. No-word closed, of 5 (baseline 0; required at least 3, named above).
 4. Control drift, of 13 (needs both runs; required 0).
-5. Bound violations: bundles over the section 2 caps across all 22 distinct inputs (branch run).
+5. Bound violations: bundles over the section 2 caps, counted over the 6 bundle-stage inputs and every existing case that reaches `prepareSupport` (branch run).
 6. False flags: faithful baselines 07a/08a (one input) and 12a, 10a/11a (one input) flagged (branch run; required 0).
 
 **Thresholds to accept.** Primary match at least 21 of 24 (16 + 03a, 05b, 06b,
-12b, 09b); A-case primary match 6 of 7 (all but 07b) and `bundle` rows 7 of 7; no-word closed at least 3;
+12b, 09b); A-case primary match 6 of 7 (all but 07b) and `bundle` rows 6 of 6; no-word closed at least 3;
 control drift 0 of 13; bound violations 0; false flags 0; two runs byte-identical.
 Allowed to remain missed: 07b (live only), 10b, 11b.
 
@@ -201,22 +202,30 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
    `support-context.ts`, `ledger.ts` (row picker export), test.
 3. **Neighbour references (intake and reader work).** `explicit`, `ibid`,
    `pronoun`, `named` from intake and note binding; the reader reports a
-   two-key quote target; closes 03a, 06b. Files: `packages/intake/src/index.ts`,
+   two-key quote target; closes 03a, 06b. Its test also asserts reflist-01b stays `candidate` (explicit control-drift check). Files: `packages/intake/src/index.ts`,
    `packages/manuscript/src/index.ts`, `support-context.ts`, test.
 4. **Allusion detection and `reference.implicit`.** Normalized match with the
    0.8 threshold; ledger finding; never `current`. Files: new check,
    `ledger.ts`, CONTRACT-002 C row, test.
-5. **Record side and prompt.** `support record` verifies `context_sha256` for the
-   race only (not stored); CONTRACT-002 H text; JSON schema; new
-   `skills/stemma/prompts/support/2.md` with the rules of section 2; SKILL.md.
-6. **Benchmark vocabulary and `bundle` cases.** Words and the 7 `bundle` rows with
-   fixed gold; stub-judge ablation test. Files: `cases.ts`, `benchmark.test.ts`.
+5a. **Record side.** `support record` verifies `context_sha256` for the race only
+   (not stored); CONTRACT-002 H text; JSON schema. Files: `support.ts`,
+   CONTRACT-002, schema, test.
+5b. **Prompt side.** New `skills/stemma/prompts/support/2.md` with the rules of
+   section 2; SKILL.md; release entry; prompt test.
+6a. **Vocabulary, gold migration and bundle rows on existing fixtures.** The three
+   `flag:` words, the 05b/06b/12b gold migration, and `bundle` rows for 05b, 06b,
+   08b, which already have a cited pair. Files: `cases.ts`, `benchmark.test.ts`.
+6b. **New fixtures for 03a, 03b, 04b.** Those cases hold only intake or note-binding
+   inputs, with no claim, passage or manuscript, so `prepareSupport` cannot run
+   on them: this slice adds a cited claim-passage pair and a manuscript for each
+   (invented), their three `bundle` rows, and the stub-judge ablation test.
+   Files: `cases.ts`, `benchmark.test.ts`, a fixture file.
 7. **Metrics and baseline.** Metrics 1-6 in `run-benchmark.ts`; the main-branch
    baseline file. Files: `run-benchmark.ts`, baseline txt.
 8. **`number.present` cited-page figure.** Closes 12b. Files: check, test.
 9. **`draft.marked` citation inside the marked sentence.** Closes 09b. Files: check, test.
 
-Order: 1, 2, 3, 4, 5, 6, 7, 8, 9; slice 7 runs the before/after gate. Slices 8 and
+Order: 1, 2, 3, 4, 5a, 5b, 6a, 6b, 7, 8, 9; slice 7 runs the before/after gate. Slices 8 and
 9 are deterministic defects, independent of the judge.
 
 ## 7. Open questions for the owner (recommendations; still open)
