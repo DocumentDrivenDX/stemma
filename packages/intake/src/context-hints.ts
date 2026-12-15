@@ -5,7 +5,7 @@
 // holds exactly one resolved citation, and every source that note could have cited stands as candidates when it
 // does not. So the bundle's neighbour and the author's own binding never disagree. Slice 3e adds the
 // `pronoun` attributions of the sentences around the claim below; anything else in a chapter is not classified here.
-import { activeRecords, cited, CONTEXT_BOUNDS, foldName, isAttributionVerb, manuscriptOf, quotedText, sourcesByKey, type NeighbourHint } from "@stemma/core";
+import { activeRecords, cited, CONTEXT_BOUNDS, foldName, isAttributionVerb, manuscriptOf, quotedText, sideSentences, sourcesByKey, type NeighbourHint } from "@stemma/core";
 import { type Chapter, type Sentence } from "@stemma/manuscript";
 import { citationKeys, idOf, isObject, type Corpus } from "@stemma/records";
 import { bindNote, ibid, leadIn, segments, type NoteContext } from "./note-binding.ts";
@@ -156,28 +156,16 @@ function listedNames(corpus: Corpus): Set<string> {
 
 /** The sentences around `held` whose references the bundle shows (SD-016 section 2), chosen exactly as
  * `prepareContext` chooses them: whole sentences only, up to two each side within the same block, cut at the
- * side cap, so a hint and a bundle always speak of the same place. */
+ * side cap by core's own `sideSentences`, so a hint and a bundle always speak of the same place and the two
+ * copies cannot drift (the review of 1d9968aa found this file counting code points its own way). */
 function shownAround(chapter: Chapter, held: Sentence): { nearby: Sentence[]; scan: { sentence: Sentence; distance: number }[] } {
   const nearby = chapter.sentences.filter((one) => one.block === held.block && one.text !== "").sort((a, b) => a.start - b.start);
   const place = nearby.indexOf(held);
   if (place < 0) return { nearby, scan: [] };
-  const kept = (nearestFirst: Sentence[]): Sentence[] => {
-    const out: Sentence[] = [];
-    let length = 0;
-    for (const sentence of nearestFirst.slice(0, CONTEXT_BOUNDS.perSide)) {
-      const text = quotedText(sentence.text);
-      if (text === "") continue;
-      const needed = out.length === 0 ? [...text].length : length + 1 + [...text].length;
-      if (needed > CONTEXT_BOUNDS.side) break;
-      out.push(sentence);
-      length = needed;
-    }
-    return out;
-  };
   const scan: { sentence: Sentence; distance: number }[] = [
-    ...kept(nearby.slice(Math.max(0, place - CONTEXT_BOUNDS.perSide), place).reverse()).map((sentence, i) => ({ sentence, distance: i + 1 })),
+    ...sideSentences(nearby.slice(Math.max(0, place - CONTEXT_BOUNDS.perSide), place).reverse()).map((sentence, i) => ({ sentence, distance: i + 1 })),
     { sentence: held, distance: 0 },
-    ...kept(nearby.slice(place + 1, place + 1 + CONTEXT_BOUNDS.perSide)).map((sentence, i) => ({ sentence, distance: i + 1 })),
+    ...sideSentences(nearby.slice(place + 1, place + 1 + CONTEXT_BOUNDS.perSide)).map((sentence, i) => ({ sentence, distance: i + 1 })),
   ];
   return { nearby, scan };
 }
@@ -213,8 +201,12 @@ function pronounHints(corpus: Corpus, chapter: Chapter, held: Sentence): Neighbo
 
 /** The neighbour hints one claim's bundle carries (SD-016 section 3): every `ibid` note the claim's sentence
  * refers to, resolved or ambiguous, and the `pronoun` attributions of the sentences around it that carry no
- * recoverable antecedent (slice 3e). Best effort like the rest of the CLI's hint path: anything unreadable
- * yields no hints, and the real error comes from `prepareSupport`. */
+ * recoverable antecedent (slice 3e). Nothing here catches thrown errors, and none can come: every reader the
+ * path uses takes missing and odd data as it finds it (`bindNote`, `segments`, the work descriptions, the
+ * chapter's sentences) and yields no hint where nothing is classifiable, which is all "unreadable" ever means
+ * on this path (the review of 1d9968aa: the old comment promised a catch that was not there). Should a future
+ * change make something here throw, the sounder answer is a failed command that says so, not hints that go
+ * missing without explanation: SD-016 keeps hints optional, so a bundle prepared with none still records. */
 export function supportHints(corpus: Corpus, claim: string): NeighbourHint[] {
   const found = locate(corpus, claim);
   if (!found) return [];

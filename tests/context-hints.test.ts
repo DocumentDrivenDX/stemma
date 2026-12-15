@@ -6,7 +6,7 @@
 // no model is called. These tests do not repeat the bundle tests in support-context.test.ts (which hand hints
 // in) nor note-binding's own tests: they cover the classifier and the context it builds over a real chapter.
 import { describe, expect, test } from "bun:test";
-import { manuscriptOf } from "@stemma/core";
+import { manuscriptOf, prepareContext } from "@stemma/core";
 import { type Corpus, loadCorpus } from "@stemma/records";
 import { noteContextFor, supportHints } from "../packages/intake/src/index.ts";
 import { content, project, source, VOLUME } from "./source-view-fixture.ts";
@@ -127,4 +127,15 @@ describe("the pronoun classifier (SD-016 slice 3e)", () => {
       { kind: "pronoun", antecedent: null },
     ]);
   });
+  test("a hint rides only on a sentence the bundle shows, chosen by core's own side cap (SD-016 slice 3d review)", () => {
+    // The far sentence lies 30 + 1 + 386 = 417 code points from the near one, past CONTEXT_BOUNDS.side (400),
+    // so core's `sideSentences` keeps the near alone and `before` names it alone. Intake walks exactly those
+    // sentences through the same exported function, so the pronoun hint comes for the near sentence alone:
+    // the two copies cannot drift (the review of 1d9968aa found intake counting code points its own way).
+    const far = "The tide rose over the weir at dawn and the water carried leaves past the stones and gathered them against the old pier where the boats stayed tied until the season turned, and the fishers returned to the lagoon mouth with their nets still wet from the night before, and the gulls followed the boat out past the point and back again across the long shallow water at the edge of the bar.";
+    const c = corpus(`# A chapter\n\n${far} She argues the tide drives it. [Two stands here.[@hue1850 page="3"][^2]]{.claim ids="${CLAIM}"}\n\n[^2]: See also Venn et al., Invented rivers, 2024, 14.\n`);
+    expect(prepareContext(c, CLAIM).context!.before).toBe("She argues the tide drives it.");
+    expect(supportHints(c, CLAIM)).toEqual([{ kind: "pronoun", antecedent: null }]);
+  });
 });
+

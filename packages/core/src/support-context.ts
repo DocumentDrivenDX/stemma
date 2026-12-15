@@ -142,7 +142,7 @@ const digestOf = (fields: ContextFields): string => {
  * never cuts one mid-way, drops the furthest when the cap bites. `before` and `after` join them with spaces
  * in reading order, and the neighbour scan walks exactly these sentences, so neighbours ride only on the
  * sentences the bundle shows. */
-function sideSentences(nearestFirst: Sentence[]): Sentence[] {
+export function sideSentences(nearestFirst: Sentence[]): Sentence[] {
   const kept: Sentence[] = [];
   let length = 0;
   for (const sentence of nearestFirst.slice(0, CONTEXT_BOUNDS.perSide)) {
