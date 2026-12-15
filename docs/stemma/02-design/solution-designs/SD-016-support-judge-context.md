@@ -314,8 +314,14 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
    A check registered in `run.ts` (`IMPLEMENTED_CHECKS`) that imports that matcher
    would close the cycle run -> check -> support-context -> ledger -> run. This slice
    moves the matcher to its own module, `packages/core/src/allusion.ts`, with no
-   import of `ledger.ts` or `run.ts`; `support-context.ts` imports it; behaviour is
-   unchanged. Files: `allusion.ts` (new), `support-context.ts`, test (three).
+   import of `ledger.ts` or `run.ts`; `support-context.ts` imports it; `findAllusion` also
+   calls `quotedText` and its `CONTROLS` regex, defined in `support-context.ts` and
+   exported from core (intake's `context-hints.ts` imports `quotedText`), and
+   `allusion.ts` cannot import them from `support-context.ts` without recreating the
+   cycle. So `quotedText` and `CONTROLS` move into `allusion.ts`, and
+   `support-context.ts` re-exports `quotedText` so the public core export and the
+   intake import stay as they are; behaviour is unchanged. Files: `allusion.ts`
+   (new), `support-context.ts`, test (three).
 4b. **`reference.implicit` check.** Not built in slice 4. A new check module (in
    `packages/core/src/checks/`, importing `allusion.ts`, never `support-context.ts`)
    emits `reference.implicit` on the claim record (subject = the claim, kind named
