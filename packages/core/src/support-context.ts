@@ -62,9 +62,10 @@ export const CONTEXT_BOUNDS = {
 /**
  * Control characters, kept out of every text field: \t and \n aside, nothing below U+0020 and nothing in U+007F-U+009F.
  * It also strips the line separators U+2028 and U+2029, the bidi overrides U+202A-U+202E and isolates U+2066-U+2069,
- * and the zero-width characters U+200B-U+200D and U+2060, which would otherwise ride along invisible.
+ * and the zero-width characters U+200B and U+2060, which would otherwise ride along invisible. U+200C (ZWNJ) and
+ * U+200D (ZWJ) are kept: they are meaningful in Persian, Indic scripts and emoji sequences.
  */
-const CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200D\u2028\u2029\u202A-\u202E\u2060\u2066-\u2069]/gu;
+const CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B\u2028\u2029\u202A-\u202E\u2060\u2066-\u2069]/gu;
 
 /**
  * Quoted author text as the bundle holds it: \r\n and \r become \n first, so the text shown and the text hashed

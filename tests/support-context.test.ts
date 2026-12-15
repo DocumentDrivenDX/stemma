@@ -192,6 +192,11 @@ describe("the context bundle (SD-016 section 2)", () => {
     expect(quotedText("e\u0007\u0301")).toBe("\u00e9");
     expect(quotedText("a\u0007b\u0000c\t d\n e")).toBe("abc\t d\n e");
     expect(quotedText("x\u007Fy\u0085z")).toBe("xyz");
+    // ZWNJ and ZWJ survive: they carry meaning in Persian, Indic scripts and emoji sequences.
+    const persian = "\u0646\u0645\u0647\u200C\u0646\u06AF\u0627\u0631";
+    expect(quotedText(persian)).toBe(persian);
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    expect(quotedText(family)).toBe(family);
   });
 
   test("quoted text turns \r\n and \r into \n, so the text shown and the text hashed agree", () => {
