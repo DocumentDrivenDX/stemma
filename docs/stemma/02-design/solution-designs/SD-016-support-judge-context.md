@@ -128,8 +128,8 @@ Today 3 of 7 match (03b, 04b, 08b). Baseline is 3/7.
 
 | Case | Today | Owner stage |
 |---|---|---|
-| numeric-12b | `figures_found`, gold no word | `number.present` (slice 8) |
-| marks-09b | `mark_cleared`, gold `flag_open` | `draft.marked` (slice 9; Q3) |
+| numeric-12b | `figures_found`, gold no word | `number.present` (slice 7) |
+| marks-09b | `mark_cleared`, gold `flag_open` | `draft.marked` (slice 8; Q3) |
 | heading-10b | `figures_found`, gold no word | `number.present` table reading; deferred |
 | columns-11b | `figures_found`, gold no word | `number.present` table reading; deferred |
 
@@ -164,7 +164,7 @@ words now and adds them to `VOCABULARY`: 05b `flag:allusion_exact`, 06b
 gold and every accepted list is frozen. A case counts as closed only when its
 stage observer returns that word from real detection logic on the case's inputs
 (not a constant, not a lookup by case id). Required: 3 of 5, namely 05b (slice
-4), 06b (slice 3), 12b (slice 8). 10b and 11b keep `no word for this`.
+4), 06b (slice 3), 12b (slice 7). 10b and 11b keep `no word for this`.
 
 **Metrics.**
 1. Primary match, of 24 (needs both runs; baseline 16).
@@ -220,19 +220,20 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
    on them: this slice adds a cited claim-passage pair and a manuscript for each
    (invented), their three `bundle` rows, and the stub-judge ablation test.
    Files: `cases.ts`, `benchmark.test.ts`, a fixture file.
-7. **Metrics and baseline.** Metrics 1-6 in `run-benchmark.ts`; the main-branch
+7. **`number.present` cited-page figure.** Closes 12b. Files: check, test.
+8. **`draft.marked` citation inside the marked sentence.** Closes 09b. Files: check, test.
+9. **Metrics and baseline.** Metrics 1-6 in `run-benchmark.ts`; the main-branch
    baseline file. Files: `run-benchmark.ts`, baseline txt.
-8. **`number.present` cited-page figure.** Closes 12b. Files: check, test.
-9. **`draft.marked` citation inside the marked sentence.** Closes 09b. Files: check, test.
 
-Order: 1, 2, 3, 4, 5a, 5b, 6a, 6b, 7, 8, 9; slice 7 runs the before/after gate. Slices 8 and
-9 are deterministic defects, independent of the judge.
+Order: 1, 2, 3, 4, 5a, 5b, 6a, 6b, 7, 8, 9. Slices 7 and 8 are deterministic defects,
+independent of the judge, and must land before slice 9, which runs the before/after
+gate because the accept thresholds need 12b and 09b closed.
 
 ## 7. Open questions for the owner (recommendations; still open)
 
 1. Total bound. Recommend 3,000 code points / 12,000 bytes in v1, a constant tied to prompt 2.md.
 2. Detected allusions. Recommend display-only, no `audit_finding` record.
-3. marks-09b. Recommend fixing `draft.marked` itself (slice 9).
+3. marks-09b. Recommend fixing `draft.marked` itself (slice 8).
 4. Ledger row to the judge. Recommend status and finding codes only, with one unanchored baseline in the advisory live run.
 5. Acceptance. Recommend the offline plumbing run suffices to merge, plus one advisory live run on invented data before release.
 6. Cross-paragraph context. Recommend excluded in v1.
