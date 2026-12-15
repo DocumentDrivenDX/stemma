@@ -1422,8 +1422,8 @@ Stemma uses it.
   push`, `sheet pull`) to keep that committed JSON file in step with `.xlsx`,
   Google Sheets, or Office 365.
   Refreshing updates only file-owned columns (`citation_id`, `chapter`,
-  `sentence`, `source`, `locator`, `extract`, `findings`, `model_verdict`,
-  `proposed_fix`, `status`) and preserves every sheet-owned cell (`verdict`,
+  `sentence`, `judged_claim`, `source`, `locator`, `extract`, `findings`,
+  `model_verdict`, `proposed_fix`, `status`) and preserves every sheet-owned cell (`verdict`,
   `ruling`, `fix`, `specialist`, `reviewer`, `note`, and any custom columns).
   Tell the author before the first push that anyone shared on the spreadsheet
   can read the sentences and extracts in the ledger, and pass on any coordinate

@@ -5,7 +5,7 @@
 import { type Corpus, idOf, isObject, isRetired, type JsonObject, type LoadedFile, showControls } from "@stemma/records";
 import { activeRecords } from "./corpus-index.ts";
 import { cited, liveRecord, manuscriptOf, unreadManuscript, type Use } from "./checks/cited.ts";
-import { type Occurrence, occurrences, placeJudge } from "./checks/quotes.ts";
+import { type Occurrence, locatorPlaceComparable, occurrences, occurrencesFromAnchors, placeJudge } from "./checks/quotes.ts";
 import { citedPages } from "./checks/locators.ts";
 import { WITHHELD_VALUE } from "./checks/restricted.ts";
 import { SourceTexts } from "./matching/texts.ts";
@@ -242,38 +242,71 @@ function attributionForUse(corpus: Corpus, texts: SourceTexts, use: Use, sourceI
       finding_key: `support.passage_version:${use.locus}`,
     }] };
   }
-  // Where the citation names a place, the passage's words must lie within it.
-  if (use.locator !== undefined) {
-    const views = texts.of(sourceId).views;
-    const judge = placeJudge(views, use.locator);
-    if (!judge) {
-      return { passage: null, findings: [{
-        check: "support.passage_place", outcome: "unverifiable", reason_code: "place_unknown",
-        message: `The cited place ${formatLocator(use.locator)} cannot be compared with the held text of ${sourceName(corpus, sourceId)}, so the ledger cannot tell whether passage ${chosen.id} lies within it and attaches none for this row.`,
-        finding_key: `support.passage_place:${use.locus}`,
-      }] };
-    }
-    const found = occurrences(views, chosen.extract);
-    if (found.length > 0) {
-      const judged = found.map((o) => ({ o, where: judge(o) }));
-      const best = (["covered", "partly", "elsewhere", "unknown"] as const).find((w) => judged.some((j) => j.where === w))!;
-      if (best !== "covered") {
-        const shown = judged.filter((j) => j.where === best).slice(0, 5).map(({ o }) => placesOf(o)).join(", ");
-        const citedPlace = formatLocator(use.locator);
-        const message = best === "elsewhere"
-          ? `This citation cites ${citedPlace}, but the words of passage ${chosen.id} lie on ${shown}. The ledger shows no extract for this row until the cited place and the passage agree; this is a difference of place, not proof the citation is wrong.`
-          : best === "partly"
-            ? `This citation cites ${citedPlace}, and the words of passage ${chosen.id} lie partly within it and partly elsewhere (${shown}). The ledger shows no extract for this row until the cited place and the passage agree; this is a difference of place, not proof the citation is wrong.`
-            : `The ledger cannot tell where the words of passage ${chosen.id} lie against ${citedPlace} (${shown}), so it attaches none for this row.`;
-        return { passage: null, findings: [{
-          check: "support.passage_place", outcome: best === "unknown" ? "unverifiable" : "fail",
-          reason_code: best === "unknown" ? "place_unknown" : best === "partly" ? "partly_on_page" : "wrong_place",
-          message, finding_key: `support.passage_place:${use.locus}`,
-        }] };
-      }
-    }
+  const placeFindings = passagePlaceFindings(corpus, texts, chosen, use, sourceId);
+  if (!placeFindings.attach) return { passage: null, findings: placeFindings.findings };
+  const recordFindings: LedgerFinding[] = [];
+  if (live && live.data.source !== sourceId) {
+    recordFindings.push({
+      check: "support.passage_source", outcome: "fail", reason_code: "source_differs",
+      message: `This citation record names passage ${live.id} of ${sourceName(corpus, String(live.data.source))}, not ${sourceName(corpus, sourceId)}. The ledger shows an extract from another offered passage when one agrees; this is a difference of names, not proof the citation is wrong.`,
+      finding_key: `support.passage_record_source:${use.locus}`,
+    });
   }
-  return { passage: chosen, findings: [] };
+  return { passage: chosen, findings: [...recordFindings, ...placeFindings.findings] };
+}
+
+/** Where a chosen passage lies against the citation's locator; anchors are judged before text search. */
+function passagePlaceFindings(
+  corpus: Corpus, texts: SourceTexts, chosen: PassageCandidate, use: Use, sourceId: string,
+): { findings: LedgerFinding[]; attach: boolean } {
+  const locator = use.locator;
+  if (locator === undefined || !locatorPlaceComparable(locator)) return { findings: [], attach: true };
+  const views = texts.of(sourceId).views;
+  const judge = placeJudge(views, locator);
+  const citedPlace = formatLocator(locator);
+  const sourceLabel = sourceName(corpus, sourceId);
+  const key = `support.passage_place:${use.locus}`;
+  const unknown = (detail: string): LedgerFinding => ({
+    check: "support.passage_place", outcome: "unverifiable", reason_code: "place_unknown",
+    message: `${detail} The extract is shown anyway.`,
+    finding_key: key,
+  });
+  if (!judge) {
+    return {
+      attach: true,
+      findings: [unknown(`The cited place ${citedPlace} cannot be compared with the held text of ${sourceLabel}, so the ledger cannot tell whether passage ${chosen.id} lies within it.`)],
+    };
+  }
+  let found = occurrencesFromAnchors(texts, chosen.data);
+  if (found.length === 0) found = occurrences(views, chosen.extract);
+  if (found.length === 0) {
+    return {
+      attach: true,
+      findings: [unknown(`The ledger cannot find the words of passage ${chosen.id} in the held text of ${sourceLabel} to compare with ${citedPlace}.`)],
+    };
+  }
+  const judged = found.map((o) => ({ o, where: judge(o) }));
+  const best = (["covered", "partly", "elsewhere", "unknown"] as const).find((w) => judged.some((j) => j.where === w))!;
+  if (best === "unknown") {
+    const shown = judged.filter((j) => j.where === "unknown").slice(0, 5).map(({ o }) => placesOf(o)).join(", ");
+    return {
+      attach: true,
+      findings: [unknown(`The ledger cannot tell where the words of passage ${chosen.id} lie against ${citedPlace} (${shown}).`)],
+    };
+  }
+  if (best === "covered") return { findings: [], attach: true };
+  const shown = judged.filter((j) => j.where === best).slice(0, 5).map(({ o }) => placesOf(o)).join(", ");
+  const message = best === "elsewhere"
+    ? `This citation cites ${citedPlace}, but the words of passage ${chosen.id} lie on ${shown}. The ledger shows no extract for this row until the cited place and the passage agree; this is a difference of place, not proof the citation is wrong.`
+    : `This citation cites ${citedPlace}, and the words of passage ${chosen.id} lie partly within it and partly elsewhere (${shown}). The ledger shows no extract for this row until the cited place and the passage agree; this is a difference of place, not proof the citation is wrong.`;
+  return {
+    attach: false,
+    findings: [{
+      check: "support.passage_place", outcome: "fail",
+      reason_code: best === "partly" ? "partly_on_page" : "wrong_place",
+      message, finding_key: key,
+    }],
+  };
 }
 
 function citedPageHints(texts: SourceTexts, sourceId: string | null, locator: JsonObject | undefined): CitedPageHint[] {
@@ -495,12 +528,12 @@ export function buildLedger(corpus: Corpus, options: LedgerOptions): LedgerRepor
     const findings = openFindingsForUse(checked.body.results, use, sourceId, qPositions);
     findings.push(...attribution.findings);
     const judgedClaim = use.claims.map((id) => supportByClaim.get(id)?.claim).find(Boolean);
-    const historicalSentence = isObject(use.record?.data?.sentence) && typeof use.record.data.sentence.text === "string"
-      ? use.record.data.sentence.text : undefined;
-    if (judgedClaim && use.sentence?.text && historicalSentence !== undefined && use.sentence.text.trim() !== historicalSentence.trim()) {
+    const recorded = use.record?.data?.sentence;
+    if (use.sentence && isObject(recorded) && typeof recorded.text === "string" && typeof recorded.sha256 === "string"
+      && recorded.sha256 !== use.sentence.sha256) {
       findings.push({
         check: "support.sentence_wording", outcome: "fail",
-        message: `Current sentence wording differs from the judged claim. Current sentence: “${use.sentence.text}” Judged claim: “${String(judgedClaim.data?.text ?? "") }”. This does not establish a contradiction.`,
+        message: `Current sentence: “${use.sentence.text}” Recorded sentence: “${recorded.text}” differs from the sentence recorded with this citation. This does not establish a contradiction.`,
         finding_key: `support.sentence_wording:${use.locus}`,
       });
     }

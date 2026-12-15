@@ -51,7 +51,10 @@ export function citedPages(locator: Json | undefined): string[] | undefined {
   const labels: string[] = [];
   for (const part of locatorParts(locator.value, locator.end)) {
     const [first, last] = [numberOf(part.first), numberOf(part.last)];
-    if (part.first === part.last) labels.push(part.first);
+    if (part.first === part.last) {
+      if (!numberOf(part.first)) return undefined;
+      labels.push(part.first);
+    }
     else if (first && last && first.style === last.style && last.value >= first.value && last.value - first.value < 100) {
       for (let v = first.value; v <= last.value; v++) labels.push(writeAs(first.style, v));
     } else return undefined;

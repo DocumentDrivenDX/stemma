@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { buildLedger, planSupportRecord, prepareSupport, runChecks, SourceTexts, sourceBinding, type LedgerRow } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, normalizeSentence, sha256 } from "@stemma/records";
-import { AT, anchorOf, citation, content, OTHER, passage, PAGES, project, type Rec, source, standard, VOLUME } from "./source-view-fixture.ts";
+import { AT, anchorOf, citation, content, type Page, OTHER, passage, PAGES, project, type Rec, source, standard, VOLUME } from "./source-view-fixture.ts";
 
 const CHAPTER = "chp-aaaaaaaaaaaa";
 const PATH = `manuscript/${CHAPTER}.md`;
@@ -38,8 +38,10 @@ const chapter = (locator = 'page="2"', sentence = WORDS, key = "volume1850") =>
 let tokens = 0;
 const token = () => `invented${String(++tokens).padStart(12, "0")}`;
 
-function corpus({ records = chain(), ch = chapter() }: { records?: Rec[]; ch?: string } = {}): Corpus {
-  const made = content(project({ records }));
+function corpus({
+  records = chain(), ch = chapter(), pages, tamper,
+}: { records?: Rec[]; ch?: string; pages?: Page[]; tamper?: (path: string, text: string) => string } = {}): Corpus {
+  const made = content(project({ records, ...(pages ? { pages } : {}), ...(tamper ? { tamper } : {}) }));
   made.manuscript = [{ path: PATH, bytes: new TextEncoder().encode(ch) }];
   return loadCorpus(made);
 }
@@ -86,8 +88,9 @@ describe("ledger attribution (CONTRACT-002 B)", () => {
     const wording = findingsOf(row, "support.sentence_wording");
     expect(wording.length).toBe(1);
     expect(wording[0]!.outcome).toBe("fail");
-    expect(wording[0]!.message).toContain(REVERSED);
-    expect(wording[0]!.message).toContain(WORDS);
+    expect(wording[0]!.message).toContain(`Current sentence: “${REVERSED}”`);
+    expect(wording[0]!.message).toContain(`Recorded sentence: “${WORDS}”`);
+    expect(wording[0]!.message).toContain("differs from the sentence recorded with this citation");
     expect(wording[0]!.message).toContain("does not establish a contradiction");
     expect(row.status).toBe("stale");
     expect(row.actionable).toBe(true);
@@ -136,6 +139,86 @@ describe("ledger attribution (CONTRACT-002 B)", () => {
     expect(taken.status).toBe("current");
     const reordered = rowOf(corpus({ records: [two, ...core].reverse(), ch }));
     expect(canonical(reordered)).toBe(canonical(taken));
+  });
+
+  test("repeated words on another page are judged by the passage anchor, not text search alone", () => {
+    const pages = structuredClone(PAGES);
+    pages[0]!.blocks.push({ role: "paragraph", content: "nothing more is known of the reef." });
+    const c = corpus({ records: [...chain(), judged()], ch: chapter('page="1"'), pages });
+    const row = rowOf(c);
+    const place = findingsOf(row, "support.passage_place");
+    expect(place.length).toBe(1);
+    expect(place[0]!.reason_code).toBe("wrong_place");
+    expect(row.passage_id).toBeNull();
+    expect(row.extract).toBe("");
+  });
+
+  test("unsupported locator forms skip place comparison and keep the extract", () => {
+    for (const locator of ['figure="1"', 'verse="3"', 'table="2"', 'col="1"', 'page="1-150"', 'page="2-xii"', 'page="2ff"', 'page="2n1"']) {
+      const c = corpus({ records: [...chain(), judged()], ch: chapter(locator) });
+      const row = rowOf(c);
+      expect(row.passage_id).toBe("psg-onepage00001");
+      expect(row.extract).toBe("nothing more is known");
+      expect(row.findings.filter((f) => f.check === "support.passage_place")).toEqual([]);
+    }
+  });
+
+  test("page labels compare roman numerals case-insensitively", () => {
+    const pages = structuredClone(PAGES);
+    pages[1] = { label: "II", blocks: pages[1]!.blocks };
+    const c = corpus({ records: [...chain(), judged()], ch: chapter('page="ii"'), pages });
+    const row = rowOf(c);
+    expect(row.passage_id).toBe("psg-onepage00001");
+    expect(row.extract).toBe("nothing more is known");
+    expect(findingsOf(row, "support.passage_place")).toEqual([]);
+  });
+
+  test("a changed sentence is flagged from the citation record even without a claim span", () => {
+    const { one } = standard();
+    const recorded = normalizeSentence(WORDS);
+    const changed = normalizeSentence(REVERSED);
+    const cit = {
+      ...citation("cit-onepage00001", one),
+      sentence: { text: recorded, sha256: sha256(recorded) },
+      passage: one.id,
+    };
+    const ch = `# A chapter\n\n${changed} [@volume1850 id="cit-onepage00001" page="2"]\n`;
+    const row = rowOf(corpus({ records: [one, cit], ch }));
+    const wording = findingsOf(row, "support.sentence_wording");
+    expect(wording.length).toBe(1);
+    expect(wording[0]!.message).toContain("differs from the sentence recorded with this citation");
+    expect(row.judged_claim).toBe("");
+    expect(row.status).toBe("stale");
+  });
+
+  test("changed source text at a passage address refuses the extract", () => {
+    const pages = structuredClone(PAGES);
+    pages[1]!.blocks[0] = { role: "paragraph", content: "\u{1D49C}\u{1F600}goon was deep, and nothing else is known of it." };
+    const c = corpus({ records: [...chain(), judged()], pages });
+    const row = rowOf(c);
+    const version = findingsOf(row, "support.passage_version");
+    expect(version.length).toBe(1);
+    expect(row.passage_id).toBeNull();
+    expect(row.extract).toBe("");
+    expect(row.status).toBe("stale");
+  });
+
+  test("a citation record whose own passage is on another source is reported when a claim passage attaches", () => {
+    const { one } = standard();
+    const foreign = passage("psg-foreign00001", [anchorOf(PAGES, 1, "main", "nothing more is known")], "nothing more is known", {
+      source: OTHER, source_record_sha256: sourceBinding(source(OTHER, "other1850") as never),
+    });
+    const c = corpus({
+      records: [foreign, one, citing(WORDS, { passage: foreign.id }), claim(), note([one.id]), link(), judged()],
+      ch: chapter('page="2"'),
+    });
+    const row = rowOf(c);
+    expect(row.passage_id).toBe("psg-onepage00001");
+    expect(row.extract).toBe("nothing more is known");
+    const recordSource = row.findings.filter((f) => f.finding_key.startsWith("support.passage_record_source:"));
+    expect(recordSource.length).toBe(1);
+    expect(recordSource[0]!.message).toContain("psg-foreign00001");
+    expect(row.status).toBe("stale");
   });
 
   test("a citation whose offered passage belongs to another source reports the mismatch instead of attaching it", () => {

@@ -10,8 +10,8 @@ import { result } from "../findings.ts";
 import { linesOf } from "../lines.ts";
 import { keptHyphensIn, readingsWithout } from "../matching/kept-hyphens.ts";
 import { type Closest, findClosest, findQuotation, FOLD_WORDS, type Found, PREFORMATTED_PROFILE, QUOTE_PROFILE, renderQuotation, type Span, type Within } from "../matching/quote-fold.ts";
-import { paragraphNumbers, placeOf, preformatted, SourceTexts, type StreamName, type TextView } from "../matching/texts.ts";
-import { addressText, layoutAt, passageQuotation, textAt } from "../passages.ts";
+import { paragraphNumbers, placeOf, preformatted, SourceTexts, type StreamName, type TextView, unitAt } from "../matching/texts.ts";
+import { addressText, anchorsOf, layoutAt, passageQuotation, textAt } from "../passages.ts";
 import { asRecorded } from "../layout.ts";
 import type { Evidence, Result } from "../report.ts";
 import { active, hasManuscript } from "./bibliography.ts";
@@ -293,7 +293,7 @@ function whereIs(o: Occurrence, term: string, cited: string[], places: Place[]):
   };
   if (term === "page" || term === "folio") {
     if (!o.view.paged || parts.some((p) => p.label === undefined)) return "unknown";
-    return among(parts.map((p) => p.label!), (a, b) => a === b);
+    return among(parts.map((p) => p.label!), sameNumber);
   }
   if (term === "chapter") {
     return parts.some((p) => p.chapter === undefined) ? "unknown" : among(parts.map((p) => p.chapter!), sameNumber);
@@ -327,6 +327,38 @@ function citedLabels(locator: JsonObject): string[] | undefined {
 }
 
 const PAGE_TERMS = ["page", "folio", "chapter", "paragraph", "section", "line"];
+const UNEXPRESSIBLE_PLACE_TERMS = new Set(["figure", "verse", "table", "col"]);
+
+/** Whether a locator names a place Stemma can express in held source text (page, folio, chapter, paragraph, section, line). */
+export function locatorPlaceComparable(locator: JsonObject): boolean {
+  const term = String(locator.label);
+  if (UNEXPRESSIBLE_PLACE_TERMS.has(term)) return false;
+  if (!PAGE_TERMS.includes(term)) return false;
+  if (term === "section") return true;
+  if (term === "page" || term === "folio") return citedPages(locator) !== undefined;
+  return citedLabels(locator) !== undefined;
+}
+
+/** Occurrences at a passage record's own anchors (index and stream), not from searching its words. */
+export function occurrencesFromAnchors(texts: SourceTexts, passage: JsonObject): Occurrence[] {
+  const now = textAt(texts, passage);
+  if (now.state !== "ok") return [];
+  const { view } = now;
+  const out: Occurrence[] = [];
+  for (const a of anchorsOf(passage)) {
+    const stream = a.stream as StreamName;
+    const span = view.streams[stream].spans.find((s) => s.index === a.index);
+    const part = view.part(a.index);
+    if (!span || !part) continue;
+    const piece = part.streams[stream];
+    out.push({
+      view, stream,
+      start: span.start + unitAt(piece, a.start),
+      end: span.start + unitAt(piece, a.end),
+    });
+  }
+  return out;
+}
 
 /**
  * How a place in the text of these source files stands against a cited place, by
