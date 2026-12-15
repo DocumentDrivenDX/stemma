@@ -145,6 +145,17 @@ describe("the context bundle (SD-016 section 2)", () => {
       expect(context.sentence).toBe(WORDS);
       expect(context.neighbours).toEqual([{ kind: "allusion", match: "exact" }]);
     });
+
+    test("repeated words count once in the union, so a near match with a repeat still comes (SD-016 slice 4 review)", () => {
+      // The claim and the sentence each repeat "the" and "rose": seven distinct words against eight, sharing
+      // seven, so the sets reach Jaccard 7/8. List lengths would put the union at 10 + 11 - 7 = 14 and lose it.
+      const tide = "The tide rose and the water rose over the weir.";
+      const records = chain().map((rec) => (rec.kind === "claim" ? { ...rec, text: tide } : rec));
+      const made = prepareContext(corpus({ records, chapter: `# A chapter\n\nThe tide rose and the water rose over the weir again.\n` }), CLAIM);
+      expect(made.context_omitted).toBeUndefined();
+      expect(made.context!.sentence).toBe("The tide rose and the water rose over the weir again.");
+      expect(made.context!.neighbours).toEqual([{ kind: "allusion", match: "near" }]);
+    });
   });
 
   test("without a manuscript, a recorded sentence gives the sentence alone", () => {

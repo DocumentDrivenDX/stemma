@@ -324,7 +324,10 @@ function allusionMatch(wanted: string[], got: string[]): "exact" | "near" | null
   const seen = new Set<string>();
   let shared = 0;
   for (const word of got) if (kept.has(word) && !seen.has(word)) { seen.add(word); shared++; }
-  const union = wanted.length + got.length - shared;
+  // Repeated words count once on each side: the union is set sizes, not list lengths, so a claim or a sentence
+  // that repeats a word ("the tide rose and the water rose over the weir") is not scored under its true Jaccard
+  // and missed (the review of 1d9968aa).
+  const union = kept.size + new Set(got).size - shared;
   return shared * 5 >= union * 4 ? "near" : null;
 }
 
