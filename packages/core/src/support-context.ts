@@ -241,6 +241,13 @@ function detectNeighbours(corpus: Corpus, chapter: Chapter, use: Use, shownBefor
   ];
   const found: { neighbour: Neighbour; family?: string; distance: number; order: number; at: number }[] = [];
   for (const { sentence, distance } of scan) {
+    // The tie-break reads both kinds at one unit — characters from the sentence's first character (the review
+    // of 1d9968aa: `ordinal` counted equal occurrences, not place, so an explicit neighbour always stood ahead
+    // of a bare name written before it in the same sentence). A citation's column stands beside a token's start
+    // on the sentence's own line; a citation that fell to a later line of a wrapped paragraph adds whole-line
+    // strides, assuming no source line reaches 100,000 characters.
+    const along = (line: number, column: number): number =>
+      line === sentence.line ? column - sentence.column : (line - sentence.line) * 100_000 + column;
     // The keyed citations of this sentence and the sources they name, for the named rule below.
     const namedHere = new Set<string>();
     for (const cite of sentence.citations) {
@@ -259,7 +266,7 @@ function detectNeighbours(corpus: Corpus, chapter: Chapter, use: Use, shownBefor
           ...(cite.locator ? { locator: { label: field(cite.locator.label), value: field(cite.locator.value) } } : {}),
           ...(claim === undefined ? {} : { claim }),
         },
-        distance, order: sentence.start, at: cite.ordinal,
+        distance, order: sentence.start, at: along(cite.line, cite.column),
       });
     }
     const words = tokens(sentence.text);

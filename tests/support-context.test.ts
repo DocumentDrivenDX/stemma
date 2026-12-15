@@ -422,6 +422,19 @@ describe("core neighbours: explicit and named (SD-016 slice 3b)", () => {
       expect(context.neighbours).toEqual([{ kind: "named", key: "muller2024" }]);
     });
 
+  test("within one sentence a bare name written before a bracket stands ahead of it, in reading order not ordinal (SD-016 slice 3b review)",
+    () => {
+      // The tie-break that mixes units would put the bracket first: its ordinal counts equal occurrences (0),
+      // while the name stands at character 0 of the sentence. Reading order puts Muller ahead.
+      const chapter = "# A chapter\n\nMuller argues the reading [@venn2024 page=\"3\"]. "
+        + `[${WORDS}[@volume1850 page=\"2\"]]{.claim ids=\"${CLAIM}\"}\n`;
+      const context = prepareContext(withAllNames(chapter), CLAIM).context!;
+      expect(context.neighbours).toEqual([
+        { kind: "named", key: "muller2024" },
+        { kind: "explicit", key: "venn2024", locator: { label: "page", value: "3" } },
+      ]);
+    });
+
   test("a listed name opening a verbless sentence gives none: Venn is quiet today",
     () => {
       const chapter = `# A chapter\n\nVenn is quiet today. [${WORDS}[@volume1850 page=\"2\"]]{.claim ids="${CLAIM}"}\n`;
