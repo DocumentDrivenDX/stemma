@@ -309,18 +309,37 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
    nowhere gets the allusive sentence as its context instead of `not_cited`. Test:
    paraphrase-05b's inputs give that rule-8 context with an `allusion` neighbour of
    `match: exact`. Files: the allusion matcher, `support-context.ts`, test (built).
-4b. **`reference.implicit` check.** Not built in slice 4. A new check emits
-   `reference.implicit` on the claim record (subject = the claim, kind named in the
-   evidence, advisory like every check) when slice 4's matcher finds
-   an allusion to a claim that has no citation. Ledger rows and `ledger.ts` are not
-   touched. Test: the 05b inputs give the finding; a cited claim gives none; the 13
-   controls' check results are unchanged. Files: new check in
-   `packages/core/src/checks/`, the check catalog, CONTRACT-002 C row, test (four).
-4c. **Show it in `support list`.** `supportList` gains `implicit[]` (claim id, kind,
-   sentence locus; ids and locus only, no text), printed by the CLI list text.
-   Test: 05b appears, controls do not. Files: `packages/core/src/support.ts`,
-   `packages/cli/src/commands/support.ts`, CONTRACT-002 H, test (four). Counts and
-   thresholds do not change; control drift (metric 4) guards the controls.
+4a2. **Extract the allusion matcher.** `findAllusion`, `allusionMatch` and `wordsOf`
+   live in `support-context.ts`, which imports `ledger.ts`, which imports `run.ts`.
+   A check registered in `run.ts` (`IMPLEMENTED_CHECKS`) that imports that matcher
+   would close the cycle run -> check -> support-context -> ledger -> run. This slice
+   moves the matcher to its own module, `packages/core/src/allusion.ts`, with no
+   import of `ledger.ts` or `run.ts`; `support-context.ts` imports it; behaviour is
+   unchanged. Files: `allusion.ts` (new), `support-context.ts`, test (three).
+4b. **`reference.implicit` check.** Not built in slice 4. A new check module (in
+   `packages/core/src/checks/`, importing `allusion.ts`, never `support-context.ts`)
+   emits `reference.implicit` on the claim record (subject = the claim, kind named
+   in the evidence, advisory like every check) when the matcher finds an allusion to
+   a claim with no citation. It is registered in `IMPLEMENTED_CHECKS` in `run.ts`,
+   with its reason text in `findings.ts` and its description in `not-run.ts`
+   (`checks/catalog.ts` is an unrelated check and is not touched). The website page
+   is generated from `IMPLEMENTED_CHECKS` (`website/generate.ts`), so its test is run
+   here. Test: the 05b inputs give the finding; a cited claim gives none; the 13
+   controls' check results are unchanged. Files: check module, `run.ts`, `findings.ts`,
+   `not-run.ts`, test (five).
+4b2. **Document the check.** The CONTRACT-002 C row, and the website generation
+   test's expectation if it names checks. If that test fails in 4b for want of the
+   row, the row moves into 4b and this slice is dropped. Files: CONTRACT-002, the
+   website test (two).
+4c. **Show it in `support list`.** `supportList` loops `claimSupport()`, which holds
+   cited claims only, so a claim cited nowhere (05b) never enters it. `implicit[]`
+   therefore comes from a separate scan of the active claims with the extracted
+   matcher (`allusion.ts`): claim id, kind, sentence locus; ids and locus only, no
+   text. `SupportList` is a schemad JSON, so this is an additive field, and
+   `tests/support.test.ts` has an exact-shape test that is updated. The CLI list text
+   prints it. Test: 05b appears, controls do not. Files: `packages/core/src/support.ts`,
+   `packages/cli/src/commands/support.ts`, CONTRACT-002 H, `tests/support.test.ts`
+   (four). Counts and thresholds do not change; control drift (metric 4) guards the controls.
 5a. **Record side.** `support record` verifies `context_sha256` for the race only
    (not stored), recomputing the bundle through `planSupportRecord` with the same
    `hints` the CLI builds in `save()` (slice 3c); CONTRACT-002 H text; JSON schema.
@@ -345,22 +364,27 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
    while 2.md is unreleased (`SUPPORT_PROMPTS.has("support/2")` is still false):
    remove the fence instruction; for `wrong_place`, leave `problems` empty if none
    fits and state the misplacement in `explanation`. `tests/support.test.ts` pins
-   "escape every run of backticks" and expects `SUPPORT_PROMPTS.has("support/2")`
-   false; the first assertion is replaced and the second stays until 5c. Files:
-   `skills/stemma/prompts/support/2.md`, `tests/support.test.ts`, SKILL.md if it
-   repeats the wording (three).
+   "escape every run of backticks" (near line 508) and expects
+   `SUPPORT_PROMPTS.has("support/2")` false (near line 513); the first assertion is
+   replaced and the second stays until 5c. Also fix the other fence wording:
+   `CHANGELOG.md` (near line 11, which says the context is fenced so the text cannot
+   close the fence) and the fence comments and unused `escapeFenceRuns` in
+   `support-context.ts` (drop it or reword its comment to say nothing renders a fence).
+   SKILL.md has no fence wording and is not touched. Files: `2.md`,
+   `tests/support.test.ts`, `CHANGELOG.md`, `support-context.ts` (four).
 5c. **Switch the version in core.** 2.md is unreachable: `SUPPORT_PROMPTS` holds only
    `support/1` and bundles name `support/1`. Set `SUPPORT_PROMPT` to `support/2` and
    add it to `SUPPORT_PROMPTS` (keeping `support/1`, so records judged under 1 stay
    valid and current). 5b added no sha pin: `tests/support.test.ts` (near line 488)
    pins only `support/1` in its released-prompt loop, so this slice adds the pin for
-   2.md, and updates the assertions near lines 140 and 315. Files:
-   `packages/core/src/support.ts`, `tests/support.test.ts` (two).
+   2.md and updates the assertions near lines 140 and 315. `tests/support-accuracy.test.ts`
+   (line 51) hardcodes `support/1` and goes red the moment the version switches, so it
+   is updated here, not later. `scripts/support-accuracy.ts` reads `SUPPORT_PROMPT` and
+   needs no edit. Files: `packages/core/src/support.ts`, `tests/support.test.ts`,
+   `tests/support-accuracy.test.ts` (three).
 5d. **Switch the consumers.** After 5c: `skills/stemma/modes/verify.md` points at
-   `2.md`; `scripts/support-accuracy.ts` and `tests/support-accuracy.test.ts`
-   (near line 51) follow the new version; CHANGELOG and CONTRACT-002 H name prompt 2.
-   Files: `verify.md`, `scripts/support-accuracy.ts`, `tests/support-accuracy.test.ts`,
-   CHANGELOG, CONTRACT-002 (five).
+   `2.md`; CHANGELOG and CONTRACT-002 H name prompt 2. Files: `verify.md`, CHANGELOG,
+   CONTRACT-002 (three).
 6a. **Vocabulary, gold migration and bundle rows on existing fixtures.** The three
    `flag:` words, the 05b/06b/12b gold migration (this is what closes 06b: the
    observer then returns `flag:two_key_quote` from 3f's keys), and `bundle` rows for
@@ -378,8 +402,8 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
 9. **Metrics and baseline.** Metrics 1-6 in `run-benchmark.ts`; the main-branch
    baseline file. Files: `run-benchmark.ts`, baseline txt.
 
-Order: 1, 2, 3a, 3b, 3c, 3d, 3e, 3f, 4, 4b, 4c, 5a, 5a2, 5b, 5b2, 5c, 5d, 6a, 6b, 7, 8, 9. Slices 7 and 8 are deterministic defects,
-independent of the judge, and must land before slice 9 together with 4b, 4c, 5b2, 5c and 5d (the
+Order: 1, 2, 3a, 3b, 3c, 3d, 3e, 3f, 4, 4a2, 4b, 4b2, 4c, 5a, 5a2, 5b, 5b2, 5c, 5d, 6a, 6b, 7, 8, 9. Slices 7 and 8 are deterministic defects,
+independent of the judge, and must land before slice 9 together with 4a2, 4b, 4b2, 4c, 5b2, 5c and 5d (the
 prompt switch, so the gate runs on the shipped prompt), which runs the before/after
 gate because the accept thresholds need 12b and 09b closed.
 
