@@ -31,123 +31,200 @@ judged blind or not judged at all.
 ## 2. Contract: the context bundle
 
 `support prepare` gains an optional `context` object in `stemma.support-input/0`
-(additive: old records and old `support record` input stay valid; the context
-digest is covered by the same stale-input rule as the other digests).
+(additive: old records and old `support record` input stay valid).
 
 | Field | Content | Bound |
 |---|---|---|
-| `sentence` | The manuscript sentence holding the citation, as read now | one sentence, at most 600 characters |
+| `sentence` | The manuscript sentence holding the citation, as read now | at most 600 characters |
 | `before`, `after` | Up to 2 whole sentences each side, same paragraph only | at most 400 characters each, cut at a sentence edge |
-| `section` | Heading chain of the enclosing section (titles only, no body) | at most 4 headings, 120 characters each |
-| `ledger` | The ledger row for this citation: `status`, open finding ids and codes, locator, passage attribution result | at most 8 findings; no extract text |
-| `neighbours` | Other citations within `before`/`sentence`/`after`: key, locator, claim id, kind (`explicit`, `ibid`, `pronoun`, `allusion`) | at most 4, nearest first |
-| `context_sha256` | Digest of the canonical JSON of the five fields above | — |
+| `section` | Heading chain of the enclosing section (titles only) | at most 4 headings, 120 characters each |
+| `ledger` | For this citation: `status`, open finding codes and ids, `passage_place` result (`ok`, `wrong_place`, `partly_on_page`, `place_unknown`) | at most 8 findings; no extract text; no passage ids of any source but the cited one |
+| `neighbours` | Other references in `before`/`sentence`/`after`: `kind`, key, locator, claim id | at most 4, nearest first |
+| `context_sha256` | Digest of the canonical JSON of the fields above | — |
+
+`neighbours[].kind` is a closed enum fixed in slice 1: `explicit`, `ibid`,
+`pronoun`, `named`, `allusion` (section 3).
 
 Rules.
-1. Whole bundle at most 3,000 characters. When over, drop in this order:
-   `section`, `after`, `before`, `neighbours` beyond the nearest 2. `sentence`,
-   `ledger` and the nearest neighbour are never dropped; if they alone exceed the
-   bound `prepare` exits 5 (`context_too_large`) rather than truncate silently.
-2. Context is evidence of what is being asserted, never of what the source says.
-   The prompt (new version, `support/<next>.md`) tells the judge to verdict only
-   from `passage_text`, and to use context to decide *which claim and which
-   reference* the passage is judged against.
-3. Restricted values stay withheld exactly as in `ledger` (CONTRACT-002 B/ledger).
-4. Same inputs give the same bytes: sentences are read by the manuscript reader,
-   neighbours are ordered by position then id.
-5. `support record` accepts the bundle back, recomputes `context_sha256`, and
-   exits 5 (`stale_input`) if the manuscript sentence changed since `prepare`.
-6. A pair with no manuscript use (claim cited nowhere) gets `context: null`;
-   behaviour is exactly today's.
+1. **Units.** "Characters" means Unicode code points after NFC. The whole bundle
+   is also capped at 3,000 code points and 12,000 UTF-8 bytes, whichever is
+   hit first. The cap is a constant tied to the prompt version (2.md).
+2. **Degrading, not failing.** Over the cap, drop in this order: `section`,
+   `after`, `before`, neighbours beyond the nearest 2. If `sentence` alone
+   exceeds 600 characters, or the kept fields still exceed the cap, `prepare`
+   returns `context: null` with `context_omitted` naming the reason
+   (`sentence_too_long`, `bundle_too_large`) and works exactly as today. It
+   never exits 5 and never truncates a sentence mid-way.
+3. **Untrusted text.** Manuscript text and heading titles are data, not
+   instructions. The bundle holds them as JSON strings only; the prompt (2.md)
+   tells the judge that everything under `context` is quoted author text and must
+   not be obeyed, and the prompt renders it inside a fence the text cannot
+   close (any run of the fence characters in the text is escaped). Control
+   characters are stripped. A judge verdict comes only from `passage_text`;
+   context decides which claim and which reference is being judged.
+4. **Restricted and foreign values.** Restricted values stay withheld as in
+   `ledger`. Passages of other sources (refused by `support.passage_source`) are
+   never named.
+5. **Digest scope (FR-54).** `context_sha256` exists only to catch a
+   `prepare` -> `record` race: `support record` recomputes it and exits 5
+   (`stale_input`) if the sentence changed between the two calls. It is not
+   stored in the support record and is not compared by `differences()`
+   (support.ts:189-195). A record therefore stays current when only the
+   sentence changes, as FR-54 requires (prd.md:664-665). The prompt version is
+   likewise not a currency input.
+6. **Determinism.** Same inputs, same bytes: sentences come from the manuscript
+   reader; neighbours ordered by position then id.
+7. **Prompt file.** The new rules live in `skills/stemma/prompts/support/2.md`.
+   `1.md` stays released; records judged under 1 stay current.
+8. A pair cited nowhere gets `context: null` (`context_omitted: "not_cited"`).
 
 ## 3. How implicit or subtle references are represented
 
-A reference the text makes without a bracket is a `neighbours` entry with a
-`kind`, not a new record type. Nothing is written to records by detection; it is
-shown to the judge and to the ledger only.
+An implicit reference is a `neighbours` entry with a `kind`, not a new record
+type. Detection writes nothing to records and is deterministic (no model).
 
-- `explicit`: a keyed citation (today's behaviour).
-- `ibid`: resolved or ambiguous, with the candidate source ids (from note binding).
-  An ambiguous ibid lists every eligible predecessor and sets `ambiguous: true`.
+- `explicit`: a keyed citation (today).
+- `ibid`: resolved or ambiguous; `ambiguous: true` lists every eligible
+  predecessor source (from note binding).
 - `pronoun`: attribution with no recoverable antecedent: `antecedent: null`.
-- `named`: a name from the reference list used as attribution with no bracket
-  (intake `candidate`), with the candidate source id.
-- `allusion`: words matching a claim's wording with no markup around them,
-  found by comparing sentences to claim text (normalized, same rules as
-  `quote.page`). Carries `claim` and a `match` of `exact` or `near`.
+- `named`: a name from the reference list used as attribution with no bracket,
+  with the candidate source (intake `candidate`).
+- `allusion`: sentence wording matching a claim's wording with no markup.
+  Normalize both (lowercase, NFC, strip punctuation, collapse white space).
+  `exact`: equal after normalization. `near`: both have at least 6 words and
+  the word-set Jaccard similarity is at least 0.8. Below that, no neighbour.
 
-Detection is advisory and deterministic (no model). The judge may disagree and
-say so in `problems`; the ledger shows a detected but unlinked reference as a row
-with status `not_checked` and finding `reference.implicit` naming the kind. It
-never becomes `current`.
+The ledger shows a detected but unlinked reference as a row with status
+`not_checked` and finding `reference.implicit` naming the kind. It is never
+`current`. Detection is display-only (Q2).
 
-## 4. Failure modes the context closes (24-case benchmark)
+## 4. Failure modes, from the baseline run
 
-The benchmark (`tests/benchmark/cases.ts`) has 12 families × 2 variants. Only some
-cases are judge-context failures; the rest are listed so the boundary is clear.
+Run on this branch before any change (`bun scripts/benchmark-slice.ts`, no code
+changed): 24 cases, 16 matched, 8 missed: attrib-03a, paraphrase-05b,
+quotes-06b, prose-07b, marks-09b, heading-10b, columns-11b, numeric-12b. Five
+of the misses have gold `no word for this`: 05b, 06b, 10b, 11b, 12b. The 24
+cases carry 22 distinct inputs (07a = 08a, 10a = 11a), and rates below count
+07a/08a once where marked.
 
-| Case | Failure today | Design choice that fixes it |
+The 24 split into three groups, 7 + 4 + 13.
+
+**A. Judge-context cases (7).** Each gets a new `bundle` observation row with
+its own gold (section 5). Today column is the primary stage's baseline.
+
+| Case | Today | Miss? | Design choice that fixes it |
+|---|---|---|---|
+| attrib-03a | intake `none`, gold `candidate` | miss | `named` neighbour; the intake gap is closed in slice 3 (intake work) |
+| attrib-03b | `none`, gold `none` | match | `pronoun` neighbour, `antecedent: null` (control for the bundle) |
+| ibid-04b | `uncertain` | match | `ibid` neighbour with `ambiguous: true` and both candidates (control) |
+| paraphrase-05b | `unverifiable:not_cited`, gold no word | miss | `allusion` neighbour from detection (slice 4) |
+| quotes-06b | `none`, gold no word | miss | two `explicit` neighbours in one sentence; reader reports the two-key target (slice 3) |
+| prose-07b | ledger `quiet_current`, gold flagged | miss | bundle carries `sentence` beside `claim_text` and the ledger codes; only a real judge can flag it, so offline it stays a miss and is measured in the advisory live run only |
+| locator-08b | ledger `flagged:stale` | match | `ledger.passage_place = wrong_place` in the bundle; prompt: not `supported` without `problems` (control) |
+
+Today 3 of 7 match (03b, 04b, 08b). Baseline is 3/7.
+
+**B. Deterministic defects (4), owned by other stages, not judge wins.**
+
+| Case | Today | Owner stage |
 |---|---|---|
-| prose-07b | Reversed claim: judge sees only claim and passage, and a recorded `supported` stays quiet (support = `pass_quiet`) | `ledger` in context carries the open wording finding; the judge sees `sentence` against `claim_text`, so a changed sentence is a stated disagreement, not silence |
-| locator-08b | Cited page 1, passage on page 2; support still `pass_quiet` | `ledger.passage_place` result is in context; prompt rule: a `wrong_place` row cannot be `supported` without `problems` |
-| paraphrase-05b | Allusion with no markup; gold is `no word for this` | `neighbours.kind = allusion` is the new word; benchmark vocabulary gains `allusion_detected` |
-| attrib-03a | Name used as attribution, no bracket | `named` neighbour with candidate source |
-| attrib-03b | Pronoun with no antecedent; gold `none` | `pronoun` neighbour with `antecedent: null`; judge told not to assume a source |
-| ibid-04b | Two possible predecessors; gold `uncertain` | `ibid` neighbour with `ambiguous: true` and both candidates |
-| quotes-06b | One quote under two keys; gold `no word` | two `explicit` neighbours in the same sentence; judge is shown both and must name which one the quote rests on |
-| numeric-12b, heading-10b, columns-11b | Figure present only on an unrelated page, table heading lost, columns swapped; gold `no word` | `section` (heading chain) and `sentence` give the judge the stated figures and their order; the held-text side stays in `passage_text`. Needs a vocabulary word (`figure_context_mismatch`) |
-| marks-09b | Citation inside the marked sentence clears `needs-source` | `sentence` shows the mark and the citation together; closes only the judge side, see Open question 3 |
+| numeric-12b | `figures_found`, gold no word | `number.present` (slice 8) |
+| marks-09b | `mark_cleared`, gold `flag_open` | `draft.marked` (slice 9; Q3) |
+| heading-10b | `figures_found`, gold no word | `number.present` table reading; deferred |
+| columns-11b | `figures_found`, gold no word | `number.present` table reading; deferred |
 
-Not closed by this change (deterministic intake or manuscript reading, not the
-judge): reflist-01a/b, device-02a/b, quotes-06a, ibid-04a, paraphrase-05a,
-prose-07a, locator-08a, heading-10a, columns-11a, numeric-12a. They are
-controls: the change must not alter their observations.
+**C. Controls (13), all matched today:** reflist-01a/b, device-02a/b,
+ibid-04a, paraphrase-05a, quotes-06a, prose-07a, locator-08a, marks-09a,
+heading-10a, columns-11a, numeric-12a. Their observations must not change.
+
+7 + 4 + 13 = 24. Matched today: 3 (A) + 0 (B) + 13 (C) = 16.
 
 ## 5. Measurement
 
-Add a `judge` stage to the benchmark. It stays offline and deterministic: each
-case supplies a fixed invented judge answer, with and without context, and the
-stage observes what the pipeline does with the answer. It measures that the
-context reaches the judge and that the pipeline reacts correctly, not how good a
-real model is; a live-model run is a separate, optional, advisory report.
+**What offline proves.** The benchmark calls no model. A fixed judge answer
+cannot react to context, so a judge stage built on one would be vacuous.
+Offline therefore proves plumbing, not judge quality: the right fields reach the
+bundle, within bounds, with the right neighbour kinds. Judge quality is measured
+only in the advisory live run (end of section).
 
-Metrics (computed by `run-benchmark.ts`, printed in TOTALS):
-1. **Gold match rate**: primary expectations matched / 24 (today's number, the baseline).
-2. **Judge-case match rate**: matched / the 12 cases in section 4's table.
-3. **No-word count**: cases whose gold is `no word for this`; must fall.
-4. **Control drift**: controls whose observation changed; must be 0.
-5. **Bound compliance**: bundles over the section 2 limits; must be 0.
-6. **False flag rate**: faithful baselines (prose-07a, locator-08a, numeric-12a) flagged; must be 0.
+**Offline observation: the `bundle` stage.** For each A case the observer runs
+`prepareSupport` and reports one word from a closed list, with a gold fixed here,
+before any code: 03a `neighbour:named`; 03b `neighbour:pronoun_no_antecedent`;
+04b `neighbour:ibid_ambiguous`; 05b `neighbour:allusion_exact`; 06b
+`neighbour:explicit_x2`; 07b `ledger:sentence_differs_from_claim`; 08b
+`ledger:wrong_place`. An optional scripted-judge stub, labelled as a stub, maps a
+bundle to a verdict as a pure function of its fields; an ablation test drops one
+field and requires the verdict to change, proving each field is routed. It says
+nothing about real judges.
 
-Acceptance thresholds. Judge-case match rate rises from the recorded baseline to
-at least 10 of 12; no-word count falls by at least 5; control drift 0; bound
-compliance 0 violations; false flags 0; two runs give identical rows.
+**No-word cases (Q: not moving the goalposts).** Gold stays fixed: for 05b, 06b,
+10b, 11b, 12b the gold decision is "flag it", spelled `no word for this` until an
+observer can say it. A case counts as closed only when its own stage observer
+returns a flagging word produced by real detection logic from the case's inputs
+(not a constant, not a lookup by case id) and that word is in the stage's
+accepted list. Required: at least 3 of the 5, namely 05b (slice 4), 06b
+(slice 3), 12b (slice 8). 10b and 11b may stay open.
 
-Before/after run required to accept: run `bun scripts/benchmark-slice.ts` on main
-and save the output under `docs/stemma/02-design/benchmark-baseline-<date>.txt`,
-run it on the branch, and attach both and the diff to the pull request. Both
-runs on the same invented inputs; the pull request fails review if any threshold
-above is missed or any control changed.
+**Metrics.**
+1. Primary match, of 24 (needs both runs; baseline 16).
+2. A-case primary match, of 7 (baseline 3), and `bundle` rows matched, of 7 (the
+   stage exists only on the branch, so the main run has no bundle rows).
+3. No-word closed, of 5 (baseline 0; required at least 3, named above).
+4. Control drift, of 13 (needs both runs; required 0).
+5. Bound violations: bundles over the section 2 caps across all 22 distinct inputs (branch run).
+6. False flags: faithful baselines 07a/08a (one input) and 12a, 10a/11a (one input) flagged (branch run; required 0).
+
+**Thresholds to accept.** Primary match at least 21 of 24 (16 + 03a, 05b, 06b,
+12b, 09b); A-case primary match 6 of 7 (all but 07b) and `bundle` rows 7 of 7; no-word closed at least 3;
+control drift 0 of 13; bound violations 0; false flags 0; two runs byte-identical.
+Allowed to remain missed: 07b (live only), 10b, 11b.
+
+**Before/after.** Run `bun scripts/benchmark-slice.ts` on main and save it to
+`docs/stemma/02-design/benchmark-baseline-<date>.txt`; run it on the branch;
+attach both and a diff. Metrics 1 and 4 compare the two runs; 2, 3, 5, 6 read
+the branch run against the baseline above. Any missed threshold or changed
+control fails review.
+
+**Advisory live run (not a merge gate).** Before release, run a real model on the
+24 inputs (invented data only), once with context and once with an unanchored
+baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag rate.
 
 ## 6. Slices (each fits one Qwen4 job: about 250 lines or at most 5 files)
 
-1. **Sentence context and bounds.** Read the sentence, `before`, `after`, `section` from the manuscript reader; build and size-cap the bundle; `context_sha256`. Files: `packages/core/src/support-context.ts` (new), `support.ts`, `tests/support-context.test.ts`.
-2. **Ledger row in context.** Attach `ledger` fields from `buildLedger` to the bundle; omit extract; restricted withholding. Files: `support-context.ts`, `ledger.ts` (export a row picker), test.
-3. **Neighbour references.** Compute `explicit`, `ibid`, `pronoun`, `named` neighbours from intake and note binding; order and cap. Files: `support-context.ts`, `packages/intake/src/index.ts` export, test.
-4. **Allusion detection and `reference.implicit` finding.** Normalized sentence-to-claim match; ledger finding; never `current`. Files: `checks/` new check, `ledger.ts`, CONTRACT-002 C row, test.
-5. **Record side.** `support record` accepts and verifies `context_sha256`; `stale_input` on change; CONTRACT-002 H text updated; JSON schema for the bundle. Files: `support.ts`, contract, schema, test.
-6. **Prompt version.** New `skills/stemma/prompts/support/<next>.md` with the context rules of section 2; SKILL.md note. Files: prompt, SKILL.md, release-file entry, prompt test.
-7. **Benchmark judge stage.** Vocabulary words, `judge` stage in `cases.ts` for the 12 cases, metrics 1–6 in `run-benchmark.ts`, baseline file. Files: `cases.ts`, `run-benchmark.ts`, `benchmark.test.ts`, baseline txt.
+1. **Bundle shape, sentence context, bounds.** Types including the full
+   `neighbours.kind` enum; read `sentence`, `before`, `after`, `section`; code
+   point and byte caps; `context: null` degrading; fencing/escaping; digest.
+   Files: `packages/core/src/support-context.ts` (new), `support.ts`,
+   `tests/support-context.test.ts`.
+2. **Ledger fields in context.** Attach `status`, finding codes, `passage_place`
+   from `buildLedger`; no extract, no foreign passage ids. Files:
+   `support-context.ts`, `ledger.ts` (row picker export), test.
+3. **Neighbour references (intake and reader work).** `explicit`, `ibid`,
+   `pronoun`, `named` from intake and note binding; the reader reports a
+   two-key quote target; closes 03a, 06b. Files: `packages/intake/src/index.ts`,
+   `packages/manuscript/src/index.ts`, `support-context.ts`, test.
+4. **Allusion detection and `reference.implicit`.** Normalized match with the
+   0.8 threshold; ledger finding; never `current`. Files: new check,
+   `ledger.ts`, CONTRACT-002 C row, test.
+5. **Record side and prompt.** `support record` verifies `context_sha256` for the
+   race only (not stored); CONTRACT-002 H text; JSON schema; new
+   `skills/stemma/prompts/support/2.md` with the rules of section 2; SKILL.md.
+6. **Benchmark vocabulary and `bundle` cases.** Words and the 7 `bundle` rows with
+   fixed gold; stub-judge ablation test. Files: `cases.ts`, `benchmark.test.ts`.
+7. **Metrics and baseline.** Metrics 1-6 in `run-benchmark.ts`; the main-branch
+   baseline file. Files: `run-benchmark.ts`, baseline txt.
+8. **`number.present` cited-page figure.** Closes 12b. Files: check, test.
+9. **`draft.marked` citation inside the marked sentence.** Closes 09b. Files: check, test.
 
-Order: 1, 2, 3, 5, 4, 6, 7; slice 7 runs the before/after gate. Slices 1–3 and 5
-are independent of the prompt.
+Order: 1, 2, 3, 4, 5, 6, 7, 8, 9; slice 7 runs the before/after gate. Slices 8 and
+9 are deterministic defects, independent of the judge.
 
-## 7. Open questions for the owner
+## 7. Open questions for the owner (recommendations; still open)
 
-1. Is 3,000 characters the right total bound, or should it follow the judge's token budget?
-2. Should a detected allusion ever write an `audit_finding` record, or stay display-only as proposed?
-3. marks-09b is a deterministic `draft.marked` defect (the citation inside the marked sentence clears the flag); should that be fixed in the check, with the judge only reinforcing it?
-4. May the ledger row (including its open findings) go to the judge, or does showing prior findings risk anchoring the verdict? An alternative is sentence and neighbours only.
-5. Is an offline benchmark with fixed judge answers enough for acceptance, or is a live-model run on invented data also required?
-6. Cross-paragraph context (a claim set up two paragraphs earlier) is excluded; is that acceptable for the first release?
-7. Which threshold applies if the baseline already matches more than expected: absolute (10 of 12) or relative improvement?
+1. Total bound. Recommend 3,000 code points / 12,000 bytes in v1, a constant tied to prompt 2.md.
+2. Detected allusions. Recommend display-only, no `audit_finding` record.
+3. marks-09b. Recommend fixing `draft.marked` itself (slice 9).
+4. Ledger row to the judge. Recommend status and finding codes only, with one unanchored baseline in the advisory live run.
+5. Acceptance. Recommend the offline plumbing run suffices to merge, plus one advisory live run on invented data before release.
+6. Cross-paragraph context. Recommend excluded in v1.
+7. Thresholds. Recommend the absolute thresholds from the real baseline above plus zero control drift.
