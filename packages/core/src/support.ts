@@ -24,9 +24,9 @@ export const SUPPORT_INPUT_SCHEMA = "stemma.support-input/0";
 export const SUPPORT_LIST_SCHEMA = "stemma.support-list/0";
 
 /** The prompt a bundle names now: skills/stemma/prompts/support/<version>.md. A released version is never edited. */
-export const SUPPORT_PROMPT = { id: "support", version: "1" } as const;
+export const SUPPORT_PROMPT = { id: "support", version: "2" } as const;
 /** Every released prompt, as `<id>/<version>`. A bundle prepared under an older one can still be recorded. */
-export const SUPPORT_PROMPTS: ReadonlySet<string> = new Set(["support/1"]);
+export const SUPPORT_PROMPTS: ReadonlySet<string> = new Set(["support/1", "support/2"]);
 
 export const VERDICTS = ["supported", "partly_supported", "unsupported"] as const;
 export type Verdict = (typeof VERDICTS)[number];

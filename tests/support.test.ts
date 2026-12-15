@@ -155,7 +155,7 @@ describe("prepare and record (CONTRACT-002 H)", () => {
       schema: "stemma.support-input/0", claim: CLAIM, claim_text: WORDS, claim_sha256: sha256(WORDS),
       passage: one.id, passage_text: "nothing more is known", passage_sha256: sha256("nothing more is known"),
       page_sha256: [one.anchor[0].page_sha256], locator: { label: "page", value: "2" }, source: VOLUME,
-      prompt_id: "support", prompt_version: "1",
+      prompt_id: "support", prompt_version: "2",
       // Slice 2: the ledger row's facts ride along as codes and ids only (SD-016 section 2 rule 4).
       context: {
         sentence: WORDS, before: "", after: "", section: ["A chapter"], neighbours: [],
@@ -330,7 +330,7 @@ describe("what a verdict does (FR-53; BR-723)", () => {
     const [found] = support(c);
     expect([found!.outcome, found!.open, found!.message]).toEqual(["pass", false, SUPPORT_PASS]);
     expect(found!.message).toContain("current support record is present and resolved");
-    expect(values(found!, "model_judgment")[0]).toContain("supported: a recorded judgment of model invented-judge under prompt support/1, not verification");
+    expect(values(found!, "model_judgment")[0]).toContain("supported: a recorded judgment of model invented-judge under prompt support/2, not verification");
     expect(supportList(c)).toMatchObject({ needed: [], recorded: [{ claim: CLAIM, verdict: "supported" }] });
   });
 
@@ -527,6 +527,8 @@ describe("the command line", () => {
 describe("the versioned prompt", () => {
   const RELEASED: Record<string, string> = {
     "support/1": "938024460313ba57527d69c6faf9a7d596882c7408d83e44ada5922f886b47be",
+    // Slice 5c: prompt 2 goes live; 1.md stays released, so records judged under 1 stay current.
+    "support/2": "f32274f91b61874bafa0c1b98c4c1ac99604befd0df3bf931794ca389b236256",
   };
 
   test("each prompt a record may name is there, unchanged, and the newest is the one prepared", () => {
@@ -538,12 +540,12 @@ describe("the versioned prompt", () => {
     }
   });
 
-  // Slice 5b: prompt 2 carries the context rules of SD-016 section 2. It waits for
-  // the version switch the design names (section 2 rule 7): bundles still name
-  // support/1, and 1.md stays as released above. Slice 5b2 amends it before the
+  // Slice 5b: prompt 2 carries the context rules of SD-016 section 2. Slice 5c switches
+  // the bundles to it (SUPPORT_PROMPT is support/2); 1.md stays as released above, so
+  // records judged under 1 stay valid and current. Slice 5b2 amended it before the
   // switch: no fence instruction, since nothing renders context as Markdown, and a
   // wrong_place bundle leaves `problems` empty when none fits.
-  test("prompt 2 states the context rules and has not switched the bundles yet", () => {
+  test("prompt 2 states the context rules and the bundles switch to it", () => {
     const text = readFileSync(join(ROOT, "skills/stemma/prompts/support/2.md"), "utf8");
     expect(text.split("\n")[0]).toBe("# Claim support judgment, prompt `support/2`");
     expect(text).toContain("quoted author text");
@@ -555,6 +557,6 @@ describe("the versioned prompt", () => {
     expect(text).toContain("Never answer `supported`");
     for (const kind of ["explicit", "ibid", "pronoun", "named", "allusion"]) expect(text).toContain(kind);
     for (const why of ["not_cited", "sentence_too_long", "bundle_too_large"]) expect(text).toContain(why);
-    expect(SUPPORT_PROMPTS.has("support/2")).toBe(false);
+    expect(SUPPORT_PROMPTS.has("support/2")).toBe(true);
   });
 });

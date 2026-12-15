@@ -48,7 +48,7 @@ describe("the scorer", () => {
     expect(made.by_seeded.reverses).toEqual({ verdicts: { unsupported: 1 }, named_the_seeded_problem: { count: 1, of: 1, rate: 1 } });
     expect(made.by_seeded.overstates!.named_the_seeded_problem).toEqual({ count: 0, of: 1, rate: 0 });
     expect(made.model).toBe("invented-judge");
-    expect(made.prompt).toBe("support/1");
+    expect(made.prompt).toBe("support/2");
     expect(made.limits.join(" ")).toContain("written by a model and no person has reviewed them");
   });
 
