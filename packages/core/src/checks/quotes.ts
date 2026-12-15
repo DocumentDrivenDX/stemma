@@ -257,7 +257,7 @@ export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): R
 
 export interface Occurrence { view: TextView; stream: StreamName; start: number; end: number }
 
-function occurrences(views: TextView[], quotation: string, keptHyphens: string[] = [], most = 50): Occurrence[] {
+export function occurrences(views: TextView[], quotation: string, keptHyphens: string[] = [], most = 50): Occurrence[] {
   const out: Occurrence[] = [];
   const hyphens = keptHyphens.length === 0 ? [] : keptHyphensIn(quotation, keptHyphens);
   for (const { view, stream } of searchesOf(views)) {
