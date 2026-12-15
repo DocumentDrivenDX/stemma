@@ -623,6 +623,9 @@ export const TEMPLATES = {
   "number.present:figure_absent": explain(
     "A figure in a sentence that cites this source was not found in the source's text.", NUMBER_WHY,
     ["Find the figure in the source and correct the sentence, or move the figure to a sentence that does not attribute it to this source. A converted or recognized text can also be wrong: look at the page."]),
+  "number.present:figure_on_wrong_page": explain(
+    "A figure in a sentence that cites this source was found in the source's text, but on none of the pages the citation names.", NUMBER_WHY,
+    ["Look at the pages the figure was found on and at the page the citation names: correct the page it cites, or move the figure to a sentence that cites the page holding it. A converted or recognized text can also be wrong: look at the page."]),
   "number.present:several_citations": explain(
     "A sentence with a figure cites more than one source, so which one holds the figure could not be judged.", NUMBER_WHY,
     ["Nothing needs doing. A sentence that cites one source has its figures looked for there."]),

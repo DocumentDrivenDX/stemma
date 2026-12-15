@@ -200,7 +200,7 @@ function numberStage(c: Corpus): Observation[] {
   const [result] = checksOf(c, "number.present");
   const verdict: Observation = result === undefined ? { stage: "numbers", value: "no_result" }
     : result[0] === "pass" ? { stage: "numbers", value: "figures_found" }
-      : result[0] === "fail" ? { stage: "numbers", value: "figure_absent" }
+      : result[0] === "fail" ? { stage: "numbers", value: result[1] === "figure_on_wrong_page" ? "flag:figure_on_wrong_page" : "figure_absent" }
         : { stage: "numbers", value: `unverifiable:${result[1] ?? "?"}` };
   return [intermediate, verdict];
 }
@@ -561,7 +561,7 @@ export const CASES: Case[] = [
     change: "The cited page lost the sentence; the figure survives only in an appendix listing machines.",
     expectations: [
       { stage: "cited", accept: ["sentence_cited"], primary: false },
-      { stage: "numbers", accept: [NO_WORD], primary: true },
+      { stage: "numbers", accept: ["flag:figure_on_wrong_page"], primary: true },
     ],
     observe: () => numberStage(makeCorpus([], `# A chapter\n\n${RETRY_SENTENCE}\n`, reefPages([], ["80 machines were listed in the appendix."]))),
   },

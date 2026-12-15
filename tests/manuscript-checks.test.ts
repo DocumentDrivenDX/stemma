@@ -4,16 +4,16 @@ import { describe, expect, test } from "bun:test";
 import { dependants, KEYED_FROM, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
 import { dataIdentity } from "@stemma/graph";
-import { AT, citation, content, OTHER, project, type Rec, standard, VOLUME } from "./source-view-fixture.ts";
+import { AT, citation, content, OTHER, project, type Page, type Rec, standard, VOLUME } from "./source-view-fixture.ts";
 
 const CHAPTER = "chp-aaaaaaaaaaaa";
 const PATH = `manuscript/${CHAPTER}.md`;
 const bytes = (text: string) => new TextEncoder().encode(text);
 
-interface Change { records?: Rec[]; listed?: string[]; files?: Record<string, string> }
+interface Change { records?: Rec[]; listed?: string[]; files?: Record<string, string>; pages?: Page[] }
 
 function corpus(chapter: string | undefined, change: Change = {}): Corpus {
-  const made = content(project({ records: change.records ?? [] }));
+  const made = content(project({ records: change.records ?? [], ...(change.pages === undefined ? {} : { pages: change.pages }) }));
   made.settings = {
     path: "stemma.json",
     bytes: bytes(canonical({ schema: "stemma.project/0", format: 0, project_id: "sourceviewtest", ...(change.listed ? { bibliography_include: change.listed } : {}) })),
@@ -202,6 +202,32 @@ describe("citations in a chapter file", () => {
       ["several_citations", "81", false],
       ["several_citations", "81", false],
     ]);
+  });
+
+  test("a figure cited at the page that holds it passes; one held only on another page fails the cited page", () => {
+    // Invented pages hold the figures; this corpus brings its own records, so no passage binds an anchor.
+    const pages: Page[] = [
+      { label: "1", blocks: [{ role: "paragraph", content: "The reef was old." }] },
+      { label: "2", blocks: [{ role: "paragraph", content: "The islets were few." }, { role: "footnote", label: "1", content: "1 The survey recorded 70 sites." }] },
+      { label: "3", blocks: [{ role: "paragraph", content: "80 machines were listed in the appendix." }] },
+    ];
+    const { results } = run(corpus([
+      "# A chapter", "",
+      `The retry took 80 ms.[@volume1850 page="3"]`, "",
+      `The retry took 80 ms.[@volume1850 page="2"]`, "",
+      `The retry took 80 ms.[@volume1850 page="9"]`, "",
+      `The survey recorded 70 sites.[@volume1850 page="2"]`, "",
+    ].join("\n"), { pages }));
+    expect(of(results, "number.present").map((r) => [value(r, "figures"), r.outcome, r.reason_code]).sort()).toEqual([
+      ["70", "pass", undefined],
+      ["80", "fail", "figure_on_wrong_page"],
+      ["80", "pass", undefined],
+      ["80", "pass", undefined],
+    ]);
+    // The failure names the figure and the page it was found on; a page no part carries degrades to presence alone.
+    const wrong = of(results, "number.present").find((r) => r.reason_code === "figure_on_wrong_page")!;
+    expect(value(wrong, "wrong_page")).toBe("80");
+    expect(value(wrong, "found_on")).toBe("printed page 3 (index 2)");
   });
 
   test("a source cited only in the manuscript is not uncited; one cited nowhere is", () => {
