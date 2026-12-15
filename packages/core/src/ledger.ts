@@ -43,6 +43,7 @@ export interface LedgerRow {
   chapter_title: string;
   position: string;
   sentence: string;
+  judged_claim: string;
   source_key: string;
   source_id: string | null;
   source_title: string;
@@ -90,6 +91,7 @@ export const DEFAULT_SHEET_COLUMNS: DocsyncColumn[] = [
   { id: "citation_id", owner: "file", key: true },
   { id: "chapter", owner: "file" },
   { id: "sentence", owner: "file" },
+  { id: "judged_claim", owner: "file" },
   { id: "source", owner: "file" },
   { id: "locator", owner: "file" },
   { id: "extract", owner: "file" },
@@ -171,14 +173,15 @@ function passageForUse(corpus: Corpus, use: Use, sourceId: string | null): { id:
   const live = liveRecord(use);
   const direct = checkPassage(live?.passage);
   if (direct) return direct;
-  for (const claimId of use.claims) {
+  const candidates: { id: string; extract: string }[] = [];
+  for (const claimId of [...use.claims].sort()) {
     const { passages } = supportingPassages(corpus, claimId);
-    for (const passageId of passages.keys()) {
+    for (const passageId of [...passages.keys()].sort()) {
       const found = checkPassage(passageId);
-      if (found) return found;
+      if (found && !candidates.some((p) => p.id === found.id)) candidates.push(found);
     }
   }
-  return null;
+  return candidates.length === 1 ? candidates[0]! : null;
 }
 
 function citedPageHints(texts: SourceTexts, sourceId: string | null, locator: JsonObject | undefined): CitedPageHint[] {
@@ -314,6 +317,7 @@ function redactRows(rows: LedgerRow[], corpus: Corpus, store: RestrictedRead): {
     ...r,
     chapter_title: clean(r.chapter_title),
     sentence: clean(r.sentence),
+    judged_claim: clean(r.judged_claim),
     source_title: clean(r.source_title),
     locator: clean(r.locator),
     quotation: clean(r.quotation),
@@ -396,6 +400,16 @@ export function buildLedger(corpus: Corpus, options: LedgerOptions): LedgerRepor
     const qLoci = quoteResultsByUseLocus.get(use.locus);
     // Include any open finding whose locus belongs to one of this citation's quotations.
     const findings = openFindingsForUse(checked.body.results, use, sourceId, qPositions);
+    const judgedClaim = use.claims.map((id) => supportByClaim.get(id)?.claim).find(Boolean);
+    const historicalSentence = isObject(use.record?.data?.sentence) && typeof use.record.data.sentence.text === "string"
+      ? use.record.data.sentence.text : undefined;
+    if (judgedClaim && use.sentence?.text && historicalSentence !== undefined && use.sentence.text.trim() !== historicalSentence.trim()) {
+      findings.push({
+        check: "support.sentence_wording", outcome: "fail",
+        message: `Current sentence wording differs from the judged claim. Current sentence: “${use.sentence.text}” Judged claim: “${String(judgedClaim.data?.text ?? "") }”. This does not establish a contradiction.`,
+        finding_key: `support.sentence_wording:${use.locus}`,
+      });
+    }
     if (qLoci && qLoci.size > 0) {
       const have = new Set(findings.map((f) => f.finding_key));
       for (const r of checked.body.results) {
@@ -422,6 +436,7 @@ export function buildLedger(corpus: Corpus, options: LedgerOptions): LedgerRepor
       chapter_title: ch.title,
       position: use.where[0]?.value ?? use.path,
       sentence: use.sentence?.text ?? "",
+      judged_claim: judgedClaim ? String(judgedClaim.data?.text ?? "") : "",
       source_key: sourceKey,
       source_id: sourceId,
       source_title: sourceTitle,
@@ -562,6 +577,7 @@ function fileCellsOf(row: LedgerRow): Record<string, string> {
     citation_id: sheetSafeText(row.citation_id),
     chapter: sheetSafeText(row.chapter),
     sentence: sheetSafeText(row.sentence),
+    judged_claim: sheetSafeText(row.judged_claim),
     source: sheetSafeText(source),
     locator: sheetSafeText(row.locator),
     extract: sheetSafeText(extract),
@@ -698,6 +714,7 @@ export function renderLedger(report: LedgerReport): string {
     const src = `${printable(row.source_key)}${row.locator ? `, ${printable(row.locator)}` : ""}${row.source_title ? ` — ${printable(row.source_title)}` : ""}`;
     lines.push(`${row.number}. [${printable(row.citation_id)}] ${src} (${row.status}${row.chapter ? `, ${printable(row.chapter)}` : ""})`);
     if (row.sentence) lines.push(`   Sentence: ${printable(row.sentence)}`);
+    if (row.judged_claim) lines.push(`   Judged claim: ${printable(row.judged_claim)}`);
     if (row.quotation) lines.push(`   Quotation: "${printable(row.quotation)}"`);
     if (row.passage_id) {
       lines.push(`   Extract (${printable(row.passage_id)}): ${printable(row.extract)}`);
