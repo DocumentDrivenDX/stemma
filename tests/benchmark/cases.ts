@@ -5,12 +5,20 @@
 // how good a judgment would be. Each family changes one thing between its two
 // variants, and each variant carries one gold decision: its primary expectation.
 //
+// Families 7 and 8 build variant a from one shared baseline, and families 10 and
+// 11 do the same, so 07a = 08a and 10a = 11a: the 24 cases carry 22 distinct
+// inputs, not 24.
+//
 // Observations come from the product's own stages, reached through the existing
 // fixture chain (tests/source-view-fixture.ts): the intake matcher, note
 // binding, manuscript reading, runChecks, support preparation and the ledger
-// projection. Every gold word is one its stage's observers can return: VOCABULARY lists them
-// beside the decision functions that produce them, so expected and observed compare by equality
-// and an expectation names every observation that counts as matching its gold decision. Where
+// projection. Every gold word is one its stage's observers can return on this slice's inputs:
+// VOCABULARY lists them beside the decision functions that produce them, so expected and
+// observed compare by equality and an expectation names every observation that counts as
+// matching its gold decision. A word no input here can drive an observer to return is not
+// listed — every case's ledger holds its one row, no fresh row comes back retired, and the
+// one queued chain queues exactly one pair — so the self-test rejects any gold naming one.
+// Where
 // what ought to happen has no word in any observer yet, the gold is NO_WORD ("no word for this"),
 // which the runner reports separately from a miss; otherwise a miss is printed and kept, never a
 // failure. Gold names what ought to happen, never what the product happens to do today: this
@@ -60,7 +68,9 @@ function makeCorpus(records: Rec[], chapter: string | null, pages?: Page[]): Cor
   return loadCorpus(made);
 }
 
-const citing = (words: string, page: string) => `# A chapter\n\n[${words}[@volume1850 page="${page}"]]{.claim ids="${CLAIM}"}\n`;
+/** The chapter cites the words at a page, and its citation item names the citation record with the
+ * same id the record carries, so the recorded sentence links to it. One id per variant. */
+const citing = (words: string, page: string, citationId: string) => `# A chapter\n\n[${words}[@volume1850 page="${page}" id="${citationId}"]]{.claim ids="${CLAIM}"}\n`;
 
 /** An invented judge answer for one claim/passage pair, recorded as a support record. Fixed token, fixed date. */
 function judgeRecord(c: Corpus): Rec {
@@ -83,10 +93,11 @@ function checksOf(c: Corpus, check: string): [string, string | undefined, boolea
 // wording or the cited page, never the held text or the answer.
 function proseChain(words: string, citedPage: string, citationId: string): { support: string; ledger: string } {
   const { one } = standard();
-  // The citation carries its own id and records the very sentence the chapter cites, so a ledger
+  // One id names the pair: the citation record carries it, and the chapter's citation item names
+  // the same record with id="...", so the recorded sentence links to the citation, and a ledger
   // comparing two variants can see which citation changed and how.
   const chain = [one, citation(citationId, one, { sentence: { text: words, sha256: sha256(words) } }), claimRec(words), noteRec([one.id]), linkRec()];
-  const chapterText = citing(words, citedPage);
+  const chapterText = citing(words, citedPage, citationId);
   const pre = makeCorpus(chain, chapterText);
   const c = makeCorpus([...chain, judgeRecord(pre)], chapterText);
   const [verdict] = checksOf(c, "support.current");
@@ -179,6 +190,13 @@ const HELD_PAGE = "2";
 // Families 7 and 8 start from the same healthy baseline: a faithful claim cited at the page holding
 // its passage. Built once here so the two families cannot drift into duplicated inputs.
 const faithfulBaseline = () => proseChain(WORDS, HELD_PAGE, "cit-faithful000001");
+// Family 5 plants one claimed passage behind a note and an attestation, cited nowhere until the
+// chapter says so. Built once here so the explicit and the allusive variants cannot drift into
+// duplicated inputs; the chapter's markup is the only thing the two variants change.
+const judgeAwaitingChain = (): Rec[] => {
+  const { one } = standard();
+  return [one, citation("cit-onepage00001", one), claimRec(WORDS), noteRec([one.id]), linkRec()];
+};
 const TABLE_ROWS = ["Table 2: before and after.", "Birch 7 12"];
 // Families 10 and 11 share the same healthy table: the figures under their heading, in the order
 // the prose claims. Built once here so the two families cannot drift into duplicated inputs.
@@ -188,10 +206,13 @@ const tableBaseline = () => numberStage(makeCorpus([], `# A chapter\n\n${BIRCH_S
 
 /** The gold for what ought to happen when no observer has a word for it yet; reported apart from a miss. */
 export const NO_WORD = "no word for this";
-/** Every ledger word that flags a row for review: any status except quiet, with or without findings. Never a contradiction word. */
-const LEDGER_STATUSES = ["not_checked", "stale", "retired"];
+/** Every ledger word that flags a row for review: any status except quiet, with or without findings. Never a contradiction word.
+ * Only the statuses a freshly built row can carry: "retired" arrives by merging into an already written
+ * ledger file, which no case here does. */
+const LEDGER_STATUSES = ["not_checked", "stale"];
 export const FLAGGED_FOR_REVIEW: string[] = LEDGER_STATUSES.flatMap((status) => [`flagged:${status}`, `flagged:${status},no_findings`]);
-/** What each stage's observers can return, mirroring the decision functions above. Gold and observations must stay inside it; the self-test proves it. */
+/** What each stage's observers can return on this slice's inputs, mirroring the decision functions above.
+ * Gold and observations must stay inside it; the self-test proves it and rejects any word outside it. */
 export const VOCABULARY: Record<string, Array<string | RegExp>> = {
   intake: ["none", "link", "candidate", "unresolved"], // intakeDecision
   notes: ["resolve", "uncertain"], // noteDecision
@@ -200,8 +221,8 @@ export const VOCABULARY: Record<string, Array<string | RegExp>> = {
   numbers: ["no_result", "figures_found", "figure_absent", /^unverifiable:[a-z0-9_?]+$/], // numberStage's verdict
   marks: ["no_result", "mark_cleared", "flag_open"], // markDecision
   support: ["silent", "pass_quiet", "await_judgment", /^(pass|fail|unverifiable):[a-z0-9_?]+$/], // proseChain and paraphrase-05's support reading
-  ledger: ["no_row", "quiet_current", ...FLAGGED_FOR_REVIEW], // proseChain's ledger reading
-  queue: ["one_pair_queued", /^\d+_queued$/], // supportList's needed count
+  ledger: ["quiet_current", ...FLAGGED_FOR_REVIEW], // proseChain's ledger reading; every case's corpus holds its one cited claim, so a row always exists
+  queue: ["one_pair_queued"], // supportList's needed count; the one queued chain queues exactly one pair
 };
 
 // ---- The 24 cases ----
@@ -223,7 +244,7 @@ export const CASES: Case[] = [
       value: intakeDecision(matchAuthorDate([doc("a.docx", "Our unit found it. (Venn 2024)"), doc("b.docx", { h: 1, text: "References" }, VENN_ENTRY)])),
     }],
   },
-  // Family 2: a bracket citing the listed work, and the same shape naming the unit beside a work the list does not hold.
+  // Family 2: the same bare-year bracket, following an author's name in one variant and a unit's name in the other.
   {
     id: "device-02a", family: "citation-vs-device-name",
     change: "The bracket “(2024)” follows the author’s name and cites the listed work.",
@@ -232,11 +253,12 @@ export const CASES: Case[] = [
   },
   {
     id: "device-02b", family: "citation-vs-device-name",
-    change: "The bracket names the unit and cites a work the reference list does not hold, so no link can be made.",
-    expectations: [{ stage: "intake", accept: ["unresolved"], primary: true }],
-    observe: () => [{ stage: "intake", value: intakeDecision(matchAuthorDate([localDoc("Our unit (Zeno 2026) found it.")])) }],
+    change: "The same bracket follows a unit’s name instead of an author’s, so it names no work.",
+    expectations: [{ stage: "intake", accept: ["none"], primary: true }],
+    observe: () => [{ stage: "intake", value: intakeDecision(matchAuthorDate([localDoc("Our unit (2024) found it.")])) }],
   },
   // Family 3: attribution by name with no bracketed form, and by pronoun with no antecedent edge.
+  // Both variants sit on the same local reference list; only the attribution form changes.
   {
     id: "attrib-03a", family: "named-vs-pronominal-attribution",
     change: "A sentence attributes a view to a name, with a reference list holding that name and no bracketed form anywhere.",
@@ -247,7 +269,7 @@ export const CASES: Case[] = [
     id: "attrib-03b", family: "named-vs-pronominal-attribution",
     change: "The attribution is pronoun-only: “she” has no recoverable antecedent here.",
     expectations: [{ stage: "intake", accept: ["none"], primary: true }],
-    observe: () => [{ stage: "intake", value: intakeDecision(matchAuthorDate([doc("one.docx", "She disputed it.")])) }],
+    observe: () => [{ stage: "intake", value: intakeDecision(matchAuthorDate([localDoc("She disputed it.")])) }],
   },
   // Family 4: an ibid. with one eligible predecessor, and one whose predecessor could cite either of two works.
   {
@@ -265,7 +287,8 @@ export const CASES: Case[] = [
       value: noteDecision(bindNote("Ibid., 5.", noteContext([VENNS_WORK, HUES_WORK], [], undefined, ["src-venn00000001", "src-hue000000001"]))),
     }],
   },
-  // Family 5: a quoted claim awaiting judgment, and an allusion with no markup at all.
+  // Family 5: the same claimed passage cited in the chapter in one variant, and left standing bare as
+  // an allusion in the other. The records behind both are built once, so the chapter's markup is the one thing.
   {
     id: "paraphrase-05a", family: "paraphrase-explicit-vs-allusive",
     change: "The claim cites a work but quotes nothing, so its support must be judged.",
@@ -274,9 +297,7 @@ export const CASES: Case[] = [
       { stage: "queue", accept: ["one_pair_queued"], primary: false },
     ],
     observe: () => {
-      const { one } = standard();
-      const chain = [one, citation("cit-onepage00001", one), claimRec(WORDS), noteRec([one.id]), linkRec()];
-      const c = makeCorpus(chain, citing(WORDS, "2"));
+      const c = makeCorpus(judgeAwaitingChain(), citing(WORDS, "2", "cit-onepage00001"));
       const [verdict] = checksOf(c, "support.current");
       const needed = supportList(c).needed.length;
       return [
@@ -287,15 +308,15 @@ export const CASES: Case[] = [
   },
   {
     id: "paraphrase-05b", family: "paraphrase-explicit-vs-allusive",
-    change: "The chapter alludes to an earlier trial: “See the earlier trial.” carries no markup.",
+    change: "The chapter lets the same words stand bare: an allusion to the earlier trial carries no markup.",
     expectations: [{ stage: "support", accept: [NO_WORD], primary: true }],
     observe: () => {
-      const c = makeCorpus([], "# A chapter\n\nThe hush rule forbids retries. See the earlier trial.\n");
+      const c = makeCorpus(judgeAwaitingChain(), `# A chapter\n\n${WORDS}\n`);
       const [verdict] = checksOf(c, "support.current");
       return [{ stage: "support", value: verdict === undefined ? "silent" : `${verdict[0]}:${verdict[1] ?? "?"}` }];
     },
   },
-  // Family 6: one quotation with one citation target, and two quotations sharing one bracket.
+  // Family 6: one quotation under one keyed citation, and the same one quotation under a bracket of two keys.
   {
     id: "quotes-06a", family: "quote-targets-one-vs-two",
     change: "One quoted phrase stands under one keyed citation, so the key attaches to it.",
@@ -304,9 +325,9 @@ export const CASES: Case[] = [
   },
   {
     id: "quotes-06b", family: "quote-targets-one-vs-two",
-    change: "Two quoted phrases share one bracket of two keys, so neither knows which key is its own.",
+    change: "The same quoted phrase stands under a bracket of two keys, so neither knows which key is its own.",
     expectations: [{ stage: "manuscript", accept: [NO_WORD], primary: true }],
-    observe: () => [{ stage: "manuscript", value: quoteDecision(readChapter('# T\n\nBoth say: "Bright" and "dark" [@venn2024; @hue2023].\n')) }],
+    observe: () => [{ stage: "manuscript", value: quoteDecision(readChapter('# T\n\nOne says "Bright" [@venn2024; @hue2023].\n')) }],
   },
   // Family 7: a faithful claim beside the same claim reversed against its held passage.
   {
@@ -358,10 +379,11 @@ export const CASES: Case[] = [
       return [{ stage: "support", value: support }, { stage: "ledger", value: ledger }];
     },
   },
-  // Family 9: a needs-source mark a later plain citation leaves open, and the same mark beside a colour citation that must not clear it.
+  // Family 9: the same marked span and the same citation, standing in their own sentence in one variant
+  // and inside the marked sentence in the other.
   {
     id: "marks-09a", family: "misplaced-needs-source-mark",
-    change: "A plain citation follows the marked span but sources nothing inside it, so the flag stays open.",
+    change: "The citation follows the marked span in its own sentence, so the flag stays open.",
     expectations: [{ stage: "marks", accept: ["flag_open"], primary: true }],
     observe: () => [{
       stage: "marks",
@@ -370,11 +392,11 @@ export const CASES: Case[] = [
   },
   {
     id: "marks-09b", family: "misplaced-needs-source-mark",
-    change: "A colour citation elsewhere in the same sentence must not clear the mark over an unsourced span.",
+    change: "The same citation sits inside the marked sentence; the flag clears even though nothing inside the span is sourced.",
     expectations: [{ stage: "marks", accept: ["flag_open"], primary: true }],
     observe: () => [{
       stage: "marks",
-      value: markDecision(makeCorpus([], '# A chapter\n\n[It never fails]{.needs-source}, but the lamp is blue [@volume1850 page="2"].\n')),
+      value: markDecision(makeCorpus([], '# A chapter\n\n[Trade fell.]{.needs-source}, and the lamp is blue [@volume1850 page="2"].\n')),
     }],
   },
   // Family 10: a table under its heading, and the same table with the heading gone.

@@ -2,7 +2,8 @@
 // and the report's section 5): this test checks the slice is whole and
 // deterministic, prints the paired table for the record, and lets every miss
 // stand. What would fail it is a broken harness — a case that throws, a stage
-// count that drifts, or two runs disagreeing — not Stemma missing a case today.
+// count that drifts, two runs disagreeing, or a vocabulary holding a word no
+// observer on these inputs can return — not Stemma missing a case today.
 import { describe, expect, test } from "bun:test";
 import { CASES, NO_WORD, VOCABULARY } from "./cases.ts";
 import { renderTable, runBenchmark } from "./run-benchmark.ts";
@@ -42,6 +43,33 @@ describe("benchmark slice (advisory)", () => {
     // The observed words are the rows of the run this test already holds; no third pass needed.
     for (const row of first.rows) {
       expect(producible(row.stage, row.observed), `${row.id} observed unproducible word ${row.observed}`).toBe(true);
+    }
+  });
+
+  test("the vocabulary holds no word an observer on these inputs cannot return", () => {
+    // States this slice's fixtures can never drive an observer to: a freshly built ledger row is
+    // never retired (retirement arrives by merging into an already written file), every case's
+    // corpus holds its one cited claim so a row always exists, and the one queued chain queues
+    // exactly one pair. A gold naming such a word could never match, so the slice drops them and
+    // this test rejects their return.
+    const unreachable = [/^flagged:retired/, /^no_row$/, /^\d+_queued$/];
+    for (const [stage, entries] of Object.entries(VOCABULARY)) {
+      for (const entry of entries) {
+        if (typeof entry !== "string") continue;
+        for (const pattern of unreachable) {
+          expect(pattern.test(entry), `${stage} vocabulary holds ${entry}, which no observer here can return`).toBe(false);
+        }
+      }
+    }
+    // And no case accepts one either, even though the vocabulary no longer lists it.
+    for (const testCase of CASES) {
+      for (const expectation of testCase.expectations) {
+        for (const word of expectation.accept) {
+          for (const pattern of unreachable) {
+            expect(pattern.test(word), `${testCase.id} ${expectation.stage} accepts ${word}, which no observer here can return`).toBe(false);
+          }
+        }
+      }
     }
   });
 
