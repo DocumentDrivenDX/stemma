@@ -172,6 +172,28 @@ describe("quotations", () => {
   test("a language attribute line does not change what is quoted", () => {
     expect(quoted('He wrote: [@a1]\n\n{lang="ar" dir="rtl"}\n> نص\n')).toEqual([["block", "نص", "a1"]]);
   });
+
+  test("a quotation under a bracket of two keys keeps both keys, in all three forms (SD-016 slice 3f)", () => {
+    const targets = (text: string) => chapter(text).quotations.map((q) => [q.form, q.citation?.key ?? null, q.keys]);
+    expect(targets('One says "Bright" [@venn2024; @hue2023].\n')).toEqual([["double", null, ["venn2024", "hue2023"]]]);
+    expect(targets('One says ["Bright"]{.quote} [@venn2024; @hue2023].\n')).toEqual([["marked", null, ["venn2024", "hue2023"]]]);
+    expect(targets("Both say: [@venn2024; @hue2023]\n\n> Bright.\n")).toEqual([["block", null, ["venn2024", "hue2023"]]]);
+  });
+
+  test("one key owns the quotation and stays silent, and an equal pair is one key", () => {
+    const single = chapter('It was "small" [@a1].\n').quotations[0]!;
+    expect(single.citation?.key).toBe("a1");
+    expect(single.keys).toBeUndefined();
+    const [twice] = chapter('It was "small" [@a1; @a1 page="2"].\n').quotations;
+    expect(twice!.citation).toBeUndefined();
+    expect(twice!.keys).toBeUndefined();
+  });
+
+  test("an explicit cite resolves the target, and the keys still record the competition", () => {
+    const [resolved] = chapter('It was ["small"]{.quote cite="2"} [@a1; @b2].\n').quotations;
+    expect(resolved!.citation?.key).toBe("b2");
+    expect(resolved!.keys).toEqual(["a1", "b2"]);
+  });
 });
 
 describe("layout features (CONTRACT-006 E, M1)", () => {

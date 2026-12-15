@@ -246,6 +246,13 @@ function readChapter(path: string, id: string, source: string): Chapter {
     return named;
   };
 
+  /** The distinct keys competing for a quotation, when two or more do (SD-016 slice 3f); absent when one key owns it. */
+  const competingKeys = (candidates: Citation[]): string[] | undefined => {
+    const keys: string[] = [];
+    for (const item of candidates) if (!keys.includes(item.key)) keys.push(item.key);
+    return keys.length > 1 ? keys : undefined;
+  };
+
   const quoteGroups = new Map<QuoteGroup, Parsed[]>();
   for (const parsed of all) {
     const { inline, raw: block } = parsed;
@@ -271,8 +278,9 @@ function readChapter(path: string, id: string, source: string): Chapter {
       if (mark === "quote") {
         const items = sentence === undefined ? [] : chapter.sentences[sentence]!.citations;
         const citation = attributed(items, cite, at);
+        const keys = competingKeys(items);
         chapter.quotations.push({
-          ...at, form: "marked", text: bare(text), ...(sentence === undefined ? {} : { sentence }), ...(citation ? { citation } : {}),
+          ...at, form: "marked", text: bare(text), ...(sentence === undefined ? {} : { sentence }), ...(citation ? { citation } : {}), ...(keys ? { keys } : {}),
         });
       }
     }
@@ -296,9 +304,10 @@ function readChapter(path: string, id: string, source: string): Chapter {
       if (text === "") continue;
       const sentence = indexOf(parsed, pair.start);
       const items = sentence === undefined ? [] : chapter.sentences[sentence]!.citations;
+      const keys = competingKeys(items);
       chapter.quotations.push({
         ...inline.positionAt(pair.start), form: "double", text,
-        ...(sentence === undefined ? {} : { sentence }), ...(items.length === 1 ? { citation: items[0]! } : {}),
+        ...(sentence === undefined ? {} : { sentence }), ...(items.length === 1 ? { citation: items[0]! } : {}), ...(keys ? { keys } : {}),
       });
     }
   }
@@ -320,11 +329,12 @@ function readChapter(path: string, id: string, source: string): Chapter {
     const introducing = before && !between && before.index === first - 1 ? before.sentences.at(-1) : undefined;
     const candidates = inside.length > 0 ? inside : introducing?.citations ?? [];
     const citation = attributed(candidates, attributes?.cite, group);
+    const keys = competingKeys(candidates);
     const sentence = introducing ? chapter.sentences.indexOf(introducing) : -1;
     chapter.quotations.push({
       line: group.line, column: group.column, form: "block",
       text: bare(parts.map((p) => p.inline.text).join(" ")),
-      ...(sentence < 0 ? {} : { sentence }), ...(citation ? { citation } : {}),
+      ...(sentence < 0 ? {} : { sentence }), ...(citation ? { citation } : {}), ...(keys ? { keys } : {}),
     });
   }
   chapter.quotations.sort((a, b) => a.line - b.line || a.column - b.column);
