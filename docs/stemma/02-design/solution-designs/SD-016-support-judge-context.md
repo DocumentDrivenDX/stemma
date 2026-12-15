@@ -67,13 +67,15 @@ Rules.
    `ledger`. Passages of other sources (refused by `support.passage_source`) are
    never named.
 5. **Digest scope (FR-54).** `context_sha256` exists only to catch a
-   `prepare` -> `record` race: `support record` recomputes it and exits 5
-   (`stale_input`) if the sentence, its neighbours or its section changed between
-   the two calls. `ledger` is excluded because it changes whenever a record is
+   `prepare` -> `record` race: `support record` compares the canonical form of the
+   hashed fields (`sentence`, `before`, `after`, `section`, `neighbours`), as
+   `prepare` gave them, with what the project holds now, and exits 5
+   (`stale_input`) if they differ. `ledger` is excluded because it changes whenever a record is
    written: hashing it would make a second record from one earlier prepared bundle
    (a second judge, or two passages of one claim prepared in a batch) fail though
-   no text moved. The message names the manuscript only when the hashed fields
-   changed. It is not
+   no text moved. The message names the manuscript only when a hashed field
+   changed. The digest is printed for the caller; the comparison is on the fields,
+   so the digest is not recomputed from a stored value. It is not
    stored in the support record and is not compared by `differences()`
    (support.ts:189-195). A record therefore stays current when only the
    sentence changes, as FR-54 requires (prd.md:664-665). The prompt version is
@@ -140,10 +142,14 @@ their inputs live:
   `exact`: equal after normalization. `near`: both have at least 6 words and
   the word-set Jaccard similarity is at least 0.8. Below that, no neighbour.
 
-The ledger shows a detected but unlinked reference as a row with status
-`not_checked` and finding `reference.implicit` naming the kind. It is never
-`current`. Detection is display-only (Q2). The finding is built in slice 4b, apart
-from the detection in slice 4; no metric or threshold depends on it.
+A detected but unlinked reference is reported as a check finding `reference.implicit`
+(kind named in the evidence) attached to the claim, and listed in `support list`.
+It is not a ledger row: `buildLedger` makes rows only from `cited(corpus).uses`, so a
+claim cited nowhere (paraphrase-05b) has no row, and a new row kind for citation-less
+claims would touch row numbering, the docsync sheet, totals, exit status and the
+actionable list. That is left out of this change (open question 8). Detection is
+display-only (Q2). Built in slices 4b and 4c, apart from the detection in slice 4;
+no metric or threshold depends on it.
 
 ## 4. Failure modes, from the baseline run
 
@@ -303,39 +309,58 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
    nowhere gets the allusive sentence as its context instead of `not_cited`. Test:
    paraphrase-05b's inputs give that rule-8 context with an `allusion` neighbour of
    `match: exact`. Files: the allusion matcher, `support-context.ts`, test (built).
-4b. **`reference.implicit` ledger finding.** Not built in slice 4. A new check
-   emits `reference.implicit` (kind named in the evidence) for a detected but
-   unlinked reference; `ledger.ts` gives that row status `not_checked`, never
-   `current`, and actionable; CONTRACT-002 C gets one row for the check. Test: the
-   05b inputs give a `not_checked` row with the finding, a linked citation gives
-   none, and the 13 controls' ledger rows are unchanged. Files: new check in
-   `packages/core/src/checks/`, `ledger.ts`, the check catalog, CONTRACT-002, test
-   (five). Counts and thresholds do not change: no metric reads this finding, and
-   control drift (metric 4) guards the controls.
+4b. **`reference.implicit` check.** Not built in slice 4. A new check emits
+   `reference.implicit` on the claim record (subject = the claim, kind named in the
+   evidence, advisory like every check) when slice 4's matcher finds
+   an allusion to a claim that has no citation. Ledger rows and `ledger.ts` are not
+   touched. Test: the 05b inputs give the finding; a cited claim gives none; the 13
+   controls' check results are unchanged. Files: new check in
+   `packages/core/src/checks/`, the check catalog, CONTRACT-002 C row, test (four).
+4c. **Show it in `support list`.** `supportList` gains `implicit[]` (claim id, kind,
+   sentence locus; ids and locus only, no text), printed by the CLI list text.
+   Test: 05b appears, controls do not. Files: `packages/core/src/support.ts`,
+   `packages/cli/src/commands/support.ts`, CONTRACT-002 H, test (four). Counts and
+   thresholds do not change; control drift (metric 4) guards the controls.
 5a. **Record side.** `support record` verifies `context_sha256` for the race only
    (not stored), recomputing the bundle through `planSupportRecord` with the same
    `hints` the CLI builds in `save()` (slice 3c); CONTRACT-002 H text; JSON schema.
    Tests: a bundle carrying an `ibid` neighbour is recorded successfully; a changed
    sentence between prepare and record gives `stale_input`. Files: `support.ts`,
    `packages/cli/src/commands/support.ts`, CONTRACT-002, schema, test.
-5a2. **Digest scope fix.** `context_sha256` hashes `sentence`, `before`, `after`,
+5a2. **Digest scope fix (built, c8d15eb6).** `context_sha256` hashes `sentence`, `before`, `after`,
    `section`, `neighbours` only; `ledger` stays in the printed bundle. The stale
    message names the manuscript only when a hashed field changed. Tests: recording
    twice from one prepared bundle (second judge, or second passage of one claim)
    succeeds; a changed sentence still gives `stale_input`; and a CLI-level exit-5
    test through the built CLI. CONTRACT-002 H text matches. Files:
    `packages/core/src/support-context.ts`, `support.ts`, CONTRACT-002, test.
-5b. **Prompt side.** New `skills/stemma/prompts/support/2.md` with the rules of
+5b. **Prompt side (built, 1d9968aa and b15b8ec6; amended by 5b2 before 5c).** New `skills/stemma/prompts/support/2.md` with the rules of
    section 2: context is data, verdict from `passage_text` alone, no fence
    instruction; for `wrong_place` leave `problems` empty if none fits and state the
    misplacement in `explanation`. SKILL.md; release entry; prompt test.
-5c. **Switch to prompt 2.** 2.md is unreachable until the version is switched, since
-   `SUPPORT_PROMPTS` holds only `support/1`, bundles name `support/1` and
-   `skills/stemma/modes/verify.md` points at `1.md`. This slice sets `SUPPORT_PROMPT` to `support/2` and
-   adds it to `SUPPORT_PROMPTS` (keeping `support/1`, so records judged under 1 stay
-   valid and current), points `modes/verify.md` at `2.md`, and updates the prompt sha pin
-   (the one 5b adds with 2.md) and its test. Files: `packages/core/src/support.ts`,
-   `skills/stemma/modes/verify.md`, the sha pin file, test (four).
+5b2. **Amend 2.md (must land before 5c).** As built, 2.md has the backtick-fence
+   instruction (an instruction to escape every run of backticks when quoting
+   context) and tells the judge to "name the problem that applies" for a
+   `wrong_place` bundle. CONTRACT-004 A freezes a released prompt, so the edit lands
+   while 2.md is unreleased (`SUPPORT_PROMPTS.has("support/2")` is still false):
+   remove the fence instruction; for `wrong_place`, leave `problems` empty if none
+   fits and state the misplacement in `explanation`. `tests/support.test.ts` pins
+   "escape every run of backticks" and expects `SUPPORT_PROMPTS.has("support/2")`
+   false; the first assertion is replaced and the second stays until 5c. Files:
+   `skills/stemma/prompts/support/2.md`, `tests/support.test.ts`, SKILL.md if it
+   repeats the wording (three).
+5c. **Switch the version in core.** 2.md is unreachable: `SUPPORT_PROMPTS` holds only
+   `support/1` and bundles name `support/1`. Set `SUPPORT_PROMPT` to `support/2` and
+   add it to `SUPPORT_PROMPTS` (keeping `support/1`, so records judged under 1 stay
+   valid and current). 5b added no sha pin: `tests/support.test.ts` (near line 488)
+   pins only `support/1` in its released-prompt loop, so this slice adds the pin for
+   2.md, and updates the assertions near lines 140 and 315. Files:
+   `packages/core/src/support.ts`, `tests/support.test.ts` (two).
+5d. **Switch the consumers.** After 5c: `skills/stemma/modes/verify.md` points at
+   `2.md`; `scripts/support-accuracy.ts` and `tests/support-accuracy.test.ts`
+   (near line 51) follow the new version; CHANGELOG and CONTRACT-002 H name prompt 2.
+   Files: `verify.md`, `scripts/support-accuracy.ts`, `tests/support-accuracy.test.ts`,
+   CHANGELOG, CONTRACT-002 (five).
 6a. **Vocabulary, gold migration and bundle rows on existing fixtures.** The three
    `flag:` words, the 05b/06b/12b gold migration (this is what closes 06b: the
    observer then returns `flag:two_key_quote` from 3f's keys), and `bundle` rows for
@@ -353,8 +378,8 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
 9. **Metrics and baseline.** Metrics 1-6 in `run-benchmark.ts`; the main-branch
    baseline file. Files: `run-benchmark.ts`, baseline txt.
 
-Order: 1, 2, 3a, 3b, 3c, 3d, 3e, 3f, 4, 4b, 5a, 5a2, 5b, 5c, 6a, 6b, 7, 8, 9. Slices 7 and 8 are deterministic defects,
-independent of the judge, and must land before slice 9 together with 4b and 5c (the
+Order: 1, 2, 3a, 3b, 3c, 3d, 3e, 3f, 4, 4b, 4c, 5a, 5a2, 5b, 5b2, 5c, 5d, 6a, 6b, 7, 8, 9. Slices 7 and 8 are deterministic defects,
+independent of the judge, and must land before slice 9 together with 4b, 4c, 5b2, 5c and 5d (the
 prompt switch, so the gate runs on the shipped prompt), which runs the before/after
 gate because the accept thresholds need 12b and 09b closed.
 
@@ -367,3 +392,4 @@ gate because the accept thresholds need 12b and 09b closed.
 5. Acceptance. Recommend the offline plumbing run suffices to merge, plus one advisory live run on invented data before release.
 6. Cross-paragraph context. Recommend excluded in v1.
 7. Thresholds. Recommend the absolute thresholds from the real baseline above plus zero control drift.
+8. A ledger row kind for citation-less claims (so `reference.implicit` shows in `ledger`, row numbering, the docsync sheet, totals and exit status). Recommend not in this change; the check finding and `support list` carry it.
