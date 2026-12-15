@@ -2,7 +2,7 @@
 // its bounds, how it degrades instead of failing, and what the record keeps of it.
 // All text is invented; no model is called. These tests do not repeat the bundle
 // or record tests in support.test.ts: they cover the context fields, the caps, the
-// digest, and that `context` travels through `support record` unstored.
+// digest, the ledger fields (slice 2), and that `context` travels through `support record` unstored.
 import { describe, expect, test } from "bun:test";
 import { escapeFenceRuns, NEIGHBOUR_KINDS, prepareContext, quotedText, fit, claimSupport, CONTEXT_BOUNDS, planSupportRecord, prepareSupport, SourceTexts, type Neighbour, type NeighbourKind } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
@@ -52,7 +52,7 @@ describe("the context bundle (SD-016 section 2)", () => {
     expect(context.after).toBe("");
     expect(context.section).toEqual(["A chapter", "An inner part"]);
     expect(context.neighbours).toEqual([]);
-    expect(context.context_sha256).toBe(digestOf({ sentence: context.sentence, before: context.before, after: context.after, section: context.section, neighbours: context.neighbours }));
+    expect(context.context_sha256).toBe(digestOf({ sentence: context.sentence, before: context.before, after: context.after, section: context.section, neighbours: context.neighbours, ledger: context.ledger }));
   });
 
   test("same inputs give the same bytes, twice over", () => {
@@ -216,6 +216,46 @@ describe("the context bundle (SD-016 section 2)", () => {
     const lines = out.split(/\r\n|\r|\n|\u2028|\u2029/u);
     expect(lines.length).toBeGreaterThan(1);
     for (const line of lines) expect(line).not.toMatch(/^ {0,3}`{3,}[ \t]*$/);
+  });
+});
+
+describe("the ledger fields in context (SD-016 slice 2)", () => {
+  test("a cited, judged pair at the held page carries the quiet ledger row: current, no findings, place ok", () => {
+    // The same shape as the benchmark's faithful baseline: a complete claim, cited at the page holding
+    // its passage, with a recorded judgment on top, so the row is quiet and current.
+    const { one } = standard();
+    const records = [one, citation("cit-onepage00001", one), claim(CLAIM, { confidence: "low", reason: "An invented reason." }), note(NOTE, [one.id]), link(LINK, CLAIM, NOTE)];
+    const pre = corpus({ records, chapter: RICH });
+    const bundle = prepareSupport(pre, new SourceTexts(pre), CLAIM, "psg-onepage00001");
+    let tokens = 0;
+    const made = planSupportRecord(pre, {
+      input: JSON.stringify({ ...bundle, model: "invented-judge", separate_context: true, verdict: "supported", quoted: "nothing more is known" }),
+      now: new Date(AT),
+      token: () => `invented${String(++tokens).padStart(12, "0")}`,
+    });
+    const c = corpus({ records: [...records, JSON.parse(made.text) as Rec], chapter: RICH });
+    expect(prepareContext(c, CLAIM).context!.ledger).toEqual({ status: "current", findings: [], passage_place: "ok" });
+  });
+
+  test("a citation whose place disagrees reports wrong_place, with the row's own finding codes and ids only", () => {
+    // The held words lie on page 2; the citation names page 3, so the place comparison fails.
+    const chapter = `# A chapter\n\n[${WORDS}[@volume1850 page="3"]]{.claim ids="${CLAIM}"}\n`;
+    const context = prepareContext(corpus({ chapter }), CLAIM).context!;
+    expect(context.ledger!.passage_place).toBe("wrong_place");
+    expect(context.ledger!.status).toBe("stale");
+    expect(context.ledger!.findings.some((f) => f.code === "support.passage_place:fail:wrong_place" && f.id.startsWith("support.passage_place:"))).toBe(true);
+    // Codes and ids are structural strings: no message, extract or free text travels (rule 4).
+    for (const finding of context.ledger!.findings) expect(Object.keys(finding).sort()).toEqual(["code", "id"]);
+    expect(canonical(context.ledger)).not.toContain("nothing more is known");
+  });
+
+  test("the ledger facts ride inside the digest, so a changed row changes the bundle bytes", () => {
+    const held = prepareContext(corpus({ chapter: RICH }), CLAIM).context!;
+    const moved = prepareContext(corpus({ chapter: RICH.replace('page="2"', 'page="3"') }), CLAIM).context!;
+    expect(moved.ledger!.passage_place).not.toBe(held.ledger!.passage_place);
+    expect(moved.context_sha256).not.toBe(held.context_sha256);
+    // The same inputs give the same bytes again, ledger included.
+    expect(prepareContext(corpus({ chapter: RICH }), CLAIM).context!.context_sha256).toBe(held.context_sha256);
   });
 });
 

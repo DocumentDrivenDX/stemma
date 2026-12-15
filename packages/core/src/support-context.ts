@@ -7,8 +7,11 @@
 // verdict comes only from the passage text; this context decides which claim and
 // which reference is being judged. Detection of neighbour references lands in
 // later slices, so `neighbours` is empty here and its kind enum is fixed now.
+// Slice 2 adds the ledger fields: the row's status, its open findings as codes and ids only, and the place
+// result (SD-016 section 2), attached from `ledger.ts`. No extract, no foreign passage id, no free text.
 import { canonical, type Corpus, type JsonObject, sha256 } from "@stemma/records";
 import { cited, manuscriptOf } from "./checks/cited.ts";
+import { ledgerFactsForUse, type LedgerFacts } from "./ledger.ts";
 
 /** The closed enum of neighbour kinds (SD-016 section 2, section 3). Fixed in slice 1; detection comes later. */
 export const NEIGHBOUR_KINDS = ["explicit", "ibid", "pronoun", "named", "allusion"] as const;
@@ -36,6 +39,11 @@ export interface SupportContext {
   section: string[];
   /** Other references in `before`, `sentence` or `after`, nearest first, at most 4. Empty until detection lands. */
   neighbours: Neighbour[];
+  /** What the ledger knows about this citation when it was prepared (SD-016 slice 2): status, open finding
+   * codes and ids, and the place result. Codes and ids only, capped at `CONTEXT_BOUNDS.ledgerFindings`, so no
+   * extract, no foreign passage id and no restricted value rides along (rule 4). Null only when the corpus
+   * holds no ledger row for the citation. */
+  ledger?: LedgerFacts | null;
   /** Digest of the canonical JSON of the fields above, to catch a `prepare` -> `record` race (FR-54; SD-016 section 2 rule 5). */
   context_sha256: string;
 }
@@ -47,7 +55,7 @@ export type ContextOmitted = "not_cited" | "sentence_too_long" | "bundle_too_lar
  * The bounds of section 2, a constant tied to prompt version 2 (slice 5b adds
  * `skills/stemma/prompts/support/2.md`). "Characters" means Unicode code points
  * after NFC. The two bundle caps measure the pretty-printed canonical JSON of
- * the five fields, `context_sha256` excluded.
+ * the fields, `context_sha256` excluded.
  */
 export const CONTEXT_BOUNDS = {
   sentence: 600,
@@ -57,6 +65,7 @@ export const CONTEXT_BOUNDS = {
   headingTitle: 120,
   bundleCodePoints: 3000,
   bundleBytes: 12000,
+  ledgerFindings: 8,
 } as const;
 
 /**
@@ -122,7 +131,7 @@ export interface PreparedContext {
   context_omitted?: ContextOmitted;
 }
 
-/** The five fields of a context, before its digest. What `fit` takes and gives. */
+/** The fields of a context, before its digest. What `fit` takes and gives. */
 export type ContextFields = Omit<SupportContext, "context_sha256">;
 
 /**
@@ -152,7 +161,7 @@ export function fit(fields: ContextFields): { context: ContextFields | null; con
  * then `before`, then neighbours beyond the nearest 2, and gives up with
  * `bundle_too_large` only if what remains still exceeds the caps. A sentence
  * over 600 code points gives `sentence_too_long`; a pair cited nowhere gives
- * `not_cited`. Same inputs, same bytes.
+ * `not_cited`. The ledger fields ride along as codes and ids only (slice 2). Same inputs, same bytes.
  */
 export function prepareContext(corpus: Corpus, claim: string): PreparedContext {
   const uses = cited(corpus).uses.filter((use) => use.claims.includes(claim));
@@ -185,7 +194,12 @@ export function prepareContext(corpus: Corpus, claim: string): PreparedContext {
 
   // Degrading, not failing (SD-016 section 2 rule 2): `fit` drops in this order while the bundle is over its caps.
   const neighbours: Neighbour[] = [];
-  const fitted = fit({ sentence, before, after, section, neighbours });
+  // Slice 2: the ledger's own view of this citation rides along as codes and ids only, capped at
+  // CONTEXT_BOUNDS.ledgerFindings (SD-016 section 2 rule 4). The version labels the report only; the facts
+  // do not depend on it.
+  const facts = ledgerFactsForUse(corpus, use, "support-context");
+  const ledger = facts === null ? null : { ...facts, findings: facts.findings.slice(0, CONTEXT_BOUNDS.ledgerFindings) };
+  const fitted = fit({ sentence, before, after, section, neighbours, ledger });
   if (!fitted.context) return { context: null, context_omitted: "bundle_too_large" };
 
   return { context: { ...fitted.context, context_sha256: sha256(canonical(fitted.context)) } };

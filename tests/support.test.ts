@@ -138,7 +138,29 @@ describe("prepare and record (CONTRACT-002 H)", () => {
       passage: one.id, passage_text: "nothing more is known", passage_sha256: sha256("nothing more is known"),
       page_sha256: [one.anchor[0].page_sha256], locator: { label: "page", value: "2" }, source: VOLUME,
       prompt_id: "support", prompt_version: "1",
-      context: { sentence: WORDS, before: "", after: "", section: ["A chapter"], neighbours: [], context_sha256: sha256(canonical({ sentence: WORDS, before: "", after: "", section: ["A chapter"], neighbours: [] })) },
+      // Slice 2: the ledger row's facts ride along as codes and ids only (SD-016 section 2 rule 4).
+      context: {
+        sentence: WORDS, before: "", after: "", section: ["A chapter"], neighbours: [],
+        ledger: {
+          status: "stale",
+          findings: [
+            { code: "claim.complete:fail:claim_incomplete", id: "999421eaeb2e46bbdea5180c2bb2cd589078ec655fa497cb6bb0cf3ae60c3829" },
+            { code: "support.current:fail:missing", id: "1fe9bee2604da5370d1b5fd1abec6ff9d1aca06d917c2bc6cf02afb20884c02d" },
+          ],
+          passage_place: "ok",
+        },
+        context_sha256: sha256(canonical({
+          sentence: WORDS, before: "", after: "", section: ["A chapter"], neighbours: [],
+          ledger: {
+            status: "stale",
+            findings: [
+              { code: "claim.complete:fail:claim_incomplete", id: "999421eaeb2e46bbdea5180c2bb2cd589078ec655fa497cb6bb0cf3ae60c3829" },
+              { code: "support.current:fail:missing", id: "1fe9bee2604da5370d1b5fd1abec6ff9d1aca06d917c2bc6cf02afb20884c02d" },
+            ],
+            passage_place: "ok",
+          },
+        })),
+      },
     });
   });
 

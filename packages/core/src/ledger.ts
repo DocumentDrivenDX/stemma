@@ -462,6 +462,42 @@ export interface LedgerOptions {
   store?: RestrictedRead;
 }
 
+/** Where one citation's passage stands against its cited place (SD-016 section 2): the row's own
+ * `support.passage_place` reason code when the comparison raised one, and `ok` when it raised none. */
+export type PassagePlace = "ok" | "wrong_place" | "partly_on_page" | "place_unknown";
+
+const PASSAGE_PLACE_REASONS = new Set(["wrong_place", "partly_on_page", "place_unknown"]);
+
+/** The ledger facts about one citation that reach the judge (SD-016 slice 2): the row's status, its open
+ * findings as codes and ids only, and where its chosen passage lies against the cited place. Codes and ids
+ * are structural strings and no message travels, so no extract, no foreign passage id and no restricted
+ * value can ride along (SD-016 section 2 rule 4). */
+export interface LedgerFacts {
+  status: LedgerStatus;
+  findings: { code: string; id: string }[];
+  passage_place: PassagePlace;
+}
+
+/** A finding's code as the bundle shows it: check, outcome, and reason code when there is one. */
+const factCode = (f: LedgerFinding): string => (f.reason_code ? `${f.check}:${f.outcome}:${f.reason_code}` : `${f.check}:${f.outcome}`);
+
+/** Reduces one citation's ledger row to the facts the judge sees, running the full ledger over the corpus.
+ * Deterministic: the same corpus always gives the same facts. Rows are numbered from the citation record's
+ * id or the use's locus, so the rows sharing that base belong to this use; when several do, the one holding
+ * this use's sentence wins, else the first. Null when the corpus holds no row for the use. */
+export function ledgerFactsForUse(corpus: Corpus, use: Use, stemmaVersion: string, store?: RestrictedRead): LedgerFacts | null {
+  const report = buildLedger(corpus, { stemmaVersion, ...(store ? { store } : {}) });
+  const baseId = (use.record ? idOf(use.record) : undefined) ?? use.locus;
+  const rows = report.rows.filter((r) => r.citation_id === baseId || r.citation_id.startsWith(`${baseId}#`));
+  const row = rows.find((r) => r.sentence === (use.sentence?.text ?? "")) ?? rows[0];
+  if (row === undefined) return null;
+  const place = row.findings.find((f) => f.check === "support.passage_place");
+  const passagePlace: PassagePlace = place !== undefined && PASSAGE_PLACE_REASONS.has(place.reason_code ?? "")
+    ? (place.reason_code as PassagePlace)
+    : "ok";
+  return { status: row.status, findings: row.findings.map((f) => ({ code: factCode(f), id: f.finding_key })), passage_place: passagePlace };
+}
+
 /** Projects the project's citations into a numbered checking ledger without writing anything. */
 export function buildLedger(corpus: Corpus, options: LedgerOptions): LedgerReport {
   const chapters = chapterMeta(corpus);
