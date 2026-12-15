@@ -2,6 +2,7 @@
 // None calls a model. The agent gets the bundle to a judge in a separate
 // context, and `record` saves what that judge answered.
 import { planSupportRecord, prepareSupport, SourceTexts, StaleSupport, type SupportList, supportList, validateFiles, type NeighbourHint } from "@stemma/core";
+import { supportHints as neighbourHints } from "@stemma/intake";
 import { canonical, isObject, parseJson, showControls, type Corpus } from "@stemma/records";
 import { randomToken, writeProjectFile } from "@stemma/workspace";
 import { CommandError, emit, openCorpus, type Options, readInput, reportRecords, requireProject, underWriteLock, usageError } from "../context.ts";
@@ -42,11 +43,12 @@ function bundleClaim(input: string): string {
   }
 }
 
-/** The neighbour hints a bundle carries (SD-016 section 3): intake's `ibid` and `pronoun` classifiers fill this
- * in slice 3d. It returns no hints here, so those two kinds are simply absent until then; the one function feeds
- * both `prepare()` and `save()`, so a recorded bundle sees the neighbours `prepare` gave it. */
-function supportHints(_corpus: Corpus, _claim: string): NeighbourHint[] {
-  return [];
+/** The neighbour hints a bundle carries (SD-016 section 3): intake's `ibid` classifier fills this in (slice 3d),
+ * and slice 3e extends the same function with `pronoun`. It returns no hints where nothing is classifiable, so
+ * those two kinds are simply absent; the one function feeds both `prepare()` and `save()`, so a recorded bundle
+ * sees the neighbours `prepare` gave it. */
+function supportHints(corpus: Corpus, claim: string): NeighbourHint[] {
+  return neighbourHints(corpus, claim);
 }
 
 /** The bundle is the output in both formats: it is given to the judge as it is. */
