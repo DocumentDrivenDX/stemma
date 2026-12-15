@@ -461,9 +461,11 @@ export function prepareContext(corpus: Corpus, claim: string, hints: readonly Ne
 }
 
 /**
- * Renders quoted author text inside a markdown fence the text cannot close:
- * every run of the fence character is escaped, so no line of the text stands as
- * a closing fence (SD-016 section 2 rule 3). The prompt of slice 5b uses it.
+ * Escapes every run of the fence character so quoted text cannot close a markdown
+ * fence it rides inside (SD-016 section 2 rule 3). Nothing in Stemma renders a
+ * context field into a fence today: bundles carry them as JSON strings and the
+ * prompt gives no fence instruction, so this helper stands for a later mode that
+ * does render one; such a mode must use it.
  */
 export function escapeFenceRuns(text: string, fenceChar = "`"): string {
   const escaped = fenceChar.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
