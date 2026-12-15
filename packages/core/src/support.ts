@@ -14,6 +14,7 @@ import { PROBLEMS } from "./findings.ts";
 import { SourceTexts } from "./matching/texts.ts";
 import { InvalidInput, stampTime } from "./operations.ts";
 import { anchorsOf, textAt } from "./passages.ts";
+import { type ContextOmitted, prepareContext, type SupportContext } from "./support-context.ts";
 import type { Evidence } from "./report.ts";
 import { claimLinks, isReviewed } from "./review.ts";
 
@@ -295,6 +296,10 @@ export interface SupportInput {
   source: string;
   prompt_id: string;
   prompt_version: string;
+  /** The manuscript context around the citation (SD-016), or null when none can be given. Additive: records made without it stay valid. */
+  context?: SupportContext | null;
+  /** Why there is no context, when `context` is null (SD-016 section 2 rules 2 and 8). */
+  context_omitted?: ContextOmitted;
 }
 
 const INPUT_FIELDS = [
@@ -315,12 +320,14 @@ export function prepareSupport(corpus: Corpus, texts: SourceTexts, claim: string
   if (state.state !== "ok") throw new InvalidInput(`The passage ${passage} cannot be judged: ${state.why.join("; ")}.`);
   const data = state.record!.data!;
   if (state.record!.problems.some((p) => p.reason === "record_invalid")) throw new InvalidInput(`The passage ${passage} breaks a record rule. \`check\` explains it.`);
+  const context = prepareContext(corpus, claim);
   return {
     schema: SUPPORT_INPUT_SCHEMA,
     claim, claim_text: claimText(record), claim_sha256: sha256(claimText(record)),
     passage, passage_text: exactOf(data), passage_sha256: sha256(exactOf(data)), page_sha256: pageDigests(data),
     locator: { ...(isObject(data.locator) ? data.locator : {}) }, source: state.source!,
     prompt_id: SUPPORT_PROMPT.id, prompt_version: SUPPORT_PROMPT.version,
+    context: context.context, ...(context.context_omitted !== undefined ? { context_omitted: context.context_omitted } : {}),
   };
 }
 
@@ -413,7 +420,9 @@ export function planSupportRecord(corpus: Corpus, request: { input: string; now:
   const input = parsed.value;
   if (!isObject(input)) throw new InvalidInput("The input must be one JSON object: the bundle `support prepare` gave, with the answer's fields.");
   if (input.schema !== SUPPORT_INPUT_SCHEMA) throw new InvalidInput(`The input's \`schema\` is ${SUPPORT_INPUT_SCHEMA}, as \`support prepare\` gave it.`);
-  const known = new Set<string>([...INPUT_FIELDS, ...ANSWER_FIELDS]);
+  // `context` and its reason are additive (SD-016): an input made before them stays valid, and neither is
+  // stored nor compared, so a record stays current when only the sentence changes (FR-54).
+  const known = new Set<string>([...INPUT_FIELDS, ...ANSWER_FIELDS, "context", "context_omitted"]);
   const unknown = Object.keys(input).filter((name) => !known.has(name));
   if (unknown.length > 0) throw new InvalidInput(`The input has fields that are neither the bundle's nor the answer's: ${unknown.sort().join(", ")}.`);
   const absent = INPUT_FIELDS.filter((name) => input[name] === undefined);
@@ -438,7 +447,7 @@ export function planSupportRecord(corpus: Corpus, request: { input: string; now:
 
   const id = `${KINDS.support_record!.prefix}${request.token()}`;
   const stamp = { at: stampTime(request.now), by: { kind: "model", name: String(input.model) } };
-  const { schema: _s, locator: _l, source: _w, ...kept } = input;
+  const { schema: _s, locator: _l, source: _w, context: _c, context_omitted: _o, ...kept } = input;
   const record: JsonObject = { ...kept, schema: RECORD_SCHEMA, id, kind: "support_record", created: stamp, checked: stamp };
   // The words are kept as the passage writes them, so the record quotes the passage exactly even where the answer's white space differed.
   const span = findVerbatim(passageText, String(input.quoted))!;

@@ -76,6 +76,7 @@ export * from "./intake-groups.ts";
 export { type ChoicePlan, type ChoiceRequest, planChoice, ROUND_ACTIONS, type RoundAction } from "./rounds.ts";
 export { renderChoice, renderRoundsStatus, type RoundsStatus, roundsStatus } from "./rounds-status.ts";
 export * from "./support.ts";
+export * from "./support-context.ts";
 export { SUPPORT_PASS, supportResults } from "./checks/support.ts";
 export * from "./pdf-layout.ts";
 export * from "./pdf-manuscript.ts";

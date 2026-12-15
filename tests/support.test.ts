@@ -130,7 +130,7 @@ describe("which claims and passages need a judgment (BR-721)", () => {
 });
 
 describe("prepare and record (CONTRACT-002 H)", () => {
-  test("the bundle holds the claim, the passage, its locator and source, the digests and the prompt, and no manuscript sentence", () => {
+  test("the bundle holds the claim, the passage, its locator and source, the digests, the prompt, and the context around the citation", () => {
     const made = bundle(corpus());
     const { one } = standard();
     expect(made).toEqual({
@@ -138,6 +138,7 @@ describe("prepare and record (CONTRACT-002 H)", () => {
       passage: one.id, passage_text: "nothing more is known", passage_sha256: sha256("nothing more is known"),
       page_sha256: [one.anchor[0].page_sha256], locator: { label: "page", value: "2" }, source: VOLUME,
       prompt_id: "support", prompt_version: "1",
+      context: { sentence: WORDS, before: "", after: "", section: ["A chapter"], neighbours: [], context_sha256: sha256(canonical({ sentence: WORDS, before: "", after: "", section: ["A chapter"], neighbours: [] })) },
     });
   });
 

@@ -1,0 +1,175 @@
+// The context bundle a support judge sees around its citation (SD-016 slice 1):
+// the manuscript sentence holding the citation, up to two whole sentences on
+// each side within the same paragraph, the heading chain of the enclosing
+// section, and the neighbours list its shape fixes. Manuscript text and heading
+// titles are data, not instructions: they travel as JSON strings only, with
+// control characters stripped (CONTRACT-002 H; SD-016 section 2 rule 3). A
+// verdict comes only from the passage text; this context decides which claim and
+// which reference is being judged. Detection of neighbour references lands in
+// later slices, so `neighbours` is empty here and its kind enum is fixed now.
+import { canonical, type Corpus, type JsonObject, sha256 } from "@stemma/records";
+import { cited, manuscriptOf } from "./checks/cited.ts";
+
+/** The closed enum of neighbour kinds (SD-016 section 2, section 3). Fixed in slice 1; detection comes later. */
+export const NEIGHBOUR_KINDS = ["explicit", "ibid", "pronoun", "named", "allusion"] as const;
+export type NeighbourKind = (typeof NEIGHBOUR_KINDS)[number];
+
+/** One other reference in `before`, `sentence` or `after`, nearest first. */
+export interface Neighbour {
+  kind: NeighbourKind;
+  /** The citation key, where one is known. */
+  key?: string;
+  locator?: JsonObject;
+  /** The claim ID this neighbour points at, where one is known. */
+  claim?: string;
+}
+
+/** The surrounding context of one citation (SD-016 section 2). Every text field is quoted author text. */
+export interface SupportContext {
+  /** The manuscript sentence holding the citation, as read now, at most 600 code points. */
+  sentence: string;
+  /** Up to 2 whole sentences before it, same paragraph only, cut at a sentence edge, at most 400 code points. */
+  before: string;
+  /** Up to 2 whole sentences after it, as `before`. */
+  after: string;
+  /** The heading chain of the enclosing section, titles only, at most 4 headings of 120 code points each. */
+  section: string[];
+  /** Other references in `before`, `sentence` or `after`, nearest first, at most 4. Empty until detection lands. */
+  neighbours: Neighbour[];
+  /** Digest of the canonical JSON of the fields above, to catch a `prepare` -> `record` race (FR-54; SD-016 section 2 rule 5). */
+  context_sha256: string;
+}
+
+/** Why `prepare` gave no context (SD-016 section 2 rules 2 and 8). */
+export type ContextOmitted = "not_cited" | "sentence_too_long" | "bundle_too_large";
+
+/**
+ * The bounds of section 2, a constant tied to prompt version 2 (slice 5b adds
+ * `skills/stemma/prompts/support/2.md`). "Characters" means Unicode code points
+ * after NFC.
+ */
+export const CONTEXT_BOUNDS = {
+  sentence: 600,
+  side: 400,
+  perSide: 2,
+  headings: 4,
+  headingTitle: 120,
+  bundleCodePoints: 3000,
+  bundleBytes: 12000,
+} as const;
+
+/** Control characters, kept out of every text field: \t and \n aside, nothing below U+0020 and nothing in U+007F-U+009F. */
+const CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/gu;
+
+/** Quoted author text as the bundle holds it: NFC, control characters stripped. */
+export const quotedText = (text: string): string => text.normalize("NFC").replace(CONTROLS, "");
+
+const codePoints = (text: string): number => [...text].length;
+
+/** Truncates to whole code points, for a heading title, which is not a sentence and may be cut. */
+const truncate = (text: string, limit: number): string => (codePoints(text) <= limit ? text : [...text].slice(0, limit).join(""));
+
+/** What the bundle measures against its caps: the canonical JSON of the fields, in code points and UTF-8 bytes. */
+function sizeOf(fields: Omit<SupportContext, "context_sha256">): { codePoints: number; bytes: number } {
+  const json = canonical(fields);
+  return { codePoints: codePoints(json), bytes: new TextEncoder().encode(json).length };
+}
+
+const withinBounds = ({ codePoints: cps, bytes }: { codePoints: number; bytes: number }): boolean =>
+  cps <= CONTEXT_BOUNDS.bundleCodePoints && bytes <= CONTEXT_BOUNDS.bundleBytes;
+
+/** Joins whole sentences given nearest first, keeping as many as fit the side cap and never cutting one mid-way.
+ * It shows them in reading order, dropping the furthest when the cap bites. */
+function joinSide(nearestFirst: string[]): string {
+  const kept: string[] = [];
+  let length = 0;
+  for (const text of nearestFirst.slice(0, CONTEXT_BOUNDS.perSide)) {
+    if (text === "") continue;
+    const needed = kept.length === 0 ? codePoints(text) : length + 1 + codePoints(text);
+    if (needed > CONTEXT_BOUNDS.side) break;
+    kept.push(text);
+    length = needed;
+  }
+  return kept.reverse().join(" ");
+}
+
+/** The heading chain of the block a sentence lies in: the innermost title of every level, outermost first. */
+function headingChain(chapterBlocks: { kind: string; level?: number; text: string }[], before: number): string[] {
+  const titles = new Map<number, string>();
+  for (let i = 0; i < before && i < chapterBlocks.length; i++) {
+    const block = chapterBlocks[i]!;
+    if (block.kind !== "heading" || block.level === undefined) continue;
+    titles.set(block.level, truncate(quotedText(block.text), CONTEXT_BOUNDS.headingTitle));
+    for (const level of [...titles.keys()]) if (level > block.level!) titles.delete(level);
+  }
+  return [...titles.entries()].sort((a, b) => a[0] - b[0]).map(([, title]) => title).slice(-CONTEXT_BOUNDS.headings);
+}
+
+/** The result of one preparation: a context, or none and the reason. */
+export interface PreparedContext {
+  context: SupportContext | null;
+  /** Why there is no context, when there is none (SD-016 section 2 rules 2 and 8). */
+  context_omitted?: ContextOmitted;
+}
+
+/**
+ * The context for one claim's citation, from the records and manuscript as they
+ * are. It degrades, never fails: over a cap it drops `section`, then `after`,
+ * then `before`, then neighbours beyond the nearest 2, and gives up with
+ * `bundle_too_large` only if what remains still exceeds the caps. A sentence
+ * over 600 code points gives `sentence_too_long`; a pair cited nowhere gives
+ * `not_cited`. Same inputs, same bytes.
+ */
+export function prepareContext(corpus: Corpus, claim: string): PreparedContext {
+  const uses = cited(corpus).uses.filter((use) => use.claims.includes(claim));
+  const use = uses.find((candidate) => candidate.sentence !== undefined && quotedText(candidate.sentence.text).trim() !== "");
+  if (!use?.sentence) return { context: null, context_omitted: "not_cited" };
+  const sentence = quotedText(use.sentence.text);
+  if (codePoints(sentence) > CONTEXT_BOUNDS.sentence) return { context: null, context_omitted: "sentence_too_long" };
+
+  let before = "";
+  let after = "";
+  let section: string[] = [];
+  if (use.written) {
+    const chapter = manuscriptOf(corpus).chapters.find((one) => one.path === use.path);
+    const at = chapter?.sentences.findIndex((one) => one.sha256 === use.sentence!.sha256 || one.text === use.sentence!.text) ?? -1;
+    if (chapter && at >= 0) {
+      const held = chapter.sentences[at]!;
+      const nearby = chapter.sentences.filter((one) => one.block === held.block && one.text !== "").sort((a, b) => a.start - b.start);
+      const place = nearby.findIndex((one) => one.sha256 === held.sha256);
+      if (place >= 0) {
+        before = joinSide(nearby.slice(Math.max(0, place - CONTEXT_BOUNDS.perSide), place).reverse().map((one) => quotedText(one.text)));
+        after = joinSide(nearby.slice(place + 1, place + 1 + CONTEXT_BOUNDS.perSide).map((one) => quotedText(one.text)));
+      }
+      section = headingChain(chapter.blocks, held.block);
+    }
+  }
+
+  // Degrading, not failing (SD-016 section 2 rule 2): drop in this order while the bundle is over its caps.
+  let neighbours: Neighbour[] = [];
+  const steps: (() => void)[] = [
+    () => { section = []; },
+    () => { after = ""; },
+    () => { before = ""; },
+    () => { neighbours = neighbours.slice(0, 2); },
+  ];
+  let fields = { sentence, before, after, section, neighbours };
+  for (const step of steps) {
+    if (withinBounds(sizeOf(fields))) break;
+    step();
+    fields = { sentence, before, after, section, neighbours };
+  }
+  if (!withinBounds(sizeOf(fields))) return { context: null, context_omitted: "bundle_too_large" };
+
+  return { context: { ...fields, context_sha256: sha256(canonical(fields)) } };
+}
+
+/**
+ * Renders quoted author text inside a markdown fence the text cannot close:
+ * every run of the fence character is escaped, so no line of the text stands as
+ * a closing fence (SD-016 section 2 rule 3). The prompt of slice 5b uses it.
+ */
+export function escapeFenceRuns(text: string, fenceChar = "`"): string {
+  const escaped = fenceChar.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
+  return text.replace(new RegExp(`${escaped}+`, "gu"), (run) => `\\${run}`);
+}

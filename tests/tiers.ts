@@ -101,6 +101,7 @@ export const FAST: string[] = [
   "stamps",
   "support",
   "support-accuracy",
+  "support-context",
   "takeover",
   "takeover-binding",
   "takeover-layout",
