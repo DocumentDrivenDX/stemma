@@ -4,9 +4,10 @@
 // or record tests in support.test.ts: they cover the context fields, the caps, the
 // digest, the ledger fields (slice 2), the hint plumbing (slice 3c), and that `context` travels through `support record` unstored.
 import { describe, expect, test } from "bun:test";
-import { escapeFenceRuns, NEIGHBOUR_KINDS, prepareContext, quotedText, fit, claimSupport, CONTEXT_BOUNDS, planSupportRecord, prepareSupport, SourceTexts, type Neighbour, type NeighbourHint, type NeighbourKind } from "@stemma/core";
+import { escapeFenceRuns, foldName, NEIGHBOUR_KINDS, prepareContext, quotedText, fit, claimSupport, CONTEXT_BOUNDS, planSupportRecord, prepareSupport, SourceTexts, type Neighbour, type NeighbourHint, type NeighbourKind } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
 import { type Document, matchAuthorDate } from "../packages/intake/src/index.ts";
+import { fold } from "../packages/intake/src/text.ts";
 import { AT, citation, content, project, source, standard, VOLUME, type Rec } from "./source-view-fixture.ts";
 
 const CHAPTER = "chp-aaaaaaaaaaaa";
@@ -267,6 +268,12 @@ describe("core neighbours: explicit and named (SD-016 slice 3b)", () => {
   // A source record whose printed family is Venn, keyed venn2024; the fixture's other sources stay as they are.
   const VENNS = source("src-venn00000002", "venn2024", { contributions: [{ lid: "v", role: "author", as_printed: { family: "Venn", given: "E." } }] });
   const withVenn = (chapter: string) => corpus({ records: [...chain(), VENNS], chapter });
+  // Records for the shared agreement list below: an apostrophe family, a diacritic family listed as Müller
+  // against the prose's Muller, and a family of fewer than three letters.
+  const ONEILS = source("src-oneil00000003", "oneil2024", { contributions: [{ lid: "o", role: "author", as_printed: { family: "O'Neil", given: "P." } }] });
+  const MULLERS = source("src-muller00000004", "muller2024", { contributions: [{ lid: "m", role: "author", as_printed: { family: "Müller", given: "A." } }] });
+  const ZUS = source("src-zu00000005", "zu2024", { contributions: [{ lid: "z", role: "author", as_printed: { family: "Zu", given: "K." } }] });
+  const withAllNames = (chapter: string) => corpus({ records: [...chain(), VENNS, ONEILS, MULLERS, ZUS], chapter });
 
   test("the other keyed citations of the block become explicit neighbours, nearest first, and the citation itself is not one",
     () => {
@@ -284,8 +291,10 @@ describe("core neighbours: explicit and named (SD-016 slice 3b)", () => {
   test("a capitalized family name used as attribution becomes a named neighbour; a lowercase form, an unlisted name, and a verbless opening give none",
     () => {
       const chapter = "# A chapter\n\n"
-        + "Venn disagrees with the method. Hunt for the lamp. venn disputes it too. "
-        + `[${WORDS}[@volume1850 page=\"2\"]]{.claim ids="${CLAIM}"}\n`;
+        // The probes ride around the claim's sentence, inside the two-sentence window the sides show.
+        + "Venn disagrees with the method. "
+        + `[${WORDS}[@volume1850 page=\"2\"]]{.claim ids="${CLAIM}"} `
+        + "Hunt for the lamp. venn disputes it too.\n";
       const context = prepareContext(withVenn(chapter), CLAIM).context!;
       // `Wood says...` is kept and `Wood is hard.` and `Hunt for the lamp.` are dropped, as section 3 asks:
       // the first word attributes only behind a verb from the shared list, and Hunt names no source record.
@@ -301,30 +310,131 @@ describe("core neighbours: explicit and named (SD-016 slice 3b)", () => {
       expect(context.neighbours).toEqual([{ kind: "explicit", key: "venn2024", locator: { label: "page", value: "4" } }]);
     });
 
-  test("the 03a sentence gives the same answer through core and through intake's slice 3a matcher", () => {
-    // SD-016 section 3: 3a (intake, over a document's own reference list) and 3b (core, over source
-    // records) are two implementations of one idea and may disagree; on the 03a sentence they agree.
-    // Both apply the same capitalization rule and the same verb list (`attribution-verbs.ts`, defined in
-    // core and imported by intake), so each reads "Venn disagrees with the method." as an attribution of
-    // Venn, and each reads "venn disputes it too." as none. The shapes differ: intake offers the entries
-    // of the document's own list (its 03a decision stays `candidate` until the benchmark observer counts
-    // these in slice 6b), while core names the source record's key in the bundle.
-    const sentence = "Venn disagrees with the method.";
-    const chapter = `# A chapter\n\n${sentence} [${WORDS}[@volume1850 page=\"2\"]]{.claim ids="${CLAIM}"}\n`;
-    const context = prepareContext(withVenn(chapter), CLAIM).context!;
-    expect(context.neighbours).toEqual([{ kind: "named", key: "venn2024" }]);
-    const intakeDoc: Document = {
-      file: "one.docx",
-      paragraphs: [
-        { text: sentence, location: "body" },
-        { text: "venn disputes it too.", location: "body" },
-        { text: "References", location: "body", headingLevel: 1 },
-        { text: "Venn, E. 2024. Quiet Lamps. Vale Press.", location: "body" },
-      ],
-    };
-    const r = matchAuthorDate([intakeDoc]);
-    expect(r.namedAttributions.map((n) => n.text)).toEqual(["Venn"]);
-    expect(r.namedAttributions[0]!.sentence).toBe(sentence);
+  test("explicit neighbours come nearest first when the distances differ, sorted by distance then reading order",
+    () => {
+      const chapter = "# A chapter\n\n"
+        + "An early sentence cites [@other1850 page=\"9\"]. A further sentence cites [@volume1850 page=\"8\"]. "
+        + `[${WORDS}[@volume1850 page=\"2\"]]{.claim ids="${CLAIM}"} `
+        + "A late sentence cites [@other1850 page=\"7\"].\n";
+      const context = prepareContext(corpus({ chapter }), CLAIM).context!;
+      expect(context.neighbours).toEqual([
+        { kind: "explicit", key: "volume1850", locator: { label: "page", value: "8" } },
+        { kind: "explicit", key: "other1850", locator: { label: "page", value: "7" } },
+        { kind: "explicit", key: "other1850", locator: { label: "page", value: "9" } },
+      ]);
+    });
+
+  test("more candidates than the cap fill it nearest first, and the furthest drops out",
+    () => {
+      const chapter = "# A chapter\n\n"
+        + "A far sentence cites [@other1850 page=\"5\"]. A closer-before sentence cites [@venn2024 page=\"3\"]. "
+        + `[${WORDS}[@volume1850 page=\"2\"] [@other1850 page=\"7\"]]{.claim ids="${CLAIM}"} `
+        + "A near sentence cites [@other1850 page=\"9\"]. A farther sentence cites [@other1850 page=\"6\"].\n";
+      const context = prepareContext(withVenn(chapter), CLAIM).context!;
+      expect(context.neighbours).toEqual([
+        // The held citation's twin occurrence rides at distance 0, ahead of the nearer sentences; it cites
+        // the claim's own source, so it carries the claim id.
+        { kind: "explicit", key: "other1850", locator: { label: "page", value: "7" }, claim: CLAIM },
+        { kind: "explicit", key: "venn2024", locator: { label: "page", value: "3" } },
+        { kind: "explicit", key: "other1850", locator: { label: "page", value: "9" } },
+        { kind: "explicit", key: "other1850", locator: { label: "page", value: "5" } },
+        // The farther sentence at distance two stands last in reading order and drops out of the cap.
+      ]);
+    });
+
+  test("a folded name meets its diacritic listing: Muller in the prose attributes the source whose family is Müller",
+    () => {
+      const chapter = `# A chapter\n\nMuller argues the weir survey holds. [${WORDS}[@volume1850 page=\"2\"]]{.claim ids="${CLAIM}"}\n`;
+      const context = prepareContext(withAllNames(chapter), CLAIM).context!;
+      expect(context.neighbours).toEqual([{ kind: "named", key: "muller2024" }]);
+    });
+
+  test("a listed name opening a verbless sentence gives none: Venn is quiet today",
+    () => {
+      const chapter = `# A chapter\n\nVenn is quiet today. [${WORDS}[@volume1850 page=\"2\"]]{.claim ids="${CLAIM}"}\n`;
+      const context = prepareContext(withVenn(chapter), CLAIM).context!;
+      expect(context.neighbours).toEqual([]);
+    });
+
+  test("when two shown sentences repeat a family, the nearer mention rides and sorts by its own distance",
+    () => {
+      // Section 3 lists every match once; the review fix keeps the minimum distance per family, so the
+      // nearer stand wins even though the farther one stands first in the block.
+      const chapter = "# A chapter\n\n"
+        + "Venn says the lamps are dim [@other1850 page=\"9\"]. Venn holds the method. "
+        + `[${WORDS}[@volume1850 page=\"2\"]]{.claim ids="${CLAIM}"}\n`;
+      const context = prepareContext(withVenn(chapter), CLAIM).context!;
+      expect(context.neighbours).toEqual([
+        { kind: "named", key: "venn2024" },
+        { kind: "explicit", key: "other1850", locator: { label: "page", value: "9" } },
+      ]);
+    });
+
+  test("neighbours ride only on the shown sentences: a third sentence back contributes none",
+    () => {
+      const chapter = "# A chapter\n\n"
+        + "A far sentence cites [@other1850 page=\"8\"]. An early sentence cites [@other1850 page=\"9\"]. "
+        + "Venn says the lamps are dim. "
+        + `[${WORDS}[@volume1850 page=\"2\"]]{.claim ids="${CLAIM}"}\n`;
+      const context = prepareContext(withVenn(chapter), CLAIM).context!;
+      // The sides show the two sentences nearest the claim; the far sentence's citation stays out of the bundle.
+      expect(context.neighbours).toEqual([
+        { kind: "named", key: "venn2024" },
+        { kind: "explicit", key: "other1850", locator: { label: "page", value: "9" } },
+      ]);
+    });
+
+  test("the self-skip drops only the citation being prepared, leaving its twin occurrence in the held sentence",
+    () => {
+      const held = `${WORDS.replace(/\.$/, "")} [@venn2024 page=\"3\"] and again [@venn2024 page=\"3\"]`;
+      const chapter = `# A chapter\n\n[${held}]{.claim ids="${CLAIM}"}\n`;
+      const context = prepareContext(withVenn(chapter), CLAIM).context!;
+      expect(context.neighbours).toEqual([{ kind: "explicit", key: "venn2024", locator: { label: "page", value: "3" }, claim: CLAIM }]);
+    });
+
+  // One shared list of sentences runs through both detectors (SD-016 §3: slice 3b's test runs the sentence
+  // through both and fails if their answers differ). Each entry carries the manuscript prose core reads and
+  // the intake paragraph reading the same sentence, because the two packages take different markup for a
+  // bracket; KEY_OF maps each offered surface name to the source key core reports, so the two answers
+  // compare as name sets. The benchmark's 03a decision stays `none` until slice 6b counts these at import;
+  // what agrees here is the matcher output, not the import decision.
+  const KEY_OF: Record<string, string> = { Venn: "venn2024", "O'Neil": "oneil2024", Muller: "muller2024" };
+  const SHARED: { prose: string; doc: string; names: string[] }[] = [
+    { prose: "Venn disagrees with the method.", doc: "Venn disagrees with the method.", names: ["Venn"] }, // first word behind an attribution verb
+    { prose: "Venn is quiet today.", doc: "Venn is quiet today.", names: [] }, // a listed name opening a verbless sentence
+    { prose: "venn disputes it too.", doc: "venn disputes it too.", names: [] }, // a lowercase form is no attribution
+    { prose: "The report by Zu found it.", doc: "The report by Zu found it.", names: [] }, // a family under three letters
+    { prose: "Venn disputes the method [@venn2024 page=\"4\"].", doc: "Venn disputes the method (Venn 2024).", names: [] }, // a keyed citation already names the source
+    { prose: "The report by O'Neil found it.", doc: "The report by O'Neil found it.", names: ["O'Neil"] }, // an apostrophe name, mid-sentence
+    { prose: "Muller argues the weir survey holds.", doc: "Muller argues the weir survey holds.", names: ["Muller"] }, // Muller against the listed Müller
+  ];
+
+  test("one shared list of sentences gives the same name sets through core and through intake's slice 3a matcher", () => {
+    const entries = [
+      "Venn, E. 2024. Quiet Lamps. Vale Press.",
+      "O'Neil, P. 2021. Weirs. Vale Press.",
+      "Müller, A. 2019. Dim Lamps. Vale Press.",
+      "Zu, K. 2020. Quiet Lamps. Vale Press.",
+    ];
+    for (const item of SHARED) {
+      const chapter = `# A chapter\n\n${item.prose} [${WORDS}[@volume1850 page=\"2\"]]{.claim ids="${CLAIM}"}\n`;
+      const context = prepareContext(withAllNames(chapter), CLAIM).context!;
+      const coreNames = context.neighbours.filter((one) => one.kind === "named").map((one) => one.key!).sort();
+      const intakeDoc: Document = {
+        file: "one.docx",
+        paragraphs: [
+          { text: item.doc, location: "body" },
+          { text: "References", location: "body", headingLevel: 1 },
+          ...entries.map((text) => ({ text, location: "body" })),
+        ],
+      };
+      const intakeNames = matchAuthorDate([intakeDoc]).namedAttributions.map((n) => n.text).sort();
+      const expected = [...item.names].sort();
+      expect(intakeNames).toEqual(expected);
+      expect(coreNames).toEqual(expected.map((name) => KEY_OF[name]!).sort());
+      // The two agree as name sets once each surface name reads through its own package's key.
+      expect(intakeNames.map((text) => KEY_OF[text]!).sort()).toEqual(coreNames);
+    }
   });
 });
 
@@ -421,5 +531,25 @@ describe("hint plumbing: ibid and pronoun neighbours (SD-016 slice 3c)", () => {
     const bundle = prepareSupport(c, new SourceTexts(c), CLAIM, "psg-onepage00001", hints);
     const made = planSupportRecord(c, { input: JSON.stringify({ ...bundle, ...answer() }), now: new Date(AT), token, hints });
     expect((JSON.parse(made.text) as Rec).verdict).toBe("supported");
+  });
+});
+// SD-016 slice 3b review nit: core folds names with `foldName` (checks/metadata.ts) and intake with `fold`
+// (intake text.ts). The two agree on case and diacritics and part ways on hyphens and apostrophes: core
+// parts punctuation into words, intake keeps it inside the word. Each detector folds its tokens and its
+// listed names through its own folder, so each agrees with itself, and the shared agreement list above shows
+// where they meet in practice. Unifying the folders is a decision for a later slice, not a fix smuggled in here.
+describe("folding across the two detectors (SD-016 section 3)", () => {
+  test("foldName and intake's fold agree on case and diacritics, and part on hyphens and apostrophes", () => {
+    expect(foldName("Müller")).toBe("muller");
+    expect(fold("Müller")).toBe("muller");
+    expect(foldName("Müller")).toBe(foldName("Muller"));
+    expect(fold("Müller")).toBe(fold("Muller"));
+    expect(foldName("O'Neil")).toBe("o neil");
+    expect(fold("O'Neil")).toBe("o'neil");
+    expect(foldName("Smith-Jones")).toBe("smith jones");
+    expect(fold("Smith-Jones")).toBe("smith-jones");
+    // Within each detector the folded token meets the folded listing; across them, an ordinary name folds
+    // to the same word either way, which is where the detectors answer alike.
+    expect(foldName("Smith")).toBe(fold("Smith"));
   });
 });

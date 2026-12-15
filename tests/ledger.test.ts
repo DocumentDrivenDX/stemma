@@ -4,10 +4,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
-  buildDocsyncSheet, buildLedger, DOCSYNC_SHEET_SCHEMA, parseDocsyncLedger, planSupportRecord, prepareSupport,
+  buildDocsyncSheet, buildLedger, cited, DOCSYNC_SHEET_SCHEMA, ledgerFactsForUse, parseDocsyncLedger, planSupportRecord, prepareSupport,
   renderLedger, sheetSafeText, sourceBinding, SourceTexts, WITHHELD_VALUE,
 } from "@stemma/core";
-import { canonical, loadCorpus, normalizeSentence, sha256 } from "@stemma/records";
+import { canonical, idOf, loadCorpus, normalizeSentence, sha256 } from "@stemma/records";
 import { readProject } from "@stemma/workspace";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { builtCli, temporary, WINDOWS } from "./helpers.ts";
@@ -148,6 +148,55 @@ describe("citation ledger projection (CONTRACT-002 B)", () => {
     const actionable = buildLedger(corpus, { chapter: "chp-00000001", actionable: true, stemmaVersion: "0.0.28" });
     expect(actionable.rows.map((r) => r.citation_id)).toEqual(["cit-00000002"]);
     expect(actionable.rows[0]!.number).toBe(1);
+  });
+
+  test("when no row holds the use's sentence, the facts come from the first row sharing the citation's base id (slice 2)", () => {
+    // A citation record of a sentence held outside the manuscript stands beside the place in the chapter that
+    // names it, so two rows number from its id. The places answer differently — the chapter's sentence is not
+    // the sentence the record holds, so its row carries a wording finding and goes stale while the record's own
+    // row stays current — so which row a use lands on shows.
+    const root = makeChapterProject();
+    // The record's sentence stands in a document outside the manuscript, named by the project's settings.
+    const settingsPath = join(root, "stemma.json");
+    const settingsDoc = JSON.parse(readFileSync(settingsPath, "utf8")) as Record<string, unknown>;
+    write(root, "stemma.json", `${JSON.stringify({ ...settingsDoc, documents: ["docs/*.md"] }, null, 2)}\n`);
+    write(root, "docs/field-notes.md", [
+      "# Field notes",
+      "",
+      `${normalizeSentence('Walker notes "Only one Kufic fragment survived on the lintel."')}`,
+      "",
+    ].join("\n"));
+    write(root, "manuscript/chp-00000001.md", [
+      "# Chapter 12: Hesban in the Mamluk Period",
+      "",
+      '[Walker notes that one fragment survived the lintel [@walker2011 id="cit-00000001" page="42"]]{.claim ids="clm-00000001"}',
+      "",
+    ].join("\n"));
+    // The record now says its sentence stands in a document outside the manuscript, so it is checked as recorded
+    // wherever the chapter does not name it — and here the chapter does name it, at a sentence of its own.
+    const recorded = JSON.parse(readFileSync(join(root, "records/citations/cit-00000001.json"), "utf8")) as object;
+    write(root, "records/citations/cit-00000001.json", { ...recorded, document: "docs/field-notes.md" });
+
+    const corpus = loadCorpus(readProject(root));
+    const report = buildLedger(corpus, { stemmaVersion: "support-context" });
+    const mine = report.rows.filter((r) => r.citation_id === "cit-00000001" || r.citation_id.startsWith("cit-00000001#"));
+    expect(mine.map((r) => r.citation_id)).toEqual(["cit-00000001", "cit-00000001#2"]);
+    expect(mine[0]!.status).toBe("stale");
+    expect(mine[0]!.findings.some((f) => f.check === "support.sentence_wording")).toBe(true);
+    expect(mine[1]!.status).toBe("current");
+
+    const uses = cited(corpus).uses.filter((u) => u.record && idOf(u.record) === "cit-00000001");
+    expect(uses.length).toBe(2);
+    const own = ledgerFactsForUse(corpus, uses[1]!, "support-context");
+    expect(own!.status).toBe("current");
+
+    const drifted = { ...uses[0]!, sentence: { text: "A sentence no row holds.", sha256: sha256("A sentence no row holds.") } };
+    const facts = ledgerFactsForUse(corpus, drifted, "support-context");
+    expect(facts).not.toBeNull();
+    expect(facts!.status).toBe(mine[0]!.status);
+    expect(facts!.findings.map((f) => f.code)).toEqual(
+      mine[0]!.findings.map((f) => (f.reason_code ? `${f.check}:${f.outcome}:${f.reason_code}` : `${f.check}:${f.outcome}`)),
+    );
   });
 
   test("escapes XML-illegal control characters in spreadsheet cells and rejects them when parsing existing ledgers", () => {

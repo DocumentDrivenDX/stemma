@@ -12,7 +12,7 @@
 // Slice 3b fills the `explicit` and `named` neighbours from the manuscript sentences and the source
 // records alone (SD-016 section 3); core still never imports intake, and the remaining kinds arrive as hints.
 import { canonical, citationKeys, idOf, isObject, type Corpus, type JsonObject, type LoadedFile, sha256 } from "@stemma/records";
-import { type Chapter, type Sentence } from "@stemma/manuscript";
+import { type Chapter, type Citation, type Sentence } from "@stemma/manuscript";
 import { cited, manuscriptOf, type Use } from "./checks/cited.ts";
 import { active, sourcesByKey } from "./checks/bibliography.ts";
 import { foldName } from "./checks/metadata.ts";
@@ -119,19 +119,22 @@ function sizeOf(fields: Omit<SupportContext, "context_sha256">): { codePoints: n
 const withinBounds = ({ codePoints: cps, bytes }: { codePoints: number; bytes: number }): boolean =>
   cps <= CONTEXT_BOUNDS.bundleCodePoints && bytes <= CONTEXT_BOUNDS.bundleBytes;
 
-/** Joins whole sentences given nearest first, keeping as many as fit the side cap and never cutting one mid-way.
- * It shows them in reading order, dropping the furthest when the cap bites. */
-function joinSide(nearestFirst: string[]): string {
-  const kept: string[] = [];
+/** Keeps the nearest whole sentences of one side, up to the side cap, in the order given (nearest first):
+ * never cuts one mid-way, drops the furthest when the cap bites. `before` and `after` join them with spaces
+ * in reading order, and the neighbour scan walks exactly these sentences, so neighbours ride only on the
+ * sentences the bundle shows. */
+function sideSentences(nearestFirst: Sentence[]): Sentence[] {
+  const kept: Sentence[] = [];
   let length = 0;
-  for (const text of nearestFirst.slice(0, CONTEXT_BOUNDS.perSide)) {
+  for (const sentence of nearestFirst.slice(0, CONTEXT_BOUNDS.perSide)) {
+    const text = quotedText(sentence.text);
     if (text === "") continue;
     const needed = kept.length === 0 ? codePoints(text) : length + 1 + codePoints(text);
     if (needed > CONTEXT_BOUNDS.side) break;
-    kept.push(text);
+    kept.push(sentence);
     length = needed;
   }
-  return kept.reverse().join(" ");
+  return kept;
 }
 
 /** The heading chain of the block a sentence lies in: the innermost title of every level, outermost first. */
@@ -193,28 +196,38 @@ function listedNames(corpus: Corpus): Map<string, LoadedFile[]> {
 
 /**
  * The `explicit` and `named` neighbours of one citation (SD-016 section 3, slice 3b), from the manuscript
- * sentences and the source records only: the other keyed citations of the sentences sharing the claim's
- * block, keys resolved by `sourcesByKey()`; and the capitalized family names of source records used as
- * attribution with no bracket, under the same capitalization rule and the same verb list (the shared
- * `attribution-verbs.ts`, which intake's matcher of slice 3a imports) as that matcher. Unbound (`?`)
- * citations are ibid and pronoun territory and arrive as hints in slice 3c. Ordered nearest sentence
- * first, then position, then id (section 2 rules 2 and 6), and capped at `NEIGHBOUR_MAX`.
+ * sentences and the source records only: the other keyed citations of the shown sentences — the held sentence
+ * and the sentences the sides display, never the rest of the block — keys resolved by `sourcesByKey()`; and
+ * the capitalized family names of source records used as attribution with no bracket, under the same
+ * capitalization rule and the same verb list (the shared `attribution-verbs.ts`, which intake's matcher of
+ * slice 3a imports) as that matcher. Unbound (`?`) citations are ibid and pronoun territory and arrive as
+ * hints in slice 3c. Ordered nearest sentence first, then position, then id (section 2 rules 2 and 6). A
+ * family mentioned in several shown sentences rides once, at its nearest mention: the sort puts the nearest
+ * stand first and the dedupe keeps the first stand of each family. Capped at `NEIGHBOUR_MAX`.
  */
-function detectNeighbours(corpus: Corpus, chapter: Chapter, use: Use, nearby: Sentence[], place: number, heldAt: number): Neighbour[] {
+function detectNeighbours(corpus: Corpus, chapter: Chapter, use: Use, shownBefore: Sentence[], held: Sentence, shownAfter: Sentence[], heldAt: number): Neighbour[] {
   const byKey = sourcesByKey(corpus);
   const names = listedNames(corpus);
-  const found: { neighbour: Neighbour; distance: number; order: number; at: number }[] = [];
-  const seenFamilies = new Set<string>();
-  nearby.forEach((sentence, i) => {
-    const distance = Math.abs(i - place);
+  // The citation being prepared is identified by its manuscript position, so a twin occurrence of the same
+  // key and locator in the held sentence stands as a neighbour while this very one does not.
+  const pos = /, line (\d+), column (\d+)$/.exec(use.where.find((ev) => ev.name === "manuscript_position")?.value ?? "");
+  const isPrepared = (cite: Citation): boolean => cite.key === use.key
+    && (cite.locator?.value ?? "") === (use.locator?.value ?? "")
+    && cite.sentence === heldAt
+    && (pos === null || (cite.line === Number(pos[1]) && cite.column === Number(pos[2])));
+  const scan: { sentence: Sentence; distance: number }[] = [
+    ...shownBefore.map((sentence, i) => ({ sentence, distance: i + 1 })),
+    { sentence: held, distance: 0 },
+    ...shownAfter.map((sentence, i) => ({ sentence, distance: i + 1 })),
+  ];
+  const found: { neighbour: Neighbour; family?: string; distance: number; order: number; at: number }[] = [];
+  for (const { sentence, distance } of scan) {
     // The keyed citations of this sentence and the sources they name, for the named rule below.
     const namedHere = new Set<string>();
     for (const cite of sentence.citations) {
       if (cite.key === "?") continue;
       for (const s of byKey.get(cite.key) ?? []) namedHere.add(idOf(s)!);
-      // The citation being prepared is not its own neighbour.
-      if (cite.sentence === heldAt && cite.key === use.key
-        && (cite.locator?.value ?? "") === (use.locator?.value ?? "")) continue;
+      if (isPrepared(cite)) continue;
       const claim = chapter.claims.find((span) => span.citations.includes(cite))?.ids[0];
       found.push({
         neighbour: {
@@ -231,18 +244,27 @@ function detectNeighbours(corpus: Corpus, chapter: Chapter, use: Use, nearby: Se
       const folded = foldName(tok.word);
       if (lettersOf(folded) < 3) continue;
       const sources = names.get(folded);
-      if (!sources || seenFamilies.has(folded)) continue;
+      if (!sources) continue;
       // As in slice 3a: the sentence's first word attributes only behind an attribution verb.
       if (tokenIndex === 0 && !isAttributionVerb(foldName(words[1]?.word ?? ""))) continue;
       // A keyed citation in the sentence already naming the source drops the bare name.
       if (sources.some((s) => namedHere.has(idOf(s)!))) continue;
-      seenFamilies.add(folded);
       const key = sources.length === 1 ? citationKeys(sources[0]!.data!)[0] : undefined;
-      found.push({ neighbour: { kind: "named", ...(key === undefined ? {} : { key }) }, distance, order: sentence.start, at: tok.start });
+      found.push({ neighbour: { kind: "named", ...(key === undefined ? {} : { key }) }, family: folded, distance, order: sentence.start, at: tok.start });
     }
-  });
-  return found.sort((a, b) => a.distance - b.distance || a.order - b.order || a.at - b.at)
-    .slice(0, NEIGHBOUR_MAX).map((entry) => entry.neighbour);
+  }
+  const sorted = found.sort((a, b) => a.distance - b.distance || a.order - b.order || a.at - b.at);
+  const kept: Neighbour[] = [];
+  const seenFamilies = new Set<string>();
+  for (const entry of sorted) {
+    if (entry.family !== undefined) {
+      if (seenFamilies.has(entry.family)) continue;
+      seenFamilies.add(entry.family);
+    }
+    if (kept.length >= NEIGHBOUR_MAX) break;
+    kept.push(entry.neighbour);
+  }
+  return kept;
 }
 
 /** Folds the hints into the detected neighbours (SD-016 section 3, slice 3c): each hint joins the list as its
@@ -322,12 +344,18 @@ export function prepareContext(corpus: Corpus, claim: string, hints: readonly Ne
       const nearby = chapter.sentences.filter((one) => one.block === held.block && one.text !== "").sort((a, b) => a.start - b.start);
       const place = nearby.indexOf(held);
       if (place >= 0) {
-        before = joinSide(nearby.slice(Math.max(0, place - CONTEXT_BOUNDS.perSide), place).reverse().map((one) => quotedText(one.text)));
-        after = joinSide(nearby.slice(place + 1, place + 1 + CONTEXT_BOUNDS.perSide).map((one) => quotedText(one.text)));
+        // The sides hold whole sentences nearest first, cut at a sentence edge and at the side cap (section 2).
+        const shownBefore = sideSentences(nearby.slice(Math.max(0, place - CONTEXT_BOUNDS.perSide), place).reverse());
+        const shownAfter = sideSentences(nearby.slice(place + 1, place + 1 + CONTEXT_BOUNDS.perSide));
+        // `before` reads outward from the claim in reading order; the scan walks both sides nearest first.
+        before = [...shownBefore].reverse().map((one) => quotedText(one.text)).join(" ");
+        after = shownAfter.map((one) => quotedText(one.text)).join(" ");
+        // Slice 3b: the explicit and named neighbours of this citation, from the manuscript and the records alone.
+        // They scan only these shown sentences, never the rest of the block (section 2: neighbours live in
+        // `before`, `sentence` or `after`).
+        neighbours = detectNeighbours(corpus, chapter, use, shownBefore, held, shownAfter, chapter.sentences.indexOf(held));
       }
       section = headingChain(chapter.blocks, held.block);
-      // Slice 3b: the explicit and named neighbours of this citation, from the manuscript and the records alone.
-      neighbours = detectNeighbours(corpus, chapter, use, nearby, place, chapter.sentences.indexOf(held));
     }
   }
   // Slice 3c: the hints intake hands over (`ibid` and `pronoun`) fold in behind the detected neighbours, each
@@ -337,7 +365,9 @@ export function prepareContext(corpus: Corpus, claim: string, hints: readonly Ne
   // Degrading, not failing (SD-016 section 2 rule 2): `fit` drops in this order while the bundle is over its caps.
   // Slice 2: the ledger's own view of this citation rides along as codes and ids only, capped at
   // CONTEXT_BOUNDS.ledgerFindings (SD-016 section 2 rule 4). The version labels the report only; the facts
-  // do not depend on it.
+  // do not depend on it. No restricted store travels here, and none would change anything: the facts are a
+  // row's status, finding codes and place result, all structural strings the withheld values of a store never
+  // touch, so no restricted value can ride along with or without one (rule 4).
   const facts = ledgerFactsForUse(corpus, use, "support-context");
   const ledger = facts === null ? null : { ...facts, findings: facts.findings.slice(0, CONTEXT_BOUNDS.ledgerFindings) };
   const fitted = fit({ sentence, before, after, section, neighbours, ledger });

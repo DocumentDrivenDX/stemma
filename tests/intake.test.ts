@@ -941,7 +941,8 @@ describe("US-113: years alone after a citation", () => {
   });
 });
 
-// SD-016 slice 3a: a family name used as attribution with no bracketed form returns a candidate.
+// SD-016 slice 3a: a family name used as attribution with no bracketed form comes back from the matcher as
+// a named attribution. Nothing surfaces these at import yet: slice 6b wires them into the import decision.
 describe("SD-016 slice 3a: unbracketed named attribution", () => {
   const VENN = "Venn, E. 2024. Quiet Lamps. Vale Press.";
   const withList = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, VENN);
@@ -1011,5 +1012,18 @@ describe("SD-016 slice 3a: unbracketed named attribution", () => {
     // The same name twice in one sentence is offered once, at its first stand.
     const twice = matchAuthorDate([withList("Venn disagrees, and Venn holds.")]);
     expect(twice.namedAttributions.map((n) => n.text)).toEqual(["Venn"]);
+  });
+
+  test("a listed name mid-sentence attributes wherever it stands, even where the word reads as a common noun: Bell, Case and Hunt alike", () => {
+    // SD-016 §3 gates on capitalization alone once the first-word verb rule is passed, so a capitalized
+    // family of three or more letters counts as attribution even where the word also reads as a common
+    // noun ("the Case Studies", "the report by Hunt"). Accepted behaviour, pinned here so the changelog
+    // and the benchmark cannot drift away from it.
+    const bellDoc = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, "Bell, K. 2001. Weirs. Vale Press.");
+    expect(matchAuthorDate([bellDoc("The survey Bell ran covers the weir.")]).namedAttributions.map((n) => n.text)).toEqual(["Bell"]);
+    const caseDoc = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, "Case, M. 2019. Studies. Vale Press.");
+    expect(matchAuthorDate([caseDoc("We read the Case Studies.")]).namedAttributions.map((n) => n.text)).toEqual(["Case"]);
+    const huntDoc = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, "Hunt, P. 2021. Lamps. Vale Press.");
+    expect(matchAuthorDate([huntDoc("The report by Hunt found it.")]).namedAttributions.map((n) => n.text)).toEqual(["Hunt"]);
   });
 });
