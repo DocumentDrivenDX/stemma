@@ -154,7 +154,7 @@ describe("ledger attribution (CONTRACT-002 B)", () => {
   });
 
   test("unsupported locator forms skip place comparison and keep the extract", () => {
-    for (const locator of ['figure="1"', 'verse="3"', 'table="2"', 'col="1"', 'page="1-150"', 'page="2-xii"', 'page="2ff"', 'page="2n1"']) {
+    for (const locator of ['figure="1"', 'verse="3"', 'table="2"', 'col="1"', 'page="1-150"', 'page="2-xii"', 'page="2ff"', 'page="2n1"', 'chapter="12ff"', 'chapter="1-150"', 'paragraph="12ff"']) {
       const c = corpus({ records: [...chain(), judged()], ch: chapter(locator) });
       const row = rowOf(c);
       expect(row.passage_id).toBe("psg-onepage00001");
@@ -171,6 +171,89 @@ describe("ledger attribution (CONTRACT-002 B)", () => {
     expect(row.passage_id).toBe("psg-onepage00001");
     expect(row.extract).toBe("nothing more is known");
     expect(findingsOf(row, "support.passage_place")).toEqual([]);
+  });
+
+  test("a folio label such as 12r is compared when the held text carries it", () => {
+    // The passage lies on a page labelled 12r that the citation does not name.
+    const elsewhere = structuredClone(PAGES);
+    elsewhere[0] = { label: "12r", blocks: elsewhere[0]!.blocks };
+    const miss = rowOf(corpus({ records: [...chain(), judged()], ch: chapter('folio="12r"'), pages: elsewhere }));
+    const place = findingsOf(miss, "support.passage_place");
+    expect(place.length).toBe(1);
+    expect(place[0]!.outcome).toBe("fail");
+    expect(place[0]!.reason_code).toBe("wrong_place");
+    expect(place[0]!.message).toContain("folio 12r");
+    expect(place[0]!.message).toContain("lie on 2");
+    expect(miss.passage_id).toBeNull();
+    expect(miss.extract).toBe("");
+    // The same folio where the passage lies is compared and agrees, so the row stays quiet.
+    const here = structuredClone(PAGES);
+    here[1] = { label: "12r", blocks: here[1]!.blocks };
+    const hit = rowOf(corpus({ records: [...chain(), judged()], ch: chapter('folio="12r"'), pages: here }));
+    expect(hit.passage_id).toBe("psg-onepage00001");
+    expect(hit.extract).toBe("nothing more is known");
+    expect(findingsOf(hit, "support.passage_place")).toEqual([]);
+  });
+
+  test("a cited page number does not pass on a roman-numeral label of another style", () => {
+    const pages = structuredClone(PAGES);
+    pages[1] = { label: "iv", blocks: pages[1]!.blocks };
+    const c = corpus({ records: [...chain(), judged()], ch: chapter('page="4"'), pages });
+    const row = rowOf(c);
+    const place = findingsOf(row, "support.passage_place");
+    expect(place.length).toBe(1);
+    expect(place[0]!.outcome).toBe("fail");
+    expect(place[0]!.reason_code).toBe("wrong_place");
+    expect(place[0]!.message).toContain("page 4");
+    expect(place[0]!.message).toContain("lie on iv");
+    expect(row.passage_id).toBeNull();
+    expect(row.extract).toBe("");
+  });
+
+  test("a passage spanning two pages cited to one of them reports partly_on_page", () => {
+    const { two } = standard();
+    const c = corpus({ records: [two, citing(WORDS, { passage: two.id }), claim(), note([two.id]), link()], ch: chapter('page="2"') });
+    const row = rowOf(c);
+    const place = findingsOf(row, "support.passage_place");
+    expect(place.length).toBe(1);
+    expect(place[0]!.outcome).toBe("fail");
+    expect(place[0]!.reason_code).toBe("partly_on_page");
+    expect(place[0]!.message).toContain("psg-twopages0001");
+    expect(place[0]!.message).toContain("partly within it and partly elsewhere");
+    expect(row.passage_id).toBeNull();
+    expect(row.extract).toBe("");
+  });
+
+  test("page hints match printed labels case-insensitively", () => {
+    const pages = structuredClone(PAGES);
+    pages[0] = { label: "IV", blocks: pages[0]!.blocks };
+    // The passage lies on page 2, so no extract attaches and the hint stands alone.
+    const c = corpus({ records: [...chain(), judged()], ch: chapter('page="iv"'), pages });
+    const row = rowOf(c);
+    expect(row.passage_id).toBeNull();
+    expect(findingsOf(row, "support.passage_place")[0]?.reason_code).toBe("wrong_place");
+    expect(row.cited_pages.map((h) => h.parts.map((p) => p.label))).toEqual([["IV"]]);
+    expect(row.cited_pages[0]?.parts[0]?.index).toBe(0);
+  });
+
+  test("the record's own foreign passage is still reported when the place comparison fails", () => {
+    const { one } = standard();
+    const foreign = passage("psg-foreign00001", [anchorOf(PAGES, 1, "main", "nothing more is known")], "nothing more is known", {
+      source: OTHER, source_record_sha256: sourceBinding(source(OTHER, "other1850") as never),
+    });
+    const c = corpus({
+      records: [foreign, one, citing(WORDS, { passage: foreign.id }), claim(), note([one.id]), link()],
+      ch: chapter('page="1"'),
+    });
+    const row = rowOf(c);
+    expect(row.passage_id).toBeNull();
+    expect(row.extract).toBe("");
+    const recordSource = row.findings.filter((f) => f.finding_key.startsWith("support.passage_record_source:"));
+    expect(recordSource.length).toBe(1);
+    expect(recordSource[0]!.message).toContain("psg-foreign00001");
+    const place = findingsOf(row, "support.passage_place");
+    expect(place.length).toBe(1);
+    expect(place[0]!.reason_code).toBe("wrong_place");
   });
 
   test("a changed sentence is flagged from the citation record even without a claim span", () => {

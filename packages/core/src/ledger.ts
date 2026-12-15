@@ -242,8 +242,7 @@ function attributionForUse(corpus: Corpus, texts: SourceTexts, use: Use, sourceI
       finding_key: `support.passage_version:${use.locus}`,
     }] };
   }
-  const placeFindings = passagePlaceFindings(corpus, texts, chosen, use, sourceId);
-  if (!placeFindings.attach) return { passage: null, findings: placeFindings.findings };
+  // A mismatch of the record's own passage stands whatever happens to the place comparison below.
   const recordFindings: LedgerFinding[] = [];
   if (live && live.data.source !== sourceId) {
     recordFindings.push({
@@ -252,7 +251,8 @@ function attributionForUse(corpus: Corpus, texts: SourceTexts, use: Use, sourceI
       finding_key: `support.passage_record_source:${use.locus}`,
     });
   }
-  return { passage: chosen, findings: [...recordFindings, ...placeFindings.findings] };
+  const placeFindings = passagePlaceFindings(corpus, texts, chosen, use, sourceId);
+  return { passage: placeFindings.attach ? chosen : null, findings: [...recordFindings, ...placeFindings.findings] };
 }
 
 /** Where a chosen passage lies against the citation's locator; anchors are judged before text search. */
@@ -260,8 +260,8 @@ function passagePlaceFindings(
   corpus: Corpus, texts: SourceTexts, chosen: PassageCandidate, use: Use, sourceId: string,
 ): { findings: LedgerFinding[]; attach: boolean } {
   const locator = use.locator;
-  if (locator === undefined || !locatorPlaceComparable(locator)) return { findings: [], attach: true };
   const views = texts.of(sourceId).views;
+  if (locator === undefined || !locatorPlaceComparable(views, locator)) return { findings: [], attach: true };
   const judge = placeJudge(views, locator);
   const citedPlace = formatLocator(locator);
   const sourceLabel = sourceName(corpus, sourceId);
@@ -313,7 +313,8 @@ function citedPageHints(texts: SourceTexts, sourceId: string | null, locator: Js
   if (!sourceId) return [];
   const wanted = citedPages(locator);
   if (!wanted || wanted.length === 0) return [];
-  const wantedSet = new Set(wanted);
+  // Page labels match case-insensitively, so a cited `iv` finds a printed `IV`.
+  const wantedSet = new Set(wanted.map((w) => w.toLowerCase()));
   const hints: CitedPageHint[] = [];
   for (const view of texts.of(sourceId).views) {
     if (!view.paged) continue;
@@ -321,7 +322,7 @@ function citedPageHints(texts: SourceTexts, sourceId: string | null, locator: Js
     if (!textId) continue;
     const matched: { index: number; label: string }[] = [];
     for (const part of view.parts) {
-      if (part.label !== undefined && wantedSet.has(part.label)) matched.push({ index: part.index, label: part.label });
+      if (part.label !== undefined && wantedSet.has(part.label.toLowerCase())) matched.push({ index: part.index, label: part.label });
     }
     if (matched.length > 0) hints.push({ text: textId, parts: matched });
   }
