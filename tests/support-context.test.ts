@@ -2,9 +2,9 @@
 // its bounds, how it degrades instead of failing, and what the record keeps of it.
 // All text is invented; no model is called. These tests do not repeat the bundle
 // or record tests in support.test.ts: they cover the context fields, the caps, the
-// digest, the ledger fields (slice 2), the hint plumbing (slice 3c), and that `context` travels through `support record` unstored.
+// digest, the ledger fields (slice 2), the hint plumbing (slice 3c), the record-time digest check (slice 5a), and that `context` travels through `support record` unstored.
 import { describe, expect, test } from "bun:test";
-import { escapeFenceRuns, foldName, NEIGHBOUR_KINDS, prepareContext, quotedText, fit, claimSupport, CONTEXT_BOUNDS, planSupportRecord, prepareSupport, SourceTexts, type Neighbour, type NeighbourHint, type NeighbourKind } from "@stemma/core";
+import { escapeFenceRuns, foldName, NEIGHBOUR_KINDS, prepareContext, quotedText, fit, claimSupport, CONTEXT_BOUNDS, planSupportRecord, prepareSupport, SourceTexts, StaleSupport, type Neighbour, type NeighbourHint, type NeighbourKind } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
 import { type Document, type Paragraph, matchAuthorDate } from "../packages/intake/src/index.ts";
 import { fold } from "../packages/intake/src/text.ts";
@@ -501,17 +501,18 @@ describe("the record side of the context (FR-54; SD-016 section 2 rule 5)", () =
     expect((JSON.parse(made.text) as Rec).verdict).toBe("supported");
   });
 
-  test("a changed sentence does not stale the record, because the digest is not compared (FR-54)", () => {
+  test("a changed sentence between prepare and record stales the bundle, while the record made before the change stays current (SD-016 section 2 rule 5; FR-54)", () => {
     const c = corpus({ chapter: RICH });
     const bundle = prepareSupport(c, new SourceTexts(c), CLAIM, "psg-onepage00001");
     const record = JSON.parse(planSupportRecord(c, { input: JSON.stringify({ ...bundle, ...answer() }), now: new Date(AT), token }).text) as Rec;
     const edited = corpus({ records: [...chain(), record], chapter: RICH.replace("First sentence stands here.", "First sentence altered.") });
     const now = prepareSupport(edited, new SourceTexts(edited), CLAIM, "psg-onepage00001");
     expect(now.context!.context_sha256).not.toBe(bundle.context!.context_sha256);
-    // Recording against the stale-looking input must not fail on the context: only the compared fields can.
-    const made = planSupportRecord(edited, { input: JSON.stringify({ ...bundle, ...answer() }), now: new Date(AT), token });
-    expect(JSON.parse(made.text).claim_sha256).toBe(record.claim_sha256);
-    // And the recorded judgment is current on the edited corpus: nothing it compares has changed.
+    // The words moved between `prepare` and this `record`, so the judge would answer about text the project
+    // no longer holds: the digest comparison refuses the bundle with stale_input (slice 5a).
+    expect(() => planSupportRecord(edited, { input: JSON.stringify({ ...bundle, ...answer() }), now: new Date(AT), token })).toThrow(StaleSupport);
+    // But the record made before the change stays current: FR-54 — nothing it compares has changed, because
+    // the digest is never stored and never joins `differences()`.
     const support = claimSupport(edited, new SourceTexts(edited)).find((s) => s.id === CLAIM)!;
     const pair = support.pairs.find((p) => p.passage.id === "psg-onepage00001")!;
     expect(pair.status).toBe("supported");
@@ -522,7 +523,7 @@ describe("the record side of the context (FR-54; SD-016 section 2 rule 5)", () =
 // SD-016 slice 3c: the hints plumbing. Core classifies nothing: intake hands over what it detected (slices 3d
 // and 3e fill the list), and `prepareContext` folds each hint into the neighbours behind the detected ones.
 // These tests hand-make the hints the design asks for and check that they reach the bundle and that
-// `support record` accepts them; comparing the recomputed context digest is slice 5a's test.
+// `support record` accepts them; whether the recomputed digest matches is slice 5a's test, below.
 
 describe("hint plumbing: ibid and pronoun neighbours (SD-016 slice 3c)", () => {
   const hints: NeighbourHint[] = [
@@ -564,12 +565,36 @@ describe("hint plumbing: ibid and pronoun neighbours (SD-016 slice 3c)", () => {
   });
 
   test("`support record` of a bundle prepared with hints succeeds: the hints argument is accepted", () => {
-    // Nothing is compared here yet — slice 5a makes `planSupportRecord` check the recomputed context digest —
-    // so this only proves the hints argument is accepted on the way through, as slice 3c asks.
+    // This proves the hints argument is accepted on the way through, as slice 3c asks; the describe below
+    // (slice 5a) proves the digest comparison honors them.
     const c = corpus({ chapter: RICH });
     const bundle = prepareSupport(c, new SourceTexts(c), CLAIM, "psg-onepage00001", hints);
     const made = planSupportRecord(c, { input: JSON.stringify({ ...bundle, ...answer() }), now: new Date(AT), token, hints });
     expect((JSON.parse(made.text) as Rec).verdict).toBe("supported");
+  });
+});
+
+// SD-016 slice 5a: the record side verifies the digest. `planSupportRecord` recomputes the bundle through the
+// same hints `save()` builds (CONTRACT-002 H), and refuses when the recomputed context digest differs from the
+// bundle's: the manuscript moved between `prepare` and `record`, so the answer would describe words the project
+// no longer holds. The digest is never stored and never joins `differences()`, so a record stays current when
+// only the sentence changes afterwards (FR-54); the race test itself lives with the record side above.
+
+describe("the race check at record time (SD-016 section 2 rule 5, slice 5a)", () => {
+  const hints: NeighbourHint[] = [{ kind: "ibid", ambiguous: true, candidates: ["volume1850", "other1850"] }];
+  const answer = (): Rec => ({ model: "invented-judge", separate_context: true, verdict: "supported", quoted: "nothing more is known" });
+  let tokens = 0;
+  const token = () => `invented${String(++tokens).padStart(12, "0")}`;
+
+  test("a bundle carrying an ibid neighbour records successfully, and the same bundle without the hints stales", () => {
+    const c = corpus({ chapter: RICH });
+    const bundle = prepareSupport(c, new SourceTexts(c), CLAIM, "psg-onepage00001", hints);
+    // Recorded with the hints `save()` builds: the recomputed context matches the bundle's, digest and all.
+    const made = planSupportRecord(c, { input: JSON.stringify({ ...bundle, ...answer() }), now: new Date(AT), token, hints });
+    expect((JSON.parse(made.text) as Rec).verdict).toBe("supported");
+    // The comparison is real: without the hints the recomputed context lacks the ibid neighbour, the digests
+    // differ, and the record is refused rather than saved against words the bundle never described.
+    expect(() => planSupportRecord(c, { input: JSON.stringify({ ...bundle, ...answer() }), now: new Date(AT), token })).toThrow(StaleSupport);
   });
 });
 // SD-016 slice 3b review nit: core folds names with `foldName` (checks/metadata.ts) and intake with `fold`

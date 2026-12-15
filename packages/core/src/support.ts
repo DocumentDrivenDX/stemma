@@ -423,7 +423,8 @@ export function planSupportRecord(corpus: Corpus, request: { input: string; now:
   if (!isObject(input)) throw new InvalidInput("The input must be one JSON object: the bundle `support prepare` gave, with the answer's fields.");
   if (input.schema !== SUPPORT_INPUT_SCHEMA) throw new InvalidInput(`The input's \`schema\` is ${SUPPORT_INPUT_SCHEMA}, as \`support prepare\` gave it.`);
   // `context` and its reason are additive (SD-016): an input made before them stays valid, and neither is
-  // stored nor compared, so a record stays current when only the sentence changes (FR-54).
+  // stored nor joins the field comparison below, so a record stays current when only the sentence changes
+  // (FR-54). The digest the bundle carries is verified once, at record time (slice 5a, below).
   const known = new Set<string>([...INPUT_FIELDS, ...ANSWER_FIELDS, "context", "context_omitted"]);
   const unknown = Object.keys(input).filter((name) => !known.has(name));
   if (unknown.length > 0) throw new InvalidInput(`The input has fields that are neither the bundle's nor the answer's: ${unknown.sort().join(", ")}.`);
@@ -437,8 +438,8 @@ export function planSupportRecord(corpus: Corpus, request: { input: string; now:
   }
   let now: SupportInput;
   try {
-    // The same hints the caller built for `prepare` ride along (SD-016 section 3): when slice 5a makes this
-    // compare the recomputed context digest, a bundle prepared with an `ibid` or `pronoun` hint must not fail
+    // The same hints the caller built for `prepare` ride along (SD-016 section 3): the digest comparison below
+    // runs against a bundle prepared with them, so a bundle carrying an `ibid` or `pronoun` hint must not fail
     // it with a spurious `stale_input` just because the hints differ here.
     now = prepareSupport(corpus, new SourceTexts(corpus), String(input.claim), String(input.passage), request.hints ?? []);
   } catch (error) {
@@ -449,6 +450,16 @@ export function planSupportRecord(corpus: Corpus, request: { input: string; now:
   const differing = INPUT_FIELDS.filter((name) => !name.startsWith("prompt_")
     && canonical({ value: input[name]! }) !== canonical({ value: now[name] as never }));
   if (differing.length > 0) throw new StaleSupport(`These parts of the bundle are not what the project holds now: ${differing.join(", ")}.`);
+  // Slice 5a catches the `prepare` -> `record` race (SD-016 section 2 rule 5): the judge answered about the
+  // manuscript as `prepare` left it, so when the words around the citation moved since, the answer describes
+  // text the project no longer holds and nothing is saved. The digest is compared here alone — never stored,
+  // never joined into `differences()` — so a record stays current when only the sentence changes afterwards
+  // (FR-54). An input made before `context` existed carries no digest to verify, and stays valid.
+  if (input.context !== undefined) {
+    const held = input.context === null ? null : isObject(input.context) && typeof input.context.context_sha256 === "string" ? input.context.context_sha256 : "";
+    const fresh = now.context == null ? null : now.context.context_sha256;
+    if (held !== fresh) throw new StaleSupport("The manuscript context around the citation changed since `support prepare` gave this bundle, so the judge would answer about words the project no longer holds.");
+  }
 
   const id = `${KINDS.support_record!.prefix}${request.token()}`;
   const stamp = { at: stampTime(request.now), by: { kind: "model", name: String(input.model) } };
