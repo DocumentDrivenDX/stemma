@@ -99,7 +99,7 @@ their inputs live:
   family of at least 3 letters that is written capitalized in the sentence
   (`Wood`, not `wood`) and is not the sentence's first word unless the next word
   is an attribution verb (`says`, `argues`, `disagrees`, `finds`, `notes`, `holds`,
-  `claims`, `writes`; one list, shared with 3a) gives a `named` neighbour, unless a
+  `claims`, `writes`; one list, defined in core because core cannot import intake, and imported by 3a) gives a `named` neighbour, unless a
   keyed citation in that sentence already names the same source. This keeps `Wood
   says...` and drops `Wood is hard.` and `Hunt for the lamp.`. Several matches are
   all listed. 3a (intake, over a document's own reference list) and 3b (core, over
@@ -110,7 +110,7 @@ their inputs live:
   readers live in `@stemma/intake`. Core defines a `NeighbourHint` type and
   `prepareSupport` takes an optional `hints` argument (default none; core never
   reads intake) and hands it to `prepareContext`. `planSupportRecord` also calls
-  `prepareSupport` (support.ts:428) to recompute the bundle and now its context
+  `prepareSupport` (support.ts:429) to recompute the bundle and now its context
   digest, so it takes the same `hints`; if it did not, a bundle with an `ibid` or
   `pronoun` neighbour would fail `context_sha256` with a spurious `stale_input`.
   The CLI (`packages/cli/src/commands/support.ts`), the one caller that sees both
@@ -121,8 +121,9 @@ their inputs live:
   `NoteContext` that `bindNote` needs (note-binding.ts:190) from a `Corpus` and the
   claim's note. `works`: one `Work` for each active source record (`id`,
   `key` = `citation_key`, `descriptions` from intake's `describe(record)`,
-  `entries` empty). `cited`: the keys cited earlier in the chapter in reading
-  order, from `cited()`. `previous` and `previousCandidates`: from the chapter's
+  `entries` empty). `cited`: the source ids (`NoteContext.cited` holds ids; `readPart` tests
+  `context.cited.has(work.id)`) of the sources cited earlier in the chapter in reading
+  order, from `cited()`, each key mapped to its source id with `sourcesByKey()`. `previous` and `previousCandidates`: from the chapter's
   note before this one, when it holds exactly one resolved citation. `earlierUnbound`:
   true when an earlier note of the chapter holds an unbound (`?`) citation.
 - `ibid`: resolved or ambiguous; `ambiguous: true` lists every eligible
@@ -202,8 +203,8 @@ words now and adds them to `VOCABULARY`: 05b `flag:allusion_exact`, 06b
 `no word for this` to its named word is the only gold edit allowed; every other
 gold and every accepted list is frozen. A case counts as closed only when its
 stage observer returns that word from real detection logic on the case's inputs
-(not a constant, not a lookup by case id). Required: 3 of 5, namely 05b (slice
-4), 06b (slice 3f), 12b (slice 7). 10b and 11b keep `no word for this`.
+(not a constant, not a lookup by case id). Required: 3 of 5, namely 05b (detection in slice 4), 06b (detection in
+slice 3f), 12b (slice 7); 05b and 06b are closed by the gold migration in slice 6a. 10b and 11b keep `no word for this`.
 
 **Metrics.**
 1. Primary match, of 24 (needs both runs; baseline 16).
@@ -249,7 +250,10 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
    say which). Its test asserts reflist-01a/b, device-02a/b and attrib-03b are
    unchanged (reflist-01b stays `candidate`, 03b stays `none`) and that a bare
    common word equal to a family name (`Wood is hard.` against a listed Wood) yields
-   no candidate. Files: `packages/intake/src/match.ts`, test, release note.
+   no candidate. The attribution-verb list is added to core (a new
+   `packages/core/src/attribution-verbs.ts`, exported from `packages/core/src/index.ts`)
+   and intake imports it, so 3a touches core files too. Files: `attribution-verbs.ts`,
+   core `index.ts`, `packages/intake/src/match.ts`, test, release note (five).
 3b. **Core neighbours: `explicit` and `named`.** `prepareContext` fills these from
    manuscript sentences and source records only (section 3); no import from
    intake. It builds its own invented fixture (a chapter with two keyed citations in
@@ -261,7 +265,9 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
    argument on `prepareContext`, `prepareSupport` and `planSupportRecord`
    (forwarded in `support.ts`); a CLI function building hints, a stub returning none
    here, called in both `prepare()` and `save()`. Stub test: a hand-made `ibid` hint
-   appears in the prepared bundle, and `support record` of that bundle succeeds.
+   appears in the prepared bundle, and `support record` of that bundle succeeds. That second assertion proves nothing
+   until 5a makes `planSupportRecord` compare the context digest; here it only checks
+   that the hints argument is accepted. 5a's test is the real one.
    Files: `support-context.ts`, `support.ts`, `packages/cli/src/commands/support.ts`,
    test.
 3d. **`ibid` classifier (intake).** `packages/intake/src/context-hints.ts` classifies
@@ -284,8 +290,13 @@ baseline that omits `ledger` findings (Q4). Report prose-07b and the false flag 
    tests/manuscript.test.ts) still hold. Files: `packages/manuscript/src/model.ts`,
    `packages/manuscript/src/index.ts`, test.
 4. **Allusion detection and `reference.implicit`.** Normalized match with the
-   0.8 threshold; ledger finding; never `current`. Files: new check,
-   `ledger.ts`, CONTRACT-002 C row, test.
+   0.8 threshold; ledger finding; never `current`. The `Neighbour` type gets a
+   `match` field (`exact` or `near`, only on `allusion`), which the gold words
+   (`flag:allusion_exact`) need. `support-context.ts` implements rule 8: a claim cited
+   nowhere gets the allusive sentence as its context instead of `not_cited`. Test:
+   paraphrase-05b's inputs give that rule-8 context with an `allusion` neighbour of
+   `match: exact`. Files: new check, `ledger.ts`, `support-context.ts`, CONTRACT-002
+   C row, test (five).
 5a. **Record side.** `support record` verifies `context_sha256` for the race only
    (not stored), recomputing the bundle through `planSupportRecord` with the same
    `hints` the CLI builds in `save()` (slice 3c); CONTRACT-002 H text; JSON schema.
