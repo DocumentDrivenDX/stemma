@@ -6,7 +6,8 @@
 import { describe, expect, test } from "bun:test";
 import { escapeFenceRuns, NEIGHBOUR_KINDS, prepareContext, quotedText, fit, claimSupport, CONTEXT_BOUNDS, planSupportRecord, prepareSupport, SourceTexts, type Neighbour, type NeighbourKind } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
-import { AT, citation, content, project, standard, VOLUME, type Rec } from "./source-view-fixture.ts";
+import { type Document, matchAuthorDate } from "../packages/intake/src/index.ts";
+import { AT, citation, content, project, source, standard, VOLUME, type Rec } from "./source-view-fixture.ts";
 
 const CHAPTER = "chp-aaaaaaaaaaaa";
 const PATH = `manuscript/${CHAPTER}.md`;
@@ -256,6 +257,74 @@ describe("the ledger fields in context (SD-016 slice 2)", () => {
     expect(moved.context_sha256).not.toBe(held.context_sha256);
     // The same inputs give the same bytes again, ledger included.
     expect(prepareContext(corpus({ chapter: RICH }), CLAIM).context!.context_sha256).toBe(held.context_sha256);
+  });
+});
+
+// SD-016 slice 3b: the core detector for explicit and named neighbours, over an invented fixture of
+// its own (section 6): a chapter with two keyed citations around the claim's sentence, and unbracketed
+// family names. The 03a benchmark input holds no cited pair or manuscript, so the fixture invents both.
+describe("core neighbours: explicit and named (SD-016 slice 3b)", () => {
+  // A source record whose printed family is Venn, keyed venn2024; the fixture's other sources stay as they are.
+  const VENNS = source("src-venn00000002", "venn2024", { contributions: [{ lid: "v", role: "author", as_printed: { family: "Venn", given: "E." } }] });
+  const withVenn = (chapter: string) => corpus({ records: [...chain(), VENNS], chapter });
+
+  test("the other keyed citations of the block become explicit neighbours, nearest first, and the citation itself is not one",
+    () => {
+      const chapter = "# A chapter\n\n"
+        + "An early sentence cites [@volume1850 page=\"2\"]. "
+        + `[${WORDS}[@venn2024 page=\"3\"]]{.claim ids="${CLAIM}"} `
+        + "A late sentence cites [@other1850 page=\"7\"].\n";
+      const context = prepareContext(withVenn(chapter), CLAIM).context!;
+      expect(context.neighbours).toEqual([
+        { kind: "explicit", key: "volume1850", locator: { label: "page", value: "2" } },
+        { kind: "explicit", key: "other1850", locator: { label: "page", value: "7" } },
+      ]);
+    });
+
+  test("a capitalized family name used as attribution becomes a named neighbour; a lowercase form, an unlisted name, and a verbless opening give none",
+    () => {
+      const chapter = "# A chapter\n\n"
+        + "Venn disagrees with the method. Hunt for the lamp. venn disputes it too. "
+        + `[${WORDS}[@volume1850 page=\"2\"]]{.claim ids="${CLAIM}"}\n`;
+      const context = prepareContext(withVenn(chapter), CLAIM).context!;
+      // `Wood says...` is kept and `Wood is hard.` and `Hunt for the lamp.` are dropped, as section 3 asks:
+      // the first word attributes only behind a verb from the shared list, and Hunt names no source record.
+      expect(context.neighbours).toEqual([{ kind: "named", key: "venn2024" }]);
+    });
+
+  test("a keyed citation in the sentence already naming the source drops the bare name, and the bracket still shows as explicit",
+    () => {
+      const chapter = "# A chapter\n\n"
+        + "Venn disputes the method [@venn2024 page=\"4\"]. "
+        + `[${WORDS}[@volume1850 page=\"2\"]]{.claim ids="${CLAIM}"}\n`;
+      const context = prepareContext(withVenn(chapter), CLAIM).context!;
+      expect(context.neighbours).toEqual([{ kind: "explicit", key: "venn2024", locator: { label: "page", value: "4" } }]);
+    });
+
+  test("the 03a sentence gives the same answer through core and through intake's slice 3a matcher", () => {
+    // SD-016 section 3: 3a (intake, over a document's own reference list) and 3b (core, over source
+    // records) are two implementations of one idea and may disagree; on the 03a sentence they agree.
+    // Both apply the same capitalization rule and the same verb list (`attribution-verbs.ts`, defined in
+    // core and imported by intake), so each reads "Venn disagrees with the method." as an attribution of
+    // Venn, and each reads "venn disputes it too." as none. The shapes differ: intake offers the entries
+    // of the document's own list (its 03a decision stays `candidate` until the benchmark observer counts
+    // these in slice 6b), while core names the source record's key in the bundle.
+    const sentence = "Venn disagrees with the method.";
+    const chapter = `# A chapter\n\n${sentence} [${WORDS}[@volume1850 page=\"2\"]]{.claim ids="${CLAIM}"}\n`;
+    const context = prepareContext(withVenn(chapter), CLAIM).context!;
+    expect(context.neighbours).toEqual([{ kind: "named", key: "venn2024" }]);
+    const intakeDoc: Document = {
+      file: "one.docx",
+      paragraphs: [
+        { text: sentence, location: "body" },
+        { text: "venn disputes it too.", location: "body" },
+        { text: "References", location: "body", headingLevel: 1 },
+        { text: "Venn, E. 2024. Quiet Lamps. Vale Press.", location: "body" },
+      ],
+    };
+    const r = matchAuthorDate([intakeDoc]);
+    expect(r.namedAttributions.map((n) => n.text)).toEqual(["Venn"]);
+    expect(r.namedAttributions[0]!.sentence).toBe(sentence);
   });
 });
 
