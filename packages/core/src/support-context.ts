@@ -46,7 +46,8 @@ export type ContextOmitted = "not_cited" | "sentence_too_long" | "bundle_too_lar
 /**
  * The bounds of section 2, a constant tied to prompt version 2 (slice 5b adds
  * `skills/stemma/prompts/support/2.md`). "Characters" means Unicode code points
- * after NFC.
+ * after NFC. The two bundle caps measure the pretty-printed canonical JSON of
+ * the five fields, `context_sha256` excluded.
  */
 export const CONTEXT_BOUNDS = {
   sentence: 600,
@@ -58,11 +59,19 @@ export const CONTEXT_BOUNDS = {
   bundleBytes: 12000,
 } as const;
 
-/** Control characters, kept out of every text field: \t and \n aside, nothing below U+0020 and nothing in U+007F-U+009F. */
-const CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/gu;
+/**
+ * Control characters, kept out of every text field: \t and \n aside, nothing below U+0020 and nothing in U+007F-U+009F.
+ * It also strips the line separators U+2028 and U+2029, the bidi overrides U+202A-U+202E and isolates U+2066-U+2069,
+ * and the zero-width characters U+200B-U+200D and U+2060, which would otherwise ride along invisible.
+ */
+const CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200D\u2028\u2029\u202A-\u202E\u2060\u2066-\u2069]/gu;
 
-/** Quoted author text as the bundle holds it: NFC, control characters stripped. */
-export const quotedText = (text: string): string => text.normalize("NFC").replace(CONTROLS, "");
+/**
+ * Quoted author text as the bundle holds it: \r\n and \r become \n first, so the text shown and the text hashed
+ * agree; then control characters go; then NFC, so a combining mark joins what is left of the word even if a
+ * control character stood between them ("e", BEL, combining acute becomes "é").
+ */
+export const quotedText = (text: string): string => text.replace(/\r\n?/g, "\n").replace(CONTROLS, "").normalize("NFC");
 
 const codePoints = (text: string): number => [...text].length;
 
@@ -112,6 +121,30 @@ export interface PreparedContext {
   context_omitted?: ContextOmitted;
 }
 
+/** The five fields of a context, before its digest. What `fit` takes and gives. */
+export type ContextFields = Omit<SupportContext, "context_sha256">;
+
+/**
+ * Degrades `fields`, never fails (SD-016 section 2 rule 2): while the bundle is over its caps it drops
+ * `section`, then `after`, then `before`, then neighbours beyond the nearest 2, stopping at the first step
+ * that leaves it within both caps. It hands back the degraded fields, or null when even the last step leaves
+ * them over, which `prepareContext` reports as `bundle_too_large`.
+ */
+export function fit(fields: ContextFields): { context: ContextFields | null; context_omitted?: "bundle_too_large" } {
+  let current: ContextFields = { ...fields, section: [...fields.section], neighbours: [...fields.neighbours] };
+  const steps: ((f: ContextFields) => void)[] = [
+    (f) => { f.section = []; },
+    (f) => { f.after = ""; },
+    (f) => { f.before = ""; },
+    (f) => { f.neighbours = f.neighbours.slice(0, 2); },
+  ];
+  for (const step of steps) {
+    if (withinBounds(sizeOf(current))) break;
+    step(current);
+  }
+  return withinBounds(sizeOf(current)) ? { context: current } : { context: null, context_omitted: "bundle_too_large" };
+}
+
 /**
  * The context for one claim's citation, from the records and manuscript as they
  * are. It degrades, never fails: over a cap it drops `section`, then `after`,
@@ -132,11 +165,15 @@ export function prepareContext(corpus: Corpus, claim: string): PreparedContext {
   let section: string[] = [];
   if (use.written) {
     const chapter = manuscriptOf(corpus).chapters.find((one) => one.path === use.path);
-    const at = chapter?.sentences.findIndex((one) => one.sha256 === use.sentence!.sha256 || one.text === use.sentence!.text) ?? -1;
+    // The citation carries the index of its sentence in the chapter, so a sentence repeated under another
+    // heading is found at the occurrence this citation marks; the digest-or-text search is the fallback.
+    const carried = use.sentenceAt === undefined ? undefined : chapter?.sentences[use.sentenceAt];
+    const at = carried && carried.sha256 === use.sentence!.sha256 ? use.sentenceAt!
+      : chapter?.sentences.findIndex((one) => one.sha256 === use.sentence!.sha256 || one.text === use.sentence!.text) ?? -1;
     if (chapter && at >= 0) {
       const held = chapter.sentences[at]!;
       const nearby = chapter.sentences.filter((one) => one.block === held.block && one.text !== "").sort((a, b) => a.start - b.start);
-      const place = nearby.findIndex((one) => one.sha256 === held.sha256);
+      const place = nearby.indexOf(held);
       if (place >= 0) {
         before = joinSide(nearby.slice(Math.max(0, place - CONTEXT_BOUNDS.perSide), place).reverse().map((one) => quotedText(one.text)));
         after = joinSide(nearby.slice(place + 1, place + 1 + CONTEXT_BOUNDS.perSide).map((one) => quotedText(one.text)));
@@ -145,23 +182,12 @@ export function prepareContext(corpus: Corpus, claim: string): PreparedContext {
     }
   }
 
-  // Degrading, not failing (SD-016 section 2 rule 2): drop in this order while the bundle is over its caps.
-  let neighbours: Neighbour[] = [];
-  const steps: (() => void)[] = [
-    () => { section = []; },
-    () => { after = ""; },
-    () => { before = ""; },
-    () => { neighbours = neighbours.slice(0, 2); },
-  ];
-  let fields = { sentence, before, after, section, neighbours };
-  for (const step of steps) {
-    if (withinBounds(sizeOf(fields))) break;
-    step();
-    fields = { sentence, before, after, section, neighbours };
-  }
-  if (!withinBounds(sizeOf(fields))) return { context: null, context_omitted: "bundle_too_large" };
+  // Degrading, not failing (SD-016 section 2 rule 2): `fit` drops in this order while the bundle is over its caps.
+  const neighbours: Neighbour[] = [];
+  const fitted = fit({ sentence, before, after, section, neighbours });
+  if (!fitted.context) return { context: null, context_omitted: "bundle_too_large" };
 
-  return { context: { ...fields, context_sha256: sha256(canonical(fields)) } };
+  return { context: { ...fitted.context, context_sha256: sha256(canonical(fitted.context)) } };
 }
 
 /**

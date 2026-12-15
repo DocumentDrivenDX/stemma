@@ -4,7 +4,7 @@
 // or record tests in support.test.ts: they cover the context fields, the caps, the
 // digest, and that `context` travels through `support record` unstored.
 import { describe, expect, test } from "bun:test";
-import { escapeFenceRuns, NEIGHBOUR_KINDS, prepareContext, quotedText, CONTEXT_BOUNDS, planSupportRecord, prepareSupport, SourceTexts } from "@stemma/core";
+import { escapeFenceRuns, NEIGHBOUR_KINDS, prepareContext, quotedText, fit, claimSupport, CONTEXT_BOUNDS, planSupportRecord, prepareSupport, SourceTexts, type Neighbour, type NeighbourKind } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
 import { AT, citation, content, project, standard, VOLUME, type Rec } from "./source-view-fixture.ts";
 
@@ -113,10 +113,89 @@ describe("the context bundle (SD-016 section 2)", () => {
     expect(context).toMatchObject({ sentence: WORDS, before: "", after: "", section: [], neighbours: [] });
   });
 
+  test("a sentence repeated under another heading takes its neighbours from the occurrence the citation marks", () => {
+    const shared = "The lagoon hums.";
+    const chapter = "# Heading one\n\nAlpha precedes. Beta follows.\n\n" + shared + "\n\n# Heading two\n\nGamma precedes. Delta follows. "
+      + `[${shared}[@volume1850 page="2"]]{.claim ids="${CLAIM}"}\n`;
+    const context = prepareContext(corpus({ chapter }), CLAIM).context!;
+    expect(context.sentence).toBe(shared);
+    expect(context.before).toBe("Gamma precedes. Delta follows.");
+    expect(context.section).toEqual(["Heading two"]);
+  });
+
+  describe("how fit degrades an over-cap bundle (SD-016 section 2 rule 2)", () => {
+    const titles = Array.from({ length: 4 }, (_, i) => `${"H".repeat(117)}${i}`);
+
+    test("over the cap, it drops section first and stops as soon as the bundle fits", () => {
+      const fields = { sentence: "S".repeat(1200), before: "B".repeat(800), after: "A".repeat(800), section: titles, neighbours: [] };
+      const made = fit(fields);
+      expect(made.context_omitted).toBeUndefined();
+      expect(made.context!.section).toEqual([]);
+      expect(made.context!.before).toBe(fields.before);
+      expect(made.context!.after).toBe(fields.after);
+      expect(made.context!.sentence).toBe(fields.sentence);
+    });
+
+    test("still over after section, it drops after next and keeps before", () => {
+      const fields = { sentence: "S".repeat(1400), before: "B".repeat(900), after: "A".repeat(900), section: titles, neighbours: [] };
+      const made = fit(fields);
+      expect(made.context!).toBeTruthy();
+      expect(made.context!.section).toEqual([]);
+      expect(made.context!.after).toBe("");
+      expect(made.context!.before).toBe(fields.before);
+    });
+
+    test("still over after section and after, it drops before and stops", () => {
+      const fields = { sentence: "S".repeat(1600), before: "B".repeat(1400), after: "A".repeat(50), section: titles, neighbours: [] };
+      const made = fit(fields);
+      expect(made.context!).toBeTruthy();
+      expect(made.context!.section).toEqual([]);
+      expect(made.context!.after).toBe("");
+      expect(made.context!.before).toBe("");
+      expect(made.context!.sentence).toBe(fields.sentence);
+    });
+
+    test("over only by neighbours, it trims them to the nearest two last", () => {
+      // Reaching the neighbour step means section, after and before are already gone and it is still over.
+      const far = (kind: NeighbourKind, key: string): Neighbour => ({ kind, key });
+      const fields = { sentence: "S".repeat(1500), before: "B".repeat(1300), after: "A".repeat(50), section: [], neighbours: [far("explicit", "K".repeat(600)), far("ibid", "K".repeat(600)), far("pronoun", "K".repeat(600))] };
+      const made = fit(fields);
+      expect(made.context!).toBeTruthy();
+      expect(made.context!.neighbours).toHaveLength(2);
+      expect(made.context!.neighbours.map((n) => n.key)).toEqual(["K".repeat(600), "K".repeat(600)]);
+      expect(made.context!.before).toBe("");
+      expect(made.context!.after).toBe("");
+      expect(made.context!.sentence).toBe(fields.sentence);
+    });
+
+    test("still over after every step, it gives up with bundle_too_large", () => {
+      const made = fit({ sentence: "S".repeat(3100), before: "", after: "", section: [], neighbours: [] });
+      expect(made).toEqual({ context: null, context_omitted: "bundle_too_large" });
+    });
+
+    test("an astral-heavy bundle under 3,000 code points cannot carry 12,000 bytes, so the byte cap alone never bites", () => {
+      // Every code point costs at most 4 UTF-8 bytes, so a canonical JSON under 3,000 code points is at most
+      // 12,000 bytes, and its keys and quotes keep it strictly below; a bytes-only bundle cannot be built.
+      const fields = { sentence: "\u{1D400}".repeat(2900), before: "", after: "", section: [], neighbours: [] };
+      const json = canonical(fields);
+      expect([...json].length).toBeLessThanOrEqual(CONTEXT_BOUNDS.bundleCodePoints);
+      expect(new TextEncoder().encode(json).length).toBeLessThanOrEqual(CONTEXT_BOUNDS.bundleBytes);
+      const made = fit(fields);
+      expect(made.context_omitted).toBeUndefined();
+      expect(made.context).toEqual(fields);
+    });
+  });
+
   test("quoted text is NFC and holds no control characters", () => {
     expect(quotedText("cafe\u0301")).toBe("caf\u00e9");
+    // Controls go before NFC, so a mark still joins what is left of the word: e, BEL, combining acute becomes é.
+    expect(quotedText("e\u0007\u0301")).toBe("\u00e9");
     expect(quotedText("a\u0007b\u0000c\t d\n e")).toBe("abc\t d\n e");
     expect(quotedText("x\u007Fy\u0085z")).toBe("xyz");
+  });
+
+  test("quoted text turns \r\n and \r into \n, so the text shown and the text hashed agree", () => {
+    expect(quotedText("a\r\nb\rc\t\nd")).toBe("a\nb\nc\t\nd");
   });
 
   test("escapeFenceRuns escapes every run of the fence character so no line can close the fence", () => {
@@ -124,6 +203,14 @@ describe("the context bundle (SD-016 section 2)", () => {
     expect(escapeFenceRuns("a ` b ``` c")).toBe("a \\` b \\``` c");
     expect(escapeFenceRuns("```\nx\n```")).toBe("\\```" + "\nx\n" + "\\```");
     expect(escapeFenceRuns("a ~~~ b", "~")).toBe("a \\~~~ b");
+  });
+
+  test("no line of the escaped text can close a fence, whatever adversarial input it holds", () => {
+    const adversarial = ["x\\\n```", "\r```", " \t```", "   ``` y", "a\u2028```", "```\u2029b", "````", " \\ ```", "\r\n   ````\t "];
+    const out = escapeFenceRuns(adversarial.join("\n"));
+    const lines = out.split(/\r\n|\r|\n|\u2028|\u2029/u);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const line of lines) expect(line).not.toMatch(/^ {0,3}`{3,}[ \t]*$/);
   });
 });
 
@@ -155,11 +242,16 @@ describe("the record side of the context (FR-54; SD-016 section 2 rule 5)", () =
     const c = corpus({ chapter: RICH });
     const bundle = prepareSupport(c, new SourceTexts(c), CLAIM, "psg-onepage00001");
     const record = JSON.parse(planSupportRecord(c, { input: JSON.stringify({ ...bundle, ...answer() }), now: new Date(AT), token }).text) as Rec;
-    const edited = corpus({ chapter: RICH.replace("First sentence stands here.", "First sentence altered.") });
+    const edited = corpus({ records: [...chain(), record], chapter: RICH.replace("First sentence stands here.", "First sentence altered.") });
     const now = prepareSupport(edited, new SourceTexts(edited), CLAIM, "psg-onepage00001");
     expect(now.context!.context_sha256).not.toBe(bundle.context!.context_sha256);
     // Recording against the stale-looking input must not fail on the context: only the compared fields can.
     const made = planSupportRecord(edited, { input: JSON.stringify({ ...bundle, ...answer() }), now: new Date(AT), token });
     expect(JSON.parse(made.text).claim_sha256).toBe(record.claim_sha256);
+    // And the recorded judgment is current on the edited corpus: nothing it compares has changed.
+    const support = claimSupport(edited, new SourceTexts(edited)).find((s) => s.id === CLAIM)!;
+    const pair = support.pairs.find((p) => p.passage.id === "psg-onepage00001")!;
+    expect(pair.status).toBe("supported");
+    expect(pair.current.map((r) => r.changed)).toEqual([[]]);
   });
 });
