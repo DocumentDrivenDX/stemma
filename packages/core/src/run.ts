@@ -17,6 +17,7 @@ import { altResults, creditResults, metadataResults, permissionResults, resoluti
 import { inactiveClaimResults, markedPassageResults, unlinkedCitationResults } from "./checks/marks.ts";
 import { ownClaimResults } from "./checks/own-claims.ts";
 import { reviewerResults } from "./checks/reviewers.ts";
+import { referenceImplicitResults } from "./checks/reference-implicit.ts";
 import { supportResults } from "./checks/support.ts";
 import { removalResults } from "./checks/removal.ts";
 import { restrictedResults, withholdRestricted } from "./checks/restricted.ts";
@@ -148,6 +149,7 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "draft.marked": markedPassageResults,
   "quote.self": ownClaimResults,
   "support.current": (c, x) => supportResults(c, x.texts),
+  "reference.implicit": referenceImplicitResults,
   "takeover.removal": removalResults,
   "document.sentence": documentResults,
   "restricted.leak": (c, x) => guardedRestricted(c, x.restricted ?? NO_STORE),

@@ -121,6 +121,10 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     summary: "For each cited claim and each passage offered as its support, reports a missing or stale claim-support record, and a recorded verdict of partly supported or unsupported; a cited claim that reaches no source passage is reported as unsupported. A cited claim is one a claim mark with a citation links to the manuscript, or in a project without chapter files one a citation record names.",
     limits: "A support record is a model's judgment, saved when someone had it made: the check calls no model and runs no judgment again. A pass says only that a current support record is present and resolved, never that the source supports the claim. It judges the recorded claim, not your sentence, so a sentence made stronger while its claim is unchanged still passes. A hand-edited record that keeps its rules is not detected.",
   },
+  "reference.implicit": {
+    summary: "For each claim record that no citation holds, reports when a bare sentence of the manuscript repeats the claim's wording, exactly or nearly. The finding sits on the claim record and names the sentence; no ledger row is made.",
+    limits: "It compares words alone, with punctuation and case set aside, so an allusion phrased differently is not found. A sentence carrying any citation never counts, and neither does one of the claim's own marked spans. It cannot tell whether the resemblance was meant, and it says nothing about what a source supports.",
+  },
   "document.sentence": {
     summary: "For documents outside the manuscript that stemma.json names in `documents`, such as a host repository's own Markdown files, checks that each recorded sentence is still in its document and that words it quotes are in a passage it cites. The documents are only read, never changed.",
     limits: "Only sentences a citation record names are read, so a quotation in any other sentence is not found. A sentence is found by its words with Markdown marks set aside; one written with marks this leaves in place reads as stale. It cannot tell two identical sentences in one document apart, and front matter is not read.",

@@ -5,6 +5,10 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- A claim recorded with no citation now yields a `reference.implicit` finding when a
+  bare sentence of the manuscript repeats its wording, exactly or nearly (six words
+  at Jaccard 0.8 or better). The finding sits on the claim record and names the
+  sentence and how the words matched; no ledger row is made for it. (SD-016, slice 4b)
 - The support judge's prompt gains a version 2,
   `skills/stemma/prompts/support/2.md`, which teaches it to read the context the
   bundle carries around each citation: everything under `context` is quoted author

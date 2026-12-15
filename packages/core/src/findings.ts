@@ -662,6 +662,12 @@ export const TEMPLATES = {
     "Whether this cited claim has support could not be checked: a record that could hold the answer cannot be read.", SUPPORT_WHY,
     ["See the record.valid finding on the file named in the evidence and repair it, then run `check` again."]),
   "support.current:check_error": CHECK_FAILED,
+  "reference.implicit:allusion": explain(
+    "No citation in the manuscript holds this claim, and one sentence of the manuscript stands bare while repeating its wording.",
+    "A reader meets the claim's words with no source behind them, so nothing shows what the claim rests on; the repetition may be an allusion meant to carry a citation.",
+    ["Look at the sentence named in the evidence. If it restates this claim, give that sentence its citation or link it to the claim; if the two only resemble each other, reword one of them. Writing can carry on meanwhile."],
+    ["add_citation"]),
+  "reference.implicit:check_error": CHECK_FAILED,
   "restricted.leak:value_found": explain(
     "A stored value of a restricted location is written in a file. The value is not repeated here.", RESTRICTED_WHY,
     ["Open the file at the position in the evidence and take the value out. Git history, earlier exports and builds, and anything already sent to a model may still hold it. Writing can carry on meanwhile."]),
