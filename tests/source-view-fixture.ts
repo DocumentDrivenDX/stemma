@@ -23,7 +23,7 @@ export const source = (id: string, key: string, more: Rec = {}): Rec => ({
   intake: "parsed", admission: "candidate", ...more,
 });
 
-export interface Page { label?: string; blocks: Block[] }
+export interface Page { label?: string; chapter?: string; blocks: Block[] }
 const block = (content: string, role = "paragraph"): Block => ({ role, content, ...(role === "footnote" ? { label: "1" } : {}) });
 
 /** Page 1 ends in a hyphenated word that page 2 finishes. Page 2 opens with characters outside the basic plane. */
@@ -45,7 +45,7 @@ export interface Project {
 
 export const partText = (page: Page, index: number, paged: boolean): string => serializePart({
   index, method: "ocr", level: "unassessed", note: "invented page note", columns: "1",
-  ...(paged ? { label_status: page.label ? "labelled" : "undetermined", ...(page.label ? { label: page.label, label_basis: "printed_sequence" } : {}) } : { label_status: "unpaged", chapter: "I" }),
+  ...(paged ? { label_status: page.label ? "labelled" : "undetermined", ...(page.label ? { label: page.label, label_basis: "printed_sequence" } : {}), ...(page.chapter ? { chapter: page.chapter } : {}) } : { label_status: "unpaged", chapter: "I" }),
 }, page.blocks);
 
 const file = (path: string, text: string): SourceFile => ({ path, bytes: new TextEncoder().encode(text) });

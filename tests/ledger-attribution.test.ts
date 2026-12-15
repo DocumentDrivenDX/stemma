@@ -173,6 +173,42 @@ describe("ledger attribution (CONTRACT-002 B)", () => {
     expect(findingsOf(row, "support.passage_place")).toEqual([]);
   });
 
+  test("a chapter cited in roman numerals matches the passage's printed chapter of either style", () => {
+    const pages = structuredClone(PAGES);
+    pages[0] = { ...pages[0]!, chapter: "II" };
+    pages[1] = { ...pages[1]!, chapter: "IV" };
+    pages[2] = { ...pages[2]!, chapter: "VI" };
+    // The passage lies in chapter IV, cited as a roman numeral: the place agrees and the row stays quiet.
+    const row = rowOf(corpus({ records: [...chain(), judged()], ch: chapter('chapter="IV"'), pages }));
+    expect(row.passage_id).toBe("psg-onepage00001");
+    expect(row.extract).toBe("nothing more is known");
+    expect(findingsOf(row, "support.passage_place")).toEqual([]);
+    expect(row.status).toBe("current");
+    // An arabic citation of the same chapter reads the same place by value.
+    const arabic = rowOf(corpus({ records: [...chain(), judged()], ch: chapter('chapter="4"'), pages }));
+    expect(arabic.passage_id).toBe("psg-onepage00001");
+    expect(findingsOf(arabic, "support.passage_place")).toEqual([]);
+  });
+
+  test("a passage in one chapter cited as another roman chapter is flagged wrong_place", () => {
+    const pages = structuredClone(PAGES);
+    pages[0] = { ...pages[0]!, chapter: "1" };
+    pages[1] = { ...pages[1]!, chapter: "2" };
+    pages[2] = { ...pages[2]!, chapter: "3" };
+    const c = corpus({ records: [...chain(), judged()], ch: chapter('chapter="IV"'), pages });
+    const row = rowOf(c);
+    const place = findingsOf(row, "support.passage_place");
+    expect(place.length).toBe(1);
+    expect(place[0]!.outcome).toBe("fail");
+    expect(place[0]!.reason_code).toBe("wrong_place");
+    expect(place[0]!.message).toContain("cites chapter IV");
+    expect(place[0]!.message).toContain("psg-onepage00001");
+    expect(row.passage_id).toBeNull();
+    expect(row.extract).toBe("");
+    expect(row.status).toBe("stale");
+    expect(row.actionable).toBe(true);
+  });
+
   test("a folio label such as 12r is compared when the held text carries it", () => {
     // The passage lies on a page labelled 12r that the citation does not name.
     const elsewhere = structuredClone(PAGES);

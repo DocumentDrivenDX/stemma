@@ -27,7 +27,7 @@ export function numberOf(label: string): Numbered | undefined {
   return label === label.toUpperCase() ? { style: "roman_upper", value: lower } : undefined;
 }
 
-const writeAs = (style: Style, value: number): string =>
+export const writeAs = (style: Style, value: number): string =>
   style === "arabic" ? String(value) : style === "roman_lower" ? toRoman(value) : toRoman(value).toUpperCase();
 
 interface Part { first: string; last: string }

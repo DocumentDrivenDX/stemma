@@ -16,7 +16,7 @@ import { asRecorded } from "../layout.ts";
 import type { Evidence, Result } from "../report.ts";
 import { active, hasManuscript } from "./bibliography.ts";
 import { cited, manuscriptOf, positionOf, type QuotedUse, type Unattributed } from "./cited.ts";
-import { citedPages, locatorParts, numberOf } from "./locators.ts";
+import { citedPages, locatorParts, numberOf, writeAs } from "./locators.ts";
 import { itemOf, subjectOf } from "./records.ts";
 
 const CHECK = "quote.present";
@@ -315,7 +315,7 @@ function whereIs(o: Occurrence, term: string, cited: string[], places: Place[]):
   return "unknown";
 }
 
-/** The labels a locator cites, for the terms this check reads. Undefined when a locator does not parse into plain numbers, so its place stays uncomparable rather than wrong. */
+/** The labels a locator cites, for the terms this check reads. Undefined when a locator does not parse into numbers — a chapter as roman or arabic numerals, a paragraph or a line as plain integers — so its place stays uncomparable rather than wrong. */
 function citedLabels(locator: JsonObject): string[] | undefined {
   const term = String(locator.label);
   if (term === "page" || term === "folio") return citedPages(locator);
@@ -324,6 +324,15 @@ function citedLabels(locator: JsonObject): string[] | undefined {
   const longest = term === "line" ? 10_000 : 100;
   const out: string[] = [];
   for (const part of locatorParts(String(locator.value), locator.end)) {
+    if (term === "chapter") {
+      // Chapters print as roman or arabic numerals, and matching reads either style by value.
+      const [first, last] = [numberOf(part.first), numberOf(part.last)];
+      if (!first || !last || last.value < first.value || last.value - first.value >= longest) return undefined;
+      if (part.first === part.last) out.push(part.first);
+      else if (first.style === last.style) for (let v = first.value; v <= last.value; v++) out.push(writeAs(first.style, v));
+      else return undefined;
+      continue;
+    }
     const [a, b] = [Number(part.first), Number(part.last)];
     if (!Number.isInteger(a) || !Number.isInteger(b) || b < a) return undefined;
     if (part.first === part.last) {
