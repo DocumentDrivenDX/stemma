@@ -3,11 +3,11 @@
 // (slice 3c wired the plumbing). A hint says what an `ibid` note in the claim's chapter refers to, decided the
 // same way takeover's `bindNote` decides it there (SD-015 BR-1508): the note before this one settles it when it
 // holds exactly one resolved citation, and every source that note could have cited stands as candidates when it
-// does not. So the bundle's neighbour and the author's own binding never disagree. Slice 3e extends this file
-// with `pronoun` attributions; anything else in a chapter is not classified here.
-import { activeRecords, cited, manuscriptOf, quotedText, sourcesByKey, type NeighbourHint } from "@stemma/core";
+// does not. So the bundle's neighbour and the author's own binding never disagree. Slice 3e adds the
+// `pronoun` attributions of the sentences around the claim below; anything else in a chapter is not classified here.
+import { activeRecords, cited, CONTEXT_BOUNDS, foldName, isAttributionVerb, manuscriptOf, quotedText, sourcesByKey, type NeighbourHint } from "@stemma/core";
 import { type Chapter, type Sentence } from "@stemma/manuscript";
-import { idOf, type Corpus } from "@stemma/records";
+import { citationKeys, idOf, isObject, type Corpus } from "@stemma/records";
 import { bindNote, ibid, leadIn, segments, type NoteContext } from "./note-binding.ts";
 import { projectWorks } from "./works.ts";
 
@@ -110,18 +110,121 @@ function classify(corpus: Corpus, chapter: Chapter, label: string): NeighbourHin
   return undefined;
 }
 
+/** Word tokens for whole-word matching, read the way core's neighbour scan reads them, so the pronoun
+ * classifier and the named detector of slice 3b agree on what a word is: possessives stripped as there. */
+const WORD_TOKENS = /[\p{L}\p{N}'’\-]+/gu;
+const POSSESSIVE = /(?<=.)['’]s$|(?<=s)['’]$/u;
+
+interface Token {
+  word: string;
+  start: number;
+}
+
+function tokens(text: string): Token[] {
+  return [...text.matchAll(WORD_TOKENS)].map((m) => ({ word: m[0].replace(POSSESSIVE, ""), start: m.index }));
+}
+
+/** Whether a word stands capitalized, under the same rule core's named detection uses (`Wood`, not `wood`). */
+const capitalised = (word: string): boolean => /^\p{Lu}/u.test(word);
+
+/** How many letters a folded form holds; a family of fewer than three letters settles nothing. */
+const lettersOf = (folded: string): number => (folded.match(/\p{L}/gu) ?? []).length;
+
+/** Third-person pronouns that stand as the subject of an attribution (SD-016 slice 3e). First and second person
+ * ("I", "we", "you") are the author's own voice, not a reference to another source, so they never ride here. */
+const PRONOUN_SUBJECTS = new Set(["he", "she", "it", "they", "this", "that", "these", "those"]);
+
+/** Folded family names and citation keys of every source record in effect, the same list core's named detection
+ * builds, so a name that settles an antecedent is a name the bundle names elsewhere. */
+function listedNames(corpus: Corpus): Set<string> {
+  const folded = new Set<string>();
+  const add = (name: string): void => {
+    const one = foldName(name);
+    if (lettersOf(one) >= 3) folded.add(one);
+  };
+  for (const s of activeRecords(corpus, "source")) {
+    const data = s.data!;
+    for (const c of Array.isArray(data.contributions) ? data.contributions : []) {
+      if (!isObject(c) || !isObject(c.as_printed)) continue;
+      const family = c.as_printed.family;
+      if (typeof family === "string" && family !== "") add(family);
+    }
+    for (const key of citationKeys(data)) add(key);
+  }
+  return folded;
+}
+
+/** The sentences around `held` whose references the bundle shows (SD-016 section 2), chosen exactly as
+ * `prepareContext` chooses them: whole sentences only, up to two each side within the same block, cut at the
+ * side cap, so a hint and a bundle always speak of the same place. */
+function shownAround(chapter: Chapter, held: Sentence): { nearby: Sentence[]; scan: { sentence: Sentence; distance: number }[] } {
+  const nearby = chapter.sentences.filter((one) => one.block === held.block && one.text !== "").sort((a, b) => a.start - b.start);
+  const place = nearby.indexOf(held);
+  if (place < 0) return { nearby, scan: [] };
+  const kept = (nearestFirst: Sentence[]): Sentence[] => {
+    const out: Sentence[] = [];
+    let length = 0;
+    for (const sentence of nearestFirst.slice(0, CONTEXT_BOUNDS.perSide)) {
+      const text = quotedText(sentence.text);
+      if (text === "") continue;
+      const needed = out.length === 0 ? [...text].length : length + 1 + [...text].length;
+      if (needed > CONTEXT_BOUNDS.side) break;
+      out.push(sentence);
+      length = needed;
+    }
+    return out;
+  };
+  const scan: { sentence: Sentence; distance: number }[] = [
+    ...kept(nearby.slice(Math.max(0, place - CONTEXT_BOUNDS.perSide), place).reverse()).map((sentence, i) => ({ sentence, distance: i + 1 })),
+    { sentence: held, distance: 0 },
+    ...kept(nearby.slice(place + 1, place + 1 + CONTEXT_BOUNDS.perSide)).map((sentence, i) => ({ sentence, distance: i + 1 })),
+  ];
+  return { nearby, scan };
+}
+
+/** Whether one sentence holds an antecedent a pronoun could recover: a keyed citation or a capitalized family
+ * name of a source record standing in it (SD-016 slice 3e). An unbound (`?`) citation names no source, so it
+ * settles nothing here any more than it does in note binding. */
+function holdsAntecedent(sentence: Sentence, names: Set<string>): boolean {
+  if (sentence.citations.some((cite) => cite.key !== "?")) return true;
+  return tokens(sentence.text).some((tok) => capitalised(tok.word) && names.has(foldName(tok.word)));
+}
+
+/** The `pronoun` hints of the claim's neighbourhood (SD-016 slice 3e): every shown sentence whose subject is a
+ * third-person pronoun followed by one of the shared attribution verbs, and which holds no antecedent in itself
+ * or the sentence before it, gives `pronoun` with `antecedent: null`. Nearest sentence first, then position, as
+ * section 2 rules order neighbours. */
+function pronounHints(corpus: Corpus, chapter: Chapter, held: Sentence): NeighbourHint[] {
+  const names = listedNames(corpus);
+  const { nearby, scan } = shownAround(chapter, held);
+  const found: { hint: NeighbourHint; distance: number; at: number }[] = [];
+  for (const { sentence, distance } of scan) {
+    const words = tokens(sentence.text);
+    const subject = words[0];
+    if (subject === undefined || !PRONOUN_SUBJECTS.has(subject.word.toLowerCase())) continue;
+    if (!isAttributionVerb(foldName(words[1]?.word ?? ""))) continue;
+    if (holdsAntecedent(sentence, names)) continue;
+    const at = nearby.indexOf(sentence);
+    if (at > 0 && holdsAntecedent(nearby[at - 1]!, names)) continue;
+    found.push({ hint: { kind: "pronoun", antecedent: null }, distance, at: sentence.start });
+  }
+  return found.sort((a, b) => a.distance - b.distance || a.at - b.at).map((one) => one.hint);
+}
+
 /** The neighbour hints one claim's bundle carries (SD-016 section 3): every `ibid` note the claim's sentence
- * refers to, resolved or ambiguous, and nothing else until slice 3e adds pronouns. Best effort like the rest of
- * the CLI's hint path: anything unreadable yields no hints, and the real error comes from `prepareSupport`. */
+ * refers to, resolved or ambiguous, and the `pronoun` attributions of the sentences around it that carry no
+ * recoverable antecedent (slice 3e). Best effort like the rest of the CLI's hint path: anything unreadable
+ * yields no hints, and the real error comes from `prepareSupport`. */
 export function supportHints(corpus: Corpus, claim: string): NeighbourHint[] {
   const found = locate(corpus, claim);
   if (!found) return [];
   const { chapter, held } = found;
   const labels = held.note !== undefined ? [held.note] : markersHeld(chapter, held);
   const out: NeighbourHint[] = [];
-  for (const label of labels) {
-    const hint = classify(corpus, chapter, label);
+  const keep = (hint: NeighbourHint | undefined): void => {
     if (hint !== undefined && !out.some((one) => JSON.stringify(one) === JSON.stringify(hint))) out.push(hint);
-  }
+  };
+  for (const label of labels) keep(classify(corpus, chapter, label));
+  for (const hint of pronounHints(corpus, chapter, held)) keep(hint);
   return out;
 }
