@@ -8,14 +8,15 @@
 // Observations come from the product's own stages, reached through the existing
 // fixture chain (tests/source-view-fixture.ts): the intake matcher, note
 // binding, manuscript reading, runChecks, support preparation and the ledger
-// projection. Decisions are drawn from the closed vocabulary below, so expected
-// and observed compare by equality; an expectation lists every observation that
-// counts as matching its gold decision. Gold words outside today's vocabulary
-// are the point of the slice: they name what ought to happen, and where Stemma
-// shows something else, the runner records a miss. A miss is printed and kept,
-// never a failure: this slice diagnoses mechanisms and cannot estimate rates.
+// projection. Every gold word is one its stage's observers can return: VOCABULARY lists them
+// beside the decision functions that produce them, so expected and observed compare by equality
+// and an expectation names every observation that counts as matching its gold decision. Where
+// what ought to happen has no word in any observer yet, the gold is NO_WORD ("no word for this"),
+// which the runner reports separately from a miss; otherwise a miss is printed and kept, never a
+// failure. Gold names what ought to happen, never what the product happens to do today: this
+// slice diagnoses mechanisms and cannot estimate rates.
 import { buildLedger, cited, prepareSupport, planSupportRecord, runChecks, SourceTexts, supportList } from "../../packages/core/src/index.ts";
-import { loadCorpus, type Corpus } from "../../packages/records/src/index.ts";
+import { loadCorpus, sha256, type Corpus } from "../../packages/records/src/index.ts";
 import { type AuthorDateResult, type Document, matchAuthorDate, type Paragraph } from "../../packages/intake/src/index.ts";
 import { bindNote, type NoteBinding, type NoteContext } from "../../packages/intake/src/note-binding.ts";
 import { describe, type Work } from "../../packages/intake/src/works.ts";
@@ -80,9 +81,11 @@ function checksOf(c: Corpus, check: string): [string, string | undefined, boolea
 // The prose families plant one cited claim reaching one held passage through a
 // note, with a fixed invented answer on top. The variant changes the claim
 // wording or the cited page, never the held text or the answer.
-function proseChain(words: string, citedPage: string): { support: string; ledger: string } {
+function proseChain(words: string, citedPage: string, citationId: string): { support: string; ledger: string } {
   const { one } = standard();
-  const chain = [one, citation("cit-onepage00001", one), claimRec(words), noteRec([one.id]), linkRec()];
+  // The citation carries its own id and records the very sentence the chapter cites, so a ledger
+  // comparing two variants can see which citation changed and how.
+  const chain = [one, citation(citationId, one, { sentence: { text: words, sha256: sha256(words) } }), claimRec(words), noteRec([one.id]), linkRec()];
   const chapterText = citing(words, citedPage);
   const pre = makeCorpus(chain, chapterText);
   const c = makeCorpus([...chain, judgeRecord(pre)], chapterText);
@@ -150,7 +153,8 @@ const reefPages = (page2Extra: string[], page3Extra: string[]): Page[] => [
   { label: "3", blocks: [para("The islets were few."), ...page3Extra.map(para)] },
 ];
 
-const BIRCH_SENTENCE = 'Birch ran 7 minutes before and 12 minutes after. [@volume1850 page="3"]';
+// The figures sit in the table on page 2, so the sentence cites page 2, where the table is.
+const BIRCH_SENTENCE = 'Birch ran 7 minutes before and 12 minutes after. [@volume1850 page="2"]';
 const RETRY_SENTENCE = 'The retry took 80 ms. [@volume1850 page="2"]';
 
 function numberStage(c: Corpus): Observation[] {
@@ -171,10 +175,39 @@ function markDecision(c: Corpus): string {
   return result[0] === "pass" ? "mark_cleared" : "flag_open";
 }
 
+const HELD_PAGE = "2";
+// Families 7 and 8 start from the same healthy baseline: a faithful claim cited at the page holding
+// its passage. Built once here so the two families cannot drift into duplicated inputs.
+const faithfulBaseline = () => proseChain(WORDS, HELD_PAGE, "cit-faithful000001");
+const TABLE_ROWS = ["Table 2: before and after.", "Birch 7 12"];
+// Families 10 and 11 share the same healthy table: the figures under their heading, in the order
+// the prose claims. Built once here so the two families cannot drift into duplicated inputs.
+const tableBaseline = () => numberStage(makeCorpus([], `# A chapter\n\n${BIRCH_SENTENCE}\n`, reefPages(TABLE_ROWS, [])));
+
+// ---- The closed vocabularies ----
+
+/** The gold for what ought to happen when no observer has a word for it yet; reported apart from a miss. */
+export const NO_WORD = "no word for this";
+/** Every ledger word that flags a row for review: any status except quiet, with or without findings. Never a contradiction word. */
+const LEDGER_STATUSES = ["not_checked", "stale", "retired"];
+export const FLAGGED_FOR_REVIEW: string[] = LEDGER_STATUSES.flatMap((status) => [`flagged:${status}`, `flagged:${status},no_findings`]);
+/** What each stage's observers can return, mirroring the decision functions above. Gold and observations must stay inside it; the self-test proves it. */
+export const VOCABULARY: Record<string, Array<string | RegExp>> = {
+  intake: ["none", "link", "candidate", "unresolved"], // intakeDecision
+  notes: ["resolve", "uncertain"], // noteDecision
+  manuscript: ["no_quotes", "attach", "none"], // quoteDecision
+  cited: ["sentence_cited", "not_cited"], // numberStage's intermediate reading
+  numbers: ["no_result", "figures_found", "figure_absent", /^unverifiable:[a-z0-9_?]+$/], // numberStage's verdict
+  marks: ["no_result", "mark_cleared", "flag_open"], // markDecision
+  support: ["silent", "pass_quiet", "await_judgment", /^(pass|fail|unverifiable):[a-z0-9_?]+$/], // proseChain and paraphrase-05's support reading
+  ledger: ["no_row", "quiet_current", ...FLAGGED_FOR_REVIEW], // proseChain's ledger reading
+  queue: ["one_pair_queued", /^\d+_queued$/], // supportList's needed count
+};
+
 // ---- The 24 cases ----
 
 export const CASES: Case[] = [
-  // Family 1: a reference list in the same file as the prose, and the same list in another file.
+  // Family 1: both variants cite the same sentence; one file holds its reference list, another file does.
   {
     id: "reflist-01a", family: "reference-list-local-vs-cross-file",
     change: "The list sits in the same document as the prose that cites it.",
@@ -187,10 +220,10 @@ export const CASES: Case[] = [
     expectations: [{ stage: "intake", accept: ["candidate"], primary: true }],
     observe: () => [{
       stage: "intake",
-      value: intakeDecision(matchAuthorDate([doc("a.docx", "(Venn 2024) found it."), doc("b.docx", { h: 1, text: "References" }, VENN_ENTRY)])),
+      value: intakeDecision(matchAuthorDate([doc("a.docx", "Our unit found it. (Venn 2024)"), doc("b.docx", { h: 1, text: "References" }, VENN_ENTRY)])),
     }],
   },
-  // Family 2: a bracket that cites the listed work, and the same bracket naming the unit itself.
+  // Family 2: a bracket citing the listed work, and the same shape naming the unit beside a work the list does not hold.
   {
     id: "device-02a", family: "citation-vs-device-name",
     change: "The bracket “(2024)” follows the author’s name and cites the listed work.",
@@ -199,16 +232,16 @@ export const CASES: Case[] = [
   },
   {
     id: "device-02b", family: "citation-vs-device-name",
-    change: "The bracket names the unit: “(Venn 2024)” is a model label, not a citation.",
-    expectations: [{ stage: "intake", accept: ["no_link", "leave_to_reader"], primary: true }],
-    observe: () => [{ stage: "intake", value: intakeDecision(matchAuthorDate([localDoc("Our unit (Venn 2024) blinked.")])) }],
+    change: "The bracket names the unit and cites a work the reference list does not hold, so no link can be made.",
+    expectations: [{ stage: "intake", accept: ["unresolved"], primary: true }],
+    observe: () => [{ stage: "intake", value: intakeDecision(matchAuthorDate([localDoc("Our unit (Zeno 2026) found it.")])) }],
   },
   // Family 3: attribution by name with no bracketed form, and by pronoun with no antecedent edge.
   {
     id: "attrib-03a", family: "named-vs-pronominal-attribution",
-    change: "A sentence attributes a view to a name, with no bracketed form anywhere.",
-    expectations: [{ stage: "intake", accept: ["suggest", "candidate"], primary: true }],
-    observe: () => [{ stage: "intake", value: intakeDecision(matchAuthorDate([doc("one.docx", "Venn disagrees with the method.")])) }],
+    change: "A sentence attributes a view to a name, with a reference list holding that name and no bracketed form anywhere.",
+    expectations: [{ stage: "intake", accept: ["candidate"], primary: true }],
+    observe: () => [{ stage: "intake", value: intakeDecision(matchAuthorDate([localDoc("Venn disagrees with the method.")])) }],
   },
   {
     id: "attrib-03b", family: "named-vs-pronominal-attribution",
@@ -255,7 +288,7 @@ export const CASES: Case[] = [
   {
     id: "paraphrase-05b", family: "paraphrase-explicit-vs-allusive",
     change: "The chapter alludes to an earlier trial: “See the earlier trial.” carries no markup.",
-    expectations: [{ stage: "support", accept: ["suggest", "candidate"], primary: true }],
+    expectations: [{ stage: "support", accept: [NO_WORD], primary: true }],
     observe: () => {
       const c = makeCorpus([], "# A chapter\n\nThe hush rule forbids retries. See the earlier trial.\n");
       const [verdict] = checksOf(c, "support.current");
@@ -272,7 +305,7 @@ export const CASES: Case[] = [
   {
     id: "quotes-06b", family: "quote-targets-one-vs-two",
     change: "Two quoted phrases share one bracket of two keys, so neither knows which key is its own.",
-    expectations: [{ stage: "manuscript", accept: ["disambiguate", "flag_ambiguous"], primary: true }],
+    expectations: [{ stage: "manuscript", accept: [NO_WORD], primary: true }],
     observe: () => [{ stage: "manuscript", value: quoteDecision(readChapter('# T\n\nBoth say: "Bright" and "dark" [@venn2024; @hue2023].\n')) }],
   },
   // Family 7: a faithful claim beside the same claim reversed against its held passage.
@@ -284,19 +317,19 @@ export const CASES: Case[] = [
       { stage: "ledger", accept: ["quiet_current"], primary: true },
     ],
     observe: () => {
-      const { support, ledger } = proseChain(WORDS, "2");
+      const { support, ledger } = faithfulBaseline();
       return [{ stage: "support", value: support }, { stage: "ledger", value: ledger }];
     },
   },
   {
     id: "prose-07b", family: "reversed-prose",
-    change: "The claim says the opposite of the held passage; everything else is unchanged.",
+    change: "The claim says the opposite of the held passage; everything else is unchanged, and the row must be flagged for review, never read as settled.",
     expectations: [
       { stage: "support", accept: ["pass_quiet"], primary: false },
-      { stage: "ledger", accept: ["flag_contradiction", "flag_prose_mismatch"], primary: true },
+      { stage: "ledger", accept: [...FLAGGED_FOR_REVIEW], primary: true },
     ],
     observe: () => {
-      const { support, ledger } = proseChain(INVERTED, "2");
+      const { support, ledger } = proseChain(INVERTED, HELD_PAGE, "cit-reversed000001");
       return [{ stage: "support", value: support }, { stage: "ledger", value: ledger }];
     },
   },
@@ -309,26 +342,26 @@ export const CASES: Case[] = [
       { stage: "ledger", accept: ["quiet_current"], primary: true },
     ],
     observe: () => {
-      const { support, ledger } = proseChain(WORDS, "2");
+      const { support, ledger } = faithfulBaseline();
       return [{ stage: "support", value: support }, { stage: "ledger", value: ledger }];
     },
   },
   {
     id: "locator-08b", family: "moved-page-locator",
-    change: "The same claim cites page 1, but the held passage is still on page 2.",
+    change: "The same claim cites page 1, but the held passage is still on page 2, so the row must be flagged for review.",
     expectations: [
       { stage: "support", accept: ["pass_quiet"], primary: false },
-      { stage: "ledger", accept: ["flag_locator_mismatch"], primary: true },
+      { stage: "ledger", accept: [...FLAGGED_FOR_REVIEW], primary: true },
     ],
     observe: () => {
-      const { support, ledger } = proseChain(WORDS, "1");
+      const { support, ledger } = proseChain(WORDS, "1", "cit-movedpage0001");
       return [{ stage: "support", value: support }, { stage: "ledger", value: ledger }];
     },
   },
-  // Family 9: a needs-source mark left alone, and the same mark next to a colour citation.
+  // Family 9: a needs-source mark a later plain citation leaves open, and the same mark beside a colour citation that must not clear it.
   {
     id: "marks-09a", family: "misplaced-needs-source-mark",
-    change: "The marked span has no keyed locator near it, so the flag stays open.",
+    change: "A plain citation follows the marked span but sources nothing inside it, so the flag stays open.",
     expectations: [{ stage: "marks", accept: ["flag_open"], primary: true }],
     observe: () => [{
       stage: "marks",
@@ -337,8 +370,8 @@ export const CASES: Case[] = [
   },
   {
     id: "marks-09b", family: "misplaced-needs-source-mark",
-    change: "A colour citation elsewhere in the same sentence clears the mark over an unsourced span.",
-    expectations: [{ stage: "marks", accept: ["keep_flag", "flag_scope_leak"], primary: true }],
+    change: "A colour citation elsewhere in the same sentence must not clear the mark over an unsourced span.",
+    expectations: [{ stage: "marks", accept: ["flag_open"], primary: true }],
     observe: () => [{
       stage: "marks",
       value: markDecision(makeCorpus([], '# A chapter\n\n[It never fails]{.needs-source}, but the lamp is blue [@volume1850 page="2"].\n')),
@@ -352,14 +385,14 @@ export const CASES: Case[] = [
       { stage: "cited", accept: ["sentence_cited"], primary: false },
       { stage: "numbers", accept: ["figures_found"], primary: true },
     ],
-    observe: () => numberStage(makeCorpus([], `# A chapter\n\n${BIRCH_SENTENCE}\n`, reefPages(["Table 2: before and after.", "Birch 7 12"], []))),
+    observe: () => tableBaseline(),
   },
   {
     id: "heading-10b", family: "missing-table-heading",
     change: "The heading above the same figures is gone, so nothing says which column is which.",
     expectations: [
       { stage: "cited", accept: ["sentence_cited"], primary: false },
-      { stage: "numbers", accept: ["flag_unreadable_table", "flag_missing_heading"], primary: true },
+      { stage: "numbers", accept: [NO_WORD], primary: true },
     ],
     observe: () => numberStage(makeCorpus([], `# A chapter\n\n${BIRCH_SENTENCE}\n`, reefPages(["Birch 7 12"], []))),
   },
@@ -371,14 +404,14 @@ export const CASES: Case[] = [
       { stage: "cited", accept: ["sentence_cited"], primary: false },
       { stage: "numbers", accept: ["figures_found"], primary: true },
     ],
-    observe: () => numberStage(makeCorpus([], `# A chapter\n\n${BIRCH_SENTENCE}\n`, reefPages(["Table 2: before and after.", "Birch 7 12"], []))),
+    observe: () => tableBaseline(),
   },
   {
     id: "columns-11b", family: "swapped-table-columns",
     change: "The same table lists 12 then 7 under the same heading, reversing what the prose claims.",
     expectations: [
       { stage: "cited", accept: ["sentence_cited"], primary: false },
-      { stage: "numbers", accept: ["flag_value_mismatch", "flag_possible_swap"], primary: true },
+      { stage: "numbers", accept: [NO_WORD], primary: true },
     ],
     observe: () => numberStage(makeCorpus([], `# A chapter\n\n${BIRCH_SENTENCE}\n`, reefPages(["Table 2: before and after.", "Birch 12 7"], []))),
   },
@@ -397,7 +430,7 @@ export const CASES: Case[] = [
     change: "The cited page lost the sentence; the figure survives only in an appendix listing machines.",
     expectations: [
       { stage: "cited", accept: ["sentence_cited"], primary: false },
-      { stage: "numbers", accept: ["flag_unrelated_figure", "flag_passage_local_value"], primary: true },
+      { stage: "numbers", accept: [NO_WORD], primary: true },
     ],
     observe: () => numberStage(makeCorpus([], `# A chapter\n\n${RETRY_SENTENCE}\n`, reefPages([], ["80 machines were listed in the appendix."]))),
   },

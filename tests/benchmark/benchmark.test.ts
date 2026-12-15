@@ -4,7 +4,7 @@
 // stand. What would fail it is a broken harness — a case that throws, a stage
 // count that drifts, or two runs disagreeing — not Stemma missing a case today.
 import { describe, expect, test } from "bun:test";
-import { CASES } from "./cases.ts";
+import { CASES, NO_WORD, VOCABULARY } from "./cases.ts";
 import { renderTable, runBenchmark } from "./run-benchmark.ts";
 
 describe("benchmark slice (advisory)", () => {
@@ -28,6 +28,23 @@ describe("benchmark slice (advisory)", () => {
     expect(runBenchmark()).toEqual(first);
   });
 
+  test("every accepted and observed word is producible by its stage's observers", () => {
+    const producible = (stage: string, word: string) =>
+      word === NO_WORD || (VOCABULARY[stage] ?? []).some((entry) => (typeof entry === "string" ? entry === word : entry.test(word)));
+    for (const testCase of CASES) {
+      for (const expectation of testCase.expectations) {
+        expect(VOCABULARY[expectation.stage], `${testCase.id}: stage ${expectation.stage} has no vocabulary`).toBeDefined();
+        for (const word of expectation.accept) {
+          expect(producible(expectation.stage, word), `${testCase.id} ${expectation.stage} accepts unproducible word ${word}`).toBe(true);
+        }
+      }
+    }
+    // The observed words are the rows of the run this test already holds; no third pass needed.
+    for (const row of first.rows) {
+      expect(producible(row.stage, row.observed), `${row.id} observed unproducible word ${row.observed}`).toBe(true);
+    }
+  });
+
   test("prints the paired table, and misses are recorded rather than failed", () => {
     console.log(renderTable(first));
     const { totals } = first;
@@ -41,5 +58,7 @@ describe("benchmark slice (advisory)", () => {
       expect(row.expected.length).toBeGreaterThan(0);
     }
     // A miss on the gold decision is the point of the slice; nothing here fails on it.
+    // Cases with no word for their gold yet are reported apart from the misses.
+    for (const id of totals.noWordIds) expect(totals.missedIds).toContain(id);
   });
 });
