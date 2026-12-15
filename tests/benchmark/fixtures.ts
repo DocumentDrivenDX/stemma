@@ -44,7 +44,7 @@ function chain(citationId: string): Rec[] {
 /** attrib-03a's bundle: the claim's sentence cites the volume, and the sentence before it attributes a view
  * to the bare family name "Venn" with no bracket anywhere, so the bundle's one neighbour is `named`. */
 export function attributionNamedCorpus(): Corpus {
-  const chapter = `# A chapter\n\nVenn disagrees with the method. [${FIXTURE_WORDS}[@volume1850 page="2" id="cit-attribbm00001"]]{.claim ids="${CLAIM}"}\n`;
+  const chapter = `# A chapter\n\nVenn disagrees with the method. [${FIXTURE_WORDS}[@volume1850 page="2" id="cit-attribbm00001"]]{.claim ids="${CLAIM}"} The next sentence supplies adjacent context.\n`;
   return corpusWith(chain("cit-attribbm00001"), chapter);
 }
 

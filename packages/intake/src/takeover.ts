@@ -444,6 +444,12 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
   // A listed family name used as attribution is a lead for the author to confirm, not a link.
   // Put an empty marker just after the name so the prose stays intact in the Stemma copy.
   for (const attribution of result.namedAttributions) {
+    // The bracket reader owns any attribution inside a bracket it examined. Keep
+    // its linked, kept, and unresolved decisions intact; only bare prose creates
+    // this additional candidate.
+    const insideBracket = result.brackets.some((bracket) => bracket.paragraph === attribution.paragraph &&
+      attribution.start < bracket.end && attribution.end > bracket.start);
+    if (insideBracket) continue;
     const candidates = [...new Set(attribution.entries.flatMap((entry) => byParagraph.get(entry.paragraph) ?? []))];
     if (candidates.length === 0) continue;
     const id = newId("citation");

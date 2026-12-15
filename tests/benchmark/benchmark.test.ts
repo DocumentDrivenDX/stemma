@@ -148,9 +148,10 @@ describe("benchmark slice (advisory)", () => {
     // nothing to drop and stands aside; the digest field is derived from the others and is not routed content.
     const fields: Array<keyof SupportContext> = ["sentence", "before", "after", "section", "neighbours", "ledger"];
     for (const { id, context: prepared } of bundleInputs()) {
-      // Adjacent prose is present in the routing contract even when today's six prepared
-      // fixtures happen to leave `after` empty. Force one real value through the stub.
-      const context = id === "attrib-03a" ? { ...prepared, after: "The next sentence supplies adjacent context." } : prepared;
+      if (id === "attrib-03a") {
+        expect(prepared.after, `${id}: fixture prepares adjacent prose`).toBe("The next sentence supplies adjacent context.");
+      }
+      const context = prepared;
       const full = stubJudgeVerdict(context);
       expect(full, `${id}: the stub abstains`).not.toBe("abstain:no_context");
       for (const field of fields) {
