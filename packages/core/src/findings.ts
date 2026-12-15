@@ -471,9 +471,9 @@ export const TEMPLATES = {
     ["Check that the document is where the record says, relative to the folder that holds stemma.json, and that it is a UTF-8 Markdown file. If it was renamed, record its sentences again under the new path and retire the old records."]),
   "document.sentence:check_error": CHECK_FAILED,
   "draft.marked:no_key_and_locator": explain(
-    "A passage is marked as needing a source, and neither it nor its sentence has a citation with both a source key and a locator, such as a page.",
+    "A passage is marked as needing a source, and neither the passage itself nor a note marked on it holds a citation with both a source key and a locator, such as a page.",
     "A reader cannot tell where this assertion comes from or where to look, and it may rest on nothing that anyone has read.",
-    ["If you have a source for it, cite it in the passage or its sentence with a key and a locator, ideally from a captured passage so that both are copied. If you have none yet, leave the mark: it keeps the gap in view. If the assertion needs no source, remove the mark. Never add a source you have not read to clear this."],
+    ["If you have a source for it, cite it inside the marked passage, or in a note whose marker lies in the passage or its sentence, with a key and a locator, ideally from a captured passage so that both are copied. If you have none yet, leave the mark: it keeps the gap in view. If the assertion needs no source, remove the mark. Never add a source you have not read to clear this."],
     ["add_citation"]),
   "draft.marked:check_error": CHECK_FAILED,
   "quote.self:own_claim": explain(

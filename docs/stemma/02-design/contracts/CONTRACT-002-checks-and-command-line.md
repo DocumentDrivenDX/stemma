@@ -2447,9 +2447,11 @@ any claim. A span whose claim is retired still encloses its citations, which
 one line, which says how to link one and names their keys; `body.results[]`
 keeps one result for each. `draft.marked` emits one result for each
 `.needs-source` span (CONTRACT-006 C): `fail` (`no_key_and_locator`) when no
-citation item with a bound key and a locator is in the span, in a sentence it
-overlaps, or in a note whose marker lies in either, whether or not that note has
-sentences of its own. A finding on a marked passage binds the sentence its span begins
+citation item with a bound key and a locator is in the span, or in a note whose
+marker lies in the span or a sentence it overlaps, whether or not that note has
+sentences of its own; a citation written elsewhere in an overlapping sentence
+attributes those other words, not the marked span, and does not clear it
+(SD-016 slice 8). A finding on a marked passage binds the sentence its span begins
 in, and its key also depends on the span's words. Where a `claim.inactive`
 finding has no such sentence, it binds the claim record.
 

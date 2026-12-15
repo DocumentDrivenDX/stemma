@@ -501,7 +501,7 @@ export const CASES: Case[] = [
   },
   {
     id: "marks-09b", family: "misplaced-needs-source-mark",
-    change: "The same citation sits inside the marked sentence; the flag clears even though nothing inside the span is sourced.",
+    change: "The same citation sits inside the marked sentence but sources another clause; the flag stays open.",
     expectations: [{ stage: "marks", accept: ["flag_open"], primary: true }],
     observe: () => [{
       stage: "marks",

@@ -5,6 +5,12 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- A `.needs-source` mark now clears only on a citation with a bound key and a
+  locator inside the marked span itself, or in a note whose marker lies in the
+  span or in a sentence it overlaps. A citation written elsewhere in the same
+  sentence attributes those other words, not the marked passage, and no longer
+  clears the mark; the `draft.marked` finding says so in plain language.
+  (SD-016, slice 8)
 - The support judge runs prompt version 2: every prepared bundle now names
   `support/2`, and the verify mode hands the judge
   `skills/stemma/prompts/support/2.md`. Version 1 stays released, so records

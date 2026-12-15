@@ -596,10 +596,10 @@
     "findings": [
       {
         "reason": "no_key_and_locator",
-        "message": "A passage is marked as needing a source, and neither it nor its sentence has a citation with both a source key and a locator, such as a page.",
+        "message": "A passage is marked as needing a source, and neither the passage itself nor a note marked on it holds a citation with both a source key and a locator, such as a page.",
         "why": "A reader cannot tell where this assertion comes from or where to look, and it may rest on nothing that anyone has read.",
         "suggestions": [
-          "If you have a source for it, cite it in the passage or its sentence with a key and a locator, ideally from a captured passage so that both are copied. If you have none yet, leave the mark: it keeps the gap in view. If the assertion needs no source, remove the mark. Never add a source you have not read to clear this."
+          "If you have a source for it, cite it inside the marked passage, or in a note whose marker lies in the passage or its sentence, with a key and a locator, ideally from a captured passage so that both are copied. If you have none yet, leave the mark: it keeps the gap in view. If the assertion needs no source, remove the mark. Never add a source you have not read to clear this."
         ]
       },
       {
@@ -1115,6 +1115,14 @@
         "why": "A figure attributed to a source that does not hold it misreports the source.",
         "suggestions": [
           "Find the figure in the source and correct the sentence, or move the figure to a sentence that does not attribute it to this source. A converted or recognized text can also be wrong: look at the page."
+        ]
+      },
+      {
+        "reason": "figure_on_wrong_page",
+        "message": "A figure in a sentence that cites this source was found in the source's text, but on none of the pages the citation names.",
+        "why": "A figure attributed to a source that does not hold it misreports the source.",
+        "suggestions": [
+          "Look at the pages the figure was found on and at the page the citation names: correct the page it cites, or move the figure to a sentence that cites the page holding it. A converted or recognized text can also be wrong: look at the page."
         ]
       },
       {
