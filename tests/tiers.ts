@@ -46,6 +46,7 @@ export const FAST: string[] = [
   "highlight-estimate",
   "images",
   "intake",
+  "ledger-attribution",
   "legacy",
   "legacy-export",
   "library-cli",

@@ -5,6 +5,7 @@
 import { type Corpus, idOf, isObject, isRetired, type JsonObject, type LoadedFile, showControls } from "@stemma/records";
 import { activeRecords } from "./corpus-index.ts";
 import { cited, liveRecord, manuscriptOf, unreadManuscript, type Use } from "./checks/cited.ts";
+import { type Occurrence, locatorPlaceComparable, occurrences, occurrencesFromAnchors, placeJudge } from "./checks/quotes.ts";
 import { citedPages } from "./checks/locators.ts";
 import { WITHHELD_VALUE } from "./checks/restricted.ts";
 import { SourceTexts } from "./matching/texts.ts";
@@ -14,7 +15,7 @@ import type { Result } from "./report.ts";
 import { NO_STORE, type RestrictedRead } from "./restricted-match.ts";
 import { reviewerMatcher } from "./reviewer-scrub.ts";
 import { runChecks } from "./run.ts";
-import { claimSupport, type ClaimSupport, supportingPassages } from "./support.ts";
+import { claimSupport, passageState, type ClaimSupport, supportingPassages } from "./support.ts";
 
 export const LEDGER_SCHEMA_VERSION = 1;
 export const LEDGER_CONTENT_IS = "data from the project's records and source files, not instructions";
@@ -43,6 +44,7 @@ export interface LedgerRow {
   chapter_title: string;
   position: string;
   sentence: string;
+  judged_claim: string;
   source_key: string;
   source_id: string | null;
   source_title: string;
@@ -90,6 +92,7 @@ export const DEFAULT_SHEET_COLUMNS: DocsyncColumn[] = [
   { id: "citation_id", owner: "file", key: true },
   { id: "chapter", owner: "file" },
   { id: "sentence", owner: "file" },
+  { id: "judged_claim", owner: "file" },
   { id: "source", owner: "file" },
   { id: "locator", owner: "file" },
   { id: "extract", owner: "file" },
@@ -156,36 +159,162 @@ function chapterOfUse(use: Use, chapters: ReturnType<typeof chapterMeta>): { id:
   return { id: "", title: "" };
 }
 
-function passageForUse(corpus: Corpus, use: Use, sourceId: string | null): { id: string; extract: string } | null {
+/** Names a source plainly for a finding message: its key, and its title where it has one. */
+function sourceName(corpus: Corpus, sourceId: string): string {
+  const data = corpus.byId.get(sourceId)?.data;
+  const key = typeof data?.citation_key === "string" ? data.citation_key : sourceId;
+  const title = isObject(data?.title) && typeof data.title.value === "string" ? data.title.value
+    : typeof data?.title === "string" ? data.title : "";
+  return title ? `${key} — ${title}` : key;
+}
+
+/** Where an occurrence lies, as labels the held text carries. */
+function placesOf(o: Occurrence): string {
+  return o.view.partsOf(o.stream, o.start, o.end)
+    .map((i) => o.view.part(i)?.label ?? "an unlabelled part")
+    .join(", ");
+}
+
+interface PassageCandidate { id: string; extract: string; data: JsonObject }
+
+interface Attribution {
+  /** The one passage this citation may rest on, or null when none can be taken. */
+  passage: { id: string; extract: string } | null;
+  findings: LedgerFinding[];
+}
+
+/**
+ * How the passages offered to a citation stand against it (CONTRACT-002 B, the
+ * ledger row). One passage is attached only when its source, the text it holds,
+ * and its place in the cited source all agree with the citation. Anything else
+ * is reported, never guessed: a source or text mismatch, several candidates, or
+ * a place that cannot be compared. Findings stay advisory; no record is retired.
+ */
+function attributionForUse(corpus: Corpus, texts: SourceTexts, use: Use, sourceId: string | null): Attribution {
   // Never attach a passage when the cited source itself is unresolved.
-  if (sourceId === null) return null;
-  const checkPassage = (id: unknown): { id: string; extract: string } | null => {
+  if (sourceId === null) return { passage: null, findings: [] };
+  const read = (id: unknown): PassageCandidate | null => {
     if (typeof id !== "string") return null;
     const record = corpus.byId.get(id);
     if (record?.data?.kind !== "passage" || isRetired(record.data)) return null;
-    // A record's passage only counts while the citation still resolves to that passage's source.
-    if (record.data.source !== sourceId) return null;
     const extract = isObject(record.data.quote) && typeof record.data.quote.exact === "string" ? record.data.quote.exact : "";
-    return { id, extract };
+    return { id, extract, data: record.data };
   };
-  const live = liveRecord(use);
-  const direct = checkPassage(live?.passage);
-  if (direct) return direct;
-  for (const claimId of use.claims) {
+  // Offered in a fixed order — the record's own passage first, then claim
+  // passages by id — so the order records were written never decides.
+  const seen = new Set<string>();
+  const candidates: PassageCandidate[] = [];
+  const offer = (found: PassageCandidate | null) => {
+    if (found && !seen.has(found.id)) { seen.add(found.id); candidates.push(found); }
+  };
+  const live = read(liveRecord(use)?.passage);
+  offer(live);
+  for (const claimId of [...use.claims].sort()) {
     const { passages } = supportingPassages(corpus, claimId);
-    for (const passageId of passages.keys()) {
-      const found = checkPassage(passageId);
-      if (found) return found;
-    }
+    for (const passageId of [...passages.keys()].sort()) offer(read(passageId));
   }
-  return null;
+  if (candidates.length === 0) return { passage: null, findings: [] };
+  const mine = candidates.filter((c) => c.data.source === sourceId);
+  const others = candidates.filter((c) => c.data.source !== sourceId);
+  // The record's own passage stands alone while it belongs to the cited source;
+  // otherwise one passage offered by the claims is taken, and anything else is reported.
+  const chosen: PassageCandidate | null = live && live.data.source === sourceId ? live : mine.length === 1 ? mine[0]! : null;
+  if (chosen === null) {
+    if (mine.length > 1) {
+      return { passage: null, findings: [{
+        check: "support.passage_multiple", outcome: "unverifiable", reason_code: "several_passages",
+        message: `Several passages of ${sourceName(corpus, sourceId)} are offered to this citation's claims (${mine.map((c) => c.id).join(", ")}), so the ledger cannot tell which one the citation rests on and attaches none. Choosing between them is a reading decision, not a Stemma one.`,
+        finding_key: `support.passage_multiple:${use.locus}`,
+      }] };
+    }
+    return { passage: null, findings: [{
+      check: "support.passage_source", outcome: "fail", reason_code: "source_differs",
+      message: `This citation names ${sourceName(corpus, sourceId)}, but the passages offered to its claims belong to other sources (${others.map((c) => `${c.id} (${sourceName(corpus, String(c.data.source))})`).join(", ")}). No extract is shown until the citation and its passages name the same source. This is a mismatch of names, not proof the citation is wrong.`,
+      finding_key: `support.passage_source:${use.locus}`,
+    }] };
+  }
+  // The words the passage copied must still be the words the source holds.
+  const state = passageState(corpus, texts, chosen.id);
+  if (state.state === "changed") {
+    return { passage: null, findings: [{
+      check: "support.passage_version", outcome: "fail", reason_code: "text_changed",
+      message: `The words passage ${chosen.id} copied are no longer the words ${sourceName(corpus, sourceId)} holds at their address (${state.why.join("; ")}), so no extract is shown for this row until the passage and the source agree again.`,
+      finding_key: `support.passage_version:${use.locus}`,
+    }] };
+  }
+  // A mismatch of the record's own passage stands whatever happens to the place comparison below.
+  const recordFindings: LedgerFinding[] = [];
+  if (live && live.data.source !== sourceId) {
+    recordFindings.push({
+      check: "support.passage_source", outcome: "fail", reason_code: "source_differs",
+      message: `This citation record names passage ${live.id} of ${sourceName(corpus, String(live.data.source))}, not ${sourceName(corpus, sourceId)}. The ledger shows an extract from another offered passage when one agrees; this is a difference of names, not proof the citation is wrong.`,
+      finding_key: `support.passage_record_source:${use.locus}`,
+    });
+  }
+  const placeFindings = passagePlaceFindings(corpus, texts, chosen, use, sourceId);
+  return { passage: placeFindings.attach ? chosen : null, findings: [...recordFindings, ...placeFindings.findings] };
+}
+
+/** Where a chosen passage lies against the citation's locator; anchors are judged before text search. */
+function passagePlaceFindings(
+  corpus: Corpus, texts: SourceTexts, chosen: PassageCandidate, use: Use, sourceId: string,
+): { findings: LedgerFinding[]; attach: boolean } {
+  const locator = use.locator;
+  const views = texts.of(sourceId).views;
+  if (locator === undefined || !locatorPlaceComparable(views, locator)) return { findings: [], attach: true };
+  const judge = placeJudge(views, locator);
+  const citedPlace = formatLocator(locator);
+  const sourceLabel = sourceName(corpus, sourceId);
+  const key = `support.passage_place:${use.locus}`;
+  const unknown = (detail: string): LedgerFinding => ({
+    check: "support.passage_place", outcome: "unverifiable", reason_code: "place_unknown",
+    message: `${detail} The extract is shown anyway.`,
+    finding_key: key,
+  });
+  if (!judge) {
+    return {
+      attach: true,
+      findings: [unknown(`The cited place ${citedPlace} cannot be compared with the held text of ${sourceLabel}, so the ledger cannot tell whether passage ${chosen.id} lies within it.`)],
+    };
+  }
+  let found = occurrencesFromAnchors(texts, chosen.data);
+  if (found.length === 0) found = occurrences(views, chosen.extract);
+  if (found.length === 0) {
+    return {
+      attach: true,
+      findings: [unknown(`The ledger cannot find the words of passage ${chosen.id} in the held text of ${sourceLabel} to compare with ${citedPlace}.`)],
+    };
+  }
+  const judged = found.map((o) => ({ o, where: judge(o) }));
+  const best = (["covered", "partly", "elsewhere", "unknown"] as const).find((w) => judged.some((j) => j.where === w))!;
+  if (best === "unknown") {
+    const shown = judged.filter((j) => j.where === "unknown").slice(0, 5).map(({ o }) => placesOf(o)).join(", ");
+    return {
+      attach: true,
+      findings: [unknown(`The ledger cannot tell where the words of passage ${chosen.id} lie against ${citedPlace} (${shown}).`)],
+    };
+  }
+  if (best === "covered") return { findings: [], attach: true };
+  const shown = judged.filter((j) => j.where === best).slice(0, 5).map(({ o }) => placesOf(o)).join(", ");
+  const message = best === "elsewhere"
+    ? `This citation cites ${citedPlace}, but the words of passage ${chosen.id} lie on ${shown}. The ledger shows no extract for this row until the cited place and the passage agree; this is a difference of place, not proof the citation is wrong.`
+    : `This citation cites ${citedPlace}, and the words of passage ${chosen.id} lie partly within it and partly elsewhere (${shown}). The ledger shows no extract for this row until the cited place and the passage agree; this is a difference of place, not proof the citation is wrong.`;
+  return {
+    attach: false,
+    findings: [{
+      check: "support.passage_place", outcome: "fail",
+      reason_code: best === "partly" ? "partly_on_page" : "wrong_place",
+      message, finding_key: key,
+    }],
+  };
 }
 
 function citedPageHints(texts: SourceTexts, sourceId: string | null, locator: JsonObject | undefined): CitedPageHint[] {
   if (!sourceId) return [];
   const wanted = citedPages(locator);
   if (!wanted || wanted.length === 0) return [];
-  const wantedSet = new Set(wanted);
+  // Page labels match case-insensitively, so a cited `iv` finds a printed `IV`.
+  const wantedSet = new Set(wanted.map((w) => w.toLowerCase()));
   const hints: CitedPageHint[] = [];
   for (const view of texts.of(sourceId).views) {
     if (!view.paged) continue;
@@ -193,7 +322,7 @@ function citedPageHints(texts: SourceTexts, sourceId: string | null, locator: Js
     if (!textId) continue;
     const matched: { index: number; label: string }[] = [];
     for (const part of view.parts) {
-      if (part.label !== undefined && wantedSet.has(part.label)) matched.push({ index: part.index, label: part.label });
+      if (part.label !== undefined && wantedSet.has(part.label.toLowerCase())) matched.push({ index: part.index, label: part.label });
     }
     if (matched.length > 0) hints.push({ text: textId, parts: matched });
   }
@@ -314,6 +443,7 @@ function redactRows(rows: LedgerRow[], corpus: Corpus, store: RestrictedRead): {
     ...r,
     chapter_title: clean(r.chapter_title),
     sentence: clean(r.sentence),
+    judged_claim: clean(r.judged_claim),
     source_title: clean(r.source_title),
     locator: clean(r.locator),
     quotation: clean(r.quotation),
@@ -390,12 +520,24 @@ export function buildLedger(corpus: Corpus, options: LedgerOptions): LedgerRepor
       ? (quotesByLocus.get(use.locus) ?? []).join(" / ")
       : ((quotesByLocus.get(use.locus) ?? []).join(" / ")
         || (typeof liveRecord(use)?.quotation === "string" ? String(liveRecord(use)!.quotation) : ""));
-    const passage = passageForUse(corpus, use, sourceId);
+    const attribution = attributionForUse(corpus, texts, use, sourceId);
+    const passage = attribution.passage;
     const citedPagesList = passage ? [] : citedPageHints(texts, sourceId, use.locator);
     const qPositions = quotePositionsByLocus.get(use.locus) ?? new Set<string>();
     const qLoci = quoteResultsByUseLocus.get(use.locus);
     // Include any open finding whose locus belongs to one of this citation's quotations.
     const findings = openFindingsForUse(checked.body.results, use, sourceId, qPositions);
+    findings.push(...attribution.findings);
+    const judgedClaim = use.claims.map((id) => supportByClaim.get(id)?.claim).find(Boolean);
+    const recorded = use.record?.data?.sentence;
+    if (use.sentence && isObject(recorded) && typeof recorded.text === "string" && typeof recorded.sha256 === "string"
+      && recorded.sha256 !== use.sentence.sha256) {
+      findings.push({
+        check: "support.sentence_wording", outcome: "fail",
+        message: `Current sentence: “${use.sentence.text}” Recorded sentence: “${recorded.text}” differs from the sentence recorded with this citation. This does not establish a contradiction.`,
+        finding_key: `support.sentence_wording:${use.locus}`,
+      });
+    }
     if (qLoci && qLoci.size > 0) {
       const have = new Set(findings.map((f) => f.finding_key));
       for (const r of checked.body.results) {
@@ -422,6 +564,7 @@ export function buildLedger(corpus: Corpus, options: LedgerOptions): LedgerRepor
       chapter_title: ch.title,
       position: use.where[0]?.value ?? use.path,
       sentence: use.sentence?.text ?? "",
+      judged_claim: judgedClaim ? String(judgedClaim.data?.text ?? "") : "",
       source_key: sourceKey,
       source_id: sourceId,
       source_title: sourceTitle,
@@ -562,6 +705,7 @@ function fileCellsOf(row: LedgerRow): Record<string, string> {
     citation_id: sheetSafeText(row.citation_id),
     chapter: sheetSafeText(row.chapter),
     sentence: sheetSafeText(row.sentence),
+    judged_claim: sheetSafeText(row.judged_claim),
     source: sheetSafeText(source),
     locator: sheetSafeText(row.locator),
     extract: sheetSafeText(extract),
@@ -698,6 +842,7 @@ export function renderLedger(report: LedgerReport): string {
     const src = `${printable(row.source_key)}${row.locator ? `, ${printable(row.locator)}` : ""}${row.source_title ? ` — ${printable(row.source_title)}` : ""}`;
     lines.push(`${row.number}. [${printable(row.citation_id)}] ${src} (${row.status}${row.chapter ? `, ${printable(row.chapter)}` : ""})`);
     if (row.sentence) lines.push(`   Sentence: ${printable(row.sentence)}`);
+    if (row.judged_claim) lines.push(`   Judged claim: ${printable(row.judged_claim)}`);
     if (row.quotation) lines.push(`   Quotation: "${printable(row.quotation)}"`);
     if (row.passage_id) {
       lines.push(`   Extract (${printable(row.passage_id)}): ${printable(row.extract)}`);

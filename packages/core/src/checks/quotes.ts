@@ -10,13 +10,13 @@ import { result } from "../findings.ts";
 import { linesOf } from "../lines.ts";
 import { keptHyphensIn, readingsWithout } from "../matching/kept-hyphens.ts";
 import { type Closest, findClosest, findQuotation, FOLD_WORDS, type Found, PREFORMATTED_PROFILE, QUOTE_PROFILE, renderQuotation, type Span, type Within } from "../matching/quote-fold.ts";
-import { paragraphNumbers, placeOf, preformatted, SourceTexts, type StreamName, type TextView } from "../matching/texts.ts";
-import { addressText, layoutAt, passageQuotation, textAt } from "../passages.ts";
+import { paragraphNumbers, placeOf, preformatted, SourceTexts, type StreamName, type TextView, unitAt } from "../matching/texts.ts";
+import { addressText, anchorsOf, layoutAt, passageQuotation, textAt } from "../passages.ts";
 import { asRecorded } from "../layout.ts";
 import type { Evidence, Result } from "../report.ts";
 import { active, hasManuscript } from "./bibliography.ts";
 import { cited, manuscriptOf, positionOf, type QuotedUse, type Unattributed } from "./cited.ts";
-import { citedPages, locatorParts, numberOf } from "./locators.ts";
+import { citedPages, locatorParts, numberOf, writeAs } from "./locators.ts";
 import { itemOf, subjectOf } from "./records.ts";
 
 const CHECK = "quote.present";
@@ -257,7 +257,7 @@ export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): R
 
 export interface Occurrence { view: TextView; stream: StreamName; start: number; end: number }
 
-function occurrences(views: TextView[], quotation: string, keptHyphens: string[] = [], most = 50): Occurrence[] {
+export function occurrences(views: TextView[], quotation: string, keptHyphens: string[] = [], most = 50): Occurrence[] {
   const out: Occurrence[] = [];
   const hyphens = keptHyphens.length === 0 ? [] : keptHyphensIn(quotation, keptHyphens);
   for (const { view, stream } of searchesOf(views)) {
@@ -283,6 +283,9 @@ const sameNumber = (a: string, b: string) => {
   return x && y ? x.value === y.value : a.toLowerCase() === b.toLowerCase();
 };
 
+/** Printed page and folio labels are the same place only when they read the same, whatever the numbering style: `4` is not `iv`. */
+const sameLabel = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 /** Where one occurrence lies against what a locator cites. */
 function whereIs(o: Occurrence, term: string, cited: string[], places: Place[]): Where {
   if (term === "section") return o.stream === "main" ? spanAmongSections(o.view, o.start, o.end, places) : "unknown";
@@ -293,7 +296,7 @@ function whereIs(o: Occurrence, term: string, cited: string[], places: Place[]):
   };
   if (term === "page" || term === "folio") {
     if (!o.view.paged || parts.some((p) => p.label === undefined)) return "unknown";
-    return among(parts.map((p) => p.label!), (a, b) => a === b);
+    return among(parts.map((p) => p.label!), sameLabel);
   }
   if (term === "chapter") {
     return parts.some((p) => p.chapter === undefined) ? "unknown" : among(parts.map((p) => p.chapter!), sameNumber);
@@ -312,21 +315,81 @@ function whereIs(o: Occurrence, term: string, cited: string[], places: Place[]):
   return "unknown";
 }
 
-/** The labels a locator cites, for the terms this check reads. */
+/** The labels a locator cites, for the terms this check reads. Undefined when a locator does not parse into numbers — a chapter as roman or arabic numerals, a paragraph or a line as plain integers — so its place stays uncomparable rather than wrong. */
 function citedLabels(locator: JsonObject): string[] | undefined {
   const term = String(locator.label);
   if (term === "page" || term === "folio") return citedPages(locator);
   if (term !== "chapter" && term !== "paragraph" && term !== "line") return undefined;
   // A cited range of lines can run far longer than one of chapters or paragraphs.
   const longest = term === "line" ? 10_000 : 100;
-  return locatorParts(String(locator.value), locator.end).flatMap((p) => {
-    const [a, b] = [Number(p.first), Number(p.last)];
-    return p.first !== p.last && Number.isInteger(a) && Number.isInteger(b) && b >= a && b - a < longest
-      ? Array.from({ length: b - a + 1 }, (_, i) => String(a + i)) : [p.first, ...(p.last === p.first ? [] : [p.last])];
-  });
+  const out: string[] = [];
+  for (const part of locatorParts(String(locator.value), locator.end)) {
+    if (term === "chapter") {
+      // Chapters print as roman or arabic numerals, and matching reads either style by value.
+      const [first, last] = [numberOf(part.first), numberOf(part.last)];
+      if (!first || !last || last.value < first.value || last.value - first.value >= longest) return undefined;
+      if (part.first === part.last) out.push(part.first);
+      else if (first.style === last.style) for (let v = first.value; v <= last.value; v++) out.push(writeAs(first.style, v));
+      else return undefined;
+      continue;
+    }
+    const [a, b] = [Number(part.first), Number(part.last)];
+    if (!Number.isInteger(a) || !Number.isInteger(b) || b < a) return undefined;
+    if (part.first === part.last) {
+      out.push(part.first);
+    } else if (b - a < longest) {
+      out.push(...Array.from({ length: b - a + 1 }, (_, i) => String(a + i)));
+    } else return undefined;
+  }
+  return out;
 }
 
 const PAGE_TERMS = ["page", "folio", "chapter", "paragraph", "section", "line"];
+const UNEXPRESSIBLE_PLACE_TERMS = new Set(["figure", "verse", "table", "col"]);
+
+/** Whether a page or folio locator names places Stemma can compare: numbers and ranges that parse, or single labels the held text itself carries, such as a folio `12r`. */
+function pagesListable(value: string, end: unknown, held: Set<string>): boolean {
+  for (const part of locatorParts(value, end)) {
+    const [first, last] = [numberOf(part.first), numberOf(part.last)];
+    if (part.first === part.last) {
+      if (!first && !held.has(part.first.toLowerCase())) return false;
+    } else if (!first || !last || first.style !== last.style || last.value < first.value || last.value - first.value >= 100) return false;
+  }
+  return true;
+}
+
+/** Whether a locator names a place Stemma can express in these source files (page, folio, chapter, paragraph, section, line), plainly enough to compare with them. */
+export function locatorPlaceComparable(views: TextView[], locator: JsonObject): boolean {
+  const term = String(locator.label);
+  if (UNEXPRESSIBLE_PLACE_TERMS.has(term)) return false;
+  if (!PAGE_TERMS.includes(term)) return false;
+  if (term === "section") return true;
+  if (term === "page" || term === "folio") {
+    const held = new Set(views.flatMap((v) => (v.paged ? v.parts : [])).map((p) => p.label?.toLowerCase()).filter((l): l is string => l !== undefined));
+    return pagesListable(String(locator.value), locator.end, held);
+  }
+  return citedLabels(locator) !== undefined;
+}
+
+/** Occurrences at a passage record's own anchors (index and stream), not from searching its words. One stretch per stream, from the first anchor's start to the last anchor's end, so a passage crossing two pages is judged against both together. */
+export function occurrencesFromAnchors(texts: SourceTexts, passage: JsonObject): Occurrence[] {
+  const now = textAt(texts, passage);
+  if (now.state !== "ok") return [];
+  const { view } = now;
+  const spans = new Map<StreamName, { start: number; end: number }>();
+  for (const a of anchorsOf(passage)) {
+    const stream = a.stream as StreamName;
+    const span = view.streams[stream].spans.find((s) => s.index === a.index);
+    const part = view.part(a.index);
+    if (!span || !part) continue;
+    const piece = part.streams[stream];
+    const start = span.start + unitAt(piece, a.start);
+    const end = span.start + unitAt(piece, a.end);
+    const held = spans.get(stream);
+    spans.set(stream, held ? { start: Math.min(held.start, start), end: Math.max(held.end, end) } : { start, end });
+  }
+  return [...spans].map(([stream, { start, end }]) => ({ view, stream, start, end }));
+}
 
 /**
  * How a place in the text of these source files stands against a cited place, by
