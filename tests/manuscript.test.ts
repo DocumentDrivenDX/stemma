@@ -201,6 +201,18 @@ describe("quotations", () => {
     expect(mixed.map((q) => q.citation?.key ?? null)).toEqual([null, "other1850"]);
   });
 
+  test("a quotation with no bracket after it takes the sentence's sole citation back (SD-016 slice 3f review)", () => {
+    const targets = (text: string) => chapter(text).quotations.map((q) => [q.form, q.citation?.key ?? null, q.keys]);
+    expect(targets('Per [@a1], he said ["small"]{.quote}.\n')).toEqual([["marked", "a1", undefined]]);
+    expect(targets('Smith [@a1 page="3"] says "text" here.\n')).toEqual([["double", "a1", undefined]]);
+    // The second quote has no bracket after it, so the sentence's sole citation attributes it again, while the
+    // single-key bracket before it competes with nothing.
+    expect(chapter('He said "a" [@a1] and said "b".\n').quotations.map((q) => [q.text, q.citation?.key ?? null, q.keys]))
+      .toEqual([["a", "a1", undefined], ["b", "a1", undefined]]);
+    // With nothing following, a two-or-more-key bracket before the quotation still holds its competition.
+    expect(targets('[@a1; @b2] He said "x".\n')).toEqual([["double", null, ["a1", "b2"]]]);
+  });
+
   test("an explicit cite resolves the target, and the keys still record the competition", () => {
     const [resolved] = chapter('It was ["small"]{.quote cite="2"} [@a1; @b2].\n').quotations;
     expect(resolved!.citation?.key).toBe("b2");
