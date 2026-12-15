@@ -2933,7 +2933,9 @@ of the digest); `context_omitted` says why
 there is none (`not_cited`, `sentence_too_long`, or `bundle_too_large`). Every
 text field is quoted author text. It is printed in both formats and names the
 newest released prompt,
-`skills/stemma/prompts/support/<version>.md`. It exits 5 for a pair whose claim
+`skills/stemma/prompts/support/<version>.md`, today `support/2`; `support/1`
+stays released, so a bundle naming it still records and records judged under 1
+stay current (SD-016 slice 5d). It exits 5 for a pair whose claim
 does not reach the passage through an attestation in effect with a supporting
 stance, or whose passage cannot be judged as it stands.
 

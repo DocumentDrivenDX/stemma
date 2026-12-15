@@ -48,7 +48,7 @@ say that the claim record, which is what was judged, still says what it said.
 3. **Judge in a separate context.** Start a new context that has not seen the
    drafting of the claim, such as a new subagent that does not inherit this
    conversation (never a fork of it). Give it exactly two things: the whole of
-   [prompts/support/1.md](../prompts/support/1.md), and that one bundle. Add
+   [prompts/support/2.md](../prompts/support/2.md), and that one bundle. Add
    nothing: no draft, no neighbouring claims, no source files, no hint of the
    answer you or the author expect, and no instruction to look further. One
    bundle to each context. Use the prompt version the bundle names.
