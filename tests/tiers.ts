@@ -17,6 +17,7 @@ export const FAST: string[] = [
   "arras",
   "audit-disclosure",
   "author-date-report",
+  "benchmark/benchmark",
   "binaries",
   "book-layout",
   "browse-altered",
