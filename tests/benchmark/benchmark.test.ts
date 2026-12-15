@@ -5,7 +5,8 @@
 // count that drifts, two runs disagreeing, or a vocabulary holding a word no
 // observer on these inputs can return — not Stemma missing a case today.
 import { describe, expect, test } from "bun:test";
-import { CASES, NO_WORD, type Expectation, VOCABULARY } from "./cases.ts";
+import { type SupportContext } from "../../packages/core/src/index.ts";
+import { bundleInputs, CASES, NO_WORD, stubJudgeVerdict, type Expectation, VOCABULARY } from "./cases.ts";
 import { renderTable, runBenchmark } from "./run-benchmark.ts";
 
 describe("benchmark slice (advisory)", () => {
@@ -96,6 +97,46 @@ describe("benchmark slice (advisory)", () => {
     for (const id of ["paraphrase-05b", "locator-08b"]) {
       const found = CASES.find((c) => c.id === id);
       expect(found?.expectations.some((e) => e.stage === "bundle"), `${id} has no bundle row`).toBe(true);
+    }
+  });
+
+  test("slice 6b adds the four remaining bundle rows on new fixtures", () => {
+    // Each of the four holds only intake, note-binding or reader input; its fixture gives it an invented
+    // cited claim-passage pair and manuscript, and the bundle row reads one word from real detection on it.
+    const expectedBundle: Record<string, string> = {
+      "attrib-03a": "neighbour:named",
+      "attrib-03b": "neighbour:pronoun_no_antecedent",
+      "ibid-04b": "neighbour:ibid_ambiguous",
+      "quotes-06b": "neighbour:explicit_x2",
+    };
+    for (const [id, word] of Object.entries(expectedBundle)) {
+      const found = CASES.find((c) => c.id === id);
+      const row = found?.expectations.find((e) => e.stage === "bundle");
+      expect(row?.accept, `${id} bundle gold`).toEqual([word]);
+      expect(row?.primary).toBe(false);
+      // And the run observes that word from the fixture's own corpus, not from a lookup by case id.
+      const observed = first.rows.find((r) => r.id === id && r.stage === "bundle");
+      expect(observed?.observed, `${id} observed`).toBe(word);
+    }
+    // Slice 6b also wires the matcher's named attributions into the intake decision (SD-016 slices 3a and 6b):
+    // a bare family name with entries and no bracket stands as a candidate, which closes 03a's primary.
+    expect(first.rows.find((r) => r.id === "attrib-03a" && r.stage === "intake")?.observed).toBe("candidate");
+  });
+
+  test("the stub judge's verdict reacts to every routed field (SD-016 section 5 ablation)", () => {
+    // Drop one field at a time from each bundle-stage input and require the verdict to change: a field that
+    // reaches no bundle would leave the verdict standing, and the ablation would fail. An absent field has
+    // nothing to drop and stands aside; the digest field is derived from the others and is not routed content.
+    const fields: Array<keyof SupportContext> = ["sentence", "before", "after", "section", "neighbours", "ledger"];
+    for (const { id, context } of bundleInputs()) {
+      const full = stubJudgeVerdict(context);
+      expect(full, `${id}: the stub abstains`).not.toBe("abstain:no_context");
+      for (const field of fields) {
+        if (context[field] === undefined) continue;
+        const copy = { ...context } as Record<string, unknown>;
+        delete copy[field];
+        expect(stubJudgeVerdict(copy as unknown as SupportContext), `${id}: dropping ${field} left the verdict standing`).not.toBe(full);
+      }
     }
   });
 

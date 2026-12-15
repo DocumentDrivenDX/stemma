@@ -23,13 +23,14 @@
 // which the runner reports separately from a miss; otherwise a miss is printed and kept, never a
 // failure. Gold names what ought to happen, never what the product happens to do today: this
 // slice diagnoses mechanisms and cannot estimate rates.
-import { buildLedger, cited, prepareSupport, planSupportRecord, runChecks, SourceTexts, supportList } from "../../packages/core/src/index.ts";
-import { loadCorpus, sha256, type Corpus } from "../../packages/records/src/index.ts";
-import { type AuthorDateResult, type Document, matchAuthorDate, type Paragraph } from "../../packages/intake/src/index.ts";
+import { buildLedger, cited, prepareSupport, planSupportRecord, runChecks, SourceTexts, supportList, type SupportContext } from "../../packages/core/src/index.ts";
+import { canonical, loadCorpus, sha256, type Corpus } from "../../packages/records/src/index.ts";
+import { type AuthorDateResult, type Document, matchAuthorDate, type Paragraph, supportHints } from "../../packages/intake/src/index.ts";
 import { bindNote, type NoteBinding, type NoteContext } from "../../packages/intake/src/note-binding.ts";
 import { describe, type Work } from "../../packages/intake/src/works.ts";
 import { readManuscript } from "../../packages/manuscript/src/index.ts";
 import { AT, citation, content, project, standard, VOLUME, type Page, type Rec } from "../source-view-fixture.ts";
+import { attributionNamedCorpus, attributionPronounCorpus, ibidAmbiguousCorpus, twoKeyQuoteCorpus } from "./fixtures.ts";
 
 /** One stage of one case: what the pipeline ought to show. `primary` marks the case's one gold decision. */
 export interface Expectation { stage: string; accept: string[]; primary: boolean }
@@ -135,13 +136,17 @@ const doc = (file: string, ...specs: Spec[]): Document => ({
 const VENN_ENTRY = "Venn, E. 2024. Quiet Lamps. Vale Press.";
 const localDoc = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, VENN_ENTRY);
 
-/** Linked only when every item linked; a candidate offered from another file counts as a candidate, not a link. */
+/** Linked only when every item linked; a candidate offered from another file counts as a candidate, not a link.
+ * With no bracketed form at all, a bare family name used as attribution surfaces what the matcher found
+ * (SD-016 slices 3a and 6b): its entries stand as a candidate for the author to confirm. */
 function intakeDecision(r: AuthorDateResult): string {
   const items = r.brackets.flatMap((b) => ("items" in b ? b.items : []));
-  if (items.length === 0) return "none";
-  if (items.every((i) => i.state === "linked")) return "link";
-  if (items.some((i) => i.state === "unresolved" && i.candidates.length > 0)) return "candidate";
-  return "unresolved";
+  if (items.length > 0) {
+    if (items.every((i) => i.state === "linked")) return "link";
+    if (items.some((i) => i.state === "unresolved" && i.candidates.length > 0)) return "candidate";
+    return "unresolved";
+  }
+  return r.namedAttributions.some((n) => n.entries.length > 0) ? "candidate" : "none";
 }
 
 // ---- Note-binding decisions ----
@@ -208,19 +213,59 @@ function markDecision(c: Corpus): string {
 
 // ---- Bundle decisions (SD-016 section 5) ----
 
-/** The `bundle` stage's one word (slice 6a): run `prepareSupport` on the case's corpus and read what its
- * context holds — the allusion neighbour rule 8 gives a claim cited nowhere, or the ledger's place result for
- * a cited pair. Detection on the fields, never a constant and never a lookup by case id. A word outside the
+/** The passage every bundle case holds, the one page of the standard project. */
+const PREPARED_PASSAGE = "psg-onepage00001";
+
+/** The `bundle` stage's one word: run `prepareSupport` on the case's corpus — with the hints the CLI builds,
+ * so the `ibid` and `pronoun` kinds ride exactly as they do in the product — and read what its context holds.
+ * The allusion neighbour rule 8 gives a claim cited nowhere; the `named`, `pronoun_no_antecedent`,
+ * `ibid_ambiguous` and `explicit_x2` readings of slice 6b's fixtures; the ledger's place result for a cited
+ * pair. Detection on the fields, never a constant and never a lookup by case id. A word outside the
  * vocabulary fires only when a fixture stops giving its signal, and the harness self-test then fails loudly
- * rather than recording drift; the four further gold words arrive with slice 6b's fixtures. */
+ * rather than recording drift. */
 function bundleDecision(c: Corpus): Observation {
-  const context = prepareSupport(c, new SourceTexts(c), CLAIM, "psg-onepage00001").context;
-  const allusion = context?.neighbours.find((n) => n.kind === "allusion");
+  const context = prepareSupport(c, new SourceTexts(c), CLAIM, PREPARED_PASSAGE, supportHints(c, CLAIM)).context;
+  const neighbours = context?.neighbours ?? [];
+  const allusion = neighbours.find((n) => n.kind === "allusion");
   if (allusion !== undefined) {
     return { stage: "bundle", value: allusion.match === "exact" ? "neighbour:allusion_exact" : `neighbour:allusion_${allusion.match ?? "unknown"}` };
   }
+  const pronoun = neighbours.find((n) => n.kind === "pronoun");
+  if (pronoun !== undefined && pronoun.antecedent === null) return { stage: "bundle", value: "neighbour:pronoun_no_antecedent" };
+  const ibid = neighbours.find((n) => n.kind === "ibid");
+  if (ibid !== undefined && ibid.ambiguous === true && (ibid.candidates?.length ?? 0) >= 2) return { stage: "bundle", value: "neighbour:ibid_ambiguous" };
+  if (neighbours.filter((n) => n.kind === "explicit").length >= 2) return { stage: "bundle", value: "neighbour:explicit_x2" };
+  if (neighbours.some((n) => n.kind === "named")) return { stage: "bundle", value: "neighbour:named" };
   const place = context?.ledger?.passage_place;
   return { stage: "bundle", value: place === "wrong_place" ? "ledger:wrong_place" : `ledger:${place ?? "no_ledger"}` };
+}
+
+/** A scripted-judge stub (SD-016 section 5), labelled as a stub: it maps a context bundle to a verdict as a
+ * pure function of its fields, each field digested on its own, so dropping any field changes the verdict. It
+ * says nothing about real judges; the ablation test in benchmark.test.ts uses it to prove every field is
+ * routed into the bundle. */
+export function stubJudgeVerdict(context: SupportContext | null): string {
+  if (context === null) return "abstain:no_context";
+  const token = (value: unknown): string => sha256(canonical(value ?? null));
+  return [token(context.sentence), token(context.before), token(context.after), token(context.section), token(context.neighbours), token(context.ledger ?? null)].join(":");
+}
+
+/** The six bundle-stage inputs (SD-016 section 5): every corpus whose bundle the bundle stage reads, each
+ * prepared with the hints the CLI builds, so the ablation test walks exactly what the observer sees. */
+export function bundleInputs(): Array<{ id: string; context: SupportContext }> {
+  const prepared = (id: string, corpus: Corpus): SupportContext => {
+    const context = prepareSupport(corpus, new SourceTexts(corpus), CLAIM, PREPARED_PASSAGE, supportHints(corpus, CLAIM)).context;
+    if (context === null || context === undefined) throw new Error(`${id} prepared no context`);
+    return context;
+  };
+  return [
+    { id: "attrib-03a", context: prepared("attrib-03a", attributionNamedCorpus()) },
+    { id: "attrib-03b", context: prepared("attrib-03b", attributionPronounCorpus()) },
+    { id: "ibid-04b", context: prepared("ibid-04b", ibidAmbiguousCorpus()) },
+    { id: "paraphrase-05b", context: prepared("paraphrase-05b", makeCorpus(judgeAwaitingChain(), `# A chapter\n\n${WORDS}\n`)) },
+    { id: "quotes-06b", context: prepared("quotes-06b", twoKeyQuoteCorpus()) },
+    { id: "locator-08b", context: prepared("locator-08b", proseChain(WORDS, "1", "cit-movedpage0001").corpus) },
+  ];
 }
 
 const HELD_PAGE = "2";
@@ -260,7 +305,7 @@ export const VOCABULARY: Record<string, Array<string | RegExp>> = {
   support: ["silent", "pass_quiet", "await_judgment", /^(pass|fail|unverifiable):[a-z0-9_?]+$/, "flag:allusion_exact"], // proseChain and paraphrase-05's support reading; the flag word is rule 8's allusion detection, named in slice 6a
   ledger: ["quiet_current", ...FLAGGED_FOR_REVIEW], // proseChain's ledger reading; every case's corpus holds its one cited claim, so a row always exists
   queue: ["one_pair_queued"], // supportList's needed count; the one queued chain queues exactly one pair
-  bundle: ["neighbour:allusion_exact", "ledger:wrong_place"], // bundleDecision's readings; the remaining four gold words (03a, 03b, 04b, 06b) ride slice 6b's fixtures
+  bundle: ["neighbour:allusion_exact", "neighbour:named", "neighbour:pronoun_no_antecedent", "neighbour:ibid_ambiguous", "neighbour:explicit_x2", "ledger:wrong_place"], // bundleDecision's readings; 6a names the allusion and the ledger words, 6b's four fixtures name the middle four
 };
 
 // ---- The 24 cases ----
@@ -300,14 +345,26 @@ export const CASES: Case[] = [
   {
     id: "attrib-03a", family: "named-vs-pronominal-attribution",
     change: "A sentence attributes a view to a name, with a reference list holding that name and no bracketed form anywhere.",
-    expectations: [{ stage: "intake", accept: ["candidate"], primary: true }],
-    observe: () => [{ stage: "intake", value: intakeDecision(matchAuthorDate([localDoc("Venn disagrees with the method.")])) }],
+    expectations: [
+      { stage: "intake", accept: ["candidate"], primary: true },
+      { stage: "bundle", accept: ["neighbour:named"], primary: false },
+    ],
+    observe: () => [
+      { stage: "intake", value: intakeDecision(matchAuthorDate([localDoc("Venn disagrees with the method.")])) },
+      bundleDecision(attributionNamedCorpus()),
+    ],
   },
   {
     id: "attrib-03b", family: "named-vs-pronominal-attribution",
     change: "The attribution is pronoun-only: “she” has no recoverable antecedent here.",
-    expectations: [{ stage: "intake", accept: ["none"], primary: true }],
-    observe: () => [{ stage: "intake", value: intakeDecision(matchAuthorDate([localDoc("She disputed it.")])) }],
+    expectations: [
+      { stage: "intake", accept: ["none"], primary: true },
+      { stage: "bundle", accept: ["neighbour:pronoun_no_antecedent"], primary: false },
+    ],
+    observe: () => [
+      { stage: "intake", value: intakeDecision(matchAuthorDate([localDoc("She disputed it.")])) },
+      bundleDecision(attributionPronounCorpus()),
+    ],
   },
   // Family 4: an ibid. with one eligible predecessor, and one whose predecessor could cite either of two works.
   {
@@ -319,11 +376,17 @@ export const CASES: Case[] = [
   {
     id: "ibid-04b", family: "ibid-clear-vs-ambiguous",
     change: "The note before could have cited either of two works, so the ibid. stays ambiguous.",
-    expectations: [{ stage: "notes", accept: ["uncertain"], primary: true }],
-    observe: () => [{
-      stage: "notes",
-      value: noteDecision(bindNote("Ibid., 5.", noteContext([VENNS_WORK, HUES_WORK], [], undefined, ["src-venn00000001", "src-hue000000001"]))),
-    }],
+    expectations: [
+      { stage: "notes", accept: ["uncertain"], primary: true },
+      { stage: "bundle", accept: ["neighbour:ibid_ambiguous"], primary: false },
+    ],
+    observe: () => [
+      {
+        stage: "notes",
+        value: noteDecision(bindNote("Ibid., 5.", noteContext([VENNS_WORK, HUES_WORK], [], undefined, ["src-venn00000001", "src-hue000000001"]))),
+      },
+      bundleDecision(ibidAmbiguousCorpus()),
+    ],
   },
   // Family 5: the same claimed passage cited in the chapter in one variant, and left standing bare as
   // an allusion in the other. The records behind both are built once, so the chapter's markup is the one thing.
@@ -365,8 +428,14 @@ export const CASES: Case[] = [
   {
     id: "quotes-06b", family: "quote-targets-one-vs-two",
     change: "The same quoted phrase stands under a bracket of two keys, so neither knows which key is its own.",
-    expectations: [{ stage: "manuscript", accept: ["flag:two_key_quote"], primary: true }],
-    observe: () => [{ stage: "manuscript", value: quoteDecision(readChapter('# T\n\nOne says "Bright" [@venn2024; @hue2023].\n')) }],
+    expectations: [
+      { stage: "manuscript", accept: ["flag:two_key_quote"], primary: true },
+      { stage: "bundle", accept: ["neighbour:explicit_x2"], primary: false },
+    ],
+    observe: () => [
+      { stage: "manuscript", value: quoteDecision(readChapter('# T\n\nOne says "Bright" [@venn2024; @hue2023].\n')) },
+      bundleDecision(twoKeyQuoteCorpus()),
+    ],
   },
   // Family 7: a faithful claim beside the same claim reversed against its held passage.
   {
