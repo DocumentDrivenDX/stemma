@@ -172,6 +172,52 @@ describe("quotations", () => {
   test("a language attribute line does not change what is quoted", () => {
     expect(quoted('He wrote: [@a1]\n\n{lang="ar" dir="rtl"}\n> نص\n')).toEqual([["block", "نص", "a1"]]);
   });
+
+  test("a quotation under a bracket of two keys keeps both keys, in all three forms (SD-016 slice 3f)", () => {
+    const targets = (text: string) => chapter(text).quotations.map((q) => [q.form, q.citation?.key ?? null, q.keys]);
+    expect(targets('One says "Bright" [@venn2024; @hue2023].\n')).toEqual([["double", null, ["venn2024", "hue2023"]]]);
+    expect(targets('One says ["Bright"]{.quote} [@venn2024; @hue2023].\n')).toEqual([["marked", null, ["venn2024", "hue2023"]]]);
+    expect(targets("Both say: [@venn2024; @hue2023]\n\n> Bright.\n")).toEqual([["block", null, ["venn2024", "hue2023"]]]);
+  });
+
+  test("one key owns the quotation and stays silent, and an equal pair is one key", () => {
+    const single = chapter('It was "small" [@a1].\n').quotations[0]!;
+    expect(single.citation?.key).toBe("a1");
+    expect(single.keys).toBeUndefined();
+    const [twice] = chapter('It was "small" [@a1; @a1 page="2"].\n').quotations;
+    expect(twice!.citation).toBeUndefined();
+    expect(twice!.keys).toBeUndefined();
+  });
+
+  test("each quotation reads its own bracket, so two single-key brackets in one sentence compete with nothing (SD-016 slice 3f review)", () => {
+    const targets = (text: string) => chapter(text).quotations.map((q) => [q.form, q.keys]);
+    expect(targets('One says "Bright" [@venn2024] and "Dim" [@hue2023].\n')).toEqual([["double", undefined], ["double", undefined]]);
+    expect(targets('One says ["Bright"]{.quote} [@venn2024] and ["Dim"]{.quote} [@hue2023].\n')).toEqual([["marked", undefined], ["marked", undefined]]);
+    // Each quotation reads the bracket written after it (the review of b49db2bb): Bright keeps the two-key
+    // bracket's competition, while Dim stands under its own single-key bracket, cites it, and competes with
+    // nothing — an earlier bracket of the sentence belongs to the quotation before it.
+    const mixed = chapter('One says "Bright" [@venn2024; @hue2023] and "Dim" [@other1850].\n').quotations;
+    expect(mixed.map((q) => q.keys)).toEqual([["venn2024", "hue2023"], undefined]);
+    expect(mixed.map((q) => q.citation?.key ?? null)).toEqual([null, "other1850"]);
+  });
+
+  test("a quotation with no bracket after it takes the sentence's sole citation back (SD-016 slice 3f review)", () => {
+    const targets = (text: string) => chapter(text).quotations.map((q) => [q.form, q.citation?.key ?? null, q.keys]);
+    expect(targets('Per [@a1], he said ["small"]{.quote}.\n')).toEqual([["marked", "a1", undefined]]);
+    expect(targets('Smith [@a1 page="3"] says "text" here.\n')).toEqual([["double", "a1", undefined]]);
+    // The second quote has no bracket after it, so the sentence's sole citation attributes it again, while the
+    // single-key bracket before it competes with nothing.
+    expect(chapter('He said "a" [@a1] and said "b".\n').quotations.map((q) => [q.text, q.citation?.key ?? null, q.keys]))
+      .toEqual([["a", "a1", undefined], ["b", "a1", undefined]]);
+    // With nothing following, a two-or-more-key bracket before the quotation still holds its competition.
+    expect(targets('[@a1; @b2] He said "x".\n')).toEqual([["double", null, ["a1", "b2"]]]);
+  });
+
+  test("an explicit cite resolves the target, and the keys still record the competition", () => {
+    const [resolved] = chapter('It was ["small"]{.quote cite="2"} [@a1; @b2].\n').quotations;
+    expect(resolved!.citation?.key).toBe("b2");
+    expect(resolved!.keys).toEqual(["a1", "b2"]);
+  });
 });
 
 describe("layout features (CONTRACT-006 E, M1)", () => {

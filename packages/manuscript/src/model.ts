@@ -161,6 +161,13 @@ export interface Quotation extends Position {
   sentence?: number;
   /** The citation it quotes. Absent when it cannot be told. */
   citation?: Citation;
+  /**
+   * The distinct keys of the candidate citations when two or more compete for
+   * this quotation, in reading order; absent when at most one key competes.
+   * It records that no single key owns the quote; it does not resolve it, so
+   * `citation` stays absent as long as attribution cannot tell.
+   */
+  keys?: string[];
 }
 
 /**

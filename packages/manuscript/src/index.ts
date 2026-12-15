@@ -103,6 +103,8 @@ function readChapter(path: string, id: string, source: string): Chapter {
   const referenced = new Set<string>();
   /** The citations each cluster became, as indexes into the chapter's. */
   const clustered = new Map<Cluster, number[]>();
+  /** Which bracket every citation came from, so a quotation's competing keys are read within one bracket only (SD-016 slice 3f). */
+  const bracketOf = new Map<Citation, Cluster>();
   const attach = (target: Sentence, item: Citation | Parsed["inline"]["clusters"][number]["items"][number], at: Position): Citation => {
     const citation: Citation = { ...item, line: at.line, column: at.column, sentence: chapter.sentences.indexOf(target), ordinal: 0 };
     citation.ordinal = target.citations.filter(
@@ -126,7 +128,9 @@ function readChapter(path: string, id: string, source: string): Chapter {
         const made: number[] = [];
         for (const item of event.cluster.items) {
           made.push(chapter.citations.length);
-          placed.push({ citation: attach(here.sentence, item, event), places: [{ block: here.block, offset: here.offset }] });
+          const citation = attach(here.sentence, item, event);
+          bracketOf.set(citation, event.found);
+          placed.push({ citation, places: [{ block: here.block, offset: here.offset }] });
         }
         clustered.set(event.found, made);
         continue;
@@ -246,6 +250,40 @@ function readChapter(path: string, id: string, source: string): Chapter {
     return named;
   };
 
+  /** The bracket nearest written after (or, asked for, before) a quotation, among the brackets the
+   * quotation's own sentence citations came from (the review of b49db2bb: a sentence's brackets alone do not
+   * say which one a quotation stands under, so a quote before a single-key bracket took an earlier two-key
+   * bracket's competition). Undefined when no bracket lies that way. */
+  const bracketNear = (items: Citation[], from: number, after: boolean): Cluster | undefined => {
+    let best: Cluster | undefined;
+    for (const item of items) {
+      const cluster = bracketOf.get(item);
+      if (cluster === undefined) continue;
+      const side = after ? cluster.offset >= from : cluster.offset < from;
+      if (!side) continue;
+      if (best === undefined || (after ? cluster.offset < best.offset : cluster.offset > best.offset)) best = cluster;
+    }
+    return best;
+  };
+
+  /** The distinct keys competing for a quotation within ONE bracket of two or more keys (SD-016 slice 3f); absent
+   * when no bracket holds more than one. Inline quotations hand it only the citations of their own bracket —
+   * the one written after them when there is one — so two quotations of one sentence, each under its own
+   * single-key bracket, compete with nothing, because each quote has its own bracket (the review of slice 3f).
+   * Keys ride in reading order within the bracket they compete in. */
+  const competingKeys = (candidates: Citation[]): string[] | undefined => {
+    const groups = new Map<Cluster, string[]>();
+    for (const item of candidates) {
+      const bracket = bracketOf.get(item);
+      if (bracket === undefined) continue;
+      const keys = groups.get(bracket) ?? [];
+      if (!keys.includes(item.key)) keys.push(item.key);
+      groups.set(bracket, keys);
+    }
+    for (const keys of groups.values()) if (keys.length > 1) return keys;
+    return undefined;
+  };
+
   const quoteGroups = new Map<QuoteGroup, Parsed[]>();
   for (const parsed of all) {
     const { inline, raw: block } = parsed;
@@ -270,9 +308,19 @@ function readChapter(path: string, id: string, source: string): Chapter {
       }
       if (mark === "quote") {
         const items = sentence === undefined ? [] : chapter.sentences[sentence]!.citations;
-        const citation = attributed(items, cite, at);
+        // A quotation reads the bracket written after it within its own sentence, not every bracket of the
+        // block (the review of b49db2bb): when no bracket follows, the sentence's sole citation attributes it
+        // again, as before. Keys ride on a following two-or-more-key bracket or, failing that, on the nearest
+        // preceding one; single-key brackets compete with nothing either way. An explicit cite still counts
+        // the sentence's citations in writing order.
+        const bracket = bracketNear(items, span.start, true);
+        const owned = bracket === undefined ? [] : items.filter((item) => bracketOf.get(item) === bracket);
+        const prior = bracket === undefined ? bracketNear(items, span.start, false) : undefined;
+        const priorOwned = prior === undefined ? [] : items.filter((item) => bracketOf.get(item) === prior);
+        const citation = cite === undefined ? attributed(bracket === undefined ? items : owned, undefined, at) : attributed(items, cite, at);
+        const keys = competingKeys(bracket === undefined ? priorOwned : owned);
         chapter.quotations.push({
-          ...at, form: "marked", text: bare(text), ...(sentence === undefined ? {} : { sentence }), ...(citation ? { citation } : {}),
+          ...at, form: "marked", text: bare(text), ...(sentence === undefined ? {} : { sentence }), ...(citation ? { citation } : {}), ...(keys ? { keys } : {}),
         });
       }
     }
@@ -296,9 +344,18 @@ function readChapter(path: string, id: string, source: string): Chapter {
       if (text === "") continue;
       const sentence = indexOf(parsed, pair.start);
       const items = sentence === undefined ? [] : chapter.sentences[sentence]!.citations;
+      // The same rule as the marked form above: a bracket written after the quotation within its sentence owns
+      // its keys and, when it holds one key, its citation; with no bracket after it, the sentence's sole
+      // citation attributes it again, and the nearest preceding bracket may still hold a competition.
+      const bracket = bracketNear(items, pair.start, true);
+      const owned = bracket === undefined ? [] : items.filter((item) => bracketOf.get(item) === bracket);
+      const prior = bracket === undefined ? bracketNear(items, pair.start, false) : undefined;
+      const priorOwned = prior === undefined ? [] : items.filter((item) => bracketOf.get(item) === prior);
+      const cited = bracket === undefined ? items : owned;
+      const keys = competingKeys(bracket === undefined ? priorOwned : owned);
       chapter.quotations.push({
         ...inline.positionAt(pair.start), form: "double", text,
-        ...(sentence === undefined ? {} : { sentence }), ...(items.length === 1 ? { citation: items[0]! } : {}),
+        ...(sentence === undefined ? {} : { sentence }), ...(cited.length === 1 ? { citation: cited[0]! } : {}), ...(keys ? { keys } : {}),
       });
     }
   }
@@ -320,11 +377,12 @@ function readChapter(path: string, id: string, source: string): Chapter {
     const introducing = before && !between && before.index === first - 1 ? before.sentences.at(-1) : undefined;
     const candidates = inside.length > 0 ? inside : introducing?.citations ?? [];
     const citation = attributed(candidates, attributes?.cite, group);
+    const keys = competingKeys(candidates);
     const sentence = introducing ? chapter.sentences.indexOf(introducing) : -1;
     chapter.quotations.push({
       line: group.line, column: group.column, form: "block",
       text: bare(parts.map((p) => p.inline.text).join(" ")),
-      ...(sentence < 0 ? {} : { sentence }), ...(citation ? { citation } : {}),
+      ...(sentence < 0 ? {} : { sentence }), ...(citation ? { citation } : {}), ...(keys ? { keys } : {}),
     });
   }
   chapter.quotations.sort((a, b) => a.line - b.line || a.column - b.column);

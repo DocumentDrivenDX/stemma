@@ -4,6 +4,7 @@ export { type Entry, type EntryFlag, type EntryReading, readEntry, readReference
 export * from "./match.ts";
 export * from "./pdf-reader.ts";
 export { compareWorks, describe } from "./works.ts";
+export { noteContextFor, supportHints } from "./context-hints.ts";
 export * from "./word-reading.ts";
 export { readWord, WORD_LIMITS, WordError, type WordLimits } from "./word.ts";
 export * from "./legacy.ts";

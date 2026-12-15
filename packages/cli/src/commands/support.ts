@@ -1,8 +1,9 @@
 // `support list`, `support prepare` and `support record` (CONTRACT-002 B and H).
 // None calls a model. The agent gets the bundle to a judge in a separate
 // context, and `record` saves what that judge answered.
-import { planSupportRecord, prepareSupport, SourceTexts, StaleSupport, type SupportList, supportList, validateFiles } from "@stemma/core";
-import { canonical, showControls } from "@stemma/records";
+import { planSupportRecord, prepareSupport, SourceTexts, StaleSupport, type SupportList, supportList, validateFiles, type NeighbourHint } from "@stemma/core";
+import { supportHints as neighbourHints } from "@stemma/intake";
+import { canonical, isObject, parseJson, showControls, type Corpus } from "@stemma/records";
 import { randomToken, writeProjectFile } from "@stemma/workspace";
 import { CommandError, emit, openCorpus, type Options, readInput, reportRecords, requireProject, underWriteLock, usageError } from "../context.ts";
 import { type CommandGroup, STRING } from "./command.ts";
@@ -31,11 +32,30 @@ function list(options: Options): number {
   return 0;
 }
 
+/** Best-effort read of a bundle's claim ID, for the hint builder alone: `planSupportRecord` is what validates
+ * the input, so anything unusable here yields no claim and the real error comes from there. */
+function bundleClaim(input: string): string {
+  try {
+    const value = parseJson(input).value;
+    return isObject(value) && typeof value.claim === "string" ? value.claim : "";
+  } catch {
+    return "";
+  }
+}
+
+/** The neighbour hints a bundle carries (SD-016 section 3): intake's `ibid` classifier fills this in (slice 3d),
+ * and slice 3e extends the same function with `pronoun`. It returns no hints where nothing is classifiable, so
+ * those two kinds are simply absent; the one function feeds both `prepare()` and `save()`, so a recorded bundle
+ * sees the neighbours `prepare` gave it. */
+function supportHints(corpus: Corpus, claim: string): NeighbourHint[] {
+  return neighbourHints(corpus, claim);
+}
+
 /** The bundle is the output in both formats: it is given to the judge as it is. */
 function prepare(options: Options, claim: string | undefined): number {
   if (!claim || !options.passage) throw usageError("support prepare needs a claim ID and --passage <passage id>, as `support list` gives them.");
   const corpus = openCorpus(requireProject(options));
-  process.stdout.write(canonical({ ...prepareSupport(corpus, new SourceTexts(corpus), claim, options.passage) }));
+  process.stdout.write(canonical({ ...prepareSupport(corpus, new SourceTexts(corpus), claim, options.passage, supportHints(corpus, claim)) }));
   return 0;
 }
 
@@ -50,7 +70,7 @@ function save(options: Options, root: string, input: string): number {
   const corpus = openCorpus(root);
   let made: ReturnType<typeof planSupportRecord>;
   try {
-    made = planSupportRecord(corpus, { input, now: new Date(), token: randomToken });
+    made = planSupportRecord(corpus, { input, now: new Date(), token: randomToken, hints: supportHints(corpus, bundleClaim(input)) });
   } catch (error) {
     if (error instanceof StaleSupport) {
       throw new CommandError(5, "stale_input", `The bundle no longer matches the project, so nothing was saved. ${error.message} Run \`support prepare\` again and have the new bundle judged.`);

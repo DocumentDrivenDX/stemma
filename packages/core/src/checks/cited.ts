@@ -47,6 +47,8 @@ export interface Use {
   matches: LoadedFile[];
   locator?: JsonObject;
   sentence?: { text: string; sha256: string };
+  /** The index of that sentence among its chapter's sentences, where a chapter file holds the citation, so a sentence repeated elsewhere is found at this occurrence. */
+  sentenceAt?: number;
   /** What an annotation binds when there is no sentence. */
   item?: Result["item"];
   /** The chapter file that holds it, or the record's file. */
@@ -185,6 +187,7 @@ function fromChapter(corpus: Corpus, chapter: Chapter, sources: (key: string) =>
       subject: id ?? chapter.path, locus: id ?? `${chapter.id}#${counted}`, key, matches: key === "?" ? [] : sources(key),
       path: chapter.path, where: [positionOf(chapter.path, citation), ...shown(sentence)], written: true, claims: claimsAround.get(citation) ?? [],
       ...(locator ? { locator: { label: locator.label, value: locator.value } } : {}), ...(sentence ? { sentence } : {}),
+      ...(citation.sentence === undefined ? {} : { sentenceAt: citation.sentence }),
       ...(record ? { record } : {}),
     };
     used.set(citation, use);

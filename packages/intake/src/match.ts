@@ -2,6 +2,7 @@
 // lists, reads its citation forms, and links, leaves unresolved, or leaves
 // unlinked with a reason (CONTRACT-003 H; SD-015 BR-1522 to BR-1524). Only
 // these rules decide. It is a pure function of the documents it is given.
+import { isAttributionVerb } from "@stemma/core";
 import type { Document, Location, Paragraph, Position } from "./document.ts";
 import { type Authors, type Entry, readReferenceLists, type ReferenceList } from "./lists.ts";
 import { dehyphenate, markLists } from "./marks.ts";
@@ -62,6 +63,21 @@ export type Bracket = Position & {
   | { state: "unlinked"; reason: UnlinkedReason; parts: PartReading[]; possibleNarrative: boolean }
 );
 
+/** A family name used as attribution with no bracket, and the entries of the document's own lists it could name (SD-016 slice 3a). Several matches are all listed. */
+export interface NamedAttribution {
+  file: string;
+  paragraph: number;
+  /** Where the name stands in the paragraph text. */
+  start: number;
+  end: number;
+  /** The name as typed, capitalized in its sentence, without a trailing possessive. */
+  text: string;
+  /** The sentence it stands in, as typed and trimmed. */
+  sentence: string;
+  /** The entries whose first author carries the name, each a match by family name alone. */
+  entries: Candidate[];
+}
+
 export interface AuthorDateResult {
   profile: typeof PROFILE;
   lists: ReferenceList[];
@@ -70,6 +86,8 @@ export interface AuthorDateResult {
   brackets: Bracket[];
   /** Brackets with no partner that a year form follows. They are outside the counts. */
   unpaired: (Position & { location: Location })[];
+  /** Bare family names used as attribution with no bracket, in file and paragraph order (SD-016 slice 3a). */
+  namedAttributions: NamedAttribution[];
   counts: {
     examined: number;
     linked: number;
@@ -406,6 +424,86 @@ function link(cited: Cited, narrative: boolean, item: YearItem, own: ReferenceLi
   return { state: "unresolved", reason, candidates };
 }
 
+// ---- Bare named attribution (SD-016 slice 3a) ----
+
+/**
+ * The sentences of a paragraph: split after `.`, `!`, or `?` with their closing marks, at whitespace
+ * or the end. An abbreviation such as `U.S.` may open a false sentence; that only asks for an extra
+ * verb where one was not needed, and drops nothing.
+ */
+function sentences(text: string): { start: number; end: number }[] {
+  const found: { start: number; end: number }[] = [];
+  let start = 0;
+  for (const m of text.matchAll(/[.!?]+["”’')\]]*(?=\s|$)/gu)) {
+    found.push({ start, end: m.index + m[0].length });
+    start = m.index + m[0].length;
+    while (start < text.length && /\s/u.test(text[start]!)) start++;
+  }
+  if (start < text.length) found.push({ start, end: text.length });
+  return found;
+}
+
+const WORD_TOKENS = /[\p{L}\p{N}'’\-]+/gu;
+const POSSESSIVE = /(?<=.)['’]s$|(?<=s)['’]$/u;
+
+/** Every word token of `text`, with where each stands, possessives stripped as `namesBefore` strips them. */
+function tokens(text: string): { word: string; start: number; end: number }[] {
+  return [...text.matchAll(WORD_TOKENS)].map((m) => ({ word: m[0].replace(POSSESSIVE, ""), start: m.index, end: m.index + m[0].length }));
+}
+
+/** Folded family names of the first authors of a document's own lists, and the entries they name. */
+function ownFamilies(own: ReferenceList[]): Map<string, Candidate[]> {
+  const byName = new Map<string, Candidate[]>();
+  const add = (name: string, candidate: Candidate): void => {
+    const folded = fold(name);
+    if (folded === "") return;
+    const held = byName.get(folded) ?? [];
+    if (!held.some((h) => h.paragraph === candidate.paragraph && h.asFound === candidate.asFound)) held.push(candidate);
+    byName.set(folded, held);
+  };
+  for (const list of own) {
+    for (const entry of list.entries) {
+      if (entry.status !== "read") continue;
+      const candidate: Candidate = { ...reference(list, entry), why: "matches" };
+      for (const form of forms(entry, 0)) add(form, candidate);
+      if (entry.whole) for (const name of wholeNames(entry)) add(name, candidate);
+    }
+  }
+  return byName;
+}
+
+/** The keyed citations of a paragraph: where each pair of brackets stands and the folded names it cites. */
+type KeyedBracket = { start: number; end: number; names: Set<string> };
+
+/**
+ * The bare family names used as attribution in one prose paragraph (SD-016 §3): a whole-word match
+ * of a listed family of at least three letters, written capitalized, that is not the sentence's
+ * first word unless the next word is an attribution verb, and that no keyed citation in the sentence
+ * already names. Multi-word family forms are not matched here; a single capitalized word is.
+ */
+function namedAttributionsIn(file: string, paragraph: number, text: string, byName: Map<string, Candidate[]>, keyed: KeyedBracket[]): NamedAttribution[] {
+  const found: NamedAttribution[] = [];
+  const all = tokens(text);
+  for (const sentence of sentences(text)) {
+    const inSentence = all.filter((t) => t.start >= sentence.start && t.end <= sentence.end);
+    const citedHere = keyed.filter((k) => k.start >= sentence.start && k.start < sentence.end);
+    const seen = new Set<string>();
+    for (const [i, tok] of inSentence.entries()) {
+      if (!isCapitalWord(tok.word)) continue;
+      const folded = fold(tok.word);
+      if ((folded.match(/\p{L}/gu) ?? []).length < 3) continue;
+      const entries = byName.get(folded);
+      if (!entries || seen.has(folded)) continue;
+      // The first word of a sentence attributes only behind a verb; elsewhere the name stands as it is.
+      if (i === 0 && !isAttributionVerb(fold(inSentence[1]?.word ?? ""))) continue;
+      if (citedHere.some((k) => k.names.has(folded))) continue;
+      seen.add(folded);
+      found.push({ file, paragraph, start: tok.start, end: tok.end, text: tok.word, sentence: text.slice(sentence.start, sentence.end).trim(), entries });
+    }
+  }
+  return found;
+}
+
 // ---- Reading the project ----
 
 interface CitedPart { part: number; cited: Cited; prefix?: string; narrative: boolean; items: YearItem[] }
@@ -595,9 +693,11 @@ export function matchAuthorDate(documents: Document[]): AuthorDateResult {
 
   const brackets: Bracket[] = [];
   const unpaired: AuthorDateResult["unpaired"] = [];
+  const named: NamedAttribution[] = [];
   let examined = 0;
   for (const document of documents) {
     const own = lists.filter((l) => l.file === document.file);
+    const byName = ownFamilies(own);
     for (const [index, paragraph] of document.paragraphs.entries()) {
       const { text, location } = paragraph;
       // A list's start and its entries are not examined; notes, tables, and captions inside it are.
@@ -610,10 +710,19 @@ export function matchAuthorDate(documents: Document[]): AuthorDateResult {
       };
       const found = pairs(text);
       unpaired.push(...found.unpaired.map((at) => ({ file: document.file, paragraph: index, start: at, end: at + 1, location })));
+      const keyed: KeyedBracket[] = [];
       for (const pair of found.pairs) {
         examined++;
         const place = { file: document.file, paragraph: index, start: pair.start, end: pair.end, location, text: text.slice(pair.start, pair.end) };
         const reading = readBracket(text, pair, location, served.plain, known);
+        if (!("reason" in reading)) {
+          const names = new Set<string>();
+          for (const part of reading.cited) {
+            for (const name of part.cited.names ?? []) names.add(fold(name));
+            names.add(fold(part.cited.whole));
+          }
+          keyed.push({ start: pair.start, end: pair.end, names });
+        }
         if ("reason" in reading) {
           brackets.push({ ...place, state: "unlinked", ...reading });
           continue;
@@ -628,6 +737,10 @@ export function matchAuthorDate(documents: Document[]): AuthorDateResult {
           ...(reading.kept.length > 0 ? { kept: reading.kept } : {}),
         });
       }
+      // Running prose, not the text of a table or a caption, may attribute by a bare name.
+      if (byName.size > 0 && (location === "body" || location === "footnote" || location === "endnote")) {
+        named.push(...namedAttributionsIn(document.file, index, text, byName, keyed));
+      }
     }
   }
 
@@ -637,6 +750,7 @@ export function matchAuthorDate(documents: Document[]): AuthorDateResult {
     profile: PROFILE, lists,
     files: documents.map((d) => ({ file: d.file, lists: count(lists, (l) => l.file === d.file) })),
     brackets, unpaired,
+    namedAttributions: named,
     counts: {
       examined,
       linked: count(brackets, (b) => b.state === "linked"),
