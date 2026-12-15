@@ -3,7 +3,7 @@
 // Such a text has one part, and its main stream is the file's lines joined by
 // line feeds.
 import type { TextView } from "./matching/texts.ts";
-import { InvalidInput } from "./operations.ts";
+import { InvalidInput } from "./errors.ts";
 
 const feeds = (text: string): number => {
   let n = 0;

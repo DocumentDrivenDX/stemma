@@ -6,8 +6,9 @@
 // from where the matcher lived: `support-context.ts` imports it from here and re-exports `quotedText`, so the
 // public core export and intake's `context-hints` import stay as they were.
 import { type Corpus, idOf, isObject } from "@stemma/records";
-import { manuscriptOf } from "./checks/cited.ts";
+import { manuscriptOf } from "./manuscript-reader.ts";
 import { activeRecords } from "./corpus-index.ts";
+import { sentenceLoci } from "./sentence-loci.ts";
 
 /**
  * Control characters, kept out of every text field: \t and \n aside, nothing below U+0020 and nothing in U+007F-U+009F.
@@ -32,6 +33,7 @@ const wordsOf = (text: string): string[] =>
 /** One allusive sentence found for a claim (SD-016 section 2 rule 8, slice 4): its words as quoted, and how they matched. */
 interface Allusion {
   text: string;
+  locus: string;
   match: "exact" | "near";
 }
 
@@ -77,7 +79,7 @@ export function findAllusion(corpus: Corpus, claim: string): Allusion | undefine
       const rank = match === "exact" ? 0 : 1;
       if (rank >= bestRank) return;
       bestRank = rank;
-      best = { text: held, match };
+      best = { text: held, locus: sentenceLoci(chapter)[index]!, match };
     });
   }
   return best;

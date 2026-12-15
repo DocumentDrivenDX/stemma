@@ -52,16 +52,12 @@ describe("reference.implicit (SD-016 slice 4b)", () => {
     expect(result.reason_code).toBe("allusion");
     expect(result.subject).toBe(CLAIM);
     expect(result.open).toBe(true);
-    expect(result.item?.record).toBe(CLAIM);
     expect(result.fixes).toContain("add_citation");
     expect(result.message).not.toBe("");
     // The template carries structured values only, never the manuscript's words.
     expect(result.message).not.toContain("lagoon");
-    expect(evidenceOf(result, "kind")).toBe("allusion");
-    expect(evidenceOf(result, "match")).toBe("exact");
-    expect(evidenceOf(result, "allusive_sentence")).toBe(WORDS);
-    expect(evidenceOf(result, "claim_file")).toBe(`records/claims/${CLAIM}.json`);
-    expect(evidenceOf(result, "claim_text")).toBe(WORDS);
+    expect(evidenceOf(result, "locus")).toMatch(/^chp-[0-9a-z]+#[0-9a-f]{12}#0$/);
+    expect(JSON.stringify(result)).not.toContain(WORDS);
   });
 
   test("a claim its chapter cites gives none, however bare its other sentences stand", () => {
@@ -74,8 +70,7 @@ describe("reference.implicit (SD-016 slice 4b)", () => {
   test("a rewording sharing six words at Jaccard 0.8 or better gives match near, and less gives nothing", () => {
     const near = implicit(corpus({ chapter: "# A chapter\n\nNothing more is known of the lagoon itself.\n" }));
     expect(near).toHaveLength(1);
-    expect(evidenceOf(near[0]!, "match")).toBe("near");
-    expect(evidenceOf(near[0]!, "allusive_sentence")).toBe("Nothing more is known of the lagoon itself.");
+    expect(evidenceOf(near[0]!, "locus")).toMatch(/^chp-[0-9a-z]+#[0-9a-f]{12}#0$/);
     // Five words fall under the six a near match needs; eight sharing only two stay well under the threshold.
     expect(implicit(corpus({ chapter: "# A chapter\n\nThe lagoon hums at dusk.\n" }))).toEqual([]);
     expect(implicit(corpus({ chapter: "# A chapter\n\nThe lagoon held deep water and little else.\n" }))).toEqual([]);

@@ -13,9 +13,10 @@ import { citationFromPassage } from "./passages.ts";
 import { refuseRestrictedWrite } from "./restricted.ts";
 import type { Result } from "./report.ts";
 import { recordResults } from "./run.ts";
+import { InvalidInput } from "./errors.ts";
+export { InvalidInput } from "./errors.ts";
 
 /** A request that is not valid as given (exit 5), as opposed to a finding. */
-export class InvalidInput extends Error {}
 /** The caller has to say who is adding the record. */
 export class ActorNeeded extends Error {}
 

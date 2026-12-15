@@ -8,32 +8,28 @@
 import { type Corpus, idOf } from "@stemma/records";
 import { findAllusion } from "../allusion.ts";
 import { result } from "../findings.ts";
-import type { Evidence, Result } from "../report.ts";
-import { active } from "./bibliography.ts";
-import { cited } from "./cited.ts";
-import { itemOf } from "./records.ts";
+import type { Result } from "../report.ts";
+import { activeRecords } from "../corpus-index.ts";
+import { manuscriptOf } from "../manuscript-reader.ts";
 
 const CHECK = "reference.implicit";
 
 /** One finding per active claim cited nowhere whose wording a bare sentence alludes to. */
 export function referenceImplicitResults(corpus: Corpus): Result[] {
-  const held = new Set(cited(corpus).uses.flatMap((use) => use.claims));
-  return active(corpus, "claim").flatMap((claim) => {
+  const chapters = manuscriptOf(corpus).chapters;
+  const held = new Set<string>();
+  for (const chapter of chapters) for (const span of chapter.claims) if (span.citations.length) span.ids.forEach((id) => held.add(id));
+  for (const citation of activeRecords(corpus, "citation")) if (Array.isArray(citation.data?.claims)) citation.data.claims.forEach((id) => held.add(String(id)));
+  return activeRecords(corpus, "claim").flatMap((claim) => {
     const id = idOf(claim);
     // Rule 8 reads citation the same way: a claim any citation use carries is cited, wherever.
     if (id === undefined || held.has(id)) return [];
     const allusion = findAllusion(corpus, id);
     if (!allusion) return [];
-    const evidence: Evidence[] = [
-      { name: "claim_file", class: "location", value: claim.path },
-      { name: "claim_text", class: "manuscript", value: String(claim.data!.text ?? "") },
-      { name: "kind", class: "metadata", value: "allusion" },
-      { name: "allusive_sentence", class: "manuscript", value: allusion.text },
-      { name: "match", class: "metadata", value: allusion.match },
-    ];
     return [result({
       check: CHECK, outcome: "fail", reason: "allusion",
-      subject: id, locus: claim.path, evidence, item: itemOf(claim),
+      subject: id, locus: allusion.locus,
+      evidence: [{ name: "locus", class: "location", value: allusion.locus }],
     })];
   });
 }
