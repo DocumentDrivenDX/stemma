@@ -59,6 +59,14 @@ export function citedPages(locator: Json | undefined): string[] | undefined {
   return labels;
 }
 
+/**
+ * A page or folio locator that cites pages `citedPages` cannot list, such as a range of a hundred pages
+ * or more or a range written in two styles. Such a locator names pages that stay unknown.
+ */
+export function citesUnlisted(locator: Json | undefined): boolean {
+  return isObject(locator) && PAGE_TERMS.has(String(locator.label)) && citedPages(locator) === undefined;
+}
+
 export interface Mapped {
   labels: Set<string>;
   /** The source files whose parts gave the labels. */

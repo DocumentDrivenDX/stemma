@@ -253,6 +253,37 @@ describe("citations in a chapter file", () => {
     ]);
   });
 
+  test("a cited element that cannot be listed into pages keeps its uncertainty beside a placed one", () => {
+    // Page 2 is carried and holds no figure, but each range names pages past what can be listed:
+    // "1\u2013150" runs to a hundred and fifty pages and "I\u2013xiv" mixes two numbering styles. Either may hold the figure.
+    const pages: Page[] = [
+      { label: "1", blocks: [{ role: "paragraph", content: "The reef was old." }] },
+      { label: "2", blocks: [{ role: "paragraph", content: "The islets were few." }] },
+      { label: "3", blocks: [{ role: "paragraph", content: "80 machines were listed in the appendix." }] },
+    ];
+    const cases: [string, string[]][] = [
+      ["alpha", ["2", "1\u2013150"]],
+      ["bravo", ["1\u2013150", "2"]],
+      ["charlie", ["2", "I\u2013xiv"]],
+      ["delta", ["3", "2"]],
+      ["echo", ["2"]],
+    ];
+    const { results } = run(corpus([
+      "# A chapter", "",
+      ...cases.flatMap(([name, values]) => [`The ${name} took 80 ms.[${values.map((v) => `@volume1850 page="${v}"`).join("; ")}]`, ""]),
+    ].join("\n"), { pages }));
+    // Only the last cites a page these files carry that holds no figure: locating rules that page out.
+    const seen = Object.fromEntries(of(results, "number.present")
+      .map((r) => [r.sentence?.text.split(" ")[1], [value(r, "figures"), r.outcome, r.reason_code]]));
+    expect(seen).toEqual({
+      alpha: ["80", "pass", undefined],
+      bravo: ["80", "pass", undefined],
+      charlie: ["80", "pass", undefined],
+      delta: ["80", "pass", undefined],
+      echo: ["80", "fail", "figure_on_wrong_page"],
+    });
+  });
+
   test("a source cited only in the manuscript is not uncited; one cited nowhere is", () => {
     const { results } = run(corpus(`# A chapter\n\nOne.[@volume1850]\n`, { listed: [VOLUME, OTHER] }));
     expect(of(results, "bib.uncited").map((r) => [r.source, r.outcome, r.reason_code]).sort()).toEqual([

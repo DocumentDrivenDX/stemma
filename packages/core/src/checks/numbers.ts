@@ -2,17 +2,17 @@
 // a cited sentence, outside its quotation and locator, is in the cited source's
 // text. The citation's own page pin is a locator. A figure the source holds only
 // on pages the citation does not name fails the cited page; where the locator
-// names no page those files carry, or the spans lie on unlabelled pages, a pass
-// shows presence only, not what the figure counts. A number that is marked as a
-// version, a section or standard number, or another identifier is left out, and
-// the report lists it.
+// names no page those files carry, cites an element that cannot be listed into
+// pages, or the spans lie on unlabelled pages, a pass shows presence only, not
+// what the figure counts. A number that is marked as a version, a section or
+// standard number, or another identifier is left out, and the report lists it.
 import { type Corpus, groupedByKey, idOf, isObject, type JsonObject, type LoadedFile } from "@stemma/records";
 import { result } from "../findings.ts";
 import { type StreamName, type TextView, placeOf, SourceTexts } from "../matching/texts.ts";
 import type { Evidence, LeftOutNumber, Result } from "../report.ts";
 import { activeWhere, once } from "../corpus-index.ts";
 import { cited, type CitingSentence, type Use } from "./cited.ts";
-import { citedPages } from "./locators.ts";
+import { citedPages, citesUnlisted } from "./locators.ts";
 import { type LeftOut, LEFT_OUT_WORDS, leftOutOf, type Occurrence, type SourceNames } from "./identifier-numbers.ts";
 
 const FIGURE = /(?<![\p{L}\p{N}.,])\d+(?:[.,]\d+)*(?:\s?%)?/gu;
@@ -115,10 +115,13 @@ const hitsOf = (view: TextView, stream: StreamName, figure: string): { start: nu
 
 /**
  * Whether a figure's occurrences sit on a page the locator cites, and where they were found. Undefined
- * when locating says nothing new: the locator names no page these files carry, or every occurrence
- * lies on an unlabelled page. Presence alone stands then, as before.
+ * when locating says nothing new: the locator names no page these files carry, any cited element it
+ * cannot list into pages, or every occurrence lies on an unlabelled page. Presence alone stands then,
+ * as before.
  */
 function pageReading(views: readonly TextView[], locators: readonly (JsonObject | undefined)[], figure: string): { verdict: "on_page" | "off_page"; places: string[] } | undefined {
+  // A range or other element that cannot be listed into pages may hold the figure, so nothing is ruled out.
+  if (locators.some((locator) => citesUnlisted(locator))) return undefined;
   const cited = locators.flatMap((locator) => citedPages(locator) ?? []);
   if (cited.length === 0) return undefined;
   const wanted = new Set(cited.map((page) => page.toLowerCase()));
