@@ -234,6 +234,25 @@ describe("citations in a chapter file", () => {
     expect(value(wrong, "found_on")).toBe("printed page 3 (index 2)");
   });
 
+  test("a figure whose cited pages cannot all be placed falls back to presence, even beside an unlabelled page", () => {
+    // Page 99 is in no part, so it may hold the figure; page 3 and the unlabelled page both do not settle it.
+    const pages: Page[] = [
+      { label: "1", blocks: [{ role: "paragraph", content: "The reef was old." }] },
+      { label: "2", blocks: [{ role: "paragraph", content: "The islets were few." }] },
+      { label: "3", blocks: [{ role: "paragraph", content: "80 machines were listed in the appendix." }] },
+      { blocks: [{ role: "paragraph", content: "80 more machines appeared in the plates." }] },
+    ];
+    const { results } = run(corpus([
+      "# A chapter", "",
+      `The retry took 80 ms.[@volume1850 page="2"] and [@volume1850 page="99"]`, "",
+      `The retry took 80 ms.[@volume1850 page="99"]`, "",
+    ].join("\n"), { pages }));
+    expect(of(results, "number.present").map((r) => [value(r, "figures"), r.outcome, r.reason_code])).toEqual([
+      ["80", "pass", undefined],
+      ["80", "pass", undefined],
+    ]);
+  });
+
   test("a source cited only in the manuscript is not uncited; one cited nowhere is", () => {
     const { results } = run(corpus(`# A chapter\n\nOne.[@volume1850]\n`, { listed: [VOLUME, OTHER] }));
     expect(of(results, "bib.uncited").map((r) => [r.source, r.outcome, r.reason_code]).sort()).toEqual([

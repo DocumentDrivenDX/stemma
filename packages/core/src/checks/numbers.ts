@@ -122,8 +122,9 @@ function pageReading(views: readonly TextView[], locators: readonly (JsonObject 
   const cited = locators.flatMap((locator) => citedPages(locator) ?? []);
   if (cited.length === 0) return undefined;
   const wanted = new Set(cited.map((page) => page.toLowerCase()));
-  const carried = views.some((v) => v.paged && v.parts.some((p) => p.label !== undefined && wanted.has(p.label.toLowerCase())));
-  if (!carried) return undefined;
+  const mapped = new Set(views.flatMap((v) => v.paged ? v.parts.flatMap((p) => p.label === undefined ? [] : [p.label.toLowerCase()]) : []));
+  // A cited page these files do not carry leaves open the possibility that it holds the figure.
+  if ([...wanted].some((page) => !mapped.has(page))) return undefined;
   const places = new Set<string>();
   let placed = false;
   for (const view of views) {
