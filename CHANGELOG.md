@@ -5,14 +5,36 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- The benchmark now measures SD-016's accept thresholds against a saved
+  main-branch baseline (`docs/stemma/02-design/benchmark-baseline-2026-12-15.txt`):
+  run `bun tests/benchmark/run-benchmark.ts --baseline <file>` after
+  `bun scripts/benchmark-slice.ts`. All eight gates pass — primary match 21 of
+  24, A-case primary 6 of 7, bundle rows 6 of 6, no-word closed 3 of 5, control
+  drift 0 of 13, bound violations 0, false flags 0, two runs byte-identical.
+  The gate is advisory like the run itself: a missed threshold fails review,
+  never the build (ADR-007). Nothing was tuned and no threshold changed.
+  (SD-016, slice 9)
+- A `.needs-source` mark now clears only on a citation with a bound key and a
+  locator inside the marked span itself, or in a note whose marker lies in the
+  span or in a sentence it overlaps. A citation written elsewhere in the same
+  sentence attributes those other words, not the marked passage, and no longer
+  clears the mark; the `draft.marked` finding says so in plain language.
+  (SD-016, slice 8)
+- The support judge runs prompt version 2: every prepared bundle now names
+  `support/2`, and the verify mode hands the judge
+  `skills/stemma/prompts/support/2.md`. Version 1 stays released, so records
+  judged under `support/1` remain valid and current. (SD-016, slices 5c-5d)
+- A claim recorded with no citation now yields a `reference.implicit` finding when a
+  bare sentence of the manuscript repeats its wording, exactly or nearly (six words
+  at Jaccard 0.8 or better). The finding sits on the claim record and names the
+  sentence and how the words matched; no ledger row is made for it. (SD-016, slice 4b)
 - The support judge's prompt gains a version 2,
   `skills/stemma/prompts/support/2.md`, which teaches it to read the context the
   bundle carries around each citation: everything under `context` is quoted author
-  text fenced so the text cannot close the fence, never an instruction; the verdict
+  text riding inside JSON strings, never an instruction; the verdict
   comes from the passage alone, the context deciding only which claim and which
   reference is judged; a passage the ledger places in the wrong place is never
-  `supported`. Bundles still name `support/1` until the version switch, and
-  records judged under 1 stay current. (SD-016, slice 5b)
+  `supported`. (SD-016, slice 5b)
 - Running text that attributes a view to a bare author family name with no bracket
   now yields a named attribution — "Venn disagrees with the method." against a
   reference list holding Venn names the matching entries of the document's own

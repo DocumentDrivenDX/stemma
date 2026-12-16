@@ -1,10 +1,18 @@
 // The stemma.check-report/0 shapes (CONTRACT-002 C and E).
-import type { BuildFacts } from "./checks/build.ts";
 import type { LeftOutRule }from "./checks/identifier-numbers.ts";
 import type { OpenTakeover } from "./intake-groups.ts";
 import type { Coverage } from "./verification.ts";
 
 export type Outcome = "pass" | "fail" | "unverifiable";
+
+/** What a build says of itself beside its results. */
+export interface BuildFacts {
+  citation_style: { id: string; placement: "notes"; stated?: string };
+  /** BR-810: Chicago stays unverified until an approved example set passes. */
+  style_status: "unverified";
+  /** What the PDF does not keep, changes, or leaves out, in plain words. */
+  notes: string[];
+}
 
 export interface Evidence { name: string; class: "source_text" | "manuscript" | "metadata" | "location"; value: string }
 

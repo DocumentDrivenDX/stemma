@@ -42,7 +42,7 @@ interface Parsed {
 }
 
 /** A citation and where it falls in its block's text, for deciding what a span holds. */
-interface Placed { citation: Citation; places: { block: number; offset: number }[] }
+interface Placed { citation: Citation; places: { block: number; offset: number; line?: number; column?: number }[] }
 
 /** The sentence holding an offset; a point between sentences belongs to the one before. */
 const sentenceAt = (ranges: Range[], offset: number): number => Math.max(0, ranges.findLastIndex((r) => r.start < offset));
@@ -105,6 +105,8 @@ function readChapter(path: string, id: string, source: string): Chapter {
   const clustered = new Map<Cluster, number[]>();
   /** Which bracket every citation came from, so a quotation's competing keys are read within one bracket only (SD-016 slice 3f). */
   const bracketOf = new Map<Citation, Cluster>();
+  /** Citations written inside a note block, which a needs-source mark reads even when the note stands in its own sentences (SD-016 slice 8). */
+  const fromNote = new Set<Citation>();
   const attach = (target: Sentence, item: Citation | Parsed["inline"]["clusters"][number]["items"][number], at: Position): Citation => {
     const citation: Citation = { ...item, line: at.line, column: at.column, sentence: chapter.sentences.indexOf(target), ordinal: 0 };
     citation.ordinal = target.citations.filter(
@@ -130,7 +132,8 @@ function readChapter(path: string, id: string, source: string): Chapter {
           made.push(chapter.citations.length);
           const citation = attach(here.sentence, item, event);
           bracketOf.set(citation, event.found);
-          placed.push({ citation, places: [{ block: here.block, offset: here.offset }] });
+          if (parsed.raw.note) fromNote.add(citation);
+          placed.push({ citation, places: [{ block: here.block, offset: here.offset, line: event.line, column: event.column }] });
         }
         clustered.set(event.found, made);
         continue;
@@ -160,8 +163,13 @@ function readChapter(path: string, id: string, source: string): Chapter {
     if (!referenced.has(label)) throw malformed(`${a(noteKindOf(label))} is defined but never referred to`, note.at);
   }
 
-  const within = (parsed: Parsed, span: Range): Citation[] => placed
-    .filter((p) => p.places.some((at) => at.block === parsed.index && at.offset >= span.start && at.offset <= span.end))
+  const within = (parsed: Parsed, span: Range & Partial<Position>): Citation[] => placed
+    .filter((p) => p.places.some((at) => at.block === parsed.index
+      && at.offset >= span.start && at.offset <= span.end
+      // At the same visible-text offset, source order decides whether the citation
+      // precedes the opening mark or follows its content.
+      && !(at.offset === span.start && span.line !== undefined && span.column !== undefined && at.line !== undefined && at.column !== undefined
+        && (at.line < span.line || (at.line === span.line && at.column < span.column)))))
     .map((p) => p.citation);
   const indexOf = (parsed: Parsed, offset: number): number | undefined => {
     if (parsed.sentences.length === 0) return undefined;
@@ -300,10 +308,12 @@ function readChapter(path: string, id: string, source: string): Chapter {
       }
       if (mark === "not-quote") chapter.notQuotes.push({ ...at, text });
       if (mark === "needs-source") {
-        // A sentence's own citations, and those of any note whose marker lies in it, a note with sentences of its own included.
+        // Only the span's own citations clear it, and those of any note whose marker lies in it or in a
+        // sentence it overlaps, a note with sentences of its own included (SD-016 slice 8). A citation
+        // written elsewhere in an overlapping sentence attributes those other words, not the marked span.
         const near = [...within(parsed, span),
           ...parsed.ranges.flatMap((range, n) => (range.start < span.end && span.start < range.end
-            ? [...parsed.sentences[n]!.citations, ...within(parsed, range)] : []))];
+            ? [...parsed.sentences[n]!.citations, ...within(parsed, range)].filter((c) => fromNote.has(c)) : []))];
         chapter.needsSource.push({ ...at, text, ...begins, sourced: near.some((c) => c.key !== "?" && c.locator !== undefined) });
       }
       if (mark === "quote") {

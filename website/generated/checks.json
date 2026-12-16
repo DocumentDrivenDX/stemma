@@ -591,15 +591,15 @@
   },
   {
     "id": "draft.marked",
-    "summary": "A passage in the manuscript files marked as needing a source must have a citation with a source key and a locator, in the passage, in its sentence, or in a note marked there.",
+    "summary": "A passage in the manuscript files marked as needing a source must have a citation with a source key and a locator in the passage, or in a note marked there. A citation elsewhere in the sentence does not source the passage.",
     "limits": "It reads only what is marked: an unmarked assertion that needs a source is not found. It does not show that the cited source says it.",
     "findings": [
       {
         "reason": "no_key_and_locator",
-        "message": "A passage is marked as needing a source, and neither it nor its sentence has a citation with both a source key and a locator, such as a page.",
+        "message": "A passage is marked as needing a source, and neither the passage itself nor a note marked on it holds a citation with both a source key and a locator, such as a page.",
         "why": "A reader cannot tell where this assertion comes from or where to look, and it may rest on nothing that anyone has read.",
         "suggestions": [
-          "If you have a source for it, cite it in the passage or its sentence with a key and a locator, ideally from a captured passage so that both are copied. If you have none yet, leave the mark: it keeps the gap in view. If the assertion needs no source, remove the mark. Never add a source you have not read to clear this."
+          "If you have a source for it, cite it inside the marked passage, or in a note whose marker lies in the passage or its sentence, with a key and a locator, ideally from a captured passage so that both are copied. If you have none yet, leave the mark: it keeps the gap in view. If the assertion needs no source, remove the mark. Never add a source you have not read to clear this."
         ]
       },
       {
@@ -1106,8 +1106,8 @@
   },
   {
     "id": "number.present",
-    "summary": "A figure in a sentence that cites one source must be in that source's text.",
-    "limits": "It finds the figure anywhere in the source, not necessarily where cited or with the same meaning. Figures written as words are not read. Numbers marked as versions, section or standard numbers or other identifiers are not looked for, and the report lists them.",
+    "summary": "A figure in a sentence that cites one source must be in that source's text, and where source pages and cited pages are known, on a cited page.",
+    "limits": "Where locating can show that the figure occurs only on pages not cited, the report says so. Otherwise it finds the figure anywhere in the source, not necessarily where cited or with the same meaning. Figures written as words are not read. Numbers marked as versions, section or standard numbers or other identifiers are not looked for, and the report lists them.",
     "findings": [
       {
         "reason": "figure_absent",
@@ -1115,6 +1115,14 @@
         "why": "A figure attributed to a source that does not hold it misreports the source.",
         "suggestions": [
           "Find the figure in the source and correct the sentence, or move the figure to a sentence that does not attribute it to this source. A converted or recognized text can also be wrong: look at the page."
+        ]
+      },
+      {
+        "reason": "figure_on_wrong_page",
+        "message": "A figure in a sentence that cites this source was found in the source's text, but on none of the pages the citation names.",
+        "why": "A figure attributed to a source that does not hold it misreports the source.",
+        "suggestions": [
+          "Look at the pages the figure was found on and at the page the citation names: correct the page it cites, or move the figure to a sentence that cites the page holding it. A converted or recognized text can also be wrong: look at the page."
         ]
       },
       {
@@ -1549,6 +1557,29 @@
         "why": "A report or record citing this ID could mean either rule.",
         "suggestions": [
           "Give the later rule a number that has never been used."
+        ]
+      },
+      {
+        "reason": "check_error",
+        "message": "The check itself failed while running, so this was not checked.",
+        "why": "This is a defect in Stemma, not a pass.",
+        "suggestions": [
+          "Report the defect together with the Stemma version."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "reference.implicit",
+    "summary": "For each claim record that no citation holds, reports when a bare sentence of the manuscript repeats the claim's wording, exactly or nearly. The finding sits on the claim record and names the sentence; no ledger row is made.",
+    "limits": "It compares words alone, with punctuation and case set aside, so an allusion phrased differently is not found. A sentence carrying any citation never counts, and neither does one of the claim's own marked spans. It cannot tell whether the resemblance was meant, and it says nothing about what a source supports.",
+    "findings": [
+      {
+        "reason": "allusion",
+        "message": "No citation in the manuscript holds this claim, and one sentence of the manuscript stands bare while repeating its wording.",
+        "why": "A reader meets the claim's words with no source behind them, so nothing shows what the claim rests on; the repetition may be an allusion meant to carry a citation.",
+        "suggestions": [
+          "Look at the sentence named in the evidence. If it restates this claim, give that sentence its citation or link it to the claim; if the two only resemble each other, reword one of them. Writing can carry on meanwhile."
         ]
       },
       {

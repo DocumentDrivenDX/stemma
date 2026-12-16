@@ -1826,6 +1826,7 @@ reviewed or not.
 | `takeover.removal` | FR-73 | A claim lost a citation by a `remove` choice and has neither another citation nor been rewritten or retired. For each claim of the latest choice on a citation: it passes while a citation in the project is linked to the claim, or the claim's `text` is not what the choice's `claim_sha256` records (rewritten). A retired claim gives no result. `unverifiable` while a chapter file cannot be read. A person may dismiss it; the note binds the claim. Removing a listed source from the bibliography leaves no claim | none |
 | `draft.marked` | FR-25 | A passage marked as needing a source has no key and locator | none; without a manuscript it emits nothing |
 | `support.current` | FR-52 to FR-54 | A cited claim (a claim in effect, in a claim span that contains a citation) lacks a current support record for each supporting passage, reaches no source passage (`no_source_passage`: reported as unsupported), or has a `partly_supported` or `unsupported` verdict | whether a record is current cannot be told: the passage or its text cannot be read, or a record that could hold the answer cannot |
+| `reference.implicit` | FR-53 | An active claim holds no citation anywhere, and a bare sentence of the manuscript — one holding no citation and none of the claim's own marked spans — repeats its wording: equal after normalization, or both hold at least six words whose word sets reach a Jaccard similarity of 0.8 or more. One result for each such claim sits on the claim record, naming the allusive sentence, the kind (`allusion`), and the match (`exact` or `near`); reading order decides ties. No ledger row is made for it | none; without a manuscript it emits nothing |
 | `restricted.leak` | FR-68 | A restricted value appears in a tracked file or output, or a restricted record holds geometry (B12) | restricted store absent or an entry unreadable, or a file cannot be read |
 | `coordinate.stray` | FR-68 | Text in a tracked file or output matches a coordinate form the scan lists, whether or not the site is restricted; a warning that names the file and position, never the value | file cannot be read |
 | `image.resolution`, `image.alt` | FR-55, FR-57 | A raster figure's pixels for each inch at its placed size are below the threshold; a figure lacks alternative text | image unreadable |
@@ -2446,9 +2447,11 @@ any claim. A span whose claim is retired still encloses its citations, which
 one line, which says how to link one and names their keys; `body.results[]`
 keeps one result for each. `draft.marked` emits one result for each
 `.needs-source` span (CONTRACT-006 C): `fail` (`no_key_and_locator`) when no
-citation item with a bound key and a locator is in the span, in a sentence it
-overlaps, or in a note whose marker lies in either, whether or not that note has
-sentences of its own. A finding on a marked passage binds the sentence its span begins
+citation item with a bound key and a locator is in the span, or in a note whose
+marker lies in the span or a sentence it overlaps, whether or not that note has
+sentences of its own; a citation written elsewhere in an overlapping sentence
+attributes those other words, not the marked span, and does not clear it
+(SD-016 slice 8). A finding on a marked passage binds the sentence its span begins
 in, and its key also depends on the span's words. Where a `claim.inactive`
 finding has no such sentence, it binds the claim record.
 
@@ -2932,7 +2935,9 @@ of the digest); `context_omitted` says why
 there is none (`not_cited`, `sentence_too_long`, or `bundle_too_large`). Every
 text field is quoted author text. It is printed in both formats and names the
 newest released prompt,
-`skills/stemma/prompts/support/<version>.md`. It exits 5 for a pair whose claim
+`skills/stemma/prompts/support/<version>.md`, today `support/2`; `support/1`
+stays released, so a bundle naming it still records and records judged under 1
+stay current (SD-016 slice 5d). It exits 5 for a pair whose claim
 does not reach the passage through an attestation in effect with a supporting
 stance, or whose passage cannot be judged as it stands.
 
@@ -2940,7 +2945,12 @@ stance, or whose passage cannot be judged as it stands.
 source text: `needed[]` (cited pairs with no current record that can be
 prepared), `cannot_prepare[]` with why (a cited claim with no source passage
 among them), `recorded[]` (pairs with a current record, each with its verdict),
-and `cited_claims`.
+`implicit[]` (claims cited nowhere whose wording a bare manuscript sentence
+repeats, from a separate scan of the active claims because cited claims never
+enter `claimSupport()`; each entry holds the claim id, the kind — `allusion`
+today — and the locus of the allusive sentence, and no text. Added by SD-016
+slice 4c as an additive field, so a list written without it stays valid), and
+`cited_claims`.
 
 `support record` accepts that bundle plus `model`,
 `model_version?`, `separate_context`, `verdict`, `quoted`, `problems`, and

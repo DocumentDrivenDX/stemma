@@ -33,6 +33,7 @@ export const CHECK_DESCRIPTIONS: Record<string, string> = {
   "takeover.removal": "claims left without support by removing a citation",
   "draft.marked": "passages marked as needing a source",
   "support.current": "whether each cited claim has a current claim-support record, and what it says",
+  "reference.implicit": "claims cited nowhere whose wording a bare manuscript sentence repeats",
   "restricted.leak": "restricted site coordinates in project files",
   "coordinate.stray": "coordinates written in project files",
   "image.resolution": "image resolution", "image.alt": "image alternative text", "image.credit": "image credits",

@@ -4,8 +4,7 @@
 // until it is added here.
 import { type Disclosure, renderDisclosure } from "./disclosure.ts";
 import { excerptOf, type Redacted, type ReviewerScrub, stringsOf, WORDS_WITHHELD } from "./reviewer-scrub.ts";
-import type { BuildFacts } from "./checks/build.ts";
-import type { Outcome, ReportBody, Result, Summary } from "./report.ts";
+import type { BuildFacts, Outcome, ReportBody, Result, Summary } from "./report.ts";
 import { type Coverage, coverageWords } from "./verification.ts";
 import { printable } from "./render.ts";
 

@@ -942,22 +942,26 @@ describe("US-113: years alone after a citation", () => {
 });
 
 // SD-016 slice 3a: a family name used as attribution with no bracketed form comes back from the matcher as
-// a named attribution. Nothing surfaces these at import yet: slice 6b wires them into the import decision.
+// a named attribution. Slice 6b surfaces them in the benchmark's import decision: with no bracket standing,
+// a bare name with entries yields a candidate.
 describe("SD-016 slice 3a: unbracketed named attribution", () => {
   const VENN = "Venn, E. 2024. Quiet Lamps. Vale Press.";
   const withList = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, VENN);
   /** The names offered, each with its place and the entries it could name. */
   const named = (r: AuthorDateResult) => r.namedAttributions.map((n) => `${n.text}@${n.start}-${n.end} -> ${n.entries.map((e) => `${e.file}:${e.paragraph} (${e.why})`).join("; ")}`);
-  /** As the benchmark reads intake (tests/benchmark/cases.ts): brackets alone decide, so the controls below cannot drift. */
+  /** As the benchmark reads intake (tests/benchmark/cases.ts): brackets decide where one stands, and with none,
+   * a bare named attribution with entries surfaces as a candidate (slice 6b), so the controls below hold. */
   const intakeDecision = (r: AuthorDateResult): string => {
     const items = r.brackets.flatMap((b) => ("items" in b ? b.items : []));
-    if (items.length === 0) return "none";
-    if (items.every((i) => i.state === "linked")) return "link";
-    if (items.some((i) => i.state === "unresolved" && i.candidates.length > 0)) return "candidate";
-    return "unresolved";
+    if (items.length > 0) {
+      if (items.every((i) => i.state === "linked")) return "link";
+      if (items.some((i) => i.state === "unresolved" && i.candidates.length > 0)) return "candidate";
+      return "unresolved";
+    }
+    return r.namedAttributions.some((n) => n.entries.length > 0) ? "candidate" : "none";
   };
 
-  test("the benchmark controls keep their decisions (reflist-01a/b, device-02a/b, attrib-03b)", () => {
+  test("the benchmark controls keep their decisions and the bare name surfaces as a candidate (reflist-01a/b, device-02a/b, attrib-03a/b)", () => {
     // reflist-01a: the list sits in the same document as the prose that cites it.
     expect(intakeDecision(matchAuthorDate([withList("Our unit found it. (Venn 2024)")]))).toBe("link");
     // reflist-01b: the list sits in another document, so the bracket stays a candidate; the prose names no family.
@@ -972,6 +976,11 @@ describe("SD-016 slice 3a: unbracketed named attribution", () => {
     const she = matchAuthorDate([withList("She disputed it.")]);
     expect(intakeDecision(she)).toBe("none");
     expect(named(she)).toEqual([]);
+    // attrib-03a: the name stands bare, so the matcher's named attribution surfaces as a candidate (slice 6b).
+    expect(intakeDecision(matchAuthorDate([withList("Venn disagrees with the method.")]))).toBe("candidate");
+    // A bare common word equal to a family name surfaces nothing: no entries, so no candidate.
+    const woodDoc = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, "Wood, R. 2020. Hard Words. Vale Press.");
+    expect(intakeDecision(matchAuthorDate([woodDoc("Wood is hard.")]))).toBe("none");
   });
 
   test("a bare family name before an attribution verb offers the entries of the document's own list", () => {

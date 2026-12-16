@@ -143,6 +143,31 @@ describe("takeover with a reference library (US-100, BR-1507, BR-1508)", () => {
   });
 });
 
+describe("named attribution candidates in DOCX takeover", () => {
+  test("keeps the named prose and offers the listed source for confirmation", () => {
+    const made = project();
+    const file = made.file("named.docx", docx({
+      body: p(r("Venn disagrees with the method.")) + p(r("A bracketed control follows (Venn 2024).")) +
+        list("Venn, E. 2024. Quiet Lamps. Vale Press."),
+    }));
+    takeover(made.root, file);
+
+    expect(chapter(made.root).sentences.map((s) => s.text)).toContain("Venn disagrees with the method.");
+    const citations = records(made.root, "citations");
+    expect(citations).toHaveLength(2);
+    expect(citations.filter((c) => c.source)).toHaveLength(1);
+    const named = citations.find((c) => c.as_found === "Venn disagrees with the method.");
+    expect(named).toMatchObject({ key: "?", intake: "parsed" });
+    expect(named.source).toBeUndefined();
+    const candidateItems = items(made.root, "citation_named_attribution");
+    expect(candidateItems).toHaveLength(1);
+    expect(candidateItems[0]).toMatchObject({ citation: named.id, as_found: "Venn disagrees with the method." });
+    expect(candidateItems[0].candidates).toHaveLength(1);
+    expect(records(made.root, "sources").map((s) => s.id)).toContain(candidateItems[0].candidates[0]);
+    expect(chapter(made.root).citations.map((c) => c.key).sort()).toEqual(["?", "venn2024"].sort());
+  });
+});
+
 describe("a work already imported gets no second source record", () => {
   test("the same library, imported before, is used as it is", () => {
     const made = project();

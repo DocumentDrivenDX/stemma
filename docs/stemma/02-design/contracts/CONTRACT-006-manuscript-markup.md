@@ -91,8 +91,10 @@ span; nesting a quotation span inside is allowed. This span is the only saved
 link from manuscript text to claims.
 
 **Needs a source.** `[text]{.needs-source}` records the FR-25 mark. It passes
-`draft.marked` only when it contains, or is in the same sentence as, a citation
-item with a bound key and a locator.
+`draft.marked` only when it contains a citation item with a bound key and a
+locator, or a note whose marker lies in it or in a sentence it overlaps holds
+one (SD-016 slice 8). A citation written elsewhere in an overlapping sentence
+attributes those other words, not the marked span, and does not clear the mark.
 
 **Not a quotation.** `[words]{.not-quote}` excludes quoted words, such as a term
 under discussion, from quotation reading. The report lists the count and

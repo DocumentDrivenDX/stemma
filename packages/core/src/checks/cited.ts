@@ -3,13 +3,14 @@
 // then keeps only what was first written. Without them, or for what may be in a
 // chapter file that cannot be read, the citation records say.
 import { type Corpus, idOf, isObject, isRetired, type JsonObject, type LoadedFile, sha256 } from "@stemma/records";
-import { type Chapter, type Citation, type Manuscript, type Position, type Quotation, readManuscript } from "@stemma/manuscript";
+import { type Chapter, type Citation, type Position, type Quotation } from "@stemma/manuscript";
 import type { Evidence, Result } from "../report.ts";
 import { once } from "../corpus-index.ts";
+import { manuscriptOf } from "../manuscript-reader.ts";
 import { active, hasManuscript, resolveCitations, sourcesByKey } from "./bibliography.ts";
 import { itemOf, subjectOf } from "./records.ts";
 
-export const manuscriptOf = (corpus: Corpus): Manuscript => once(corpus, "manuscript", () => readManuscript(corpus.manuscript));
+export { manuscriptOf } from "../manuscript-reader.ts";
 
 /** Names that say a file holds manuscript text. Others, such as pictures, are not part of what is cited. */
 const TEXT_FILE = /\.(?:md|markdown|mdown|mkd|mdx|qmd|rmd|txt|text|tex|docx|doc|odt|rtf|html|htm)$/i;

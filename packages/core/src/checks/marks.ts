@@ -90,7 +90,7 @@ export function unlinkedCitationResults(corpus: Corpus): Result[] {
   });
 }
 
-/** Passages marked as needing a source: each needs a citation with a key and a locator in it or in its sentence. */
+/** Passages marked as needing a source: each needs a citation with a key and a locator in the span itself, or in a note whose marker lies in it or in a sentence it overlaps (SD-016 slice 8). */
 export function markedPassageResults(corpus: Corpus): Result[] {
   return chaptersOf(corpus).flatMap((chapter) => placed(chapter, chapter.needsSource, "needs-source").map(({ mark, locus }) => {
     const sentence = sentenceOf(chapter, mark.sentence);

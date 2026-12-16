@@ -66,8 +66,8 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     limits: "It tests range only, not that anything is on that page. Source files made from part of a work cover only that part. Pages in none of the known chapters are judged as before, and the check reads saved records rather than the network.",
   },
   "number.present": {
-    summary: "A figure in a sentence that cites one source must be in that source's text.",
-    limits: "It finds the figure anywhere in the source, not necessarily where cited or with the same meaning. Figures written as words are not read. Numbers marked as versions, section or standard numbers or other identifiers are not looked for, and the report lists them.",
+    summary: "A figure in a sentence that cites one source must be in that source's text, and where source pages and cited pages are known, on a cited page.",
+    limits: "Where locating can show that the figure occurs only on pages not cited, the report says so. Otherwise it finds the figure anywhere in the source, not necessarily where cited or with the same meaning. Figures written as words are not read. Numbers marked as versions, section or standard numbers or other identifiers are not looked for, and the report lists them.",
   },
   "meta.source": {
     summary: "A source record's title, authors, year and venue are compared with what its captured copy states about itself and with the text of its title page, or for a web page with the page's own headings and text.",
@@ -110,7 +110,7 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     limits: "A link shows only what a citation is recorded as cited for, not that the source supports the claim. A citation inside a mark whose claim is retired is left to claim.inactive. A citation with the key ? is left to cite.key.",
   },
   "draft.marked": {
-    summary: "A passage in the manuscript files marked as needing a source must have a citation with a source key and a locator, in the passage, in its sentence, or in a note marked there.",
+    summary: "A passage in the manuscript files marked as needing a source must have a citation with a source key and a locator in the passage, or in a note marked there. A citation elsewhere in the sentence does not source the passage.",
     limits: "It reads only what is marked: an unmarked assertion that needs a source is not found. It does not show that the cited source says it.",
   },
   "quote.self": {
@@ -120,6 +120,10 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
   "support.current": {
     summary: "For each cited claim and each passage offered as its support, reports a missing or stale claim-support record, and a recorded verdict of partly supported or unsupported; a cited claim that reaches no source passage is reported as unsupported. A cited claim is one a claim mark with a citation links to the manuscript, or in a project without chapter files one a citation record names.",
     limits: "A support record is a model's judgment, saved when someone had it made: the check calls no model and runs no judgment again. A pass says only that a current support record is present and resolved, never that the source supports the claim. It judges the recorded claim, not your sentence, so a sentence made stronger while its claim is unchanged still passes. A hand-edited record that keeps its rules is not detected.",
+  },
+  "reference.implicit": {
+    summary: "For each claim record that no citation holds, reports when a bare sentence of the manuscript repeats the claim's wording, exactly or nearly. The finding sits on the claim record and names the sentence; no ledger row is made.",
+    limits: "It compares words alone, with punctuation and case set aside, so an allusion phrased differently is not found. A sentence carrying any citation never counts, and neither does one of the claim's own marked spans. It cannot tell whether the resemblance was meant, and it says nothing about what a source supports.",
   },
   "document.sentence": {
     summary: "For documents outside the manuscript that stemma.json names in `documents`, such as a host repository's own Markdown files, checks that each recorded sentence is still in its document and that words it quotes are in a passage it cites. The documents are only read, never changed.",

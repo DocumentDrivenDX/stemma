@@ -4,16 +4,16 @@ import { describe, expect, test } from "bun:test";
 import { dependants, KEYED_FROM, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
 import { dataIdentity } from "@stemma/graph";
-import { AT, citation, content, OTHER, project, type Rec, standard, VOLUME } from "./source-view-fixture.ts";
+import { AT, citation, content, OTHER, project, type Page, type Rec, standard, VOLUME } from "./source-view-fixture.ts";
 
 const CHAPTER = "chp-aaaaaaaaaaaa";
 const PATH = `manuscript/${CHAPTER}.md`;
 const bytes = (text: string) => new TextEncoder().encode(text);
 
-interface Change { records?: Rec[]; listed?: string[]; files?: Record<string, string> }
+interface Change { records?: Rec[]; listed?: string[]; files?: Record<string, string>; pages?: Page[] }
 
 function corpus(chapter: string | undefined, change: Change = {}): Corpus {
-  const made = content(project({ records: change.records ?? [] }));
+  const made = content(project({ records: change.records ?? [], ...(change.pages === undefined ? {} : { pages: change.pages }) }));
   made.settings = {
     path: "stemma.json",
     bytes: bytes(canonical({ schema: "stemma.project/0", format: 0, project_id: "sourceviewtest", ...(change.listed ? { bibliography_include: change.listed } : {}) })),
@@ -202,6 +202,86 @@ describe("citations in a chapter file", () => {
       ["several_citations", "81", false],
       ["several_citations", "81", false],
     ]);
+  });
+
+  test("a figure cited at the page that holds it passes; one held only on another page fails the cited page", () => {
+    // Invented pages hold the figures; this corpus brings its own records, so no passage binds an anchor.
+    const pages: Page[] = [
+      { label: "1", blocks: [{ role: "paragraph", content: "The reef was old." }] },
+      { label: "2", blocks: [{ role: "paragraph", content: "The islets were few." }, { role: "footnote", label: "1", content: "1 The survey recorded 70 sites." }] },
+      { label: "3", blocks: [{ role: "paragraph", content: "80 machines were listed in the appendix." }] },
+    ];
+    const { results } = run(corpus([
+      "# A chapter", "",
+      `The retry took 80 ms.[@volume1850 page="3"]`, "",
+      `The retry took 80 ms.[@volume1850 page="2"]`, "",
+      `The retry took 80 ms.[@volume1850 page="9"]`, "",
+      `The retry took 80 ms.[@volume1850 page="2"] and [@volume1850 page="3"]`, "",
+      `The retry took 80 ms.[@volume1850 page="3"] and [@volume1850 page="2"]`, "",
+      `The survey recorded 70 sites.[@volume1850 page="2"]`, "",
+    ].join("\n"), { pages }));
+    expect(of(results, "number.present").map((r) => [value(r, "figures"), r.outcome, r.reason_code]).sort()).toEqual([
+      ["70", "pass", undefined],
+      ["80", "fail", "figure_on_wrong_page"],
+      ["80", "pass", undefined],
+      ["80", "pass", undefined],
+      ["80", "pass", undefined],
+      ["80", "pass", undefined],
+    ]);
+    // The failure names the figure and the page it was found on; a page no part carries degrades to presence alone.
+    const wrong = of(results, "number.present").find((r) => r.reason_code === "figure_on_wrong_page")!;
+    expect(value(wrong, "wrong_page")).toBe("80");
+    expect(value(wrong, "found_on")).toBe("printed page 3 (index 2)");
+  });
+
+  test("a figure whose cited pages cannot all be placed falls back to presence, even beside an unlabelled page", () => {
+    // Page 99 is in no part, so it may hold the figure; page 3 and the unlabelled page both do not settle it.
+    const pages: Page[] = [
+      { label: "1", blocks: [{ role: "paragraph", content: "The reef was old." }] },
+      { label: "2", blocks: [{ role: "paragraph", content: "The islets were few." }] },
+      { label: "3", blocks: [{ role: "paragraph", content: "80 machines were listed in the appendix." }] },
+      { blocks: [{ role: "paragraph", content: "80 more machines appeared in the plates." }] },
+    ];
+    const { results } = run(corpus([
+      "# A chapter", "",
+      `The retry took 80 ms.[@volume1850 page="2"] and [@volume1850 page="99"]`, "",
+      `The retry took 80 ms.[@volume1850 page="99"]`, "",
+    ].join("\n"), { pages }));
+    expect(of(results, "number.present").map((r) => [value(r, "figures"), r.outcome, r.reason_code])).toEqual([
+      ["80", "pass", undefined],
+      ["80", "pass", undefined],
+    ]);
+  });
+
+  test("a cited element that cannot be listed into pages keeps its uncertainty beside a placed one", () => {
+    // Page 2 is carried and holds no figure, but each range names pages past what can be listed:
+    // "1\u2013150" runs to a hundred and fifty pages and "I\u2013xiv" mixes two numbering styles. Either may hold the figure.
+    const pages: Page[] = [
+      { label: "1", blocks: [{ role: "paragraph", content: "The reef was old." }] },
+      { label: "2", blocks: [{ role: "paragraph", content: "The islets were few." }] },
+      { label: "3", blocks: [{ role: "paragraph", content: "80 machines were listed in the appendix." }] },
+    ];
+    const cases: [string, string[]][] = [
+      ["alpha", ["2", "1\u2013150"]],
+      ["bravo", ["1\u2013150", "2"]],
+      ["charlie", ["2", "I\u2013xiv"]],
+      ["delta", ["3", "2"]],
+      ["echo", ["2"]],
+    ];
+    const { results } = run(corpus([
+      "# A chapter", "",
+      ...cases.flatMap(([name, values]) => [`The ${name} took 80 ms.[${values.map((v) => `@volume1850 page="${v}"`).join("; ")}]`, ""]),
+    ].join("\n"), { pages }));
+    // Only the last cites a page these files carry that holds no figure: locating rules that page out.
+    const seen = Object.fromEntries(of(results, "number.present")
+      .map((r) => [r.sentence?.text.split(" ")[1], [value(r, "figures"), r.outcome, r.reason_code]]));
+    expect(seen).toEqual({
+      alpha: ["80", "pass", undefined],
+      bravo: ["80", "pass", undefined],
+      charlie: ["80", "pass", undefined],
+      delta: ["80", "pass", undefined],
+      echo: ["80", "fail", "figure_on_wrong_page"],
+    });
   });
 
   test("a source cited only in the manuscript is not uncited; one cited nowhere is", () => {

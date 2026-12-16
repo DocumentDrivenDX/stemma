@@ -5,7 +5,7 @@ export * from "./render.ts";
 export * from "./report.ts";
 export { guarded, IMPLEMENTED_CHECKS, label, recordResults, runChecks } from "./run.ts";
 export {
-  BUILD_CHECKS, buildBody, type BuildFacts, type CiteFormatProblem, type CiteFormatReason, citeFormatResults, type LeftOutChapter, leftOutResults,
+  BUILD_CHECKS, buildBody, type CiteFormatProblem, type CiteFormatReason, citeFormatResults, type LeftOutChapter, leftOutResults,
   type MissingCharacter, missingCharacterResults, placementResults, uncommittedResults, type UnconvertedBlock, unconvertedResults, type UnplacedFigure,
   archivalResults, carriedMetadataResults, type NoArchivalPdf, type PlacementReason, printResults, type VectorFinding, vectorResults,
 } from "./checks/build.ts";

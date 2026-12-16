@@ -441,6 +441,24 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
   const marked = new Map<number, Marking[]>(placed.marked);
   const citations: { id: string; position: string; as_found: string; source?: string; unresolved?: { reason: string; candidates: string[] } }[] =
     placed.citations.map(({ id, position, as_found, source }) => ({ id, position, as_found, source }));
+  // A listed family name used as attribution is a lead for the author to confirm, not a link.
+  // Put an empty marker just after the name so the prose stays intact in the Stemma copy.
+  for (const attribution of result.namedAttributions) {
+    // The bracket reader owns any attribution inside a bracket it examined. Keep
+    // its linked, kept, and unresolved decisions intact; only bare prose creates
+    // this additional candidate.
+    const insideBracket = result.brackets.some((bracket) => bracket.paragraph === attribution.paragraph &&
+      attribution.start < bracket.end && attribution.end > bracket.start);
+    if (insideBracket) continue;
+    const candidates = [...new Set(attribution.entries.flatMap((entry) => byParagraph.get(entry.paragraph) ?? []))];
+    if (candidates.length === 0) continue;
+    const id = newId("citation");
+    const position = at(attribution.paragraph, attribution.start, attribution.end);
+    citations.push({ id, position, as_found: attribution.sentence, unresolved: { reason: "named_attribution", candidates } });
+    marked.set(attribution.paragraph, [...marked.get(attribution.paragraph) ?? [], {
+      bracket: { start: attribution.end, end: attribution.end }, items: [{ id, key: "?" }],
+    }]);
+  }
   // Text left unlinked that holds a listed first author's family name and the entry's year may cite that work.
   const named = result.lists.flatMap((l) => l.entries.flatMap((e) => (e.status === "read" ? byParagraph.get(e.paragraph)!.map((source) => ({ e, source })) : [])));
   const unread = result.lists.flatMap((l) => l.entries.flatMap((e) => (e.status === "unread" ? byParagraph.get(e.paragraph)!.map((source) => ({ e, source })) : [])));

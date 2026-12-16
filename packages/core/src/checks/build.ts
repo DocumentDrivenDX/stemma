@@ -5,7 +5,7 @@
 // what git holds. None of them stops a build.
 import { type Corpus, digest } from "@stemma/records";
 import { result, sortResults } from "../findings.ts";
-import type { Evidence, ReportBody, Result } from "../report.ts";
+import type { BuildFacts, Evidence, ReportBody, Result } from "../report.ts";
 import { label } from "../run.ts";
 import { annotate } from "../annotations.ts";
 import { cited } from "./cited.ts";
@@ -211,15 +211,6 @@ export function uncommittedResults(tree: { available: boolean; commit?: string; 
   if (tree.commit === undefined) return of("fail", "no_commit", [...shown, ...more]);
   if (tree.changed.length > 0) return of("fail", "uncommitted_changes", [{ name: "commit", class: "metadata", value: tree.commit }, ...shown, ...more]);
   return of("pass", undefined, [{ name: "commit", class: "metadata", value: tree.commit }]);
-}
-
-/** What a build says of itself beside its results. */
-export interface BuildFacts {
-  citation_style: { id: string; placement: "notes"; stated?: string };
-  /** BR-810: Chicago stays unverified until an approved example set passes. */
-  style_status: "unverified";
-  /** What the PDF does not keep, changes, or leaves out, in plain words. */
-  notes: string[];
 }
 
 /**

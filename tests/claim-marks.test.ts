@@ -132,11 +132,21 @@ describe("cite.unlinked", () => {
 });
 
 describe("draft.marked", () => {
-  test("a marked passage with a key and a locator in it or in its sentence passes", () => {
+  test("a marked passage with a key and a locator in it passes", () => {
     for (const written of [
       `[Trade fell.[@volume1850 page="2"]]{.needs-source}`,
+      `[Trade fell.]{.needs-source}[@volume1850 page="2"]`,
+    ]) expect(verdicts(corpus(text(written)), "draft.marked"), written).toEqual([PASS]);
+  });
+
+  test("a citation written elsewhere in the marked sentence does not clear the mark (SD-016 slice 8)", () => {
+    for (const written of [
       `[Trade fell]{.needs-source} that year.[@volume1850 page="2"]`,
-    ]) expect(verdicts(corpus(text(written)), "draft.marked")).toEqual([PASS]);
+      `[Trade fell.]{.needs-source}, and the lamp is blue [@volume1850 page="2"]`,
+    ]) {
+      const [found] = of(corpus(text(written)), "draft.marked");
+      expect([written, found!.outcome, found!.reason_code]).toEqual([written, "fail", "no_key_and_locator"]);
+    }
   });
 
   test("a source in a discursive note marked in the passage's sentence counts", () => {

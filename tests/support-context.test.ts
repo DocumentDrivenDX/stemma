@@ -4,6 +4,7 @@
 // or record tests in support.test.ts: they cover the context fields, the caps, the
 // digest, the ledger fields (slice 2), the hint plumbing (slice 3c), the record-time digest check (slice 5a), and that `context` travels through `support record` unstored.
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { escapeFenceRuns, foldName, NEIGHBOUR_KINDS, prepareContext, quotedText, fit, claimSupport, CONTEXT_BOUNDS, planSupportRecord, prepareSupport, SourceTexts, StaleSupport, type Neighbour, type NeighbourHint, type NeighbourKind } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
 import { type Document, type Paragraph, matchAuthorDate } from "../packages/intake/src/index.ts";
@@ -156,6 +157,21 @@ describe("the context bundle (SD-016 section 2)", () => {
       expect(made.context!.sentence).toBe("The tide rose and the water rose over the weir again.");
       expect(made.context!.neighbours).toEqual([{ kind: "allusion", match: "near" }]);
     });
+  });
+
+  test("the allusion matcher stands alone and quotedText stays a core export (SD-016 slice 4a2)", () => {
+    // The matcher moved out of support-context.ts into packages/core/src/allusion.ts so the check a later
+    // slice registers in run.ts can import it without closing the cycle run -> check -> support-context ->
+    // ledger -> run: the module imports neither ledger.ts nor run.ts. `quotedText` rode with it and stays a
+    // public core export through support-context.ts's re-export, so intake's context-hints import never
+    // changes; the rule-8 tests above run it through real bundles.
+    const source = readFileSync(new URL("../packages/core/src/allusion.ts", import.meta.url), "utf8");
+    const imports = [...source.matchAll(/from\s+"([^"]+)"/gu)].map((m) => m[1]!);
+    expect(imports).not.toContain("./ledger.ts");
+    expect(imports).not.toContain("./run.ts");
+    expect(typeof quotedText).toBe("function");
+    expect(quotedText("cafe\u0301")).toBe("caf\u00e9");
+    expect(quotedText("x\u007Fy\u0085z")).toBe("xyz");
   });
 
   test("without a manuscript, a recorded sentence gives the sentence alone", () => {

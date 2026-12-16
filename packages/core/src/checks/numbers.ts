@@ -1,14 +1,18 @@
 // number.present (CONTRACT-002 C; SD-007 BR-719): a figure written in digits in
 // a cited sentence, outside its quotation and locator, is in the cited source's
-// text. The citation's own page pin is a locator. A pass shows presence only,
-// not what the figure counts. A number that is marked as a version, a section
-// or standard number, or another identifier is left out, and the report lists it.
-import { type Corpus, groupedByKey, idOf, isObject, type LoadedFile } from "@stemma/records";
+// text. The citation's own page pin is a locator. A figure the source holds only
+// on pages the citation does not name fails the cited page; where the locator
+// names no page those files carry, cites an element that cannot be listed into
+// pages, or the spans lie on unlabelled pages, a pass shows presence only, not
+// what the figure counts. A number that is marked as a version, a section or
+// standard number, or another identifier is left out, and the report lists it.
+import { type Corpus, groupedByKey, idOf, isObject, type JsonObject, type LoadedFile } from "@stemma/records";
 import { result } from "../findings.ts";
-import { SourceTexts } from "../matching/texts.ts";
+import { type StreamName, type TextView, placeOf, SourceTexts } from "../matching/texts.ts";
 import type { Evidence, LeftOutNumber, Result } from "../report.ts";
 import { activeWhere, once } from "../corpus-index.ts";
 import { cited, type CitingSentence, type Use } from "./cited.ts";
+import { citedPages, citesUnlisted } from "./locators.ts";
 import { type LeftOut, LEFT_OUT_WORDS, leftOutOf, type Occurrence, type SourceNames } from "./identifier-numbers.ts";
 
 const FIGURE = /(?<![\p{L}\p{N}.,])\d+(?:[.,]\d+)*(?:\s?%)?/gu;
@@ -96,11 +100,49 @@ export function readNumbers(sentence: string, quotation?: string, locators: stri
 export const figuresIn = (sentence: string, quotation?: string, locator?: string): string[] =>
   readNumbers(sentence, quotation, locator === undefined ? [] : [locator]).figures;
 
-const present = (text: string, figure: string): boolean => {
+/** The pattern of one figure's occurrences, shared by the presence test and the placement reading. */
+const figurePattern = (figure: string): string => {
   const bare = figure.replace(/%$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const percent = figure.endsWith("%") ? "\\s?(?:%|per\\s?cent)" : "";
-  return new RegExp(`(?<![\\d]|\\d[.,])${bare}(?![\\d]|[.,]\\d)${percent}`, "iu").test(text);
+  return `(?<![\\d]|\\d[.,])${bare}(?![\\d]|[.,]\\d)${percent}`;
 };
+
+const present = (text: string, figure: string): boolean => new RegExp(figurePattern(figure), "iu").test(text);
+
+/** Where a figure occurs in one stream of one view, as offsets into that stream's text. */
+const hitsOf = (view: TextView, stream: StreamName, figure: string): { start: number; end: number }[] =>
+  [...view.streams[stream].text.matchAll(new RegExp(figurePattern(figure), "giu"))].map((m) => ({ start: m.index!, end: m.index! + m[0].length }));
+
+/**
+ * Whether a figure's occurrences sit on a page the locator cites, and where they were found. Undefined
+ * when locating says nothing new: the locator names no page these files carry, any cited element it
+ * cannot list into pages, or every occurrence lies on an unlabelled page. Presence alone stands then,
+ * as before.
+ */
+function pageReading(views: readonly TextView[], locators: readonly (JsonObject | undefined)[], figure: string): { verdict: "on_page" | "off_page"; places: string[] } | undefined {
+  // A range or other element that cannot be listed into pages may hold the figure, so nothing is ruled out.
+  if (locators.some((locator) => citesUnlisted(locator))) return undefined;
+  const cited = locators.flatMap((locator) => citedPages(locator) ?? []);
+  if (cited.length === 0) return undefined;
+  const wanted = new Set(cited.map((page) => page.toLowerCase()));
+  const mapped = new Set(views.flatMap((v) => v.paged ? v.parts.flatMap((p) => p.label === undefined ? [] : [p.label.toLowerCase()]) : []));
+  // A cited page these files do not carry leaves open the possibility that it holds the figure.
+  if ([...wanted].some((page) => !mapped.has(page))) return undefined;
+  const places = new Set<string>();
+  let placed = false;
+  for (const view of views) {
+    for (const stream of ["main", "notes"] as const) {
+      for (const { start, end } of hitsOf(view, stream, figure)) {
+        const parts = view.partsOf(stream, start, end).flatMap((i) => { const part = view.part(i); return part === undefined ? [] : [part]; });
+        if (parts.length === 0 || parts.some((p) => p.label === undefined)) continue;
+        placed = true;
+        for (const part of parts) places.add(placeOf(view, part.index));
+        if (parts.some((p) => wanted.has(p.label!.toLowerCase()))) return { verdict: "on_page", places: [...places] };
+      }
+    }
+  }
+  return placed ? { verdict: "off_page", places: [...places] } : undefined;
+}
 
 const str = (value: unknown): string[] => (typeof value === "string" && value !== "" ? [value] : []);
 const valueOf = (field: unknown): string[] => (isObject(field) ? str(field.value) : []);
@@ -129,18 +171,21 @@ function sentenceNumbers(corpus: Corpus, texts: SourceTexts): { sentence: Citing
   }));
 }
 
-interface Cite { use: Use; figures: string[]; leftOut: LeftOut[]; several: boolean }
+interface Cite { use: Use; locators: (JsonObject | undefined)[]; figures: string[]; leftOut: LeftOut[]; several: boolean }
 
 /** Each source a sentence with figures cites, once: citations of one source are one. */
 function figureCitations(corpus: Corpus, texts: SourceTexts): Cite[] {
   return sentenceNumbers(corpus, texts).flatMap(({ sentence, numbers: { figures, leftOut } }) => {
     if (figures.length === 0) return [];
-    const seen = new Set<unknown>();
+    const seen = new Map<unknown, Cite>();
     return sentence.uses.flatMap((use) => {
       if (use.matches.length !== 1) return [];
-      if (seen.has(idOf(use.matches[0]!))) return [];
-      seen.add(idOf(use.matches[0]!));
-      return [{ use, figures, leftOut, several: sentence.several }];
+      const id = idOf(use.matches[0]!);
+      const existing = seen.get(id);
+      if (existing) { existing.locators.push(use.locator); return []; }
+      const cite = { use, locators: [use.locator], figures, leftOut, several: sentence.several };
+      seen.set(id, cite);
+      return [cite];
     });
   });
 }
@@ -155,17 +200,26 @@ export function numbersLeftOut(corpus: Corpus, texts = new SourceTexts(corpus)):
 }
 
 export function numberResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
-  return groupedByKey(figureCitations(corpus, texts), ({ use }) => idOf(use.matches[0]!)!, ({ use, figures, leftOut, several }) => {
+  return groupedByKey(figureCitations(corpus, texts), ({ use }) => idOf(use.matches[0]!)!, ({ use, locators, figures, leftOut, several }) => {
     const source = idOf(use.matches[0]!)!;
     const { views, unusable } = texts.of(source);
     const missing = figures.filter((f) => !views.some((v) => present(v.streams.main.text, f) || present(v.streams.notes.text, f)));
-    const outcome = several || views.length === 0 || (missing.length > 0 && unusable > 0) ? "unverifiable" : missing.length > 0 ? "fail" : "pass";
-    const reason = several ? "several_citations" : outcome === "unverifiable" ? "text_unavailable" : outcome === "fail" ? "figure_absent" : undefined;
+    // Nothing missing: a figure the source holds only on pages the citation does not name is a finding
+    // of its own. Where locating cannot say, presence alone stands, and the pass is what it was.
+    const misplaced = missing.length === 0 ? figures.flatMap((f) => { const reading = pageReading(views, locators, f); return reading?.verdict === "off_page" ? [{ figure: f, places: reading.places }] : []; }) : [];
+    const outcome = several || views.length === 0 || (missing.length > 0 && unusable > 0) ? "unverifiable"
+      : missing.length > 0 || misplaced.length > 0 ? "fail" : "pass";
+    const reason = several ? "several_citations" : outcome === "unverifiable" ? "text_unavailable"
+      : outcome === "fail" ? (missing.length > 0 ? "figure_absent" : "figure_on_wrong_page") : undefined;
     const evidence: Evidence[] = [
       ...use.where,
       { name: "key", class: "metadata", value: use.key ?? String(use.matches[0]!.data!.citation_key ?? source) },
       { name: "figures", class: "manuscript", value: figures.join(", ") },
-      ...(outcome === "fail" ? [{ name: "not_found", class: "manuscript" as const, value: missing.join(", ") }] : []),
+      ...(outcome === "fail" && missing.length > 0 ? [{ name: "not_found", class: "manuscript" as const, value: missing.join(", ") }] : []),
+      ...(misplaced.length > 0 ? [
+        { name: "wrong_page", class: "manuscript" as const, value: misplaced.map((m) => m.figure).join(", ") },
+        { name: "found_on", class: "location" as const, value: [...new Set(misplaced.flatMap((m) => m.places))].join("; ") },
+      ] : []),
       ...(leftOut.length > 0 ? [{ name: "left_out", class: "manuscript" as const, value: leftOut.map((l) => `${l.figure}: ${LEFT_OUT_WORDS[l.rule]}`).join("; ") }] : []),
       ...views.map((v): Evidence => ({ name: "source_text", class: "location", value: v.loaded.manifest.path })),
     ];

@@ -7,7 +7,7 @@ import { citationKeys, type Corpus, digest, groupedByKey, idOf, isObject, isReti
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
 import { SourceTexts } from "../matching/texts.ts";
-import { textAt } from "../passages.ts";
+import { textAt } from "../passage-text.ts";
 import { active } from "./bibliography.ts";
 import { cited, liveRecord, type Use } from "./cited.ts";
 import { grouped, once } from "../corpus-index.ts";
