@@ -17,8 +17,9 @@ async function reaches(start: string, goal: string, visited = new Set<string>())
 }
 
 describe("core low-level import boundaries", () => {
-  test("allusion and line helpers cannot reach run.ts through their dependencies", async () => {
-    expect(await reaches("allusion.ts", "run.ts")).toBe(false);
-    expect(await reaches("lines.ts", "run.ts")).toBe(false);
+  test("new low-level modules cannot reach run.ts through their dependencies", async () => {
+    for (const file of ["allusion.ts", "lines.ts", "checks/numbers.ts", "checks/reference-implicit.ts", "current-citations.ts", "passage-text.ts"]) {
+      expect(await reaches(file, "run.ts"), file).toBe(false);
+    }
   });
 });

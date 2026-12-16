@@ -3,13 +3,15 @@
 // source file by this code; nothing here accepts typed quotation text.
 import { canonical, type Corpus, isObject, isRetired, type Json, type JsonObject, recordPath, RECORD_SCHEMA, KINDS } from "@stemma/records";
 import { cutsToken, type Folded, foldQuotation } from "./matching/quote-fold.ts";
-import { type Anchor, codePoints, paragraphNumbers, placeOf, preformatted, slicePoints, SourceTexts, type StreamName, type TextView, unitAt } from "./matching/texts.ts";
+import { type Anchor, codePoints, paragraphNumbers, placeOf, preformatted, SourceTexts, type StreamName, type TextView, unitAt } from "./matching/texts.ts";
 import { keepsLayout, type LayoutPiece, layoutOf, quotationText, recordedLayout } from "./layout.ts";
 import { type Actor, InvalidInput } from "./operations.ts";
 import { sourceBinding } from "./checks/changed.ts";
 import { numberOf } from "./checks/locators.ts";
 import { citesBySection, placeLink, sectionLocator } from "./sections.ts";
 import { lineSpan, linesOf, parseLineAddress } from "./lines.ts";
+import { textAt } from "./passage-text.ts";
+export { textAt } from "./passage-text.ts";
 
 export interface Locator { label: string; value: string; anchor?: string }
 
@@ -226,21 +228,6 @@ export function capturePassage(corpus: Corpus, request: CaptureRequest) {
 /** The anchors a passage record holds, if they are well formed. */
 export const anchorsOf = (passage: JsonObject): Anchor[] =>
   (Array.isArray(passage.anchor) ? passage.anchor.filter(isObject) : []) as unknown as Anchor[];
-
-/** The text a passage's address names now, or why it cannot be read. */
-export function textAt(texts: SourceTexts, passage: JsonObject):
-  { state: "ok"; view: TextView; stream: StreamName; text: string; indexes: number[] } | { state: "unavailable" } | { state: "changed"; index: number } {
-  const view = texts.view(String(passage.text));
-  const anchor = anchorsOf(passage);
-  if (!view || anchor.length === 0) return { state: "unavailable" };
-  const pieces: string[] = [];
-  for (const a of anchor) {
-    const part = view.part(a.index);
-    if (!part || part.digest !== a.page_sha256) return { state: "changed", index: a.index };
-    pieces.push(slicePoints(part.streams[a.stream], a.start, a.end));
-  }
-  return { state: "ok", view, stream: anchor[0]!.stream, text: pieces.join("\n"), indexes: anchor.map((a) => a.index) };
-}
 
 /**
  * A range of several lines that starts at the first word of a line of
