@@ -10,16 +10,13 @@ import { findAllusion } from "../allusion.ts";
 import { result } from "../findings.ts";
 import type { Result } from "../report.ts";
 import { activeRecords } from "../corpus-index.ts";
-import { manuscriptOf } from "../manuscript-reader.ts";
+import { currentCitedClaims } from "../current-citations.ts";
 
 const CHECK = "reference.implicit";
 
 /** One finding per active claim cited nowhere whose wording a bare sentence alludes to. */
 export function referenceImplicitResults(corpus: Corpus): Result[] {
-  const chapters = manuscriptOf(corpus).chapters;
-  const held = new Set<string>();
-  for (const chapter of chapters) for (const span of chapter.claims) if (span.citations.length) span.ids.forEach((id) => held.add(id));
-  for (const citation of activeRecords(corpus, "citation")) if (Array.isArray(citation.data?.claims)) citation.data.claims.forEach((id) => held.add(String(id)));
+  const held = currentCitedClaims(corpus);
   return activeRecords(corpus, "claim").flatMap((claim) => {
     const id = idOf(claim);
     // Rule 8 reads citation the same way: a claim any citation use carries is cited, wherever.

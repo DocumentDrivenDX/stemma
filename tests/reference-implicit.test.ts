@@ -5,7 +5,7 @@
 // (metric 4) guards the thirteen controls end to end; here the cited variant of
 // family 5 runs through every check and yields no such finding.
 import { describe, expect, test } from "bun:test";
-import { runChecks } from "@stemma/core";
+import { runChecks, supportList } from "@stemma/core";
 import { type Corpus, loadCorpus } from "@stemma/records";
 import { AT, citation, content, project, standard, VOLUME, type Rec } from "./source-view-fixture.ts";
 
@@ -79,6 +79,21 @@ describe("reference.implicit (SD-016 slice 4b)", () => {
   test("a sentence carrying any citation is not an allusion, even when it repeats the claim's words", () => {
     const cited = corpus({ chapter: `# A chapter\n\n${WORDS} [@volume1850 page="2"]\n` });
     expect(implicit(cited)).toEqual([]);
+  });
+
+  test("a citation record of a chapter that was read is history: the claim stays implicit here and in the list", () => {
+    // The record names the claim, but the chapter it came from was read and no longer carries the citation.
+    // Both outputs read current citations the same way, so neither hides the allusion the other reports.
+    const { one } = standard();
+    const held = chain().map((r) => (r.kind === "citation" ? citation("cit-onepage00001", one, { claims: [CLAIM], chapter: CHAPTER }) : r));
+    const c = corpus({ records: held, chapter: `# A chapter\n\n${WORDS}\n` });
+    expect(implicit(c).map((r) => r.subject)).toEqual([CLAIM]);
+    expect(supportList(c).implicit.map((i) => i.claim)).toEqual([CLAIM]);
+    expect(supportList(c).cited_claims).toBe(0);
+    // Once the chapter carries the citation again, both stop reporting it.
+    const carried = corpus({ records: held, chapter: RICH });
+    expect(implicit(carried)).toEqual([]);
+    expect(supportList(carried).implicit).toEqual([]);
   });
 
   test("the control-shaped chains give no reference.implicit result among every check's results", () => {

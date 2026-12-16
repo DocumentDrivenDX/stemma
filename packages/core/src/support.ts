@@ -9,6 +9,7 @@ import {
 } from "@stemma/records";
 import { findAllusion } from "./allusion.ts";
 import { cited } from "./checks/cited.ts";
+import { currentCitedClaims } from "./current-citations.ts";
 import { activeRecords, grouped, once } from "./corpus-index.ts";
 import type { RecordWrite } from "./capture.ts";
 import { PROBLEMS } from "./findings.ts";
@@ -368,7 +369,7 @@ export interface SupportList {
  * matcher, so the two agree on what an implicit reference is.
  */
 function implicitReferences(corpus: Corpus): ImplicitReference[] {
-  const held = new Set(cited(corpus).uses.flatMap((use) => use.claims));
+  const held = currentCitedClaims(corpus);
   const out: ImplicitReference[] = [];
   for (const record of activeRecords(corpus, "claim")) {
     const id = idOf(record);
