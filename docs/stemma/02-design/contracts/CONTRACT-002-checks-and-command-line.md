@@ -2353,8 +2353,19 @@ The rules below fill what CONTRACT-006 leaves open (assumptions).
   full stop, or bracket, as in `(Author 2024b, 236)` or `2001, 213–89 [VERIFY]`.
   Dashes are the same mark, and an abbreviated end such as `143-75` is `143-175`.
   The same number written elsewhere in the sentence, as in `236 houses (Author
-  2024, 236)`, is still a figure. Citations that name one source count
-  once. A sentence that cites more than one source is `several_citations` for
+  2024, 236)`, is still a figure. In the source's own text, a figure counts only
+  where no Latin, Greek, or Cyrillic letter stands directly before it, unless
+  those letters form a complete known currency code or abbreviation—an ISO 4217
+  uppercase code such as `USD`, or `Rs`—as in `USD37` or `Rs37`. The set of known
+  codes is every current ISO 4217 code together with the withdrawn ones a source
+  may still write beside a figure (`ANG`, `BGN`, `COV`, `HRK`, `ZWL`); a letter that
+  is not a real code, such as the nonexistent `TZD`, does not stand in for one.
+  An accented letter written decomposed—as a base letter followed by a combining
+  mark—stands against a figure exactly as the precomposed letter does. `A37` and
+  `XUSD37` are different tokens, not the figure 37. Letters in other scripts do
+  not bar it, as in `約37人`, and letters after the figure keep today's behavior,
+  so `37km`, `37th`, and `37a` still count as the figure 37. Citations that name
+  one source count once. A sentence that cites more than one source is `several_citations` for
   each source.
 - **Numbers left out** (FR-107; TCH-01; assumptions). A number marked as a
   version, a section or standard number, or another identifier is not a figure

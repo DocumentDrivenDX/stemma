@@ -29,7 +29,7 @@ export { heldResults, holding } from "./checks/held.ts";
 export { changedResults, dependants, sourceBinding } from "./checks/changed.ts";
 export { describeLabels, judgeLocator, locatorResults } from "./checks/locators.ts";
 export { quotePageResults, quoteResults } from "./checks/quotes.ts";
-export { figuresIn, readNumbers } from "./checks/numbers.ts";
+export { CURRENCY_TOKENS, figuresIn, readNumbers } from "./checks/numbers.ts";
 export { titlesMatch, foldName, describedSources } from "./checks/metadata.ts";
 export * from "./excerpt.ts";
 export { normalizeText } from "./normalize.ts";

@@ -107,11 +107,54 @@ const figurePattern = (figure: string): string => {
   return `(?<![\\d]|\\d[.,])${bare}(?![\\d]|[.,]\\d)${percent}`;
 };
 
-const present = (text: string, figure: string): boolean => new RegExp(figurePattern(figure), "iu").test(text);
+/**
+ * The whole ISO 4217 in uppercase codes—current and withdrawn, because a source may still write a
+ * withdrawn code beside a figure—and `Rs`: the whole letter runs that may stand directly before a
+ * figure. Exported for the test that keeps the list complete.
+ */
+export const CURRENCY_TOKENS = new Set([
+  "AED", "AFN", "ALL", "AMD", "ANG", "AOA", "ARS", "AUD", "AWG", "AZN", "BAM", "BBD",
+  "BDT", "BGN", "BHD", "BIF", "BMD", "BND", "BOB", "BOV", "BRL", "BSD", "BTN", "BWP",
+  "BYN", "BZD", "CAD", "CDF", "CHE", "CHF", "CHW", "CLF", "CLP", "CNY", "COP", "COU",
+  "COV", "CRC", "CUP", "CVE", "CZK", "DJF", "DKK", "DOP", "DZD", "EGP", "ERN", "ETB",
+  "EUR", "FJD", "FKP", "GBP", "GEL", "GHS", "GIP", "GMD", "GNF", "GTQ", "GYD", "HKD",
+  "HNL", "HRK", "HTG", "HUF", "IDR", "ILS", "INR", "IQD", "IRR", "ISK", "JMD", "JOD",
+  "JPY", "KES", "KGS", "KHR", "KMF", "KPW", "KRW", "KWD", "KYD", "KZT", "LAK", "LBP", "LKR",
+  "LRD", "LSL", "LYD", "MAD", "MDL", "MGA", "MKD", "MMK", "MNT", "MOP", "MRU", "MUR",
+  "MVR", "MWK", "MXN", "MXV", "MYR", "MZN", "NAD", "NGN", "NIO", "NOK", "NPR", "NZD",
+  "OMR", "PAB", "PEN", "PGK", "PHP", "PKR", "PLN", "PYG", "QAR", "RON", "RSD", "RUB",
+  "RWF", "SAR", "SBD", "SCR", "SDG", "SEK", "SGD", "SHP", "SLE", "SOS", "SRD", "SSP",
+  "STN", "SVC", "SYP", "SZL", "THB", "TJS", "TMT", "TND", "TOP", "TRY", "TTD", "TWD",
+  "TZS", "UAH", "UGX", "USD", "USN", "UYI", "UYU", "UYW", "UZS", "VED", "VES", "VND", "VUV",
+  "WST", "XAD", "XAF", "XAG", "XAU", "XBA", "XBB", "XBC", "XBD", "XCD", "XCG", "XDR",
+  "XOF", "XPD", "XPF", "XPT", "XSU", "XTS", "XUA", "XXX", "YER", "ZAR", "ZMW", "ZWG",
+  "ZWL", "Rs",
+]);
+// A combining mark joins the run, so an accented letter split into its base letter and accent (as
+// decomposed text writes it) stands against a figure as the whole letter does.
+const SCRIPT_LETTER = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{M}]/u;
+
+/**
+ * Whether an occurrence at `start` counts as the figure: no Latin, Greek or Cyrillic letter stands
+ * directly before it, unless the whole run of such letters there is a known currency code or
+ * abbreviation (`USD37`, `Rs37`). An accented letter written decomposed bars the figure as the whole
+ * letter does. Letters of other scripts do not bar it (`約37人`), and letters after
+ * the figure keep their old behaviour (`37km`, `37a`).
+ */
+function countsAsFigure(text: string, start: number): boolean {
+  let i = start;
+  while (i > 0 && SCRIPT_LETTER.test(text[i - 1]!)) i -= 1;
+  return i === start || CURRENCY_TOKENS.has(text.slice(i, start));
+}
+
+const present = (text: string, figure: string): boolean =>
+  [...text.matchAll(new RegExp(figurePattern(figure), "giu"))].some((m) => countsAsFigure(text, m.index!));
 
 /** Where a figure occurs in one stream of one view, as offsets into that stream's text. */
 const hitsOf = (view: TextView, stream: StreamName, figure: string): { start: number; end: number }[] =>
-  [...view.streams[stream].text.matchAll(new RegExp(figurePattern(figure), "giu"))].map((m) => ({ start: m.index!, end: m.index! + m[0].length }));
+  [...view.streams[stream].text.matchAll(new RegExp(figurePattern(figure), "giu"))]
+    .filter((m) => countsAsFigure(view.streams[stream].text, m.index!))
+    .map((m) => ({ start: m.index!, end: m.index! + m[0].length }));
 
 /**
  * Whether a figure's occurrences sit on a page the locator cites, and where they were found. Undefined
