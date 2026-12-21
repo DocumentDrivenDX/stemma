@@ -1,14 +1,17 @@
 // Writes of ignored state must not follow a planted link: the originals cache
-// writes through its own temp name, and pending-catalog saves do too. Invented
-// data only; no network, no browser.
+// writes through its own temp name, pending-catalog saves go through
+// writeProjectFile, and the auto-convert notice does too. Invented data only;
+// no network, no browser.
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cacheOriginal } from "../packages/workspace/src/index.ts";
-import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
-import { builtCli, temporary } from "./helpers.ts";
-import { catalogFixture, smallProject } from "./small-project.ts";
+import { recordPendingSave } from "../packages/workspace/src/pending-catalog.ts";
+import { autoConvertProject } from "../packages/workspace/src/migration.ts";
+import { withWriteLock } from "../packages/workspace/src/staged.ts";
+import { temporary } from "./helpers.ts";
+import { smallProject } from "./small-project.ts";
 
 const digestOf = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 
@@ -29,24 +32,40 @@ describe("cache writes refuse planted links", () => {
     expect(readFileSync(planted, "utf8")).toContain("precious");
   });
 
-  test("recording a pending save never writes through a pid-named link", async () => {
+  test("recording a pending save never writes through a pid-named link", () => {
     const root = smallProject();
-    const firstBody = catalogFixture(root).find((body) => body.kind === "citation")!;
     writeFileSync(join(root, ".gitignore"), ".stemma/\nbuild/\n");
     Bun.spawnSync(["git", "-C", root, "init", "-b", "main"]);
+    Bun.spawnSync(["git", "-C", root, "add", "--", "."]);
+    Bun.spawnSync(["git", "-C", root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "Legacy project"]);
     const victim = join(root, "victim.md");
     writeFileSync(victim, "precious");
-    const cli = await builtCli(join(temporary(), "dist"));
-    // Plant a link at the old pid-named temp file, then let a record add write
-    // the pending catalog.
+    // Plant a link at the old pid-named temp file, then record a save in this
+    // very process so the guessable name matches.
     const planted = join(root, `.stemma/pending-catalog.json.${process.pid}.tmp`);
     mkdirSync(join(root, ".stemma"), { recursive: true });
     symlinkSync(victim, planted);
-    const input = join(temporary(), "add.json");
-    writeFileSync(input, JSON.stringify({ ...firstBody, id: "cit-pending00001", quotation: undefined, locator: undefined }));
-    const done = Bun.spawnSync([process.execPath, ...ISOLATION_FLAGS, cli, "record", "add", String(firstBody.kind), "--input", input, "--actor", "person:Fixture", "--project", root]);
-    expect(done.exitCode, done.stdout.toString() + done.stderr.toString()).toBe(0);
+    recordPendingSave(root, { head: "", branch: "main", add: [`catalog/seg-${"a".repeat(64)}.jsonl`] });
     expect(readFileSync(victim, "utf8")).toBe("precious");
     expect(existsSync(join(root, ".stemma/pending-catalog.json"))).toBe(true);
+    const pending = JSON.parse(readFileSync(join(root, ".stemma/pending-catalog.json"), "utf8"));
+    expect(pending.saves).toHaveLength(1);
+  });
+
+  test("the auto-convert notice never writes through a planted link", () => {
+    const root = smallProject();
+    writeFileSync(join(root, ".gitignore"), ".stemma/\nbuild/\n");
+    Bun.spawnSync(["git", "-C", root, "init", "-b", "main"]);
+    Bun.spawnSync(["git", "-C", root, "add", "--", "."]);
+    Bun.spawnSync(["git", "-C", root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "Legacy project"]);
+    // Leave the checkout dirty so conversion refuses and the notice is written.
+    writeFileSync(join(root, "notes.txt"), "Uncommitted draft\n");
+    const victim = join(root, "victim.md");
+    writeFileSync(victim, "precious");
+    mkdirSync(join(root, ".stemma"), { recursive: true });
+    symlinkSync(victim, join(root, ".stemma/auto-convert-notice.json"));
+    const result = withWriteLock(root, () => autoConvertProject(root));
+    expect(result.status).toBe("refused");
+    expect(readFileSync(victim, "utf8")).toBe("precious");
   });
 });
