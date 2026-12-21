@@ -72,6 +72,16 @@ const checked = (root: string): Result[] => runChecks(loadCorpus(readProject(roo
 const outcomes = (results: Result[]) => results.filter((r) => r.check === "document.sentence")
   .map((r) => `${r.subject} ${r.outcome}${r.reason_code ? ` ${r.reason_code}` : ""}`).sort();
 
+describe("before any citation names a document", () => {
+  test("a pattern that matches nothing says there was nothing yet to check", () => {
+    const { root } = host();
+    const found = checked(root).filter((r) => r.check === "document.sentence");
+    expect(outcomes(found)).toEqual(["stemma.json unverifiable root_matches_nothing_yet"]);
+    expect(found[0]!.message).toContain("no citation names a document");
+    expect(found[0]!.why).toContain("Nothing is unchecked yet");
+  });
+});
+
 describe("a project names documents outside it, and reads them only", () => {
   const { root, document } = host();
   const before = { bytes: readFileSync(document), mtime: statSync(document).mtimeMs };

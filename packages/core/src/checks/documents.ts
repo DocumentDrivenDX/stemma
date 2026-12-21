@@ -177,8 +177,10 @@ const sentenceOf = (citation: LoadedFile): string => {
 };
 
 export function documentResults(corpus: Corpus): Result[] {
+  // Before any citation names a document, an empty pattern has kept nothing from being checked yet: it says so.
+  const reason = documentCitations(corpus).length === 0 ? "root_matches_nothing_yet" : "root_matches_nothing";
   const out: Result[] = corpus.documents().roots.filter((r) => r.paths.length === 0).map((r) => result({
-    check: CHECK, outcome: "unverifiable", reason: "root_matches_nothing", subject: "stemma.json", locus: `documents#${r.pattern}`,
+    check: CHECK, outcome: "unverifiable", reason, subject: "stemma.json", locus: `documents#${r.pattern}`,
     evidence: [at("pattern", r.pattern), meta("relative_to", "the folder that holds stemma.json")],
   }));
   const placements = documentPlacements(corpus);

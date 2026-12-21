@@ -5,6 +5,12 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- Before any citation names a document, a `documents` pattern in stemma.json
+  that matches no file is reported as `root_matches_nothing_yet`, which says
+  there was nothing under it to check yet and that nothing needs doing while the
+  documents are still to be written. It is still shown (unverifiable), so a
+  mistyped pattern is not hidden. A new project used to see the same "could not
+  check" warning as one whose recorded citations had gone unchecked.
 - The skill now gives the page-map format that `--page-map` and
   `source pages --out` use (segments of file pages counted from 0, each `style`
   and its labels, and the `evidence` values), with the example of a single page

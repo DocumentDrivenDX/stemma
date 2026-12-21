@@ -461,6 +461,10 @@ export const TEMPLATES = {
     "A pattern in `documents` in stemma.json matches no file, so nothing under it was read.",
     "Citations recorded for documents under this pattern cannot be compared with them, so they are unchecked.",
     ["Check the pattern against where the documents are: it is relative to the folder that holds stemma.json, as in ../docs/**/*.md. Correct it with a text editor, or remove it if the documents have moved away for good."]),
+  "document.sentence:root_matches_nothing_yet": explain(
+    "A pattern in `documents` in stemma.json matches no file yet, and no citation names a document, so there was nothing under it to check.",
+    "Nothing is unchecked yet. Once citations are recorded for documents under this pattern, they can be compared with them only if the pattern matches the files.",
+    ["If the documents are still to be written, nothing needs doing: this goes once a file matches. Otherwise check the pattern against where the documents are: it is relative to the folder that holds stemma.json, as in ../docs/**/*.md."]),
   "document.sentence:document_not_in_roots": explain(
     "A citation record names a document that no pattern in `documents` in stemma.json matches, so the document was not read.",
     "Stemma reads only the documents the project names, so this citation's sentence is unchecked.",
