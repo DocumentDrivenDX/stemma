@@ -11,3 +11,10 @@
 - Checks have two tiers. While working, run `./scripts/dev.sh` (`check`): it must finish within 20 seconds, and it says what it did not run. Before merging to main and before pushing a release tag, run `./scripts/dev.sh all`, which runs every check; the hosted release-tag runs do not run the tests. Put each new test file in one list in `tests/tiers.ts`. When the quick check nears 20 seconds, move a file to `FULL_ONLY`; never delete, skip or weaken a test to save time.
 - Ship deliverables over process machinery. Keep changes minimal and specified before implemented.
 - This repository is public.
+
+## Comment and suppression contract
+
+- Write comments only for URL-backed external quirks, Rust `// SAFETY:` blocks, non-obvious `@covers`/ADR/CONTRACT/TD references, and public API docs for externally consumed libraries.
+- License headers and build directives are allowed.
+- Every suppression carries a reason.
+- No history, bead IDs, review findings, dividers, commented-out code or unlinked TODOs.
