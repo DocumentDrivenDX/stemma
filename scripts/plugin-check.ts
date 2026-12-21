@@ -7,7 +7,7 @@
 //   ./scripts/dev.sh plugin-check
 // Setup fetches the pinned Bun from the npm registry. STEMMA_BUN_ARCHIVE may
 // name a local copy of that archive instead.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { TAGS, type TagPair } from "../packages/core/src/browse-proof.ts";
@@ -110,6 +110,14 @@ const launcher = ["/bin/sh", join(installed, "scripts/stemma.sh"), data];
 // The MCP server the manifest declares, started by Claude Code itself, before
 // anything is set up: it must connect, and fetch and write nothing.
 function serverConnects(cwd: string): void {
+  // Claude Code does not start a server to check it in a folder it has not been
+  // told to trust. The folder is one this check made, and the answer is kept in
+  // the isolated profile, never the user's.
+  const file = join(config, ".claude.json");
+  const state = (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {}) as { projects?: Record<string, object> };
+  const folder = realpathSync(cwd);
+  state.projects = { ...state.projects, [folder]: { ...state.projects?.[folder], hasTrustDialogAccepted: true } };
+  writeFileSync(file, JSON.stringify(state));
   const health = run([claude!, "mcp", "list"], 0, cwd);
   if (!/^plugin:stemma:stemma: .*Connected/m.test(health)) fail("Claude Code did not connect to the plugin's MCP server");
 }
