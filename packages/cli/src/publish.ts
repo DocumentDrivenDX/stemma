@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { CITEPROC_VERSION, type CiteItem, formatCitations, LOCALE, problemWords, STYLE, technicalWords } from "@stemma/cite";
 import { InvalidInput, runChecks } from "@stemma/core";
 import { storeForChecks } from "./restricted-store.ts";
@@ -11,7 +11,7 @@ import { buildReport, compileTypst, evidenceLedger, ledgerWords, obtainTypst, Re
 import { typstFailure } from "./chapter-build.ts";
 import { isObject, sha256 } from "@stemma/records";
 import { projectRelative, safeTarget, UnsafePath } from "@stemma/workspace";
-import { CommandError, emit, openCorpus, type Options, requireProject, tools, usageError } from "./context.ts";
+import { CommandError, emit, namedPath, openCorpus, type Options, requireProject, tools, usageError } from "./context.ts";
 
 /**
  * Writes `content` to a new temporary file in the same folder as `target`,
@@ -40,7 +40,7 @@ const readJson = (path: string, what: string): unknown => {
 export function citeFormat(options: Options): number {
   if (!options.input) throw usageError('cite format needs --input <file> (or - for standard input): {"notes": [[{"key": "…", "locator": "…"}], …]}.');
   const root = requireProject(options);
-  const input = readJson(options.input === "-" ? "/dev/stdin" : resolve(root, options.input), "The input");
+  const input = readJson(options.input === "-" ? "/dev/stdin" : namedPath(root, options.input), "The input");
   const notes = isObject(input) && Array.isArray(input.notes) ? input.notes : undefined;
   const clusters = notes?.map((n) => (Array.isArray(n) ? n.filter(isObject).map((i): CiteItem => {
     if (typeof i.key !== "string") throw new InvalidInput("Every item needs a key.");

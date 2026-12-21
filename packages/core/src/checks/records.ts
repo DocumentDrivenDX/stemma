@@ -1,6 +1,6 @@
 // record.valid: CONTRACT-001 for stemma.json, every record file, and rules.md.
 import { checkRuleHeadings, type Corpus, digest, idOf, isRecordId, type JsonObject, type LoadedFile } from "@stemma/records";
-import { PROBLEMS, problemTemplate, result } from "../findings.ts";
+import { problemTemplate, problemWords, result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
 
 export function subjectOf(file: LoadedFile): string {
@@ -35,7 +35,7 @@ export function fileResults(file: LoadedFile): Result[] {
   const results = file.problems.map((problem) => {
     const extra = [
       ...(problem.field ? [location("field", problem.field)] : []),
-      { name: "problem", class: "metadata", value: PROBLEMS[problem.code] } as Evidence,
+      { name: "problem", class: "metadata", value: problemWords(problem.code, problem.field) } as Evidence,
       ...(problem.target ? [location(problem.code === "wrong_location" ? "expected_path" : "points_at", problem.target)] : []),
     ];
     return finding("fail", problemTemplate(problem).split(":")[1]!, `${problem.code}${problem.field}`, extra);

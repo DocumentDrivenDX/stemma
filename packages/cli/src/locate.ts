@@ -3,11 +3,10 @@
 // is called, its bytes are the original only when their digest is.
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
-import { resolve } from "node:path";
 import { InvalidInput, LOCATION_KINDS, type LocationKind, planLocation, printable } from "@stemma/core";
 import { addressesOf, isObject, type JsonObject } from "@stemma/records";
 import { cacheOriginal, FetchRefused, fetchBytes, hashFile, writeProjectFile } from "@stemma/workspace";
-import { emit, openCorpus, type Options, reportRecords, requireActor, requireProject, usageError, USER_AGENT, written } from "./context.ts";
+import { emit, namedPath, openCorpus, type Options, reportRecords, requireActor, requireProject, usageError, USER_AGENT, written } from "./context.ts";
 
 const digestOf = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
@@ -79,7 +78,7 @@ export async function sourceLocate(options: Options, name: string | undefined): 
   let gave: string | undefined;
   let failed = false;
   if (options.original !== undefined) {
-    const path = resolve(root, options.original);
+    const path = namedPath(root, options.original);
     try {
       if (!statSync(path).isFile()) throw new Error("not a file");
       gave = hashFile(path).sha256;

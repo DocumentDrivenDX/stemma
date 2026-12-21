@@ -186,6 +186,18 @@ A request to import, copy or keep such files means:
 - **For other formats**, such as images, slides or spreadsheets, record in a
   research note what each is, its SHA-256 hash, and where the author says it is
   held, without an absolute local path.
+- **Page maps.** `--page-map <file>` (`source convert`, `source capture`,
+  `source label`) and `source pages --out` use one format: a JSON list of
+  segments, each covering a run of file pages counted from 0 (`first_index` to
+  `last_index`, inclusive; segments may not overlap). `style` is `arabic`,
+  `roman_lower` or `roman_upper` with `first_label`, the label printed on the
+  first page (later pages count on from it); `explicit` with `labels`, one label
+  per page; or `unnumbered`, with neither. `evidence` says where the labels come
+  from: `page_image`, `source_marker`, `printed_sequence`, `embedded_label` or
+  `author_statement`. A page in no segment has no label. A single page image
+  that prints no number can be cited once the author states its label:
+  `[{"first_index": 0, "last_index": 0, "style": "explicit", "labels": ["1"],
+  "evidence": "author_statement"}]`. Never choose a label for the author.
 
 If the author asks outright to commit a binary, say what that costs and let them
 decide. `check` reports binary files in the repository (`project.binary`);
@@ -446,7 +458,10 @@ names, such as the types `book`, `chapter`, `article-journal`,
 `publisher-place`, `container-title`, `collection-title`, `genre`, `number`,
 `version` and `URL`, the date variable `accessed`, and the locator terms `page`,
 `paragraph`, `chapter` and `section`. Authors and editors go in
-`contributions`, the date of issue in `issued`. The record is still used. A type
+`contributions`, each entry with a `lid` of its own (1 to 32 lowercase letters
+or digits, unique in the record and never reused, as in `{"lid": "a1", "role":
+"author", "as_printed": {…}}`; the same holds for a source's `relations`), the
+date of issue in `issued`. The record is still used. A type
 that a library import kept as given is not reported.
 
 ## The final output reads as scholarship

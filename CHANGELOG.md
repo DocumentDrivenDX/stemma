@@ -5,6 +5,38 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- `source convert` and `ingest` now warn when a web page's own content (its
+  site's menus and footers left out) converts to fewer than 50 words: the page
+  may be empty, removed, such as a closed job posting, or behind a sign-in. The
+  page is still written and the command still exits 0; the warning is in the
+  output only (`few_words` in JSON), never in the source file, so its text and
+  digests are unchanged. Until now such a page converted without a word.
+- Before any citation names a document, a `documents` pattern in stemma.json
+  that matches no file is reported as `root_matches_nothing_yet`, which says
+  there was nothing under it to check yet and that nothing needs doing while the
+  documents are still to be written. It is still shown (unverifiable), so a
+  mistyped pattern is not hidden. A new project used to see the same "could not
+  check" warning as one whose recorded citations had gone unchecked.
+- The skill now gives the page-map format that `--page-map` and
+  `source pages --out` use (segments of file pages counted from 0, each `style`
+  and its labels, and the `evidence` values), with the example of a single page
+  image that prints no number. Until now it was found only in the code.
+- A `record.valid` finding for a missing or malformed `lid` now says what a link
+  ID is (1 to 32 lowercase letters or digits, unique in the record and never
+  reused) and gives an example, and the skill's record guidance shows `lid` in
+  every `contributions` entry. A contribution written without one was recorded
+  and then reported with no word on what `lid` meant.
+- A relative path given to a command (`--input` of `report record`, `record add`,
+  `passage capture` and the other recording commands, the originals of
+  `source pages` and `source convert`, `ingest --plan`, the file of `import`,
+  `takeover` and `specialist import`, `--page-map` and the other named files,
+  and `--project`) is now
+  read from the directory the command was run from. The launchers start the
+  command line in the plugin root, so they pass that directory in
+  `STEMMA_CALLER_DIR`. A path found in the project is still read from there, as
+  before. Until now such a path was looked for only in the project or the plugin
+  root, and "The input file cannot be read" did not say where it had looked; it
+  now names both places.
 - A `reference.implicit` finding's evidence now carries the match, `exact` or
   `near`, beside the locus of the allusive sentence: CONTRACT-002 C asks the
   finding to name the sentence, the kind and the match, and until now the
