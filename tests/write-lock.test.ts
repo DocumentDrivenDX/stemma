@@ -141,6 +141,24 @@ describe("every command that writes takes the lock first", () => {
     expect(readdirSync(empty)).toEqual([]);
   });
 
+  test("writers started at once each write or are refused as busy (exit 3), never anything else", async () => {
+    const root = project();
+    const inputs = Array.from({ length: 12 }, (_, i) => {
+      const path = join(temporary(), `source-${i}.json`);
+      writeFileSync(path, canonical({ citation_key: `race${i}`, type: "book", intake: "raw", admission: "candidate", title: { value: `Invented book ${i}` } }));
+      return path;
+    });
+    const done = await Promise.all(inputs.map(async (input) => {
+      const child = Bun.spawn(argv(root, ["record", "add", "source", "--input", input, "--actor", "person:A", "--format", "json"]), { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      const out = await new Response(child.stdout).text();
+      const code = await child.exited;
+      return { code, error: code === 0 ? undefined : (JSON.parse(out) as { error?: { code?: string } }).error?.code };
+    }));
+    expect(done.filter((d) => !(d.code === 0 && d.error === undefined) && !(d.code === 3 && d.error === "busy"))).toEqual([]);
+    expect(done.some((d) => d.code === 0)).toBe(true);
+    expect(existsSync(lockPath(root))).toBe(false);
+  });
+
   test("`record add` and `key rename` at once cannot both give a source the same key", async () => {
     const root = project();
     const source = (key: string) => canonical({ citation_key: key, type: "book", intake: "raw", admission: "candidate", title: { value: "An invented book" } });
