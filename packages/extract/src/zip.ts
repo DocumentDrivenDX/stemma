@@ -56,6 +56,11 @@ export function readZip(bytes: Uint8Array, limits = ZIP_LIMITS): Zip {
         if (error instanceof Unconvertible) throw error;
         return bad("an entry cannot be expanded or passes the size limit");
       }
+      // A stored entry expands to its own bytes, so those bytes must be what the
+      // directory states and must stay within the entry cap.
+      if (entry.method === 0 && (raw.length !== entry.size || raw.length > limits.entry_bytes)) {
+        bad("a stored entry is not its stated size or is over the size limit");
+      }
       total += raw.length;
       if (total > limits.total_bytes) bad("it expands past the size limit");
       try {
