@@ -257,21 +257,30 @@ export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): R
 
 export interface Occurrence { view: TextView; stream: StreamName; start: number; end: number }
 
-export function occurrences(views: TextView[], quotation: string, keptHyphens: string[] = [], most = 50): Occurrence[] {
+/**
+ * Every occurrence of a quotation in these views, in reading order: `quote.page`
+ * judges them all (CONTRACT-002 D). A PDF's line-end hyphen is read as no part
+ * of its word only where the words stand nowhere as printed (BR-1535), so a
+ * hyphen-stripped hit is counted only when no printed occurrence is.
+ */
+export function occurrences(views: TextView[], quotation: string, keptHyphens: string[] = []): Occurrence[] {
   const out: Occurrence[] = [];
-  const hyphens = keptHyphens.length === 0 ? [] : keptHyphensIn(quotation, keptHyphens);
-  for (const { view, stream } of searchesOf(views)) {
-    // As printed, and as read without a hyphen that a PDF kept at a line end.
-    for (const words of [quotation, ...readingsWithout(view.folded(stream), quotation, hyphens).map((r) => r.quotation)]) {
-      let after = -1;
-      while (out.length < most) {
-        let found = findQuotation(view.folded(stream), words, (s) => s.start > after);
-        if (!found) break;
-        for (let earlier; (earlier = findQuotation(view.folded(stream), words, (s) => s.start > after && s.start < found!.start)); ) found = earlier;
-        after = found.start;
-        out.push({ view, stream, start: found.start, end: found.end });
-      }
+  const collect = (view: TextView, stream: StreamName, words: string) => {
+    const stored = view.folded(stream);
+    let after = -1;
+    for (;;) {
+      let found = findQuotation(stored, words, (s) => s.start > after);
+      if (!found) return;
+      for (let earlier; (earlier = findQuotation(stored, words, (s) => s.start > after && s.start < found!.start)); ) found = earlier;
+      after = found.start;
+      out.push({ view, stream, start: found.start, end: found.end });
     }
+  };
+  for (const { view, stream } of searchesOf(views)) collect(view, stream, quotation);
+  if (out.length > 0 || keptHyphens.length === 0) return out;
+  const hyphens = keptHyphensIn(quotation, keptHyphens);
+  for (const { view, stream } of searchesOf(views)) {
+    for (const reading of readingsWithout(view.folded(stream), quotation, hyphens)) collect(view, stream, reading.quotation);
   }
   return out;
 }
