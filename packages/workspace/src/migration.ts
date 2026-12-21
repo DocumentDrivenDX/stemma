@@ -1,5 +1,5 @@
 // The migration plan is bound to Git and to the bytes the reader will use.
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   assembleMarkedText, canonical, CATALOG_PROJECT_FORMAT, decodeUtf8, fileDigest, headPath, isObject, loadCorpus, migrationSegments,
@@ -11,7 +11,7 @@ import {
   gitIgnored, MigrationRefused, type MigrationRefusalCode, readBlobs,
 } from "./catalog-git.ts";
 import { historicalVersions } from "./catalog-history.ts";
-import { listCatalogFiles, listFiles, readProject, safeTarget } from "./index.ts";
+import { listCatalogFiles, listFiles, readProject, safeTarget, writeProjectFile } from "./index.ts";
 import { migrationReceipt, pendingOrigin, type PendingOrigin } from "./pending-catalog.ts";
 import { assertWriteLock, MigrationStorageError, writeMigration } from "./staged.ts";
 import { treeState } from "./tree-state.ts";
@@ -359,8 +359,9 @@ function shouldNotifyRefusal(root: string, head: string, code: AutoConvertRefusa
     if (existing.worktree === worktree && existing.head === head && (existing.code === code || code === "uncommitted_changes")) return false;
   } catch { /* First notice, or unreadable notice file. */ }
   try {
-    mkdirSync(dirname(noticePath), { recursive: true });
-    writeFileSync(noticePath, `${JSON.stringify({ worktree, head, code })}\n`);
+    // writeProjectFile replaces through a random temp file opened with `wx`,
+    // so a link planted at the notice path is never followed.
+    writeProjectFile(root, AUTO_CONVERT_NOTICE, `${JSON.stringify({ worktree, head, code })}\n`);
   } catch { /* Local notice tracking is advisory only. */ }
   return true;
 }

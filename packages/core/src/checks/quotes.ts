@@ -9,7 +9,7 @@ import { citedPlaces, sectionedViews, spanAmongSections } from "../sections.ts";
 import { result } from "../findings.ts";
 import { linesOf } from "../lines.ts";
 import { keptHyphensIn, readingsWithout } from "../matching/kept-hyphens.ts";
-import { type Closest, findClosest, findQuotation, FOLD_WORDS, type Found, PREFORMATTED_PROFILE, QUOTE_PROFILE, renderQuotation, type Span, type Within } from "../matching/quote-fold.ts";
+import { type Closest, findClosest, findQuotation, FOLD_WORDS, type Found, PREFORMATTED_PROFILE, QUOTE_PROFILE, quotationPlaces, renderQuotation, type Span, type Within } from "../matching/quote-fold.ts";
 import { paragraphNumbers, placeOf, preformatted, SourceTexts, type StreamName, type TextView, unitAt } from "../matching/texts.ts";
 import { addressText, anchorsOf, layoutAt, passageQuotation, textAt } from "../passages.ts";
 import { asRecorded } from "../layout.ts";
@@ -257,21 +257,27 @@ export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): R
 
 export interface Occurrence { view: TextView; stream: StreamName; start: number; end: number }
 
-export function occurrences(views: TextView[], quotation: string, keptHyphens: string[] = [], most = 50): Occurrence[] {
+/**
+ * Every occurrence of a quotation in these views, in reading order: `quote.page`
+ * judges them all (CONTRACT-002 D), by one pass over the text's places, as
+ * `placeLink` makes them. A PDF's line-end hyphen is read as no part of its word
+ * only where the words stand nowhere as printed with the preformatted layout
+ * kept (BR-1535, as `compareQuotation` compares), so a hyphen-stripped hit is
+ * counted only when no printed occurrence is.
+ */
+export function occurrences(views: TextView[], quotation: string, keptHyphens: string[] = []): Occurrence[] {
   const out: Occurrence[] = [];
-  const hyphens = keptHyphens.length === 0 ? [] : keptHyphensIn(quotation, keptHyphens);
-  for (const { view, stream } of searchesOf(views)) {
-    // As printed, and as read without a hyphen that a PDF kept at a line end.
-    for (const words of [quotation, ...readingsWithout(view.folded(stream), quotation, hyphens).map((r) => r.quotation)]) {
-      let after = -1;
-      while (out.length < most) {
-        let found = findQuotation(view.folded(stream), words, (s) => s.start > after);
-        if (!found) break;
-        for (let earlier; (earlier = findQuotation(view.folded(stream), words, (s) => s.start > after && s.start < found!.start)); ) found = earlier;
-        after = found.start;
-        out.push({ view, stream, start: found.start, end: found.end });
-      }
+  const collect = (view: TextView, stream: StreamName, words: string) => {
+    for (const { start, end } of quotationPlaces(view.folded(stream), words, stream === "main" ? preformatted(view) : [])) {
+      out.push({ view, stream, start, end });
     }
+  };
+  const streams = searchesOf(views);
+  for (const { view, stream } of streams) collect(view, stream, quotation);
+  if (out.length > 0 || keptHyphens.length === 0) return out;
+  const hyphens = keptHyphensIn(quotation, keptHyphens);
+  for (const { view, stream } of streams) {
+    for (const reading of readingsWithout(view.folded(stream), quotation, hyphens)) collect(view, stream, reading.quotation);
   }
   return out;
 }

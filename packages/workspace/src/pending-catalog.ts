@@ -1,8 +1,9 @@
 // Pending saves describe unpublished segments on one worktree and branch.
-import { lstatSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type SourceFile, segmentHash, sha256 } from "@stemma/records";
 import { catalogEntries, catalogGit, readBlobs } from "./catalog-git.ts";
+import { writeProjectFile } from "./index.ts";
 
 export const MIGRATION_RECEIPT = ".stemma/migration-receipt.json";
 export const PENDING = ".stemma/pending-catalog.json";
@@ -51,9 +52,9 @@ function writePending(root: string, saves: PendingSave[]): void {
     rmSync(path, { force: true });
     return;
   }
-  const temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify({ worktree: realpathSync.native(root), saves })}\n`);
-  renameSync(temporary, path);
+  // writeProjectFile writes through a random temp name opened with `wx`, so a
+  // link planted at any guessable temp name is never followed.
+  writeProjectFile(root, PENDING, `${JSON.stringify({ worktree: realpathSync.native(root), saves })}\n`);
 }
 
 /** Settle all matching paths with one blob query, including committed saves later removed. */
