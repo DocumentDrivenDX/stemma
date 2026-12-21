@@ -1,7 +1,7 @@
 // The checks over a project's manuscript files (CONTRACT-002 C, "Reading the
 // manuscript"). All text here is invented.
 import { describe, expect, test } from "bun:test";
-import { dependants, KEYED_FROM, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
+import { CURRENCY_TOKENS, dependants, KEYED_FROM, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
 import { dataIdentity } from "@stemma/graph";
 import { AT, citation, content, OTHER, project, type Page, type Rec, standard, VOLUME } from "./source-view-fixture.ts";
@@ -216,6 +216,54 @@ describe("citations in a chapter file", () => {
     const pages: Page[] = [{ label: "1", blocks: [{ role: "paragraph", content: "Lot A37 was stored, the scan read XUSD37, and the tally reached 137." }] }];
     const { results } = run(corpus(["# A chapter", "", `The survey counted 37 sites.[@volume1850 page="1"]`, ""].join("\n"), { pages, records: [] }));
     expect(of(results, "number.present").map((r) => [value(r, "not_found"), r.outcome, r.reason_code])).toEqual([["37", "fail", "figure_absent"]]);
+  });
+
+  test("the known currency codes are the whole ISO 4217 plus the withdrawn codes a source may still write, and Rs", () => {
+    // Every current code of ISO 4217 (as /usr/share/iso-codes/json/iso_4217.json lists them), the
+    // withdrawn codes kept on purpose (ANG, BGN, COV, HRK, ZWL), and Rs. A code that drops out fails
+    // here; TZD was never a code and stays out.
+    const expected = [
+      "AED", "AFN", "ALL", "AMD", "ANG", "AOA", "ARS", "AUD", "AWG", "AZN", "BAM", "BBD",
+      "BDT", "BGN", "BHD", "BIF", "BMD", "BND", "BOB", "BOV", "BRL", "BSD", "BTN", "BWP",
+      "BYN", "BZD", "CAD", "CDF", "CHE", "CHF", "CHW", "CLF", "CLP", "CNY", "COP", "COU",
+      "COV", "CRC", "CUP", "CVE", "CZK", "DJF", "DKK", "DOP", "DZD", "EGP", "ERN", "ETB",
+      "EUR", "FJD", "FKP", "GBP", "GEL", "GHS", "GIP", "GMD", "GNF", "GTQ", "GYD", "HKD",
+      "HNL", "HRK", "HTG", "HUF", "IDR", "ILS", "INR", "IQD", "IRR", "ISK", "JMD", "JOD",
+      "JPY", "KES", "KGS", "KHR", "KMF", "KPW", "KRW", "KWD", "KYD", "KZT", "LAK", "LBP",
+      "LKR", "LRD", "LSL", "LYD", "MAD", "MDL", "MGA", "MKD", "MMK", "MNT", "MOP", "MRU",
+      "MUR", "MVR", "MWK", "MXN", "MXV", "MYR", "MZN", "NAD", "NGN", "NIO", "NOK", "NPR",
+      "NZD", "OMR", "PAB", "PEN", "PGK", "PHP", "PKR", "PLN", "PYG", "QAR", "RON", "RSD",
+      "RUB", "RWF", "Rs", "SAR", "SBD", "SCR", "SDG", "SEK", "SGD", "SHP", "SLE", "SOS",
+      "SRD", "SSP", "STN", "SVC", "SYP", "SZL", "THB", "TJS", "TMT", "TND", "TOP", "TRY",
+      "TTD", "TWD", "TZS", "UAH", "UGX", "USD", "USN", "UYI", "UYU", "UYW", "UZS", "VED",
+      "VES", "VND", "VUV", "WST", "XAD", "XAF", "XAG", "XAU", "XBA", "XBB", "XBC", "XBD",
+      "XCD", "XCG", "XDR", "XOF", "XPD", "XPF", "XPT", "XSU", "XTS", "XUA", "XXX", "YER",
+      "ZAR", "ZMW", "ZWG", "ZWL",
+    ];
+    expect([...CURRENCY_TOKENS].sort()).toEqual(expected.sort());
+    expect(CURRENCY_TOKENS.has("TZD")).toBe(false);
+  });
+
+  test("an accented letter split into its base letter and combining mark still stands against a figure", () => {
+    // The page holds "café37" written decomposed (e + U+0301): the accent joins the letter run, so
+    // this is one token and not the figure 37, as the precomposed é would be.
+    const pages: Page[] = [{ label: "1", blocks: [{ role: "paragraph", content: "The shelf read caf\u0065\u030137 and nothing else." }] }];
+    const { results } = run(corpus(["# A chapter", "", `The survey counted 37 sites.[@volume1850 page="1"]`, ""].join("\n"), { pages }));
+    expect(of(results, "number.present").map((r) => [value(r, "not_found"), r.outcome, r.reason_code])).toEqual([["37", "fail", "figure_absent"]]);
+  });
+
+  test("page placement reads only occurrences that count as the figure, not tokens written against it", () => {
+    // The cited page holds only A37, which is another token; the bare figure sits on page 2, so the
+    // citation fails the cited page. Without the filter over placed hits, A37 would place the figure.
+    const pages: Page[] = [
+      { label: "1", blocks: [{ role: "paragraph", content: "The reef was old." }] },
+      { label: "2", blocks: [{ role: "paragraph", content: "The survey recorded 37 sites." }] },
+      { label: "3", blocks: [{ role: "paragraph", content: "Lot A37 was stored in the hold." }] },
+    ];
+    const { results } = run(corpus(["# A chapter", "", `The survey counted 37 sites.[@volume1850 page="3"]`, ""].join("\n"), { pages }));
+    expect(of(results, "number.present").map((r) => [value(r, "figures"), r.outcome, r.reason_code])).toEqual([["37", "fail", "figure_on_wrong_page"]]);
+    const wrong = of(results, "number.present").find((r) => r.reason_code === "figure_on_wrong_page")!;
+    expect(value(wrong, "found_on")).toBe("printed page 2 (index 1)");
   });
 
   test("a figure cited at the page that holds it passes; one held only on another page fails the cited page", () => {
