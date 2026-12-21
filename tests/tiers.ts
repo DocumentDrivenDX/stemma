@@ -79,6 +79,7 @@ export const FAST: string[] = [
   "postgres-example",
   "preview",
   "quote-fold",
+  "quote-page-and-fetch",
   "quoted-blocks",
   "record-changes",
   "record-reading",

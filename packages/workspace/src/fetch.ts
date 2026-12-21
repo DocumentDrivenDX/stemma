@@ -8,6 +8,9 @@ import { isIP } from "node:net";
 
 export const FETCH_LIMITS = { bytes: 200 * 1024 * 1024, milliseconds: 300_000, redirects: 5 };
 
+/** How much of a kept status's body is kept; the rest is never read into memory. */
+const KEPT_START = 4096;
+
 export class FetchRefused extends Error {}
 
 export const privateAddress = (address: string): boolean => {
@@ -65,7 +68,18 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
       url = new URL(next, url);
       continue;
     }
-    if (kept.includes(response.status)) return { bytes: new Uint8Array(await response.arrayBuffer()).slice(0, 4096), status: response.status, url: url.href };
+    if (kept.includes(response.status)) {
+      // Only the start of the body is kept: it is streamed to that point and then stopped, so a large body is never buffered.
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+        const piece = chunk.subarray(0, KEPT_START - size);
+        chunks.push(piece);
+        size += piece.length;
+        if (size >= KEPT_START) break;
+      }
+      return { bytes: new Uint8Array(Buffer.concat(chunks)), status: response.status, url: url.href };
+    }
     if (!response.ok) throw new FetchRefused(`${url.host} answered ${response.status}, so nothing was fetched.`);
     const chunks: Uint8Array[] = [];
     let size = 0;
