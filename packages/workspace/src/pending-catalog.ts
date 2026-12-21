@@ -1,5 +1,6 @@
 // Pending saves describe unpublished segments on one worktree and branch.
 import { lstatSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { dirname, join } from "node:path";
 import { type SourceFile, segmentHash, sha256 } from "@stemma/records";
 import { catalogEntries, catalogGit, readBlobs } from "./catalog-git.ts";
@@ -51,8 +52,10 @@ function writePending(root: string, saves: PendingSave[]): void {
     rmSync(path, { force: true });
     return;
   }
-  const temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify({ worktree: realpathSync.native(root), saves })}\n`);
+  // A random name opened with `wx` fails rather than writing through a link
+  // planted at a guessable pid-named temp file.
+  const temporary = `${path}.${randomBytes(6).toString("hex")}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify({ worktree: realpathSync.native(root), saves })}\n`, { flag: "wx" });
   renameSync(temporary, path);
 }
 
