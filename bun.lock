@@ -103,6 +103,9 @@
       },
     },
   },
+  "overrides": {
+    "@umf/core": "npm:@documentdrivendx/umf-core@0.10.19",
+  },
   "packages": {
     "@alloy-js/core": ["@alloy-js/core@0.24.1", "", { "dependencies": { "@types/ws": "^8.18.1", "@vue/reactivity": "^3.5.35", "cli-table3": "^0.6.5", "devalue": "^5.8.1", "pathe": "^2.0.3", "picocolors": "^1.1.1", "ws": "^8.21.0" } }, "sha512-cye97/HGo0/G8XIc8UnS0PaSoSOj9DDPEiuKsXsn7xQgR1sbL+Nf0oTMZnL2fFb7mRnmULO84x5wK8R/YtReTg=="],
 
@@ -388,7 +391,7 @@
 
     "@typespec/versioning": ["@typespec/versioning@0.86.0", "", { "peerDependencies": { "@typespec/compiler": "^1.16.0" } }, "sha512-/VUgQXSNcwbhNllTKptGAcoxYCh3+E/a9RUcmlBj7v04yIN4rkSFFmxHKRWKuKaz9LYQerXSPrVNM6Ja1msFlw=="],
 
-    "@umf/core": ["@umf/core@https://github.com/DocumentDrivenDX/umf/releases/download/umf-v0.5.7/umf-sdk.tgz", { "dependencies": { "@bufbuild/protobuf": "2.15.0", "@libpg-query/parser": "17.6.10", "@typespec/compiler": "1.16.0", "@typespec/emitter-framework": "0.21.0", "@typespec/events": "0.86.0", "@typespec/graphql": "0.3.0", "@typespec/http": "1.16.0", "@typespec/json-schema": "1.16.0", "@typespec/mutator-framework": "0.17.1", "@typespec/openapi": "1.16.0", "@typespec/openapi3": "1.16.0", "@typespec/protobuf": "0.86.0", "@typespec/rest": "0.86.0", "@typespec/sse": "0.86.0", "@typespec/streams": "0.86.0", "@typespec/versioning": "0.86.0", "ajv": "8.20.0", "ajv-draft-04": "1.0.0", "apache-arrow": "21.2.0", "avsc": "5.7.9", "buffer": "6.0.3", "flatbuffers": "25.9.23", "graphql": "17.0.2", "jsonld": "9.0.0", "n3": "2.7.12", "rdf-literal": "2.0.0", "rdf-validate-shacl": "0.6.5", "util": "0.12.5", "yaml": "2.9.1" } }, "sha512-MG+M2Qb3mueHV8jhLwLPZ3ZSM44j3/hMDcORFEt7XlXbG4vL3JSG7Oe7FmAyRDrgzHRdFeJdxsWpDgvQUsvE4w=="],
+    "@umf/core": ["@documentdrivendx/umf-core@0.10.19", "", { "dependencies": { "@bufbuild/protobuf": "2.15.0", "@libpg-query/parser": "17.6.10", "@typespec/compiler": "1.16.0", "@typespec/emitter-framework": "0.21.0", "@typespec/events": "0.86.0", "@typespec/graphql": "0.3.0", "@typespec/http": "1.16.0", "@typespec/json-schema": "1.16.0", "@typespec/mutator-framework": "0.17.1", "@typespec/openapi": "1.16.0", "@typespec/openapi3": "1.16.0", "@typespec/protobuf": "0.86.0", "@typespec/rest": "0.86.0", "@typespec/sse": "0.86.0", "@typespec/streams": "0.86.0", "@typespec/versioning": "0.86.0", "ajv": "8.20.0", "ajv-draft-04": "1.0.0", "apache-arrow": "21.2.0", "avsc": "5.7.9", "buffer": "6.0.3", "flatbuffers": "25.9.23", "graphql": "17.0.2", "jsonld": "9.0.0", "n3": "2.7.12", "rdf-literal": "2.0.0", "rdf-validate-shacl": "0.6.5", "util": "0.12.5", "yaml": "2.9.1" } }, "sha512-7LRZmcCgDtR9ufeMIi9PikYX15Zz6yOCCBCBIVzz6xjDoLw1t28i9dYqe4tigWbWDtyz0OF05bg0386zJBBYSg=="],
 
     "@vocabulary/sh": ["@vocabulary/sh@1.1.6", "", { "peerDependencies": { "@rdfjs/types": "^2.0.0" } }, "sha512-8IfAQoKh57THz8LA2+n1jaY/VC2XaqMNSsJgzBKSSrj20y5PSMAawb6dMsxoLxqDIPBDs1TFRl/9CijUnwbBUA=="],
 

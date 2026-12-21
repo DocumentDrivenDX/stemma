@@ -6,6 +6,9 @@
   "workspaces": [
     "packages/*"
   ],
+  "overrides": {
+    "@umf/core": "npm:@documentdrivendx/umf-core@0.10.19"
+  },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
     "@documentdrivendx/arras-ui": "0.8.1",
