@@ -63,6 +63,23 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   const root = requireProject(options);
   const rel = projectRelative(root, dir ?? "report");
   const base = join(root, rel);
+  // CONTRACT-006 I: every step from the project root down to the report folder
+  // is lstat'd before anything below it is read. A linked report folder, or a
+  // linked parent of one, would be followed by every read below, and the
+  // template named in report.json would then come from outside the project.
+  const folder = rel.split("/").filter((segment) => segment !== "" && segment !== ".");
+  for (let i = 1; i <= folder.length; i++) {
+    const part = folder.slice(0, i).join("/");
+    let step;
+    try {
+      step = lstatSync(join(root, part));
+    } catch {
+      throw new InvalidInput(`${rel}/report.json does not exist.`);
+    }
+    if (!step.isDirectory()) {
+      throw new InvalidInput(`${part} is not a plain directory inside the project, so the path to ${rel} leaves the project at ${part}; nothing below it is read.`);
+    }
+  }
   const specPath = join(base, "report.json");
   if (!existsSync(specPath)) throw new InvalidInput(`${rel}/report.json does not exist.`);
   const spec = readJson(specPath, `${rel}/report.json`) as ReportSpec;
@@ -72,7 +89,32 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   const corpus = openCorpus(root);
   const settings = corpus.settings.data!;
   const include = Array.isArray(settings.bibliography_include) ? settings.bibliography_include.map(String) : [];
-  const template = readFileSync(join(base, spec.manuscript), "utf8");
+  // CONTRACT-006 I: "manuscript" is the template's file name. It is read only
+  // inside the report folder and never through a link, as readReport applies for
+  // the explorer (CONTRACT-005 L): every parent a plain directory, the template
+  // itself a plain file.
+  const name = spec.manuscript;
+  const segments = name.split("/");
+  const templatePath = join(base, ...segments);
+  const confined = !name.includes("\\") && !name.includes("\0") && !/^[A-Za-z]:/.test(name)
+    && !segments.some((segment) => segment === "" || segment === "." || segment === "..");
+  const parentsPlain = confined && segments.slice(0, -1).every((_, i) => {
+    try {
+      return lstatSync(join(base, ...segments.slice(0, i + 1))).isDirectory();
+    } catch {
+      return false;
+    }
+  });
+  let templateStat;
+  try {
+    templateStat = lstatSync(templatePath);
+  } catch {
+    // Missing, or not readable: refused below.
+  }
+  if (!confined || !parentsPlain || !templateStat?.isFile()) {
+    throw new InvalidInput(`The template that ${rel}/report.json names, "${name}", is not a plain file inside ${rel}/, so it is not read.`);
+  }
+  const template = readFileSync(templatePath, "utf8");
   let built;
   try {
     built = buildReport(corpus, spec, template, include);
