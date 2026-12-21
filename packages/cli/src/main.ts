@@ -186,7 +186,7 @@ export async function main(argv: string[]): Promise<number> {
       : error instanceof UnsupportedFile ? new CommandError(5, "unsupported_file", error.message)
       : error instanceof Unconvertible ? new CommandError(5, "invalid_input", `${error.message} Nothing was written.`)
       : error instanceof DuplicateOriginal ? new CommandError(5, "already_held", `A source file already holds this original: ${error.holders.map((h) => `source ${h.source} (${h.text})`).join(", ")}. Nothing was written and nothing was merged. To add another conversion or attach it to another source, name that source with --source.`, error.holders.map((h) => h.source))
-      : error instanceof ProjectBusy ? new CommandError(3, "busy", "Another Stemma command is writing in this project. Wait for it to finish. If none is running, delete .stemma/write.lock.")
+      : error instanceof ProjectBusy ? new CommandError(3, "busy", `Another Stemma command is writing in this project. Wait for it to finish. If none is running, delete .stemma/write.lock${error.guard ? ".reclaim" : ""}.`)
       : error instanceof MigrationRefused ? new CommandError(5, "migration_refused", error.message)
       : error instanceof MigrationInterrupted ? new CommandError(5, "stale_input", `Migration recovery stopped because ${error.message} changed. Inspect the working tree and restore the pre-migration files from Git if needed.`, [error.message])
       : error instanceof StaleInput ? new CommandError(5, "stale_input", "A file changed while the command ran, so nothing was written. Run it again.", [error.message])
