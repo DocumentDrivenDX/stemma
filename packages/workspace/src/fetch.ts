@@ -73,10 +73,10 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
       const chunks: Uint8Array[] = [];
       let size = 0;
       for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
-        if (size >= KEPT_START) break;
         const piece = chunk.subarray(0, KEPT_START - size);
         chunks.push(piece);
         size += piece.length;
+        if (size >= KEPT_START) break;
       }
       return { bytes: new Uint8Array(Buffer.concat(chunks)), status: response.status, url: url.href };
     }

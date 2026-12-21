@@ -35,6 +35,31 @@ describe("quote.page judges every occurrence (CONTRACT-002 D)", () => {
     expect(page.outcome).toBe("pass");
     expect(page.reason_code).toBeUndefined();
   });
+
+  test("judging many occurrences stays linear in the text, not quadratic in the hits", () => {
+    const sentence = "The reef grows slowly.";
+    const repeat = 4000;
+    const pages: Page[] = [{ label: "1", blocks: [{ role: "paragraph", content: Array.from({ length: repeat }, () => sentence).join(" ") }] }];
+    const c = corpus("", pages);
+    const views = new SourceTexts(c).of(VOLUME).views;
+    // Warm the fold so only the search's scans are counted.
+    for (const view of views) for (const stream of ["main", "notes"] as const) view.folded(stream);
+    const real = String.prototype.indexOf;
+    let scans = 0;
+    String.prototype.indexOf = function (this: string, ...args: Parameters<String["indexOf"]>) {
+      scans++;
+      return real.apply(this, args);
+    };
+    let found;
+    try {
+      found = occurrences(views, sentence);
+    } finally {
+      String.prototype.indexOf = real;
+    }
+    expect(found).toHaveLength(repeat);
+    // One pass over the places, not one pass per occurrence: a handful of scans per hit at most.
+    expect(scans).toBeLessThan(repeat * 3 + 50);
+  });
 });
 
 describe("quote.page reads a kept hyphen only where the words are not found as printed", () => {
