@@ -204,6 +204,20 @@ describe("citations in a chapter file", () => {
     ]);
   });
 
+  test("a figure counts in the source unless a letter stands against it, save a whole currency code or abbreviation", () => {
+    // Invented page holds the figure 37 beside units, symbols, currency codes, another script, and trailing letters.
+    const held: Page[] = [{ label: "1", blocks: [{ role: "paragraph", content: "It ran 37km, cost $37m, weighed 37kg, spent US$37, paid USD37, owed Rs37, ran on its 37th day, lasted 37a turns, reached 37per cent, and 約37人 came." }] }];
+    const cited = run(corpus(["# A chapter", "", `The survey counted 37 sites.[@volume1850 page="1"]`, ""].join("\n"), { pages: held, records: [] }));
+    expect(verdicts(cited.results, "number.present")).toEqual([["pass", undefined]]);
+  });
+
+  test("a figure written against a letter that is not a whole currency code is another token, and digit boundaries still hold", () => {
+    // Invented page holds A37 and XUSD37 only: neither is the figure 37, and the bare digit boundary still rules out 137.
+    const pages: Page[] = [{ label: "1", blocks: [{ role: "paragraph", content: "Lot A37 was stored, the scan read XUSD37, and the tally reached 137." }] }];
+    const { results } = run(corpus(["# A chapter", "", `The survey counted 37 sites.[@volume1850 page="1"]`, ""].join("\n"), { pages, records: [] }));
+    expect(of(results, "number.present").map((r) => [value(r, "not_found"), r.outcome, r.reason_code])).toEqual([["37", "fail", "figure_absent"]]);
+  });
+
   test("a figure cited at the page that holds it passes; one held only on another page fails the cited page", () => {
     // Invented pages hold the figures; this corpus brings its own records, so no passage binds an anchor.
     const pages: Page[] = [
