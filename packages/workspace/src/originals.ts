@@ -2,7 +2,7 @@
 // are never written into the project's tracked files. A fetched or supplied
 // original may be kept in `.stemma/originals/<sha256>`, which git ignores;
 // nothing depends on it.
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync,
   statSync, writeFileSync,
@@ -112,9 +112,11 @@ export function cacheOriginal(root: string, bytes: Uint8Array, sha256: string): 
   const directory = cacheDirectory(root);
   mkdirSync(directory, { recursive: true });
   const target = join(directory, sha256);
-  const temporary = `${target}.tmp`;
+  // A random name opened with `wx` fails if it already exists as a link or file,
+  // so bytes are never written through one planted at the old `.tmp` name.
+  const temporary = `${target}.${randomBytes(6).toString("hex")}.tmp`;
   try {
-    writeFileSync(temporary, bytes);
+    writeFileSync(temporary, bytes, { flag: "wx" });
     renameSync(temporary, target);
   } finally {
     rmSync(temporary, { force: true });
