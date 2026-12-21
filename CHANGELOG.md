@@ -5,6 +5,10 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- The skill now gives the page-map format that `--page-map` and
+  `source pages --out` use (segments of file pages counted from 0, each `style`
+  and its labels, and the `evidence` values), with the example of a single page
+  image that prints no number. Until now it was found only in the code.
 - A `record.valid` finding for a missing or malformed `lid` now says what a link
   ID is (1 to 32 lowercase letters or digits, unique in the record and never
   reused) and gives an example, and the skill's record guidance shows `lid` in
