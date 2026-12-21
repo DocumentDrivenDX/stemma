@@ -16,7 +16,7 @@ import {
 import {
   FetchRefused, fetchBytes, findOriginal, hashFile, IMAGE_TYPES, type Original, randomToken, readOriginal, runBeforeProjectWrite, writeProjectFile, writeStaged, writeSourceDirectory,
 } from "@stemma/workspace";
-import { CommandError, emit, namedFile, openCorpus, type Options, reportRecords, requireActor, requireProject, tools, usageError, USER_AGENT, written } from "./context.ts";
+import { CommandError, callerDir, emit, namedFile, namedPath, openCorpus, type Options, reportRecords, requireActor, requireProject, tools, usageError, USER_AGENT, written } from "./context.ts";
 import { TIME } from "./enrich.ts";
 import { convertOriginal, proposalFor, readPdfCopy, suppliedPages } from "./conversion.ts";
 
@@ -71,8 +71,8 @@ function proposalText(proposal: Proposal): string[] {
 
 export async function sourcePages(options: Options, file: string | undefined): Promise<number> {
   if (!file) throw usageError("source pages needs an original file.");
-  const base = options.project ? resolve(options.project) : process.cwd();
-  const original = readOriginal(resolve(base, file), LIMITS.input_bytes);
+  const base = options.project ? resolve(callerDir(), options.project) : callerDir();
+  const original = readOriginal(namedPath(base, file), LIMITS.input_bytes);
   const layer = namedFile(base, options["text-layer"], LIMITS.text_bytes);
   let pages: string[];
   let embedded: string[] | undefined;
@@ -451,7 +451,7 @@ export async function sourceVerify(options: Options, id: string | undefined): Pr
   const root = requireProject(options);
   const corpus = openCorpus(root);
   const tie = corpus.texts.get(id)?.manifest.data!.original;
-  const original = readOriginal(resolve(root, options.original), LIMITS.input_bytes, isObject(tie) && isObject(tie.repository_file));
+  const original = readOriginal(namedPath(root, options.original), LIMITS.input_bytes, isObject(tie) && isObject(tie.repository_file));
   const done = await reconvert(root, corpus, id, { ...original, name: options.original }, actor);
   if (!done.reconvertible) {
     emit(options, { text: id, original_matches: true, ...done }, "The file is the recorded original: its digest matches. Its text was supplied by a tool or typed, so Stemma cannot make it again; compare it with `source compare` or record a review.\n");

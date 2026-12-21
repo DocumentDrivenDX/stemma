@@ -5,6 +5,15 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- A relative path given to a command (`--input` of `report record`, `record add`,
+  `passage capture` and the other recording commands, the original of
+  `source pages`, `--page-map` and the other named files, and `--project`) is now
+  read from the directory the command was run from. The launchers start the
+  command line in the plugin root, so they pass that directory in
+  `STEMMA_CALLER_DIR`. A path found in the project is still read from there, as
+  before. Until now such a path was looked for only in the project or the plugin
+  root, and "The input file cannot be read" did not say where it had looked; it
+  now names both places.
 - A `reference.implicit` finding's evidence now carries the match, `exact` or
   `near`, beside the locus of the allusive sentence: CONTRACT-002 C asks the
   finding to name the sentence, the kind and the match, and until now the

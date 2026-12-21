@@ -138,5 +138,5 @@ if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) { Stop-Stemma 'this copy 
 $cache = Join-Path $data 'transpiler-cache'
 if ($rest[0] -ceq 'mcp') { $cache = '0' }
 # The data directory also holds the pinned Typst, which `build report --pdf` fetches and checks.
-$done = Start-Program $bun ($isolation + @($cli) + $rest) @{ BUN_RUNTIME_TRANSPILER_CACHE_PATH = $cache; STEMMA_DATA = $data } $false
+$done = Start-Program $bun ($isolation + @($cli) + $rest) @{ BUN_RUNTIME_TRANSPILER_CACHE_PATH = $cache; STEMMA_DATA = $data; STEMMA_CALLER_DIR = (Get-Location -PSProvider FileSystem).ProviderPath } $false
 exit $done.Code

@@ -130,6 +130,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
     "browse-rebuild": "rebuilding while serving",
     "browse-server": "the local server's limits and refusals",
     "browse-takeover": "another program taking the server's port",
+    "caller-paths": "relative paths read from where the command was run, through the built command line",
     "documents-browser": "the documents view in a browser, offline and served, by keyboard, on a phone and with thousands of sources",
     enrich: "enriching records from lookups",
     evidence: "evidence labels in built reports",
