@@ -312,12 +312,25 @@ export function planMigration(root: string) {
     }
   }
   if (changes.length > 0) validate(changes);
+  // The digest binds the plan to the bytes on disk, not to the order the
+  // filesystem enumerates them in. Git commands such as `sparse-checkout disable`
+  // rewrite files and change directory entry order without changing a byte, so
+  // every array folded into the digest is put in a stable order first.
+  const byPathThenContent = (a: { path?: string }, b: { path?: string }): number => {
+    const pa = a.path ?? "";
+    const pb = b.path ?? "";
+    if (pa !== pb) return pa < pb ? -1 : 1;
+    const sa = JSON.stringify(a);
+    const sb = JSON.stringify(b);
+    return sa === sb ? 0 : sa < sb ? -1 : 1;
+  };
   const digest = sha256(canonical({
     origin: origin ?? {},
     inputs: [...content.records, ...content.sources, ...content.catalog ?? [], content.settings]
       .map((file) => [file.path, sha256(file.bytes!)]).sort(([a], [b]) => a! < b! ? -1 : a! > b! ? 1 : 0),
-    changes: changes.map(({ path, before, bytes }) => ({ path, before, after: sha256(bytes) })),
-    remove, left,
+    changes: changes.map(({ path, before, bytes }) => ({ path, before, after: sha256(bytes) })).sort(byPathThenContent),
+    remove: [...remove].sort(byPathThenContent),
+    left: [...left].sort(byPathThenContent),
   }));
   const previouslyReverted = !content.catalogExpectation && records.size > 0
     && Boolean(history && !("unverifiable" in history) && (history.reverted.size > 0 || (history.rolledBack?.size ?? 0) > 0));
