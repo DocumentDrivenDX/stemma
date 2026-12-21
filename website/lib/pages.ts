@@ -307,6 +307,8 @@ const PLAIN_CHECKS: { id: string; question: string; looks: string; limit: string
     limit: "It reads only those two forms, right beside the concept's name, and only names your project records. Credit given in other words is not checked." },
   { id: "claim.inactive", question: "Does your text still rest on a claim you have given up?", looks: "A passage of your manuscript linked to a claim you have since retired is listed, so that you can reread it.",
     limit: "It reads only passages you or the assistant linked to a claim. It does not read what they say." },
+  { id: "reference.implicit", question: "Does a sentence repeat a claim without citing it?", looks: "Where no citation holds a claim you have recorded, a sentence of your manuscript that has no citation and repeats the claim's words, exactly or nearly, is listed.",
+    limit: "It compares words only, so the same idea put differently is not found. It cannot tell whether you meant the likeness, or whether any source supports it." },
   { id: "cite.unlinked", question: "What is each citation there for?", looks: "Citations not linked to a recorded claim, in your manuscript or without one in your citation records, are listed for information. They are not problems, and nothing needs doing.",
     limit: "A link records what the citation is meant to bear on. It does not show that the source supports it." },
   { id: "review.listed", question: "Is everyone your records name as a person on your list of reviewers?", looks: "Where your project lists its reviewers, a record that names someone else as the person who wrote, reviewed or decided something is listed, with the name. Nothing is refused, and no review mark changes.",
