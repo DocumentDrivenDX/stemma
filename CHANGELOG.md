@@ -13,6 +13,12 @@ notes GitHub writes from its pull requests.
   citation. A kept HTTP status (404, or 410 for refetch) now streams only the
   first 4096 bytes of its body and stops, instead of buffering an unbounded
   response in memory before slicing it.
+- Writes of ignored state no longer follow a planted link: the originals cache
+  writes `.stemma/originals/<digest>` through a random temp name opened with an
+  exclusive create, and pending-catalog saves write
+  `.stemma/pending-catalog.json` the same way instead of through a predictable
+  pid-named temp file. A symlink or hard link planted at either temp name is now
+  left untouched, and no other file is overwritten.
 - The benchmark now measures SD-016's accept thresholds against a saved
   main-branch baseline (`docs/stemma/02-design/benchmark-baseline-2026-12-15.txt`):
   run `bun tests/benchmark/run-benchmark.ts --baseline <file>` after

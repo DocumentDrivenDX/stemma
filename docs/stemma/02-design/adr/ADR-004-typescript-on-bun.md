@@ -39,14 +39,14 @@ them nor runs them.
 | Tool | Pin | Use |
 |---|---|---|
 | umf-visual 0.7.0 (MIT OR Apache-2.0) | Release tarball `https://github.com/DocumentDrivenDX/umf-visual/releases/download/v0.7.0/documentdrivendx-umf-visual-0.7.0.tgz`, release SHA-256 `f03f5bf6964c7c0d738f7ac0639d93f933edc12c49497c091e440ee21130324d`; `bun.lock` integrity `sha512-BNj1R+IzM6LnRwxVEwJ/r3LfqqV6fWK3GXmeYRyM2dex7vvZ8WmATUIZaASR9UsAteUTQRdop2U6w3xnTSbI1g==` | Renders the documentation microsite's diagrams at `./scripts/dev.sh docs` time and in its staleness check (DESIGN.md, Generated diagrams) |
-| `@umf/core` 0.5.7 (MIT OR Apache-2.0), required by umf-visual | Release tarball `https://github.com/DocumentDrivenDX/umf/releases/download/umf-v0.5.7/umf-sdk.tgz`, release SHA-256 `cd851d3338b1b2af79197cbafaeefdd03a8aac3e02373a893ddd5d07a930ab26` | The same |
+| `@documentdrivendx/umf-core` 0.10.19 (MIT OR Apache-2.0), installed as `@umf/core` | npm registry, by a `package.json` override in place of the archive umf-visual 0.7.0 names, which its release no longer serves; tarball SHA-256 `88f5379cf4df6ae812ae4ae6493f5348107e23b0248a45206211710213602f80`; `bun.lock` integrity `sha512-7LRZmcCgDtR9ufeMIi9PikYX15Zz6yOCCBCBIVzz6xjDoLw1t28i9dYqe4tigWbWDtyz0OF05bg0386zJBBYSg==` | The same |
 | Lini 1.1.0 runtime (MIT), bundled in the umf-visual tarball | `lini_wasm.js` SHA-256 `0dd52206dd4bbb398560b522b4e0650ee1f3c5a94682a846102f33ded3938d46`, `lini_wasm_bg.wasm` SHA-256 `e42530f8cffe6b37171f80fe809829528696ab05bb076601b2efed2418941180`; the renderer checks both before use. It is served to the renderer from `node_modules` by a server that listens on 127.0.0.1 for the length of the run | The same |
 
-The two tarballs come from GitHub releases, not the npm registry; `bun.lock`
-records a digest for each, and installs run with `--frozen-lockfile` and
-`--ignore-scripts`. Their npm dependencies come from the registry. They add about
-250 MB to `node_modules`, and loading umf-visual with `@umf/core` takes several
-seconds, so only the docs run and its check load them.
+The umf-visual tarball comes from a GitHub release and `@umf/core` from the npm
+registry; `bun.lock` records a digest for each, and installs run with
+`--frozen-lockfile` and `--ignore-scripts`. Their npm dependencies come from the
+registry. They add about 500 MB to `node_modules`, and loading umf-visual with
+`@umf/core` takes several seconds, so only the docs run and its check load them.
 
 ## Why We Chose This
 
