@@ -57,6 +57,8 @@ describe("reference.implicit (SD-016 slice 4b)", () => {
     // The template carries structured values only, never the manuscript's words.
     expect(result.message).not.toContain("lagoon");
     expect(evidenceOf(result, "locus")).toMatch(/^chp-[0-9a-z]+#[0-9a-f]{12}#0$/);
+    // CONTRACT-002 C: the evidence names the match beside the locus.
+    expect(evidenceOf(result, "match")).toBe("exact");
     expect(JSON.stringify(result)).not.toContain(WORDS);
   });
 
@@ -71,6 +73,7 @@ describe("reference.implicit (SD-016 slice 4b)", () => {
     const near = implicit(corpus({ chapter: "# A chapter\n\nNothing more is known of the lagoon itself.\n" }));
     expect(near).toHaveLength(1);
     expect(evidenceOf(near[0]!, "locus")).toMatch(/^chp-[0-9a-z]+#[0-9a-f]{12}#0$/);
+    expect(evidenceOf(near[0]!, "match")).toBe("near");
     // Five words fall under the six a near match needs; eight sharing only two stay well under the threshold.
     expect(implicit(corpus({ chapter: "# A chapter\n\nThe lagoon hums at dusk.\n" }))).toEqual([]);
     expect(implicit(corpus({ chapter: "# A chapter\n\nThe lagoon held deep water and little else.\n" }))).toEqual([]);

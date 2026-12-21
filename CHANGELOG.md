@@ -5,6 +5,10 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- A `reference.implicit` finding's evidence now carries the match, `exact` or
+  `near`, beside the locus of the allusive sentence: CONTRACT-002 C asks the
+  finding to name the sentence, the kind and the match, and until now the
+  evidence named only where the sentence stands. (SD-016, slice 4b)
 - `quote.page` now judges every occurrence of a quotation, past the former cap of
   fifty, so a quotation whose later occurrence lies wholly on the cited page
   passes as CONTRACT-002 D requires instead of failing `wrong_page`; and it tries
