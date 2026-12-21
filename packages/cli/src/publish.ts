@@ -63,6 +63,23 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   const root = requireProject(options);
   const rel = projectRelative(root, dir ?? "report");
   const base = join(root, rel);
+  // CONTRACT-006 I: every step from the project root down to the report folder
+  // is lstat'd before anything below it is read. A linked report folder, or a
+  // linked parent of one, would be followed by every read below, and the
+  // template named in report.json would then come from outside the project.
+  const folder = rel.split("/").filter((segment) => segment !== "" && segment !== ".");
+  for (let i = 1; i <= folder.length; i++) {
+    const part = folder.slice(0, i).join("/");
+    let step;
+    try {
+      step = lstatSync(join(root, part));
+    } catch {
+      throw new InvalidInput(`${rel}/report.json does not exist.`);
+    }
+    if (!step.isDirectory()) {
+      throw new InvalidInput(`${part} is not a plain directory inside the project, so the path to ${rel} leaves the project at ${part}; nothing below it is read.`);
+    }
+  }
   const specPath = join(base, "report.json");
   if (!existsSync(specPath)) throw new InvalidInput(`${rel}/report.json does not exist.`);
   const spec = readJson(specPath, `${rel}/report.json`) as ReportSpec;

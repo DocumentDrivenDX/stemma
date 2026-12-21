@@ -79,4 +79,23 @@ describe("where the template comes from", () => {
     expect(done.exitCode).toBe(5);
     expect(existsSync(join(copy, "report/report.md"))).toBe(false);
   }, 120_000);
+
+  test.skipIf(WINDOWS)("refuses --check through a linked parent of the report folder, and reads nothing outside it", () => {
+    const work = temporary();
+    const copy = smallProject(join(work, "small"));
+    // The report moves under a folder that is a link out of the project, holding
+    // a template whose bytes must never reach the report.
+    const away = join(work, "away");
+    mkdirSync(join(away, "docs"), { recursive: true });
+    cpSync(join(copy, "report"), join(away, "docs/report"), { recursive: true });
+    writeFileSync(join(away, "docs/report/report.src"), "outside template content\n");
+    rmSync(join(copy, "report"), { recursive: true });
+    symlinkSync(join(away, "docs"), join(copy, "docs"));
+
+    const done = run(copy, "build", "report", "docs/report", "--check");
+    expect(done.stderr.toString()).toContain("leaves the project");
+    expect(done.exitCode).toBe(5);
+    expect(done.stdout.toString()).not.toContain("outside template content");
+    expect(readFileSync(join(away, "docs/report/report.src"), "utf8")).toBe("outside template content\n");
+  }, 120_000);
 });
