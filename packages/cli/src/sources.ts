@@ -334,7 +334,7 @@ export async function sourceConvert(given: Options, files: string[]): Promise<nu
   const corpus = openCorpus(root);
   const named = namedRepository(given);
   const originals = [...files, ...(given.image ?? [])].map((f) => {
-    const path = resolve(root, f);
+    const path = namedPath(root, f);
     return readOriginal(path, LIMITS.input_bytes, named !== undefined || capturedAsRepository(corpus, given.source, path));
   });
   const { options, upstream } = asCaptured(corpus, given, originals);

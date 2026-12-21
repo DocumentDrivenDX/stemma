@@ -59,6 +59,14 @@ describe("a relative path is read from where the command was run", () => {
     expect(done.code).toBe(0);
   });
 
+  test("`source convert` reads its file beside the author", () => {
+    const { root, caller } = setUp();
+    writeFileSync(join(caller, "page.html"), "<!doctype html><html><body><main><h1>Invented</h1><p>An invented page.</p></main></body></html>");
+    const done = run(caller, "source", "convert", "page.html", "--acquired-at", "2026-12-17T10:00:00Z", "--actor", "person:A", "--project", root);
+    expect([done.code, done.err]).toEqual([0, ""]);
+    expect(done.out).toContain("Wrote the source file");
+  });
+
   test("a relative --project is the author's too", () => {
     const { root, caller } = setUp();
     const done = run(join(root, ".."), "record", "add", "source", "--input", join(caller, "source.json"), "--actor", "person:A", "--project", "reef");

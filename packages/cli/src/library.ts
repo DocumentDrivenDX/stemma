@@ -7,7 +7,7 @@ import { type Actor, renderFindings } from "@stemma/core";
 import { exportLibrary, importLibrary, type ImportReport, type ImportResult, LEGACY_LIMITS, type LegacyFormat, type LossReport } from "@stemma/intake";
 import { canonical, citationKeys, isObject, isRetired, type JsonObject, loadCorpus, recordPath } from "@stemma/records";
 import { checkNewFile, randomToken, readProject, RefusedOutput, withWriteLock, writeNewFile, writeProjectFile, writeStaged } from "@stemma/workspace";
-import { actorOf, CommandError, emit, namedFile, openCorpus, type Options, requireProject, usageError, written } from "./context.ts";
+import { actorOf, CommandError, emit, namedFile, namedPath, openCorpus, type Options, requireProject, usageError, written } from "./context.ts";
 
 const SOFTWARE: Actor = { kind: "software", name: "stemma import" };
 const FORMATS: Record<string, LegacyFormat> = { "csl-json": "csl_json", biblatex: "biblatex", ris: "ris" };
@@ -76,7 +76,7 @@ export function importCommand(options: Options, named: string[]): number {
   const format = formatOf(options);
   const root = requireProject(options);
   openCorpus(root);
-  const path = resolve(root, file);
+  const path = namedPath(root, file);
   let size = 0;
   try {
     const stat = statSync(path);

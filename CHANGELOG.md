@@ -27,8 +27,10 @@ notes GitHub writes from its pull requests.
   every `contributions` entry. A contribution written without one was recorded
   and then reported with no word on what `lid` meant.
 - A relative path given to a command (`--input` of `report record`, `record add`,
-  `passage capture` and the other recording commands, the original of
-  `source pages`, `--page-map` and the other named files, and `--project`) is now
+  `passage capture` and the other recording commands, the originals of
+  `source pages` and `source convert`, `ingest --plan`, the file of `import`,
+  `takeover` and `specialist import`, `--page-map` and the other named files,
+  and `--project`) is now
   read from the directory the command was run from. The launchers start the
   command line in the plugin root, so they pass that directory in
   `STEMMA_CALLER_DIR`. A path found in the project is still read from there, as
