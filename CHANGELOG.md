@@ -5,6 +5,10 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- A `reference.implicit` finding's evidence now carries the match, `exact` or
+  `near`, beside the locus of the allusive sentence: CONTRACT-002 C asks the
+  finding to name the sentence, the kind and the match, and until now the
+  evidence named only where the sentence stands. (SD-016, slice 4b)
 - The benchmark now measures SD-016's accept thresholds against a saved
   main-branch baseline (`docs/stemma/02-design/benchmark-baseline-2026-12-15.txt`):
   run `bun tests/benchmark/run-benchmark.ts --baseline <file>` after

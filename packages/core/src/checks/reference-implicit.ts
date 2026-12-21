@@ -26,7 +26,11 @@ export function referenceImplicitResults(corpus: Corpus): Result[] {
     return [result({
       check: CHECK, outcome: "fail", reason: "allusion",
       subject: id, locus: allusion.locus,
-      evidence: [{ name: "locus", class: "location", value: allusion.locus }],
+      // CONTRACT-002 C names the sentence, the kind and the match, so the match rides beside the locus.
+      evidence: [
+        { name: "locus", class: "location", value: allusion.locus },
+        { name: "match", class: "metadata", value: allusion.match },
+      ],
     })];
   });
 }
