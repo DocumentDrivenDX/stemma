@@ -446,7 +446,10 @@ names, such as the types `book`, `chapter`, `article-journal`,
 `publisher-place`, `container-title`, `collection-title`, `genre`, `number`,
 `version` and `URL`, the date variable `accessed`, and the locator terms `page`,
 `paragraph`, `chapter` and `section`. Authors and editors go in
-`contributions`, the date of issue in `issued`. The record is still used. A type
+`contributions`, each entry with a `lid` of its own (1 to 32 lowercase letters
+or digits, unique in the record and never reused, as in `{"lid": "a1", "role":
+"author", "as_printed": {…}}`; the same holds for a source's `relations`), the
+date of issue in `issued`. The record is still used. A type
 that a library import kept as given is not reported.
 
 ## The final output reads as scholarship

@@ -5,6 +5,11 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- A `record.valid` finding for a missing or malformed `lid` now says what a link
+  ID is (1 to 32 lowercase letters or digits, unique in the record and never
+  reused) and gives an example, and the skill's record guidance shows `lid` in
+  every `contributions` entry. A contribution written without one was recorded
+  and then reported with no word on what `lid` meant.
 - A relative path given to a command (`--input` of `report record`, `record add`,
   `passage capture` and the other recording commands, the original of
   `source pages`, `--page-map` and the other named files, and `--project`) is now

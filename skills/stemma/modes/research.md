@@ -73,8 +73,11 @@ Your own reading of excerpts is your judgment; say so.
   failed or timed out.
 - `record` takes `type`, `citation_key`, `title`, `contributions`, `issued`,
   `dates`, `bib`, `identifiers` and `locator_label`. A name goes in
-  `contributions` as `{"role": "author", "as_printed": {"family": "…", "given":
-  "…"}}`. `type` is your choice of CSL type.
+  `contributions` as `{"lid": "a1", "role": "author", "as_printed": {"family":
+  "…", "given": "…"}}`. Every entry needs its own `lid`: a short ID of 1 to 32
+  lowercase letters or digits, unique in the record and never changed or reused
+  (`a1`, `a2`, …). Without it the record is still written, and `check` reports it.
+  `type` is your choice of CSL type.
 - A work may be found in several places: give each one. They are places it was
   found, not copies that were obtained.
 - **No secrets and no local paths.** The project may be public, so the command

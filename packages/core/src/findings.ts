@@ -727,6 +727,17 @@ export const TEMPLATES = {
 
 export type TemplateId = keyof typeof TEMPLATES;
 
+/**
+ * What a link ID is, said where one is missing or malformed: an entry of
+ * `contributions`, a source's `relations` or a construct's `relations` names
+ * itself with `lid` (CONTRACT-001, owned link entries).
+ */
+export const LINK_ID_WORDS = 'each entry of this list needs its own `lid`: a short ID, 1 to 32 lowercase letters or digits, unique in this record and never changed or reused, such as {"lid": "a1", "role": "author", …}';
+
+/** The words for a record.valid problem at a field. */
+export const problemWords = (code: ProblemCode, field?: string): string =>
+  (code === "missing_field" || code === "bad_link_id") && field?.endsWith("/lid") ? `${PROBLEMS[code]}: ${LINK_ID_WORDS}` : PROBLEMS[code];
+
 /** One sentence per rule, added to the evidence of a record.valid finding. */
 export const PROBLEMS: Record<ProblemCode, string> = {
   not_an_object: "expected a JSON object",
