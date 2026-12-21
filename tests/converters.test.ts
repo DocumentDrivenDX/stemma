@@ -1,5 +1,6 @@
 // Converters and the source-file format (CONTRACT-007), on invented originals.
 import { describe, expect, test } from "bun:test";
+import { crc32 } from "node:zlib";
 import {
   type Block, decodeText, encodeText, parseBlocks, serializePart, splitFrontMatter, streamsOf, textDigest,
 } from "@stemma/records";
@@ -9,6 +10,7 @@ import {
 import { mediaType } from "@stemma/workspace";
 import { renderQuotation } from "@stemma/core";
 import { zip } from "./helpers.ts";
+import { readZip, ZIP_LIMITS } from "../packages/extract/src/zip.ts";
 import { makePdf, type PdfLineSpec } from "./pdf.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -229,6 +231,43 @@ describe("text-native converters (FR-84)", () => {
     const bomb = zip({ "word/document.xml": "a".repeat(101 * 1024 * 1024) }, 10);
     expect(() => convertDocx(bomb)).toThrow(Unconvertible);
     expect(() => convertDocx(bytes("PK\u0003\u0004 not an archive"))).toThrow(Unconvertible);
+  });
+
+  test("SEC-007 a stored entry cannot pass the entry cap by stating a small size", () => {
+    // A stored entry expands to nothing: its bytes are returned as they are, so the
+    // caps must hold on those bytes, not only on the size the directory states.
+    // The caps are scaled down so the test stays small; the path is the same one
+    // a 150 MiB stored entry would take under ZIP_LIMITS.
+    const limits = { ...ZIP_LIMITS, entry_bytes: 1024, total_bytes: 8192 };
+    /** A one-entry archive holding `text` stored, with the directory stating `stated` (or the true size). */
+    const stored = (name: string, text: string, stated?: number): Uint8Array => {
+      const raw = Buffer.from(text);
+      const local = Buffer.alloc(30);
+      local.writeUInt32LE(0x04034b50, 0);
+      local.writeUInt32LE(crc32(raw) >>> 0, 14);
+      local.writeUInt32LE(raw.length, 18);
+      local.writeUInt32LE(stated ?? raw.length, 22);
+      local.writeUInt16LE(name.length, 26);
+      const central = Buffer.alloc(46);
+      central.writeUInt32LE(0x02014b50, 0);
+      central.writeUInt32LE(crc32(raw) >>> 0, 16);
+      central.writeUInt32LE(raw.length, 20);
+      central.writeUInt32LE(stated ?? raw.length, 24);
+      central.writeUInt16LE(name.length, 28);
+      const end = Buffer.alloc(22);
+      end.writeUInt32LE(0x06054b50, 0);
+      end.writeUInt16LE(1, 10);
+      end.writeUInt32LE(central.length + name.length, 12);
+      end.writeUInt32LE(local.length + name.length + raw.length, 16);
+      return new Uint8Array(Buffer.concat([local, Buffer.from(name), raw, central, Buffer.from(name), end]));
+    };
+    // The audit's shape: the directory states 10 bytes, but 2 KiB of stored markup
+    // follows, over the 1 KiB entry cap. Without the check the bytes come back as text.
+    const liar = stored("word/document.xml", `<w:document>${"x".repeat(2048)}</w:document>`, 10);
+    expect(() => readZip(liar, limits).text("word/document.xml")).toThrow(Unconvertible);
+    // A stored entry whose bytes match its stated size still reads.
+    const honest = stored("mimetype", "application/epub+zip");
+    expect(readZip(honest, limits).text("mimetype")).toBe("application/epub+zip");
   });
 
   test("empty text is refused rather than captured", () => {
