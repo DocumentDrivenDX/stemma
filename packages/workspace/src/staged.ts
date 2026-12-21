@@ -18,7 +18,7 @@ const STAGING = ".stemma/staging";
 
 /** Another command is writing in this project. */
 export class ProjectBusy extends Error {
-  /** `guard` is the takeover guard that stood in the way: the file to delete where no command is running. */
+  /** `guard` is the lock guard that stood in the way: the file to delete where no command is running. */
   constructor(message: string, readonly guard?: string) {
     super(message);
   }
@@ -64,8 +64,8 @@ const held = new Map<string, number>();
 
 const keyOf = (root: string): string => join(realpathSync.native(root), LOCK);
 
-/** Where a takeover of a lock has got to; a test brings in another command at each. */
-export type TakeoverStep = "held" | "stale" | "guarded" | "checked" | "removed" | "taken";
+/** Where the making of a lock has got to; a test brings in another command at each. */
+export type LockStep = "guarded" | "stale" | "removed" | "taken";
 
 /** Makes a lock file that names this process; false where there is one already. */
 function make(path: string): boolean {
@@ -78,11 +78,11 @@ function make(path: string): boolean {
   }
 }
 
-/** The process a lock file names: 0 where it names none, nothing where there is no file. */
+/** The process a lock file names: 0 where its record is incomplete or names none, nothing where there is no file. */
 function holderOf(path: string): number | undefined {
   try {
-    const pid = Number(readFileSync(path, "utf8").trim());
-    return Number.isInteger(pid) && pid > 0 ? pid : 0;
+    // Only a whole line counts: the first digits of a number cut short name another process.
+    return Number(/^([1-9]\d*)\n$/.exec(readFileSync(path, "utf8"))?.[1] ?? 0);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return undefined;
@@ -95,32 +95,21 @@ export function releaseLock(path: string): void {
 }
 
 /**
- * Makes a lock file, or throws ProjectBusy where a running process holds it. One
- * left by a process that has ended is taken over, by one command at a time: the
- * one that makes the guard file beside it. No command removes a guard it did not
- * make, and none moves or removes the lock of a running process.
+ * Makes a lock file, or throws ProjectBusy where a running process holds it.
+ * One left by a process that has ended is taken over. Every lock is made by one
+ * command at a time, the one that makes the guard file beside it, so none is
+ * made between reading an ended holder and removing its lock. No command removes
+ * a guard it did not make.
  */
-export function createLock(path: string, reached: (step: TakeoverStep) => void = () => {}): void {
-  if (make(path)) return;
-  reached("held");
-  const stale = () => {
-    const holder = holderOf(path);
-    if (holder !== undefined && (holder === 0 || running(holder))) throw new ProjectBusy(LOCK);
-    return holder !== undefined;
-  };
-  // Released since the first try: there is nothing to take over.
-  if (!stale()) {
-    if (make(path)) return;
-    throw new ProjectBusy(LOCK);
-  }
-  reached("stale");
+export function createLock(path: string, reached: (step: LockStep) => void = () => {}): void {
   const guard = `${path}.reclaim`;
   if (!make(guard)) throw new ProjectBusy(LOCK, guard);
   try {
     reached("guarded");
-    // Read again: another command may have taken the lock over before this one had the guard.
-    if (stale()) {
-      reached("checked");
+    const holder = holderOf(path);
+    if (holder !== undefined) {
+      if (holder === 0 || running(holder)) throw new ProjectBusy(LOCK);
+      reached("stale");
       rmSync(path, { force: true });
       reached("removed");
     }
