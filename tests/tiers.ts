@@ -133,6 +133,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
     "caller-paths": "relative paths read from where the command was run, through the built command line",
     "documents-browser": "the documents view in a browser, offline and served, by keyboard, on a phone and with thousands of sources",
     enrich: "enriching records from lookups",
+    "few-words": "the warning for a web page with almost no content, through the built command line",
     evidence: "evidence labels in built reports",
     explorer: "the offline explorer page in a browser",
     "explorer-appearance": "the explorer in light, dark and on a phone",

@@ -11,7 +11,7 @@ import {
 } from "@stemma/core";
 import { PDFJS_VERSION, CONVERTER_VERSION, parseTranscription, removeStamps, Unconvertible, withoutStamps } from "@stemma/extract";
 import {
-  canonical, type Corpus, idOf, isObject, isRetired, type JsonObject, parseJson, readVersion, recordedConverter, type RepositoryFile, rulesFor, type VersionBasis, versionWords,
+  type Block, canonical, type Corpus, idOf, isSiteFurniture, isObject, isRetired, type JsonObject, parseJson, readVersion, recordedConverter, type RepositoryFile, rulesFor, type VersionBasis, versionWords,
 } from "@stemma/records";
 import {
   FetchRefused, fetchBytes, findOriginal, hashFile, IMAGE_TYPES, type Original, randomToken, readOriginal, runBeforeProjectWrite, writeProjectFile, writeStaged, writeSourceDirectory,
@@ -163,6 +163,27 @@ function sameText(corpus: Corpus, plan: SourceTextPlan, repository?: RepositoryF
 }
 
 /** Converts and writes one source file. Shared by `source convert` and `ingest`. */
+const WEB_PAGE = new Set(["text/html", "application/xhtml+xml"]);
+/** Fewer words than this in a web page's own content, its site's menus and footers left out, is said. */
+export const FEW_WORDS = 50;
+
+/**
+ * A web page whose content converts to almost no words may be empty, removed (a
+ * closed posting, a "not found" page served as a success) or behind a sign-in.
+ * It is said in the command's output, never refused, and never written into the
+ * source file, so the text and its digests are as any conversion makes them.
+ */
+export function fewWords(converted: { parts: { blocks: Block[] }[] }, mediaType: string | undefined): { words: number; message: string } | undefined {
+  if (mediaType === undefined || !WEB_PAGE.has(mediaType)) return undefined;
+  const words = converted.parts.reduce((n, part) => n + part.blocks.filter((b) => !isSiteFurniture(b))
+    .reduce((m, b) => m + (b.content.match(/[\p{L}\p{N}]+/gu)?.length ?? 0), 0), 0);
+  if (words >= FEW_WORDS) return undefined;
+  return {
+    words,
+    message: `the page's content converted to only ${words} word(s), its site's menus and footers left out. It may be empty, removed (such as a closed posting), or behind a sign-in. Look at the page before citing it; nothing was refused.`,
+  };
+}
+
 export async function convertAndWrite(request: ConvertRequest) {
   const { root, corpus, originals, options, actor } = request;
   const base = root;
@@ -250,7 +271,7 @@ export async function convertAndWrite(request: ConvertRequest) {
     plan = planSourceText(openCorpus(root), planRequest);
   }
   writeSourceDirectory(root, plan.directory, plan.files, plan.records);
-  return { plan, converted, notes, labelled, repository, repeated: false };
+  return { plan, converted, notes, labelled, repository, repeated: false, few: fewWords(converted, original?.media_type) };
 }
 
 /** Whether the named source's capture of this very file says it is from a repository, which decides how it is read. */
@@ -347,11 +368,13 @@ export async function sourceConvert(given: Options, files: string[]): Promise<nu
       : ["  this text has no pages; cite it by chapter or paragraph. No page number is given to it."]),
     printable(versionLine(version ?? (converted.version ? { version: converted.version, version_basis: "gutenberg_header" } : undefined))),
     ...converted.notes.map((n) => `  note: ${printable(n)}`),
+    ...(done.few ? [`  warning: ${done.few.message}`] : []),
     "The text was not compared with the original beyond this conversion.",
     MODEL_NOTICE,
   ].join("\n");
   return reportRecords(options, written(root, [`${plan.directory}/source.md`, ...plan.records.map((r) => r.path)]), `${head}\n`, {
     source: plan.source, text: plan.text, directory: plan.directory, parts: plan.parts, paged: plan.paged, labelled, method: converted.method,
+    ...(done.few ? { few_words: done.few } : {}),
   });
 }
 

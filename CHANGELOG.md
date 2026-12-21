@@ -5,6 +5,12 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- `source convert` and `ingest` now warn when a web page's own content (its
+  site's menus and footers left out) converts to fewer than 50 words: the page
+  may be empty, removed, such as a closed job posting, or behind a sign-in. The
+  page is still written and the command still exits 0; the warning is in the
+  output only (`few_words` in JSON), never in the source file, so its text and
+  digests are unchanged. Until now such a page converted without a word.
 - Before any citation names a document, a `documents` pattern in stemma.json
   that matches no file is reported as `root_matches_nothing_yet`, which says
   there was nothing under it to check yet and that nothing needs doing while the

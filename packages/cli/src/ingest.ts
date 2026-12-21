@@ -215,6 +215,7 @@ export async function ingest(options: Options, check: (options: Options) => numb
         },
       }));
       about(label, `${done.plan.parts} ${done.plan.paged ? "pages" : "sections"} written to ${done.plan.directory}/ (${done.converted.method}${done.plan.paged ? `, ${done.labelled} labelled` : ""})`);
+      if (!done.repeated && done.few) about(label, `warning: ${done.few.message}`, `warning: only ${done.few.words} word(s) of content; look at the page before citing it`);
     }
     writeProjectFile(root, recordPath("upstream", id), canonical(upstream));
     if (repositoryHeld && full) for (const line of repositoryLines(repositoryHeld)) say(line);
