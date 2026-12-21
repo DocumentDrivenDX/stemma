@@ -1,8 +1,9 @@
-// Where `build report` writes: every file it writes stays inside the project, even
-// when the report folder is a symbolic link to a folder outside it or a report file
-// is hard-linked to one outside it.
+// Where `build report` writes and reads: every file it writes stays inside the
+// project, even when the report folder is a symbolic link to a folder outside it
+// or a report file is hard-linked to one outside it, and the template it reads is
+// only ever a plain file inside the report folder, never through a link.
 import { beforeAll, describe, expect, test } from "bun:test";
-import { cpSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { builtCli, temporary, WINDOWS } from "./helpers.ts";
@@ -44,5 +45,38 @@ describe("where the report goes", () => {
     expect(done.exitCode).toBe(0);
     expect(readFileSync(outside, "utf8")).toBe("untouched outside content\n");
     expect(readFileSync(join(copy, "report/report.md"), "utf8")).toContain("Reef");
+  }, 120_000);
+});
+
+describe("where the template comes from", () => {
+  /** Names another template in report.json, then builds and says what came of it. */
+  const buildWith = (manuscript: string, extra: (copy: string, work: string) => void = () => {}) => {
+    const work = temporary();
+    const copy = smallProject(join(work, "small"));
+    extra(copy, work);
+    const spec = JSON.parse(readFileSync(join(copy, "report/report.json"), "utf8")) as Record<string, unknown>;
+    spec.manuscript = manuscript;
+    writeFileSync(join(copy, "report/report.json"), JSON.stringify(spec));
+    return { done: run(copy, "build", "report", "report"), copy };
+  };
+
+  test("refuses a template report.json names outside report/, and writes nothing", () => {
+    for (const name of ["../../outside.src", "/etc/hostname"]) {
+      const { done, copy } = buildWith(name, (_copy, work) => writeFileSync(join(work, "outside.src"), "outside content\n"));
+      expect(done.stderr.toString(), name).toContain(`"${name}"`);
+      expect(done.stderr.toString(), name).toContain("not a plain file inside");
+      expect(done.exitCode, name).toBe(5);
+      expect(existsSync(join(copy, "report/report.md")), name).toBe(false);
+    }
+  }, 120_000);
+
+  test.skipIf(WINDOWS)("refuses a linked template, and does not read through it", () => {
+    const { done, copy } = buildWith("linked.src", (_copy, work) => {
+      writeFileSync(join(work, "outside.src"), "outside content\n");
+      symlinkSync(join(work, "outside.src"), join(_copy, "report/linked.src"));
+    });
+    expect(done.stderr.toString()).toContain("not a plain file inside");
+    expect(done.exitCode).toBe(5);
+    expect(existsSync(join(copy, "report/report.md"))).toBe(false);
   }, 120_000);
 });
