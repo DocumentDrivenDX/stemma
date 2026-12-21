@@ -618,8 +618,8 @@ given. Write temporary input files outside the project.
 
 Run commands that write the project one after another, never in parallel. While
 one runs, another exits 3 with `busy` and writes nothing: wait for the first to
-end, then run it again. Delete `.stemma/write.lock` only when no Stemma command
-is running.
+end, then run it again. Delete `.stemma/write.lock`, or the `.stemma/write.lock.reclaim` that a `busy`
+message names, only when no Stemma command is running.
 
 ## Stemma's tools
 

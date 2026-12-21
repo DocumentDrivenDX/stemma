@@ -227,8 +227,14 @@ hold the lock across their network requests, so another command that writes is
 `--refresh-lookups`, `source locate --fetch`, `resolve`, and
 `build report --pdf` where it fetches Typst. `source enrich --lookup` makes no
 request: it reads a lookup that is already saved. A lock left by a process that
-has ended is taken over. Two commands that take over the same abandoned lock at the
-same moment are not guarded against. A hand edit, and an agent that writes a file
+has ended is taken over. Every command makes the lock while it holds a guard,
+`.stemma/write.lock.reclaim`, which it creates first and removes once it has the
+lock or is refused; under it, a lock is removed only if it names an ended
+process. A lock whose record is incomplete keeps commands `busy`. No command
+removes a guard another made. One left by a command that ended while holding it
+keeps every later command that writes `busy`, and the message says to delete it
+when no command is running.
+A command removes a lock only while it names its own process. A hand edit, and an agent that writes a file
 itself, bypass the lock. `source convert` and `ingest` write a conversion's new
 records and every file of its source directory as one staged write (Data
 Design, Consistency); their other writes replace one file at a time.
@@ -1243,7 +1249,8 @@ no project write lock. It and `restricted mark` each hold a lock on the entry,
 so that two commands, from two copies of a project too, cannot drop a value one
 of them stored. While another holds it, a command exits 3 with `busy`, stores
 nothing, and does not wait; a lock left by a process that has ended is taken
-over.
+over. The entry lock is made under a guard, `<location id>.lock.reclaim`, as the
+write lock is.
 
 A relative `APPDATA` on Windows (one with no drive or share) is not used for
 the default store, as a relative `XDG_CONFIG_HOME` is not used elsewhere.

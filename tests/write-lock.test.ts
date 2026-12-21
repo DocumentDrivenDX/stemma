@@ -1,11 +1,11 @@
 // The project's write lock (Data Design, Consistency; CONTRACT-002 A): every
 // command that writes holds it from its first read, and a conversion is one
 // staged write. All records are invented.
-import { beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canonical } from "@stemma/records";
-import { holdWriteLock, initProject, ProjectBusy, withWriteLock, writeProjectFile, writeSourceDirectory, writeStaged } from "@stemma/workspace";
+import { createLock, holdWriteLock, initProject, ProjectBusy, StoreBusy, type LockStep, withEntryLock, withWriteLock, writeProjectFile, writeSourceDirectory, writeStaged } from "@stemma/workspace";
 import { GROUPS } from "../packages/cli/src/main.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { builtCli, ROOT, temporary } from "./helpers.ts";
@@ -196,6 +196,108 @@ describe("the lock", () => {
     }
     expect(() => writeStaged(root, [{ path: "manuscript/one.md", text: "x" }], new Map())).toThrow("without the project's write lock");
     writeProjectFile(root, ".stemma/reports/check.json", "{}\n");
+  });
+});
+
+describe("taking over the lock of a command that has ended", () => {
+  const ended = (): string => {
+    const child = Bun.spawnSync([process.execPath, "-e", ""]);
+    return `${child.pid}\n`;
+  };
+  const mine = `${process.pid}\n`;
+  const takes = (path: string, reached?: (step: LockStep) => void): boolean => {
+    try {
+      createLock(path, reached);
+      return true;
+    } catch (error) {
+      if (!(error instanceof ProjectBusy)) throw error;
+      return false;
+    }
+  };
+
+  // The one that arrives runs in this process, so a lock it makes names a running one.
+  test.each<LockStep>(["guarded", "stale", "removed", "taken"])("a third command arriving at `%s` leaves one holder", (step) => {
+    const path = join(temporary(), "write.lock");
+    writeFileSync(path, ended());
+    let third: boolean | undefined;
+    const second = takes(path, (at) => {
+      if (at === step) third = takes(path);
+    });
+    expect(third).toBeDefined();
+    expect([second, third].filter(Boolean)).toHaveLength(1);
+    expect(readFileSync(path, "utf8")).toBe(mine);
+    expect(existsSync(`${path}.reclaim`)).toBe(false);
+  });
+
+  test("a holder that gives its lock back and ends while it is being checked leaves one holder", () => {
+    const path = join(temporary(), "write.lock");
+    const stale = ended();
+    writeFileSync(path, stale);
+    let third: boolean | undefined;
+    const kill = process.kill.bind(process);
+    // Between the read of the holder and the answer that it has ended: it releases, and a third command arrives.
+    const spy = spyOn(process, "kill").mockImplementation((pid, signal) => {
+      if (pid === Number(stale) && third === undefined && existsSync(`${path}.reclaim`)) {
+        rmSync(path);
+        third = takes(path);
+      }
+      return kill(pid, signal);
+    });
+    try {
+      const second = takes(path);
+      expect(third).toBeDefined();
+      expect([second, third].filter(Boolean)).toHaveLength(1);
+      expect(readFileSync(path, "utf8")).toBe(mine);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("an incomplete record is not taken over", () => {
+    const path = join(temporary(), "write.lock");
+    for (const record of ["", ended().trim(), "1x\n"]) {
+      writeFileSync(path, record);
+      expect([record, takes(path), readFileSync(path, "utf8")]).toEqual([record, false, record]);
+    }
+  });
+
+  test("a guard left behind is not taken over, and the refusal names it, with a lock or without", () => {
+    const root = project();
+    const stale = ended();
+    mkdirSync(join(root, ".stemma"), { recursive: true });
+    writeFileSync(lockPath(root), stale);
+    writeFileSync(`${lockPath(root)}.reclaim`, stale);
+    const refused = command(root, "fmt", "--format", "json");
+    expect([refused.code, refused.out.includes("delete .stemma/write.lock.reclaim.")]).toEqual([3, true]);
+    expect([readFileSync(lockPath(root), "utf8"), readFileSync(`${lockPath(root)}.reclaim`, "utf8")]).toEqual([stale, stale]);
+    rmSync(lockPath(root));
+    expect(command(root, "fmt", "--format", "json").out).toContain("delete .stemma/write.lock.reclaim.");
+    expect(existsSync(lockPath(root))).toBe(false);
+    writeFileSync(lockPath(root), stale);
+    rmSync(`${lockPath(root)}.reclaim`);
+    expect(command(root, "fmt").code).toBe(0);
+    expect(existsSync(lockPath(root))).toBe(false);
+  });
+
+  test("giving a lock back leaves one that names another process", () => {
+    const root = project();
+    const other = `${process.ppid}\n`;
+    withWriteLock(root, () => writeFileSync(lockPath(root), other));
+    expect(readFileSync(lockPath(root), "utf8")).toBe(other);
+  });
+
+  test("an entry of the restricted store is given back only by its holder, and names a guard left behind", () => {
+    const store = temporary();
+    const id = "loc-aaaaaaaa";
+    const path = join(store, `${id}.lock`);
+    withEntryLock(store, id, () => {});
+    expect(existsSync(path)).toBe(false);
+    const other = `${process.ppid}\n`;
+    withEntryLock(store, id, () => writeFileSync(path, other));
+    expect(readFileSync(path, "utf8")).toBe(other);
+    writeFileSync(path, ended());
+    writeFileSync(`${path}.reclaim`, ended());
+    expect(() => withEntryLock(store, id, () => {})).toThrow(new StoreBusy(`${path}.reclaim`));
   });
 });
 

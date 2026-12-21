@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { createLock, ProjectBusy } from "./staged.ts";
+import { createLock, ProjectBusy, releaseLock } from "./staged.ts";
 
 /** A place the store may not be, or that cannot be used as one. */
 export class RefusedStore extends Error {}
@@ -123,7 +123,7 @@ export function readStoreFiles(directory: string): StoreFiles {
   }
 }
 
-/** Another command holds the entry. */
+/** Another command holds the entry. The message is the file to delete where none is running. */
 export class StoreBusy extends Error {}
 
 const UNWRITABLE = "The restricted store could not be written. Check that its directory can be written, or choose another with --restricted-dir.";
@@ -140,13 +140,13 @@ export function withEntryLock<T>(directory: string, id: string, work: () => T): 
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     createLock(path);
   } catch (error) {
-    if (error instanceof ProjectBusy) throw new StoreBusy(path);
+    if (error instanceof ProjectBusy) throw new StoreBusy(error.guard ?? path);
     throw new RefusedStore(UNWRITABLE);
   }
   try {
     return work();
   } finally {
-    rmSync(path, { force: true });
+    releaseLock(path);
   }
 }
 

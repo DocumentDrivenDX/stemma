@@ -17,7 +17,12 @@ const JOURNAL = ".stemma/journal.json";
 const STAGING = ".stemma/staging";
 
 /** Another command is writing in this project. */
-export class ProjectBusy extends Error {}
+export class ProjectBusy extends Error {
+  /** `guard` is the lock guard that stood in the way: the file to delete where no command is running. */
+  constructor(message: string, readonly guard?: string) {
+    super(message);
+  }
+}
 /** A file changed between being read and being written, so nothing was written. */
 export class StaleInput extends Error {}
 export class CatalogSaveRefused extends Error {}
@@ -59,31 +64,59 @@ const held = new Map<string, number>();
 
 const keyOf = (root: string): string => join(realpathSync.native(root), LOCK);
 
-/** Makes a lock file, or throws ProjectBusy where a running process holds it. One left by a process that has ended is taken over. */
-export function createLock(path: string): void {
-  const take = () => writeFileSync(path, `${process.pid}\n`, { flag: "wx" });
+/** Where the making of a lock has got to; a test brings in another command at each. */
+export type LockStep = "guarded" | "stale" | "removed" | "taken";
+
+/** Makes a lock file that names this process; false where there is one already. */
+function make(path: string): boolean {
   try {
-    take();
+    writeFileSync(path, `${process.pid}\n`, { flag: "wx" });
+    return true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    let holder: number;
-    try {
-      holder = Number(readFileSync(path, "utf8").trim());
-    } catch (gone) {
-      // Released between the two calls.
-      if ((gone as NodeJS.ErrnoException).code !== "ENOENT") throw gone;
-      holder = 0;
-    }
-    if (existsSync(path)) {
-      if (!Number.isInteger(holder) || holder <= 0 || running(holder)) throw new ProjectBusy(LOCK);
+    return false;
+  }
+}
+
+/** The process a lock file names: 0 where its record is incomplete or names none, nothing where there is no file. */
+function holderOf(path: string): number | undefined {
+  try {
+    // Only a whole line counts: the first digits of a number cut short name another process.
+    return Number(/^([1-9]\d*)\n$/.exec(readFileSync(path, "utf8"))?.[1] ?? 0);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return undefined;
+  }
+}
+
+/** Removes a lock file, only while it names this process. */
+export function releaseLock(path: string): void {
+  if (holderOf(path) === process.pid) rmSync(path, { force: true });
+}
+
+/**
+ * Makes a lock file, or throws ProjectBusy where a running process holds it.
+ * One left by a process that has ended is taken over. Every lock is made by one
+ * command at a time, the one that makes the guard file beside it, so none is
+ * made between reading an ended holder and removing its lock. No command removes
+ * a guard it did not make.
+ */
+export function createLock(path: string, reached: (step: LockStep) => void = () => {}): void {
+  const guard = `${path}.reclaim`;
+  if (!make(guard)) throw new ProjectBusy(LOCK, guard);
+  try {
+    reached("guarded");
+    const holder = holderOf(path);
+    if (holder !== undefined) {
+      if (holder === 0 || running(holder)) throw new ProjectBusy(LOCK);
+      reached("stale");
       rmSync(path, { force: true });
+      reached("removed");
     }
-    try {
-      take();
-    } catch (again) {
-      if ((again as NodeJS.ErrnoException).code !== "EEXIST") throw again;
-      throw new ProjectBusy(LOCK);
-    }
+    if (!make(path)) throw new ProjectBusy(LOCK);
+    reached("taken");
+  } finally {
+    releaseLock(guard);
   }
 }
 
@@ -108,7 +141,7 @@ function acquire(root: string): { release: () => void; outermost: boolean } {
       if (left > 0) held.set(key, left);
       else {
         held.delete(key);
-        rmSync(path, { force: true });
+        releaseLock(path);
       }
     },
   };
