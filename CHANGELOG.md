@@ -5,6 +5,14 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- Running Stemma in a disposable clone is now specified and tested
+  (CONTRACT-002 A, PRD FR-112): a full clone at a base commit with the files
+  under review committed locally checks as the repository does, and
+  [docs/disposable-clone.md](docs/disposable-clone.md) says which checks differ
+  with files left uncommitted, in a shallow or blobless clone, with no git, and
+  in a one-commit snapshot, whose catalog checks cover that commit only. The
+  CI example in `docs/release-file.md` now fetches the whole history, since a
+  shallow checkout leaves the catalog checks unverifiable.
 - A `reference.implicit` finding's evidence now carries the match, `exact` or
   `near`, beside the locus of the allusive sentence: CONTRACT-002 C asks the
   finding to name the sentence, the kind and the match, and until now the

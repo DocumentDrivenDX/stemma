@@ -74,7 +74,11 @@ Bun 1.4.5 works too, if you pin the action to a commit.
 - **git, where it can use it.** Like every command, `check` lists the project's
   files with `git` when the project is in a repository git can read, and
   otherwise looks at every file outside hidden and build folders. GitHub's
-  runners have git, and `actions/checkout` makes such a repository.
+  runners have git, and `actions/checkout` makes such a repository. It fetches
+  one commit unless told otherwise, and in such a shallow clone the catalog
+  checks (`catalog.incomplete`, `catalog.revert_resurrected`) say
+  `unverifiable`: give it `fetch-depth: 0` for them to read the history.
+  [disposable-clone.md](disposable-clone.md) lists what else differs in a copy.
 - **It writes one file:** the full report, at `.stemma/reports/check.json`
   inside the project.
 
@@ -106,6 +110,8 @@ x64 runner.
 
 ```yaml
       - uses: actions/checkout@<pinned commit>
+        with:
+          fetch-depth: 0
       - name: Stemma check
         env:
           STEMMA_VERSION: "<a release version later than 0.0.26>"

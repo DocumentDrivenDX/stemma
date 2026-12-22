@@ -1,0 +1,85 @@
+# Running Stemma in a disposable clone
+
+Authors never need this page. It is for a service that runs Stemma's commands
+for someone else on a throwaway copy of a repository: it clones the repository
+at a base commit, commits the files under review there, runs commands, collects
+the files they changed, and deletes the copy. Nothing is pushed.
+
+Stemma supports this, under the conditions below. The contract is CONTRACT-002 A,
+"A disposable clone"; `tests/disposable-clone.test.ts` shows each case.
+
+## What Stemma asks git
+
+Stemma runs git only to read. No built command commits, stages, fetches, pushes
+or changes git's configuration, so a clone's local commits stay local.
+(`catalog compact` and `catalog repair-merge` would commit or stage; neither is
+built.) It asks git four things:
+
+| What | How | Which results depend on it |
+|---|---|---|
+| The project's files | `git ls-files --cached --others --exclude-standard`. With no repository git can read, every file outside hidden and build folders | What every command reads |
+| Uncommitted changes | `git status` of the project, and the commit checked out | `build.uncommitted`, in builds only; `check` does not run it |
+| Pending saves | None of its own: a write that adds catalog files records them in `.stemma/pending-catalog.json`, with the clone's real path, branch and commit, until git commits them | `catalog.incomplete` for catalog files not yet committed |
+| Catalog history | Every commit reachable from the checked-out commit, with the earlier catalog files they removed | `catalog.incomplete`, `catalog.revert_resurrected` and the passing results of `record.clash` |
+
+Writes also convert a project that is still in an older storage format, when
+the checkout is committed and clean (see "Before you start" below).
+
+## Set up the clone
+
+1. **Clone with full history.** Do not use `--depth`. Do not copy the files into a
+   new repository with one commit (see the table below). A blobless partial clone
+   (`--filter=blob:none`) works while git can still fetch from its remote.
+2. **Check out the base commit.** A detached HEAD is fine; no branch name, remote,
+   or upstream is needed.
+3. **Commit the files under review** on top of the base commit, as one local
+   commit, with any author name and address. Files written into the clone and
+   left uncommitted do not check the same (see the table).
+4. **Run commands** with `--format json` and absolute paths, as CONTRACT-002 A says.
+5. **Collect what changed** since your commit: `git status --porcelain
+   --untracked-files=all` lists it. Catalog files are new files named by their hash; they are never
+   edited in place. Leave out `.stemma/`. It holds Stemma's local working files
+   (write lock, pending saves, reports, cached comparisons), and the project's
+   `.gitignore` already ignores it.
+6. **Delete the clone.** Nothing in it needs to survive. The next clone commits
+   the files again.
+
+## What differs
+
+Each row is compared with `check` run on the repository itself at the same
+commit. Checks not named here give the same results in every row.
+
+| How the copy is made | `catalog.incomplete`, `catalog.revert_resurrected` | `record.clash` | `build.uncommitted` |
+|---|---|---|---|
+| Full clone, base commit checked out, files under review committed locally | As in the repository | As in the repository | Passes, and names the local commit, which exists only in the clone |
+| The same, with the files under review written in and **not committed** | A catalog file Stemma did not write in this clone fails `catalog.incomplete` (the path is outside HEAD and the pending saves), and the records in it are not read. Files Stemma itself wrote there are pending saves and pass | As in the repository, without the records not read | Fails with `uncommitted_changes` and lists the files |
+| Shallow clone (`--depth`) | `unverifiable`, `history_unavailable` | Only clashes are reported; no passing result for each record | As in the first row |
+| Blobless clone whose remote cannot be reached | `unverifiable`, `history_unavailable` once the history check needs an earlier file it does not hold; otherwise as in the repository | As in the repository | As in the first row |
+| No `.git` at all | `unverifiable`, `history_unavailable` | Only clashes are reported | Fails with `no_commit`. Files git would ignore are read too |
+| **A new repository with one commit of the files** | **Pass, but only over that one commit**: a catalog line lost earlier in the real history is not found | As in the repository | As in the first row |
+
+The last row is the one to avoid: its passes look like the repository's, but
+they cover none of its history. Stemma cannot tell such a copy from a new
+project that has one commit.
+
+A blobless clone that fetches earlier files from its remote is using the
+network, even when the command itself is one that works offline. Clone with the
+blobs where the service cannot reach the remote.
+
+## Before you start
+
+A project still in the older storage format (`"format": 0` in `stemma.json`) is
+converted on the first write in a clean, committed checkout, and a disposable
+clone is one. The conversion rewrites most of the project's records and source
+files, so those changes would land in the files under review. Convert such a
+project once, as its own reviewed change, with `stemma migrate --list` and
+`stemma migrate --apply <digest>`. A command's standard error says so when it
+converts.
+
+## Naming a source
+
+Wherever a command takes `--source`, give the source's record ID or one of its
+citation keys. A name that matches no source exits 5 with `invalid_input`, and
+with `--format json` standard output is one error document naming it. It is
+never read as a source with no text. In `passage capture --input`, such an entry
+is listed as `refused` with the same message, and the others are captured.

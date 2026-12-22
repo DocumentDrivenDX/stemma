@@ -90,6 +90,32 @@ absent (exit 4 if it cannot) and then runs
   address, and `source locate --fetch` may use the network, and they send only the
   address or identifier and a user-agent naming Stemma and its version. Every
   other command MUST work offline.
+- **A disposable clone** (FR-112). Commands run in a clone made by another
+  service: cloned with full history, the base commit checked out (a detached
+  HEAD, with no branch, remote, or upstream), the files under review committed
+  locally on top, and the clone deleted afterwards. No built command commits,
+  stages, fetches, pushes, or changes git's configuration; git is asked only to
+  read the project's files, its uncommitted changes, the commit checked out, and
+  the history the catalog checks walk. In such a clone every check gives the
+  result it gives in the repository at the same commit, except that
+  `build.uncommitted` names the local commit. Other copies differ, and the
+  differences are part of this contract:
+  - Files under review written in and left uncommitted: a catalog segment Stemma
+    did not write in that clone fails `catalog.incomplete` and its records are
+    not read; `build.uncommitted` fails with `uncommitted_changes`. Segments
+    Stemma wrote there are pending saves (Data Design, Consistency) and pass.
+  - A shallow clone, a copy with no `.git`, or a blobless clone that cannot fetch
+    an earlier segment the history walk needs: `catalog.incomplete` and
+    `catalog.revert_resurrected` are `unverifiable` with `history_unavailable`,
+    and `record.clash` reports clashes only. With no `.git`, `build.uncommitted`
+    fails with `no_commit`, and files git would ignore are read.
+  - A new repository holding one commit of the files: the catalog checks cover
+    that commit only, so a line lost earlier in the real history is not found.
+    Stemma cannot tell this from a new project, so it is a copy to avoid, not a
+    finding.
+  - A write in a clean, committed clone of a project in an older format converts
+    it, as in any checkout (B, `migrate`).
+  The steps for such a service are in `docs/disposable-clone.md`.
 - On a Bun version other than the pinned one, a command exits 4. It
   MUST NOT download a package while running.
 - With `--format json`, standard output carries exactly one JSON document.
@@ -3100,6 +3126,7 @@ exits 1, and labels the build `open_findings`.
 | `passage link` (B15) | Tests over an invented chapter taken over from an invented Word file, with invented page-numbered text: each link highlighted in headless Chromium from a local file, the reasons for leaving a citation, a second run, a reused passage, and the write lock, on one macOS system. One timing over synthetic records on one macOS system: 3,000 citations and 2,000 sources in about 10 s and 3.9 GB, where `check` of the same project took about 21 s and 4.3 GB | A chapter of an author's own: how many of its quotations link, above all where punctuation stands inside the closing mark; chapters from a PDF; a real source library |
 | `suggestion record` (B10) | Tests over an invented chapter taken over by the same agent's code, with made-up suggestions and no model called | A live model's suggestions: whether they are useful, or their passages support them |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
+| A disposable clone (A, FR-112) | Tests over an invented project with Git 2.54 on one macOS system: a full clone detached at a base commit with its remote removed and a local commit, files left uncommitted, a shallow clone, a copy with no `.git`, a blobless clone with its remote reachable and then gone, and a one-commit snapshot that misses a lost catalog line. `build.uncommitted` is shown from the git state it reads, not from a typeset build. A source key that matches no source is refused in text and JSON (FEAT-002 ITR-05) | A service's real clones; Linux, Windows; other Git versions; `build draft` or `camera-ready` run in a clone |
 | This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `report record` (B11, on invented records), `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `research record`, `research corpus`, `research admit`, `research reject`, `research coverage` (B8, on invented records and source files; no live search session, and admission fetches nothing), `graph export` for both audiences, with `--chapter` for a reviewer export, `graph status`, `setup`, `log add`, `ruling`, `voice`, `plan`, `activity record`, `suggestion record`, `rounds`, `audit record`, `disclosure`, `restricted`, `scan release`, `map argument` and `map places` for the `author` audience, `build reviewer`, `spot-check`, `specialist`, `review comment`, `review import`, `cite format`, `ledger`, `mcp`, `originals`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `build draft` and `build camera-ready` with `cite.format`, the `image.*` checks, the other `build.*` checks, and `package.leak` for `build reviewer` (over invented chapters), `takeover.removal`, `document.sentence` (on invented documents, ADR-013), `restricted.leak`, `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; redaction is the reviewer export's (CONTRACT-005 E). Not built: `index`, `checkpoint`, `authorship`, `review baseline`, `review needed` (each exits 2), and `changelog.missing`. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
 
 | Locations and text not held (B2, C) | Tests with invented sources and faked fetches on one macOS system; the PostgreSQL worked example's text was restored from its recorded addresses on one day | That a web address keeps giving the same bytes; restoring from supplied page maps in real use |

@@ -32,6 +32,12 @@ describe("a source named by its citation key (FEAT-002 ITR-05)", () => {
       expect(done.err).toContain("No readable source record has the ID or citation key reef2062.");
       expect(done.out).not.toContain("not found");
     }
+    // A script reading JSON gets the refusal as one error document, and nothing is written.
+    const before = book.files().map((f) => [f, book.read(f)]);
+    const asJson = book.json("passage", "find", "--source", "reef2062", "grows slowly");
+    expect(asJson.code).toBe(5);
+    expect(asJson.json).toEqual({ error: { code: "invalid_input", message: "No readable source record has the ID or citation key reef2062. Nothing was written.", paths: [] } });
+    expect(book.files().map((f) => [f, book.read(f)])).toEqual(before);
     // A key that is found reaches the command: the page has no printed pages, and resolve has nothing to look up.
     expect(book.run("excerpt", "--source", "reef2026", "--pages", "1").err).toContain("No source file labels printed page 1");
     expect(book.run("resolve", "reef2026", ...AUTHOR).out).toContain("no lookup is listed");

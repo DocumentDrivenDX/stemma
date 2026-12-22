@@ -95,7 +95,10 @@ sessions cannot run Stemma's local tools or start the explorer.
 To run `stemma check` in another repository's CI without the plugin, each
 release also attaches the command line as one file, `stemma.js`, with its
 SHA-256. [docs/release-file.md](docs/release-file.md) gives the download
-address, the Bun version it needs and an example step.
+address, the Bun version it needs and an example step. A service that runs
+Stemma on a throwaway clone of a repository, committing the files under review
+there and pushing nothing, follows [docs/disposable-clone.md](docs/disposable-clone.md),
+which says which checks then differ.
 
 ## What to ask Claude
 
