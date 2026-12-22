@@ -1,11 +1,7 @@
-// Looking for stored restricted values in text (CONTRACT-001 H; CONTRACT-002 C,
-// "Restricted values"). It answers only where a value is, never what it is: no
-// result, message or error made here holds any part of a stored value.
 import { canonical, isObject, type Json, type JsonObject, parseJson } from "@stemma/records";
 
 export const RESTRICTED_SCHEMA = "stemma.restricted/0";
 
-/** One entry of the restricted store. `earlier` keeps replaced values, so that they are still looked for. */
 export interface RestrictedEntry {
   location_id: string;
   geometry: JsonObject;
@@ -13,18 +9,14 @@ export interface RestrictedEntry {
   earlier: JsonObject[];
 }
 
-/** What was read of the store. It never leaves the program: only positions found with it do. */
 export interface RestrictedRead {
-  /** Whether the store's directory is there. */
   present: boolean;
   entries: RestrictedEntry[];
-  /** Names of entry files that cannot be read as entries. */
   unreadable: string[];
 }
 
 export const NO_STORE: RestrictedRead = { present: false, entries: [], unreadable: [] };
 
-/** An entry from a store file's text, or nothing. A parse error is dropped whole: it could quote the text. */
 export function readEntry(text: string, id: string): RestrictedEntry | undefined {
   let value: Json;
   try {
@@ -44,13 +36,9 @@ export const entryText = (entry: RestrictedEntry): string => canonical({
   ...(entry.earlier.length > 0 ? { earlier: entry.earlier } : {}),
 });
 
-// ---------- matching ----------
 
-/** How near, in characters, a latitude and a longitude must stand to count as one place. */
 export const PAIR_WINDOW = 200;
-/** A single number is enough when the stored value has this many decimals or more and all are there. */
 export const SINGLE_DECIMALS = 5;
-/** Decimals that must agree where two numbers stand together. */
 export const PAIR_DECIMALS = 3;
 const DMS_TOLERANCE = 0.001;
 
@@ -74,37 +62,27 @@ function targetsOf(entry: RestrictedEntry): Target[] {
 
 interface Written { start: number; whole: string; decimals: string }
 
-/** Every decimal number in the text, signs aside. A dotted version such as 1.4.5 is none. */
 function numbersIn(text: string): Written[] {
   return [...text.matchAll(/(?<![\d.])(\d{1,3})\.(\d+)(?!\d|\.\d)/g)]
     .map((m) => ({ start: m.index, whole: String(Number(m[1])), decimals: m[2]! }));
 }
 
-/**
- * Whether a written number agrees with a stored one: it shares at least `least`
- * decimals with it (or all the stored value has), and differs by no more than
- * one unit of the last decimal they share. So a value cut off, rounded, or off
- * by one in that decimal is still found.
- */
 function agrees(written: Written, stored: Component, least: number): boolean {
   const need = Math.min(least, stored.decimals.length);
   const shared = Math.min(written.decimals.length, stored.decimals.length);
   if (shared < need) return false;
   const unit = 10 ** -shared;
-  // The allowance is for binary arithmetic only: exactly one unit apart still agrees.
   return Math.abs(Number(`${written.whole}.${written.decimals}`) - Math.abs(stored.value)) <= unit * (1 + 1e-6) + 1e-12;
 }
 
 const PART = String.raw`(\d{1,3}(?:\.\d+)?)\s*°\s*(?:(\d{1,2}(?:\.\d+)?)\s*(?:′|’|')\s*)?(?:(\d{1,2}(?:\.\d+)?)\s*(?:″|”|\\"|")\s*)?`;
 const DEGREES = new RegExp(`${PART}([NSns])[\\s,;/]*${PART}([EWew])(?![A-Za-z])`, "g");
 
-/** Degrees written with hemisphere letters, as decimals, with how closely they say it. */
 function degreesIn(text: string): { start: number; lat: number; lon: number; within: number }[] {
   return [...text.matchAll(DEGREES)].flatMap((m) => {
     const read = (at: number) => {
       const [degrees, minutes, seconds, letter] = [m[at]!, m[at + 1], m[at + 2], m[at + 3]!];
       const value = Number(degrees) + Number(minutes ?? 0) / 60 + Number(seconds ?? 0) / 3600;
-      // Whole degrees alone say too little to name a site.
       const said = seconds !== undefined || (degrees.split(".")[1]?.length ?? 0) >= PAIR_DECIMALS ? DMS_TOLERANCE
         : minutes !== undefined ? Math.max(DMS_TOLERANCE, 1 / 60 / 10 ** (minutes.split(".")[1]?.length ?? 0)) : undefined;
       return { value: /[SsWw]/.test(letter) ? -value : value, said };
@@ -114,7 +92,6 @@ function degreesIn(text: string): { start: number; lat: number; lon: number; wit
   });
 }
 
-/** Lower-cased with runs of white space made one space, with each unit's offset in the text as given. */
 function foldedWithOffsets(text: string): { folded: string; offsets: number[] } {
   let folded = "";
   const offsets: number[] = [];
@@ -133,23 +110,14 @@ function foldedWithOffsets(text: string): { folded: string; offsets: number[] } 
 const foldedText = (text: string): string => foldedWithOffsets(text).folded.trim();
 
 export interface RestrictedMatcher {
-  /** Whether there is anything to look for. */
   empty: boolean;
-  /** Entries that hold no value that can be compared: no readable position and no string. */
   uncomparable: number;
-  /** Where stored values stand in the text: offsets, in order. */
   find: (text: string) => number[];
-  /**
-   * Whether a field of a report may carry part of a value. It asks less than
-   * `find`: one number is enough, since a field can hold one of a pair, and
-   * withholding too much costs little.
-   */
   touches: (text: string) => boolean;
 }
 
 export function restrictedMatcher(entries: RestrictedEntry[]): RestrictedMatcher {
   const targets = entries.flatMap(targetsOf);
-  // A string of one or two characters would be found everywhere.
   const strings = [...new Set(entries.flatMap((e) => e.strings.map(foldedText)).filter((s) => s.length >= 3))];
   const stringsIn = (text: string): number[] => {
     if (strings.length === 0) return [];
@@ -174,7 +142,6 @@ export function restrictedMatcher(entries: RestrictedEntry[]): RestrictedMatcher
       }
       for (const { lat, lon } of targets) {
         const near = (stored: Component, least: number): Written[] => {
-          // One unit can cross into the next whole number either way, so its neighbours are looked at too.
           const wholes = [-1, 0, 1].map((step) => String(Number(stored.whole) + step));
           return [...wholes].flatMap((w) => byWhole.get(w) ?? []).filter((n) => agrees(n, stored, least));
         };
@@ -194,7 +161,6 @@ export function restrictedMatcher(entries: RestrictedEntry[]): RestrictedMatcher
         }
       }
     }
-    // A pair and each of its numbers are one find.
     const out: number[] = [];
     for (const at of [...found].sort((a, b) => a - b)) if (out.length === 0 || at - out.at(-1)! > 40) out.push(at);
     return out;
@@ -208,7 +174,6 @@ export function restrictedMatcher(entries: RestrictedEntry[]): RestrictedMatcher
   };
 }
 
-/** The line and column, from 1, of each offset. Offsets are in order. */
 export function lineColumns(text: string, offsets: number[]): { line: number; column: number }[] {
   let line = 1;
   let start = 0;

@@ -1,14 +1,3 @@
-// `passage link` (CONTRACT-002 B15): once cited sources' text is held, find the
-// words each chapter citation quotes in that text, copy them into a passage
-// record, and name the passage in the citation record, so that the manuscript
-// browser highlights them. It is pure: given the project's files, it returns
-// every file to write and a row for every citation.
-//
-// A highlight that could be wrong is the worst failure here. A link is made only
-// where the quotation, under the quotation rules, stands in exactly one place
-// that is consistent with the place the chapter cites; every doubt is reported
-// and leaves the citation as it was. Only `passage` is added to a citation
-// record, and the chapter file is not written.
 import {
   canonical, idOf, isObject, isRetired, type Json, type JsonObject, loadCorpus, type LoadedFile, type ProjectContent,
 } from "@stemma/records";
@@ -25,7 +14,6 @@ import { type ChapterCited, quotationsAway, samePlace, SourceViews } from "./sou
 
 export const PASSAGE_LINK_SCHEMA = "stemma.passage-link/0";
 
-/** Why a citation was left as it was, each with what it means and what the author may do. */
 export const LINK_REASONS = {
   no_quotation: {
     label: "quotes nothing",
@@ -127,9 +115,7 @@ export interface CitationRow {
   column: number;
   citation?: string;
   key: string;
-  /** The cited place as the chapter writes it. */
   locator?: string;
-  /** The words the chapter quotes and attributes to the citation. */
   quoted: string[];
 }
 
@@ -137,23 +123,17 @@ export interface FoundAt { text: string; places: string[]; locator?: string; add
 
 export interface LinkedRow extends CitationRow {
   passage: string;
-  /** The passage was there already, with these words at this address. */
   reused?: true;
   found: FoundAt;
-  /** The passage's words as a quotation prints them. */
   words: string;
-  /** Where the passage differs from what the chapter or the record says. Neither was changed. */
   differs: string[];
 }
 
 export interface UnlinkedRow extends CitationRow {
   reason: LinkReason;
-  /** What is particular to this citation. */
   detail?: string;
-  /** Places where words it quotes were found, the first few. */
   found?: FoundAt[];
   places_found?: number;
-  /** Source files of the cited works that could not be searched. */
   not_searched?: number;
 }
 
@@ -165,7 +145,6 @@ export interface PassageLinkBody {
   linked: LinkedRow[];
   already_linked: CitationRow[];
   unlinked: UnlinkedRow[];
-  /** Files under manuscript/ that could not be read, so none of their citations is here. */
   unread: string[];
 }
 
@@ -174,14 +153,11 @@ export interface PassageLinkReport { schema: typeof PASSAGE_LINK_SCHEMA; content
 export interface PassageLinkRequest { content: ProjectContent; actor: Actor; now: Date; token: () => string }
 
 export interface PassageLinkPlan {
-  /** New passage records, and the citation records that now name one. All are written together, or none. */
   files: { path: string; text: string }[];
-  /** For each file that replaces one, the bytes it was read as. */
   replacing: Map<string, Uint8Array>;
   report: PassageLinkReport;
 }
 
-/** How many of the places found a row keeps. */
 const PLACES_KEPT = 5;
 
 const citedAs = (chapter: Chapter, citation: Citation, index: number, keptHyphens: string[] | undefined): ChapterCited => ({
@@ -194,11 +170,6 @@ const citedAs = (chapter: Chapter, citation: Citation, index: number, keptHyphen
 
 interface Hit extends Occurrence { removed: boolean }
 
-/**
- * Every place a quotation stands in these source files, by the rules of
- * `quote.present`: as printed, with preformatted text's layout kept, and only
- * where it is nowhere as printed, without a hyphen that a PDF kept at a line end.
- */
 function placesOf(views: TextView[], quotation: string, keptHyphens: string[]): Hit[] {
   const streams = views.flatMap((view) => (["main", "notes"] as const).filter((s) => view.streams[s].text !== "").map((stream) => ({ view, stream })));
   const found = new Map<string, Hit>();
@@ -228,11 +199,6 @@ const shown = (hits: Occurrence[]): Pick<UnlinkedRow, "found" | "places_found"> 
 
 type Chosen = { hit: Hit } | Pick<UnlinkedRow, "reason" | "detail" | "found" | "places_found">;
 
-/**
- * The one place that holds every quotation of a citation, or why none is taken.
- * The longest quotation has to stand in exactly one place consistent with the
- * cited place; whether the others lie within it is judged on the words copied.
- */
 function choose(views: TextView[], citation: Citation, quoted: string[], keptHyphens: string[]): Chosen {
   const about = (words: string) => (quoted.length > 1 ? `About the quotation “${words}”.` : undefined);
   const detail = (words: string) => (about(words) === undefined ? {} : { detail: about(words)! });
@@ -251,18 +217,15 @@ function choose(views: TextView[], citation: Citation, quoted: string[], keptHyp
   const covered = those("covered");
   const unknown = those("unknown");
   if (covered.length > 1) return { reason: "several_places", ...detail(main), ...shown(covered) };
-  // A place that cannot be judged may be on the cited place too.
   if (unknown.length > 0) return { reason: "place_unknown", ...detail(main), ...shown([...covered, ...unknown]) };
   if (covered.length === 0) return { reason: "other_place", ...detail(main), ...shown(those("partly", "elsewhere")) };
   return { hit: covered[0]! };
 }
 
-/** The same words of the same source file at the same address, with the same locator. */
 const passageKey = (data: JsonObject): string => canonical({ text: data.text!, anchor: data.anchor!, locator: data.locator!, quote: data.quote! } as Json);
 
 const recordInvalid = (file: LoadedFile): boolean => file.problems.some((p) => p.reason === "record_invalid");
 
-/** What differs between the passage and what the chapter and the record say. Nothing of either is changed. */
 function differences(record: JsonObject, citation: Citation, quoted: string[], passage: JsonObject, words: string, hit: Hit): string[] {
   const out: string[] = [];
   const stored = passage.locator as { label: string; value: string };
@@ -303,7 +266,6 @@ export function planPassageLinks(request: PassageLinkRequest): PassageLinkPlan {
     const id = idOf(file);
     if (id !== undefined) holders.set(id, (holders.get(id) ?? 0) + 1);
   }
-  /** Passages in effect, by what they copied, so that none is made twice. */
   const held = new Map<string, string>();
   for (const file of corpus.records) {
     const data = file.data;
@@ -319,7 +281,6 @@ export function planPassageLinks(request: PassageLinkRequest): PassageLinkPlan {
     },
     linked: [], already_linked: [], unlinked: [], unread: [...manuscript.problems.map((p) => p.path), ...manuscript.unread],
   };
-  /** New passage records, by ID. */
   const made = new Map<string, { path: string; text: string }>();
   interface Candidate { row: LinkedRow; cited: ChapterCited; file: LoadedFile; text: string }
   const candidates: Candidate[] = [];
@@ -396,7 +357,6 @@ export function planPassageLinks(request: PassageLinkRequest): PassageLinkPlan {
     }
   }
 
-  // Each link is tried as the browser will try it, over the files as they would be written.
   const after = candidates.length === 0 ? undefined : new SourceViews(loadCorpus(content,
     [...candidates.map(({ file, text }) => ({ path: file.path, text })), ...made.values()]));
   const files: { path: string; text: string }[] = [];
@@ -427,10 +387,8 @@ export function planPassageLinks(request: PassageLinkRequest): PassageLinkPlan {
   };
 }
 
-/** Whether anything here is open: a quotation left unlinked, a link that no longer fits, or a chapter file not read. */
 export const passageLinksOpen = (body: PassageLinkBody): boolean => body.unread.length > 0 || body.unlinked.some((r) => r.reason !== "no_quotation");
 
-/** The most characters of one quoted stretch that a printed line shows. */
 const PRINTED = 160;
 const cut = (text: string): string => {
   const points = [...text.replace(/\s+/g, " ")];
@@ -441,7 +399,6 @@ const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n ==
 const rowLine = (r: CitationRow): string =>
   `   ${printable(r.chapter)}, line ${r.line}: ${printable(r.key)}${r.locator ? `, ${printable(r.locator)}` : ""}${r.citation ? ` (${printable(r.citation)})` : ""}`;
 
-/** The printed report. Long lists are cut to `most` entries; the saved report holds every row. */
 export function renderPassageLinks(body: PassageLinkBody, most = 8): string {
   const c = body.counts;
   const lines = [

@@ -1,6 +1,3 @@
-// Review marks (CONTRACT-001 G; CONTRACT-002 B1): the one rule for whether a
-// mark applies, what a claim rests on, the listing of what is unreviewed, and
-// the marks the author asks for. A mark records what was said; it proves nothing.
 import {
   canonical, compareCodePoints, type Corpus, hidesGeometry, idOf, isObject, isRetired, type Json, type JsonObject, KIND_TYPES, type LoadedFile, TYPES,
 } from "@stemma/records";
@@ -10,31 +7,21 @@ import { boundaryFor } from "./excerpt.ts";
 import { type Actor, InvalidInput, stampTime } from "./operations.ts";
 import type { RecordWrite } from "./capture.ts";
 
-/** A record that breaks a rule is left out of the graph export, and counts toward no claim. */
 export const takesPart = (file: LoadedFile): boolean => !file.problems.some((p) => p.reason === "record_invalid");
 
-/** Whether who wrote the record, or its mark, is recorded in a way that breaks a rule. */
 const markBroken = (file: LoadedFile): boolean =>
   file.problems.some((p) => p.reason === "record_invalid" && /^\/(created|review)(\/|$)/.test(p.field));
 
-/**
- * A record is reviewed only while its mark says so and the content is still
- * what the mark was made on. A record with no mark is not reviewed, nor is one
- * whose `created` or `review` breaks a rule.
- */
 export function isReviewed(file: LoadedFile): boolean {
   const review = file.data?.review;
   return isObject(review) && review.state === "reviewed" && !markBroken(file) && review.content_sha256 === itemOf(file)!.content_sha256;
 }
 
-// Reversed, so that of two notes with one ID the first is kept, as in `byId`.
 const notesById = (corpus: Corpus) => once(corpus, "notes in effect by ID", () =>
   new Map<unknown, LoadedFile>(activeRecords(corpus, "note").toReversed().map((n) => [idOf(n), n])));
 
-/** Whether records of this kind have a review mark. */
 export const carriesReview = (kind: string): boolean => Object.hasOwn(KIND_TYPES, kind) && TYPES[KIND_TYPES[kind]!]!.review !== undefined;
 
-/** The attestations in effect for a claim, each with its evidence note when that is a note in effect. */
 export function linksInEffect(corpus: Corpus, claim: string): { attestation: LoadedFile; note?: LoadedFile }[] {
   return activeWhere(corpus, "attestation", "claim", claim).map((attestation) => {
     const note = notesById(corpus).get(attestation.data!.evidence);
@@ -42,7 +29,6 @@ export function linksInEffect(corpus: Corpus, claim: string): { attestation: Loa
   });
 }
 
-/** The links that count toward a claim: neither end of one breaks a rule. */
 export function claimLinks(corpus: Corpus, claim: string): { attestation: LoadedFile; note?: LoadedFile }[] {
   return linksInEffect(corpus, claim).filter((l) => takesPart(l.attestation))
     .map((l) => (l.note && !takesPart(l.note) ? { attestation: l.attestation } : l));
@@ -50,28 +36,15 @@ export function claimLinks(corpus: Corpus, claim: string): { attestation: Loaded
 
 const strings = (value: unknown): string[] => (value === undefined ? [] : [value].flat().filter((v): v is string => typeof v === "string"));
 
-/** The relations between claims in effect, by what they conclude on and by each premise. */
 const relationsConcluding = (corpus: Corpus, id: string): LoadedFile[] => activeWhere(corpus, "inference", "conclusion", id);
 const relationsFrom = (corpus: Corpus, id: string): LoadedFile[] => once(corpus, "inferences in effect by premise", () =>
   grouped<string, LoadedFile>(activeRecords(corpus, "inference"), (i) => strings(i.data!.premises))).get(id) ?? [];
 
-/** The first record in effect of one of these kinds with this ID. */
 const inEffect = (corpus: Corpus, id: string, ...kinds: string[]): LoadedFile[] => {
   const file = corpus.byId.get(id);
   return file?.data && !isRetired(file.data) && kinds.includes(String(file.data.kind)) ? [file] : [];
 };
 
-/**
- * Every record with a review mark that a cited claim brings with it: the claim,
- * its attestations and their notes; each relation between claims that concludes
- * on it or has it as a premise, and each relation that undercuts one of those;
- * for a relation that bears on the claim (one concluding on it, or undercutting
- * a relation of it), the claims and attestations that are its premises; and the
- * constructs and methods the claim names. It goes no further: a premise's own
- * evidence and relations, and the conclusion of a relation the claim is a
- * premise of, are other assertions. A record that breaks a rule is still
- * reached, so that it is not left off the unreviewed list.
- */
 export function claimReach(corpus: Corpus, claim: LoadedFile): LoadedFile[] {
   const id = idOf(claim)!;
   const concluding = relationsConcluding(corpus, id);
@@ -88,10 +61,8 @@ export function claimReach(corpus: Corpus, claim: LoadedFile): LoadedFile[] {
   ])];
 }
 
-/** How much of one stored passage or manuscript origin the listing shows (an assumption). */
 export const UNREVIEWED_TEXT_LIMIT = 1_000;
 
-/** The wording and links of each kind that the listing shows. A kind not named here shows none. */
 const SHOWN: Record<string, string[]> = {
   note: ["type", "source", "passages", "locator", "body"],
   claim: ["text", "role", "confidence", "reason", "own"],
@@ -102,7 +73,6 @@ const SHOWN: Record<string, string[]> = {
   plan: ["plan_type", "chapter", "body", "claims", "constructs", "methods"],
   voice_profile: ["base_id", "entries", "model", "prompt_version"],
 };
-/** A place record can hold a restricted position, so none of its values or its passages' words are printed. */
 const WITHHELD = new Set(["place", "place_name", "place_location", "place_assertion"]);
 
 export type UnreviewedOrigin =
@@ -113,7 +83,6 @@ export interface UnreviewedEntry {
   record: string;
   kind: string;
   file: string;
-  /** Left out where the record holds restricted geometry: the digest is derived from it (CONTRACT-001 H). */
   content_sha256?: string;
   mark: "unreviewed" | "changed_since_review" | "no_mark";
   content: JsonObject;
@@ -124,9 +93,7 @@ export interface UnreviewedEntry {
 
 export interface UnreviewedListing {
   items: UnreviewedEntry[];
-  /** Record files that cannot be read or have no ID, so that leaving them out is not taken as review. */
   not_listed: string[];
-  /** The token for the lines around each item's data in the text form. */
   boundary: string;
 }
 
@@ -135,7 +102,6 @@ const cutText = (text: string): { text: string; text_trimmed?: true } => {
   return points.length <= UNREVIEWED_TEXT_LIMIT ? { text } : { text: points.slice(0, UNREVIEWED_TEXT_LIMIT).join(""), text_trimmed: true };
 };
 
-/** The passages a piece of evidence stands on: itself, or those a note names. */
 function passagesOf(corpus: Corpus, evidence: unknown): string[] {
   const data = corpus.byId.get(String(evidence))?.data;
   if (data?.kind === "note") return strings(data.passages);
@@ -146,7 +112,6 @@ function passagesNamed(corpus: Corpus, data: JsonObject): string[] {
   if (data.kind === "claim") {
     return linksInEffect(corpus, String(data.id)).flatMap((l) => {
       if (l.note) return strings(l.note.data!.passages);
-      // A note that is not in effect brings nothing; a passage linked directly is shown.
       return corpus.byId.get(String(l.attestation.data!.evidence))?.data?.kind === "note" ? [] : passagesOf(corpus, l.attestation.data!.evidence);
     });
   }
@@ -182,7 +147,6 @@ function contentOf(corpus: Corpus, data: JsonObject): JsonObject {
   return content;
 }
 
-/** Every record in effect, of a kind with a review mark, whose mark does not apply. Writes nothing. */
 export function unreviewedListing(corpus: Corpus): UnreviewedListing {
   const items: UnreviewedEntry[] = [];
   const notListed = corpus.records
@@ -212,15 +176,10 @@ export interface ReviewedRequest { targets: string[]; actor: Actor; now: Date; t
 export interface ReviewPlan {
   writes: RecordWrite[];
   marked: { record: string; content_sha256: string }[];
-  /** Left unmarked: the record is no longer what was shown. */
   stale: { record: string; code: "stale_input" }[];
   batch?: string;
 }
 
-/**
- * The marks the author asked for. A request that names something that cannot be
- * marked writes nothing; a stale digest leaves only its own record unmarked.
- */
 export function planReviewed(corpus: Corpus, request: ReviewedRequest): ReviewPlan {
   const { actor } = request;
   if (actor.kind !== "person") {

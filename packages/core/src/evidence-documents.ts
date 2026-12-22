@@ -1,57 +1,34 @@
-// The documents view's data (CONTRACT-005 O; FEAT-012 DOC-01 to DOC-04): each
-// source as a document, with its passages in text order and, for each passage,
-// every place that uses it: the report's quotations, the chapters' citations,
-// citation records, and notes with the claims they are evidence for. It is
-// made from the export's graph records and manuscript view alone, so that the
-// offline page and the served page make the same thing. It decides nothing
-// about what is highlighted: that is each passage's own source view's to say.
-// Nothing here reads a file; the page bundles it.
 import type { ManuscriptPart, ManuscriptView } from "./manuscript-view.ts";
 
-/** A record or a link of `stemma.graph.json`. */
 export interface GraphRecord {
   type?: string; key?: string; properties?: Record<string, unknown>;
   relationship?: string; source?: string; target?: string;
 }
 
-/** Where a passage's words lie in one part of its source file, in code points, as its record gives it. */
 export interface DocumentAnchor { index: number; stream: string; start: number; end: number }
 
-/** One source in the list of documents. */
 export interface DocumentSummary {
   id: string;
   key?: string;
   title?: string;
-  /** The kind of work the record says it is, such as `webpage` or `book`. */
   kind?: string;
-  /** Passage records captured from it. */
   passages: number;
-  /** Of those, how many the manuscript, a citation record or a note uses. */
   used: number;
-  /** Places in the report and the chapters that quote or cite one of its passages. */
   places: number;
-  /** Where in the manuscript those places stand, from 0 at its start to 1 at its end, in order. */
   at: number[];
-  /** Its source files. */
   texts: number;
 }
 
-/** A quotation of the report that rests on the passage. */
 export interface ReportUse {
   quotation: string;
-  /** The words as the report gives them, when the quotation is not broken. */
   words?: string;
-  /** The notes that give it, and whether the running text does. */
   notes: number[];
   in_text: boolean;
-  /** Where in the report it first stands, from 0 at the start to 1 at the end. */
   at: number;
 }
 
-/** A citation of a chapter that rests on the passage. */
 export interface ChapterUse {
   note: number;
-  /** Its index among its note's citations. */
   citation: number;
   label: string;
   sentence?: string;
@@ -60,11 +37,9 @@ export interface ChapterUse {
 
 export interface DocumentPassage {
   id: string;
-  /** The source file it was captured from. */
   text?: string;
   anchor: DocumentAnchor[];
   locator?: { label: string; value: string };
-  /** The words the passage copied, as its record holds them. */
   words?: string;
   report: ReportUse[];
   chapters: ChapterUse[];
@@ -74,22 +49,17 @@ export interface DocumentPassage {
 
 export interface EvidenceDocument {
   source: DocumentSummary;
-  /** Its source files, in the order of their IDs. */
   files: { id: string; title?: string; paged?: boolean }[];
-  /** In the order of their source file, part and place in the part. */
   passages: DocumentPassage[];
 }
 
 export interface DocumentsPage { total: number; offset: number; sources: DocumentSummary[] }
 
-/** The most rows one page of the list holds. */
 export const MOST_DOCUMENT_ROWS = 500;
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
-/** A field only when a record holds words for it. */
 const field = <K extends string>(name: K, value: unknown) => (text(value) === undefined ? {} : { [name]: value as string }) as { [k in K]?: string };
 
-/** `index: 2; pageSha256: …; stream: main; start: 1077; end: 1244`, as the graph writes a passage's anchor. */
 export function anchorOf(line: string): DocumentAnchor | undefined {
   const fields = new Map(line.split("; ").map((pair) => {
     const at = pair.indexOf(": ");
@@ -103,7 +73,6 @@ export function anchorOf(line: string): DocumentAnchor | undefined {
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const fold = (value: string): string => value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** Where each quotation of the report stands: the block that gives it, or that refers to the note that does. */
 function reportPlaces(view: ManuscriptView | undefined): Map<string, Omit<ReportUse, "quotation">> {
   const found = new Map<string, Omit<ReportUse, "quotation">>();
   if (!view || view.state !== "read") return found;
@@ -132,11 +101,9 @@ function reportPlaces(view: ManuscriptView | undefined): Map<string, Omit<Report
   return found;
 }
 
-/** Everything the documents view shows, made once from one export's data. */
 export class EvidenceDocuments {
   private readonly summaries: DocumentSummary[];
   private readonly bySource = new Map<string, { summary: DocumentSummary; files: EvidenceDocument["files"]; passages: DocumentPassage[] }>();
-  /** The folded words each source is found by. */
   private readonly found = new Map<string, string>();
   private readonly passageSource = new Map<string, string>();
 
@@ -152,7 +119,6 @@ export class EvidenceDocuments {
     }
     const props = (key: string | undefined) => (key === undefined ? {} : entities.get(key)?.properties ?? {});
     const ofType = (type: string) => [...entities.values()].filter((e) => e.type === type).map((e) => e.key!);
-    /** Targets of a link, by its source; or, inverted, sources by its target. */
     const along = (name: string, inverse = false) => {
       const map = new Map<string, string[]>();
       for (const [from, to] of links.get(name) ?? []) {
@@ -168,7 +134,6 @@ export class EvidenceDocuments {
     const attestationsOf = along("attestationEvidenceNote", true);
     const claimOf = along("attestationClaimClaim");
 
-    // The report's quotations and the chapters' citations, by the passages their views name.
     const report = reportPlaces(manuscript);
     const reportOf = new Map<string, ReportUse[]>();
     for (const [quotation, place] of report) {
@@ -237,7 +202,6 @@ export class EvidenceDocuments {
       this.bySource.set(id, { summary, files, passages });
       this.found.set(id, fold([summary.title, summary.key, id].filter(Boolean).join(" ")));
     }
-    // What the manuscript uses first, then what any record uses, then the rest; each by title.
     const rank = (s: DocumentSummary) => (s.places > 0 ? 0 : s.used > 0 ? 1 : 2);
     this.summaries = [...this.bySource.values()].map((s) => s.summary)
       .sort((a, b) => rank(a) - rank(b) || compare(fold(a.title ?? a.key ?? a.id), fold(b.title ?? b.key ?? b.id)) || compare(a.id, b.id));
@@ -247,7 +211,6 @@ export class EvidenceDocuments {
     return this.summaries.length;
   }
 
-  /** One page of the list, of those whose title, key or ID holds every word of `text`. */
   page({ text: words = "", offset = 0, limit = 100 }: { text?: string; offset?: number; limit?: number }): DocumentsPage {
     const asked = fold(words).split(/\s+/u).filter(Boolean);
     const matching = asked.length === 0 ? this.summaries : this.summaries.filter((s) => asked.every((w) => this.found.get(s.id)!.includes(w)));
@@ -255,13 +218,11 @@ export class EvidenceDocuments {
     return { total: matching.length, offset, sources: matching.slice(offset, offset + most) };
   }
 
-  /** One source as a document, or nothing when no source has that ID. */
   document(id: string): EvidenceDocument | undefined {
     const found = this.bySource.get(id);
     return found && { source: found.summary, files: found.files, passages: found.passages };
   }
 
-  /** The source a passage was captured from. */
   sourceOf(passage: string): string | undefined {
     return this.passageSource.get(passage);
   }

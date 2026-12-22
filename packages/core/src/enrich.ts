@@ -1,8 +1,3 @@
-// Iterative capture (FR-94): a source is usable at any stage and gains details
-// later. Everything here changes one source record, additively, and says who
-// made each change, when, and from where. No source file is ever written, so
-// text, digests and passage addresses stay as they were. A recorded value is
-// never replaced unless the author asks for it.
 import { blockText, canonical, citationKeys, type Corpus, idOf, isCitationKey, isObject, isRetired,type JsonObject, KINDS, type LoadedFile, RECORD_SCHEMA, recordPath, type RepositoryFile, type VersionBasis } from "@stemma/records";
 import { compareLookup, describe, foldName } from "./checks/metadata.ts";
 import { assertValid } from "./capture.ts";
@@ -14,7 +9,6 @@ const str = (value: unknown): string | undefined => (typeof value === "string" &
 const time = (now: Date) => now.toISOString().replace(/\.\d+Z$/, "Z");
 const active = (corpus: Corpus, kind: string) => corpus.records.filter((f) => f.state === "ok" && f.data?.kind === kind && !isRetired(f.data));
 
-/** A source named by its record ID or its citation key. */
 export function findSource(corpus: Corpus, name: string): LoadedFile {
   const sources = corpus.records.filter((f) => f.state === "ok" && f.data?.kind === "source");
   const byId = sources.find((f) => idOf(f) === name);
@@ -26,7 +20,6 @@ export function findSource(corpus: Corpus, name: string): LoadedFile {
   return found[0]!;
 }
 
-/** The record ID of a source named by its ID or a citation key (FEAT-002 ITR-05); one that names none is refused. */
 export const sourceIdOf = (corpus: Corpus, name: string): string => idOf(findSource(corpus, name))!;
 
 function changeable(corpus: Corpus, name: string): LoadedFile {
@@ -39,7 +32,6 @@ export interface Change { at: string; by: Actor; action: "added" | "replaced" | 
 export interface Written { id: string; path: string; text: string }
 type Pending = Omit<Change, "at" | "by">;
 
-/** The record with its new changes logged, ready to write; nothing when there are none. */
 function rewrite(file: LoadedFile, data: JsonObject, pending: Pending[], actor: Actor, now: Date): Written | undefined {
   if (pending.length === 0) return undefined;
   const at = time(now);
@@ -49,7 +41,6 @@ function rewrite(file: LoadedFile, data: JsonObject, pending: Pending[], actor: 
   return { id: idOf(file)!, path: file.path, text };
 }
 
-// ---------- tags ----------
 
 const TAG = /^(?:[\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{M}\p{N}._-]*:)?[\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{M}\p{N}._-]*$/u;
 
@@ -60,7 +51,6 @@ export function parseTag(tag: string): string {
   return tag;
 }
 
-/** A tag query: a whole tag, or `namespace:` or `namespace:*` for any tag in it. */
 export const tagMatches = (tags: string[], wanted: string): boolean => {
   const space = /^(.+:)\*?$/.exec(wanted)?.[1];
   return space ? tags.some((t) => t.startsWith(space)) : tags.includes(wanted);
@@ -87,35 +77,25 @@ export function planTags(corpus: Corpus, request: { source: string; add: string[
   return { source: idOf(file)!, tags, added, removed, record };
 }
 
-// ---------- citation keys ----------
 
 const withoutCase = (key: string): string => key.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
-/**
- * The one set of rules for changing a source's citation key, whatever command
- * asks (CONTRACT-002 B3): the new key is well written and free, and every key the
- * source held still names it. Returns the aliases the source will hold.
- * `data` is the source as it will be but for this change.
- */
 export function aliasesAfterRename(corpus: Corpus, source: string, data: JsonObject, key: string): string[] {
   const previous = str(data.citation_key);
   const aliases = strings(data.key_aliases);
   if (!isCitationKey(key)) {
     throw new InvalidInput(`${key} is not written as a citation key: letters, digits and "_", with ":", "." and "-" inside, at most 128 characters.`);
   }
-  // Keys are compared without ASCII case (CONTRACT-001 C), so one source cannot hold a key in two forms.
   const twin = citationKeys(data).find((held) => held !== key && withoutCase(held) === withoutCase(key));
   if (twin !== undefined) {
     throw new InvalidInput(`${source} holds ${twin}, which differs from ${key} only in letter case. Keys are compared without case, so the two cannot both be kept, and dropping ${twin} would leave citations written with it naming no source.`);
   }
-  // Retired sources hold their keys too.
   const holder = corpus.records.find((f) => f.state === "ok" && f.data?.kind === "source" && idOf(f) !== source
     && citationKeys(f.data).some((held) => withoutCase(held) === withoutCase(key)));
   if (holder) {
     const retired = holder.data!.retired !== undefined ? " (retired)" : "";
     throw new InvalidInput(`The key ${key} is held by ${idOf(holder)}${retired} in ${holder.path}. Choose another.`);
   }
-  // A source file that cannot be read may hold the key, so no new key can be shown to be free.
   const unread = corpus.records.filter((f) => (f.state === "unreadable" || f.state === "version_unsupported" || (f.state === "ok" && !f.data))
     && /^records(\/sources(\/|$)|$)/.test(f.path)).map((f) => f.path);
   if (unread.length > 0 && !aliases.includes(key)) {
@@ -124,7 +104,6 @@ export function aliasesAfterRename(corpus: Corpus, source: string, data: JsonObj
   return [...new Set([...aliases, ...(previous === undefined ? [] : [previous])])].filter((alias) => alias !== key);
 }
 
-/** The source with this key, and these aliases or none. */
 export function withKey(data: JsonObject, key: string, aliases: string[]): JsonObject {
   const next: JsonObject = { ...data, citation_key: key };
   if (aliases.length > 0) next.key_aliases = aliases;
@@ -132,7 +111,6 @@ export function withKey(data: JsonObject, key: string, aliases: string[]): JsonO
   return next;
 }
 
-// ---------- library information ----------
 
 const PLAIN_FIELDS = ["title", "type", "subtype", "issued", "citation_key", "locator_label"];
 export const BIB_FIELDS = [
@@ -146,7 +124,6 @@ export interface DetailDisagreement { field: string; recorded: string; offered: 
 
 const nameText = (n: Name): string => n.literal ?? [n.family, n.given].filter(Boolean).join(", ");
 
-/** "Family, Given" as typed; a name without a comma is kept whole. */
 export function parseName(value: string): Name {
   const comma = value.indexOf(",");
   const [family, given] = comma < 0 ? ["", ""] : [value.slice(0, comma).trim(), value.slice(comma + 1).trim()];
@@ -195,7 +172,6 @@ export interface EnrichRequest {
   identifiers: Detail[];
   details: Detail[];
   authors: string[];
-  /** A saved lookup to take values from. It only fills what is not recorded. */
   lookup?: string;
   replace: boolean;
   from?: string;
@@ -203,7 +179,6 @@ export interface EnrichRequest {
   now: Date;
 }
 
-/** The names a saved catalogue response gives for the authors. */
 function lookupNames(resolution: JsonObject): Name[] {
   let response: unknown;
   try {
@@ -220,7 +195,6 @@ function lookupNames(resolution: JsonObject): Name[] {
   }
   return [response.creator].flat().flatMap((c): Name[] => {
     if (typeof c !== "string" || !c.trim()) return [];
-    // A library heading may end with the person's dates, which are not part of the name.
     const [family, given, ...rest] = c.replace(/,\s*\d{3,4}\??-(\d{3,4}\??)?\.?$/, "").split(",").map((s) => s.trim());
     return family && given && rest.length === 0 ? [{ family, given }] : [{ literal: c.trim() }];
   });
@@ -277,7 +251,6 @@ export function planEnrich(corpus: Corpus, request: EnrichRequest) {
     const shown = `${scheme}:${value}`;
     if (held.some((i) => String(i.value).toLowerCase() === value.toLowerCase())) same.push(shown);
     else if (held.length > 0 && (scheme === "doi" || scheme === "ia") && !request.replace) {
-      // One work has one DOI and a record names one library item: two are a disagreement to settle.
       disagreements.push({ field: `identifier ${scheme}`, recorded: held.map((i) => String(i.value)).join(", "), offered: value });
     } else {
       const swap = request.replace && (scheme === "doi" || scheme === "ia") && held.length > 0;
@@ -296,7 +269,6 @@ export function planEnrich(corpus: Corpus, request: EnrichRequest) {
     if (!value.trim()) throw new InvalidInput(`${field} has no value.`);
     if (field === "citation_key") {
       const previous = recordedValue(data, field);
-      // A key that would be written goes through the rules of `key rename`; one only offered changes nothing.
       take(field, value, () => withKey(data, value, aliasesAfterRename(corpus, source, data, value)), previous, previous === value);
     } else detail(field, value);
   }
@@ -323,7 +295,6 @@ export function planEnrich(corpus: Corpus, request: EnrichRequest) {
       else authors(names, judged?.verdict === "agrees");
     }
     const issued = str(found.issued)?.match(/^\d{4}(-\d\d(-\d\d)?)?/)?.[0];
-    // A catalogue may give one volume of a set the date of the whole set, so such a date is not taken.
     const volume = typeof resolution.response === "string" && /"volume"\s*:/.test(resolution.response) && resolution.resolver === "internet_archive";
     if (issued && recordedValue(data, "issued") === undefined && volume) {
       notes.push(`issued: not taken. The lookup is of one volume of a set and gives ${issued}, which may date the set. Give the year with --set issued=<year> from the copy.`);
@@ -338,17 +309,11 @@ export function planEnrich(corpus: Corpus, request: EnrichRequest) {
   return { source, added, replaced, same, disagreements, notes, from: from!, record: rewrite(file, data, pending, request.actor, request.now) };
 }
 
-// ---------- title from the capture (FEAT-002 ITR-06) ----------
 
-/** A title one of a source's source files states, and where in it. */
 export interface CapturedTitle { title: string; text: string; directory: string; where: string }
 
 const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
-/**
- * The title the newest usable source file of a source states: the title its
- * conversion recorded in its identity, or else its text's first level-one heading.
- */
 export function capturedTitle(corpus: Corpus, source: string): CapturedTitle | undefined {
   const created = (data: JsonObject) => String(isObject(data.created) ? data.created.at : "");
   const texts = [...corpus.texts].filter(([, t]) => t.usable && t.manifest.data!.source === source && !isRetired(t.manifest.data!))
@@ -368,13 +333,8 @@ export function capturedTitle(corpus: Corpus, source: string): CapturedTitle | u
   return undefined;
 }
 
-/** Software derived the title, at the request of whoever ran the command. */
 export const STEMMA_SOFTWARE: Actor = { kind: "software", name: "stemma" };
 
-/**
- * Copies the title a source's capture states into its record where the record
- * has none. A recorded title is never replaced; a differing one is returned.
- */
 export interface TitlePlan { source: string; label: string; found?: CapturedTitle; recorded?: string; record?: Written }
 
 export function planTitle(corpus: Corpus, name: string, ranBy: Actor, now: Date): TitlePlan {
@@ -389,7 +349,6 @@ export function planTitle(corpus: Corpus, name: string, ranBy: Actor, now: Date)
   return { source, label, found, ...(recorded ? { recorded } : {}), ...(made.record ? { record: made.record } : {}) };
 }
 
-// ---------- capture ----------
 
 export interface OriginalRequest {
   original: { sha256: string; size: number; media_type: string };
@@ -399,14 +358,12 @@ export interface OriginalRequest {
   version?: string;
   version_basis?: VersionBasis;
   repository_file?: RepositoryFile;
-  /** The dates a web page states about itself, read by script (CONTRACT-001 G, "Page dates"). */
   page_dates?: JsonObject[];
   actor: Actor;
   now: Date;
   token: () => string;
 }
 
-/** The sources that already hold an original: by an upstream record or a source file. */
 export function holdersOf(corpus: Corpus, sha256: string): string[] {
   const upstreams = active(corpus, "upstream").filter((u) => u.data!.sha256 === sha256).map((u) => String(u.data!.source));
   const texts = [...corpus.texts.values()].map((t) => t.manifest.data!)
@@ -414,11 +371,9 @@ export function holdersOf(corpus: Corpus, sha256: string): string[] {
   return [...new Set([...upstreams, ...texts])].sort();
 }
 
-/** The upstream record of one source's original. */
 export const upstreamOf = (corpus: Corpus, source: string, sha256: string): JsonObject | undefined =>
   active(corpus, "upstream").find((u) => u.data!.source === source && u.data!.sha256 === sha256)?.data;
 
-/** Records an original for a source, new or named, without converting it. Run again, it writes nothing. */
 export function planCapture(corpus: Corpus, request: OriginalRequest): { source: string; new_source: boolean; upstream?: string; records: Written[] } {
   const named = request.source === undefined ? undefined : idOf(changeable(corpus, request.source))!;
   const { sha256, size, media_type } = request.original;
@@ -446,9 +401,7 @@ export function planCapture(corpus: Corpus, request: OriginalRequest): { source:
   return { source, new_source: !named, upstream, records };
 }
 
-// ---------- stages, listing and history ----------
 
-/** How far a source has come: a record, an original, text. Each is a fine place to be. */
 export const STAGES = ["record", "captured", "text"] as const;
 export type Stage = (typeof STAGES)[number];
 export const HAS = ["identifiers", "lookup", "tags"] as const;
@@ -479,7 +432,6 @@ export interface Event { at: string; by: string; record: string; what: string; f
 
 const who = (actor: unknown): string => (isObject(actor) ? `${String(actor.kind)} ${String(actor.name)}` : "unknown");
 
-/** What the project's records say happened to one source, oldest first. */
 export function sourceHistory(corpus: Corpus, name: string): { source: string; events: Event[] } {
   const file = findSource(corpus, name);
   const source = idOf(file)!;
@@ -512,7 +464,6 @@ export function sourceHistory(corpus: Corpus, name: string): { source: string; e
     else if (kind === "text_review") add(data.created, id, `review or flag: ${String(data.scope)}, ${String(data.outcome)}`, str(data.against));
     if (isObject(data.retired)) add(data.retired.stamp, id, `retired this ${kind}: ${String(data.retired.reason)}`);
   }
-  // After the records, so that within one second the steps a change rests on come first.
   for (const change of list(file.data!.changes)) {
     const value = change.action === "replaced" ? `${String(change.previous)} -> ${String(change.value)}` : String(change.value);
     add(change, source, `${String(change.action)} ${String(change.field)}: ${value}`, str(change.from));
