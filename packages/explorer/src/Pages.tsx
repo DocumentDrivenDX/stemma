@@ -1,10 +1,3 @@
-// The typeset pages in the served explorer, and the trail from a sentence on a
-// page to its claims and their evidence and back (CONTRACT-005 M, "Typeset
-// pages"; UF-012-03, UF-012-04). The page finds nothing: where a sentence lies
-// comes from the map of the PDF's links, and what it is linked to comes from the
-// server's `record trace` of the files as they are now. A sentence with no
-// linked claim is not a control on a page and is said to have none. Everything
-// from a record or a chapter is a text node.
 import { useEffect, useRef, useState } from "react";
 import { recordedComparisonWords, type PageRegion, type PagesAnswer, type ReadyPages } from "../../core/src/typeset-pages.ts";
 import type { ListedSentence, Trace, TraceSentence } from "../../graph/src/trace.ts";
@@ -15,12 +8,10 @@ import { Prose, Text, useLoaded } from "./SourcePanel.tsx";
 
 export interface PageData {
   read: Read;
-  /** The PDF of one kind with this digest, opened once its bytes have proved themselves. */
   pdf(kind: PageSource, sha256: string): Promise<PdfPages>;
 }
 
 type Ready = ReadyPages;
-/** How often a preview being typeset is asked for again. */
 const ASK_AGAIN_MS = 700;
 type Found<T> = { value: T; failed?: undefined } | { value?: undefined; failed: string };
 
@@ -33,7 +24,6 @@ const words = (state: string) => state.replaceAll("_", " ");
 const own = <T,>(held: Record<string, T>, name: string): T | undefined => (Object.hasOwn(held, name) ? held[name] : undefined);
 const pageList = (regions: PageRegion[]) => [...new Set(regions.map((r) => r.page))];
 
-/** A record's page in the record browser, with what the trace says of it. */
 function RecordLink({ trace, id }: { trace: Trace; id: string }) {
   const record = own(trace.records, id);
   if (!record) return <><Text value={id} /> (not shown)</>;
@@ -101,7 +91,6 @@ function Gaps({ trace }: { trace: Trace }) {
   );
 }
 
-/** One sentence in the list of those a record leads to, with where it lies on the pages shown. */
 function SentenceRow({ sentence, kind, made }: { sentence: TraceSentence; kind: PageSource; made: Ready | undefined }) {
   const at = made ? pageList(own(made.regions, sentence.locus) ?? []) : [];
   return (
@@ -116,7 +105,6 @@ function SentenceRow({ sentence, kind, made }: { sentence: TraceSentence; kind: 
   );
 }
 
-/** From a sentence to its claims and their evidence, or from a record back to its sentences. */
 function Trail({ read, route, made }: { read: Read; route: PagesRoute & { at: "sentence" | "record" }; made: Ready | undefined }) {
   const from = route.at === "sentence" ? route.locus : route.id;
   const found = useLoaded<Found<{ trace: Trace | null }>>(from, () => asked(() => read<{ trace: Trace | null }>("/api/trace", { from })), failure);
@@ -170,7 +158,6 @@ function Trail({ read, route, made }: { read: Read; route: PagesRoute & { at: "s
   );
 }
 
-/** The sentences as real text, which is how a page is read and picked from without sight of it or a pointer. */
 function ReadingText({ sentences, kind, selected, label }: { sentences: ListedSentence[]; kind: PageSource; selected: string | undefined; label: string }) {
   return (
     <section aria-label={label} className="stemma-reading-text">
@@ -190,7 +177,6 @@ function ReadingText({ sentences, kind, selected, label }: { sentences: ListedSe
   );
 }
 
-/** One page of the PDF, drawn on a canvas, with a link laid over each piece of a sentence that has a claim link. */
 function Drawn({ data, made, page, sentences, selected }: { data: PageData; made: Ready; page: number; sentences: ListedSentence[]; selected: string | undefined }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<"drawing" | "drawn" | { why: string }>("drawing");
@@ -219,7 +205,6 @@ function Drawn({ data, made, page, sentences, selected }: { data: PageData; made
       <div className="stemma-sheet" tabIndex={0} role="region" aria-label={`Page ${page}, scrollable`} hidden={typeof state === "object"}>
         <div className="stemma-leaf" style={{ width: large ? "200%" : "100%" }}>
           <canvas ref={canvas} role="img" aria-label={`Page ${page} of ${made.pages.length}, drawn from the PDF. Its sentences are in the reading text.`} style={{ width: "100%" }} />
-          {/* The reading text holds the same links for a keyboard and a screen reader, so these are not read twice. */}
           {marks.map(({ s, r, i }) => (
             s.claims.length > 0
               ? <a key={`${s.locus} ${i}`} className="stemma-on-page" data-locus={s.locus} data-selected={selected === s.locus ? "yes" : undefined} href={pagesHref({ kind: made.kind, at: "sentence", locus: s.locus })} title="This sentence has a claim link" tabIndex={-1} aria-hidden="true" style={place(r)} />
@@ -270,7 +255,6 @@ function Statement({ made }: { made: Ready }) {
   );
 }
 
-/** What there is of one kind of pages. A preview being typeset is asked for again until there is something else. */
 function usePages(read: Read, kind: PageSource): Found<PagesAnswer> | undefined {
   const [found, setFound] = useState<Found<PagesAnswer>>();
   useEffect(() => {
@@ -293,7 +277,6 @@ function usePages(read: Read, kind: PageSource): Found<PagesAnswer> | undefined 
   return found;
 }
 
-/** What is shown of one kind of pages: the page and its reading text, or why there are none. */
 function Sheet({ data, route, made, sentences }: { data: PageData; route: PagesRoute; made: Ready; sentences: ListedSentence[] }) {
   const selected = route.at === "sentence" ? route.locus : undefined;
   const firstPage = (locus: string) => own(made.regions, locus)?.[0]?.page;

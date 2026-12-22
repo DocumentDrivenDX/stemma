@@ -1,11 +1,3 @@
-// The original page beside the highlighted text (CONTRACT-005 M, "Originals";
-// US-121). Which page it is comes from the server, from the record alone; the
-// page works out none. Nothing of a file is drawn before its answer has proved
-// itself and its SHA-256 is the one asked for. Boxes over the drawing come only
-// from the server ("Highlighting on originals"): the page matches no text and
-// places nothing. It only checks that each box has something drawn in it, which
-// can remove a mark and never add one. An estimate on a scan looks unlike a
-// highlight and says in words that it is one.
 import { useEffect, useRef, useState } from "react";
 import { ESTIMATE_METHODS, type Highlight, noHighlight } from "../../core/src/highlight.ts";
 import { drawnIn, markedIn } from "./pixel-check.ts";
@@ -28,7 +20,6 @@ const TITLES: Record<Reason, string> = {
   failed: "It could not be asked for",
 };
 
-/** The server's refusals of `/original`, as the page's reasons. */
 const REFUSALS: Record<string, Reason> = {
   original_not_held: "not_held", original_changed: "changed", original_too_large: "too_large", original_unsupported: "unsupported_type",
 };
@@ -43,21 +34,17 @@ type Shown = {
   why?: undefined;
   label: string;
   draw(canvas: HTMLCanvasElement, width: number, stop: AbortSignal): Promise<void>;
-  /** Where the server places this passage's words on what is drawn, or why it places none. */
   highlight(passage: string, index: number): Promise<Highlight>;
 };
 type Found = Shown | { reason: Reason; why: string };
 
-/** The files and PDFs kept at once, so that two pages of one original are not asked for twice. */
 const KEPT = 2;
 
 export interface OriginalSource {
   find(text: string, index: number): Promise<Found>;
-  /** Lets go of every file held. */
   close(): void;
 }
 
-/** Keeps the latest few of what `make` gives, by key. What is let go is told to `drop`. A failure is not kept. */
 function recent<T>(make: (key: string) => Promise<T>, drop: (value: T) => void = () => {}) {
   const held = new Map<string, Promise<T>>();
   const forget = (key: string) => {
@@ -98,7 +85,6 @@ export function originalSource(server: Server, read: Read, engine: PdfEngine, lo
       if (!reason) throw error;
       throw new NotShown(reason, (error as Error).message.replace(/^[a-z_]+: /, ""));
     }
-    // The proof shows that the server sent these bytes; this, that they are the file the record names.
     if (hex(await crypto.subtle.digest("SHA-256", bytes)) !== sha256) throw new NotShown("changed", "What arrived does not have the recorded SHA-256, so it is not drawn.");
     return bytes;
   });
@@ -128,11 +114,9 @@ export function originalSource(server: Server, read: Read, engine: PdfEngine, lo
     }
     return {
       label: `Page ${place.page} of ${place.page_count} of the PDF`,
-      // Looked up again, since a PDF may have been let go in the meantime.
       draw: async (canvas, width, stop) => (await pdfs.get(place.sha256)).draw(place.page, canvas, width, stop),
       highlight: async (passage, at) => {
         const made = await read<Highlight>("/api/original-highlight", { passage, index: at });
-        // Boxes are for one page of one file, and go over a drawing of that and no other.
         return made.state !== "none" && (made.sha256 !== place.sha256 || made.page !== place.page || made.page_count !== place.page_count)
           ? noHighlight("failed") : made;
       },
@@ -177,9 +161,7 @@ function Missing({ reason, why }: { reason: Reason; why: string }) {
   );
 }
 
-/** How many pixels wide a page is drawn: enough to be read when made larger. */
 const DRAWN_WIDTH = 1800;
-/** The sizes the page is shown at, as shares of the sheet's width. */
 const ZOOMS = [1, 1.5, 2, 3];
 
 function Marking({ marked }: { marked: Highlight | undefined }) {
@@ -212,7 +194,6 @@ function Drawing({ found, name, passage, index }: { found: Shown; name: string; 
   const sheet = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"drawing" | "drawn" | { why: string }>("drawing");
   const [marked, setMarked] = useState<Highlight>();
-  // How many times the sheet's width the page is drawn at: 1 fits it to the width. The boxes are placed in shares of the drawing, so they stay on the words.
   const [zoom, setZoom] = useState(1);
   const large = zoom > 1;
   const step = (by: number) => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(zoom) + by))]!);
@@ -238,7 +219,6 @@ function Drawing({ found, name, passage, index }: { found: Shown; name: string; 
   const boxes = state === "drawn" && marked && marked.state !== "none" ? marked.boxes : [];
   const estimated = marked?.state === "estimate";
   const marking = boxes.length === 0 ? "nothing marked on it" : estimated ? "dashed boxes estimating where the quoted words are" : "boxes marking the quoted words";
-  // The first box is brought into the sheet's view without moving what is around it.
   useEffect(() => {
     const view = sheet.current;
     const first = view?.querySelector(".stemma-box, .stemma-estimate");
@@ -262,7 +242,6 @@ function Drawing({ found, name, passage, index }: { found: Shown; name: string; 
       <div ref={sheet} className="stemma-sheet" tabIndex={0} role="region" aria-label={`${name}, scrollable`}>
         <div className="stemma-leaf" style={{ width: `${zoom * 100}%` }}>
           <canvas ref={canvas} role="img" aria-label={`${name}: ${found.label}, drawn as it is, with ${marking}`} style={{ width: "100%" }} />
-          {/* Laid over the drawing: the drawing itself is never changed. */}
           {boxes.map((box, i) => (
             <div key={i} className={estimated ? "stemma-estimate" : "stemma-box"} aria-hidden="true" style={{ left: percent(box.left), top: percent(box.top), width: percent(box.width), height: percent(box.height) }} />
           ))}
@@ -272,7 +251,6 @@ function Drawing({ found, name, passage, index }: { found: Shown; name: string; 
   );
 }
 
-/** The original of the page one segment of a passage lies on. */
 export function Original({ source, passage, text, segment }: { source: OriginalSource; passage: string; text: string; segment: PageSegment }) {
   const found = useLoaded<Found>(`${text}/${segment.index}`, () => source.find(text, segment.index), (why) => ({ reason: "failed", why }));
   return (

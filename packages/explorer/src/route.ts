@@ -1,7 +1,3 @@
-// Which record the arras browser is showing. arras keeps its own routing in the
-// URL fragment: its location stays uncontrolled, the fragment is read with its
-// own parser, and `onLocation` tells of the moves that rewrite the fragment
-// without a `hashchange`.
 import { type ExploreLocation, parseExplore } from "@documentdrivendx/arras-ui/browser";
 import { useCallback, useEffect, useState } from "react";
 import { PAGE_SOURCES, type PageSource } from "../../core/src/typeset-pages.ts";
@@ -30,14 +26,10 @@ export function useLocationOfBrowser(): [ExploreLocation | undefined, (to: Explo
       window.removeEventListener("popstate", update);
     };
   }, []);
-  // Called before arras writes the fragment, so the move itself is what to keep.
   const onLocation = useCallback((to: ExploreLocation) => setAt(to), []);
   return [at, onLocation];
 }
 
-// The manuscript's own routes. The record browser is not mounted on them, so
-// arras's routing never reads one.
-// The report's and the chapter files' views have the same routes, each under its own name.
 export type ManuscriptRoute = (
   | { kind: "text" }
   | { kind: "quotation"; id: string }
@@ -52,7 +44,6 @@ export function manuscriptHref(route: ManuscriptRoute): string {
   return `${base}/${route.kind}/${rest}`;
 }
 
-/** The manuscript route a fragment names, or nothing when it is the record browser's. */
 export function manuscriptRouteOf(hash: string, view: "manuscript" | "chapters" = "manuscript"): ManuscriptRoute | undefined {
   const [first, second, third, fourth, ...more] = hash.replace(/^#\/?/, "").split("/");
   if (first !== view) return undefined;
@@ -70,8 +61,6 @@ export function manuscriptRouteOf(hash: string, view: "manuscript" | "chapters" 
   }
 }
 
-// The served page's typeset pages: of one kind, at a page, at a sentence, or at
-// the sentences that rest on a record.
 export type PagesRoute = { kind: PageSource } & (
   | { at: "page"; page: number }
   | { at: "sentence"; locus: string }
@@ -83,7 +72,6 @@ export function pagesHref(route: PagesRoute): string {
   return `#/pages/${route.kind}/${route.at}/${last}`;
 }
 
-/** The pages route a fragment names, or nothing when it is another view's. */
 export function pagesRouteOf(hash: string): PagesRoute | undefined {
   const [first, kind, at, last, ...more] = hash.replace(/^#\/?/, "").split("/");
   if (first !== "pages") return undefined;
@@ -99,11 +87,8 @@ export function pagesRouteOf(hash: string): PagesRoute | undefined {
   }
 }
 
-// The served page's Search view. Its text is in the fragment, which no request
-// carries, so that Back returns to the same page of results.
 export interface SearchRoute {
   type: string | undefined;
-  /** From 1. */
   page: number;
   text: string;
 }
@@ -112,7 +97,6 @@ export function searchHref({ type, page, text }: SearchRoute): string {
   return text === "" ? "#/search" : `#/search/${type === undefined ? "all" : encodeURIComponent(type)}/${page}/${encodeURIComponent(text.toWellFormed())}`;
 }
 
-/** The search a fragment names, or nothing when it is another view's. */
 export function searchRouteOf(hash: string): SearchRoute | undefined {
   const [first, type, page, text, ...more] = hash.replace(/^#\/?/, "").split("/");
   if (first !== "search") return undefined;
@@ -125,8 +109,6 @@ export function searchRouteOf(hash: string): SearchRoute | undefined {
   }
 }
 
-// The two map views' routes. The chosen scope and the chosen place are in the
-// fragment, so that Back from a record comes back to them.
 export type MapRoute =
   | { map: "argument"; scope?: { kind: "chapter" | "branch"; id: string } }
   | { map: "places"; place?: string };
@@ -136,7 +118,6 @@ export function mapHref(route: MapRoute): string {
   return route.scope === undefined ? "#/maps/argument" : `#/maps/argument/${route.scope.kind}/${encodeURIComponent(route.scope.id)}`;
 }
 
-/** The map view a fragment names, or nothing when it is another view's. */
 export function mapRouteOf(hash: string): MapRoute | undefined {
   const [first, map, kind, id, ...more] = hash.replace(/^#\/?/, "").split("/");
   if (first !== "maps" || (map !== "argument" && map !== "places")) return undefined;
@@ -150,9 +131,6 @@ export function mapRouteOf(hash: string): MapRoute | undefined {
   }
 }
 
-// The documents view (CONTRACT-005 O), where the page opens: the list of
-// documents, one source read as a document, or one of its passages chosen. A
-// passage named alone opens in whatever source it was captured from.
 export interface DocumentsRoute { source?: string; passage?: string }
 
 export function documentsHref(route: DocumentsRoute): string {
@@ -160,7 +138,6 @@ export function documentsHref(route: DocumentsRoute): string {
   return route.source === undefined ? `#/documents${passage}` : `#/documents/${encodeURIComponent(route.source)}${passage}`;
 }
 
-/** The documents route a fragment names, or nothing when it is another view's. An empty fragment is the documents list. */
 export function documentsRouteOf(hash: string): DocumentsRoute | undefined {
   const path = hash.replace(/^#\/?/, "");
   if (path === "") return {};
@@ -172,12 +149,10 @@ export function documentsRouteOf(hash: string): DocumentsRoute | undefined {
     if (parts.length === 1 && parts[0]) return { source: parts[0] };
     if (parts.length === 3 && parts[0] && parts[1] === "passage" && parts[2]) return { source: parts[0], passage: parts[2] };
   } catch {
-    // A fragment that does not decode names no document.
   }
   return {};
 }
 
-/** A record's page in the record browser. */
 export const recordHref = (type: string, key: string): string => `#/explore/stemma/${encodeURIComponent(type)}/${encodeURIComponent(key)}`;
 
 export function useHash(): string {

@@ -1,6 +1,3 @@
-// The offline explorer: the arras graph browser over its static client, in one
-// file, with no server and no request. The data is in the page; routing is
-// arras's own, in the URL fragment.
 import type { ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { createStaticClient, GraphLoadError, InvalidDocument, loadStore, staticSchemaApi } from "@documentdrivendx/arras-ui/static";
@@ -19,7 +16,6 @@ import type { GetSourceView } from "./SourcePanel.tsx";
 
 const dataText = (id: string): string => document.getElementById(id)!.textContent!;
 
-/** Names the file and the record at fault, as text. */
 function Failure({ error }: { error: unknown }) {
   const lines = error instanceof InvalidDocument ? error.violations.map((v) => `stemma.umf.json at ${v.path}: ${v.message}`)
     : error instanceof GraphLoadError ? error.rejections.map((r) => `stemma.graph.json, ${r.kind} ${r.ident}: ${r.reason}`)
@@ -33,14 +29,12 @@ function Failure({ error }: { error: unknown }) {
   );
 }
 
-/** The claims of a graph file, with their text as the page shows it. */
 function claimsOf(graphText: string): Map<string, string> {
   const records = (JSON.parse(graphText) as { records: { type?: string; key?: string; properties?: { text?: unknown } }[] }).records;
   return new Map(records.flatMap((r): [string, string][] =>
     (r.type === "Claim" && r.key !== undefined && typeof r.properties?.text === "string" ? [[r.key, r.properties.text]] : [])));
 }
 
-/** A reviewer's page: the same explorer, with comments on claims. */
 function ReviewerExplorer({ claims, ...props }: ComponentProps<typeof Explorer> & { claims: Map<string, string> }) {
   const store = useComments(claims, props.banner.corpus_digest);
   return (
@@ -52,7 +46,6 @@ function ReviewerExplorer({ claims, ...props }: ComponentProps<typeof Explorer> 
   );
 }
 
-/** The views the export holds, answered by ID. A server would answer the same objects. */
 function inlinedViews(): GetSourceView {
   let views: Record<string, SourceView> | undefined;
   return async (id) => {
