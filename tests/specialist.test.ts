@@ -1,5 +1,3 @@
-// Targeted specialist question batches (`specialist export` and `specialist import`;
-// CONTRACT-002 B18). All records and names are invented.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -87,7 +85,6 @@ function makeProject(): string {
     name: "Decision log",
   });
 
-  // Deferred rulings using CONTRACT-001 K namespaced `x["stemma.ruling"]`
   writeRecord(root, "governing_entry", "gve-00000001", {
     record: "gvr-00000001",
     chapter: "chp-00000012",
@@ -188,7 +185,6 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
     expect(built.markdown).toContain("# Specialist Questions — Bethany");
     expect(built.markdown).toContain("No source originals are attached");
 
-    // docsync.sheet/1 compliance: columns use `id` (never `name`), sole key `citation_id`, stable `<cit>#<item_id>` keys (B1, B3)
     expect(built.sheet.schema).toBe(SPECIALIST_SHEET_SCHEMA);
     const keyCols = built.sheet.columns.filter((c) => c.key === true);
     expect(keyCols).toEqual([{ id: "citation_id", owner: "file", key: true }]);
@@ -197,7 +193,6 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
     expect(built.sheet.columns.find((c) => c.id === "verdict")).toEqual({ id: "verdict", owner: "sheet" });
     expect(built.sheet.rows.map((r) => r.citation_id)).toEqual(["cit-00000001#gve-00000001", "cit-00000002#gve-00000002"]);
 
-    // Non-ASCII names do not collide on `specialist` (M4)
     expect(specialistSlug("李明")).not.toBe(specialistSlug("Юрий"));
     expect(specialistSlug("李明")).toMatch(/^specialist-[0-9a-f]{6}$/);
   });
@@ -218,7 +213,6 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
         { id: "question", owner: "sheet" },
       ],
       rows: [
-        // Exact duplicate of gve-00000001 — deduplicated
         {
           citation_id: "cit-00000001",
           chapter: "chp-00000012",
@@ -229,7 +223,6 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
           specialist: "Bethany",
           question: "Does the archival photo show one Kufic fragment or several lines?",
         },
-        // Repeated citation `#2` stripped cleanly (I6) + new question
         {
           citation_id: "cit-00000002#2",
           chapter: "chp-00000013",
@@ -251,7 +244,6 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
     expect(first.code).toBe(0);
     expect(JSON.parse(first.stdout).count).toBe(3);
 
-    // Refuses --sheet equal to --from-sheet, foreign author ledger as --sheet, and --sheet colliding with --out (B2, M6)
     expect((await runCli([
       "specialist", "export", "--project", root, "--specialist", "Bethany", "--from-sheet", fromSheetPath, "--sheet", fromSheetPath,
     ])).code).toBe(5);
@@ -262,7 +254,6 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
       "specialist", "export", "--project", root, "--specialist", "Bethany", "--sheet", "build",
     ])).code).toBe(5);
 
-    // Add Bethany's answer + custom column + email in answer (to verify M5 packet scrubbing)
     const sheetDoc = JSON.parse(readFileSync(liveSheet, "utf8"));
     sheetDoc.columns.push({ id: "custom_note", owner: "sheet" });
     sheetDoc.rows[0].answer = "Only one line survives (email bethany@example.org).";
@@ -270,7 +261,6 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
     sheetDoc.rows[0].custom_note = "checked 1974 slide";
     writeFileSync(liveSheet, canonical(sheetDoc));
 
-    // Add a new question on cit-00000001 with a LOWER ruling ID (gve-00000000) to verify B3 stable keys!
     writeRecord(root, "governing_entry", "gve-00000000", {
       record: "gvr-00000001",
       chapter: "chp-00000012",
@@ -284,12 +274,10 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
       },
     });
 
-    // Narrow --chapter to chp-00000013 only: chp-00000012 row must NOT be deleted — marked retired with answer + custom column intact!
     const narrowed = await runCli([
       "specialist", "export", "--project", root, "--specialist", "Bethany",
       "--chapter", "chp-00000013", "--sheet", liveSheet, "--format", "json",
     ]);
-    // Exit 1 because packet sheet scrubbed the preserved email (M5)
     expect(narrowed.code).toBe(1);
     const refreshed = JSON.parse(readFileSync(liveSheet, "utf8"));
     const oldRow = refreshed.rows.find((r: Record<string, string>) => r.citation_id === "cit-00000001#gve-00000001")!;
@@ -297,13 +285,11 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
     expect(oldRow.answer).toBe("Only one line survives (email bethany@example.org).");
     expect(oldRow.custom_note).toBe("checked 1974 slide");
 
-    // Packet copy scrubbed the email from preserved cells (M5)
     const packetSheet = JSON.parse(readFileSync(join(root, "build/specialist/bethany/sheet.json"), "utf8"));
     const packetOldRow = packetSheet.rows.find((r: Record<string, string>) => r.citation_id === "cit-00000001#gve-00000001")!;
     expect(packetOldRow.answer).not.toContain("bethany@example.org");
     expect(packetOldRow.answer).toContain(EMAIL_WITHHELD);
 
-    // Full refresh with both chapters: old answer stays attached to gve-00000001, NOT shifted to gve-00000000! (B3)
     const both = await runCli([
       "specialist", "export", "--project", root, "--specialist", "Bethany",
       "--chapter", "chp-00000012,chp-00000013", "--sheet", liveSheet, "--format", "json",
@@ -313,7 +299,6 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
     expect(refreshedBoth.rows.find((r: Record<string, string>) => r.citation_id === "cit-00000001#gve-00000001")!.answer).toContain("Only one line");
     expect(refreshedBoth.rows.find((r: Record<string, string>) => r.citation_id === "cit-00000001#gve-00000000")!.answer).toBe("");
 
-    // Re-exporting over an answered questions.json in --out is refused with exit 5 (I4)
     const qPath = join(root, "build/specialist/bethany/questions.json");
     const qDoc = JSON.parse(readFileSync(qPath, "utf8"));
     qDoc.items[0].answer = "Typed directly in questions.json";
@@ -355,7 +340,6 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
       "specialist", "export", "--project", root, "--specialist", "Bethany", "--chapter", "chp-00000012,chp-00000013",
     ])).code).toBe(0);
 
-    // B4: Hostile item_id with newline/escape/email/path is refused cleanly without echoing payload
     const hostileBatch = join(root, "hostile.json");
     writeFileSync(hostileBatch, JSON.stringify({
       schema: SPECIALIST_BATCH_SCHEMA,
@@ -366,7 +350,6 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
     expect(hostileRes.code).toBe(5);
     expect(hostileRes.stderr).not.toContain("SYSTEM:");
 
-    // I7: Refuses importing PR #9 author ledger as a specialist reply sheet
     const authorLedger = join(root, "author-ledger.json");
     writeFileSync(authorLedger, canonical({
       schema: SPECIALIST_SHEET_SCHEMA,
@@ -380,7 +363,6 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
     }));
     expect((await runCli(["specialist", "import", authorLedger, "--project", root])).code).toBe(5);
 
-    // Edit claim text AFTER export to verify I2 (`earlier_text: true`)
     writeRecord(root, "claim", "clm-00000001", {
       text: "The Kufic inscription preserves an edited wording after export.",
       role: "claim",
@@ -389,7 +371,6 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
       review: { state: "unreviewed" },
     });
 
-    // Answer in questions.json (one claim item + one claimless item + one unsafe path + one unknown target)
     const batch = JSON.parse(readFileSync(join(root, "build/specialist/bethany/questions.json"), "utf8"));
     batch.items[0].answer = "Confirmed: only one Kufic fragment survives (contact bethany@example.org).";
     batch.items[1].answer = "The 1596 defter records 148 taxable villages, not 184.";
@@ -408,14 +389,12 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
     expect(j1.imported[0].earlier_text).toBe(true);
     expect(j1.imported[1].record_kind).toBe("governing_entry");
 
-    // Verify decision_log entry has outside-words prefix & CONTRACT-001 K namespaced key (I5)
     const corpusAfter1 = loadCorpus(readProject(root));
     const replyRec = corpusAfter1.byId.get(j1.imported[1].record)!;
     expect(String(replyRec.data!.text).startsWith(OUTSIDE_REPLY_PREFIX)).toBe(true);
     expect((replyRec.data!.x as Record<string, unknown>)["stemma.specialist_reply"]).toBeDefined();
     expect(validateFiles(corpusAfter1, new Set(corpusAfter1.records.map((r) => r.path))).filter((v) => v.open)).toEqual([]);
 
-    // I3: Importing the exact same answers through sheet.json is 100% idempotent (0 new, 2 already)
     const sheetReply = JSON.parse(readFileSync(join(root, "build/specialist/bethany/sheet.json"), "utf8"));
     sheetReply.rows[0].answer = "Confirmed: only one Kufic fragment survives (contact bethany@example.org).";
     sheetReply.rows[1].answer = "The 1596 defter records 148 taxable villages, not 184.";
@@ -428,7 +407,6 @@ describe("specialist export and import (CONTRACT-002 B18)", () => {
     expect(jSame.imported).toHaveLength(0);
     expect(jSame.already).toHaveLength(2);
 
-    // B4: Invalid verdict in sheet is refused with exit 5
     sheetReply.rows[0].verdict = "ask bethany@example.org";
     const badVerdictPath = join(root, "bad-verdict.json");
     writeFileSync(badVerdictPath, canonical(sheetReply));

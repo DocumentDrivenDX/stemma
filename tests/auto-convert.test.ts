@@ -1,5 +1,3 @@
-// Automatic conversion of old Stemma projects on the existing migrate path
-// (plan-2026-12-12-auto-convert.md). All data is invented.
 import { afterAll, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -81,7 +79,6 @@ describe("automatic storage conversion: commands that convert and commands that 
     const edit = patchFile({ set: { x: { exemplar: "Auto-converted edit" } } });
     const edited = await run(root, "record", "edit", SMALL_CITATION, "--input", edit, "--actor", "person:Fixture", json);
     expect(edited.code, edited.out + edited.err).toBe(0);
-    // Stdout stays a single valid JSON document even when automatic conversion announces itself.
     expect(() => JSON.parse(edited.out)).not.toThrow();
     expect(edited.err).toContain("Converted this project to Stemma's new storage format");
     expect(edited.err).toContain("Stemma 0.0.29 and earlier cannot open this format (version_unsupported)");
@@ -96,7 +93,6 @@ describe("automatic storage conversion: commands that convert and commands that 
     expect(corpus.catalog?.problems).toEqual([]);
     expect(corpus.byId.get(SMALL_CITATION)?.data?.x).toEqual({ exemplar: "Auto-converted edit" });
 
-    // Subsequent writes on the already-converted project produce no conversion notice.
     const second = patchFile({ set: { x: { exemplar: "Second edit" } } });
     const again = await run(root, "record", "edit", SMALL_CITATION, "--input", second, "--actor", "person:Fixture", json);
     expect(again.code, again.out + again.err).toBe(0);
@@ -131,12 +127,10 @@ describe("automatic storage conversion: commands that convert and commands that 
       expect(isLegacy(root), `${args.join(" ")} must not convert`).toBe(true);
     }
 
-    // Usage errors (exit 2) never convert.
     const badUsage = await run(root, "key", "rename");
     expect(badUsage.code).toBe(2);
     expect(isLegacy(root)).toBe(true);
 
-    // Conditional write command: passage capture --input --save converts when --save is given.
     const batchRoot = project();
     const batchFile = join(temporary(), "save-batch.jsonl");
     writeFileSync(batchFile, JSON.stringify({ source: "volume1850", words: "The subsidence of the floor" }) + "\n");
@@ -145,7 +139,6 @@ describe("automatic storage conversion: commands that convert and commands that 
     expect(saved.err).toContain("Converted this project to Stemma's new storage format");
     expect(isConverted(batchRoot)).toBe(true);
 
-    // Explicitly check the non-converting write-lock set matches the design doc.
     expect([...NO_AUTO_CONVERT].sort()).toEqual([
       "build camera-ready",
       "build draft",
@@ -185,7 +178,6 @@ describe("automatic storage conversion: commands that convert and commands that 
     const root = project();
     const retired = await run(root, "retire", "txt-volumetext01", "--reason", "Invented duplicate", "--actor", "person:Fixture", json);
     expect(retired.code, retired.out + retired.err).toBe(0);
-    // Conversion runs once and prints one notice, then retire re-plans against the converted manifest.
     expect(retired.err.match(/Converted this project to Stemma's new storage format/g)).toHaveLength(1);
     expect(isConverted(root)).toBe(true);
 
@@ -202,11 +194,9 @@ describe("automatic storage conversion: commands that convert and commands that 
   });
 
   test("conversion raises stemma.json format to 1 so Stemma 0.0.29 exits version_unsupported while 0.0.30+ reads 0 and 1", async () => {
-    // 1. Legacy project starts at format 0 and is readable.
     const root = project();
     expect(JSON.parse(readFileSync(join(root, "stemma.json"), "utf8")).format).toBe(0);
 
-    // 2. Auto-conversion raises stemma.json format to 1 (Stemma 0.0.29 rejects format > 0 with version_unsupported).
     const edit = patchFile({ set: { x: { exemplar: "Format 1 check" } } });
     const edited = await run(root, "record", "edit", SMALL_CITATION, "--input", edit, "--actor", "person:Fixture", json);
     expect(edited.code, edited.out + edited.err).toBe(0);
@@ -215,7 +205,6 @@ describe("automatic storage conversion: commands that convert and commands that 
     expect(settings.schema).toBe("stemma.project/0");
     expect((await run(root, "record", "show", SMALL_CITATION, json)).code).toBe(0);
 
-    // 3. Explicit migrate --apply also raises stemma.json format to 1.
     const explicitRoot = project();
     const listed = await run(explicitRoot, "migrate", "--list", json);
     expect(listed.code, listed.out + listed.err).toBe(0);
@@ -224,7 +213,6 @@ describe("automatic storage conversion: commands that convert and commands that 
     expect(applied.code, applied.out + applied.err).toBe(0);
     expect(JSON.parse(readFileSync(join(explicitRoot, "stemma.json"), "utf8")).format).toBe(1);
 
-    // 4. Higher formats (>= 2) are rejected as version_unsupported without changing files.
     const future = project();
     const raw = JSON.parse(readFileSync(join(future, "stemma.json"), "utf8")) as Record<string, unknown>;
     writeFileSync(join(future, "stemma.json"), JSON.stringify({ ...raw, format: 2 }, null, 2) + "\n");
@@ -296,14 +284,12 @@ describe("automatic storage conversion: commands that convert and commands that 
 
     for (const dir of locked) chmodSync(dir, 0o555);
     try {
-      // Explicit migrate refuses with migration_storage before staging or journaling.
       const applied = await run(root, "migrate", "--apply", plan.digest, json);
       expect(applied.code).toBe(5);
       expect(applied.out).toContain("migration_storage");
       expect(isLegacy(root)).toBe(true);
       expect(existsSync(join(root, ".stemma/journal.json"))).toBe(false);
 
-      // An edit targeting the read-only folder refuses conversion once, writes no journal, and leaves reads working.
       const edit = patchFile({ set: { x: { exemplar: "Partly read-only edit" } } });
       const refused = await run(root, "record", "edit", SMALL_CITATION, "--input", edit, "--actor", "person:Fixture", json);
       expect(refused.code).not.toBe(0);
@@ -312,14 +298,12 @@ describe("automatic storage conversion: commands that convert and commands that 
       expect(existsSync(join(root, ".stemma/journal.json"))).toBe(false);
       expect(git(root, "status", "--porcelain")).toBe("");
 
-      // Nothing was half-published, so reads still succeed immediately.
       const shown = await run(root, "record", "show", SMALL_CITATION, json);
       expect(shown.code, shown.out + shown.err).toBe(0);
     } finally {
       for (const dir of locked) chmodSync(dir, 0o755);
     }
 
-    // Once writable again, the same command converts and succeeds.
     const edit = patchFile({ set: { x: { exemplar: "Writable again" } } });
     const recovered = await run(root, "record", "edit", SMALL_CITATION, "--input", edit, "--actor", "person:Fixture", json);
     expect(recovered.code, recovered.out + recovered.err).toBe(0);
@@ -342,7 +326,6 @@ describe("automatic storage conversion: commands that convert and commands that 
       expect(existsSync(join(root, ".stemma/journal.json"))).toBe(false);
       expect(loadCorpus(readProject(root)).byId.get(SMALL_CITATION)?.data?.x).toEqual({ exemplar: "Edit with read-only source folder 1" });
 
-      // A second write stays silent and still succeeds in the old format.
       const edit2 = patchFile({ set: { x: { exemplar: "Edit with read-only source folder 2" } } });
       const second = await run(root, "record", "edit", SMALL_CITATION, "--input", edit2, "--actor", "person:Fixture", json);
       expect(second.code, second.out + second.err).toBe(0);
@@ -353,7 +336,6 @@ describe("automatic storage conversion: commands that convert and commands that 
       chmodSync(pagesDir, 0o755);
     }
 
-    // Once writable and committed, the next write converts cleanly.
     commit(root, "Commit edits made while source folder was read-only");
     const edit3 = patchFile({ set: { x: { exemplar: "Edit after source folder writable" } } });
     const third = await run(root, "record", "edit", SMALL_CITATION, "--input", edit3, "--actor", "person:Fixture", json);
@@ -376,14 +358,12 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
     expect(first.err).toContain("committed, clean Git checkout");
     expect(loadCorpus(readProject(root)).byId.get(SMALL_CITATION)?.data?.x).toEqual({ exemplar: "Edit while dirty 1" });
 
-    // A second write while still dirty does not repeat the refusal notice.
     const edit2 = patchFile({ set: { x: { exemplar: "Edit while dirty 2" } } });
     const second = await run(root, "record", "edit", SMALL_CITATION, "--input", edit2, "--actor", "person:Fixture", json);
     expect(second.code, second.out + second.err).toBe(0);
     expect(isLegacy(root)).toBe(true);
     expect(second.err).toBe("");
 
-    // Once committed and clean, the next write converts cleanly.
     commit(root, "Commit draft and edits");
     const edit3 = patchFile({ set: { x: { exemplar: "Edit after clean commit" } } });
     const third = await run(root, "record", "edit", SMALL_CITATION, "--input", edit3, "--actor", "person:Fixture", json);
@@ -401,7 +381,6 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
     git(root, "switch", "main");
     writeFileSync(join(root, "main.txt"), "Main branch note\n");
     commit(root, "Main branch change");
-    // Start a merge without committing so MERGE_HEAD is present.
     git(root, "merge", "--no-commit", "--no-ff", "side");
 
     const listed = await run(root, "migrate", "--list", json);
@@ -414,13 +393,11 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
     expect(isLegacy(root)).toBe(true);
     expect(edited.err).toContain("Git merge is in progress");
 
-    // Repeated write during the same merge stays silent.
     const edit2 = patchFile({ set: { x: { exemplar: "Still during merge" } } });
     const second = await run(root, "record", "edit", SMALL_CITATION, "--input", edit2, "--actor", "person:Fixture", json);
     expect(second.code, second.out + second.err).toBe(0);
     expect(second.err).toBe("");
 
-    // After aborting the merge and cleaning up, the next write converts.
     git(root, "merge", "--abort");
     git(root, "checkout", "--", ".");
     const edit3 = patchFile({ set: { x: { exemplar: "After merge abort" } } });
@@ -436,8 +413,6 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
     writeFileSync(join(root, "b.txt"), "Second\n");
     commit(root, "Add b.txt");
 
-    // Pause an interactive rebase at `edit` on the first commit: working tree is clean, HEAD is detached, rebase-merge exists.
-    // Git runs the editor string through its own shell, where a Windows path's backslashes are escapes, so hand it a quoted, forward-slashed path.
     const seq = join(temporary(), "seq.sh");
     writeFileSync(seq, "#!/bin/sh\nsed '1s/^pick /edit /' \"$1\" > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"\n", { mode: 0o755 });
     const rebased = Bun.spawnSync(["git", "-C", root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
@@ -464,7 +439,6 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
   });
 
   test("sparse checkout hiding inputs or outputs refuses once, leaves old format usable, and converts once disabled", async () => {
-    // 1. Sparse checkout hiding an input file (sources/).
     const hiddenRoot = project();
     git(hiddenRoot, "sparse-checkout", "set", "--cone", "records");
     const editHidden = patchFile({ set: { x: { exemplar: "Under sparse input hide" } } });
@@ -474,7 +448,6 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
     expect(refusedHidden.err).toContain("hides files needed for migration");
     expect(refusedHidden.err).toContain("git sparse-checkout disable");
 
-    // 2. Sparse checkout excluding new outputs (catalog/).
     const root = project();
     git(root, "sparse-checkout", "set", "--cone", "records", "sources");
 
@@ -552,7 +525,6 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
 
   test("diverged branches refuse automatic conversion so merging separate edits causes no catalog clash", async () => {
     const root = project();
-    // Create two diverged branches editing different records in legacy format.
     git(root, "switch", "-c", "topic");
     writeFileSync(join(root, "dirty.tmp"), "hold\n");
     const topicInit = patchFile({ set: { x: { exemplar: "Topic initial" } } });
@@ -567,7 +539,6 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
     rmSync(join(root, "dirty.tmp"));
     commit(root, "Main legacy source edit");
 
-    // Clean write on main refuses automatic conversion because topic has diverged legacy changes.
     const mainEdit = patchFile({ set: { x: { exemplar: "Main clean edit" } } });
     const mainRun = await run(root, "record", "edit", "src-other0000001", "--input", mainEdit, "--actor", "person:Fixture", json);
     expect(mainRun.code, mainRun.out + mainRun.err).toBe(0);
@@ -575,7 +546,6 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
     expect(mainRun.err).toContain("differ from topic");
     commit(root, "Main second edit");
 
-    // Clean write on topic also refuses automatic conversion.
     git(root, "switch", "topic");
     const topicEdit = patchFile({ set: { x: { exemplar: "Topic clean edit" } } });
     const topicRun = await run(root, "record", "edit", "src-letter000001", "--input", topicEdit, "--actor", "person:Fixture", json);
@@ -584,7 +554,6 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
     expect(topicRun.err).toContain("differ from main");
     commit(root, "Topic second edit");
 
-    // Merging topic into main succeeds cleanly with no clashes and both edits intact.
     git(root, "switch", "main");
     git(root, "merge", "--no-edit", "topic");
     expect(isLegacy(root)).toBe(true);
@@ -594,7 +563,6 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
     const checked = await run(root, "check", "--all", json);
     expect(checked.out).not.toContain("record.clash");
 
-    // Once topic is merged and removed, the next write on main converts cleanly.
     git(root, "branch", "-d", "topic");
     const afterMerge = patchFile({ set: { x: { exemplar: "After merge convert" } } });
     const converted = await run(root, "record", "edit", SMALL_CITATION, "--input", afterMerge, "--actor", "person:Fixture", json);
@@ -609,7 +577,6 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
     git(main, "worktree", "add", "-b", "topic", linked);
     git(main, "worktree", "add", "--detach", detached);
 
-    // Detached linked worktree refuses and leaves both worktrees untouched.
     const dEdit = patchFile({ set: { x: { exemplar: "Detached worktree edit" } } });
     const dResult = await run(detached, "record", "edit", SMALL_CITATION, "--input", dEdit, "--actor", "person:Fixture", json);
     expect(dResult.code, dResult.out + dResult.err).toBe(0);
@@ -617,7 +584,6 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
     expect(isLegacy(detached)).toBe(true);
     expect(isLegacy(main)).toBe(true);
 
-    // Diverged linked worktree refuses automatic conversion while main has an unmerged legacy edit.
     const divergedMain = project();
     const divergedLinked = join(temporary(), "linked-diverged");
     git(divergedMain, "worktree", "add", "-b", "topic", divergedLinked);
@@ -633,7 +599,6 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
     expect(isLegacy(divergedLinked)).toBe(true);
     expect(wRefused.err).toContain("differ from main");
 
-    // Linked worktree on its own undiverged branch converts cleanly without touching the main worktree.
     const lEdit = patchFile({ set: { x: { exemplar: "Linked worktree edit" } } });
     const lResult = await run(linked, "record", "edit", SMALL_CITATION, "--input", lEdit, "--actor", "person:Fixture", json);
     expect(lResult.code, lResult.out + lResult.err).toBe(0);
@@ -646,7 +611,6 @@ describe("automatic storage conversion: Git safety checks and one-time notices",
 
   test("an invalid legacy record refuses automatic conversion just as migrate does and keeps the project usable", async () => {
     const root = project((dir) => {
-      // Non-canonical JSON (extra trailing whitespace) is valid JSON but refused by migrate.
       const file = readProject(dir).records.find((r) => r.path.endsWith(".json") && !r.path.includes(SMALL_CITATION))!;
       writeFileSync(join(dir, file.path), `${readFileSync(join(dir, file.path), "utf8")}\n`);
     });
@@ -671,7 +635,6 @@ describe("automatic storage conversion: concurrency, full disk, and undo", () =>
     const p1 = spawn("record", "edit", SMALL_CITATION, "--input", edit, "--actor", "person:Fixture");
     const p2 = spawn("record", "add", "source", "--input", add, "--actor", "person:Fixture");
     const [c1, c2] = await Promise.all([p1.exited, p2.exited]);
-    // At least one converts and succeeds; the other either exits 3 (busy) or runs after conversion and succeeds.
     expect([0, 3]).toContain(c1);
     expect([0, 3]).toContain(c2);
     expect(c1 === 0 || c2 === 0).toBe(true);
@@ -703,7 +666,6 @@ describe("automatic storage conversion: concurrency, full disk, and undo", () =>
     expect(existsSync(join(root, ".stemma/journal.json"))).toBe(false);
     expect(git(root, "status", "--porcelain")).toBe("");
 
-    // Once space is free, the same command converts and succeeds.
     const retry = await run(root, "record", "edit", SMALL_CITATION, "--input", edit, "--actor", "person:Fixture", json);
     expect(retry.code, retry.out + retry.err).toBe(0);
     expect(isConverted(root)).toBe(true);
@@ -731,7 +693,6 @@ describe("automatic storage conversion: concurrency, full disk, and undo", () =>
     expect(failed.stdout.toString()).toContain("No records or source text were lost");
     expect(existsSync(join(root, ".stemma/journal.json"))).toBe(true);
 
-    // Once space is free, rerunning the command recovers the journal and completes the edit.
     const retry = await run(root, "record", "edit", SMALL_CITATION, "--input", edit, "--actor", "person:Fixture", json);
     expect(retry.code, retry.out + retry.err).toBe(0);
     expect(isConverted(root)).toBe(true);
@@ -740,7 +701,6 @@ describe("automatic storage conversion: concurrency, full disk, and undo", () =>
   });
 
   test("following the printed undo advice in a subfolder leaves unrelated files untouched and keeps the project readable, writable, and paused", async () => {
-    // Subfolder project inside a larger Git repository with unrelated files outside the project.
     const repo = temporary();
     const book = join(repo, "book");
     smallProject(book);
@@ -757,33 +717,28 @@ describe("automatic storage conversion: concurrency, full disk, and undo", () =>
     expect(converted.err).not.toContain("git reset --hard");
     expect(converted.err).not.toContain("git clean -fd");
 
-    // Parse the exact printed git undo commands from stderr.
     const printedCommands = converted.err
       .split("\n")
       .map((line) => line.trim())
       .filter((line) => line.startsWith("git restore ") || line.startsWith("git clean "));
     expect(printedCommands).toHaveLength(2);
 
-    // Add unrelated unstaged, staged, and untracked files outside book/, plus an author file inside book/catalog/.
     writeFileSync(join(repo, "chapter.md"), "Chapter 1 revised\n");
     writeFileSync(join(repo, "notes.md"), "Reading notes staged\n");
     git(repo, "add", "--", "notes.md");
     writeFileSync(join(repo, "idea.md"), "Untracked idea\n");
     writeFileSync(join(book, "catalog", "photo.png"), "author-file");
 
-    // Follow the exact printed undo commands from the project folder (no catalog discard-pending!).
     for (const command of printedCommands) {
       const tokens = command.split(/\s+/).slice(1).map((token) => token.replace(/^'(.*)'$/, "$1"));
       git(book, ...tokens);
     }
 
-    // Outside files and author-owned files in catalog/ are completely untouched.
     expect(readFileSync(join(repo, "chapter.md"), "utf8")).toBe("Chapter 1 revised\n");
     expect(git(repo, "diff", "--cached", "--name-only")).toBe("notes.md");
     expect(readFileSync(join(repo, "idea.md"), "utf8")).toBe("Untracked idea\n");
     expect(readFileSync(join(book, "catalog", "photo.png"), "utf8")).toBe("author-file");
 
-    // The project is back in legacy format (format: 0), readable, clean of pending_save, and immediately writable.
     expect(isLegacy(book)).toBe(true);
     expect(JSON.parse(readFileSync(join(book, "stemma.json"), "utf8")).format).toBe(0);
     const shown = await run(book, "record", "show", SMALL_CITATION, json);
@@ -792,7 +747,6 @@ describe("automatic storage conversion: concurrency, full disk, and undo", () =>
     expect(checked.out).not.toContain("pending_save");
     expect(checked.out).not.toContain("layout_both");
 
-    // Clean up unrelated files so the repo is clean, and verify a new branch at the same commit keeps the undo pause.
     git(repo, "checkout", "--", "chapter.md");
     git(repo, "restore", "--staged", "--worktree", "--", "notes.md");
     rmSync(join(repo, "idea.md"));
@@ -806,13 +760,11 @@ describe("automatic storage conversion: concurrency, full disk, and undo", () =>
     expect(afterUndo.err).toContain("previous conversion was undone");
     expect(afterUndo.err).toContain("migrate --list");
 
-    // Repeated write stays quiet.
     const edit3 = patchFile({ set: { x: { exemplar: "Second edit after undo" } } });
     const again = await run(book, "record", "edit", SMALL_CITATION, "--input", edit3, "--actor", "person:Fixture", json);
     expect(again.code, again.out + again.err).toBe(0);
     expect(again.err).toBe("");
 
-    // Explicit migrate still works cleanly when the user commits and asks for it.
     commit(repo, "Legacy edits after undo");
     const listed = await run(book, "migrate", "--list", json);
     expect(listed.code, listed.out + listed.err).toBe(0);
@@ -822,7 +774,6 @@ describe("automatic storage conversion: concurrency, full disk, and undo", () =>
     expect(isConverted(book)).toBe(true);
     commit(repo, "Explicit conversion");
 
-    // Reverting the committed conversion also pauses automatic re-conversion.
     git(repo, "revert", "--no-edit", "HEAD");
     expect(isLegacy(book)).toBe(true);
     const edit4 = patchFile({ set: { x: { exemplar: "Edit after git revert" } } });
@@ -846,7 +797,6 @@ describe("automatic storage conversion: concurrency, full disk, and undo", () =>
     expect(readProject(root).sources.some((file) => /\/(pages|sections)\//.test(file.path))).toBe(true);
     commit(root, "Convert records while source is damaged");
 
-    // Restore the missing part file and commit; next write auto-converts the source too.
     writeFileSync(join(root, missing!.path), missing!.bytes);
     commit(root, "Restore source part");
     const edit2 = patchFile({ set: { x: { exemplar: "Convert restored source" } } });

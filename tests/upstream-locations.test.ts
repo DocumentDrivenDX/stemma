@@ -1,8 +1,3 @@
-// Several places an original can be had from, and text that a copy of a project
-// does not hold (FR-98, FR-104; CONTRACT-001 G, CONTRACT-002 B2 and C, CONTRACT-007 H).
-// Every source is invented. Nothing uses the network: where a request would be
-// made, `fetch` is replaced and the command runs in this process, with addresses
-// written as numbers so that no name is looked up.
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
@@ -18,7 +13,6 @@ bundleCli();
 
 const sha = (content: string | Uint8Array) => createHash("sha256").update(content).digest("hex");
 
-/** An invented web page, with two sections. */
 const PAGE = "<!doctype html><html><head><title>The Invented Reef</title></head><body><h1>The Invented Reef</h1><p>The reef was old and the water deep.</p><h2>Islets</h2><p>We counted 37 islets on the rim.</p></body></html>\n";
 const LIVE = "https://203.0.113.1/reef.html";
 const SNAPSHOT = "https://203.0.113.2/web/20260105000000id_/reef.html";
@@ -29,7 +23,6 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-/** Answers each address as given, and lists what was asked. An address not named fails like a dead one. */
 function fakeFetch(answers: Record<string, { status?: number; body?: string }>): string[] {
   const asked: string[] = [];
   globalThis.fetch = (async (input: string | URL) => {
@@ -42,7 +35,6 @@ function fakeFetch(answers: Record<string, { status?: number; body?: string }>):
   return asked;
 }
 
-/** Runs a command in this process and returns what it printed. */
 async function inProcess(run: () => number | Promise<number>) {
   const write = process.stdout.write;
   let out = "";
@@ -58,12 +50,9 @@ async function inProcess(run: () => number | Promise<number>) {
 }
 
 const options = (book: Book, more: Partial<Options> = {}): Options => ({ project: book.project, format: "text", actor: "person:author", ...more });
-/** Under the write lock, as main.ts runs a command that writes. */
 const locked = (book: Book, run: () => number | Promise<number>) => inProcess(() => underWriteLock(options(book), run));
-/** With --full, which prints each step that these tests read. */
 const runIngest = (book: Book, more: Partial<Options> = {}) => locked(book, () => ingest(options(book, { full: true, ...more }), () => 0));
 
-/** A captured web page whose upstream records `LIVE` as the address it came from. */
 function page() {
   const book = new Book();
   const source = book.source("reefpage");
@@ -78,10 +67,8 @@ function page() {
 const cached = (book: Book) => join(book.project, ".stemma/originals", sha(PAGE));
 const forget = (book: Book) => rmSync(join(book.project, ".stemma"), { recursive: true, force: true });
 const upstreamData = (book: Book, record: string) => JSON.parse(book.read(record));
-/** Every tracked file except the one named, with its content. */
 const others = (book: Book, except: string) => Object.fromEntries(book.files().filter((f) => !f.startsWith(".stemma/") && f !== except).map((f) => [f, book.read(f)]));
 
-/** Removes every part file of the project's one source file, as a copy without that text has none. */
 function dropText(book: Book, directory = "sources/reefpage") {
   const folder = directory.endsWith("reefpage") ? "sections" : "pages";
   const held = Object.fromEntries(readdirSync(join(book.project, directory, folder)).map((f) => [f, book.read(`${directory}/${folder}/${f}`)]));
@@ -150,7 +137,6 @@ describe("locations of an original (FR-98)", () => {
     expect(book.run("source", "locate", "reefpage", "--url", "https://me:secret@203.0.113.9/x", "--kind", "archive", ...AUTHOR).code).toBe(5);
     expect(book.run("source", "locate", "reefpage", "--url", `file://${copy}`, "--kind", "archive", ...AUTHOR).code).toBe(5);
     expect(book.read(record)).toBe(written);
-    // A private copy is found by its digest; without it, ingest names it.
     forget(book);
     const without = book.run("ingest", ...AUTHOR);
     expect(without.out).toContain('a private copy is recorded as "My NAS (reading copies)"');
@@ -213,7 +199,6 @@ describe("locations of an original (FR-98)", () => {
     expect(done.out).toContain(`location 2 of 3, ${SNAPSHOT} (web_archive): it gives different bytes from the recorded original (sha256 ${sha(wrapped)}). They were not used.`);
     expect(done.out).toContain(`location 3 of 3, ${MIRROR} (archive): it gave the recorded original.`);
     expect(readdirSync(join(book.project, ".stemma/originals"))).toEqual([sha(PAGE)]);
-    // ingest changes no record about the locations.
     expect(others(book, "")).toEqual(files);
 
     forget(book);
@@ -232,7 +217,6 @@ describe("locations of an original (FR-98)", () => {
     book.run("source", "locate", "reefpage", "--url", SNAPSHOT, "--kind", "web_archive", ...AUTHOR);
     book.run("source", "locate", "reefpage", "--url", MIRROR, "--kind", "archive", ...AUTHOR);
     forget(book);
-    // Local servers stand for the three hosts. Only the address is changed on the way: the request and its answer are real.
     const server = Bun.serve({
       hostname: "127.0.0.1", port: 0,
       fetch: (request) => (new URL(request.url).pathname.startsWith("/203.0.113.1/")
@@ -274,7 +258,6 @@ describe("locations of an original (FR-98)", () => {
     expect(refused.out).toContain("It was not compared, so it is a reference only.");
     const listed = upstreamData(book, record).locations;
     expect(listed.map((l: { compared?: { sha256: string } }) => l.compared?.sha256)).toEqual([sha(PAGE), sha("<!doctype html><p>another capture</p>"), undefined]);
-    // The same answer again writes nothing.
     const before = book.read(record);
     expect((await locate(SNAPSHOT)).out).toContain("Nothing new, so nothing was written.");
     expect(book.read(record)).toBe(before);
@@ -282,7 +265,6 @@ describe("locations of an original (FR-98)", () => {
 });
 
 describe("text that is not held (FR-104)", () => {
-  /** The page project with a passage and a citation of it. */
   function cited() {
     const made = page();
     const found = made.book.json("passage", "find", "--source", made.source, "We counted 37 islets on the rim.").json.found[0];
@@ -351,7 +333,6 @@ describe("text that is not held (FR-104)", () => {
     const { book, record } = cited();
     const text = dropText(book);
     forget(book);
-    // The same words and structure; only a script's value differs.
     const served = PAGE.replace("</head>", '<script>var request = "8f2c";</script></head>');
     fakeFetch({ [LIVE]: { body: served } });
     const before = book.read(record);

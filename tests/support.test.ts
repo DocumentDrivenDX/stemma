@@ -1,6 +1,3 @@
-// Claim support (CONTRACT-002 C and H; SD-007 BR-721 to BR-723; US-032 to
-// US-034). All text here is invented, and so is every answer: no model is
-// called, so these tests show what is done with a judgment, never how good one is.
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -28,7 +25,6 @@ const claim = (id = CLAIM, more: Rec = {}): Rec => ({ ...base("claim", id), text
 const note = (id: string, passages: string[]): Rec => ({ ...base("note", id), type: "paraphrase", source: VOLUME, passages, body: "An invented note.", review });
 const link = (id: string, of: string, evidence: string, stance = "supports"): Rec => ({ ...base("attestation", id), claim: of, evidence, stance, review });
 
-/** One claim, linked through a note to the passage on the second page. */
 const chain = (): Rec[] => {
   const { one } = standard();
   return [one, citation("cit-onepage00001", one), claim(), note(NOTE, [one.id]), link(LINK, CLAIM, NOTE)];
@@ -54,7 +50,6 @@ let tokens = 0;
 const token = () => `invented${String(++tokens).padStart(12, "0")}`;
 const answer = (more: Rec = {}): Rec => ({ model: "invented-judge", separate_context: true, verdict: "supported", quoted: "nothing more is known", ...more });
 
-/** The record `support record` would write for one answer about one pair. */
 function judge(c: Corpus, more: Rec = {}, passage = "psg-onepage00001", of = CLAIM): Rec {
   const made = planSupportRecord(c, { input: JSON.stringify({ ...bundle(c, passage, of), ...answer(more) }), now: new Date(AT), token });
   return JSON.parse(made.text) as Rec;
@@ -68,7 +63,6 @@ describe("which claims and passages need a judgment (BR-721)", () => {
     expect(verdicts(c)).toEqual([["fail", "missing", true]]);
     expect(run(c).not_run).toEqual([]);
     const list = supportList(c);
-    // The exact shape of the list (SD-016 slice 4c adds `implicit`): a field arrives only when this test says so.
     expect(list).toEqual({ schema: "stemma.support-list/0", needed: [{ claim: CLAIM, passage: "psg-onepage00001", why: "missing", source: VOLUME }], cannot_prepare: [], recorded: [], implicit: [], cited_claims: 1 });
     expect(JSON.stringify(list)).not.toContain("lagoon.");
     expect(JSON.stringify(list)).not.toContain("nothing more is known");
@@ -87,7 +81,6 @@ describe("which claims and passages need a judgment (BR-721)", () => {
   });
 
   test("a claim cited nowhere whose wording a bare sentence repeats shows in the list as an implicit reference, ids and locus only", () => {
-    // The paraphrase-05b shape: the claim record stands, no citation holds it, and one bare chapter repeats its wording.
     const c = corpus({ chapter: `# A chapter\n\n${WORDS}\n` });
     const list = supportList(c);
     expect(list.cited_claims).toBe(0);
@@ -98,9 +91,7 @@ describe("which claims and passages need a judgment (BR-721)", () => {
     expect(found!.locus).toMatch(/^chp-aaaaaaaaaaaa#[0-9a-f]{12}#0$/);
     expect(JSON.stringify(list)).not.toContain("the lagoon");
     expect(JSON.stringify(list)).not.toContain("Nothing more");
-    // The same scan the `reference.implicit` check runs, so the two agree on what is implicit.
     expect(run(c).results.filter((r) => r.check === "reference.implicit").map((r) => r.subject)).toEqual([CLAIM]);
-    // A claim held by a citation use never surfaces here, wherever its sentence stands.
     expect(supportList(corpus()).implicit).toEqual([]);
   });
 
@@ -156,7 +147,6 @@ describe("prepare and record (CONTRACT-002 H)", () => {
       passage: one.id, passage_text: "nothing more is known", passage_sha256: sha256("nothing more is known"),
       page_sha256: [one.anchor[0].page_sha256], locator: { label: "page", value: "2" }, source: VOLUME,
       prompt_id: "support", prompt_version: "2",
-      // Slice 2: the ledger row's facts ride along as codes and ids only (SD-016 section 2 rule 4).
       context: {
         sentence: WORDS, before: "", after: "", section: ["A chapter"], neighbours: [],
         ledger: {
@@ -213,7 +203,6 @@ describe("prepare and record (CONTRACT-002 H)", () => {
   });
 
   test("a quotation whose white space differs from the passage's is saved as the passage writes it; any other difference is not", () => {
-    // A captured web page writes a no-break space (U+00A0) that a judge typing the words cannot reproduce.
     const words = "nothing\u00a0more is known";
     const pages = structuredClone(PAGES);
     pages[1]!.blocks[0]!.content = pages[1]!.blocks[0]!.content.replace("nothing more", "nothing\u00a0more");
@@ -242,7 +231,6 @@ describe("prepare and record (CONTRACT-002 H)", () => {
     expect(changed(chain(), pages)).toThrow(StaleSupport);
     expect(changed(chain().filter((r) => r.kind !== "attestation"))).toThrow(StaleSupport);
     expect(changed(chain().map((r) => (r.kind === "passage" ? { ...r, retired: { stamp: created, reason: "replaced" } } : r)))).toThrow(StaleSupport);
-    // A bundle whose words were altered, with the digest left or made to agree.
     for (const altered of [{ claim_text: "All is known." }, { claim_text: "All is known.", claim_sha256: sha256("All is known.") }, { source: "src-other0000001" }]) {
       expect(() => planSupportRecord(corpus(), { input: JSON.stringify({ ...bundle(corpus()), ...altered, ...answer() }), now: new Date(AT), token })).toThrow(StaleSupport);
     }
@@ -252,10 +240,8 @@ describe("prepare and record (CONTRACT-002 H)", () => {
     const c = corpus();
     const input = JSON.stringify({ ...bundle(c), ...answer() });
     const first = planSupportRecord(c, { input, now: new Date(AT), token });
-    // Recording moves the ledger: the row now holds this record, so its facts differ from the bundle's.
     const after = corpus({ records: [...chain(), JSON.parse(first.text) as Rec] });
     expect(bundle(after).context!.ledger).not.toEqual(JSON.parse(input).context!.ledger);
-    // The words around the citation never moved, so the same bundle records again instead of failing stale.
     const second = planSupportRecord(after, { input, now: new Date(AT), token });
     expect(second.verdict).toBe("supported");
   });
@@ -293,14 +279,11 @@ describe("where a judge's quoted words stand in the passage (findVerbatim)", () 
       expect(at(`works${space}with`)).toBe("works\u00a0with");
     }
     expect(at("Databricks works")).toBe("Databricks works");
-    // Punctuation, quotation marks, letters and case still count.
     for (const wrong of ["works With", "workswith", "including \"Fabric\"", "solutions including", "works  with Microsoft solutions;"]) {
       expect(at(wrong)).toBeUndefined();
     }
-    // Canonical equivalents: a decomposed e and acute against the composed letter, either way round.
     expect(findVerbatim("a cafe\u0301 here", "caf\u00e9")).toEqual({ start: 2, end: 7 });
     expect(findVerbatim("a caf\u00e9 here", "cafe\u0301 here")).toEqual({ start: 2, end: 11 });
-    // Where the white space differs, a match never ends inside a letter and its marks.
     expect(findVerbatim("a\u00a0cafe\u0301", "a cafe")).toBeUndefined();
     expect(findVerbatim("a\u00a0caf\u00e9", "a cafe")).toBeUndefined();
     expect(findVerbatim(text, " \u00a0")).toBeUndefined();
@@ -309,7 +292,6 @@ describe("where a judge's quoted words stand in the passage (findVerbatim)", () 
 
 describe("what a verdict does (FR-53; BR-723)", () => {
   test("a clean headline says which claims' support was not looked for, and which passes are a model's judgment", () => {
-    // Only the headline is under test, so the label is set rather than every other finding cleared.
     const headline = (c: Corpus, results = support(c)) =>
       renderReport({ ...run(c), label: "checked_clean", results }).split("\nChecked the whole project")[0]!.split("\n").slice(2);
     const uncited = corpus({ chapter: null });
@@ -470,7 +452,6 @@ describe("the command line", () => {
   test("the list shows implicit references of claims cited nowhere, ids and loci only (SD-016 slice 4c)", async () => {
     const cli = await builtCli();
     const root = join(temporary(), "support-implicit");
-    // The paraphrase-05b shape on disk: the claim record stands, no citation mark holds it, and one bare chapter repeats its wording.
     const made = content(project({ records: chain() }));
     for (const file of [made.settings, ...made.records, ...made.sources, { path: PATH, bytes: bytes(`# A chapter\n\n${WORDS}\n`) }]) {
       mkdirSync(dirname(join(root, file.path)), { recursive: true });
@@ -506,11 +487,9 @@ describe("the command line", () => {
     expect(prepared.code).toBe(0);
     const input = join(root, "..", "answer.json");
     writeFileSync(input, JSON.stringify({ ...JSON.parse(prepared.out), ...answer() }));
-    // The same bundle records twice: the first recording moves the ledger, which is not staleness.
     expect(stemma("support", "record", "--input", input)).toMatchObject({ code: 0 });
     const twice = stemma("support", "record", "--input", input, "--format", "json");
     expect([twice.code, twice.err]).toEqual([0, ""]);
-    // Now move the sentence itself: the same bundle refuses, and the refusal names the manuscript words.
     writeFileSync(join(root, PATH), bytes(`# A chapter\n\n[All is known of the lagoon.[@volume1850 page="2"]]{.claim ids="${CLAIM}"}\n`));
     const moved = stemma("support", "record", "--input", input, "--format", "json");
     expect(moved.code).toBe(5);
@@ -522,12 +501,9 @@ describe("the command line", () => {
   });
 });
 
-// A released prompt is never edited (CONTRACT-004 A): a change is a new
-// version, so that a record's prompt version says what its judge was given.
 describe("the versioned prompt", () => {
   const RELEASED: Record<string, string> = {
     "support/1": "938024460313ba57527d69c6faf9a7d596882c7408d83e44ada5922f886b47be",
-    // Slice 5c: prompt 2 goes live; 1.md stays released, so records judged under 1 stay current.
     "support/2": "f32274f91b61874bafa0c1b98c4c1ac99604befd0df3bf931794ca389b236256",
   };
 
@@ -540,11 +516,6 @@ describe("the versioned prompt", () => {
     }
   });
 
-  // Slice 5b: prompt 2 carries the context rules of SD-016 section 2. Slice 5c switches
-  // the bundles to it (SUPPORT_PROMPT is support/2); 1.md stays as released above, so
-  // records judged under 1 stay valid and current. Slice 5b2 amended it before the
-  // switch: no fence instruction, since nothing renders context as Markdown, and a
-  // wrong_place bundle leaves `problems` empty when none fits.
   test("prompt 2 states the context rules and the bundles switch to it", () => {
     const text = readFileSync(join(ROOT, "skills/stemma/prompts/support/2.md"), "utf8");
     expect(text.split("\n")[0]).toBe("# Claim support judgment, prompt `support/2`");

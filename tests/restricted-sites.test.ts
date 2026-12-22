@@ -1,6 +1,3 @@
-// Place records and restricted sites (CONTRACT-001 H; CONTRACT-002 B12 and C;
-// FR-68 and FR-81; US-097, US-098 and US-105). Every place and position here is
-// invented.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -25,7 +22,6 @@ const person = { kind: "person", name: "An Author" } as const;
 const model = { kind: "model", name: "a-model" } as const;
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-/** The invented exact position, and every part of it that no output may hold. */
 const LAT = "-12.345678";
 const LON = "98.765432";
 const SECRETS = ["12.345678", "98.765432", "12.3456", "98.7654"];
@@ -181,7 +177,6 @@ describe("restricted mark", () => {
       expect(() => ask([place, source, restricted()], to, release, model)).toThrow(InvalidInput);
     }
     const out = JSON.parse(ask([place, source, restricted()], "public", "exact").files[0]!.text);
-    // The stored value is never put back by a command.
     expect([out.sensitivity.class, out.geometry]).toEqual(["public", undefined]);
   });
 
@@ -249,7 +244,6 @@ describe("looking for stored values", () => {
     const at = (lat: string, lon: string) => restrictedMatcher([entry({ geometry: { type: "Point", positions: [{ lat, lon }] } })]);
     expect(at("10.0000", "20.0000").find("9.999 by 19.999")).toHaveLength(1);
     expect(at("9.9998", "19.9998").find("10.000 by 20.000")).toHaveLength(1);
-    // More than one unit of the last decimal both give is another place.
     expect(at("10.0001", "20.0001").find("9.999 by 19.999")).toEqual([]);
     expect(at("10.0001", "20.0001").find("9.9999 by 19.9999")).toEqual([]);
   });
@@ -267,18 +261,14 @@ describe("looking for stored values", () => {
     const corpus = load([place, source, restricted()]);
     const block = (text: string) => ({ path: "manuscript/chp-invented00001.md", line: 3, chapter: "chp-invented00001", text });
     const hidden = [`<div>${LAT}, ${LON}</div>`, "<div>12.3456, 98.7654</div>"].map((text) => unconvertedResults([block(text)]));
-    // The finding quotes none of the block, so only what its key was made from shows that it must go.
     const [one, two] = hidden.map((made) => withholdFindings(made, corpus, stored())[0]!);
     expect([one!.withheld, one!.finding_key === hidden[0]![0]!.finding_key]).toEqual([true, false]);
     expect(two!.finding_key).toBe(one!.finding_key);
-    // Done again, as a build does over the report of `check`, the keys stay as they are.
     expect(withholdFindings([one!], corpus, stored())[0]!.finding_key).toBe(one!.finding_key);
-    // Two of one check and subject keep keys of their own, whichever order they came in.
     const both = [...unconvertedResults([block(`${LAT}, ${LON}`)]), ...unconvertedResults([{ ...block(`${LON} ${LAT}`), line: 9 }])];
     const keys = (made: typeof both) => withholdFindings(made, corpus, stored()).map((r) => [r.evidence[0]!.value, r.finding_key]).sort();
     expect(new Set(keys(both).map(([, key]) => key)).size).toBe(2);
     expect(keys([...both].reverse())).toEqual(keys(both));
-    // One that holds nothing of a value keeps the key notes were written on.
     const plain = unconvertedResults([block("<div>nothing here</div>")]);
     expect(withholdFindings(plain, corpus, stored())[0]!.finding_key).toBe(plain[0]!.finding_key);
     expect(JSON.stringify(withholdFindings(hidden[0]!, corpus, stored()))).not.toContain(hidden[0]![0]!.finding_key);
@@ -290,7 +280,6 @@ describe("looking for stored values", () => {
     const found = before.find((r) => r.check === "coordinate.stray" && r.open)!;
     const made = planAnnotation(load([place, source, restricted()], files), before, { finding: found.finding_key, effect: "explain", reason: "r", actor: person, now: NOW, token: () => "note000000000003" });
     const corpus = load([place, source, restricted(), JSON.parse(made.text)], files);
-    // A finding whose key is made from hidden text, with the note already on it.
     const noted = unconvertedResults([{ path: "manuscript/chp-invented00001.md", line: 3, chapter: "chp-invented00001", text: `${LAT}, ${LON}` }])
       .map((r) => ({ ...r, annotations: [{ id: made.id, effect: "explain", by: "person An Author", reason: "r" }] }));
     const old = noted[0]!.finding_key;
@@ -385,7 +374,6 @@ describe("the commands", () => {
     store = join(temporary(), "sites");
   }, 60_000);
 
-  /** git with no configuration from the caller, and a home that is not the caller's. */
   const env = () => ({ PATH: process.env.PATH ?? "", HOME: home, XDG_CONFIG_HOME: join(home, ".config"), APPDATA: join(home, "appdata"), GIT_CONFIG_NOSYSTEM: "1" });
   const said: string[] = [];
   const cli = (args: string[], input?: string) => {
@@ -417,7 +405,6 @@ describe("the commands", () => {
     expect(open.out).toContain("will be shown on maps and written into exports");
 
     const value = JSON.stringify({ geometry: POINT });
-    // Not from a file in the project, and not into a store in it, by any spelling.
     writeFileSync(join(dir, "value.json"), value);
     expect(cli(["restricted", "set", SITE, "--input", "value.json", "--restricted-dir", store]).code).toBe(5);
     Bun.spawnSync(["rm", join(dir, "value.json")]);
@@ -426,7 +413,6 @@ describe("the commands", () => {
     expect(cli(["restricted", "set", SITE, "--input", "-", "--restricted-dir", join(home, "link", "private")], value).code).toBe(5);
     expect(existsSync(join(dir, "private"))).toBe(false);
 
-    // With no directory named, the store is under the user's configuration, keyed by the project.
     const set = cli(["restricted", "set", SITE, "--input", "-"], value);
     expect(set.code).toBe(0);
     const held = tree(home).filter((p) => p.endsWith(`${SITE}.json`));
@@ -446,7 +432,6 @@ describe("the commands", () => {
     expect(places.out).toContain("Restricted: not shown");
     expect(cli(["map", "places", "--audience", "reviewer"]).code).toBe(2);
 
-    // Typed into prose, it is reported with its place.
     mkdirSync(join(dir, "research"), { recursive: true });
     writeFileSync(join(dir, "research/2026-01-05-survey.md"), `# Survey\n\nSeen at ${LAT}, ${LON}.\n`);
     const check = cli(["check"]);
@@ -454,12 +439,10 @@ describe("the commands", () => {
     expect(check.out).toContain("research/2026-01-05-survey.md");
     expect(check.out).toContain("can disclose a restricted site's position");
 
-    // The scan reads what git would take in, and outputs that are named, ignored ones too.
     mkdirSync(join(dir, "build/handout"), { recursive: true });
     writeFileSync(join(dir, "build/handout/map.txt"), `\n${LON} ${LAT}\n`);
     writeFileSync(join(dir, "build/handout/site.png"), new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
     writeFileSync(join(dir, "build/handout/guide.pdf"), makePdf({ pages: [["An invented guide."], [`The shelter, ${LAT}, ${LON}.`]] }));
-    // A file named after the position is reported without its name.
     writeFileSync(join(dir, `build/handout/${LAT}, ${LON}.txt`), "empty of positions\n");
     writeFileSync(join(dir, `build/handout/${LAT}, ${LON}.jpg`), "x");
     const scan = cli(["scan", "release", "build/handout"]);
@@ -474,14 +457,12 @@ describe("the commands", () => {
     expect(scan.out).toContain("Git history");
     cli(["scan", "release", "build/graph/author", "--format", "json"]);
 
-    // Where the store is not, the comparison is reported as not made, and nothing stops.
     const without = cli(["scan", "release", "--restricted-dir", join(home, "nowhere")]);
     expect(without.out).toContain("the restricted store is not here");
     expect(without.code).toBe(1);
 
     for (const out of said) clean("output", out);
     for (const path of tree(dir)) {
-      // Those the test itself wrote the position into are left out.
       if (path.includes(join(dir, ".git")) || ["2026-01-05-survey.md", "map.txt", "guide.pdf"].some((name) => path.endsWith(name))) continue;
       clean(path, readFileSync(path, "utf8"));
     }
@@ -489,7 +470,6 @@ describe("the commands", () => {
 
   test("a value is never lost where two commands store one at once", async () => {
     const shared = join(temporary(), "shared");
-    // While another command holds the entry, nothing is read or written.
     mkdirSync(shared, { recursive: true });
     writeFileSync(join(shared, `${SITE}.lock`), `${process.pid}\n`);
     const point = (n: number) => JSON.stringify({ geometry: { type: "Point", positions: [{ lat: `40.${100000 + n}`, lon: `50.${100000 + n}` }] } });
@@ -502,7 +482,6 @@ describe("the commands", () => {
         { cwd: ROOT, env: env(), stdin: bytes(point(n)), stdout: "ignore", stderr: "ignore" });
       return { n, code: await child.exited };
     }));
-    // Each either stored its value or said it was busy; none that stored one has lost it.
     expect(runs.filter((r) => r.code !== 3 && r.code !== 0 && r.code !== 1)).toEqual([]);
     const done = runs.filter((r) => r.code !== 3);
     expect(done.length).toBeGreaterThan(0);
