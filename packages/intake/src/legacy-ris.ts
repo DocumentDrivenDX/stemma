@@ -1,25 +1,18 @@
-// The RIS reader (CONTRACT-003 C). One continuation rule applies until a
-// producer's own rule is established from its real files.
 import { checkField, emptyParsed, LEGACY_LIMITS, LimitExceeded, type Limits, type Parsed, type ParsedEntry } from "./legacy.ts";
 
 const TAG = /^([A-Z][A-Z0-9])  -(?: (.*))?$/s;
 const LIKE_TAG = /^\s*[A-Z][A-Z0-9]\s*-(?:\s|$)/;
-/** Inside a record, only spacing around the hyphen makes a line look meant as a tag. */
 const NEAR_TAG = /^[A-Z][A-Z0-9](?: {1,3}-| *-  )(?:\s|$)/;
 
 export function parseRis(text: string, limits: Limits = LEGACY_LIMITS): Parsed {
   const result = emptyParsed();
-  // [line, ending] pairs; the last line may have no ending.
   const pieces = text.split(/(\r\n|\r|\n)/);
   let offset = 0;
   let continued = false;
 
   let record: (ParsedEntry & { start: number }) | undefined;
-  /** The value still open to continuation lines. */
   let open: { parts: string[]; length: number; empty: number } | undefined;
-  /** Set when a fault was found in the open record, which is then not read. */
   let faulted = false;
-  /** Skips the rest of a record that a fault stopped. */
   let skipping = false;
   let outside: string[] = [];
 
@@ -102,7 +95,6 @@ export function parseRis(text: string, limits: Limits = LEGACY_LIMITS): Parsed {
       if (!skipping) {
         result.seen++;
         fault("tag_outside_record", line, "A tag stands outside any record. A record starts with a TY line, with two spaces before the hyphen.");
-        // The rest of this record is not reported line by line.
         skipping = true;
       }
     } else if (!skipping && (content.trim() !== "" || outside.length > 0)) outside.push(content);

@@ -1,8 +1,3 @@
-// TeX source to plain text, by a fixed table, to map a BibLaTeX value (SD-003).
-// Nothing is expanded or run. A command or math outside the table gives no text,
-// so the value stays preserved and unmapped.
-
-/** Accent commands and the combining character each adds. */
 const ACCENTS: Record<string, string> = {
   "'": "́", "`": "̀", "^": "̂", '"': "̈", "~": "̃", "=": "̄", ".": "̇",
   c: "̧", v: "̌", u: "̆", H: "̋", k: "̨", r: "̊", d: "̣", b: "̱",
@@ -11,20 +6,17 @@ const SYMBOLS: Record<string, string> = {
   ss: "ß", ae: "æ", AE: "Æ", oe: "œ", OE: "Œ", o: "ø", O: "Ø", aa: "å", AA: "Å", l: "ł", L: "Ł", i: "i", j: "j",
   textendash: "–", textemdash: "—", "&": "&", "%": "%", $: "$", "#": "#", _: "_", "{": "{", "}": "}", " ": " ",
 };
-/** Commands that only change how text looks. Their text is kept. */
 const FORMATTING = new Set(["emph", "textit", "textbf", "textsc", "textsl", "textsf", "texttt", "textrm", "textup", "mbox"]);
 const LIGATURES: [string, string][] = [["---", "—"], ["--", "–"], ["``", "“"], ["''", "”"]];
 
 export interface PlainText {
   text: string;
-  /** True when formatting was dropped. */
   approximated: boolean;
 }
 
 export function texToText(source: string): PlainText | undefined {
   const out: string[] = [];
   let approximated = false;
-  /** An accent waiting for its letter. */
   let accents: string[] = [];
   const emit = (s: string) => {
     if (accents.length === 0 || s === "") {
@@ -74,7 +66,6 @@ export function texToText(source: string): PlainText | undefined {
   return { text: out.join("").replace(/[ \t\r\n\f]+/g, " ").replace(/^ | $/g, ""), approximated };
 }
 
-/** Split at brace depth 0 wherever the sticky `separator` matches. The parser has already bounded depth. */
 export function splitOuter(source: string, separator: RegExp): string[] {
   const parts: string[] = [];
   let depth = 0;

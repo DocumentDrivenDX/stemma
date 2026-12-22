@@ -1,15 +1,11 @@
-// The Word file's container, read from memory as untrusted input (CONTRACT-003 F
-// and G; SD-015, "Input limits"). Entry names are never used as paths on disk.
 import { crc32, inflateRawSync } from "node:zlib";
 
 const MiB = 1024 * 1024;
 
-/** The caps of SD-015, "Input limits", that apply to a Word file. */
 export const WORD_LIMITS = {
   file_bytes: 200 * MiB,
   total_bytes: 1024 * MiB,
   part_bytes: 200 * MiB,
-  /** The expansion ratio is capped for parts larger than this. */
   ratio_over_bytes: 10 * MiB,
   ratio: 200,
   entries: 10_000,
@@ -38,15 +34,12 @@ export const overLimit = (why: string): never => {
 interface Entry { method: number; crc: number; size: number; packed: number; start: number }
 
 export interface WordZip {
-  /** Every file entry, in the container's order. */
   names: string[];
-  /** The entry's bytes, expanded and checked. Throws when there is no such entry. */
   bytes(name: string): Uint8Array;
 }
 
 const ENCRYPTED_OR_OLD = [0xd0, 0xcf, 0x11, 0xe0];
 
-/** Whether bytes start as a ZIP archive does, or as an encrypted or old binary Word file does. */
 export const startsLikeContainer = (bytes: Uint8Array): boolean =>
   (bytes[0] === 0x50 && bytes[1] === 0x4b) || ENCRYPTED_OR_OLD.every((b, i) => bytes[i] === b);
 
@@ -67,7 +60,6 @@ export function openWordZip(bytes: Uint8Array, limits: WordLimits): WordZip {
   const directory = data.readUInt32LE(end + 16);
   if (count === 0xffff || directory === 0xffffffff || directorySize === 0xffffffff) unreadable("ZIP64 archives are not supported");
   if (count > limits.entries) overLimit("the number of archive entries");
-  // A directory that holds more than it states could hide an entry.
   if (directory + directorySize !== end) unreadable("the archive directory is damaged");
 
   const entries = new Map<string, Entry>();
@@ -123,7 +115,6 @@ export function openWordZip(bytes: Uint8Array, limits: WordLimits): WordZip {
       if (entry.method === 0) raw = packed;
       else if (entry.method === 8) {
         try {
-          // The stated size was checked against the caps, and bounds the expansion.
           raw = inflateRawSync(packed, { maxOutputLength: entry.size + 1 });
         } catch {
           return unreadable("an entry cannot be expanded to its stated size");
