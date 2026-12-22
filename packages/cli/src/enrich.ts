@@ -59,7 +59,6 @@ export function sourceCapture(options: Options, file: string | undefined): numbe
   return reportRecords(options, written(root, records.map((r) => r.path)), `${head}\n`, { ...result, sha256: original.sha256 });
 }
 
-/** "doi:10.1/x" or "name=value", as the option takes it. */
 const pair = (value: string, mark: string, option: string): Detail => {
   const at = value.indexOf(mark);
   const [field, rest] = [value.slice(0, at).trim(), value.slice(at + 1).trim()];
@@ -126,7 +125,6 @@ export function sourceTag(options: Options, names: string[]): number {
   return 0;
 }
 
-/** `source title`: copy the title a source's capture states into a record that has none (FEAT-002 ITR-06). */
 export function sourceTitle(options: Options, names: string[]): number {
   if ((names.length > 0) === (options.all === true)) throw usageError("source title needs one or more source IDs or citation keys, or --all.");
   const actor = requireActor(options, "source title records who ran it");

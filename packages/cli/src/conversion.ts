@@ -24,7 +24,6 @@ const tooMuchMemory = (name: string, bytes: number): string => (
   + "A PDF can unpack to far more than its own size: this one may be damaged, made to do that, or unusually large or dense. "
   + "If you trust it, save a new copy of it with another program, or split it into smaller files, and use that.");
 
-/** `name` is the file as the caller named it, for what is said when it cannot be read. */
 export async function readPdfCopy(bytes: Uint8Array, name: string): Promise<PdfText> {
   const limit = LIMITS.pdf_memory_bytes;
   const reply = await readInOwnProcess(workerCommand("highlight-worker"), {
@@ -49,20 +48,15 @@ export interface ConversionOptions {
   recognized?: boolean;
   pageMap?: PageSegment[];
   autoPages?: boolean;
-  /** Proposes labels from the text's own order only, as Stemma once did, so that text labelled then can be made again. */
-  textOrderPages?: boolean;
+    textOrderPages?: boolean;
   pageNumbers?: Uint8Array;
-  /** Labels already established, as when an original is converted again for comparison. */
-  labels?: Map<number, Label>;
-  /** The converter version a source file records, when its text is made again. */
-  version?: string;
-  /** The original is a file from a code repository, kept line for line whatever kind of file it is. */
-  lines?: boolean;
+    labels?: Map<number, Label>;
+    version?: string;
+    lines?: boolean;
 }
 
 export interface Conversion { converted: Converted & ConvertedInput; notes: string[] }
 
-/** What the automatic page map did, to be kept with the source file and shown. */
 function autoNotes(proposal: Proposal, dropped: PageSegment[]): string[] {
   const seen = proposal.runs.reduce((n, r) => n + r.seen, 0);
   const total = proposal.runs.reduce((n, r) => n + r.pages, 0);
@@ -107,7 +101,6 @@ export async function convertOriginal(original: { bytes: Uint8Array; media_type:
   }
 }
 
-/** Plain text with a form feed after each page, made by a tool the caller ran or typed by a person. */
 export function suppliedPages(bytes: Uint8Array, method: "ocr" | "manual", tool?: { name: string; version: string }): Converted {
   const text = normalizeText(new TextDecoder("utf-8", { fatal: true }).decode(bytes)).replace(/\0/g, "");
   const pages = text.split("\f");

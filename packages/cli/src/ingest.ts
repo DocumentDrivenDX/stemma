@@ -44,7 +44,6 @@ const asOriginal = (bytes: Uint8Array, name: string): Original => {
   return { bytes, sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length, media_type: type };
 };
 
-/** A plan entry's `repository_file`: which file of which repository the author says it is. */
 function planRepository(entry: JsonObject, label: string): RepositoryName | undefined {
   if (entry.repository_file === undefined) return undefined;
   const held = isObject(entry.repository_file) ? entry.repository_file : {};
@@ -61,7 +60,6 @@ function planRepository(entry: JsonObject, label: string): RepositoryName | unde
   return { repository, commit, path };
 }
 
-/** What a raw address gave is taken for the file only if it was not led elsewhere, and is not a page about it. */
 function refuseUnlessRaw(response: { bytes: Uint8Array; url: string }, file: RepositoryName): void {
   const problem = rawAddressProblem(response.url, file);
   if (problem) throw new FetchRefused(`The address led to ${printable(response.url)}. ${problem}`);
@@ -71,7 +69,6 @@ function refuseUnlessRaw(response: { bytes: Uint8Array; url: string }, file: Rep
   }
 }
 
-/** A file that cannot be converted stops ingest. What it finished before that file is whole, and stays. */
 const during = <T>(work: Promise<T>): Promise<T> => work.catch((error) => {
   if (!(error instanceof InvalidInput)) throw error;
   throw new CommandError(5, "invalid_input", `${error.message} No source file or record was written for it; what ingest wrote before it stays.`);
@@ -86,20 +83,17 @@ export async function ingest(options: Options, check: (options: Options) => numb
   const say = (line: string) => {
     if (options.format === "text") process.stdout.write(`${line}\n`);
   };
-  /** A stage's heading or total: printed where it happens with --full, and in the summary otherwise. */
-  const totals: string[] = [];
+    const totals: string[] = [];
   const total = (line: string) => (full ? say(line) : totals.push(line));
   const heading = (line: string) => full && say(line);
-  /** What was done for one source. `brief` is its part of the source's one line; null leaves it to --full. */
-  const bySource = new Map<string, string[]>();
+    const bySource = new Map<string, string[]>();
   const about = (label: string, detail: string, brief: string | null = detail) => {
     if (full) return say(`  ${label}: ${detail}`);
     const said = bySource.get(label) ?? [];
     if (brief !== null) said.push(brief);
     bySource.set(label, said);
   };
-  /** A part of a source's one line that --full does not print. */
-  const brief = (label: string, line: string) => full || about(label, line);
+    const brief = (label: string, line: string) => full || about(label, line);
   const unversioned: string[] = [];
   const { entries: given, base } = planEntries(options, root);
   // A plan names each source by its ID or a citation key (FEAT-002 ITR-05). All are resolved before anything is captured.

@@ -57,7 +57,6 @@ export async function pdfText(bytes: Uint8Array): Promise<Text[]> {
   }
 }
 
-/** `metadata` is what a picture file, or the pictures of a PDF, tell about themselves. `broken` says why a picture's was not read whole. */
 type Read = ({ texts: Text[]; broken?: string } | { not_read: string; failed?: true }) & { metadata?: Metadata; pdf?: true; picture?: true };
 
 async function readTexts(path: string): Promise<Read> {
@@ -101,7 +100,6 @@ async function readTexts(path: string): Promise<Read> {
 
 const posix = (path: string): string => path.split(sep).join("/");
 
-/** A path as it may be printed: one that itself holds a coordinate or a stored value is not repeated. */
 export function shownPath(path: string, number: number, matcher: RestrictedMatcher): string {
   if (findCoordinates(path).length === 0 && !matcher.touches(path)) return path;
   const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
@@ -110,10 +108,6 @@ export function shownPath(path: string, number: number, matcher: RestrictedMatch
   return `(file ${number}${clean ? ` in ${folder}` : ""}, whose name holds a coordinate or a stored value)`;
 }
 
-/**
- * Results of `restrictedResults` as they may be printed. One whose paths hold a
- * value shows them as `shownPath` does, and loses the finding key made from them.
- */
 export function shownResults(results: Result[], matcher: RestrictedMatcher): Result[] {
   return results.map((found, i) => {
     let changed = false;
@@ -137,7 +131,6 @@ export function shownResults(results: Result[], matcher: RestrictedMatcher): Res
 export interface ReleaseScan {
   files_read: number;
   not_read: { file: string; why: string }[];
-  /** Whether git said which files the project holds. */
   listed_by_git: boolean;
   results: Result[];
 }

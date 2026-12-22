@@ -12,7 +12,6 @@ import { assetDirectory, openPdf } from "@stemma/extract";
 import { type Converter, type ConvertedFrom, convertImage, figureKey, findConverter, type SetImage } from "@stemma/publish";
 import { type Corpus, sha256 } from "@stemma/records";
 
-/** The converters the command names: nothing in the project can name one. */
 export interface ConverterNames { tiff?: string; eps?: string }
 
 export interface Conversion {
@@ -30,11 +29,9 @@ export interface PlacedImage extends SetImage {
   format: ImageFormat;
   input_sha256: string;
   ppi?: number;
-  /** The kinds of metadata the author's file holds, which the copy placed leaves out as far as the notes say. */
-  metadata: string[];
+    metadata: string[];
   conversion?: Conversion;
-  /** A picture of four colour channels, which may be CMYK. */
-  cmyk: boolean;
+    cmyk: boolean;
 }
 
 export interface ImagePlan {
@@ -42,8 +39,7 @@ export interface ImagePlan {
   unplaced: UnplacedFigure[];
   vector: VectorFinding[];
   notes: string[];
-  /** The converters that were run, whether or not what they wrote was placed. */
-  ran?: string[];
+    ran?: string[];
 }
 
 export const EMPTY_PLAN: ImagePlan = { placed: [], unplaced: [], vector: [], notes: [] };
@@ -55,20 +51,17 @@ const REASONS: Record<ImageProblem, PlacementReason> = {
   unknown_format: "format_not_placed", image_broken: "format_not_placed", too_many_pixels: "format_not_placed",
 };
 
-/** The faces the typesetter holds itself, so that a drawing's text in one of them is set in it. */
 const BUILT_IN_FAMILIES = new Set(["libertinus serif", "new computer modern", "new computer modern math", "dejavu sans mono"]);
 
 interface PdfFigure {
   pages: number;
   width: number;
   height: number;
-  /** The first page paints pictures and draws and writes nothing. */
-  picturesOnly: boolean;
+    picturesOnly: boolean;
   pictures: number;
   unembedded: string[];
 }
 
-/** The library says of the drawing module the plugin does not ship, on the stream a --format json answer has to itself. */
 export async function quietly<T>(work: () => Promise<T>): Promise<T> {
   const { log, warn } = console;
   console.log = console.warn = () => {};
@@ -103,7 +96,6 @@ async function readPdfFigure(bytes: Uint8Array): Promise<PdfFigure> {
 
 const extension = (format: ImageFormat): string => (format === "jpeg" ? "jpg" : format);
 
-/** What a conversion from TIFF did not keep, from what both files state. */
 function lossesOf(from: ImageFacts, to: ImageFacts): string[] {
   return [
     ...(from.cmyk ? ["CMYK colour is not kept: a PNG holds none"] : []),
@@ -229,7 +221,6 @@ export async function planImages(corpus: Corpus, root: string, named: ConverterN
   return plan;
 }
 
-/** What the report and the screen say of the images a build placed. */
 export function imageNotes(plan: ImagePlan): string[] {
   if (plan.placed.length === 0) return plan.notes;
   const converted = plan.placed.filter((p) => p.conversion);
@@ -244,7 +235,6 @@ export function imageNotes(plan: ImagePlan): string[] {
   ];
 }
 
-/** The images as the build record lists them. */
 export const imageRecords = (plan: ImagePlan) => plan.placed.map((p) => ({
   figure: p.figure.id, chapter: p.figure.chapter, file: p.file, input_sha256: p.input_sha256, placed_sha256: sha256(p.bytes), format: p.format,
   width_pt: p.size.width.toFixed(2), ...(p.size.height === undefined ? {} : { height_pt: p.size.height.toFixed(2) }),

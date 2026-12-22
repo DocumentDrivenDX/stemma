@@ -13,11 +13,6 @@ import { isObject, sha256 } from "@stemma/records";
 import { projectRelative, safeTarget, UnsafePath } from "@stemma/workspace";
 import { CommandError, emit, openCorpus, type Options, requireProject, tools, usageError } from "./context.ts";
 
-/**
- * Writes `content` to a new temporary file in the same folder as `target`,
- * opened with `wx`, then renames it over `target` so an existing hard link or
- * a link planted after `safeTarget` is replaced instead of written through.
- */
 function writeByRename(target: string, content: string | Uint8Array): void {
   const temporary = `${target}.${randomBytes(6).toString("hex")}.tmp`;
   try {
@@ -36,7 +31,6 @@ const readJson = (path: string, what: string): unknown => {
   }
 };
 
-/** `cite format`: notes in order, then the bibliography, from a list of clusters. */
 export function citeFormat(options: Options): number {
   if (!options.input) throw usageError('cite format needs --input <file> (or - for standard input): {"notes": [[{"key": "…", "locator": "…"}], …]}.');
   const root = requireProject(options);
@@ -58,7 +52,6 @@ export function citeFormat(options: Options): number {
   return made.problems.length > 0 ? 1 : 0;
 }
 
-/** `build report [<dir>]`: the report in <dir> (default `report`) rebuilt, checked, or typeset. */
 export async function buildReportCommand(options: Options, dir: string | undefined): Promise<number> {
   const root = requireProject(options);
   const rel = projectRelative(root, dir ?? "report");

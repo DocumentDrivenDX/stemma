@@ -54,7 +54,6 @@ export const sqliteVersion = (): string => {
   }
 };
 
-/** Every tool that can change a result, as reports record them. */
 export const tools = (): Record<string, string> => ({
   stemma: VERSION, bun: Bun.version, sqlite: sqliteVersion(), "stemma-convert": CONVERTER_VERSION, "pdfjs-dist": PDFJS_VERSION,
 });
@@ -76,21 +75,11 @@ export function requireProject(options: Options): string {
   return root;
 }
 
-/**
- * Runs a command that writes under the write lock of its project. Where there is
- * no project, nothing is locked or created, and the command itself says what is
- * wrong with the request.
- */
 export async function underWriteLock(options: Options, work: () => number | Promise<number>): Promise<number> {
   const root = options.project ? resolve(options.project) : findProject(process.cwd());
   return root && existsSync(join(root, "stemma.json")) ? holdWriteLock(root, work) : work();
 }
 
-/**
- * What --input names, or standard input for "-". It is read before the write
- * lock is taken: whatever writes to a pipe may be slow, or may itself be a
- * command that needs the lock. What is decided from the project is read after.
- */
 export function readInput(root: string, input: string): string {
   try {
     return readFileSync(input === "-" ? 0 : resolve(root, input), "utf8");
@@ -161,7 +150,6 @@ function maybeAutoConvert(root: string): BeforeProjectWriteResult | undefined {
   return undefined;
 }
 
-/** Scope automatic conversion to one command invocation, running only when the command is about to write project files. */
 export async function withAutoConvertScope<T>(
   allowed: boolean,
   work: () => T | Promise<T>,
@@ -205,7 +193,6 @@ export function requireActor(options: Options, why: string): Actor {
   return actor;
 }
 
-/** A file the author names for this command; read whole, within a size limit. */
 export function namedFile(base: string, file: string | undefined, limit: number): Uint8Array | undefined {
   if (file === undefined) return undefined;
   const path = resolve(base, file);
@@ -218,7 +205,6 @@ export function namedFile(base: string, file: string | undefined, limit: number)
   throw new InvalidInput(`${file} cannot be read, is not a regular file, or is over the size limit.`);
 }
 
-/** Record results for chosen files, with the exit code they imply. */
 export function reportRecords(options: Options, results: Result[], head: string, extra: object): number {
   const open = results.filter((r) => r.open);
   const body = open.length === 0 ? "No record problems found.\n" : `${open.length} record problem(s). Nothing is blocked.${renderFindings(results).join("\n")}\n`;
@@ -226,5 +212,4 @@ export function reportRecords(options: Options, results: Result[], head: string,
   return open.length > 0 ? 1 : 0;
 }
 
-/** Validates what a command just wrote. */
 export const written = (root: string, paths: string[]): Result[] => validateFiles(openCorpus(root), new Set(paths));

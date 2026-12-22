@@ -26,12 +26,6 @@ export function readStore(directory: string): RestrictedRead {
   return out;
 }
 
-/**
- * The store as the checks see it. A directory the author named that may not be
- * used is refused. Any other that may not be used counts as no store, and is
- * said only where the project has a restricted location to compare: a check is
- * never kept from running.
- */
 export function storeForChecks(options: Options, root: string, corpus: Corpus): RestrictedRead {
   if (options["restricted-dir"] !== undefined) return readStore(storeDirectory(options, root, corpus).directory);
   try {
@@ -43,6 +37,5 @@ export function storeForChecks(options: Options, root: string, corpus: Corpus): 
   }
 }
 
-/** One run of every check, as `check` makes it: restricted values are compared where the store is here. */
 export const checksOf = (options: Options, root: string, corpus: Corpus, fresh?: ReadonlyMap<string, FreshComparison>): { body: CheckReport["body"]; errors: string[] } =>
   runChecks(corpus, tools(), storeForChecks(options, root, corpus), fresh);

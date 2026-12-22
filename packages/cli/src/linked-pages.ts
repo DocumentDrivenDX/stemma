@@ -16,10 +16,8 @@ import { quietly } from "./figure-images.ts";
 interface ReadPage {
   width: number;
   height: number;
-  /** Each line of the page's text with its height, its white space left out. */
-  lines: string[];
-  /** The linked sentences' numbers, with where each piece of their links lies. */
-  links: { sentence: number; region: Omit<PageRegion, "page"> }[];
+    lines: string[];
+    links: { sentence: number; region: Omit<PageRegion, "page"> }[];
 }
 
 const share = (part: number, whole: number): number => Math.round(Math.min(1, Math.max(0, part / whole)) * 100_000) / 100_000;
@@ -85,11 +83,6 @@ export function comparePages(linked: string[][], print: string[][]): PageCompari
   return { state: differing.length === 0 ? "same_lines" : "differs", pages_differing: differing };
 }
 
-/**
- * Typesets the linked rendering of a book into `staging`, where the book's own
- * `book.pdf` and the copies of its images already are, and gives the map of its
- * sentences. `linked` is the same book built with links.
- */
 export async function linkedPages(
   corpus: Corpus, linked: Book, mode: PageKind, made: { dataIdentity: string; version: string }, typst: string, staging: string,
 ): Promise<SentencePages> {

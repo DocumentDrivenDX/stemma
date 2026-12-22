@@ -15,10 +15,6 @@ import { storeForChecks } from "./restricted-store.ts";
 
 const TEMPLATE = "explorer.template.html";
 
-/**
- * The page template ships beside the built command line. Only a run from this
- * repository's source, which has no built file beside it, makes one.
- */
 export async function pageTemplate(): Promise<string> {
   const shipped = join(import.meta.dir, TEMPLATE);
   if (existsSync(shipped)) return readFileSync(shipped, "utf8");
@@ -37,7 +33,6 @@ function audienceOf(options: Options): "author" | "reviewer" {
 
 const outputOf = (root: string, options: Options): string => resolve(root, options.out ?? `build/graph/${options.audience ?? "author"}`);
 
-/** What a reviewer export is made with, and the findings that say its files may give a restricted site away. */
 function reviewerRequest(options: Options, root: string, corpus: Corpus) {
   const store = storeForChecks(options, root, corpus);
   const checked = runChecks(corpus, tools(), store);
@@ -65,7 +60,6 @@ function manuscriptLines({ manuscript }: Export): string[] {
   return [`Manuscript: ${manuscript.inputs!.template} and report/report.json, as read now: ${manuscript.notes.length} notes; ${shown} of ${quotations.length} quotations open highlighted in their source.`];
 }
 
-/** What to say when the project cannot be read well enough to show it. */
 export function blockedMessage(blockers: Blocker[]): string {
   const listed = blockers.slice(0, 20).map((b) => `  ${b.path}: ${b.problems.slice(0, 3).join(", ")}`).join("\n");
   return `The project cannot be read, so a graph of it would be wrong. Nothing was written. Run \`check\` for what is wrong and how to fix it.\n${listed}`;

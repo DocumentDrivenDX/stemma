@@ -30,16 +30,9 @@ import { type ImagePlan, imageNotes, imageRecords, planImages, quietly } from ".
 
 const RECORD_SCHEMA = "stemma.build-record/0";
 const OUTPUTS = ["book.pdf", "book.typ", "report.json", "report.txt", "build.json", PRINT_PDF, ARCHIVAL_PDF, LINKED_PDF, SENTENCES_FILE];
-/** Written only where they could be made. */
 const OPTIONAL = [PRINT_PDF, ARCHIVAL_PDF, LINKED_PDF, SENTENCES_FILE];
 
-/**
- * What the checks say of a build beside those of `check`. A draft's uncommitted
- * changes are recorded, not reported (FR-39). Characters are known only from a
- * typeset PDF, so without `glyphs` nothing is said of them.
- */
 export function buildResults(corpus: Corpus, book: Book, mode: BuildMode, tree: TreeState, images: ImagePlan, glyphs?: Glyphs, others?: OtherOutputs): Result[] {
-  // A bleed that cannot be used is known from the settings alone; whether a PDF/A can be written, only from typesetting.
   const bleed = bleedOf(corpus.settings.data);
   const unusable = bleed && "problem" in bleed ? { reason: "bleed_not_understood" as const, why: bleed.problem } : undefined;
   return [
@@ -59,11 +52,6 @@ const dataDirectory = (): string => {
 
 const fetching = (line: string): void => void process.stderr.write(`${line}\n`);
 
-/**
- * The failure to report for what Typst could not do, or nothing for another
- * error. `after` says what is left. Typst quotes the lines it could not take, so
- * what it said is passed on only where it holds no part of a restricted value.
- */
 export function typstFailure(error: unknown, after: string, corpus: Corpus, store: RestrictedRead): CommandError | undefined {
   if (error instanceof TypstUnavailable) return new CommandError(4, "typst_unavailable", `${error.message} ${after}`);
   if (!(error instanceof TypesettingFailed)) return undefined;
@@ -74,7 +62,6 @@ export function typstFailure(error: unknown, after: string, corpus: Corpus, stor
   return new CommandError(70, "typesetting_failed", `Typst ran and could not typeset the document. This is not a missing tool: either the layout cannot be made as the text stands, or Stemma wrote something Typst does not take, which is a defect to report. ${after} ${said}`);
 }
 
-/** The characters of a camera-ready PDF that do not show, from a copy typeset in a temporary folder and thrown away. */
 async function typesetNow(corpus: Corpus, root: string, plan: ImagePlan, store: RestrictedRead): Promise<{ images: ImagePlan; glyphs: Glyphs; others: OtherOutputs; pdf: Uint8Array }> {
   const staging = mkdtempSync(join(tmpdir(), "stemma-glyphs-"));
   try {
@@ -89,28 +76,18 @@ async function typesetNow(corpus: Corpus, root: string, plan: ImagePlan, store: 
   }
 }
 
-/**
- * The results `check` gives, and where one of `wanted` is a check only a build
- * runs, those too, as a camera-ready build would give them now, so that a note
- * can be written on one and listed. A PDF is typeset only where `characters`
- * says the missing characters are asked about, and it is not kept.
- */
 export async function withBuildResults(
   corpus: Corpus, root: string, store: RestrictedRead, checked: Result[], wanted: (checked: Result[]) => boolean,
   characters: (found: Result[]) => boolean,
-  /** Where the findings of a reviewer package's PDF are asked about, and what finds them. */
   packaged?: { asked: (found: Result[]) => boolean; results: (pdf: Uint8Array) => Promise<Result[]> },
 ): Promise<Result[]> {
   if (!wanted(checked)) return checked;
-  // As a build with no converter named would find them: only a build's command names one.
   const images = await planImages(corpus, root);
   const book = buildBook(corpus, "camera-ready", [], setImages(images));
   const tree = treeState(root);
-  // As in a build's report, no result holds a restricted value.
   const added = (placed: ImagePlan, glyphs?: Glyphs, others?: OtherOutputs) =>
     withholdFindings([...checked, ...annotate(corpus, buildResults(corpus, book, "camera-ready", tree, placed, glyphs, others))], corpus, store);
   const results = added(images);
-  // Characters beyond ASCII are the only ones the built-in faces can lack, and only typesetting shows an image it cannot read.
   const ofPdf = packaged?.asked(results) === true;
   const ofGlyphs = (/[^\u0000-\u007f]/.test(book.typ) || images.placed.length > 0) && characters(results);
   if (book.chapterPaths.length === 0 || (!ofGlyphs && !ofPdf)) return results;
@@ -122,7 +99,6 @@ export async function withBuildResults(
 
 const setImages = (images: ImagePlan) => new Map(images.placed.map((p) => [p.key, p]));
 
-/** Makes `build/<mode>` free, removing the last build's output and nothing else. */
 function clearOutput(root: string, rel: string): void {
   const directory = join(root, rel);
   const refused = (why: string) => new CommandError(5, "output_refused", `Nothing was built. ${rel} cannot be used for the output. ${why}`, [rel]);
@@ -152,7 +128,6 @@ function clearOutput(root: string, rel: string): void {
   rmSync(directory, { recursive: true, force: true });
 }
 
-/** The pages of a PDF where a character has no glyph in any face, found by the empty glyph pdf.js reads back. */
 const emptyGlyphPages = (pdf: Uint8Array): Promise<number[]> => quietly(() => readEmptyGlyphPages(pdf));
 
 async function readEmptyGlyphPages(pdf: Uint8Array): Promise<number[]> {
@@ -175,22 +150,11 @@ async function readEmptyGlyphPages(pdf: Uint8Array): Promise<number[]> {
 }
 const isGlyph = (value: unknown): value is { unicode: string } => typeof value === "object" && value !== null && "unicode" in value;
 
-/** What the typesetter did with the characters, which it does not say itself (BR-812). */
 interface Glyphs {
-  /** The characters no built-in face holds, each with its pages and chapter lines. */
-  missing: MissingCharacter[];
-  /** Pages with an empty glyph for which no character was identified. */
-  unnamed: number[];
-  /** What is only said, since nothing is lost: the faces used beside the book's own. And a summary of what is. */
-  notes: string[];
-  /** The faces the PDF names, which of them are not Typst's own, and the families asked for that are not installed. */
-  fonts: { faces: string[]; from_this_computer: string[]; named: string[]; not_found: string[] };
 }
 
-/** The characters of the Typst source that could be missing from a face: those beyond ASCII that show. */
 const beyondAscii = (typ: string): string[] => [...new Set(typ)].filter((c) => c.codePointAt(0)! > 126 && !/[\s\p{Cc}\p{Cf}]/u.test(c));
 
-/** The characters that come out empty when each is set alone on a page under these rules. */
 async function absentCharacters(characters: string[], rules: string[], system: boolean, typst: string, staging: string): Promise<string[]> {
   if (characters.length === 0) return [];
   writeFileSync(join(staging, "glyphs.typ"), [
@@ -204,16 +168,13 @@ async function absentCharacters(characters: string[], rules: string[], system: b
   return absent;
 }
 
-/** Whether the book's text faces, asked alone and with no stand-in, lack a character of the book. */
 async function lacksCharacters(book: Book, typst: string, staging: string): Promise<boolean> {
   const rules = [`#set text(font: ${familyList(proseFamilies(book.fonts))}, fallback: false)`];
   return (await absentCharacters(beyondAscii(book.typ), rules, book.fonts.system, typst, staging)).length > 0;
 }
 
-/** The folder under a build's staging folder that holds the copies of the images while it typesets. It is not kept. */
 export const ASSETS = "assets";
 
-/** Why the typesetter cannot read each image that it cannot read, asked one at a time. */
 function refusedImages(images: ImagePlan, typst: string, staging: string): Map<string, string> {
   const refused = new Map<string, string>();
   const probe = join(staging, "probe.typ");
@@ -231,12 +192,6 @@ function refusedImages(images: ImagePlan, typst: string, staging: string): Map<s
   return refused;
 }
 
-/**
- * Typesets a book into `staging`. Where its text faces lack a character, it is
- * built again with the families this computer has among those Stemma looks for.
- * Nothing is fetched, and a character no face holds is still named. An image the
- * typesetter cannot read becomes a labelled box, so that it stops no build.
- */
 export async function typesetBook(corpus: Corpus, plan: ImagePlan, mode: BuildMode, typst: string, staging: string): Promise<{ book: Book; images: ImagePlan; added: string[]; glyphs: Glyphs }> {
   let images = plan;
   let added: string[] = [];
@@ -273,10 +228,7 @@ export async function typesetBook(corpus: Corpus, plan: ImagePlan, mode: BuildMo
   return { book, images, added, glyphs: await readGlyphs(corpus, book, notFound, typst, staging) };
 }
 
-/** What a camera-ready build makes beside book.pdf (CONTRACT-006 G, "Print and archival PDF"). */
 interface OtherOutputs {
-  /** The PDFs made, by file name. */
-  files: string[];
   print?: { file: string; bleed_pt: number; bleed_stated: string; pages: PageBoxes["pages"]; bleed_box: boolean };
   archival?: { file: string; level: string; validated: false; document_date: string };
   printMissing?: { reason: "bleed_not_understood" | "tool_limit"; why: string };
@@ -298,11 +250,6 @@ async function pageCount(path: string): Promise<number> {
 export const reasonGiven = (error: TypesettingFailed, staging: string): string =>
   /(?:^|: )error: (.*)$/m.exec(error.message)?.[1]?.replaceAll(staging, "") ?? "the typesetter gave no reason";
 
-/**
- * The print PDF, where a bleed is set, and the archival PDF, each typeset from
- * the same book into `staging`, with the copies of the images still there. What
- * the typesetter cannot write is said and left out; nothing stops the build.
- */
 async function otherOutputs(
   corpus: Corpus, typeset: { book: Book; images: ImagePlan; added: string[] }, committed: number | undefined, typst: string, staging: string,
 ): Promise<OtherOutputs> {
@@ -385,11 +332,6 @@ async function otherOutputs(
   return out;
 }
 
-/**
- * The linked rendering and its sentence map for the explorer's pages, written
- * beside the PDF. Whatever keeps them from being made is said and stops nothing:
- * the book is built without them.
- */
 async function sentenceFiles(
   corpus: Corpus, typeset: { images: ImagePlan; added: string[] }, mode: BuildMode, typst: string, staging: string, store: RestrictedRead,
 ): Promise<{ files: string[]; note: string }> {
@@ -412,7 +354,6 @@ async function sentenceFiles(
   }
 }
 
-/** The pictures of a finished PDF that still tell what the build means to leave out. */
 export function carriedMetadata(staging: string, outputs: string[]): { output: string; kinds: string[] }[] {
   return outputs.flatMap((output) => {
     const told = embeddedPictureMetadata(new Uint8Array(readFileSync(join(staging, output))), true);
@@ -422,7 +363,6 @@ export function carriedMetadata(staging: string, outputs: string[]): { output: s
 
 const PAGE_LABEL = "<stemma-glyph>";
 
-/** The PDF pages each character is set on, as Typst says when the book is laid out again with a mark beside each. */
 function pagesOf(typst: string, book: Book, characters: string[], staging: string): Map<string, number[]> {
   const set = literal(`[${characters.join("")}]`);
   const input = join(staging, "pages.typ");
@@ -443,7 +383,6 @@ function pagesOf(typst: string, book: Book, characters: string[], staging: strin
   return new Map([...pages].map(([character, set]) => [character, [...set].sort((a, b) => a - b)]));
 }
 
-/** The lines of the typeset chapter files that hold a character. */
 function placesOf(corpus: Corpus, book: Book, character: string): MissingCharacter["places"] {
   return manuscriptOf(corpus).chapters.filter((c) => book.chapterPaths.includes(c.path)).flatMap((chapter) => {
     const bytes = corpus.manuscript.find((f) => f.path === chapter.path)?.bytes;
@@ -519,8 +458,7 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
     const others: OtherOutputs = mode === "camera-ready" ? await otherOutputs(corpus, typeset, commitTime(root), typst, staging)
       : { files: [], notes: ["The print PDF and the archival PDF are made by `build camera-ready`, not by a draft."] };
     const pages = await sentenceFiles(corpus, typeset, mode, typst, staging, restricted);
-    // The copies were for typesetting: a build's folder holds no picture of its own.
-    rmSync(join(staging, ASSETS), { recursive: true, force: true });
+      rmSync(join(staging, ASSETS), { recursive: true, force: true });
     const pdfs = ["book.pdf", ...others.files];
     // linked.pdf holds the same pictures, and is among the build's outputs.
     const carried = carriedMetadata(staging, [...pdfs, ...pages.files.filter((file) => file === LINKED_PDF)]);
@@ -551,7 +489,6 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
       citation_style: { id: book.style.id, file: STYLE.file, sha256: STYLE.sha256, locale: LOCALE.file, status: "unverified" },
       // The index headings, font names and image file paths are the project's own words.
       ...withholdValues({ trim_size: book.trim, layout: book.layout, fonts: glyphs.fonts, images: imageRecords(images) }, corpus, restricted),
-      // A converter's name is the file name the author's command gave, not the project's words.
       ...(images.ran ? { converter_runs: { programs: images.ran, contained: false, note: CONVERTERS_NOT_CONTAINED } } : {}),
       counts: book.counts,
       ...(others.print ? { print_pdf: others.print } : {}),
@@ -569,10 +506,8 @@ export async function buildChapters(options: Options, mode: BuildMode): Promise<
     const label = body.label === "checked_clean"
       ? "CHECKED CLEAN: the checks found nothing open. This does not mean the book is correct, or that the pages look right."
       : `OPEN FINDINGS: ${open} open, ${body.summary.not_implemented} kind(s) of check this version does not run. The PDF is not checked clean. Nothing was blocked.`;
-    // The notes as the report holds them, with what could hold a restricted value withheld.
     const said = body.build!.notes;
     const lines = [
-      // What can disclose or strand something is said first (SD-008, BR-806).
       ...(warnings.length > 0 ? ["WARNINGS", ...renderFindings(warnings), ""] : []),
       `Built ${rel}/book.pdf (${mode}, ${book.trim}) with Typst ${TYPST_VERSION}: ${book.counts.chapters} chapter(s), ${book.counts.footnotes} footnote(s), ${book.counts.endnotes} endnote(s), ${book.counts.bibliography_entries} bibliography entries.`,
       ...(others.files.length > 0 ? [`Also written in ${rel}: ${others.files.join(", ")}. "About this PDF" says what each is and is not.`] : []),

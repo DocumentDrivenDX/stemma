@@ -28,22 +28,17 @@ const RECORD_SCHEMA = "stemma.build-record/0";
 export const PACKAGE_SCHEMA = "stemma.reviewer-package/0";
 const PACKAGE = "package";
 const PACKAGE_MANIFEST = "stemma.package.json";
-/** What is in the folder the author sends. */
 export const PACKAGE_FILES = [
   "README.txt", "book.pdf", PAGE, "report.txt", "report.json", "disclosure.txt", "disclosure.json",
   FILES.module, FILES.graph, FILES.config, FILES.states, MANIFEST, PACKAGE_MANIFEST,
 ];
-/** What stays with the author, beside the package: it is not redacted. */
 const OWN_FILES = ["book.typ", "report.json", "report.txt", "build.json"];
 
-/** Whether a check found that something may give a restricted site away, or could not compare. */
 export const canDisclose = (results: Result[]): boolean => results.some((r) => r.open && (r.check === "restricted.leak" || r.check === "coordinate.stray"));
 
-/** A picture in the built PDF that still holds data about a place or a person. A search of text finds none of it. */
 const inPicture = (r: Result): boolean => r.check === "image.metadata" && r.reason_code === "carried_into_pdf";
 export const PICTURE_WARNING = "A picture in book.pdf still holds data inside its file, which can include where it was taken (such as a GPS position) or who made it, though the page does not show it. Whoever is given the package can read it. The image.metadata finding below names the kinds of data.";
 
-/** Makes build/reviewer free, removing an earlier reviewer build's files and nothing else. */
 function clearOutput(root: string): void {
   const directory = join(root, REL);
   const refused = (why: string) => new CommandError(5, "output_refused", `Nothing was built. ${REL} cannot be used for the output. ${why}`, [REL]);
@@ -75,7 +70,6 @@ function clearOutput(root: string): void {
   rmSync(directory, { recursive: true, force: true });
 }
 
-/** The finding keys of the last reviewer build's report, so that `annotate` knows when one is of the PDF. */
 export function reviewerBuildKeys(root: string): Set<string> {
   try {
     const report = JSON.parse(readFileSync(join(root, REL, "report.json"), "utf8")) as CheckReport;
@@ -85,7 +79,6 @@ export function reviewerBuildKeys(root: string): Set<string> {
   }
 }
 
-/** The pages of a PDF as text, or nothing where it cannot be read. */
 export async function pagesOfPdf(bytes: Uint8Array): Promise<PdfPageTexts> {
   try {
     return (await pdfText(bytes)).map((t) => ({ page: t.page ?? 0, text: t.text }));
@@ -94,11 +87,9 @@ export async function pagesOfPdf(bytes: Uint8Array): Promise<PdfPageTexts> {
   }
 }
 
-/** What the PDF of a package holds that it should not, as far as a search of its text finds. */
 export const packagePdfResults = async (corpus: Corpus, scrub: ReviewerScrub, pdf: Uint8Array): Promise<Result[]> =>
   pdfLeakResults({ pages: await pagesOfPdf(pdf), own: catalogueWords(corpus), guard: scrub.guard, matcher: scrub.matcher });
 
-/** Fixed words of Stemma's own, which the second search leaves alone. */
 const FIXED = new Set(["message", "why", "suggestions", "statements", "warnings", "limits", "limit", "content_is", "heading", "searchText"]);
 
 function written(value: unknown, out: string[] = []): string[] {
@@ -109,7 +100,6 @@ function written(value: unknown, out: string[] = []): string[] {
   return out;
 }
 
-/** The parts Stemma writes, as the strings each takes from the project. Headings and search text are made from the same. */
 function generatedParts(made: Export, parts: Record<string, unknown>): GeneratedPart[] {
   const graph = JSON.parse(made.files.find((f) => f.name === FILES.graph)!.text) as { records: { properties?: object }[] };
   return [
@@ -118,7 +108,6 @@ function generatedParts(made: Export, parts: Record<string, unknown>): Generated
   ];
 }
 
-/** What a second search finds in a reviewer export's own files. */
 export function exportLeakResults(corpus: Corpus, scrub: ReviewerScrub, made: Export): Result[] {
   return generatedLeakResults(generatedParts(made, {}), catalogueWords(corpus), scrub.guard, scrub.matcher);
 }
@@ -191,8 +180,7 @@ export async function buildReviewer(options: Options): Promise<number> {
     ];
     const facts = { citation_style: { id: book.style.id, placement: book.style.placement, ...(book.style.stated === undefined ? {} : { stated: book.style.stated }) }, style_status: "unverified" as const, notes };
 
-    /** The report and the disclosure, as the author and as a reviewer see them, for these results. */
-    const reports = (results: Result[]) => {
+        const reports = (results: Result[]) => {
       Object.assign(scrub.withheld, { source_text: 0, paths: 0, restricted: 0, emails: 0 });
       const full: ReportBody = buildBody(corpus, checked.body, "reviewer", results, facts);
       const authors = withholdRestricted(full, corpus, restricted);
