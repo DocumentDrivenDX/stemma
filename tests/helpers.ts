@@ -19,10 +19,18 @@ export const slashed = (path: string): string => path.replaceAll("\\", "/");
  * The promise's value, or undefined after `ms`. The timer is cleared either way:
  * one left waiting keeps a script such as plugin-check running until it fires.
  */
-export async function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+export async function within<T>(
+  promise: Promise<T>,
+  ms: number,
+): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await Promise.race([promise, new Promise<undefined>((resolve) => (timer = setTimeout(resolve, ms, undefined)))]);
+    return await Promise.race([
+      promise,
+      new Promise<undefined>(
+        (resolve) => (timer = setTimeout(resolve, ms, undefined)),
+      ),
+    ]);
   } finally {
     clearTimeout(timer);
   }
@@ -31,7 +39,8 @@ export async function within<T>(promise: Promise<T>, ms: number): Promise<T | un
 const made: string[] = [];
 /** Removes every temporary directory made so far; tests/cleanup.ts calls it. */
 export function removeTemporaries(): void {
-  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of made.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 }
 
 export function temporary(): string {
@@ -47,8 +56,18 @@ export function temporary(): string {
 const clonefile = (() => {
   if (process.platform !== "darwin") return undefined;
   try {
-    const lib = dlopen("/usr/lib/libSystem.B.dylib", { clonefile: { args: [FFIType.cstring, FFIType.cstring, FFIType.u32], returns: FFIType.i32 } });
-    return (from: string, to: string): boolean => lib.symbols.clonefile(Buffer.from(`${from}\0`), Buffer.from(`${to}\0`), 0) === 0;
+    const lib = dlopen("/usr/lib/libSystem.B.dylib", {
+      clonefile: {
+        args: [FFIType.cstring, FFIType.cstring, FFIType.u32],
+        returns: FFIType.i32,
+      },
+    });
+    return (from: string, to: string): boolean =>
+      lib.symbols.clonefile(
+        Buffer.from(`${from}\0`),
+        Buffer.from(`${to}\0`),
+        0,
+      ) === 0;
   } catch {
     return undefined;
   }
@@ -60,9 +79,14 @@ const clonefile = (() => {
  * file system makes one, and an ordinary copy elsewhere; either way the files
  * are the copy's own.
  */
-export function copyTree(from: string, to: string, leave: string[] = []): string {
+export function copyTree(
+  from: string,
+  to: string,
+  leave: string[] = [],
+): string {
   if (clonefile?.(from, to)) {
-    for (const path of leave) rmSync(join(to, path), { recursive: true, force: true });
+    for (const path of leave)
+      rmSync(join(to, path), { recursive: true, force: true });
     return to;
   }
   const left = new Set(leave.map((path) => join(from, path)));
@@ -71,8 +95,10 @@ export function copyTree(from: string, to: string, leave: string[] = []): string
 }
 
 /** The worked example, as a copy of its own, without what a run of Stemma makes in it. */
-export const copyExample = (to: string, leave = [".stemma", "build", "report/build", "report/report.pdf"]): string =>
-  copyTree(join(ROOT, "examples/coral-reefs"), to, leave);
+export const copyExample = (
+  to: string,
+  leave = [".stemma", "build", "report/build", "report/report.pdf"],
+): string => copyTree(join(ROOT, "examples/coral-reefs"), to, leave);
 
 /**
  * The command line as built for the tests. `./scripts/dev.sh check` builds dist/
@@ -81,7 +107,9 @@ export const copyExample = (to: string, leave = [".stemma", "build", "report/bui
  * way it is the build as shipped. No test changes it: one that needs a changed
  * build changes a copy.
  */
-export async function builtCli(to = join(temporary(), "dist")): Promise<string> {
+export async function builtCli(
+  to = join(temporary(), "dist"),
+): Promise<string> {
   const given = process.env.STEMMA_TEST_DIST;
   if (given) return join(given, "stemma.js");
   const { bundle } = await import("../scripts/build.ts");
@@ -95,7 +123,10 @@ export function fixture(name: string, parent = temporary()): string {
 }
 
 /** A ZIP archive holding the given entries, deflated. */
-export function zip(entries: Record<string, string>, stated?: number): Uint8Array {
+export function zip(
+  entries: Record<string, string>,
+  stated?: number,
+): Uint8Array {
   const locals: Buffer[] = [];
   const central: Buffer[] = [];
   let offset = 0;
