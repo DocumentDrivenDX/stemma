@@ -1,6 +1,4 @@
 // Iterative capture (FR-94; CONTRACT-002 B): capture an original, add library
-// details and tags over time, list sources by tag and stage, and show how each
-// came to be as it is. None of these writes a source file.
 import { resolve } from "node:path";
 import {
   type Detail, findSource, HAS, type Has, InvalidInput, LIMITS, listSources, planCapture, planEnrich, planTags, planTitle, printable, sourceHistory, sourceIdOf,
@@ -23,7 +21,6 @@ export function sourceCapture(options: Options, file: string | undefined): numbe
   }
   const root = requireProject(options);
   const named = namedRepository(options);
-  // The address a repository file came from is the one fetched again, so it has to be that file's raw address at that commit.
   if (named && options.origin && /^https?:\/\//i.test(options.origin)) {
     const problem = rawAddressProblem(options.origin, named);
     if (problem) throw new InvalidInput(`${problem} Leave --origin out, or give it that address.`);
@@ -59,7 +56,6 @@ export function sourceCapture(options: Options, file: string | undefined): numbe
   return reportRecords(options, written(root, records.map((r) => r.path)), `${head}\n`, { ...result, sha256: original.sha256 });
 }
 
-/** "doi:10.1/x" or "name=value", as the option takes it. */
 const pair = (value: string, mark: string, option: string): Detail => {
   const at = value.indexOf(mark);
   const [field, rest] = [value.slice(0, at).trim(), value.slice(at + 1).trim()];
@@ -78,8 +74,6 @@ export function sourceEnrich(options: Options, name: string | undefined): number
   }
   const root = requireProject(options);
   openCorpus(root);
-  // As for `key rename`: the sources are read, a key looked for among them, and the record written
-  // under one hold of the lock, so that no other command can give a source the same key in between.
   const plan = withWriteLock(root, () => {
     const corpus = loadCorpus(readProject(root));
     const made = planEnrich(corpus, {
@@ -101,7 +95,6 @@ export function sourceEnrich(options: Options, name: string | undefined): number
     record ? `From: ${printable(plan.from)}. No source file was changed.` : "Nothing new, so nothing was written.",
   ];
   const head = `Source ${plan.source}\n${lines.join("\n")}\n`;
-  // A disagreement is something to look at, so the exit code says so; nothing is blocked.
   const code = record ? reportRecords(options, written(root, [record.path]), head, result) : (emit(options, result, head), 0);
   return plan.disagreements.length > 0 ? 1 : code;
 }
@@ -114,7 +107,6 @@ export function sourceTag(options: Options, names: string[]): number {
   const root = requireProject(options);
   const corpus = openCorpus(root);
   const now = new Date();
-  // Every request is planned before any is written, so a mistake changes nothing.
   const plans = [...new Set(names.map((name) => findSource(corpus, name).data!.id as string))]
     .map((source) => planTags(corpus, { source, add, remove, actor, now, ...(options.from ? { from: options.from } : {}) }));
   for (const { record } of plans) if (record) writeProjectFile(root, record.path, record.text);
@@ -126,20 +118,17 @@ export function sourceTag(options: Options, names: string[]): number {
   return 0;
 }
 
-/** `source title`: copy the title a source's capture states into a record that has none (FEAT-002 ITR-06). */
 export function sourceTitle(options: Options, names: string[]): number {
   if ((names.length > 0) === (options.all === true)) throw usageError("source title needs one or more source IDs or citation keys, or --all.");
   const actor = requireActor(options, "source title records who ran it");
   const root = requireProject(options);
   openCorpus(root);
-  // Read, planned and written under one hold of the lock, as for `source enrich`.
   const plans = withWriteLock(root, () => {
     const corpus = loadCorpus(readProject(root));
     const ids = options.all
       ? corpus.records.filter((f) => f.state === "ok" && f.data?.kind === "source" && !isRetired(f.data)).map((f) => String(f.data!.id))
       : [...new Set(names.map((name) => sourceIdOf(corpus, name)))];
     const now = new Date();
-    // With --all, a source that has a title is passed over without a word.
     const made = ids.map((id) => planTitle(corpus, id, actor, now)).filter((p) => !options.all || !p.recorded);
     const records = made.flatMap((p) => (p.record ? [p.record] : []));
     if (records.length > 0) stage(root, corpus, records);

@@ -1,5 +1,4 @@
 // Citations and the research report (CONTRACT-002 B, CONTRACT-006 I): formatted
-// by citeproc-js with the pinned Chicago style, and typeset by the pinned Typst.
 import { randomBytes } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,11 +12,6 @@ import { isObject, sha256 } from "@stemma/records";
 import { projectRelative, safeTarget, UnsafePath } from "@stemma/workspace";
 import { CommandError, emit, openCorpus, type Options, requireProject, tools, usageError } from "./context.ts";
 
-/**
- * Writes `content` to a new temporary file in the same folder as `target`,
- * opened with `wx`, then renames it over `target` so an existing hard link or
- * a link planted after `safeTarget` is replaced instead of written through.
- */
 function writeByRename(target: string, content: string | Uint8Array): void {
   const temporary = `${target}.${randomBytes(6).toString("hex")}.tmp`;
   try {
@@ -36,7 +30,6 @@ const readJson = (path: string, what: string): unknown => {
   }
 };
 
-/** `cite format`: notes in order, then the bibliography, from a list of clusters. */
 export function citeFormat(options: Options): number {
   if (!options.input) throw usageError('cite format needs --input <file> (or - for standard input): {"notes": [[{"key": "…", "locator": "…"}], …]}.');
   const root = requireProject(options);
@@ -58,15 +51,11 @@ export function citeFormat(options: Options): number {
   return made.problems.length > 0 ? 1 : 0;
 }
 
-/** `build report [<dir>]`: the report in <dir> (default `report`) rebuilt, checked, or typeset. */
 export async function buildReportCommand(options: Options, dir: string | undefined): Promise<number> {
   const root = requireProject(options);
   const rel = projectRelative(root, dir ?? "report");
   const base = join(root, rel);
   // CONTRACT-006 I: every step from the project root down to the report folder
-  // is lstat'd before anything below it is read. A linked report folder, or a
-  // linked parent of one, would be followed by every read below, and the
-  // template named in report.json would then come from outside the project.
   const folder = rel.split("/").filter((segment) => segment !== "" && segment !== ".");
   for (let i = 1; i <= folder.length; i++) {
     const part = folder.slice(0, i).join("/");
@@ -90,9 +79,7 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   const settings = corpus.settings.data!;
   const include = Array.isArray(settings.bibliography_include) ? settings.bibliography_include.map(String) : [];
   // CONTRACT-006 I: "manuscript" is the template's file name. It is read only
-  // inside the report folder and never through a link, as readReport applies for
   // the explorer (CONTRACT-005 L): every parent a plain directory, the template
-  // itself a plain file.
   const name = spec.manuscript;
   const segments = name.split("/");
   const templatePath = join(base, ...segments);
@@ -109,7 +96,6 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   try {
     templateStat = lstatSync(templatePath);
   } catch {
-    // Missing, or not readable: refused below.
   }
   if (!confined || !parentsPlain || !templateStat?.isFile()) {
     throw new InvalidInput(`The template that ${rel}/report.json names, "${name}", is not a plain file inside ${rel}/, so it is not read.`);
@@ -137,7 +123,6 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   // Said on screen of any output that could give a restricted site away (CONTRACT-002 E).
   const risks = checks.results.filter((r) => r.open && (r.check === "restricted.leak" || r.check === "coordinate.stray"));
   const disclosure = risks.length === 0 ? [] : [`WARNING: ${risks.length} open restricted.leak or coordinate.stray finding(s). This output can disclose a restricted site's position. \`check\` gives each place, and \`scan release\` searches the outputs.`];
-  // Without the store, what the ledger counts differs from where the store is.
   const noStore = checks.results.some((r) => r.check === "restricted.leak" && r.reason_code === "store_absent");
   built.files["evidence.json"] = ledger;
   const uncompared = [...built.quotations.values()].filter((q) => q.uncompared).map((q) => q.id);
@@ -145,8 +130,6 @@ export async function buildReportCommand(options: Options, dir: string | undefin
     `Not compared with source text: ${uncompared.length} of ${built.quotations.size} quotations, from works whose text is not held here, as \`check\` explains. They were copied from their passage records, so a change to one of those records would not be caught here.`,
   ];
   if (options.check) {
-    // The ledger records the checks as run on this copy, which differ where text
-    // is not held, so it is then not a file this copy can compare.
     const allCompared = uncompared.length === 0 && !noStore;
     const compared = Object.keys(built.files).filter((name) => allCompared || name !== "evidence.json");
     const stale = compared.filter((name) => !existsSync(join(base, name)) || readFileSync(join(base, name), "utf8") !== built.files[name]);
@@ -159,11 +142,6 @@ export async function buildReportCommand(options: Options, dir: string | undefin
     emit(options, { stale, notes: built.notes.length, uncompared, problems }, `${compared.map((n) => `${rel}/${n}`).join(", ")} are current: ${built.notes.length} notes.\n${after}`);
     return problems.length > 0 ? 1 : 0;
   }
-  // Wherever this command writes, the path has to stay inside the project, which
-  // safeTarget refuses when the report folder is a link out of it. Every target is
-  // settled before the first byte goes down, so a refused run writes nothing, and
-  // every file is written to a new temporary file in the same folder and renamed
-  // over the target so hard links and late links are never written through.
   const written = new Map([...Object.keys(built.files), "build/notes.json", ...(options.pdf ? ["report.pdf"] : [])]
     .map((name) => [name, safeTarget(root, join(rel, name))] as const));
   const notesTarget = written.get("build/notes.json")!;

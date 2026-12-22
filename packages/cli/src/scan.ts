@@ -1,7 +1,4 @@
 // `scan release` (CONTRACT-002 B12; FR-68): the project's files and the outputs
-// named, searched for stored restricted values and for text written as a
-// coordinate. It reads and never writes. A finding gives a file and a position
-// and never a value, and no result is proof that nothing gives a site away.
 import { lstatSync, readFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import {
@@ -57,7 +54,6 @@ export async function pdfText(bytes: Uint8Array): Promise<Text[]> {
   }
 }
 
-/** `metadata` is what a picture file, or the pictures of a PDF, tell about themselves. `broken` says why a picture's was not read whole. */
 type Read = ({ texts: Text[]; broken?: string } | { not_read: string; failed?: true }) & { metadata?: Metadata; pdf?: true; picture?: true };
 
 async function readTexts(path: string): Promise<Read> {
@@ -83,7 +79,6 @@ async function readTexts(path: string): Promise<Read> {
   const format = imageFormat(bytes);
   if (format !== undefined && format !== "pdf") {
     const facts = imageFacts(bytes)!;
-    // An SVG and an EPS are also text, which is read as any other.
     const texts = format === "svg" || format === "eps" ? [{ text: new TextDecoder().decode(bytes) }] : [];
     if (facts.broken !== undefined && texts.length === 0) return { not_read: "a picture that cannot be read as the format it starts as: it was not looked at whole", failed: true, metadata: facts.metadata, picture: true };
     return { texts, metadata: facts.metadata, picture: true, ...(facts.broken === undefined ? {} : { broken: facts.broken }) };
@@ -94,26 +89,19 @@ async function readTexts(path: string): Promise<Read> {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     if (!text.includes("\u0000")) return { texts: [{ text }] };
   } catch {
-    // Reported below.
   }
   return { not_read: "not UTF-8 text" };
 }
 
 const posix = (path: string): string => path.split(sep).join("/");
 
-/** A path as it may be printed: one that itself holds a coordinate or a stored value is not repeated. */
 export function shownPath(path: string, number: number, matcher: RestrictedMatcher): string {
   if (findCoordinates(path).length === 0 && !matcher.touches(path)) return path;
   const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-  // A folder with a decimal number in it could hold one half of the pair, so it is not named either.
   const clean = folder !== "" && !/\d\.\d/.test(folder) && findCoordinates(folder).length === 0 && !matcher.touches(folder);
   return `(file ${number}${clean ? ` in ${folder}` : ""}, whose name holds a coordinate or a stored value)`;
 }
 
-/**
- * Results of `restrictedResults` as they may be printed. One whose paths hold a
- * value shows them as `shownPath` does, and loses the finding key made from them.
- */
 export function shownResults(results: Result[], matcher: RestrictedMatcher): Result[] {
   return results.map((found, i) => {
     let changed = false;
@@ -125,7 +113,6 @@ export function shownResults(results: Result[], matcher: RestrictedMatcher): Res
     const subject = shown(found.subject);
     const evidence = found.evidence.map((e) => {
       if (e.name === "file") return { ...e, value: shown(e.value) };
-      // The files of one group are named beside their positions.
       if (e.name !== "positions" || (findCoordinates(e.value).length === 0 && !matcher.touches(e.value))) return e;
       changed = true;
       return { ...e, value: "(not repeated: a file's name holds a coordinate or a stored value)" };
@@ -137,7 +124,6 @@ export function shownResults(results: Result[], matcher: RestrictedMatcher): Res
 export interface ReleaseScan {
   files_read: number;
   not_read: { file: string; why: string }[];
-  /** Whether git said which files the project holds. */
   listed_by_git: boolean;
   results: Result[];
 }
@@ -162,7 +148,6 @@ export async function scanRelease(options: Options, root: string, named: string[
     notRead.push(...walked.unlisted.map((path, i) => ({ path: shownPath(posix(path), i + 1, matcher), why: "a folder that cannot be listed" })));
   }
 
-  // What the project's records say: a restricted record holding geometry, and a store that is not here or cannot be read.
   const fromRecords = restrictedResults(corpus, store).filter((r) => r.reason_code === "record_holds_value" || r.reason_code?.startsWith("store_"));
   const holding = new Set(fromRecords.filter((r) => r.reason_code === "record_holds_value").map((r) => r.subject));
   const results: Result[] = shownResults(fromRecords, matcher);
@@ -184,7 +169,6 @@ export async function scanRelease(options: Options, root: string, named: string[
         ],
       }));
     }
-    // A position or words in a picture's own data, compared as text is.
     const inMetadata = told !== undefined && !matcher.empty && !holding.has(path)
       && matcher.find([...told.positions.map(([lat, lon]) => `${lat.toFixed(6)}, ${lon.toFixed(6)}`), ...told.strings].join("\n\n")).length > 0
       ? ["in the data a picture tells about itself"] : [];

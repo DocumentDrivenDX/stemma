@@ -1,8 +1,4 @@
 // `build reviewer` (CONTRACT-002 B and F, E1; FR-46; SD-009 BR-908 to BR-910).
-// What it writes under build/reviewer/package/ is meant to leave the author's
-// machine, so every part is made through the reviewer allow list and scrub, and
-// then searched again. A finding stops nothing: the package is written, labelled
-// with its open findings, and the author decides whether to send it.
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CITEPROC_VERSION, LOCALE, STYLE } from "@stemma/cite";
@@ -28,22 +24,17 @@ const RECORD_SCHEMA = "stemma.build-record/0";
 export const PACKAGE_SCHEMA = "stemma.reviewer-package/0";
 const PACKAGE = "package";
 const PACKAGE_MANIFEST = "stemma.package.json";
-/** What is in the folder the author sends. */
 export const PACKAGE_FILES = [
   "README.txt", "book.pdf", PAGE, "report.txt", "report.json", "disclosure.txt", "disclosure.json",
   FILES.module, FILES.graph, FILES.config, FILES.states, MANIFEST, PACKAGE_MANIFEST,
 ];
-/** What stays with the author, beside the package: it is not redacted. */
 const OWN_FILES = ["book.typ", "report.json", "report.txt", "build.json"];
 
-/** Whether a check found that something may give a restricted site away, or could not compare. */
 export const canDisclose = (results: Result[]): boolean => results.some((r) => r.open && (r.check === "restricted.leak" || r.check === "coordinate.stray"));
 
-/** A picture in the built PDF that still holds data about a place or a person. A search of text finds none of it. */
 const inPicture = (r: Result): boolean => r.check === "image.metadata" && r.reason_code === "carried_into_pdf";
 export const PICTURE_WARNING = "A picture in book.pdf still holds data inside its file, which can include where it was taken (such as a GPS position) or who made it, though the page does not show it. Whoever is given the package can read it. The image.metadata finding below names the kinds of data.";
 
-/** Makes build/reviewer free, removing an earlier reviewer build's files and nothing else. */
 function clearOutput(root: string): void {
   const directory = join(root, REL);
   const refused = (why: string) => new CommandError(5, "output_refused", `Nothing was built. ${REL} cannot be used for the output. ${why}`, [REL]);
@@ -68,14 +59,12 @@ function clearOutput(root: string): void {
       const record: unknown = JSON.parse(readFileSync(join(directory, "build.json"), "utf8"));
       ours ||= isObject(record as Json) && (record as JsonObject).schema === RECORD_SCHEMA;
     } catch {
-      // Without a build record these are not known to be a build's.
     }
   }
   if (!ours) throw refused("It holds files that no Stemma build wrote. Move them elsewhere, then build again.");
   rmSync(directory, { recursive: true, force: true });
 }
 
-/** The finding keys of the last reviewer build's report, so that `annotate` knows when one is of the PDF. */
 export function reviewerBuildKeys(root: string): Set<string> {
   try {
     const report = JSON.parse(readFileSync(join(root, REL, "report.json"), "utf8")) as CheckReport;
@@ -85,7 +74,6 @@ export function reviewerBuildKeys(root: string): Set<string> {
   }
 }
 
-/** The pages of a PDF as text, or nothing where it cannot be read. */
 export async function pagesOfPdf(bytes: Uint8Array): Promise<PdfPageTexts> {
   try {
     return (await pdfText(bytes)).map((t) => ({ page: t.page ?? 0, text: t.text }));
@@ -94,11 +82,9 @@ export async function pagesOfPdf(bytes: Uint8Array): Promise<PdfPageTexts> {
   }
 }
 
-/** What the PDF of a package holds that it should not, as far as a search of its text finds. */
 export const packagePdfResults = async (corpus: Corpus, scrub: ReviewerScrub, pdf: Uint8Array): Promise<Result[]> =>
   pdfLeakResults({ pages: await pagesOfPdf(pdf), own: catalogueWords(corpus), guard: scrub.guard, matcher: scrub.matcher });
 
-/** Fixed words of Stemma's own, which the second search leaves alone. */
 const FIXED = new Set(["message", "why", "suggestions", "statements", "warnings", "limits", "limit", "content_is", "heading", "searchText"]);
 
 function written(value: unknown, out: string[] = []): string[] {
@@ -109,7 +95,6 @@ function written(value: unknown, out: string[] = []): string[] {
   return out;
 }
 
-/** The parts Stemma writes, as the strings each takes from the project. Headings and search text are made from the same. */
 function generatedParts(made: Export, parts: Record<string, unknown>): GeneratedPart[] {
   const graph = JSON.parse(made.files.find((f) => f.name === FILES.graph)!.text) as { records: { properties?: object }[] };
   return [
@@ -118,7 +103,6 @@ function generatedParts(made: Export, parts: Record<string, unknown>): Generated
   ];
 }
 
-/** What a second search finds in a reviewer export's own files. */
 export function exportLeakResults(corpus: Corpus, scrub: ReviewerScrub, made: Export): Result[] {
   return generatedLeakResults(generatedParts(made, {}), catalogueWords(corpus), scrub.guard, scrub.matcher);
 }
@@ -151,7 +135,6 @@ export async function buildReviewer(options: Options): Promise<number> {
   const data = process.env.STEMMA_DATA;
   if (!data) throw new CommandError(4, "no_data_directory", "The plugin's data directory is not known, so the pinned Typst cannot be found or fetched. Run Stemma through its launcher.");
   const template = await pageTemplate();
-  // Asked before anything is written.
   const tree = treeState(root);
   clearOutput(root);
   const corpus = openCorpus(root);
@@ -177,13 +160,11 @@ export async function buildReviewer(options: Options): Promise<number> {
     const pdf = new Uint8Array(readFileSync(join(staging, "book.pdf")));
     const typ = readFileSync(join(staging, "book.typ"), "utf8");
     const carried = carriedMetadata(staging, ["book.pdf"]);
-    // What is left at the top of the folder is the author's; the PDF goes into the package below.
     rmSync(join(staging, "book.pdf"));
     rmSync(join(staging, "book.typ"));
 
     const scrub = new ReviewerScrub(corpus, restricted);
     const found = await packagePdfResults(corpus, scrub, pdf);
-    // A draft's results of the typesetting, and the one of a camera-ready or reviewer build on what git holds (FR-39).
     const added = [...buildResults(corpus, book, "draft", tree, images, glyphs), ...uncommittedResults(tree), ...carriedMetadataResults(carried), ...found];
     const notes = [
       ...glyphs.notes, ...imageNotes(images), ...book.notes,
@@ -191,7 +172,6 @@ export async function buildReviewer(options: Options): Promise<number> {
     ];
     const facts = { citation_style: { id: book.style.id, placement: book.style.placement, ...(book.style.stated === undefined ? {} : { stated: book.style.stated }) }, style_status: "unverified" as const, notes };
 
-    /** The report and the disclosure, as the author and as a reviewer see them, for these results. */
     const reports = (results: Result[]) => {
       Object.assign(scrub.withheld, { source_text: 0, paths: 0, restricted: 0, emails: 0 });
       const full: ReportBody = buildBody(corpus, checked.body, "reviewer", results, facts);
@@ -212,7 +192,6 @@ export async function buildReviewer(options: Options): Promise<number> {
       };
     };
     let made = reports(added);
-    // The parts Stemma wrote are searched once more. A hit there is a Stemma defect, and is said.
     const left = generatedLeakResults(
       generatedParts(made.exported, { "report.json": made.report.body, "disclosure.json": made.disclosure }),
       catalogueWords(corpus), scrub.guard, scrub.matcher,
