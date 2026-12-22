@@ -1,4 +1,3 @@
-// The developer script over DOCX files built here from invented text.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

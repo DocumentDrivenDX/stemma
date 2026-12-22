@@ -1,5 +1,3 @@
-// The quotation profile quote-fold/0. The first block is the owner-approved list,
-// one difference at a time; the second is everything that must not pass.
 import { describe, expect, test } from "bun:test";
 import { findClosest, findQuotation, fold } from "@stemma/core";
 
@@ -51,7 +49,6 @@ describe("the approved differences pass, and say which was used", () => {
     for (const stored of ["rich agri-\nculture here", "rich agri‐\r\n  culture here", "rich agri­\nculture here"]) {
       expect(find(stored, "rich agriculture here")).toMatchObject({ match: "normalized", joined: ["agri-|culture"] });
     }
-    // BR-707: a true compound broken at its own hyphen is joined too, so quoting it correctly does not pass.
     expect(find("a well-\nknown reef", "a well-known reef")).toBeUndefined();
     expect(find("a well-\nknown reef", "a wellknown reef")?.folds).toContain("line_end_join");
   });

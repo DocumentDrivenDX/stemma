@@ -1,6 +1,3 @@
-// An invented book with claim marks, for the typeset pages' tests: a sentence
-// with a claim, one with none, one whose claim has no evidence, and one that only
-// cites. Nothing here is a real source.
 import { bookCorpus, bookFiles, FIRST } from "./chapter-book.ts";
 import { AT, type Rec, standard, VOLUME } from "./source-view-fixture.ts";
 
@@ -22,7 +19,6 @@ export const RECORDS: Rec[] = [
   { ...base(ATTESTED, "attestation"), claim: AGE, evidence: NOTE, stance: "supports", review: { state: "unreviewed" } },
 ];
 
-/** The long sentence takes more than one line, so that its link is broken in pieces. */
 export const LONG = "The reef was old, and the people who sounded it in the invented years wrote at great length that nobody living could remember a time when it had not stood where it stands now.";
 export const CHAPTER = [
   "# The Reef",

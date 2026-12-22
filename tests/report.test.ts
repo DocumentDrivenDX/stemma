@@ -1,6 +1,3 @@
-// The worked example's research report is built by `stemma build report` from the
-// project's passage and source records. The committed output must be what the
-// command gives now, from a copy that holds nothing but the committed files.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
