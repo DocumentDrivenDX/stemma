@@ -1,5 +1,3 @@
-// Fixed explanation templates (CONTRACT-002 C and E). They are filled only with
-// structured values such as field names, never with source or manuscript text.
 import { compareCodePoints, digest, type Problem, type ProblemCode } from "@stemma/records";
 import { type Evidence, KEYED_FROM, type Outcome, type Result } from "./report.ts";
 
@@ -727,7 +725,6 @@ export const TEMPLATES = {
 
 export type TemplateId = keyof typeof TEMPLATES;
 
-/** One sentence per rule, added to the evidence of a record.valid finding. */
 export const PROBLEMS: Record<ProblemCode, string> = {
   not_an_object: "expected a JSON object",
   missing_field: "a required field is missing",
@@ -825,9 +822,7 @@ interface FindingParts {
   sentence?: Result["sentence"];
   item?: Result["item"];
   evidence?: Evidence[];
-  /** Nothing shows anything wrong: the result says only what was not covered. */
   coverage?: boolean;
-  /** The project text whose digest `locus` holds. Where it holds a restricted value, the key is replaced. */
   keyedFrom?: string[];
 }
 

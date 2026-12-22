@@ -1,5 +1,3 @@
-// catalog.revert_resurrected: a current head still reaches a line an authorized
-// revert introduced. The history walk lives in the workspace; this check reports it.
 import { type CatalogLine, type Corpus, versionsById } from "@stemma/records";
 import { result } from "../findings.ts";
 import type { Result } from "../report.ts";
