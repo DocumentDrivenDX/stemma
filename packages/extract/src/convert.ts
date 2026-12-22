@@ -1,5 +1,3 @@
-// One entry for every format. Converters read bytes, write nothing, open no
-// connection, and run nothing found in a file.
 import { convertDocx } from "./docx.ts";
 import { convertEpub } from "./epub.ts";
 import { convertHtml } from "./html.ts";
@@ -19,7 +17,6 @@ const decode = (bytes: Uint8Array): string => {
   }
 };
 
-/** Takes download stamps out of parts made from markup, text or a transcription. */
 export function withoutStamps(converted: Converted): Converted {
   const parts = converted.parts.map((part): ConvertedPart => {
     const rules: StampRule[] = [];
@@ -35,11 +32,6 @@ export function withoutStamps(converted: Converted): Converted {
   return { ...converted, parts };
 }
 
-/**
- * Every format but PDF, which needs the page labels chosen first (`convertPdf`).
- * `version` is the converter version a source file records, when its text is made
- * again: it chooses the HTML, Markdown and DOCX rules.
- */
 export function convertMarkupOrText(bytes: Uint8Array, mediaType: string, version?: string): Converted {
   return withoutStamps(converted(bytes, mediaType, version));
 }

@@ -1,6 +1,3 @@
-// A small tag reader for HTML, XHTML, and the XML inside EPUB and DOCX. It
-// decodes character references only: no entity declarations, no external
-// references, nothing run or fetched.
 export type Token =
   | { type: "open"; name: string; attrs: Record<string, string>; closed: boolean }
   | { type: "close"; name: string }
@@ -82,7 +79,6 @@ export interface Element { name: string; attrs: Record<string, string>; children
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 
-/** A forgiving tree: an unmatched end tag is ignored, and depth is bounded. */
 export function tree(source: string, html = false): Element {
   const root: Element = { name: "#root", attrs: {}, children: [] };
   const stack: Element[] = [root];
@@ -90,7 +86,6 @@ export function tree(source: string, html = false): Element {
     const top = stack.at(-1)!;
     if (token.type === "text") top.children.push(token.text);
     else if (token.type === "open") {
-      // HTML closes an open paragraph or list item when the next one starts.
       if (html && (token.name === "p" || token.name === "li") && stack.at(-1)!.name === token.name) stack.pop();
       const element: Element = { name: token.name, attrs: token.attrs, children: [] };
       stack.at(-1)!.children.push(element);

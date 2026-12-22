@@ -1,12 +1,3 @@
-// PDF structure, assigned only by the rules of CONTRACT-007 I. Each role records
-// the rule it rests on; everything else stays "undetermined", with its lines as
-// found. Nothing is invented, and the same input gives the same output. The
-// rules that read lines are shared with the manuscript reader (core/pdf-layout);
-// the notes-section rule is the converter's own (pdf-notes-v3.ts).
-// A change to any of them that changes a source's text is a new rules version.
-//
-// Rules version 3 adds code, tagged tables, and numbered notes sections. Under
-// versions 1 and 2 none of that is done.
 import { type Block, encodeText, inline, pairedCells } from "@stemma/records";
 import {
   bodySize, columnSide, columnsOf, edgeLettersOf, edgesOf, lineSize, pairFootnotes, PDF_RULES, recurringHeads,
@@ -23,9 +14,7 @@ const bare = (text: string) => text.trim().replace(/^[[(—–\s.-]+|[\])—–\
 
 type Tagged = {
   line: PdfLine; role: string; basis?: string; label?: string; column?: string; markers?: { at: number; label: string }[];
-  /** The endnote a line belongs to, and whether that note began on an earlier page. */
   note?: string; continued?: true;
-  /** A whole block made from several lines, as code and tables are. */
   content?: string;
 };
 
@@ -51,7 +40,6 @@ const lineText = (tagged: Tagged): string => {
   return out + encodeText(cleanText(text.slice(at)));
 };
 
-/** Consecutive lines with the same role become one block, line breaks kept. */
 function blocksOf(lines: Tagged[]): Block[] {
   const blocks: (Block & { key?: string })[] = [];
   for (const tagged of lines) {
@@ -71,14 +59,11 @@ function blocksOf(lines: Tagged[]): Block[] {
 }
 
 export interface PdfStructureOptions {
-  /** True when the text layer was made by character recognition: font sizes then say nothing reliable. */
   recognized: boolean;
   labels: Map<number, Label>;
-  /** The converter version a source file records, when its text is made again. */
   version?: string;
 }
 
-/** A run of lines that becomes one block takes the place of those lines. */
 function replace(lines: Tagged[], made: { from: number; count: number; content: string }[], role: string, basis: string): Tagged[] {
   const out = [...lines];
   for (const { from, count, content } of [...made].sort((a, b) => b.from - a.from)) {
@@ -88,7 +73,6 @@ function replace(lines: Tagged[], made: { from: number; count: number; content: 
   return out;
 }
 
-/** Tables the file's tags state, then code, among a page's lines in reading order. */
 function exactBlocks(lines: Tagged[], read: PdfText, index: number, code: boolean, report: PdfNotesReport): Tagged[] {
   const plain = (at: number) => lines[at]!.content === undefined && !lines[at]!.markers;
   const joins = (a: number, b: number) => lines[a]!.column === lines[b]!.column;
@@ -96,7 +80,6 @@ function exactBlocks(lines: Tagged[], read: PdfText, index: number, code: boolea
 
   const placed: { from: number; count: number; content: string }[] = [];
   const taken = new Set<number>();
-  // A heading the size rule found may be a row of a tagged table: the tags say which.
   const open = (at: number) => plain(at) && !taken.has(at) && (lines[at]!.role === "undetermined" || lines[at]!.basis === "font-size" && lines[at]!.role === "heading");
   for (const table of read.tables[index] ?? []) {
     const found = placeTable(table, geometry, open, joins, report.lost);
@@ -148,7 +131,6 @@ function structure(read: PdfText, options: PdfStructureOptions): { parts: Conver
       }
       return { line, role: "undetermined" };
     });
-    // The lines of the page's text, a notes section among them, which keep its reading order.
     const body = tagged.filter((t) => t.role === "undetermined" || t.basis === "notes-section");
     const columns = columnsOf(body.map((t) => t.line), read.widths[index]!);
     if (sized) {
@@ -166,7 +148,6 @@ function structure(read: PdfText, options: PdfStructureOptions): { parts: Conver
     let ordered = tagged;
     if (columns === "2") {
       for (const t of body) if (t.role !== "footnote" || t.note !== undefined) t.column = columnSide(t.line, read.widths[index]!);
-      // Left column, then right; heads stay where they were found, notes go last.
       const before = tagged.filter((t, i) => !body.includes(t) && i < lines.length / 2);
       const after = tagged.filter((t) => !body.includes(t) && !before.includes(t));
       ordered = [...before, ...body.filter((t) => t.column === "1"), ...body.filter((t) => t.column === "2"), ...body.filter((t) => !t.column), ...after];

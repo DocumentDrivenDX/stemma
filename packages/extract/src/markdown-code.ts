@@ -1,8 +1,4 @@
-// Code in Markdown, kept exactly under rules version 3 (CONTRACT-007 I; FR-102).
-// It is set apart before anything else reads the text, so that no rule about
-// comments, emphasis, links or notes touches it.
 
-/** Starts the line that stands for a block of code. No source text holds the character. */
 export const CODE_LINE = "\u0001";
 
 export const MARKDOWN_LOST = {
@@ -18,18 +14,12 @@ const INDENT = /^(?: {4}| {0,3}\t)/;
 
 export const CODE_SPAN = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g;
 
-/** Where a comment opens on a line, outside its code spans. */
 const commentAt = (line: string): number => line.replace(CODE_SPAN, (span) => " ".repeat(span.length)).indexOf("<!--");
 
-/**
- * The lines of a Markdown text with its comments removed and each block of code,
- * fenced or indented, replaced by one line that names its place in `code`.
- */
 export function setCodeApart(input: string[], lost: Set<string>): { lines: string[]; code: string[] } {
   const rest = [...input];
   const lines: string[] = [];
   const code: string[] = [];
-  /** Whether an indented line here would belong to a list item or a note. */
   let listed = false;
   const afterBlank = () => lines.length === 0 || lines.at(-1)!.trim() === "";
   const set = (text: string) => {
@@ -47,7 +37,6 @@ export function setCodeApart(input: string[], lost: Set<string>): { lines: strin
       for (i++; i < rest.length && !close.test(rest[i]!); i++) body.push(rest[i]!.replace(strip, ""));
       if (i === rest.length) {
         lost.add(MARKDOWN_LOST.unclosed);
-        // The newline that ends the file is no line of the code.
         if (body.at(-1) === "") body.pop();
       }
       i++;

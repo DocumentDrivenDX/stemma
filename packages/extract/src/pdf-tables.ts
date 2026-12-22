@@ -1,8 +1,3 @@
-// Tables in a PDF (CONTRACT-007 I, rules version 3; FR-102). A PDF's page holds
-// no rows or cells, so only a tagged file's own structure tree states them.
-// Nothing is worked out from where text stands. A tagged table is made into
-// pipe rows only where its cells account for every character of the lines it
-// replaces; otherwise it stays text, and why is said.
 import { encodeText, escapeCell } from "@stemma/records";
 import type { PdfItem } from "../../core/src/pdf-layout.ts";
 import type { PdfLine } from "./index.ts";
@@ -12,11 +7,8 @@ import { LOST } from "./preformatted.ts";
 
 export interface TaggedCell {
   header: boolean;
-  /** It spans several rows or columns. */
   spans: boolean;
-  /** Its text on this page, line by line. */
   lines: string[];
-  /** The pieces that show, with their places. */
   pieces: PdfItem[];
 }
 
@@ -58,14 +50,12 @@ function outline(table: Node): Outline {
 
 type Marked = RawItem & { type?: string; id?: string };
 
-/** The text of one cell's pieces, a line for each line the page sets, with the places of those that show. */
 function cellText(pieces: PdfItem[]): { lines: string[]; shown: PdfItem[] } {
   const lines: string[] = [];
   let last: PdfItem | undefined;
   for (const piece of pieces) {
     if (!last || Math.abs(piece.y - last.y) > piece.size * 0.5) lines.push(piece.text);
     else {
-      // The library may leave out the space between two pieces that stand apart.
       const apart = piece.x - (last.x + last.width) > piece.size * 0.15 && !/\s$/u.test(lines.at(-1)!) && !/^\s/u.test(piece.text);
       lines[lines.length - 1] += `${apart ? " " : ""}${piece.text}`;
     }
@@ -74,12 +64,6 @@ function cellText(pieces: PdfItem[]): { lines: string[]; shown: PdfItem[] } {
   return { lines: lines.map((l) => l.trim()).filter(Boolean), shown: pieces.filter((p) => p.text.trim() !== "") };
 }
 
-/**
- * The tables a page's structure tree states, each cell with its text on this
- * page. `tree` is what the library gives for the tree, and `content` reads the
- * page's text content with its marked content, which is asked for only where
- * there is a table. Download stamps are removed as from the page's text.
- */
 export async function readTaggedTables(tree: unknown, content: () => Promise<Marked[]>): Promise<TaggedTable[]> {
   const found = tree ? tablesIn(tree as Node).map(outline) : [];
   if (found.length === 0) return [];
@@ -114,18 +98,15 @@ export async function readTaggedTables(tree: unknown, content: () => Promise<Mar
   }));
 }
 
-/** Why a tagged table was left as text. */
 export type TableRefusal = "nested" | "unmatched" | "mixed";
 
 export interface TableBlock { from: number; count: number; content: string }
 
 const letters = (text: string): string => [...text.replace(/\s/gu, "")].sort().join("");
 
-/** Whether a line of the page holds the piece, by where the piece begins. */
 const holds = (line: PdfLine, piece: PdfItem): boolean => line.items.some((item) => item.text.trim() !== ""
   && Math.abs(item.y - piece.y) <= piece.size * 0.1 && piece.x >= item.x - 0.5 && piece.x <= item.x + item.width - 0.5);
 
-/** Pipe rows (CONTRACT-007 E). Rows with nothing on this page are not written. */
 function pipeRows(rows: TaggedRow[], lost: Set<string>): string {
   let heading = 0;
   while (heading < rows.length && (rows[heading]!.head || rows[heading]!.cells.every((c) => c.header))) heading++;
@@ -142,12 +123,6 @@ function pipeRows(rows: TaggedRow[], lost: Set<string>): string {
   }).join("\n");
 }
 
-/**
- * One tagged table against a page's lines in reading order: the run of lines it
- * replaces and its rows, or why it stays text. `open` says whether a line may be
- * replaced, and `joins` whether one may follow another in one block. Nothing is
- * returned for a table with no text on this page.
- */
 export function placeTable(
   table: TaggedTable, lines: PdfLine[], open: (at: number) => boolean, joins: (before: number, after: number) => boolean, lost: Set<string>,
 ): TableBlock | { refused: TableRefusal } | undefined {
@@ -161,7 +136,6 @@ export function placeTable(
   const from = own[0]!;
   if (own.at(-1)! - from !== own.length - 1 || own.some((at, i) => !open(at) || (i > 0 && !joins(own[i - 1]!, at)))) return { refused: "mixed" };
   const cells = rows.flatMap((row) => row.cells.flatMap((cell) => cell.lines)).join("");
-  // Nothing of the replaced lines may be left out of the cells, and nothing added.
   if (letters(own.map((at) => lines[at]!.text).join("")) !== letters(cells)) return { refused: "mixed" };
   return { from, count: own.length, content: pipeRows(rows, lost) };
 }

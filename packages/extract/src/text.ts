@@ -1,5 +1,3 @@
-// Plain text, a library's plain text with its header (Project Gutenberg), and
-// Markdown.
 import { type Block, encodeText, inline } from "@stemma/records";
 import { CODE_LINE, CODE_SPAN, setCodeApart } from "./markdown-code.ts";
 import { type Converted, converterTool, type Identity, PartBuilder, block, chapterOf, chosenRules, cleanText, textBlock, Unconvertible } from "./model.ts";
@@ -71,7 +69,6 @@ export function convertText(input: string): Converted {
   const blank = { basis: "blank-line" };
   if (header) builder.add(textBlock("boilerplate", header.trim(), { basis: "boundary-mark" }));
   const all = paragraphs(body);
-  // Notes are paired only where the text gives both a "[Footnote N: …]" block and the same marker.
   const noteLabels = new Set(all.flatMap((p) => /^\s*\[Footnote ([0-9]{1,4}|[A-Z]):/.exec(p)?.[1] ?? []));
   const used = new Set<string>();
   for (const paragraph of all) {
@@ -111,10 +108,8 @@ const plainInline = (line: string): string => line
   .replace(/(?<![\w_])_(?=\S)(.+?)(?<=\S)_(?![\w_])/g, "$1")
   .replace(/`([^`]*)`/g, "$1");
 
-/** A row of dashes and colons with a pipe between two cells, which makes the line above it a table's heading row. */
 const DELIMITER_ROW = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$/;
 
-/** `version` is the recorded one, for text being made again; new text gets the current rules. */
 export function convertMarkdown(input: string, version?: string): Converted {
   const rules = chosenRules(version);
   const exact = rules.exact;
@@ -140,7 +135,6 @@ export function convertMarkdown(input: string, version?: string): Converted {
   const apart = exact ? setCodeApart(text.split("\n"), lost) : undefined;
   text = apart ? apart.lines.join("\n") : text.replace(/<!--[\s\S]*?-->/g, "");
   const defined = new Set([...text.matchAll(/^\[\^([^\]\s]+)\]:/gm)].map((m) => m[1]!));
-  /** Takes code spans out while the other marks are read, so that none is taken from inside one. */
   const guarded = (value: string) => {
     const spans: string[] = [];
     const held = !exact ? value : value.replace(CODE_SPAN, (_, __, inner: string) => {
