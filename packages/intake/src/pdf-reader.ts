@@ -1,10 +1,3 @@
-// The PDF manuscript reader (CONTRACT-003 I, profile `pdf-layout/1`; SD-015
-// BR-1527 to BR-1533): from a file's page facts to the neutral document, with
-// the places of its lines, the marks the matcher honours, everything reported,
-// and an account of every character. A PDF does not state paragraphs, notes, or
-// lists, so structure is set only by a rule, and what no rule settles is
-// reported. It is a pure function: it recognizes nothing, writes nothing, and
-// fetches nothing.
 import { bodySize, type PdfAnnotationFacts, type PdfFacts, type PdfPageState, PdfRefused, type PdfRect } from "@stemma/core";
 import type { Document, LinePlace, Paragraph } from "./document.ts";
 import { readReferenceLists } from "./lists.ts";
@@ -15,7 +8,6 @@ import { fold, yearForms } from "./text.ts";
 
 export const PDF_PROFILE = "pdf-layout/1";
 
-/** What no rule can detect, said in every report (CONTRACT-003 I, "What a PDF cannot show"). */
 export const PDF_COVERAGE = [
   "A PDF does not say whether it was made showing tracked changes. If it was, deleted text is read as current text and can produce citations. Export with changes accepted, or take over the Word file.",
   "Comments printed onto the page are read as page text.",
@@ -32,39 +24,32 @@ export type PdfReportedKind =
   | "unread_page" | "order_uncertain" | "unpaired_foot_text" | "unpaired_marker" | "unrecognized_notes" | "unreferenced_note"
   | "note_kind_uncertain" | "unpaired_bracket" | "unreadable_characters";
 
-/** Something the reader could not establish or did not convert. */
 export interface PdfReported {
   kind: PdfReportedKind;
   page: number;
-  /** The text it concerns, as read. */
   text: string;
   detail?: string;
   rect?: PdfRect;
-  /** The paragraphs it concerns, by index in the document. */
   paragraphs?: number[];
 }
 
 export interface PdfPageReport {
   page: number;
   state: PdfPageState;
-  /** Why the page's reading order is in doubt; empty when it is not. */
   orderDoubts: OrderDoubt[];
   images: number;
   invisibleCharacters: number;
 }
 
 export interface PdfListReport {
-  /** The paragraph that starts the list, and its page. */
   paragraph: number;
   page: number;
   title: string;
   separable: boolean;
-  /** For a list that is not separable, the first line that broke the rule, and what to tell the author. */
   broke?: { page: number; line: string; rule: string };
   message?: string;
 }
 
-/** Where every character the library returned on converted pages ended, counting those that are not white space. */
 export interface PdfAccount {
   returned: number;
   paragraphs: number;
@@ -76,14 +61,12 @@ export interface PdfAccount {
 
 export interface PdfReading {
   profile: typeof PDF_PROFILE;
-  /** No producer is supported until tests on files it saved pass (CONTRACT-003 A). */
   support: "untested";
   producer?: string;
   creator?: string;
   tool: { name: string; version: string };
   document: Document;
   pages: PdfPageReport[];
-  /** Whether any page was not read, so that the import is partial. */
   partial: boolean;
   lists: PdfListReport[];
   comments: PdfAnnotationFacts[];
@@ -97,31 +80,22 @@ export interface PdfReading {
   coverage: string[];
 }
 
-/** The reading failed its own account: a Stemma defect. */
 export class PdfReadingDefect extends Error {}
 
 const marks = (text: string): number => [...text.replace(/\s/gu, "")].length;
 
-// ---- A line as a paragraph takes it ----
 
 interface LinePart {
   row: Row;
   text: string;
-  /** Note references and seams, as offsets in `text`. */
   refs: { at: number; marker: Marker }[];
   seams: number[];
 }
 
 interface Counted { noteMarkers: number; endnoteNumbers: number }
 
-/** Told of a raised number, in the piece of the line given, that no rule pairs. */
 type Unpaired = (row: Row, label: string, piece: number) => void;
 
-/**
- * A line without its paired markers and, for the first line of a note, without
- * the note's own number. A raised number nothing paired stays, with a seam on
- * each side.
- */
 function partOf(row: Row, paired: Marker[], number: number, unpaired: Unpaired): LinePart {
   const cuts: { start: number; end: number; marker?: Marker }[] = number > 0 ? [{ start: 0, end: number }] : [];
   const kept: { start: number; end: number }[] = [];
@@ -130,7 +104,6 @@ function partOf(row: Row, paired: Marker[], number: number, unpaired: Unpaired):
     const typed = row.text.slice(span.start, span.end);
     const start = span.start + typed.length - typed.trimStart().length;
     const end = span.start + typed.trimEnd().length;
-    // The note's own number is no marker in its text.
     if (start < number) continue;
     const marker = paired.find((m) => m.row === row && m.piece === raised.piece);
     if (marker) cuts.push({ start, end, marker });
@@ -148,7 +121,6 @@ function partOf(row: Row, paired: Marker[], number: number, unpaired: Unpaired):
     text += row.text.slice(at, cut.start);
     if (cut.marker) refs.push({ at: text.length, marker: cut.marker });
     at = cut.end;
-    // Two spaces left side by side become one.
     if ((text === "" || text.endsWith(" ")) && row.text[at] === " ") at++;
     moved.push({ end: cut.end, by: cut.end - cut.start + (at - cut.end) });
   }
@@ -160,7 +132,6 @@ function partOf(row: Row, paired: Marker[], number: number, unpaired: Unpaired):
   };
 }
 
-// ---- Paragraphs ----
 
 interface Draft {
   kind: "text" | "entry" | "foot";
@@ -171,21 +142,17 @@ interface Draft {
   lines: LinePlace[];
   refs: LinePart["refs"];
   headingLevel?: number;
-  /** A heading, or a line that is only a list's or a notes section's title. */
   heading: boolean;
 }
 
 const startDraft = (kind: Draft["kind"], heading = false): Draft =>
   ({ kind, parts: [], text: "", seams: new Set(), hyphens: [], lines: [], refs: [], heading });
 
-/** A hyphen of any kind, a soft one too, right after a letter or digit. */
 const HYPHEN_END = /[\p{L}\p{N}][-‐‑­]$/u;
 
-/** Adds a line. `seam` says that the join is one the reader cannot vouch for. */
 function append(draft: Draft, part: LinePart, seam: boolean): void {
   let offset = 0;
   if (draft.parts.length > 0 && draft.text !== "" && part.text !== "") {
-    // A hyphen at a line's end is kept: the reader does not choose whether it belongs to the word.
     if (HYPHEN_END.test(draft.text) && /^[\p{L}\p{N}]/u.test(part.text)) draft.hyphens.push(draft.text.length);
     else draft.text += " ";
   }
@@ -225,7 +192,6 @@ const mode = (values: number[]): number | undefined => {
   return [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0];
 };
 
-/** The usual spacing of lines, as a part of their size, from lines that follow one another on a page. */
 function usualSpacing(rows: Row[]): number | undefined {
   return mode(rows.flatMap((row, i) => {
     const before = rows[i - 1];
@@ -239,7 +205,6 @@ const wideGap = (before: Row, row: Row, spacing: number | undefined): boolean =>
   spacing !== undefined && before.page === row.page && before.column === row.column &&
   before.y - row.y > 1.4 * spacing * Math.max(before.size, row.size) + 0.01;
 
-/** Whether a line is indented from the left margin of its page and column. */
 function indentation(rows: Row[], body: number): (row: Row) => boolean {
   const ordinary = rows.filter((r) => Math.abs(r.size - body) <= 0.5);
   const usual = mode(ordinary.map((r) => Math.round(r.left)));
@@ -247,21 +212,16 @@ function indentation(rows: Row[], body: number): (row: Row) => boolean {
   for (const r of ordinary) margins.set(`${r.page} ${r.column}`, [...margins.get(`${r.page} ${r.column}`) ?? [], r.left]);
   return (row) => {
     const lefts = margins.get(`${row.page} ${row.column}`) ?? [];
-    // A few lines may all be indented, so a page with few of them is also held to the file's usual margin.
     const margin = Math.min(...lefts, ...(lefts.length < 3 && usual !== undefined ? [usual] : []));
     return Number.isFinite(margin) && row.left > margin + 2;
   };
 }
 
-// ---- Lists ----
 
 interface ListLayout {
   title: Row;
-  /** The list's lines, subheadings left out. */
   members: Row[];
-  /** For a separable list, the members that begin an entry. */
   starts?: Set<Row>;
-  /** For each member that a subheading or the list's title stands directly before. */
   opening: Set<Row>;
   broke?: NotSeparable;
 }
@@ -271,7 +231,6 @@ interface Headings { is: (row: Row) => boolean; level: (row: Row) => number | un
 const endsList = (row: Row, level: number | undefined, headings: Headings): boolean =>
   isListTitle(row) || (headings.is(row) && (level === undefined || (headings.level(row) ?? level) <= level));
 
-/** Takes out the title that a continuing list repeats at the top of a page. */
 function removeRepeatedTitles(flow: Row[], headings: Headings, farthest: number, removed: RemovedLine[]): Row[] {
   const kept: Row[] = [];
   let open: { at: number; level: number | undefined } | undefined;
@@ -279,7 +238,6 @@ function removeRepeatedTitles(flow: Row[], headings: Headings, farthest: number,
     if (isListTitle(row)) {
       const before = kept.at(-1);
       if (open && before && before.page < row.page && row.at < 2 && ["references", "bibliography"].includes(fold(row.text))) {
-        // The page continues the list only where all between is laid out as a list's lines can be.
         const between = kept.slice(open.at + 1).filter((r) => !headings.is(r));
         if (!("rule" in separate(between, farthest, false))) {
           removed.push({ page: row.page, rule: "list-heading-repeat", text: row.text });
@@ -301,7 +259,6 @@ function layLists(flow: Row[], headings: Headings, farthest: number): ListLayout
     while (to < flow.length && !endsList(flow[to]!, level, headings)) to++;
     const within = flow.slice(from + 1, to);
     const members = within.filter((r) => !headings.is(r));
-    // A title with nothing under it is read as the reference-list rules read it.
     if (members.length === 0) return [];
     const opening = new Set(within.filter((r, i) => !headings.is(r) && (i === 0 || headings.is(within[i - 1]!))));
     const found = separate(members, farthest);
@@ -319,7 +276,6 @@ const listMessage = (title: string, page: number, broke: NotSeparable): string =
   "No entry of this list was carried forward for the bibliography, no citation it serves is linked, and its lines are read as ordinary text. " +
   "Exporting each chapter as its own file, or taking over its Word file, can help.";
 
-// ---- The reading ----
 
 interface Context {
   uncertain: Set<number>;
@@ -328,7 +284,6 @@ interface Context {
   counted: Map<number, Counted>;
 }
 
-/** Whether the join of two lines is one the reader cannot vouch for. */
 const doubtfulJoin = (context: Context, before: Row, row: Row): boolean =>
   before.page !== row.page || before.column !== row.column || context.uncertain.has(row.page);
 
@@ -345,7 +300,6 @@ function part(context: Context, row: Row, number = 0, endnote = false): LinePart
   return made;
 }
 
-/** A note's paragraphs: divided only at a wide gap, since a note's lines are indented in ways that start none. */
 function noteDrafts(context: Context, note: NoteLines, endnote: boolean, spacing: number | undefined): Draft[] {
   const drafts: Draft[] = [];
   for (const [i, row] of note.rows.entries()) {
@@ -369,7 +323,6 @@ function bodyDrafts(context: Context, flow: Row[], rules: BodyRules): Draft[] {
   const entryOf = new Map(rules.lists.flatMap((l) => (l.starts ? l.members.map((r) => [r, l] as const) : [])));
   const alone = (row: Row) => headings.is(row) || isListTitle(row) || isNotesTitle(row);
   const drafts: Draft[] = [];
-  /** The line before this one in an entry list. */
   let listed: Row | undefined;
   for (const [i, row] of flow.entries()) {
     const draft = drafts.at(-1);
@@ -387,7 +340,6 @@ function bodyDrafts(context: Context, flow: Row[], rules: BodyRules): Draft[] {
     if (list) {
       if (list.starts!.has(row)) {
         const entry = begin("entry");
-        // The layout shows a new entry here. Where the line before reads as unfinished, neither side is vouched for.
         if (listed && !list.opening.has(row) && mayRunOn(listed, rules.farthest)) {
           entry.seams.add(0);
           draft!.seams.add(draft!.text.length);
@@ -410,7 +362,6 @@ function bodyDrafts(context: Context, flow: Row[], rules: BodyRules): Draft[] {
   return drafts;
 }
 
-/** The seams that stand at paragraphs' ends: where the text before or after may not be what it seems. */
 function boundarySeams(context: Context, drafts: Draft[], unread: number[]): void {
   const between = (after: number, before: number) => unread.some((p) => p > after && p < before);
   for (const [i, draft] of drafts.entries()) {
@@ -418,13 +369,10 @@ function boundarySeams(context: Context, drafts: Draft[], unread: number[]): voi
     const first = draft.lines[0]!.page;
     const lost = between(before ? before.lines.at(-1)!.page : 0, first);
     if (draft.kind === "foot") draft.seams.add(0).add(draft.text.length);
-    // The layout shows where a list's entry begins, so only an uncertain order puts that in doubt.
     else if (draft.kind === "entry") {
       if (draft.lines.some((l) => context.uncertain.has(l.page))) draft.seams.add(0).add(draft.text.length);
     } else {
-      // A line found to be a heading by its size alone may still be the first half of a sentence.
       if (before && (before.heading ? stopsUnfinished(before.text) : !endsSentence(before.text))) draft.seams.add(0);
-      // Smaller text at a page's foot may have come between two halves of one paragraph.
       if (before?.kind === "foot" || lost) draft.seams.add(0);
       if (lost) before?.seams.add(before.text.length);
     }
@@ -448,7 +396,6 @@ const labelOf = (marker: Marker): { location: "footnote" | "endnote"; note: stri
     ? { location: "footnote", note: footnoteLabel(marker.note.page, marker.note.marker) }
     : { location: "endnote", note: endnoteLabel(marker.note.section, marker.note.value) };
 
-/** The paragraphs in document order, each note after the paragraph that refers to it. */
 function assemble(
   context: Context, body: Draft[], notes: Notes, order: Map<Row, number>, spacing: number | undefined, reported: PdfReported[],
 ): { paragraphs: Paragraph[]; indexOf: Map<Draft, number> } {
@@ -456,7 +403,6 @@ function assemble(
   for (const note of notes.footnotes) {
     written.set(footnoteLabel(note.page, note.marker), { location: "footnote", drafts: noteDrafts(context, note, false, spacing) });
   }
-  /** Endnotes nothing refers to, by the body paragraph they follow; -1 is the start. */
   const unreferenced = new Map<number, string[]>();
   for (const [s, section] of notes.sections.entries()) {
     const from = order.get(section.heading ?? section.notes[0]!.rows[0]!)!;
@@ -471,7 +417,6 @@ function assemble(
         detail: `Endnote ${note.value} of section ${s + 1} has no single raised number in the text that pairs with it. It is kept as an endnote after the text its section serves.`,
       });
     }
-    // On one page, endnotes printed at the end look the same as that page's footnotes.
     const pages = new Set([...section.notes.flatMap((n) => n.rows.map((r) => r.page)), ...context.markers.filter((m) => m.note.kind === "endnote" && m.note.section === s).map((m) => m.row.page)]);
     if (!section.heading && pages.size === 1) {
       reported.push({
@@ -505,7 +450,6 @@ function assemble(
   return { paragraphs, indexOf };
 }
 
-/** Fails unless every character the library returned on a converted page ended in exactly one place. */
 function accountFor(facts: PdfFacts, paragraphs: Paragraph[], counted: Map<number, Counted>, removed: RemovedLine[]): PdfAccount {
   const text = new Map<number, number>();
   for (const p of paragraphs) {
@@ -535,7 +479,6 @@ function accountFor(facts: PdfFacts, paragraphs: Paragraph[], counted: Map<numbe
   return total;
 }
 
-/** What the reader reads from a PDF manuscript's page facts. `file` is the original's base name. */
 export function readPdfLayout(file: string, facts: PdfFacts): PdfReading {
   const unread = facts.pages.flatMap((p, i) => (p.state === "no_text" || p.state === "invisible_text" ? [i + 1] : []));
   if (!facts.pages.some((p) => p.state === "converted")) {
@@ -596,7 +539,6 @@ export function readPdfLayout(file: string, facts: PdfFacts): PdfReading {
     },
   };
   const prose = flow.filter((r) => !headings.is(r) && !listed.has(r) && !footText.has(r));
-  // Every line of text says how lines are usually spaced, a list's lines included.
   const spacing = usualSpacing(flow.filter((r) => !headings.is(r)));
   const drafts = bodyDrafts(context, flow, { headings, lists, footText, farthest, indented: indentation(prose, body), spacing });
   boundarySeams(context, drafts, unread);
@@ -645,8 +587,6 @@ export function readPdfLayout(file: string, facts: PdfFacts): PdfReading {
       ...(l.broke ? { broke: { page: l.broke.row.page, line: l.broke.row.text, rule: l.broke.rule }, message: listMessage(title, l.title.page, l.broke) } : {}),
     };
   });
-  // The list reader takes entries from every paragraph that starts a list. Where it would take them from paragraphs
-  // that the layout did not separate, as under a title that held a note marker, they are not entries.
   const documentOf = (unseparated: number[]): Document => ({
     file, paragraphs,
     ...(unread.length > 0 ? { unreadPages: unread } : {}),
