@@ -30,7 +30,6 @@ const standIn = (log: string): string[] => {
       mkdirSync(work.directory);
       writeFileSync(join(work.directory, "linked.pdf"), ${JSON.stringify(PDF)});
       if (work.identity.startsWith("held")) {
-        // A folder nothing can be removed from, as Windows leaves one that a typesetter still holds.
         mkdirSync(join(work.directory, "held"));
         writeFileSync(join(work.directory, "held", "file"), "");
         chmodSync(join(work.directory, "held"), 0o500);
