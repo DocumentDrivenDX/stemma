@@ -1,62 +1,32 @@
-// Builds small synthetic PDFs for tests and the install check. Every word in them
-// is invented. Fonts are named, never embedded, so reading them exercises the
-// font and character-map data that ships with the plugin.
 
-/** A line with its own place or size, or made of pieces such as a raised note marker. */
 export interface PdfLineSpec {
-  segments: { text: string; size?: number; rise?: number; /** Set in the fixed-width font Courier. */ mono?: boolean }[]; x?: number; y?: number; size?: number;
-  /** The marked-content number a tagged file gives the line, which `tags` refers to. */
+  segments: { text: string; size?: number; rise?: number;  mono?: boolean }[]; x?: number; y?: number; size?: number;
   mcid?: number;
-  /** The text rendering mode, such as 3 for text drawn invisibly. */
   mode?: number;
-  /** Turned a quarter turn. */
   turned?: boolean;
 }
 
-/** An annotation of a page: its subtype, and further dictionary entries as PDF source. */
 export interface PdfNote { page: number; subtype: string; entries?: string; contents?: string; author?: string }
 
 export interface PdfOptions {
-  /** Printed lines of each page; an empty list is a page with no text. */
   pages: (string | PdfLineSpec)[][];
-  /** A page-label dictionary body, for example `/Nums [0 << /S /r >> 1 << /S /D >>]`. */
   labels?: string;
-  /**
-   * "latin" uses non-embedded Helvetica. "japanese" uses a non-embedded CID font
-   * with a predefined character map, which cannot be read without that map.
-   */
   font?: "latin" | "japanese";
-  /** Marks the file as encrypted with a password nobody has. */
   encrypted?: boolean;
-  /** Pictures drawn on pages, each a square 200 units wide at the given place. */
   images?: PdfImage[];
-  /**
-   * Adds everything a viewer must leave alone: scripts run on opening, on the
-   * page and from a link, links to this address, a form with a field that has a
-   * script, an XFA entry, a launch action, and an attached file.
-   */
   hostile?: { address: string };
-  /** Annotations on pages, each at one small place. */
   notes?: PdfNote[];
-  /** A file attached to the document under this name. */
   attachment?: string;
-  /** The name of an optional content group (a layer). */
   layer?: string;
-  /** Drawing operators added to a page, such as a painted rectangle. */
   paint?: { page: number; operators: string }[];
-  /** Entries of the document information dictionary. */
   info?: { producer?: string; creator?: string };
-  /** The structure tree of a tagged file: the elements of each page, which name lines by their `mcid`. */
   tags?: { page: number; tree: PdfTag }[];
 }
 
-/** One element of a structure tree: its role, what it holds, and further dictionary entries as PDF source. */
 export interface PdfTag { role: string; kids: (PdfTag | number)[]; entries?: string }
 
-/** An image of a PDF page; `data` is what `filter` decodes, written in hexadecimal. */
 export interface PdfImage { page: number; x: number; y: number; width: number; height: number; filter: string; entries: string; data: Uint8Array }
 
-/** WinAnsi codes for the dash and curly quotation marks, as octal escapes. */
 const WIN_ANSI: Record<string, string> = { "\u2014": "\\227", "\u2018": "\\221", "\u2019": "\\222", "\u201c": "\\223", "\u201d": "\\224" };
 const latin = (text: string) => `(${text.replace(/[\\()]/g, "\\$&").replace(/[\u2014\u2018\u2019\u201c\u201d]/g, (c) => WIN_ANSI[c]!)})`;
 const ucs2 = (text: string) => `<${[...text].map((c) => c.charCodeAt(0).toString(16).padStart(4, "0")).join("")}>`;
@@ -77,10 +47,8 @@ export function makePdf(options: PdfOptions): Uint8Array {
   } else {
     objects[font - 1] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
   }
-  // The second font is there only where a page uses it, so other files keep their bytes.
   const mono = options.pages.some((lines) => lines.some((l) => typeof l !== "string" && l.segments.some((s) => s.mono)))
     ? add("<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>") : undefined;
-  /** The annotations of the first page, when the file is hostile. */
   let annotations = "";
   let catalogEntries = "";
   if (options.hostile) {

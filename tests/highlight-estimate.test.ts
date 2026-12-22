@@ -1,7 +1,4 @@
 // Estimated places on scans (CONTRACT-005 M, "Estimates on scans"; US-123): an
-// estimate only where invisible recognition text lies over a picture of the page
-// and one place in it matches, and a reason for every other case. All pages and
-// words are invented.
 import { describe, expect, test } from "bun:test";
 import { sha256 } from "@stemma/records";
 import { ESTIMATE_METHODS, NO_HIGHLIGHT, type Highlight, type HighlightTarget, type HighlightWords } from "../packages/core/src/highlight.ts";
@@ -12,7 +9,6 @@ import { line, pageText, rawPdf, type Raw, stream, targetFor } from "./highlight
 
 const words = (quoted: string, before = "", after = ""): HighlightWords => ({ quoted, before, after });
 const letters = (text: string): string[] => foldLetters(text);
-/** What was found, as the page's letters between the two places. */
 const found = (asked: HighlightWords, page: string): string => {
   const made = findWords(asked, letters(page));
   return "refused" in made ? made.refused : letters(page).slice(made.from, made.to).join("");
@@ -54,11 +50,9 @@ describe("US-123-AC9 the words looked for in a scan's text", () => {
       const made = findWords(words(QUOTE, before, after), letters(twice));
       expect(made).toMatchObject({ from: letters(twice.slice(0, at)).length });
     }
-    // The same words around both, or too few of them to tell by.
     const alike = `We read that ${QUOTE} in spring. We read that ${QUOTE} in spring.`;
     expect(found(words(QUOTE, "We read that", "in spring."), alike)).toBe("scan_ambiguous");
     expect(found(words(QUOTE, "quay", "until"), twice)).toBe("scan_ambiguous");
-    // A second place that differs by one letter casts the same doubt.
     expect(found(words(QUOTE), `${QUOTE}. And ${QUOTE.replace("tide", "ride")}.`)).toBe("scan_ambiguous");
   });
 
@@ -66,12 +60,9 @@ describe("US-123-AC9 the words looked for in a scan's text", () => {
     const quote = "the harbour clerk kept a table of every tide";
     const asked = words(quote, "", "and the pilots copied it carefully each week");
     const page = (garbled: string) => `${quote}, and nobody read it. ${garbled} and the pilots copied it carefully each week`;
-    // As reported: the garbled place also reads digits where the quotation has none, so nothing is marked.
     expect(found(asked, page("tbe harbonr c1erk kept a tab1e of every tide"))).toBe("scan_differs");
-    // Without them it is the place taken, never the clean copy.
     const layer = page("tbe harbonr clerk kept a tabie of every tide");
     expect(findWords(asked, letters(layer))).toMatchObject({ from: letters(layer.slice(0, layer.indexOf("tbe"))).length });
-    // And with nothing around it to choose by, a place that is only good enough is as much a rival as the clean one.
     expect(found(words(quote), layer)).toBe("scan_ambiguous");
   });
 
@@ -81,7 +72,6 @@ describe("US-123-AC9 the words looked for in a scan's text", () => {
     expect(found(words(QUOTE, ...around), page)).toBe(letters(QUOTE).join(""));
     const elsewhere = ["Afterwards, beside the timber wharf to the south,", "while sand and weed were silting up its mouth."] as const;
     expect(found(words(QUOTE, ...elsewhere), page)).toBe("scan_context");
-    // Too little around it to tell by.
     expect(found(words(QUOTE, "wharf", "sand"), page)).toBe(letters(QUOTE).join(""));
   });
 
@@ -127,11 +117,9 @@ const PICTURE = {
 const WHOLE = "q 600 0 0 800 0 0 cm /Im Do Q";
 const LINES = ["In those years the harbour clerk kept a ta-", "ble of every tide, and the pilots copied it."];
 const typed = `${line(LINES[0]!, 700, 14)}\n${line(LINES[1]!, 680, 14)}`;
-/** A scanned page: its picture, with invisible text over it. */
 const scan = (text = typed, more: Partial<Raw> = {}): Raw => ({ ...PICTURE, content: `${WHOLE}\nBT 3 Tr ET\n${text}`, ...more });
 const SPLIT = "the harbour clerk kept a ta-\nble of every tide";
 
-/** The page read for the first place `quote` is in its text, with `more` in place of what that gives. */
 async function located(raw: Raw, quote: string, more: Partial<HighlightTarget> = {}): Promise<Highlight> {
   const bytes = rawPdf(raw);
   const text = await pageText(bytes);
@@ -140,7 +128,6 @@ async function located(raw: Raw, quote: string, more: Partial<HighlightTarget> =
   return made;
 }
 const shown = (made: Highlight): string => (made.state === "none" ? made.reason : made.state === "estimate" ? `estimate ${made.method} ${made.boxes.length}` : "boxes");
-/** A page whose text was corrected after it was converted: only matching can find the words. */
 const CORRECTED = { text_sha256: sha256("another text"), ranges: [[0, 1]] as [number, number][] };
 
 describe("US-123-AC8 and AC9 estimates on pages of a PDF", () => {
@@ -150,7 +137,6 @@ describe("US-123-AC8 and AC9 estimates on pages of a PDF", () => {
     if (made.state !== "estimate") return;
     expect([made.page, made.page_count]).toEqual([1, 1]);
     const [box] = made.boxes;
-    // The first line's baseline is at 700 of 800.
     expect((1 - box!.top - box!.height) * 800).toBeLessThan(700);
     expect((1 - box!.top) * 800).toBeGreaterThan(705);
     expect(box!.left * 600).toBeGreaterThan(80);
@@ -164,11 +150,9 @@ describe("US-123-AC8 and AC9 estimates on pages of a PDF", () => {
 
   test("text drawn under the picture of the page, and a scan stored rotated or with a visible stamp, are estimated", async () => {
     expect(shown(await located({ ...PICTURE, content: `${typed}\n${WHOLE}` }, "harbour clerk kept"))).toBe("estimate ocr_layer_offsets 1");
-    // The page is shown turned, and so is its text, which therefore reads across it.
     const turned = scan(`BT /F1 14 Tf 0 1 -1 0 100 60 Tm (${LINES[0]}) Tj ET`, { page: "/Rotate 90" });
     expect(shown(await located(turned, "harbour clerk kept"))).toBe("estimate ocr_layer_offsets 1");
     expect(shown(await located(scan(`${typed}\n0 Tr ${line("Lent by an invented library", 20, 8)}`), "harbour clerk kept"))).toBe("estimate ocr_layer_offsets 1");
-    // Sideways on the page as shown, there are no lines to put boxes along.
     expect(shown(await located(scan(`BT /F1 14 Tf 0 1 -1 0 100 60 Tm (${LINES[0]}) Tj ET`), "harbour clerk kept"))).toBe("rotated_text");
   });
 
@@ -180,7 +164,6 @@ describe("US-123-AC8 and AC9 estimates on pages of a PDF", () => {
     expect(shown(await corrected("harbour clerk"))).toBe("scan_short");
     const twice = scan(`${typed}\n${line(LINES[0]!, 400, 14)}\n${line(LINES[1]!, 380, 14)}`);
     expect(shown(await corrected(quoted, twice))).toBe("scan_ambiguous");
-    // Without the words nothing is looked for.
     const bytes = rawPdf(scan());
     expect(shown(await locateOnPage(bytes, { sha256: sha256(bytes), size: bytes.length, page: 1, page_count: 1, ...CORRECTED }))).toBe("scan_weak_match");
   });
@@ -194,21 +177,15 @@ describe("US-123-AC8 and AC9 estimates on pages of a PDF", () => {
 
   test("a page that is not a scan keeps its reason, whatever pictures or invisible text it has", async () => {
     const small = "q 500 0 0 60 40 665 cm /Im Do Q";
-    // Visible words over a background picture of the whole page.
     expect(shown(await located({ ...PICTURE, content: `${WHOLE}\n${typed}` }, "harbour clerk kept"))).toBe("covered");
     expect(shown(await located({ ...PICTURE, content: `${WHOLE}\n${typed}` }, "harbour", CORRECTED))).toBe("text_differs");
-    // Invisible text over a picture of only a part of the page, and with no picture.
     expect(shown(await located({ ...PICTURE, content: `${small}\nBT 3 Tr ET\n${typed}` }, "harbour clerk kept"))).toBe("recognition_layer");
     expect(shown(await located({ content: `BT 3 Tr ET\n${typed}` }, "harbour clerk kept"))).toBe("invisible_text");
-    // A little invisible text on a page whose words are mostly seen.
     expect(shown(await located({ ...PICTURE, content: `${typed}\n${small.replace("665", "100")}\nBT 3 Tr ET\n${line("unseen", 120, 14)}` }, "harbour", CORRECTED))).toBe("text_differs");
-    // One picture of a tenth of the page, drawn five times in one place, covers a tenth of it.
     const tenth = "q 600 0 0 80 0 640 cm /Im Do Q\n".repeat(5);
     expect(shown(await located({ ...PICTURE, content: `${tenth}BT 3 Tr ET\n${typed}` }, "harbour clerk kept"))).toBe("recognition_layer");
-    // Five different tenths are a half, as the strips of a scan are.
     const strips = [0, 1, 2, 3, 4].map((i) => `q 600 0 0 80 0 ${i * 80 + 360} cm /Im Do Q`).join("\n");
     expect(shown(await located({ ...PICTURE, content: `${strips}\nBT 3 Tr ET\n${typed}` }, "harbour clerk kept"))).toStartWith("estimate");
-    // Quoted words that are seen, on a page that is otherwise a scan.
     const mixed = scan(`${typed}\n0 Tr ${line("A visible note added to the scan", 40, 14)}`);
     expect(shown(await located(mixed, "visible note added"))).not.toStartWith("estimate");
   });
@@ -226,21 +203,17 @@ describe("US-123-AC8 and AC9 estimates on pages of a PDF", () => {
     ];
     for (const [name, raw, state] of through) {
       const mark = `q ${state ?? ""} 600 0 0 800 0 0 cm /Im Do Q`;
-      // Invisible text with it has no solid picture of a page under it.
       expect([name, shown(await located({ ...raw, content: `${mark}\nBT 3 Tr ET\n${typed}` }, "harbour clerk kept"))]).toEqual([name, "recognition_layer"]);
-      // A watermark over visible words, or under them, leaves them an ordinary page's.
       for (const content of [`${typed}\n${mark}`, `${mark}\n${typed}`]) {
         expect([name, shown(await located({ ...raw, content }, "harbour clerk kept"))]).not.toContain("estimate");
       }
     }
-    // A one-bit shape over the whole page can be a scan's picture, and hides no text drawn before it.
     const bitonal = { resources: "/XObject << /Im 6 0 R >>", objects: [shape] };
     expect(shown(await located({ ...bitonal, content: `${WHOLE}\nBT 3 Tr ET\n${typed}` }, "harbour clerk kept"))).toBe("estimate ocr_layer_offsets 1");
     expect(shown(await located({ ...bitonal, content: `${typed}\n${WHOLE}` }, "harbour clerk kept"))).toBe("covered");
   });
 
   test("right-to-left text on a quoted line gives no estimate, from the offsets or from a match", async () => {
-    // Helvetica told to give Hebrew letters for A and B.
     const cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T def 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfchar <41> <05D0> <42> <05D1> endbfchar endcmap end end";
     const hebrew = scan(`${typed}\nBT /H 14 Tf 500 700 Td (AB) Tj ET`, {
       fonts: "/H 7 0 R",
@@ -254,22 +227,17 @@ describe("US-123-AC8 and AC9 estimates on pages of a PDF", () => {
   });
 
   test("words the layer puts off the page have a reason of their own, and no method's words claim a comparison that was not made", async () => {
-    // A letter that reaches onto the page by less than the answer can say, so nothing of its box is left.
-    // A glyph further off meets no picture on the page and is not read at all.
     const off = scan(line("I", 700, 14, 599.9999999));
     expect(shown(await located(off, "I"))).toBe("scan_off_page");
-    // One that is partly off is cut to the page.
     const partly = await located(scan(line("I", 700, 14, 598)), "I");
     expect(partly.state === "estimate" && partly.boxes[0]!.left + partly.boxes[0]!.width).toBeCloseTo(1, 6);
     expect(ESTIMATE_METHODS.ocr_layer_match).not.toContain("differs");
     expect(ESTIMATE_METHODS.ocr_layer_match).toContain("could not be used");
-    // Where the recorded offsets are not known at all, nothing was compared.
     expect(shown(await located(scan(), "harbour", { refused: "unsupported_text", text_sha256: "", ranges: [], words: words("the harbour clerk kept a table of every tide") }))).toBe("estimate ocr_layer_match 2");
   });
 });
 
 describe("US-123-AC8 the page's own look under the boxes", () => {
-  /** A drawing of one tone, with a darker tone in every pixel whose place across is a multiple of `every`. */
   const drawing = (paper: number, ink: number, every: number) => {
     let reads = 0;
     const canvas: Drawn = {
@@ -303,7 +271,6 @@ describe("US-123-AC8 the page's own look under the boxes", () => {
       const many = drawing(255, 0, 5);
       expect(check(many.canvas, Array.from({ length: 500 }, () => whole))).toBe(false);
       expect(many.reads()).toBe(0);
-      // Five hundred lines' worth of boxes are all looked at.
       const lines = drawing(255, 0, 5);
       expect(check(lines.canvas, Array.from({ length: 500 }, () => ({ left: 0, top: 0.5, width: 0.5, height: 0.01 })))).toBe(true);
       expect(lines.reads()).toBe(500);

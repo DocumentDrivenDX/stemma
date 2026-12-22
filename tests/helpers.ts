@@ -6,19 +6,9 @@ import { crc32, deflateRawSync } from "node:zlib";
 
 export const ROOT = join(import.meta.dir, "..");
 
-/**
- * Windows has no signals to send a process, no `#!` scripts and no Unix file
- * modes, so a test that needs one of these is skipped there, or leaves that one
- * assertion out.
- */
 export const WINDOWS = process.platform === "win32";
-/** A path as Stemma writes it in a project, with forward slashes. */
 export const slashed = (path: string): string => path.replaceAll("\\", "/");
 
-/**
- * The promise's value, or undefined after `ms`. The timer is cleared either way:
- * one left waiting keeps a script such as plugin-check running until it fires.
- */
 export async function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -29,7 +19,6 @@ export async function within<T>(promise: Promise<T>, ms: number): Promise<T | un
 }
 
 const made: string[] = [];
-/** Removes every temporary directory made so far; tests/cleanup.ts calls it. */
 export function removeTemporaries(): void {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 }
@@ -40,10 +29,6 @@ export function temporary(): string {
   return dir;
 }
 
-/**
- * clonefile(2), which copies a whole directory tree on APFS in one call, sharing
- * the blocks until either copy is written. Undefined where it is not there.
- */
 const clonefile = (() => {
   if (process.platform !== "darwin") return undefined;
   try {
@@ -54,12 +39,6 @@ const clonefile = (() => {
   }
 })();
 
-/**
- * A copy of the directory `from` at `to` (which must not exist), without the
- * paths in `leave`, relative to `from`. It is a copy-on-write clone where the
- * file system makes one, and an ordinary copy elsewhere; either way the files
- * are the copy's own.
- */
 export function copyTree(from: string, to: string, leave: string[] = []): string {
   if (clonefile?.(from, to)) {
     for (const path of leave) rmSync(join(to, path), { recursive: true, force: true });
@@ -70,17 +49,9 @@ export function copyTree(from: string, to: string, leave: string[] = []): string
   return to;
 }
 
-/** The worked example, as a copy of its own, without what a run of Stemma makes in it. */
 export const copyExample = (to: string, leave = [".stemma", "build", "report/build", "report/report.pdf"]): string =>
   copyTree(join(ROOT, "examples/coral-reefs"), to, leave);
 
-/**
- * The command line as built for the tests. `./scripts/dev.sh check` builds dist/
- * just before the tests and names it in STEMMA_TEST_DIST, so that every test file
- * uses that one build; run any other way, a file builds its own into `to`. Either
- * way it is the build as shipped. No test changes it: one that needs a changed
- * build changes a copy.
- */
 export async function builtCli(to = join(temporary(), "dist")): Promise<string> {
   const given = process.env.STEMMA_TEST_DIST;
   if (given) return join(given, "stemma.js");
@@ -94,7 +65,6 @@ export function fixture(name: string, parent = temporary()): string {
   return dir;
 }
 
-/** A ZIP archive holding the given entries, deflated. */
 export function zip(entries: Record<string, string>, stated?: number): Uint8Array {
   const locals: Buffer[] = [];
   const central: Buffer[] = [];

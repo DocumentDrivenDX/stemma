@@ -1,5 +1,3 @@
-// US-113: reference lists and author-date linking. All names, titles, and
-// sentences here are invented.
 import { describe, expect, test } from "bun:test";
 import { type AuthorDateResult, type Bracket, checkAccount, type Document, type Location, matchAuthorDate, type Paragraph, readEntry, readReferenceLists } from "../packages/intake/src/index.ts";
 
@@ -10,10 +8,8 @@ const doc = (file: string, ...specs: Spec[]): Document => ({
     : Array.isArray(s) ? { location: s[0], text: s[1] } : { text: s.text, location: "body", headingLevel: s.h })),
 });
 
-/** One chapter with the given entries and text. */
 const chapter = (entries: string[], ...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, ...entries);
 
-/** Each bracket as one line: what it ended as, with the entry's text or the reason. */
 const outcome = (b: Bracket): string => (b.state === "unlinked" ? `${b.text} => unlinked ${b.reason}`
   : `${b.text} => ${b.items.map((i) => (i.state === "linked" ? `linked ${i.entry.asFound}` : `unresolved ${i.reason}`)).join(" | ")}`);
 const outcomes = (r: AuthorDateResult) => r.brackets.map(outcome);
@@ -53,13 +49,11 @@ describe("US-113-AC1: reference entries", () => {
     ["Rowe, Q. Alden, Bea Stone, and Cy Teal. 2001. Fords.", "Rowe; Stone; Teal 2001 after_authors"],
     ["Rowe, Alden, Bea Stone, et al. 2001. Fords.", "Rowe; Stone [cut short] 2001 after_authors"],
     ["XYZ (Example Society). 2001. Fords.", "XYZ [whole] 2001 after_authors"],
-    // A later `I. Given Family`.
     ["Rowe, Alden F., and R. Steven Stone. 2001. Fords.", "Rowe; Stone 2001 after_authors"],
     ["Rowe, Alden, R. S. Bea Stone, and Cy Teal. 2001. Fords.", "Rowe; Stone; Teal 2001 after_authors"],
     ["Rowe, Alden, and R. Steven van Stone. 2001. Fords.", "Rowe; van Stone 2001 after_authors"],
     ["Rowe, Alden, R. Steven Stone, et al. 2001. Fords.", "Rowe; Stone [cut short] 2001 after_authors"],
     ["Rowe, Alden F., and R. Steven Stone. Fords. Leeds, 2001.", "Rowe; Stone 2001 near_end"],
-    // Where the later family name's start is shown.
     ["Rowe, Alden, and Najib A. Field. 2001. Fords.", "Rowe; Field 2001 after_authors"],
     ["Rowe, Alden, and Karen van Brel. 2001. Fords.", "Rowe; van Brel 2001 after_authors"],
     ["XYZW (Council for Example Research in the Valley). 2001. Fords.", "XYZW [whole] 2001 after_authors"],
@@ -74,10 +68,8 @@ describe("US-113-AC1: reference entries", () => {
     ["Adair, J., with K. Brel. 2017. Rivers.", "unread authors"],
     ["Adair, J. and the Ford Group. 2017. Rivers.", "unread authors"],
     ["Adair, J. and Brel. 2017. Rivers.", "unread authors"],
-    // Two capitalized words after a comma may be a title or a person.
     ["Adair, J., Modern Rivers, Leeds, 2003.", "unread authors"],
     ["Adair, J., Water and Power, Leeds, 2003.", "unread authors"],
-    // Each of these names a second author that a near-end reading must not drop.
     ["Brel, K.; Corso, L. Weirs. Leeds, 2003.", "unread authors"],
     ["Brel, K.; Corso, L., 'Weirs', 2003.", "unread authors"],
     ["Brel, K. Corso, L. Weirs. Leeds, 2003.", "unread authors"],
@@ -90,7 +82,6 @@ describe("US-113-AC1: reference entries", () => {
     ["Brel, K. und L. Corso. Weirs. Leeds, 2003.", "unread authors"],
     ["Brel, K. und Corso. 2003. Weirs.", "unread authors"],
     ["Brel, K. et Corso, L. Weirs. Leeds, 2003.", "unread authors"],
-    // What the forms for initials, `et al.`, and abbreviations must not stretch to.
     ["Brel, K. Lee Corso. 2003. Weirs.", "unread year_place"],
     ["Brel, K. Corso, L. 2003. Weirs.", "unread authors"],
     ["Brel, K. Corso and Dunmore. 2003. Weirs.", "unread year_place"],
@@ -99,7 +90,6 @@ describe("US-113-AC1: reference entries", () => {
     ["XYZ (with Lee Corso). 2003. Weirs.", "unread authors"],
     ["Rowe, Alden, and R. Ortega y Gasset. 2001. Fords.", "unread authors"],
     ["Rowe, A., Najib Abou Field, Fords, Leeds, 2001.", "unread authors"],
-    // What `I. Given Family` must not stretch to.
     ["Rowe, Alden, and R. Steven T. Stone. 2001. Fords.", "unread authors"],
     ["Rowe, Alden, and K. Brel L. Corso. 2001. Fords.", "unread authors"],
     ["Rowe, Alden, and R. Najib Abou Field. 2001. Fords.", "unread authors"],
@@ -110,7 +100,6 @@ describe("US-113-AC1: reference entries", () => {
     ["Rowe, Alden, R. Short History, Leeds, 2001.", "unread authors"],
     ["Rowe, Alden, and Bea Stone. R. Lee Corso. Fords. Leeds, 2001.", "unread authors"],
     ["Brel, Karen. R. Lee Corso. Fords. Leeds, 2001.", "unread authors"],
-    // Only the full name after an abbreviation may hold \`in\`, \`at\`, or \`to\`.
     ["Council for Example Research in the Valley. 2001. Fords.", "unread authors"],
     ["XYZW (in the Valley). 2001. Fords.", "unread authors"],
     ["XYZW (Council for Research in). 2001. Fords.", "unread authors"],
@@ -142,8 +131,6 @@ describe("US-113-AC1: reference entries", () => {
   });
 
   test("with the added forms, no way of joining a second author drops one", () => {
-    // `I. Given Family` has the same words as an initial and a two-word name, so a bare
-    // second surname with no initials is left out of this sweep.
     const joins = [" ", ", ", ". ", "; ", " / ", " + ", " - ", " — ", " … ", " | ", " and ", " & ", ", and ", ", with ", ". With ",
       " und ", " Und ", " u. ", " et ", " Et ", " y ", " Y ", " och ", " e ", " en ", " plus ", " in ", " In ", " (with "];
     const tails = [". 2001. Fords.", ". Fords. Leeds, 2001.", ", 'Fords', 2001."];
@@ -184,7 +171,6 @@ describe("US-113-AC1: reference entries", () => {
     ["Rowe, Alden, and Ana Ortega y Gasset. 2001. Fords.", ["Rowe", "y Gasset"], { 1: ["Ortega y Gasset"] }],
     ["Rowe, Alden, and Najib Abou Field. Fords. Leeds, 2001.", ["Rowe", "Field"], { 1: ["Abou Field"] }],
     ["Rowe, Alden, M. Q. Alden Stone, and L. Corso. 2001. Fords.", ["Rowe", "Stone", "Corso"], { 1: ["Alden Stone"] }],
-    // A given name or initial is always left, so these have one form.
     ["Rowe, Alden, and Karen Stone. 2001. Fords.", ["Rowe", "Stone"], undefined],
     ["Rowe, Alden, and K. L. Stone. 2001. Fords.", ["Rowe", "Stone"], undefined],
   ])("keeps each form a later family name may have: %s", (text, authors, longer) => {
@@ -202,21 +188,17 @@ describe("US-113-AC1: reference entries", () => {
     expect(readReferenceLists(chapter(entries))[0]!.entries.map((e) => [e.status, e.flags])).toEqual([
       ["read", ["bracketed_note"]], ["read", ["bracketed_note"]], ["read", []], ["read", []], ["read", []],
     ]);
-    // The flag changes no link.
     expect(one(entries, "(Adair 2017)")).toEqual([`(Adair 2017) => linked ${entries[0]}`]);
   });
 
   test("an entry whose later author may have a surname of three or more words is flagged, and its links stand", () => {
     const entries = [
-      // Two authors with no separator between them.
       "Rowe, Alden, and Bea Stone Cy Field. 2001. Fords.",
       "Rowe, Alden, Bea Mary Lee Stone, and Cy Teal. 2002. Fords.",
       "Rowe, Alden, and Bea Lee Stone. 2003. Fords.",
       "Rowe, Alden, and Bea Lee van Stone. 2004. Fords.",
       "Rowe, Alden Mary Lee. 2005. Fords.",
-      // A stated limit: with fewer words, two authors run together are not flagged.
       "Rowe, Alden, and Stone Cy Field. 2006. Fords.",
-      // An unread entry has no authors to look at.
       "Rowe, Alden, and Bea Mary Lee Stone. Fords.",
     ];
     expect(readReferenceLists(chapter(entries))[0]!.entries.map((e) => e.flags)).toEqual([
@@ -379,7 +361,6 @@ describe("US-113-AC2: citation forms", () => {
   });
 
   test("mixed parts list how each part was read", () => {
-    // No author of a list stands in it, so nothing here becomes a citation.
     const [b] = matchAuthorDate([chapter(LIST, "(Zeller 2017; see the map of 1850)")]).brackets;
     expect(b).toMatchObject({
       state: "unlinked", reason: "mixed_parts",
@@ -457,7 +438,6 @@ describe("US-113-AC3 to AC6: one match, or unresolved", () => {
   test("AC3: solo and co-authored look-alikes link only to the entry with those authors", () => {
     expect(one([team, solo, pair], "(Adair 2017) (Adair et al. 2017) (Adair and Brel 2017) (Brel and Adair 2017) (Adair, Brel, and Corso 2017)")).toEqual([
       `(Adair 2017) => linked ${solo}`,
-      // The pair has more authors than the one named, as does the team.
       "(Adair et al. 2017) => unresolved several_entries",
       `(Adair and Brel 2017) => linked ${pair}`,
       "(Brel and Adair 2017) => unresolved no_entry",
@@ -685,8 +665,6 @@ describe("US-113: given names in running text", () => {
   });
 });
 
-// A hand-made answer list over two chapters with solo and co-authored
-// look-alikes, a missing entry, and an unread one.
 describe("US-113: hand-made answer list", () => {
   const files = [
     doc("ch1.docx",
@@ -725,8 +703,6 @@ describe("US-113: hand-made answer list", () => {
   });
 });
 
-// A seeded set. Each citation is written from a chosen work, so its answer is
-// known when it is written: the one entry it may link to, or none.
 describe("US-113: seeded set", () => {
   function seeded(seed: number) {
     let state = seed;
@@ -735,7 +711,6 @@ describe("US-113: seeded set", () => {
       return state % n;
     };
     const pick = <T>(all: T[]) => all[random(all.length)]!;
-    // Few names and years, so that look-alikes and repeats are common.
     const NAMES = ["Quill", "Rusk", "Sorrel", "van Teal"];
     const YEARS = ["2001", "2002", "2002a"];
     interface Work { authors: string[]; year: string; text: string; read: boolean }
@@ -763,7 +738,6 @@ describe("US-113: seeded set", () => {
     for (const [c, works] of lists.entries()) {
       const paragraphs: Spec[] = [];
       for (let p = 0; p < 40; p++) {
-        // Sometimes a work from another chapter, or one that no list has.
         const roll = random(10);
         const meant = roll === 0 ? pick(pick(lists)) : roll === 1 ? { authors: [pick(NAMES)], year: pick(YEARS) } : pick(works);
         const { authors, year } = meant;
@@ -772,7 +746,6 @@ describe("US-113: seeded set", () => {
         const narrative = random(3) === 0;
         paragraphs.push(narrative ? `As ${named} (${year}) wrote.` : `A claim (${pick(["", "cf. ", "see "])}${named} ${year}${pick(["", ": 4", ", 12–19"])}).`);
         if (random(8) === 0) paragraphs.push("A reign (1516–1850).");
-        // The answer: the only entry of this list with these authors in this form, unless an unread one could be it.
         const fits = works.filter((w) => w.read && w.year === year &&
           (etAl ? w.authors.length > 1 && w.authors[0] === authors[0] : w.authors.join() === authors.join()));
         const blocked = works.some((w) => !w.read && w.year.slice(0, 4) === year.slice(0, 4) && w.authors.includes(authors[0]!));
@@ -791,7 +764,6 @@ describe("US-113: seeded set", () => {
       const { files, expected, brackets } = seeded(seed);
       const r = matchAuthorDate(files);
       const cited = r.brackets.filter((b) => !(b.state === "unlinked" && b.reason === "year_range"));
-      // Narrative et al. and listed names are always citation forms; an unlisted narrative name may be left unlinked.
       const got = cited.map((b) => {
         if (b.state === "unlinked") {
           expect(b.reason).toBe("no_author_form");
@@ -810,7 +782,6 @@ describe("US-113: seeded set", () => {
       linked += r.counts.linked;
       unresolved += r.counts.unresolved;
     }
-    // The set exercises both outcomes.
     expect(linked).toBeGreaterThan(5000);
     expect(unresolved).toBeGreaterThan(5000);
   });
@@ -818,7 +789,6 @@ describe("US-113: seeded set", () => {
 
 describe("US-113: a citation beside other words in its brackets", () => {
   const entries = ["Doe, Jane. 2001. Fords.", "Roe, Ann. 1999. Weirs.", "Poe, Lee. n.d. Locks."];
-  /** Each item's name, year, and state, then the words kept beside them. */
   const read = (text: string) => {
     const [b] = matchAuthorDate([chapter(entries, text)]).brackets;
     return b!.state === "unlinked" ? `unlinked ${b!.reason}`
@@ -830,15 +800,12 @@ describe("US-113: a citation beside other words in its brackets", () => {
     ["(Doe 2001; Figure 3.1)", "Doe 2001 linked + Figure 3.1"],
     ["(Doe 2001; for the later period, see Roe 1999)", "Doe 2001 linked + for the later period, see Roe 1999 (year)"],
     ["(see the map; Roe 1999: 4)", "Roe 1999 linked + see the map"],
-    // A citation with no entry, beside one with an entry, is an open finding as in any bracket.
     ["(Doe 2001; Zed 1987; and elsewhere)", "Doe 2001 linked, Zed 1987 unresolved + and elsewhere"],
     ["Doe (2001; see Chapter 2) wrote.", "Doe 2001 linked narrative + see Chapter 2"],
   ])("links the citation and keeps the rest: %s", (text, expected) => expect(read(text)).toBe(expected));
 
   test.each([
-    // Nothing here names an author of the list, so a place and a date stay text.
     "(Zed 1893; held at the fair)",
-    // A quotation kept inside a citation would leave the reach of the quotation checks.
     "(Doe 2001; who calls it “a patched wall”)",
     "(Doe 2001; \"so it was\")",
   ])("leaves the whole bracket as text: %s", (text) => expect(read(text)).toBe("unlinked mixed_parts"));
@@ -870,8 +837,6 @@ describe("US-113: where a reference list starts and ends", () => {
     const r = matchAuthorDate([doc("a.docx", "(Doe 2001) and (Roe 1999).", "References", ...entries, ...after)]);
     expect(r.lists[0]).toMatchObject({ end: 4, endedBefore: { paragraph: 4, asFound: "Suggested Illustrations" } });
     expect(r.lists[0]!.entries.map((e) => e.asFound)).toEqual(entries);
-    // The text after the list is examined, and a citation in it does not block itself. A mention with no
-    // bracketed year still blocks, as an unread entry would.
     expect(outcomes(r)).toEqual([
       `(Doe 2001) => unresolved unread_entry`, `(Roe 1999) => linked ${entries[1]}`, `(Roe 1999) => linked ${entries[1]}`,
     ]);
@@ -924,33 +889,23 @@ describe("US-113: years alone after a citation", () => {
     ["(see the map; Doe 2001; 2005)", "Doe 2001 linked, Doe 2005 linked + see the map"],
     ["(Doe and Roe 2008; Doe 2001; 2005)", "Doe and Roe 2008 linked, Doe 2001 linked, Doe 2005 linked + "],
     ["Doe (2001; see the map; Roe 2010) wrote.", "Doe 2001 linked narrative, Roe 2010 linked + see the map"],
-    // No entry by that author for the year, or none by exactly those names: the year is not taken as theirs.
     ["(Doe 2001; 1850)", "Doe 2001 linked + 1850 (years of Doe)"],
     ["(Doe 2001; 2008)", "Doe 2001 linked + 2008 (years of Doe)"],
     ["(Roe 2010; 2005)", "Roe 2010 linked + 2005 (years of Roe)"],
     ["(Doe 2001; 2005, 2099)", "Doe 2001 linked + 2005, 2099 (years of Doe)"],
-    // A year that does not match leaves a later one with the same author.
     ["(Doe 2001; 1999; 2005)", "Doe 2001 linked, Doe 2005 linked + 1999 (years of Doe)"],
-    // Other words between the citation and the year: whose year it is cannot be told.
     ["(Doe 2001; see the map; 2005)", "Doe 2001 linked + see the map | 2005 (years of Doe)"],
   ])("%s", (text, expected) => expect(read(text)).toBe(expected));
 
-  // With no citation before them, they could only be written in front of another work's citation.
   test.each(["(1850; Doe 2001)", "(2005; Roe 2010)", "(see the map; 2005; Doe 2001)"])("leaves the whole bracket as text: %s", (text) => {
     expect(read(text)).toBe("unlinked mixed_parts");
   });
 });
 
-// SD-016 slice 3a: a family name used as attribution with no bracketed form comes back from the matcher as
-// a named attribution. Slice 6b surfaces them in the benchmark's import decision: with no bracket standing,
-// a bare name with entries yields a candidate.
 describe("SD-016 slice 3a: unbracketed named attribution", () => {
   const VENN = "Venn, E. 2024. Quiet Lamps. Vale Press.";
   const withList = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, VENN);
-  /** The names offered, each with its place and the entries it could name. */
   const named = (r: AuthorDateResult) => r.namedAttributions.map((n) => `${n.text}@${n.start}-${n.end} -> ${n.entries.map((e) => `${e.file}:${e.paragraph} (${e.why})`).join("; ")}`);
-  /** As the benchmark reads intake (tests/benchmark/cases.ts): brackets decide where one stands, and with none,
-   * a bare named attribution with entries surfaces as a candidate (slice 6b), so the controls below hold. */
   const intakeDecision = (r: AuthorDateResult): string => {
     const items = r.brackets.flatMap((b) => ("items" in b ? b.items : []));
     if (items.length > 0) {
@@ -962,23 +917,16 @@ describe("SD-016 slice 3a: unbracketed named attribution", () => {
   };
 
   test("the benchmark controls keep their decisions and the bare name surfaces as a candidate (reflist-01a/b, device-02a/b, attrib-03a/b)", () => {
-    // reflist-01a: the list sits in the same document as the prose that cites it.
     expect(intakeDecision(matchAuthorDate([withList("Our unit found it. (Venn 2024)")]))).toBe("link");
-    // reflist-01b: the list sits in another document, so the bracket stays a candidate; the prose names no family.
     const cross = matchAuthorDate([doc("a.docx", "Our unit found it. (Venn 2024)"), doc("b.docx", { h: 1, text: "References" }, VENN)]);
     expect(intakeDecision(cross)).toBe("candidate");
     expect(named(cross)).toEqual([]);
-    // device-02a: the bracket follows the author's name and cites the listed work.
     expect(intakeDecision(matchAuthorDate([withList("Venn (2024) found it.")]))).toBe("link");
-    // device-02b: the same bracket follows a unit's name instead of an author's.
     expect(intakeDecision(matchAuthorDate([withList("Our unit (2024) found it.")]))).toBe("none");
-    // attrib-03b: the attribution is pronoun-only, and no name stands bare either.
     const she = matchAuthorDate([withList("She disputed it.")]);
     expect(intakeDecision(she)).toBe("none");
     expect(named(she)).toEqual([]);
-    // attrib-03a: the name stands bare, so the matcher's named attribution surfaces as a candidate (slice 6b).
     expect(intakeDecision(matchAuthorDate([withList("Venn disagrees with the method.")]))).toBe("candidate");
-    // A bare common word equal to a family name surfaces nothing: no entries, so no candidate.
     const woodDoc = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, "Wood, R. 2020. Hard Words. Vale Press.");
     expect(intakeDecision(matchAuthorDate([woodDoc("Wood is hard.")]))).toBe("none");
   });
@@ -992,13 +940,11 @@ describe("SD-016 slice 3a: unbracketed named attribution", () => {
   });
 
   test("a capitalized common word equal to a family name yields no candidate", () => {
-    // SD-016 §3 keeps `Wood says...` and drops `Wood is hard.` and `Hunt for the lamp.`.
     const woodDoc = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, "Wood, R. 2020. Hard Words. Vale Press.");
     expect(matchAuthorDate([woodDoc("Wood is hard.")]).namedAttributions).toEqual([]);
     expect(matchAuthorDate([woodDoc("Hunt for the lamp.")]).namedAttributions).toEqual([]);
     const says = matchAuthorDate([woodDoc("Wood says the lamps are quiet.")]);
     expect(says.namedAttributions.map((n) => n.text)).toEqual(["Wood"]);
-    // A name written lowercase is no attribution.
     expect(matchAuthorDate([withList("venn disagrees with the method.")]).namedAttributions).toEqual([]);
   });
 
@@ -1018,16 +964,11 @@ describe("SD-016 slice 3a: unbracketed named attribution", () => {
       "Brel, K. 2001. Weirs. Vale Press.", "Venn, E. 2024. Quiet Lamps. Vale Press.");
     const r = matchAuthorDate([d]);
     expect(r.namedAttributions.map((n) => n.text)).toEqual(["Brel", "Venn"]);
-    // The same name twice in one sentence is offered once, at its first stand.
     const twice = matchAuthorDate([withList("Venn disagrees, and Venn holds.")]);
     expect(twice.namedAttributions.map((n) => n.text)).toEqual(["Venn"]);
   });
 
   test("a listed name mid-sentence attributes wherever it stands, even where the word reads as a common noun: Bell, Case and Hunt alike", () => {
-    // SD-016 §3 gates on capitalization alone once the first-word verb rule is passed, so a capitalized
-    // family of three or more letters counts as attribution even where the word also reads as a common
-    // noun ("the Case Studies", "the report by Hunt"). Accepted behaviour, pinned here so the changelog
-    // and the benchmark cannot drift away from it.
     const bellDoc = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, "Bell, K. 2001. Weirs. Vale Press.");
     expect(matchAuthorDate([bellDoc("The survey Bell ran covers the weir.")]).namedAttributions.map((n) => n.text)).toEqual(["Bell"]);
     const caseDoc = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, "Case, M. 2019. Studies. Vale Press.");

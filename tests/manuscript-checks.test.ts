@@ -1,5 +1,4 @@
 // The checks over a project's manuscript files (CONTRACT-002 C, "Reading the
-// manuscript"). All text here is invented.
 import { describe, expect, test } from "bun:test";
 import { CURRENCY_TOKENS, dependants, KEYED_FROM, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
@@ -26,7 +25,6 @@ function corpus(chapter: string | undefined, change: Change = {}): Corpus {
 const run = (c: Corpus) => runChecks(c, {}).body;
 const of = (results: Result[], check: string) => results.filter((r) => r.check === check);
 const verdicts = (results: Result[], check: string) => of(results, check).map((r) => [r.outcome, r.reason_code]);
-// The invented source has a footnote of its own with no marker, which is not about the manuscript.
 const open = (results: Result[]) => results.filter((r) => r.open && !r.check.startsWith("meta.") && r.check !== "source.footnotes")
   .map((r) => [r.check, r.reason_code]);
 const value = (result: Result, name: string) => result.evidence.find((e) => e.name === name)?.value;
@@ -132,7 +130,6 @@ describe("lists, tables, captions, alternatives and cross-references", () => {
 });
 
 describe("footnotes and endnotes", () => {
-  // Each note has something a check reports or passes. All words are invented.
   const text = (labels: string[]) => {
     const [alone, right, wrong, loose] = labels;
     return [
@@ -144,18 +141,15 @@ describe("footnotes and endnotes", () => {
       `[^${loose}]: The word "lagoon" came late, and "atoll later.`, "",
     ].join("\n");
   };
-  // Labels of equal length, so that every line and column is the same.
   const footnotes = text(["aaa1", "aaa2", "aaa3", "aaa4"]);
   const endnotes = text(["en-1", "en-2", "en-3", "en-4"]);
   const mixed = text(["aaa1", "en-2", "aaa3", "en-4"]);
   const listed = { listed: [VOLUME, OTHER] };
 
-  /** A finding on an unpaired mark is tied to its line as written, label included. */
   const comparable = (results: Result[]) => results.map((r) => (r.reason_code === "unpaired_quote_mark" ? { ...r, locus: "", finding_key: "", fingerprint: "", [KEYED_FROM]: [] } : r));
 
   test("every check gives an endnote the result it gives a footnote", () => {
     const foot = run(corpus(footnotes, listed));
-    // The comparison would mean little if the notes were not read.
     const found = open(foot.results);
     for (const expected of [["cite.key", "key_unknown"], ["locator.extent", "outside_page_map"], ["quote.present", "near_match"],
       ["quote.present", "unattributed_quotation"], ["quote.present", "unpaired_quote_mark"], ["number.present", "figure_absent"],
@@ -205,23 +199,18 @@ describe("citations in a chapter file", () => {
   });
 
   test("a figure counts in the source unless a letter stands against it, save a whole currency code or abbreviation", () => {
-    // Invented page holds the figure 37 beside units, symbols, currency codes, another script, and trailing letters.
     const held: Page[] = [{ label: "1", blocks: [{ role: "paragraph", content: "It ran 37km, cost $37m, weighed 37kg, spent US$37, paid USD37, owed Rs37, ran on its 37th day, lasted 37a turns, reached 37per cent, and 約37人 came." }] }];
     const cited = run(corpus(["# A chapter", "", `The survey counted 37 sites.[@volume1850 page="1"]`, ""].join("\n"), { pages: held, records: [] }));
     expect(verdicts(cited.results, "number.present")).toEqual([["pass", undefined]]);
   });
 
   test("a figure written against a letter that is not a whole currency code is another token, and digit boundaries still hold", () => {
-    // Invented page holds A37 and XUSD37 only: neither is the figure 37, and the bare digit boundary still rules out 137.
     const pages: Page[] = [{ label: "1", blocks: [{ role: "paragraph", content: "Lot A37 was stored, the scan read XUSD37, and the tally reached 137." }] }];
     const { results } = run(corpus(["# A chapter", "", `The survey counted 37 sites.[@volume1850 page="1"]`, ""].join("\n"), { pages, records: [] }));
     expect(of(results, "number.present").map((r) => [value(r, "not_found"), r.outcome, r.reason_code])).toEqual([["37", "fail", "figure_absent"]]);
   });
 
   test("the known currency codes are the whole ISO 4217 plus the withdrawn codes a source may still write, and Rs", () => {
-    // Every current code of ISO 4217 (as /usr/share/iso-codes/json/iso_4217.json lists them), the
-    // withdrawn codes kept on purpose (ANG, BGN, COV, HRK, ZWL), and Rs. A code that drops out fails
-    // here; TZD was never a code and stays out.
     const expected = [
       "AED", "AFN", "ALL", "AMD", "ANG", "AOA", "ARS", "AUD", "AWG", "AZN", "BAM", "BBD",
       "BDT", "BGN", "BHD", "BIF", "BMD", "BND", "BOB", "BOV", "BRL", "BSD", "BTN", "BWP",
@@ -245,16 +234,12 @@ describe("citations in a chapter file", () => {
   });
 
   test("an accented letter split into its base letter and combining mark still stands against a figure", () => {
-    // The page holds "café37" written decomposed (e + U+0301): the accent joins the letter run, so
-    // this is one token and not the figure 37, as the precomposed é would be.
     const pages: Page[] = [{ label: "1", blocks: [{ role: "paragraph", content: "The shelf read caf\u0065\u030137 and nothing else." }] }];
     const { results } = run(corpus(["# A chapter", "", `The survey counted 37 sites.[@volume1850 page="1"]`, ""].join("\n"), { pages }));
     expect(of(results, "number.present").map((r) => [value(r, "not_found"), r.outcome, r.reason_code])).toEqual([["37", "fail", "figure_absent"]]);
   });
 
   test("page placement reads only occurrences that count as the figure, not tokens written against it", () => {
-    // The cited page holds only A37, which is another token; the bare figure sits on page 2, so the
-    // citation fails the cited page. Without the filter over placed hits, A37 would place the figure.
     const pages: Page[] = [
       { label: "1", blocks: [{ role: "paragraph", content: "The reef was old." }] },
       { label: "2", blocks: [{ role: "paragraph", content: "The survey recorded 37 sites." }] },
@@ -267,7 +252,6 @@ describe("citations in a chapter file", () => {
   });
 
   test("a figure cited at the page that holds it passes; one held only on another page fails the cited page", () => {
-    // Invented pages hold the figures; this corpus brings its own records, so no passage binds an anchor.
     const pages: Page[] = [
       { label: "1", blocks: [{ role: "paragraph", content: "The reef was old." }] },
       { label: "2", blocks: [{ role: "paragraph", content: "The islets were few." }, { role: "footnote", label: "1", content: "1 The survey recorded 70 sites." }] },
@@ -290,14 +274,12 @@ describe("citations in a chapter file", () => {
       ["80", "pass", undefined],
       ["80", "pass", undefined],
     ]);
-    // The failure names the figure and the page it was found on; a page no part carries degrades to presence alone.
     const wrong = of(results, "number.present").find((r) => r.reason_code === "figure_on_wrong_page")!;
     expect(value(wrong, "wrong_page")).toBe("80");
     expect(value(wrong, "found_on")).toBe("printed page 3 (index 2)");
   });
 
   test("a figure whose cited pages cannot all be placed falls back to presence, even beside an unlabelled page", () => {
-    // Page 99 is in no part, so it may hold the figure; page 3 and the unlabelled page both do not settle it.
     const pages: Page[] = [
       { label: "1", blocks: [{ role: "paragraph", content: "The reef was old." }] },
       { label: "2", blocks: [{ role: "paragraph", content: "The islets were few." }] },
@@ -316,8 +298,6 @@ describe("citations in a chapter file", () => {
   });
 
   test("a cited element that cannot be listed into pages keeps its uncertainty beside a placed one", () => {
-    // Page 2 is carried and holds no figure, but each range names pages past what can be listed:
-    // "1\u2013150" runs to a hundred and fifty pages and "I\u2013xiv" mixes two numbering styles. Either may hold the figure.
     const pages: Page[] = [
       { label: "1", blocks: [{ role: "paragraph", content: "The reef was old." }] },
       { label: "2", blocks: [{ role: "paragraph", content: "The islets were few." }] },
@@ -334,7 +314,6 @@ describe("citations in a chapter file", () => {
       "# A chapter", "",
       ...cases.flatMap(([name, values]) => [`The ${name} took 80 ms.[${values.map((v) => `@volume1850 page="${v}"`).join("; ")}]`, ""]),
     ].join("\n"), { pages }));
-    // Only the last cites a page these files carry that holds no figure: locating rules that page out.
     const seen = Object.fromEntries(of(results, "number.present")
       .map((r) => [r.sentence?.text.split(" ")[1], [value(r, "figures"), r.outcome, r.reason_code]]));
     expect(seen).toEqual({
@@ -358,7 +337,6 @@ describe("citations in a chapter file", () => {
     delete old.passage;
     const written = `# A chapter\n\nIt says "nothing more is known".[@volume1850 page="2" id="cit-onepage00001"]\n`;
     expect(open(run(corpus(written, { records: [old] })).results)).toEqual([]);
-    // The same record without a manuscript is what is cited.
     const without = run(corpus(undefined, { records: [old] })).results;
     expect(of(without, "cite.key").map((r) => r.reason_code)).toEqual(["key_unknown"]);
   });
@@ -459,7 +437,6 @@ describe("chapter files and identity", () => {
     const body = run(corpus(read, { records: [one, orphan, only], files, listed: [OTHER] }));
     expect(of(body.results, "cite.key").map((r) => r.outcome)).toEqual(["pass"]);
     expect(verdicts(body.results, "bib.uncited")).toEqual([["unverifiable", "manuscript_unreadable"]]);
-    // A record of another file is checked, and still does not show its source as cited.
     const stood = run(corpus(read, { records: [one, elsewhere], files, listed: [OTHER] }));
     expect(of(stood.results, "cite.key")).toHaveLength(2);
     expect(verdicts(stood.results, "bib.uncited")).toEqual([["unverifiable", "manuscript_unreadable"]]);
@@ -511,13 +488,11 @@ describe("chapter files and identity", () => {
       schema: "stemma.record/0", id: CHAPTER, kind: "chapter", created: { at: AT, by: { kind: "person", name: "Author" } },
       title: "A chapter", order: 1, matter: "body", manuscript_path: PATH,
     };
-    // One citation names no record, and one names a record that is not there. Both have unknown keys.
     for (const text of ["One.[@nobody1850]", `One.[@nobody1850 id="cit-missing000001"]`]) {
       const written = `# A chapter\n\n${text}\n`;
       const made = corpus(written, { records: [chapter] });
       expect(of(run(made).results, "cite.key").map((r) => r.reason_code)).toEqual(["key_unknown"]);
       expect(recordStates(made).records.get(CHAPTER)).toEqual(["open_finding"]);
-      // With no chapter record there is nothing to give the state to.
       expect(recordStates(corpus(written)).records.has(CHAPTER)).toBe(false);
     }
     expect(recordStates(corpus(`# A chapter\n\nNothing is cited.\n`, { records: [chapter] })).records.has(CHAPTER)).toBe(false);

@@ -1,8 +1,4 @@
 // Marks on originals in headless Chromium (US-123; CONTRACT-005 M,
-// "Highlighting on originals"): the boxes against the pixels pdf.js draws, from
-// every place a source view appears, and the reasons shown when nothing is
-// marked. Everything is invented. Fetch the browser with ./scripts/dev.sh
-// browsers; without it these tests are skipped, and say so.
 import { afterAll, describe, expect, test } from "bun:test";
 import { pathToFileURL } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
@@ -29,16 +25,9 @@ afterAll(async () => {
   await endRuns();
 });
 
-/** The size, on the page, of the invented layout's words, and its scale. */
 const SIZE = 20;
 const SCALE = 1.25;
 
-/**
- * An invented page whose words are placed by most of what moves text: a scaled
- * and shifted coordinate system, character and word spacing, narrowed letters,
- * kerning, leading, and a raised run. `quoted` and `rest` are the fill colors of
- * the words the passage quotes and of all others.
- */
 const layout = (quoted: string, rest: string): string => [
   `q ${SCALE} 0 0 ${SCALE} -20 -150 cm`,
   `BT /F1 ${SIZE} Tf 26 TL 0.6 Tc 3 Tw 90 Tz 60 720 Td`,
@@ -51,7 +40,6 @@ const layout = (quoted: string, rest: string): string => [
 const QUOTE = "quay at dawn and\ncame back with";
 const FULL = rawPdf({ content: layout("0 g", "0 g") });
 
-/** A project whose one page of source text is what the PDF's page gives, with the quotation in it. */
 async function project(bytes: Uint8Array, words = QUOTE, text?: string): Promise<string> {
   const pages = [{ label: "1", blocks: [{ role: "undetermined", content: text ?? await pageText(bytes) }] }];
   const one = passage(PASSAGES.one.id, [anchorOf(pages, 0, "main", words)], words, { locator: { label: "page", value: "1" } });
@@ -86,7 +74,6 @@ const settled = async (page: Page): Promise<string> => {
 };
 
 interface Canvas { width: number; height: number; dark: number[] }
-/** The pixels pdf.js made dark, as positions in the canvas. */
 const darkPixels = (page: Page): Promise<Canvas> => figure(page).locator("canvas").evaluate((element: HTMLCanvasElement) => {
   const { data } = element.getContext("2d")!.getImageData(0, 0, element.width, element.height);
   const dark: number[] = [];
@@ -94,7 +81,6 @@ const darkPixels = (page: Page): Promise<Canvas> => figure(page).locator("canvas
   return { width: element.width, height: element.height, dark };
 });
 
-/** Each box as laid out on the screen, as fractions of the canvas as laid out. */
 const shownBoxes = (page: Page) => figure(page).evaluate((element) => {
   const canvas = element.querySelector("canvas")!.getBoundingClientRect();
   return [...element.querySelectorAll(".stemma-box")].map((box) => {
@@ -111,7 +97,6 @@ describe.skipIf(!browser)("the original beside a passage in the documents view",
       const toggle = it.page.getByRole("button", { name: /^Show the original page/ });
       await toggle.click();
       expect(await settled(it.page)).toBe("boxes");
-      // Fitted to the width of a margin that takes most of the window, not a strip beside the text.
       expect((await figure(it.page).locator("canvas").boundingBox())!.width).toBeGreaterThan(700);
       const before = await shownBoxes(it.page);
       expect(before.length).toBe(2);
@@ -147,7 +132,6 @@ describe.skipIf(!browser)("the original beside a passage in the documents view",
 
 describe.skipIf(!browser)("US-123 the quoted words marked on the original", () => {
   test("US-123-AC1: every pixel of the quoted words is in a box, no pixel of any other word is, and the screen is tinted there and nowhere else", async () => {
-    // The same layout with only the quoted words drawn in black, and with only the others.
     const inkOf = async (bytes: Uint8Array): Promise<Canvas> => {
       const it = await opened(await project(bytes), [folderOf({ "a.pdf": bytes })]);
       try {
@@ -172,7 +156,6 @@ describe.skipIf(!browser)("US-123 the quoted words marked on the original", () =
       expect([full.width, full.height]).toEqual([quoted.width, quoted.height]);
       const boxes = await shownBoxes(it.page);
       expect(boxes.length).toBe(2);
-      /** Which box a canvas pixel lies in, with a pixel's allowance for drawing at the edge. */
       const boxOf = (pixel: number, allow: number) => {
         const x = (pixel % full.width) + 0.5;
         const y = Math.floor(pixel / full.width) + 0.5;
@@ -180,17 +163,14 @@ describe.skipIf(!browser)("US-123 the quoted words marked on the original", () =
       };
       expect(quoted.dark.filter((p) => boxOf(p, 1.5) < 0)).toEqual([]);
       expect(others.dark.filter((p) => boxOf(p, -1) >= 0)).toEqual([]);
-      // Tight: in each box the ink reaches close to both ends, within the space a letter's side leaves.
       const em = (SIZE * SCALE * full.width) / 600;
       for (const [i, box] of boxes.entries()) {
         const across = quoted.dark.filter((p) => boxOf(p, 1.5) === i).map((p) => p % full.width);
         expect(Math.min(...across) - box.left * full.width).toBeLessThan(0.15 * em);
         expect(box.right * full.width - Math.max(...across)).toBeLessThan(0.15 * em);
-        // And no taller than the line it marks.
         expect((box.bottom - box.top) * full.height).toBeLessThan(1.35 * em);
       }
 
-      // What the screen shows: yellow around the quoted ink, and none at the other words.
       const sheet = figure(it.page).locator(".stemma-leaf");
       const shot = await sheet.screenshot();
       const blank = await it.context.newPage();
@@ -206,7 +186,6 @@ describe.skipIf(!browser)("US-123 the quoted words marked on the original", () =
       }, shot.toString("base64"));
       const share = (ink: Canvas) => {
         const yellow = new Set(tinted.found);
-        // Whether the screen is yellow within two pixels of where a canvas pixel is shown.
         const near = (p: number) => {
           const x = Math.round((((p % ink.width) + 0.5) / ink.width) * tinted.width);
           const y = Math.round(((Math.floor(p / ink.width) + 0.5) / ink.height) * tinted.height);
@@ -222,7 +201,6 @@ describe.skipIf(!browser)("US-123 the quoted words marked on the original", () =
       expect(caption).not.toContain("not highlighted");
       expect(await figure(it.page).locator("canvas").getAttribute("aria-label")).toContain("with boxes marking the quoted words");
 
-      // From the manuscript's quotation, its citation, and its bibliography entry too.
       await it.go("#/manuscript");
       await it.page.locator("a.stemma-quotation[data-quotation=one]").first().click();
       expect(await settled(it.page)).toBe("boxes");
@@ -234,7 +212,6 @@ describe.skipIf(!browser)("US-123 the quoted words marked on the original", () =
       expect(await it.page.locator(".stemma-pane mark").count()).toBe(1);
       if (process.env.STEMMA_SCREENSHOT) await it.page.screenshot({ path: process.env.STEMMA_SCREENSHOT });
       expect((await new AxeBuilder({ page: it.page }).include(".stemma-source").analyze()).violations).toEqual([]);
-      // The boxes stay with the words when the page is made larger.
       const before = await shownBoxes(it.page);
       await figure(it.page).getByRole("button", { name: "Larger" }).click();
       const after = await shownBoxes(it.page);
@@ -250,7 +227,6 @@ describe.skipIf(!browser)("US-123 the quoted words marked on the original", () =
     const log = (quoted: string, rest: string) => rawPdf({
       content: [
         `BT /L ${SIZE} Tf 26 TL 60 720 Td ${rest} (Harbour log, an invented page.) Tj`,
-        // Code 1 draws the font's own ligature.
         `T* (We say the keel can ) Tj ${quoted} (\\001nally not be-) Tj`,
         `T* (come sound) Tj ${rest} ( by the evening.) Tj ET`,
       ].join("\n"),
@@ -259,11 +235,9 @@ describe.skipIf(!browser)("US-123 the quoted words marked on the original", () =
     });
     const words = "ﬁnally not be-\ncome sound";
     const seen = async (bytes: Uint8Array) => {
-      // The page's text is the same whatever colour each word is drawn in.
       const it = await opened(await project(bytes, words), [folderOf({ "a.pdf": bytes })]);
       try {
         await it.go(`#/explore/stemma/Passage/${PASSAGES.one.id}`);
-        // Where a color hides the quoted words, nothing is marked, and the pixels are all that is wanted.
         const state = await settled(it.page);
         expect(it.wrong).toEqual([]);
         return { state, ink: await darkPixels(it.page), boxes: await shownBoxes(it.page) };
@@ -288,7 +262,6 @@ describe.skipIf(!browser)("US-123 the quoted words marked on the original", () =
   }, 180_000);
 
   test("US-123-AC8: an estimate on a scan looks unlike a highlight and says in words that it is one; one over blank paper is not shown", async () => {
-    // A picture of dim, tinted paper over the whole page, with strokes where its words would be printed, and invisible text over them.
     const paper = stream("/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode", "c3b48c>");
     const ink = Array.from({ length: 65 }, (_, i) => `${40 + i * 6} 699 2.5 13 re f`).join(" ");
     const words = "A scanned page of an invented book.";
@@ -298,7 +271,6 @@ describe.skipIf(!browser)("US-123 the quoted words marked on the original", () =
       try {
         await it.go(`#/explore/stemma/Passage/${PASSAGES.one.id}`);
         expect(await settled(it.page)).toBe(expected);
-        // Never the mark or the words of a highlight.
         expect(await it.page.locator(".stemma-box").count()).toBe(0);
         const caption = await figure(it.page).locator("figcaption").innerText();
         expect(caption).not.toContain("Highlighted on the original");
@@ -308,7 +280,6 @@ describe.skipIf(!browser)("US-123 the quoted words marked on the original", () =
           expect(caption).toContain("It is not a check of the quotation");
           const mark = figure(it.page).locator(".stemma-estimate");
           expect(await mark.count()).toBe(1);
-          // A dashed line around the words and no tint over them.
           expect(await mark.evaluate((e) => [getComputedStyle(e).outlineStyle, getComputedStyle(e).backgroundColor])).toEqual(["dashed", "rgba(0, 0, 0, 0)"]);
           expect(await figure(it.page).locator("canvas").getAttribute("aria-label")).toContain("dashed boxes estimating where the quoted words are");
           expect((await new AxeBuilder({ page: it.page }).include(".stemma-source").analyze()).violations).toEqual([]);
@@ -328,7 +299,6 @@ describe.skipIf(!browser)("US-123 the quoted words marked on the original", () =
   test("US-123-AC2, AC4 and AC5: the page says why nothing is marked, for invisible text that is no scan's, covered words, other text, and a page image", async () => {
     const picture = stream("/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode", "f0>");
     const words = "A scanned page of an invented book.";
-    // Invisible text over a picture of a part of the page only.
     const unseen = rawPdf({ content: `q 560 0 0 60 20 680 cm /Im Do Q\nBT 3 Tr ET\n${line(words)}`, resources: "/XObject << /Im 6 0 R >>", objects: [picture] });
     const covered = rawPdf({ content: `${line(words)}\n90 690 80 30 re f` });
     const other = await pageText(rawPdf({ content: line(words) }));
@@ -374,12 +344,10 @@ describe.skipIf(!browser)("US-123 the quoted words marked on the original", () =
     const verdict: Verdict = { state: "current", data_identity: data.data_identity, process: { ask: answer } as never };
     const assets = await buildServed();
     const nowhere = { left: 0.7, top: 0.8, width: 0.2, height: 0.05 };
-    // The one is over blank paper; the others name another page and another file.
     const answers = [
       ["pixels_disagree", {}],
       ["failed", { page: 2 }],
       ["failed", { sha256: "0".repeat(64) }],
-      // More boxes of the whole page than could be looked at one by one in any time: refused at once.
       ["pixels_disagree", { boxes: Array.from({ length: 500 }, () => ({ left: 0, top: 0, width: 1, height: 1 })) }],
     ] as const;
     for (const [expected, change] of answers) {
