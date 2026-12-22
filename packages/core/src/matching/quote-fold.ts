@@ -1,14 +1,3 @@
-// The quotation profile `quote-fold/0` (CONTRACT-002 D, SD-007 BR-705 to
-// BR-709). It folds both texts the same way, keeps a map back to the unchanged
-// originals, and allows exactly the differences the product owner approved:
-//   - runs of white space and line breaks
-//   - soft hyphens
-//   - Latin presentation ligatures against their letters
-//   - Unicode canonical equivalence
-//   - straight against curly quotation marks of the same level
-//   - a word that the stored text splits with a hyphen at a line end, joined
-// Nothing else. No stored text is ever changed.
-
 export const QUOTE_PROFILE = "quote-fold/0";
 
 export type Fold = "white_space" | "soft_hyphen" | "ligature" | "canonical_form" | "quotation_marks" | "line_end_join";
@@ -22,7 +11,6 @@ export const FOLD_WORDS: Record<Fold, string> = {
   line_end_join: "a word joined across a hyphen at a line end",
 };
 
-/** Only the Latin presentation forms U+FB00 to U+FB06, as their own letters. */
 const LIGATURES: Record<string, string> = {
   "ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "ſt", "ﬆ": "st",
 };
@@ -34,24 +22,19 @@ interface Applied { fold: Fold; at: number; joined?: string }
 export interface Folded {
   original: string;
   text: string;
-  /** For each unit of `text`, where the span of `original` it came from begins and ends. Neither ever goes down. */
   from(at: number): number;
   to(at: number): number;
-  /** Whether a match may start at this unit: it begins a character of the original. */
   starts(at: number): boolean;
-  /** What was allowed at the units from `start` up to `end`, in order. */
   appliedIn(start: number, end: number): Applied[];
 }
 
 const LETTER = /\p{L}/u;
 const MARK = /\p{M}/u;
 
-/** A line-end hyphen inside a word at `at`: where the word goes on, or undefined. */
 function joinAfter(text: string, at: number): number | undefined {
   let back = at - 1;
   while (back >= 0 && (text[back] === SOFT_HYPHEN || MARK.test(text[back]!))) back--;
   if (!LETTER.test(codeBefore(text, back + 1))) return undefined;
-  // Directly before the line break: a hyphen followed by a space is not a split word.
   const rest = /^\r?\n[ \t]*/.exec(text.slice(at + 1, at + 200));
   if (!rest) return undefined;
   const next = at + 1 + rest[0].length;
@@ -59,26 +42,16 @@ function joinAfter(text: string, at: number): number | undefined {
   return code !== undefined && LETTER.test(String.fromCodePoint(code)) ? next : undefined;
 }
 
-/** The word around a join, for the evidence. */
 function joinedWord(original: string, hyphen: number, next: number): string {
   const before = /[\p{L}\p{M}­]*$/u.exec(original.slice(Math.max(0, hyphen - 60), hyphen))![0];
   const after = /^[\p{L}\p{M}­]*/u.exec(original.slice(next, next + 60))![0];
   return `${before}-|${after}`.replaceAll(SOFT_HYPHEN, "");
 }
 
-/**
- * Where each folded unit came from. A whole project's source text is folded in
- * one run, so this is not held unit by unit. Most units each stand for one unit
- * of the original, in step with the unit before, so only the places where that
- * changes are held.
- */
 class Origins {
-  /** From each of these units on, until the next, a unit begins `shift` further on in the original. */
   private readonly breaks: number[] = [0];
   private readonly shifts: number[] = [0];
-  /** The units whose span of the original is not one unit long. */
   private readonly widths = new Map<number, number>();
-  /** The units that do not begin a character of the original. */
   private readonly inner = new Set<number>();
   length = 0;
 
@@ -114,12 +87,7 @@ class Origins {
   }
 }
 
-/**
- * What was allowed, and at which folded unit. Nearly every line of a stored text
- * has an entry, so they are two lists and not an object each.
- */
 class Allowed {
-  /** The folded unit of each entry, which never goes down. */
   private readonly at: number[] = [];
   private readonly folds: Fold[] = [];
   private readonly joined = new Map<number, string>();
@@ -130,7 +98,6 @@ class Allowed {
     this.folds.push(fold);
   }
 
-  /** Those from `start` up to `end`, found without reading the rest. */
   within(start: number, end: number): Applied[] {
     const out: Applied[] = [];
     for (let i = firstWhere(this.at.length, (k) => this.at[k]! >= start); i < this.at.length && this.at[i]! < end; i++) {
@@ -141,19 +108,13 @@ class Allowed {
   }
 }
 
-/** A stretch of the original that holds preformatted text. Stretches do not overlap and come in order. */
 export interface Stretch { start: number; end: number }
 
-/** The stretch that holds `at`, if one does. */
 function stretchAt(stretches: Stretch[], at: number): Stretch | undefined {
   const found = stretches[firstWhere(stretches.length, (i) => stretches[i]!.end > at)];
   return found && found.start <= at ? found : undefined;
 }
 
-/**
- * `stored` text may split words at line ends, though not inside preformatted
- * text; a quotation's own hyphens are never joined.
- */
 export function fold(original: string, side: "stored" | "quotation", preformatted: Stretch[] = []): Folded {
   const chunks: string[] = [];
   let out: string[] = [];
@@ -201,7 +162,6 @@ export function fold(original: string, side: "stored" | "quotation", preformatte
       i++;
       continue;
     }
-    // One character with the marks that follow it: canonical reordering stays inside it.
     let end = i + String.fromCodePoint(original.codePointAt(i)!).length;
     while (end < original.length) {
       const next = String.fromCodePoint(original.codePointAt(end)!);
@@ -231,11 +191,9 @@ export function fold(original: string, side: "stored" | "quotation", preformatte
   };
 }
 
-/** The quotation as it is searched for: folded, without white space at its ends. */
 export const foldQuotation = (quotation: string): Folded => fold(quotation.trim(), "quotation");
 
 const WORDISH = /[\p{L}\p{M}\p{N}]/u;
-/** Scripts written without spaces between words: a boundary may fall between any two of their characters. */
 const UNSPACED = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]/u;
 const JOINER = /['\-‐]/;
 
@@ -246,7 +204,6 @@ const codeBefore = (text: string, at: number): string => {
 };
 const codeAt = (text: string, at: number): string => (at < text.length ? String.fromCodePoint(text.codePointAt(at)!) : "");
 
-/** Whether `at` falls inside a word, counting an apostrophe or hyphen between letters as part of it. */
 export function insideWord(text: string, at: number): boolean {
   let left = codeBefore(text, at);
   let right = codeAt(text, at);
@@ -256,19 +213,12 @@ export function insideWord(text: string, at: number): boolean {
 }
 
 const DIGIT = /\p{Nd}/u;
-/** Between two digits, each of these makes them one number or one range: . , : / and the dashes and minus sign. */
 const IN_NUMBER = /^[.,:/‐-―−-]$/;
 const DASH = /^[‐-―−-]$/;
-/** What a decimal point with no digit before it follows, as in ".5". */
 const BEFORE_POINT = /^[\s([$£€¥+−-]?$/;
-/** The spaces that group a number's thousands: no-break, figure, thin, and narrow no-break. */
 const GROUPING_SPACE = /^[    ]$/;
 const THREE_DIGITS = /^\p{Nd}{3}(?!\p{Nd})/u;
 
-/**
- * Whether `at` falls inside a number or a range of numbers: between a digit and
- * one of those marks with a digit on its other side.
- */
 function insideNumber(text: string, at: number): boolean {
   const left = codeBefore(text, at);
   const right = codeAt(text, at);
@@ -278,10 +228,6 @@ function insideNumber(text: string, at: number): boolean {
   return DIGIT.test(before) || (left === "." && BEFORE_POINT.test(before));
 }
 
-/**
- * Whether the folded space at `at` stands inside a number: a grouping space
- * before a group of three digits, or a line break after the dash of a range.
- */
 function spaceInNumber(stored: Folded, at: number): boolean {
   const { text } = stored;
   if (text[at] !== " " || !DIGIT.test(codeAt(text, at + 1))) return false;
@@ -291,15 +237,12 @@ function spaceInNumber(stored: Folded, at: number): boolean {
   return DASH.test(left) && DIGIT.test(codeBefore(text, at - 1)) && gap().includes("\n");
 }
 
-/** Whether a span of the folded text that begins or ends at `at` would cut a word or a number in two. */
 export function cutsToken(stored: Folded, at: number): boolean {
-  // The last case is just before a range's dash that ends a line.
   return insideWord(stored.text, at) || insideNumber(stored.text, at) || spaceInNumber(stored, at) || spaceInNumber(stored, at - 1) ||
     (DASH.test(codeAt(stored.text, at)) && spaceInNumber(stored, at + 1));
 }
 
 export interface Span {
-  /** Offsets in the original stored text (UTF-16 units). */
   start: number;
   end: number;
 }
@@ -314,22 +257,11 @@ export type Within = (span: Span) => boolean;
 
 const anywhere: Within = () => true;
 
-/**
- * The profile for a quotation of preformatted text (FR-107; CONTRACT-002 D):
- * `quote-fold/0`, but within preformatted text line breaks, indentation and
- * spacing count, apart from the style of line ending, and no word is joined
- * across a line break.
- */
 export const PREFORMATTED_PROFILE = "quote-preformatted/0";
 
 const lineFeeds = (text: string): string => text.replace(/\r\n?/g, "\n");
-/** What follows the last line break of a run of white space: the indent of the next line. */
 const indentAfter = (gap: string): string => gap.slice(gap.lastIndexOf("\n") + 1);
 
-/**
- * Whether the quotation lays out its words as the preformatted text does, where
- * its folded form stands at `at` to `after` of the stored folded text.
- */
 function layoutKept(stored: Folded, needle: Folded, quotation: string, at: number, after: number, preformatted: Stretch[]): boolean {
   for (let unit = at; unit < after; unit++) {
     if (stored.text[unit] !== " ") continue;
@@ -342,12 +274,10 @@ function layoutKept(stored: Folded, needle: Folded, quotation: string, at: numbe
       if (gap !== given) return false;
       continue;
     }
-    // Where preformatted text begins or ends, its line break stays, and its first line keeps its indent.
     const next = stretchAt(preformatted, to);
     const enters = next !== undefined && next.start > from;
     if ((enters || holder) && gap.includes("\n") && (!given.includes("\n") || (enters && indentAfter(gap) !== indentAfter(given)))) return false;
   }
-  // A quotation of several lines that begins at the start of a line gives that line's indent too.
   const lines = lineFeeds(quotation);
   if (!lines.trim().includes("\n")) return true;
   const start = stored.from(at);
@@ -357,12 +287,6 @@ function layoutKept(stored: Folded, needle: Folded, quotation: string, at: numbe
   return !/^[ \t]*$/.test(before) || indentAfter(lines.slice(0, lines.search(/\S/u))) === before;
 }
 
-/**
- * Each place the folded quotation stands, in order, as one unbroken span that
- * starts and ends at word boundaries, with where it stands in the folded text.
- * With `preformatted`, only places where the quotation also keeps the layout of
- * that text count.
- */
 export function* quotationPlaces(
   stored: Folded, quotation: string, preformatted: Stretch[] = [], needle: Folded = foldQuotation(quotation),
 ): Generator<Span & { at: number; after: number }> {
@@ -376,7 +300,6 @@ export function* quotationPlaces(
   }
 }
 
-/** The first of those places that `within` allows. A verbatim occurrence is preferred. */
 export function findQuotation(stored: Folded, quotation: string, within: Within = anywhere, preformatted: Stretch[] = []): Found | undefined {
   const needle = foldQuotation(quotation);
   const verbatim = quotation.trim();
@@ -388,42 +311,28 @@ export function findQuotation(stored: Folded, quotation: string, within: Within 
     if (first) continue;
     const here = stored.appliedIn(at, after);
     const folds = new Set<Fold>([...here, ...needle.appliedIn(0, Number.POSITIVE_INFINITY)].map((a) => a.fold));
-    // Wholly within preformatted text, white space was compared as it stands, so none of it was allowed to differ.
     if (kept && span.end <= kept.end) folds.delete("white_space");
     first = { ...span, match: folds.size === 0 ? "exact" : "normalized", folds: [...folds].sort(), joined: here.flatMap((a) => a.joined ?? []) };
   }
   return first;
 }
 
-/** Starting values, to be tuned on pilot sources (SD-007 BR-709). */
 export const NEAR_SHARE = 0.15;
 export const CLOSEST_SHARE = 0.4;
-/** Longer quotations get no closest-text search. */
 export const CLOSEST_LIMIT = 2000;
 
 export interface Closest extends Span {
-  /** Insertions, deletions and substitutions between the folded texts. */
   distance: number;
-  /** `near` within the near share of the folded quotation's length. */
   near: boolean;
 }
 
 interface Candidate { start: number; end: number; distance: number }
 
-/**
- * Myers' bit-parallel form of the edit distance table, 32 rows at a time
- * (Hyyro's blocks), which gives the last row's value after each unit of `hay`
- * from `begin` to `until`. With `top` 0 a stretch may begin anywhere, which is
- * the approximate substring search: the value is the fewest edits of any stretch
- * ending there. With `top` 1 it must begin at `begin`: the value is the edit
- * distance from there. It gives distances only, not where a stretch starts.
- */
 function bitDistances(needle: string): (hay: string, begin: number, until: number, top: 0 | 1, each: (end: number, distance: number) => void) => void {
   const m = needle.length;
   const blocks = Math.ceil(m / 32);
   const rows = new Map<number, number>();
   for (let i = 0; i < m; i++) if (!rows.has(needle.charCodeAt(i))) rows.set(needle.charCodeAt(i), rows.size + 1);
-  // Row 0 is for every unit the needle does not hold.
   const match = new Int32Array((rows.size + 1) * blocks);
   for (let i = 0; i < m; i++) match[rows.get(needle.charCodeAt(i))! * blocks + (i >> 5)]! |= 1 << (i & 31);
   const plus = new Int32Array(blocks);
@@ -461,11 +370,6 @@ function bitDistances(needle: string): (hay: string, begin: number, until: numbe
   };
 }
 
-/**
- * The same search cell by cell from `begin` to `until`, which also follows where
- * each stretch starts; `at` is told for each offset where one ends within the
- * limit. Only the rows that can still be within the limit are kept.
- */
 function startsWithin(needle: string, hay: string, begin: number, until: number, limit: number, at: (end: number, start: number) => void): void {
   const m = needle.length;
   const cost = new Int32Array(m + 1);
@@ -503,16 +407,9 @@ function startsWithin(needle: string, hay: string, begin: number, until: number,
   }
 }
 
-/**
- * Every offset where a stretch within the limit ends, with its fewest edits and
- * where it starts, in the order they are tried: fewest edits, then start, then
- * end. A start depends only on the text a short way before the end, so only the
- * text near the ends is read cell by cell, and none of it twice.
- */
 function candidatesOf(distances: ReturnType<typeof bitDistances>, needle: string, hay: string, begin: number, until: number, limit: number, keep: (end: number) => boolean): Candidate[] {
   const found: Candidate[] = [];
   distances(hay, begin, until, 0, (end, distance) => { if (distance <= limit && keep(end)) found.push({ start: 0, end, distance }); });
-  // No optimal path to a cell within the limit begins further back than this.
   const reach = needle.length + 2 * limit + 2;
   for (let first = 0; first < found.length; ) {
     const from = Math.max(begin, found[first]!.end - reach);
@@ -527,7 +424,6 @@ function candidatesOf(distances: ReturnType<typeof bitDistances>, needle: string
   return found.sort((a, b) => a.distance - b.distance || a.start - b.start || a.end - b.end);
 }
 
-/** The first of `count` places where `test` holds, when it holds at every place after it. */
 function firstWhere(count: number, test: (i: number) => boolean): number {
   let low = 0;
   let high = count;
@@ -539,13 +435,6 @@ function firstWhere(count: number, test: (i: number) => boolean): number {
   return low;
 }
 
-/**
- * The stored span closest to the quotation, widened to whole words. It is
- * evidence for a person to compare. It never makes a quotation pass.
- *
- * `region`, when given, is a stretch of the original that `within` never lets a
- * span reach outside. Only the text that could give such a span is then read.
- */
 export function findClosest(stored: Folded, quotation: string, within: Within = anywhere, region?: Span): Closest | undefined {
   const needle = foldQuotation(quotation).text;
   const m = needle.length;
@@ -560,14 +449,12 @@ export function findClosest(stored: Folded, quotation: string, within: Within = 
     until = firstWhere(hay.length, (i) => stored.to(i) > region.end);
     while (until < hay.length && hay[until] === " ") until++;
     begin = Math.max(0, first - m - 2 * limit - 2);
-    // A span widened from a candidate holds the candidate's last unit that is not a space.
     keep = (end) => {
       let at = end - 1;
       while (at >= 0 && hay[at] === " ") at--;
       return at >= 0 && stored.from(at) >= region.start && stored.to(at) <= region.end;
     };
   }
-  // The distance that counts is to the whole words shown, not to a stretch that cuts into one.
   let best: Closest | undefined;
   const tried = new Set<string>();
   const distances = bitDistances(needle);
@@ -583,7 +470,6 @@ export function findClosest(stored: Folded, quotation: string, within: Within = 
     const span = { start: stored.from(start), end: stored.to(end - 1) };
     if (!within(span)) continue;
     tried.add(key);
-    // The distance to the whole span, which holds at least one unit.
     let distance = m;
     distances(hay, start, end, 1, (_, value) => { distance = value; });
     if (distance <= limit && (!best || distance < best.distance)) best = { ...span, distance, near: distance <= m * NEAR_SHARE };
@@ -593,11 +479,6 @@ export function findClosest(stored: Folded, quotation: string, within: Within = 
 
 const WIDENED_CANDIDATES = 40;
 
-/**
- * A passage's words as a quotation prints them: only the approved line-end join,
- * soft-hyphen removal, and runs of white space made one space. No character is
- * otherwise changed.
- */
 export function renderQuotation(exact: string): string {
   let out = "";
   for (let i = 0; i < exact.length; ) {
