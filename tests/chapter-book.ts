@@ -1,6 +1,3 @@
-// An invented book for the chapter-build tests, over the project of
-// source-view-fixture.ts: two chapters that use every block and inline form of
-// CONTRACT-006 E. Nothing here is a real source.
 import { type Corpus, canonical, loadCorpus } from "@stemma/records";
 import { AT, citation, content, project, type Rec, standard } from "./source-view-fixture.ts";
 
@@ -75,7 +72,6 @@ export interface BookChange {
   settings?: Rec;
 }
 
-/** The book, with the standard passages and the one citation record, which names a passage on page 2. */
 export function bookCorpus(change: BookChange = {}): Corpus {
   const { one, two, note } = standard();
   const chapters = change.chapters ?? { [FIRST]: CHAPTER_ONE, [SECOND]: CHAPTER_TWO };
@@ -90,7 +86,6 @@ export function bookCorpus(change: BookChange = {}): Corpus {
   return loadCorpus(made);
 }
 
-/** A project of the same files, to be written to disk. */
 export function bookFiles(change: BookChange = {}): { path: string; bytes: Uint8Array }[] {
   const corpus = bookCorpus(change);
   return [corpus.settings, ...corpus.records.filter((f) => !f.path.startsWith("sources/")), ...corpus.sources, ...corpus.manuscript]

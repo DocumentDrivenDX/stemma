@@ -1,6 +1,3 @@
-// `record show`, `record search`, `record trace` and `graph neighbors`
-// (CONTRACT-002 B, "Reading records"; FR-49). They give what the explorer gives,
-// and a trace names every link it cannot follow. All records are invented.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -42,14 +39,12 @@ const RECORDS: Rec[] = [
   one, citation("cit-onepage00001", one),
   claim(AGE, "The invented reef was old."), claim(DEPTH, "The invented lagoon was deep."), claim(GONE, "Withdrawn.", retired),
   note(NOTE, [one.id]), note(BARE, []),
-  // Breaks a record rule, so the explorer leaves it out whole.
   note(BROKEN, [one.id], { type: "not a type of note" }),
   attestation("att-agenote000001", AGE, NOTE), attestation("att-agebare000001", AGE, BARE, "context"),
   attestation("att-depthbroken01", DEPTH, BROKEN), attestation("att-depthgone0001", DEPTH, "nte-missing000001"),
 ];
 
 const bytes = (text: string) => new TextEncoder().encode(text);
-/** `null` makes a project with no manuscript. */
 const made = (records: Rec[] = RECORDS, chapter: string | null = CHAPTER_TEXT): ProjectContent => {
   const out = content(project({ records }));
   if (chapter !== null) out.manuscript = [{ path: PATH, bytes: bytes(chapter) }];
@@ -102,7 +97,6 @@ describe("graph neighbors", () => {
     expect([cut.neighbors.length, cut.left_out.over_limit]).toEqual([1, two.neighbors.length - 1]);
     const listed = new Set([AGE, ...two.neighbors.map((n) => n.id)]);
     expect(two.links.every((l) => listed.has(l.from) && listed.has(l.to))).toBe(true);
-    // Far enough, nothing lies past the depth.
     expect(neighborhood(corpus, shown, AGE, 100, 100_000)!.left_out).toMatchObject({ over_limit: 0, past_depth: 0, links: 0 });
   });
 });
@@ -139,7 +133,6 @@ describe("record trace", () => {
     expect(gapsOf(found)).toEqual([
       `broken ${CHAPTER} ${GONE}`, "missing att-depthgone0001 nte-missing000001", `missing ${CHAPTER} clm-nowhere000001`, `withheld att-depthbroken01 ${BROKEN}`,
     ]);
-    // Nothing of a withheld record is given.
     expect(found.records[BROKEN]).toBeUndefined();
     expect(JSON.stringify(found)).not.toContain(`An invented note ${BROKEN}`);
   });
@@ -155,7 +148,6 @@ describe("record trace", () => {
     expect(found.claims.map((c) => c.id)).toEqual([AGE]);
     expect(found.sentences.map((s) => s.text)).toEqual(["The reef was old.", "It had stood long.", "The lagoon was deep."]);
     expect(traced(NOTE).sentences.map((s) => s.text)).toEqual(["The reef was old.", "It had stood long."]);
-    // A source is reached by every citation of it too.
     expect(traced(VOLUME).sentences.map((s) => s.text)).toContain("Another says so.");
     expect(gapsOf(traced(BARE))).toEqual([`missing ${BARE}`]);
   });

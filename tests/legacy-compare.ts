@@ -1,10 +1,6 @@
-// The "same information" comparison of CONTRACT-003 C, written apart from the
-// exporter. The CSL-JSON one shares no code with the codec either. The BibLaTeX
-// and RIS ones read with the codec's parser, so tests also state expected values.
 import { parseLibrary } from "../packages/intake/src/legacy-import.ts";
 import type { LegacyFormat, ParsedBlock } from "../packages/intake/src/legacy.ts";
 
-/** A JSON text as one string with object members sorted and number text as written. */
 export function jsonInformation(text: string): string {
   const tokens = text.match(/"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null|[{}[\]:,]/g)!;
   let at = 0;
@@ -40,7 +36,6 @@ function taggedInformation(format: LegacyFormat, text: string) {
   if (read.faults.length > 0) throw new Error(`unreadable: ${read.faults[0]!.code} at line ${read.faults[0]!.line}`);
   const fold = (s: string) => (format === "biblatex" ? s.toLowerCase() : s);
   const entries = read.entries.map((e) => {
-    // Field order is free; the order of one name's values is not.
     const fields = new Map<string, string[]>();
     for (const f of e.fields) fields.set(fold(f.name), [...(fields.get(fold(f.name)) ?? []), `${f.encoding}:${f.value}`]);
     return JSON.stringify([e.key ?? null, fold(e.type ?? ""), [...fields].sort(([a], [b]) => (a < b ? -1 : 1))]);

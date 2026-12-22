@@ -1,7 +1,3 @@
-// Which project the MCP tools use when the session's directory is not in one
-// (US-122-AC9; CONTRACT-005 N, "The project"): a bounded search below, the only
-// project found is used and named, several are listed and none is picked until
-// one is named, and the command line names what is below the --project it got.
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,7 +15,6 @@ const marker = (dir: string) => {
   writeFileSync(join(dir, "stemma.json"), "{}");
 };
 
-/** The tools for a session started in `session`, and a call that gives the words, the data and whether it failed. */
 function session(session: string) {
   const tools = mcpTools({ sessionDirectory: session, dataDirectory: join(temporary(), "data"), open: async () => false });
   const call = async (name: string, args: Record<string, unknown> = {}) => {
@@ -70,7 +65,6 @@ describe("US-122-AC9: the MCP tools in a directory above the project", () => {
       const search = await call("search", { text: "reef", limit: 1 });
       expect([search.error, search.data.project, search.data.project_found]).toEqual([false, "evidence", "below"]);
       expect(search.words).toContain("in a folder below the session's directory");
-      // The name of the only project may be given too.
       expect((await call("status", { project: "evidence" })).data).toMatchObject({ project, found: "named" });
     } finally {
       await tools.close();
@@ -96,7 +90,6 @@ describe("US-122-AC9: the MCP tools in a directory above the project", () => {
       for (const project of ["/", repository, "../evidence", "./evidence", "evidence/", "books//first", "books\\first", "C:evidence", "", 3, ["evidence"], "x".repeat(257)]) {
         expect([project, (await call("status", { project })).code]).toEqual([project, "bad_arguments"]);
       }
-      // stop takes the name too, and stops whatever runs.
       expect((await call("stop", { project: "evidence" })).error).toBe(false);
     } finally {
       await tools.close();

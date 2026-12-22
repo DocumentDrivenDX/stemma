@@ -1,7 +1,3 @@
-// Right-to-left words and fonts in a chapter build (CONTRACT-006 G,
-// "Right-to-left text and fonts"), as far as the Typst source. What the pages
-// then hold is tested through the command line in chapter-build-cli.test.ts.
-// All text is invented.
 import { describe, expect, test } from "bun:test";
 import { type Book, bookFonts, buildBook, builtInFace, lastDirection, rightToLeft, textFamilies } from "@stemma/publish";
 import { type BookChange, bookCorpus, FIRST } from "./chapter-book.ts";
@@ -54,10 +50,8 @@ describe("note numbers beside right-to-left words", () => {
     const spanned = body(one(`# A\n\n[${HEBREW}[^a] ${HEBREW}]{lang="he" dir="rtl"} end.\n\n[^a]: An English note [@volume1850 page="1"].\n`));
     expect(spanned).toContain(`#stemma-footnote(1, [#set text(dir: ltr, lang: "en")\n#"An English note `);
     expect(spanned).toContain(`];${MARK}#" end.";`);
-    // A citation in right-to-left running text becomes a note, set left to right too.
     const cited = body(one(`# A\n\n> ${HEBREW} [@volume1850 page="1"].\n{lang="he"}\n`));
     expect(cited).toContain('#stemma-footnote(1, [#set text(dir: ltr, lang: "en")\n');
-    // An endnote is printed outside the quotation, so it needs no setting.
     const ended = body(one(`# A\n\n> ${HEBREW}.[^en-a]\n{dir="rtl"}\n\n[^en-a]: At the end.\n`));
     expect(ended).not.toContain("#set text(dir: ltr");
   });

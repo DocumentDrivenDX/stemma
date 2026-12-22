@@ -1,5 +1,3 @@
-// The two launchers and the hosted workflows, read as text (SD-010; ADR-007).
-// Nothing here runs PowerShell or a workflow.
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,7 +22,6 @@ describe("the PowerShell launcher says what the shell launcher says", () => {
   });
 
   test("Bun is started with every isolation flag, and the data directory is passed on", () => {
-    // The same flags, but for the name of the empty file, which is Windows's own.
     const flags = ISOLATION_FLAGS.map((f) => (f.startsWith("--config=") ? "--config=NUL" : f));
     expect(ps1).toContain(`$isolation = @(${flags.map((f) => `'${f}'`).join(", ")})`);
     expect(ps1).toContain("STEMMA_DATA = $data");
@@ -74,14 +71,11 @@ describe("hosted runs are for release tags only, and advisory (ADR-007)", () => 
 
   test("publishing depends on no other job and no other workflow", () => {
     const publish = workflow("publish.yml");
-    // Only the job that attaches the release file waits, for the release and for the file it attaches.
     expect(Object.entries(publish.jobs).flatMap(([name, job]) => (job.needs === undefined ? [] : [[name, job.needs]])))
       .toEqual([["attach", ["release", "release-file"]]]);
-    // What it does, not what its comments say: it runs no test.
     expect(JSON.stringify(publish)).not.toMatch(/workflow_run|tests\.yml|dev\.sh (?:tests|all|check)/);
   });
 
-  // The step runs on Linux; here it is run with a Unix shell and Unix paths.
   test.skipIf(process.platform === "win32")("publishing still succeeds when another plugin was published meanwhile, and stops if stemma was", () => {
     const steps = workflow("publish.yml").jobs.publish!.steps as { name?: string; run?: string }[];
     const script = steps.find((step) => step.name === "Commit and push")!.run!;
@@ -92,7 +86,6 @@ describe("hosted runs are for release tags only, and advisory (ADR-007)", () => 
       const commit = (path: string, text: string) =>
         `mkdir -p ${dirname(path)} && echo ${text} > ${path} && git add -A && git -c user.name=a -c user.email=a@example.invalid commit -qm ${text}`;
       expect(sh(root, `git init -q --bare -b main market.git && git clone -q market.git other 2>/dev/null && cd other && git checkout -qb main && ${commit("plugins/stemma/file", "old")} && git push -q origin main`).exitCode).toBe(0);
-      // The release's shallow checkout, then someone else's push, then its own change.
       expect(sh(root, `git clone -q --depth 1 file://${root}/market.git release`).exitCode).toBe(0);
       expect(sh(join(root, "other"), `${commit(theirs, "theirs")} && git push -q origin main`).exitCode).toBe(0);
       expect(sh(join(root, "release"), "echo new > plugins/stemma/file").exitCode).toBe(0);
