@@ -1,9 +1,4 @@
-// A highlight on an original (CONTRACT-005 M, "Highlighting on originals"): what
-// the server answers, how an estimate on a scan was derived, and the words for
-// each reason it draws nothing. The words are fixed: none holds a path or text
-// from a file. This module is in the served page too.
 
-/** A box as fractions of the page as drawn, from its top left corner. */
 export interface HighlightBox { left: number; top: number; width: number; height: number }
 
 export const NO_HIGHLIGHT = {
@@ -50,7 +45,6 @@ export const NO_HIGHLIGHT = {
 
 export type NoHighlightReason = keyof typeof NO_HIGHLIGHT;
 
-/** How each estimate was derived, said to the reader. */
 export const ESTIMATE_METHODS = {
   ocr_layer_offsets: "The boxes are where text that is not seen on the page, as a scan’s recognition text is not, puts the passage’s letters. The page’s text, read again, is exactly the source text’s page.",
   ocr_layer_match: "The passage’s recorded places could not be used on this page, so the quoted words were looked for in text that is not seen on it, as a scan’s recognition text is not, allowing for some wrong letters. The boxes are where that text puts the place found.",
@@ -62,29 +56,21 @@ interface Boxed { sha256: string; page: number; page_count: number; boxes: Highl
 
 export type Highlight =
   | ({ state: "boxes" } & Boxed)
-  /** A place on a scan that nothing checks against the picture. It is never shown as a highlight. */
   | ({ state: "estimate"; method: EstimateMethod } & Boxed)
   | { state: "none"; reason: NoHighlightReason; why: string };
 
-/** The quoted words and what stands before and after them in the source text, to look for them where its page cannot be matched exactly. */
 export interface HighlightWords { quoted: string; before: string; after: string }
 
 export const noHighlight = (reason: NoHighlightReason): Highlight & { state: "none" } => ({ state: "none", reason, why: NO_HIGHLIGHT[reason] });
 
-/** What a page read again must show for boxes to be placed: all of it from the record and its source file. */
 export interface HighlightTarget {
   sha256: string;
   size: number;
-  /** The page of the PDF, counted from 1, and the recorded number of pages. */
   page: number;
   page_count: number;
-  /** SHA-256 of the part's text, every line of every block in file order. */
   text_sha256: string;
-  /** Where the quoted words lie in that text, as string offsets. None where they are not known. */
   ranges: [number, number][];
-  /** The digest and the ranges are of the text with all white space left out, as where the source text sets code on a grid. */
   unspaced?: true;
-  /** Why no highlight can be placed, whatever the page shows. An estimate on a scan still can be. */
   refused?: "hyphen_split" | "unsupported_text";
   words?: HighlightWords;
 }

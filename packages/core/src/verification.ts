@@ -1,6 +1,3 @@
-// Comparison runs, text reviews and coverage (CONTRACT-001 G, FR-88, FR-89).
-// A run or a review binds to the text digest of each page it looked at, so it
-// goes stale exactly when that text changes. None of this blocks anything.
 import {
   type Corpus, idOf, isObject, type JsonObject, type LoadedFile, type LoadedPart, type LoadedText, madeOnce, recordedConverter, rulesFor, sha256, streamsOf, textDigest,
 } from "@stemma/records";
@@ -9,26 +6,15 @@ import { activeWhere } from "./corpus-index.ts";
 const list = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isObject) : []);
 const atOf = (data: JsonObject, field: string): string => String(isObject(data[field]) ? data[field].at : "");
 
-/** The reconversion runs of a source file, newest first. */
 export const reconversions = (corpus: Corpus, text: string): LoadedFile[] =>
   activeWhere(corpus, "comparison_run", "text", text).filter((r) => r.data!.method === "reconversion")
     .sort((a, b) => atOf(b.data!, "run").localeCompare(atOf(a.data!, "run")) || (a.path < b.path ? 1 : -1));
 
-/**
- * What a run binds to on one page. A fresh conversion is compared with the
- * as-converted reading, so marking a change as a person's correction ends it even
- * though the words now read the same.
- */
 export const comparedDigest = (method: string, blocks: Parameters<typeof streamsOf>[0]): string =>
   method === "reconversion" ? madeOnce(blocks, "reconversion digest", () => sha256(`${textDigest(blocks)}\n${asConverted(blocks)}`)) : textDigest(blocks);
 
 const byPart = new WeakMap<LoadedPart, Map<string, string>>();
 
-/**
- * `comparedDigest` of a part's blocks, made once for the part, so that asking
- * again does not parse its text again once that was let go. Any method but
- * `reconversion` gives the part's text digest.
- */
 export function partDigest(method: string, part: LoadedPart): string {
   const kind = method === "reconversion" ? method : "text";
   let made = byPart.get(part);
@@ -38,11 +24,6 @@ export function partDigest(method: string, part: LoadedPart): string {
   return digest;
 }
 
-/**
- * Whether a run still describes the text, made with the tools this version has.
- * Stemma's own converter is asked for the rules this text was made with, so a
- * newer set of rules ends no run on a text made under an older one.
- */
 export function currentRun(run: JsonObject, text: LoadedText, tools: Record<string, string>): boolean {
   const now = new Map(text.parts.map((p) => [p.index, partDigest(String(run.method), p)]));
   const pages = list(run.pages);
@@ -53,7 +34,6 @@ export function currentRun(run: JsonObject, text: LoadedText, tools: Record<stri
   return pages.length === now.size && list(run.tools).every((t) => used(String(t.name)) === undefined || used(String(t.name)) === t.version);
 }
 
-/** What a review of one scope binds to on one page. */
 export function reviewDigest(text: LoadedText, scope: string, index: number): string | undefined {
   const part = text.parts.find((p) => p.index === index);
   if (!part) return undefined;
@@ -80,12 +60,10 @@ export interface Coverage {
   directory: string;
   method: string;
   parts: number;
-  /** Parts a person has reviewed whole, with a current review. */
   reviewed_by_person: number;
   stale_reviews: number;
   flags: number;
   runs: RunCoverage[];
-  /** Present when the text is not in this copy of the project, so nothing about it could be looked at. */
   not_held?: boolean;
 }
 
@@ -136,7 +114,6 @@ export function coverageWords(c: Coverage): string {
 
 export interface WordDiff { words: number; differing: number; differences: { reading: string; other: string }[] }
 
-/** Word-by-word differences between two readings, with both readings of each stretch that differs. */
 export function diffWords(reading: string, other: string, most = 20): WordDiff {
   const a = reading.split(/\s+/).filter(Boolean);
   const b = other.split(/\s+/).filter(Boolean);
@@ -152,7 +129,6 @@ export function diffWords(reading: string, other: string, most = 20): WordDiff {
   const x = a.slice(start, endA);
   const y = b.slice(start, endB);
   if (x.length === 0 && y.length === 0) return { words, differing: 0, differences: [] };
-  // Past this size the whole differing stretch is reported as one difference.
   if (x.length * y.length > 4_000_000) {
     return { words, differing: Math.max(x.length, y.length), differences: [{ reading: x.slice(0, 40).join(" "), other: y.slice(0, 40).join(" ") }] };
   }
@@ -186,7 +162,6 @@ export function diffWords(reading: string, other: string, most = 20): WordDiff {
   return { words, differing, differences };
 }
 
-/** The committed reading of a part as it was converted: a person's corrections undone, all streams. */
 export function asConverted(blocks: Parameters<typeof streamsOf>[0]): string {
   const s = streamsOf(blocks, true);
   return [s.main, s.notes, s.furniture].join("\n");

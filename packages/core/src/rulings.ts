@@ -1,9 +1,3 @@
-// Batch editorial rulings (`ruling record` and `ruling list`; CONTRACT-002 B17).
-// Records each author ruling dated as a `governing_entry` in the project's
-// `decision_log` (under `x["stemma.ruling"]`, per CONTRACT-001 K), and
-// optionally writes linked entries into `changelog` (and `errata` when a cause
-// is stated) for `accept` and `modify` rulings.
-// A ruling records what the author decided; it is never proof of accuracy.
 import {
   canonical, type Corpus, idOf, isCalendarDate, isObject, type JsonObject, KINDS, parseJson, JsonUnreadable, RECORD_SCHEMA, recordPath,
 } from "@stemma/records";
@@ -156,7 +150,6 @@ function parseJsonValue(input: string): unknown {
   return parsed.value;
 }
 
-/** Splits PR #9's repeated-citation suffix (`cit-...#2`) into base citation ID and occurrence. */
 export function splitCitationRef(raw: string): { citation: string; occurrence?: number } {
   const match = CITATION_REF.exec(raw);
   if (!match) return { citation: raw };
@@ -166,7 +159,6 @@ export function splitCitationRef(raw: string): { citation: string; occurrence?: 
     : { citation: match[1]! };
 }
 
-/** Parses one ruling object or an array of ruling objects from JSON input. */
 export function parseRulingInput(input: string): RulingInput[] {
   const value = parseJsonValue(input);
   const rawList = Array.isArray(value) ? value : isObject(value) ? [value] : null;
@@ -218,7 +210,6 @@ export function parseRulingInput(input: string): RulingInput[] {
   return out;
 }
 
-/** Deterministic fingerprint of ONLY sheet-owned cells, independent of file-owned `proposed_fix`. */
 function sheetCellFingerprint(r: {
   decision: RulingDecision;
   citation?: string | undefined;
@@ -242,14 +233,12 @@ export interface SheetParseResult {
   skipped: SkippedSheetRow[];
 }
 
-/** Extracts rulings and `Q` (spot-check) requests from a `docsync.sheet/1` JSON ledger file. */
 export function parseRulingsFromSheet(text: string, actorName?: string): SheetParseResult {
   const value = parseJsonValue(text);
   if (!isObject(value) || value.schema !== "docsync.sheet/1" || !Array.isArray(value.columns) || !Array.isArray(value.rows)) {
     throw new InvalidInput("The sheet file must be a valid docsync.sheet/1 JSON ledger with columns and rows.");
   }
 
-  // Validate column ownership: `ruling` (and `fix`, `specialist`, `note` when present) must be sheet-owned.
   const ownerById = new Map<string, string>();
   for (const col of value.columns) {
     if (!isObject(col)) continue;
@@ -289,7 +278,6 @@ export function parseRulingsFromSheet(text: string, actorName?: string): SheetPa
     const rawRuling = typeof row.ruling === "string" ? row.ruling.trim() : "";
     if (!rawRuling) continue;
 
-    // Respect `reviewer` attribution if filled with a different name than `--actor`.
     const reviewer = typeof row.reviewer === "string" ? row.reviewer.trim() : "";
     if (actorFold && reviewer !== "" && reviewer.toLowerCase() !== actorFold) {
       skipped.push({
@@ -437,7 +425,6 @@ function rulingEntryLinkOf(data: JsonObject): string | undefined {
   return typeof data.x["stemma.ruling_entry"] === "string" ? data.x["stemma.ruling_entry"] : undefined;
 }
 
-/** Plans atomic writes for a batch of author rulings (plus optional changelog & errata entries). */
 export function planRulings(request: RulingRequest): RulingPlan {
   const { corpus, items, actor, now, token } = request;
   if (actor.kind !== "person") {
@@ -460,7 +447,6 @@ export function planRulings(request: RulingRequest): RulingPlan {
     }
   }
 
-  // Create governing records lazily only when an entry is actually written to them.
   const ensureGoverning = (kind: "decision_log" | "changelog" | "errata"): string => {
     const existing = governingByType.get(kind);
     if (existing) return existing;
@@ -474,7 +460,6 @@ export function planRulings(request: RulingRequest): RulingPlan {
     return id;
   };
 
-  // Index ONLY the latest recorded ruling per target so A -> K -> A records the return to A.
   const existingRulings = listRulings(corpus);
   const latestByTarget = new Map<string, RecordedRuling>();
   for (const r of existingRulings) {
@@ -530,7 +515,6 @@ export function planRulings(request: RulingRequest): RulingPlan {
       assertValid("GoverningEntry", "governing_entry", changelogJson);
       files.push({ path: recordPath("governing_entry", changelogEntry), text: changelogJson });
     }
-    // US-063: an erratum explains an error; write one only when a cause is stated.
     if (needErrata && item.cause) {
       errataEntry = `${KINDS.governing_entry!.prefix}${token()}`;
       const errataJson = canonical({
@@ -561,7 +545,6 @@ export function planRulings(request: RulingRequest): RulingPlan {
     const item = items[i]!;
     const label = item.citation ?? `Ruling #${i + 1}`;
 
-    // Screen EVERY finalized field for local paths, credentials, and secret parameters (both --input and --from-sheet).
     refuseUnsafe(item as unknown as JsonObject, label);
 
     const key = targetKey(item);
@@ -570,10 +553,7 @@ export function planRulings(request: RulingRequest): RulingPlan {
     const version = item.version ?? request.version;
     const code = RULING_CODES[item.decision];
 
-    // Check duplicate against the LATEST ruling for this target BEFORE active-reference checks,
-    // so an unchanged ruling on an already-retired citation is cleanly skipped rather than failing.
     if (request.fromSheet && latest && item.sheet_fingerprint !== undefined && latest.sheet_fingerprint === item.sheet_fingerprint) {
-      // Backfill missing changelog/errata entries if `--log-changes` was added on a later run.
       if (request.logChanges && (item.decision === "accept" || item.decision === "modify")) {
         const needCh = !latest.changelog_entry;
         const needErr = Boolean(item.cause) && !latest.errata_entry;
@@ -594,7 +574,6 @@ export function planRulings(request: RulingRequest): RulingPlan {
       continue;
     }
 
-    // Validate references (skip-and-report for sheets; strict exit 5 for --input).
     if (item.chapter && !activeChapters.has(item.chapter)) {
       if (request.fromSheet) {
         skipped.push({ citation_id: label, reason: "unknown_chapter", detail: `Chapter ${item.chapter} is not an active chapter record.` });
@@ -722,7 +701,6 @@ export interface RulingFilter {
   specialist?: string;
 }
 
-/** Lists active author rulings recorded in the project's `decision_log`, sorted chronologically. */
 export function listRulings(corpus: Corpus, filter: RulingFilter = {}): RecordedRuling[] {
   const decisionLogs = new Set(
     activeRecords(corpus, "governing_record")
@@ -800,10 +778,6 @@ export function listRulings(corpus: Corpus, filter: RulingFilter = {}): Recorded
   return sortRulings(out);
 }
 
-/**
- * Sorts rulings chronologically, breaking same-second ties by `supersedes` chain
- * depth and monotonic `sequence` before falling back to record ID.
- */
 function sortRulings(rulings: RecordedRuling[]): RecordedRuling[] {
   const byId = new Map(rulings.map((r) => [r.id, r]));
   const depthCache = new Map<string, number>();
@@ -827,7 +801,6 @@ function sortRulings(rulings: RecordedRuling[]): RecordedRuling[] {
   );
 }
 
-/** Returns only the latest ruling for each target (`citation#occurrence` or `claim`), plus untargeted rulings. */
 export function currentRulings(corpus: Corpus): RecordedRuling[] {
   const all = listRulings(corpus);
   const latest = new Map<string, RecordedRuling>();
