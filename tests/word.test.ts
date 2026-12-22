@@ -1,5 +1,3 @@
-// The Word reader over DOCX files built here from invented text (CONTRACT-003 F
-// and G; SD-015 BR-1502 and BR-1503). No file saved by a real tool is tested.
 import { describe, expect, test } from "bun:test";
 import { deflateRawSync } from "node:zlib";
 import { matchAuthorDate, readWord, WORD_LIMITS, WordError, type WordItem, type WordLimits, type WordReading } from "../packages/intake/src/index.ts";
@@ -195,7 +193,6 @@ describe("Word reader: comments (INT-10)", () => {
     expect(reading.comments[1]!.anchoredText).toBeUndefined();
     expect(reading.comments[2]!.from).toMatchObject({ paragraph: 2, start: 9, end: 9 });
     expect(reading.comments[3]).toMatchObject({ onRemovedText: true, anchoredText: "" });
-    // The box's paragraph holds no text of its own, so the place is between paragraphs.
     expect(reading.comments[4]!.from).toMatchObject({ after: 4 });
     expect(items(reading, "missing_comment").map((i) => i.detail)).toEqual(["comment 8"]);
     expect(JSON.stringify(reading)).not.toContain("REMOVED");
@@ -230,7 +227,6 @@ describe("Word reader: fields (INT-04, detection only)", () => {
     expect(reading.fields[0]).toMatchObject({ instruction: ' ADDIN ZOTERO_ITEM CSL_CITATION {"citationItems":[]} ', from: { paragraph: 0, start: 2 }, to: { paragraph: 0, end: 14 } });
     expect(reading.fields[2]).toMatchObject({ data: "aW52ZW50ZWQ=", instruction: " ADDIN EN.CITE <EndNote></EndNote> " });
     expect(reading.fields[4]).toMatchObject({ from: { paragraph: 4, start: 0 }, to: { paragraph: 5 } });
-    // A field inside another's instruction gives its result to that instruction.
     expect(reading.fields.slice(5, 7).map((f) => f.instruction)).toEqual(["PAGE", "IF 12 = 1"]);
     expect(reading.fields[7]).toMatchObject({ instruction: ' XE "weirs" ', from: { paragraph: 7, start: 0 }, to: { paragraph: 7, start: 0 } });
     expect(reading.fields[8]).toMatchObject({ data: "ZGF0YQ==" });
@@ -239,7 +235,6 @@ describe("Word reader: fields (INT-04, detection only)", () => {
 });
 
 describe("Word reader: every text value is accounted for (BR-1502, INT-06)", () => {
-  // Each TOKEN is a different invented word, put somewhere a reader could lose it.
   const box = (inner: string) => textBox(p(r(inner)));
   const alternate = (choice: string, fallback: string, requires = "wps") => `<mc:AlternateContent><mc:Choice Requires="${requires}">${choice}</mc:Choice><mc:Fallback>${fallback}</mc:Fallback></mc:AlternateContent>`;
   const body =
@@ -290,7 +285,6 @@ describe("Word reader: every text value is accounted for (BR-1502, INT-06)", () 
   const outputs = {
     document: texts(reading).join("\n"),
     comments: reading.comments.map((c) => c.text).join("\n"),
-    // Hidden text is in the document too; its item only says where it is.
     items: reading.items.filter((i) => i.kind !== "hidden_text").map((i) => i.text).join("\n"),
     fields: reading.fields.map((f) => `${f.instruction} ${f.data ?? ""}`).join("\n"),
   };
@@ -299,7 +293,6 @@ describe("Word reader: every text value is accounted for (BR-1502, INT-06)", () 
     const seeded = new Set(Object.values(entries).join("\n").match(/TOK[A-Za-z]+(?:-host)?/g)!);
     expect(seeded.size).toBeGreaterThan(40);
     const all = Object.values(outputs).join("\n");
-    // A text box written twice, once as a fallback, is one box.
     expect(Object.fromEntries([...seeded].map((token) => [token, all.split(token).length - 1]))).toEqual(Object.fromEntries([...seeded].map((token) => [token, 1])));
     expect(JSON.stringify(reading)).not.toMatch(/GONE|SUPPORT|12345/);
   });
@@ -338,13 +331,11 @@ describe("Word reader: every text value is accounted for (BR-1502, INT-06)", () 
       "word/charts/chart1.xml": "reported", "word/diagrams/data1.xml": "reported", "word/novel.xml": "reported",
       "word/chunk.html": "reported", "word/media/image1.png": "not_read", "word/styles.xml": "support",
     });
-    // An imported chunk kept where a settings part would be is still reported.
     const rels = `<Relationships><Relationship Id="c" Type="x/aFChunk" Target="settings.xml"/></Relationships>`;
     const moved = read(p(r("a")), { "word/_rels/document.xml.rels": rels, "word/settings.xml": "<s>Chunk kept aside.</s>" });
     expect(items(moved, "other_part").map((i) => i.text)).toEqual(["Chunk kept aside."]);
     const { values, converted, removed, reported, layout, duplicate } = reading.account;
     expect(converted + removed + reported + layout + duplicate).toBe(values);
-    // Counted apart from the reader: the non-blank text values of the XML parts it examines.
     const apart = Object.entries(entries)
       .filter(([name]) => name.endsWith(".xml") && !["[Content_Types].xml", "word/styles.xml"].includes(name))
       .reduce((n, [, xml]) => n + (xml.replace(/<\?[^>]*\?>/g, "").replace(/<!\[CDATA\[(.*?)\]\]>/g, "$1<x/>").match(/>[^<]*[^<\s][^<]*(?=<)/g)?.length ?? 0), 0);
@@ -370,7 +361,6 @@ describe("Word reader: untrusted input (INT-07, INT-08, CONTRACT-003 G)", () => 
   };
   const good = word(p(r("Fine.")));
   const main = (xml: string) => zip({ "word/document.xml": xml });
-  /** The archive with a field of its first directory entry changed. */
   const patched = (change: (data: Buffer, entry: number) => void) => {
     const data = Buffer.from(good);
     change(data, data.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])));
@@ -463,11 +453,9 @@ describe("Word reader: untrusted input (INT-07, INT-08, CONTRACT-003 G)", () => 
     expect(code(word(p(r("a".repeat(1024 * 1024)))))).toBe("read");
     expect(code(word(p(r("a".repeat(1024 * 1024 + 1)))))).toBe("input_limit");
     expect(code(word(p(r("é".repeat(600_000)))))).toBe("input_limit");
-    // Comments do not split one text value into several small ones.
     expect(code(word(p(`<w:r><w:t>${"abcd<!---->".repeat(30)}</w:t></w:r>`)), { text_value_bytes: 100 })).toBe("input_limit");
     expect(code(word(p(r("a".repeat(60)) + r("b".repeat(60)))), { text_value_bytes: 100 })).toBe("input_limit");
     expect(code(word(p(`<w:hyperlink w:tooltip="${"a".repeat(1024 * 1024 + 1)}"/>`)))).toBe("input_limit");
-    // Embedded data has the larger cap.
     const embedded = (size: number) => word(p(fc("begin") + instr("a".repeat(size)) + fc("end")));
     expect(code(embedded(2 * 1024 * 1024))).toBe("read");
     expect(code(embedded(8 * 1024 * 1024 + 1))).toBe("input_limit");
