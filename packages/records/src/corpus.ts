@@ -1,4 +1,3 @@
-// Loading a whole project from file bytes, and the rules that span records.
 import type { AssetRead } from "./image-path.ts";
 import { documentPatterns, type DocumentsRead } from "./documents.ts";
 import {canonical, compareCodePoints, decodeUtf8, digest, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
@@ -11,30 +10,23 @@ import {
 import { isObject, type Problem, type Reference, validatePart, validateProject, validateRecord } from "./validate.ts";
 
 export interface SourceFile {
-  /** Project-relative, with `/` separators. */
   path: string;
-  /** Absent when the file could not be read, for example a symbolic link. */
   bytes?: Uint8Array;
 }
 
-/** `report/report.json` and the template it names, as read without following a link. */
 export interface ReportInput {
   spec: SourceFile;
-  /** Absent when report.json names no template that may be read. */
   template?: SourceFile;
-  /** Why the report cannot be read, when it is for more than a file's own bytes. */
   problem?: string;
 }
 
 export interface LoadedFile {
   path: string;
   bytes?: Uint8Array;
-  /** `ok` files take part in checks, including files that break a rule. */
   state: "ok" | "unreadable" | "version_unsupported" | "stray";
   unreadable?: JsonUnreadable["problem"] | "cannot_open" | "catalog_withheld";
   data?: JsonObject;
   canonical?: boolean;
-  /** False when rewriting the file in canonical form would change a value. */
   formattable: boolean;
   problems: Problem[];
   references: Reference[];
@@ -70,7 +62,6 @@ export function loadFile(file: SourceFile, type: "record" | "project"): LoadedFi
   const loaded: LoadedFile = {
     ...base,
     state: "ok",
-    // CRLF from a checkout does not make a record non-canonical (US-085-AC6).
     canonical: text.replace(/\r\n/g, "\n") === canonical(value),
     formattable: forbidden.length === 0,
     problems: [
@@ -86,55 +77,28 @@ export function loadFile(file: SourceFile, type: "record" | "project"): LoadedFi
 export interface ProjectContent {
   settings: SourceFile;
   records: SourceFile[];
-  /** Every file under sources/. */
   sources: SourceFile[];
-  /** Files under catalog/ when the checkout expects or holds segments. */
   catalog?: SourceFile[];
   ignoredCatalog?: () => { path: string; rule: string }[];
-  /**
-   * The catalog paths Git and the write journal require. `unverifiable` when neither can say,
-   * in which case the lines present are loaded and completeness is reported as not checked.
-   */
   catalogExpectation?: { paths: string[] } | { unverifiable: true };
-  /** Committed history lost a line, a current head still reaches a reverted line, or the history check cannot be finished. Pending saves are not this. */
   catalogHistory?: { loss: CatalogLoss[]; resurrected: CatalogRevertFinding[]; reverted: ReadonlyMap<string, Set<string>>; rolledBack?: ReadonlySet<string> } | { unverifiable: true };
-  /** Open pending saves on this worktree, so a missing segment can name the save. */
   catalogSaves?: { id: string; add: string[] }[];
   rules?: SourceFile;
   manuscript: SourceFile[];
-  /** Every file under research/: the author's and the assistant's research notes. */
   research: SourceFile[];
-  /** The assembled report that `graph export` shows (CONTRACT-005 L). */
   report?: ReportInput;
-  /** Paths of the binary files that the project's repository holds or would take in. Finding them reads every file, so only a check asks. */
   binaries?: () => string[];
-  /**
-   * Reads one file of the project that a record names, such as a figure's image, without following a link or leaving the
-   * project. Only what looks at figures asks. Not part of the corpus digest.
-   */
   asset?: (path: string) => AssetRead;
-  /**
-   * Reads the files the patterns of `Project.documents` name, which may lie outside the project (CONTRACT-001 G).
-   * It never writes one. Only a check asks. Not part of the corpus digest.
-   */
   documents?: (patterns: string[]) => DocumentsRead;
 }
 
-/** One part of a source file: a page, or a section of a source with no pages. */
 export interface LoadedPart {
   index: number;
   path: string;
   front: JsonObject;
-  /**
-   * For a part read from a file, parsed from its bytes as read, and kept only
-   * while room allows (`SOURCE_TEXT_KEPT`): another reading may give another
-   * array, with the same blocks. Nothing changes them, and nothing may keep
-   * anything under one of them alone.
-   */
   readonly blocks: Block[];
 }
 
-/** Why a source file's parts cannot be relied on (CONTRACT-007 H; `source.pages`). */
 export interface Damage {
   code: "part_missing" | "part_edited" | "part_unlisted" | "part_unreadable" | "part_index" | "part_sequence" | "page_count";
   path: string;
@@ -142,45 +106,31 @@ export interface Damage {
 }
 
 export interface LoadedText {
-  /** The manifest, which is also in `records`. */
   manifest: LoadedFile;
-  /** `sources/<name>`. */
   directory: string;
   parts: LoadedPart[];
   damage: Damage[];
-  /** Intact, with nothing wrong in its manifest's or parts' form: checks may use the text. */
   usable: boolean;
-  /** The manifest is sound and none of the parts it lists is here (CONTRACT-007 H). This is not damage. */
   notHeld: boolean;
 }
 
 export interface Corpus {
   settings: LoadedFile;
   records: LoadedFile[];
-  /** Part files, for record.valid. */
   partFiles: LoadedFile[];
-  /** Source files by the ID of their manifest. */
   texts: Map<string, LoadedText>;
   sources: SourceFile[];
-  /** Catalog files, raw, when this commit has a catalog. The corpus digest uses their bytes. */
   catalogFiles: SourceFile[];
   catalog?: CatalogRead & { ignored?: ProjectContent["ignoredCatalog"]; unverifiable: boolean; saves: { id: string; add: string[] }[]; reverted: ReadonlyMap<string, Set<string>> };
 
-  /** Reverted lines a current head still reaches, or a history check that could not be finished. Absent when there is nothing to report. */
   catalogRevert?: { unverifiable: true } | { findings: CatalogRevertFinding[] };
-  /** Readable records by ID. */
   byId: Map<string, LoadedFile>;
   rules?: SourceFile;
   manuscript: SourceFile[];
-  /** The assembled report, when the project has one. Not part of the corpus digest. */
   report?: ReportInput;
-  /** Notes, not records or evidence: outside the corpus digest. */
   research: SourceFile[];
-  /** Binary files in the repository, by path. A project holds none. */
   binaries: () => string[];
-  /** A file of the project that a record names (`ProjectContent.asset`). A corpus made from bytes alone has none. */
   asset: (path: string) => AssetRead;
-  /** The documents outside the manuscript that `stemma.json` names, read once when first asked (`ProjectContent.documents`). */
   documents: () => DocumentsRead;
 }
 
@@ -228,11 +178,6 @@ function checkKeys(sources: LoadedFile[]): void {
   }
 }
 
-/**
- * CONTRACT-001 G: the latest decision on a source by `decided.at` sets its
- * `admission`. A source with no decision record is left as it says. Of
- * decisions made at the same time, agreeing with any one is enough.
- */
 function checkAdmissions(records: LoadedFile[], byId: Map<string, LoadedFile>): void {
   const latest = new Map<string, { at: number; decisions: LoadedFile[] }>();
   for (const file of records) {
@@ -255,7 +200,6 @@ function checkAdmissions(records: LoadedFile[], byId: Map<string, LoadedFile>): 
 function checkReferences(file: LoadedFile, byId: Map<string, LoadedFile>, unreadableIds: Set<string>): void {
   for (const reference of file.references) {
     const target = byId.get(reference.id);
-    // An unreadable target is already reported as such.
     if (!target && unreadableIds.has(reference.id)) continue;
     const code = !target ? "reference_missing"
       : !reference.allowed.includes(String(target.data!.kind)) ? "reference_wrong_kind" : undefined;
@@ -292,14 +236,11 @@ function loadManifest(file: SourceFile): { loaded: LoadedFile } {
   };
 }
 
-/** Parsed blocks of the parts of one project, by part, weighed by their files' bytes. */
 type ParsedParts = Recent<LoadedPart, Block[]>;
 
-/** A part whose text is held only as the file's bytes, apart from the parts read most recently. */
 function storedPart(file: SourceFile, index: number, front: JsonObject, blocks: Block[], parsed: ParsedParts): LoadedPart {
   const weight = () => file.bytes!.length;
   const again = (): Block[] => {
-    // The same bytes that were parsed when the project was read, so they split and parse as they did then.
     const split = splitFrontMatter(textOf(file)!) as { body: string; bodyLine: number };
     return readBlocks(parseBlocks(split.body, split.bodyLine).blocks);
   };
@@ -373,7 +314,6 @@ function loadText(directory: string, files: Map<string, SourceFile>, manifest: L
   }
   const sound = manifest.state === "ok" && !blocking(manifest.problems);
   const usable = sound && damage.length === 0 && partFiles.every((f) => f.state === "ok" && !blocking(f.problems));
-  // Every listed part is missing and nothing else is wrong: the text is simply not in this copy.
   const notHeld = sound && entries.length > 0 && partFiles.length === 0 && damage.length === entries.length && damage.every((d) => d.code === "part_missing");
   return { text: { manifest, directory, parts, damage, usable, notHeld }, partFiles, strays };
 }
@@ -392,7 +332,6 @@ function checkPageCount(data: JsonObject, path: string, entries: JsonObject[], p
   }
 }
 
-/** `text.md` sliced by the recorded lengths. A missing file is text not held, not a smaller source. */
 function loadMarked(
   directory: string, files: Map<string, SourceFile>, manifest: LoadedFile, parsed: ParsedParts, entries: JsonObject[], paged: boolean,
 ): { text: LoadedText; partFiles: LoadedFile[]; strays: SourceFile[] } {
@@ -449,7 +388,6 @@ function loadMarked(
   return { text: { manifest, directory, parts, damage, usable, notHeld }, partFiles, strays };
 }
 
-/** Source directories, their manifests and parts, and files that do not belong. */
 function loadSources(sources: SourceFile[]) {
   const directories = new Map<string, Map<string, SourceFile>>();
   const strays: SourceFile[] = [];
@@ -486,7 +424,6 @@ function loadSources(sources: SourceFile[]) {
   return { manifests, texts, partFiles, stray };
 }
 
-/** The documents a project names, read when first asked and kept. */
 function readOnce(content: ProjectContent, settings: LoadedFile): () => DocumentsRead {
   let read: DocumentsRead | undefined;
   return () => {
@@ -587,7 +524,6 @@ function catalogRecords(read: CatalogRead, content: ProjectContent, revertedHead
   return records;
 }
 
-/** CONTRACT-001 E. An unreadable file has no canonical form, so its bytes are digested. */
 export function corpusDigest(corpus: Corpus): string {
   const catalog = corpus.catalogFiles.filter((file) => file.path.startsWith("catalog/"));
   const recordDigest = (file: LoadedFile): string => file.data ? digest(file.data) : file.bytes ? sha256(file.bytes) : "unreadable";

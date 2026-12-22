@@ -1,5 +1,3 @@
-// CONTRACT-001 shape and the rules this version enforces. Problems carry codes
-// and field paths only, never record values.
 import { CSL_TYPES, isBibVariable, isDateVariable, LOCATOR_TERMS } from "./csl-terms.ts";
 import { locationProblems, type PlaceProblem } from "./geo.ts";
 import { type Json, type JsonObject, normalizeSentence, sha256 } from "./json.ts";
@@ -27,22 +25,15 @@ export type ProblemCode =
   | PlaceProblem
   | "origin_not_candidate" | "bad_site" | "bad_limit_date" | "limit_dates_reversed" | "decision_not_by_person" | "bad_comment" |"choice_not_by_person" | "choice_digests_differ" | "admission_differs" | "bad_date" | "bad_path" | "secret_in_address" | "activity_not_by_model" | "finding_not_by_model" | "confirmed_without_result" | "bad_guidance_id" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
 
-/** Rules for `inference` and `construct` records, beside those they share with others. */
 export type ArgumentProblemCode = "repeated_entry" | "concludes_on_premise" | "wrong_conclusion_kind" | "relates_to_itself";
 
 export type SupportProblemCode =
   | "support_not_separate" | "support_quote_not_in_passage" | "support_problem_on_supported" | "support_not_by_model" | "empty_value";
 
 export interface Problem {
-  /**
-   * Only `record_invalid` leaves a record out of what is made from records. A
-   * name CSL does not have, and an admission that differs from its decisions,
-   * are reported and the record still takes part.
-   */
   reason: "record_invalid" | "record_misplaced" | "reference_dangling" | "unknown_field" | "csl_term" | "admission_disagrees";
   code: ProblemCode;
   field: string;
-  /** A record ID or file path the problem points at. */
   target?: string;
 }
 
@@ -54,7 +45,6 @@ export const isObject = (value: unknown): value is JsonObject =>
 const invalid = (code: ProblemCode, field: string): Problem => ({ reason: "record_invalid", code, field });
 const unnamed = (code: ProblemCode, field: string): Problem => ({ reason: "csl_term", code, field });
 
-/** The value types whose `label` is a CSL locator term. */
 const LOCATOR_TYPES = new Set(["Locator", "Extent"]);
 
 const TIME = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:([0-5]\d|60)(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
@@ -71,10 +61,6 @@ function checkScalar(value: Json, spec: FieldSpec, name: string, field: string, 
   else if (/sha256$/.test(name) && !/^[0-9a-f]{64}$/.test(value as string)) problems.push(invalid("bad_digest", field));
 }
 
-/**
- * Check one object against a schema type and collect its references.
- * `refPath` is the CONTRACT-001 relationship name, `<kind>.<field path>`.
- */
 export function checkShape(
   typeName: string, value: Json, field: string, refPath: string,
   problems: Problem[], references: Reference[],
@@ -97,7 +83,7 @@ export function checkShape(
       if (name !== "x") problems.push({ reason: "unknown_field", code: "unknown_field", field: at });
       continue;
     }
-    if (item === null) continue; // reported by the parser
+    if (item === null) continue;
     if (spec.many && !Array.isArray(item)) {
       problems.push(invalid("not_a_list", at));
       continue;
@@ -118,7 +104,6 @@ export function checkShape(
 
 const CITATION_KEY = /^[A-Za-z0-9_]([A-Za-z0-9_:.-]{0,126}[A-Za-z0-9_])?$/;
 
-/** Whether this is written as a citation key (CONTRACT-001 C). */
 export const isCitationKey = (key: string): boolean => CITATION_KEY.test(key);
 
 function duplicates(list: Json | undefined, property: string, field: string, problems: Problem[]): void {
@@ -132,11 +117,9 @@ function duplicates(list: Json | undefined, property: string, field: string, pro
   });
 }
 
-/** A source's type, variable names and locator term are CSL's (CONTRACT-001 G; FR-12). */
 function cslRules(record: JsonObject, problems: Problem[]): void {
   const { type } = record;
   if (typeof type === "string" && !CSL_TYPES.has(type)) {
-    // A library import keeps a type that has no CSL counterpart as given, in lowercase (SD-003), and its report says so.
     const kept = Array.isArray(record.legacy) && record.legacy.some((e) => isObject(e) && typeof e.native_type === "string"
       && e.native_type.trim().toLowerCase() === type.toLowerCase());
     if (!kept) problems.push(unnamed("unknown_csl_type", "/type"));
@@ -156,24 +139,16 @@ function cslRules(record: JsonObject, problems: Problem[]): void {
   }
 }
 
-/**
- * What one claim-support answer has to be, whoever states it (CONTRACT-001 G):
- * `support record` refuses an answer that is not, and a record that is not
- * breaks a rule. Fields of the wrong type are the schema's.
- */
 export function supportVerdictProblems(record: JsonObject, passageText: unknown): { code: SupportProblemCode; field: string }[] {
   const out: { code: SupportProblemCode; field: string }[] = [];
-  // The statement is the caller's own; nothing can show that it is so. A record without it is not saved (FR-52).
   if (record.separate_context === false) out.push({ code: "support_not_separate", field: "/separate_context" });
   if (typeof record.model === "string" && record.model.trim() === "") out.push({ code: "empty_value", field: "/model" });
   if (typeof record.quoted === "string") {
     if (record.quoted.trim() === "") out.push({ code: "empty_value", field: "/quoted" });
-    // Only white space and Unicode spelling may differ: a copied no-break space is not visible to the one copying (findVerbatim).
     else if (typeof passageText === "string" && !findVerbatim(passageText, record.quoted)) {
       out.push({ code: "support_quote_not_in_passage", field: "/quoted" });
     }
   }
-  // A verdict of full support that also names a fault says two things at once, and would read as a pass.
   if (record.verdict === "supported" && Array.isArray(record.problems) && record.problems.length > 0) {
     out.push({ code: "support_problem_on_supported", field: "/problems" });
   }
@@ -188,12 +163,10 @@ function supportRules(record: JsonObject, problems: Problem[]): void {
       problems.push(invalid("text_digest_mismatch", `/${digestName}`));
     }
   }
-  // FR-54: a record without the source's digests cannot be told current from stale.
   if (!Array.isArray(record.page_sha256) || record.page_sha256.length === 0) problems.push(invalid("missing_field", "/page_sha256"));
   for (const name of ["prompt_id", "prompt_version"] as const) {
     if (record[name] === "") problems.push(invalid("empty_value", `/${name}`));
   }
-  // The verdict is a model's answer, and the stamp says so.
   if (isObject(record.checked) && isObject(record.checked.by) && typeof record.checked.by.kind === "string" && record.checked.by.kind !== "model") {
     problems.push(invalid("support_not_by_model", "/checked/by/kind"));
   }
@@ -202,7 +175,6 @@ function supportRules(record: JsonObject, problems: Problem[]): void {
 
 const blank = (value: Json | undefined): boolean => typeof value === "string" && value.trim() === "";
 
-/** A reference listed twice in one list. */
 function repeated(list: Json | undefined, field: string, problems: Problem[]): void {
   if (!Array.isArray(list)) return;
   list.forEach((value, i) => {
@@ -210,7 +182,6 @@ function repeated(list: Json | undefined, field: string, problems: Problem[]): v
   });
 }
 
-/** Each owned link entry has a link ID of its own. */
 function linkIds(entries: Json | undefined, field: string, problems: Problem[]): void {
   duplicates(entries, "lid", field, problems);
   if (!Array.isArray(entries)) return;
@@ -221,12 +192,6 @@ function linkIds(entries: Json | undefined, field: string, problems: Problem[]):
   });
 }
 
-/**
- * CONTRACT-001 F: a relation between claims has premises and concludes on a
- * claim, or, when it undercuts, on another relation. Whether the ID names a
- * record of that kind is read from its prefix; whether the record exists is the
- * reference rules'. A conclusion of any other kind is theirs too.
- */
 function inferenceRules(record: JsonObject, problems: Problem[]): void {
   const { premises, conclusion, relation } = record;
   if (Array.isArray(premises) && premises.length === 0) problems.push(invalid("empty_value", "/premises"));
@@ -245,11 +210,6 @@ function inferenceRules(record: JsonObject, problems: Problem[]): void {
   }
 }
 
-/**
- * CONTRACT-001 G. What a construct still lacks (ownership, a definition, a
- * borrowed one's source) breaks no rule: `construct.complete` reports it, so
- * that the entry stays in the register meanwhile.
- */
 function constructRules(record: JsonObject, problems: Problem[]): void {
   if (isObject(record.label) && blank(record.label.value)) problems.push(invalid("empty_value", "/label/value"));
   repeated(record.originators, "/originators", problems);
@@ -263,18 +223,12 @@ function constructRules(record: JsonObject, problems: Problem[]): void {
   });
 }
 
-/** A day that exists, written YYYY-MM-DD. */
 export function isCalendarDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
     && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
 }
 
 
-/**
- * The changelog, errata, decision log and registers, and their entries
- * (CONTRACT-001 G, "Governing records"). A record with no entry is sound, and so
- * is an entry with no date.
- */
 function governingRules(record: JsonObject, problems: Problem[]): void {
   if (record.kind === "governing_record") {
     if (blank(record.name)) problems.push(invalid("empty_value", "/name"));
@@ -289,10 +243,8 @@ function governingRules(record: JsonObject, problems: Problem[]): void {
   }
 }
 
-/** What a voice profile's guidance entry is named by (CONTRACT-002 B7). */
 export const isGuidanceId = (id: string): boolean => id.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(id);
 
-/** A project's extension of a voice profile, and the examples behind a change to it (CONTRACT-001 G). */
 function voiceRules(record: JsonObject, problems: Problem[]): void {
   if (record.kind === "voice_example" && blank(record.text)) problems.push(invalid("empty_value", "/text"));
   if (record.kind !== "voice_profile" || !Array.isArray(record.entries)) return;
@@ -307,9 +259,7 @@ function voiceRules(record: JsonObject, problems: Problem[]): void {
   });
 }
 
-/** What each round choice has to name, so that it says what was decided on what (CONTRACT-001 G, "Takeover rounds"). */
 const CHOICE_NEEDS: Record<string, string[][]> = {
-  // A removal takes a citation out of the text, or a listed source off the bibliography list.
   remove: [["citation", "previous_source"]],
   repoint: [["citation"], ["new_source", "previous_source"]],
   replace: [["citation"], ["previous_source"], ["new_source"]],
@@ -318,7 +268,6 @@ const CHOICE_NEEDS: Record<string, string[][]> = {
   restore_text: [["citation"]],
 };
 
-/** A choice is the author's, names what it decided on, and gives one claim digest for each claim where it gives any. */
 function choiceRules(record: JsonObject, problems: Problem[]): void {
   const needs = typeof record.action === "string" && Object.hasOwn(CHOICE_NEEDS, record.action) ? CHOICE_NEEDS[record.action]! : [];
   for (const oneOf of needs) {
@@ -333,22 +282,14 @@ function choiceRules(record: JsonObject, problems: Problem[]): void {
   }
 }
 
-/** A site as a search limit names it: a host name alone, with no scheme, path, port or user. */
 export const isSiteName = (site: string): boolean =>
   site.length <= 253 && /^([\p{L}\p{N}]([\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+[\p{L}\p{N}-]*\p{L}[\p{L}\p{N}-]*$/u.test(site);
 
-/** A day that exists, or a year alone: what a search's date limit is written as. */
 export const isYearOrDate = (value: string): boolean => /^\d{4}$/.test(value) || isCalendarDate(value);
 
-/**
- * A search and what it found (CONTRACT-001 G, "Searches"). Text that says where
- * something is holds no path on anyone's computer and no user name or password.
- * A search that found nothing, records no limit or ran nowhere is sound.
- */
 function searchRules(record: JsonObject, problems: Problem[]): void {
   if (blank(record.query)) problems.push(invalid("empty_value", "/query"));
   repeated(record.candidates, "/candidates", problems);
-  /** Free text, or with `location` a field that says where something is. A project may be public. */
   const safe = (value: Json | undefined, field: string, location = false) => {
     if (typeof value !== "string") return;
     const why = unsafeText(value, location);
@@ -387,7 +328,6 @@ function searchRules(record: JsonObject, problems: Problem[]): void {
   for (const [name, value] of [["from", from], ["to", to]] as const) {
     if (typeof value === "string" && !isYearOrDate(value)) problems.push(invalid("bad_limit_date", `/bounds/${name}`));
   }
-  // A year stands for all of it, so a limit from a day of a year to that year is in order.
   if (typeof from === "string" && typeof to === "string" && isYearOrDate(from) && isYearOrDate(to) && from.slice(0, Math.min(from.length, to.length)) > to.slice(0, Math.min(from.length, to.length))) {
     problems.push(invalid("limit_dates_reversed", "/bounds/to"));
   }
@@ -396,7 +336,6 @@ function searchRules(record: JsonObject, problems: Problem[]): void {
   }
 }
 
-/** An outline or a chapter specification, and a record of AI work (CONTRACT-001 G, "Plans and AI activity"). */
 function compositionRules(record: JsonObject, problems: Problem[]): void {
   if (record.kind === "plan") {
     if (blank(record.body)) problems.push(invalid("empty_value", "/body"));
@@ -407,18 +346,11 @@ function compositionRules(record: JsonObject, problems: Problem[]): void {
   if (record.kind === "ai_activity") {
     for (const name of ["mode", "model", "summary"] as const) if (blank(record[name])) problems.push(invalid("empty_value", `/${name}`));
     repeated(record.records, "/records", problems);
-    // It records a model's work, so nothing in it may say a person or another model did it.
     const by = isObject(record.performed) ? record.performed.by : undefined;
-    // A record that names no model is reported for that, above.
     if (isObject(by) && !blank(record.model) && (by.kind !== "model" || by.name !== record.model)) problems.push(invalid("activity_not_by_model", "/performed/by"));
   }
 }
 
-/**
- * A finding of a chapter audit is a model's (CONTRACT-001 G, "Audit findings").
- * It is confirmed only by a failing result of a scripted check. A passage the
- * model chose is the model's judgment, so it confirms nothing.
- */
 function auditRules(record: JsonObject, problems: Problem[]): void {
   if (blank(record.text)) problems.push(invalid("empty_value", "/text"));
   repeated(record.passages, "/passages", problems);
@@ -430,10 +362,6 @@ function auditRules(record: JsonObject, problems: Problem[]): void {
   }
 }
 
-/**
- * Places (CONTRACT-001 H). A location with no evidence breaks no rule: the
- * places map lists it as untraced and never draws it.
- */
 function placeRules(record: JsonObject, problems: Problem[]): void {
   if (record.kind === "place" && blank(record.label)) problems.push(invalid("empty_value", "/label"));
   if (record.kind === "place_name" && isObject(record.name) && blank(record.name.value)) problems.push(invalid("empty_value", "/name/value"));
@@ -442,12 +370,10 @@ function placeRules(record: JsonObject, problems: Problem[]): void {
   for (const { code, field } of locationProblems(record)) problems.push(invalid(code, field));
 }
 
-/** Rules the schema cannot express, for the kinds this version covers. */
 function checkRules(record: JsonObject, problems: Problem[]): void {
   placeRules(record, problems);
   governingRules(record, problems);
   if (record.kind === "image") {
-    // A build reads the file named here, so a path that leaves the project breaks the record.
     if (typeof record.file_path === "string" && !isImagePath(record.file_path)) problems.push(invalid("bad_path", "/file_path"));
     if (typeof record.figure_id === "string" && !/^fig-[^\s{}"]+$/.test(record.figure_id)) problems.push(invalid("bad_figure_id", "/figure_id"));
   }
@@ -466,13 +392,11 @@ function checkRules(record: JsonObject, problems: Problem[]): void {
   if (record.kind === "review_comment") {
     // A reviewer's words stay within the limits of a comment file (CONTRACT-005 E2).
     if (typeof record.comment_id === "string" && !/^[0-9a-z]{16,40}$/.test(record.comment_id)) problems.push(invalid("bad_comment", "/comment_id"));
-    // An import masks email addresses, and a mask can be longer than the address, so it counts as one character.
     const asSent = (value: Json | undefined) => (typeof value === "string" ? value.replaceAll(EMAIL_WITHHELD, "@") : value);
     if (typeof record.text === "string" && commentTextProblem(asSent(record.text)) !== undefined) problems.push(invalid("bad_comment", "/text"));
     if (record.reviewer !== undefined && reviewerProblem(asSent(record.reviewer)) !== undefined) problems.push(invalid("bad_comment", "/reviewer"));
     if (typeof record.package_corpus_digest === "string" && !/^[0-9a-f]{64}$/.test(record.package_corpus_digest)) problems.push(invalid("bad_digest", "/package_corpus_digest"));
   }
-  // Admission is the author's decision, so the record of one names a person (FR-17).
   if (record.kind === "decision" && isObject(record.decided) && isObject(record.decided.by)
     && ["model", "software"].includes(String(record.decided.by.kind))) {
     problems.push(invalid("decision_not_by_person", "/decided/by/kind"));
@@ -504,7 +428,6 @@ function checkRules(record: JsonObject, problems: Problem[]): void {
     if (untraceableVersion(record.version, record.version_basis, record.url)) problems.push(invalid("untraceable_version", "/version_basis"));
     for (const name of badRepositoryFields(record.repository_file)) problems.push(invalid("bad_repository_file", `/repository_file/${name}`));
     if (Array.isArray(record.locations)) for (const i of badLocations(record.locations)) problems.push(invalid("bad_location", `/locations/${i}`));
-    // The retrieval address and an auxiliary file's address are asked like a location, so they hold no user name or password either.
     if (typeof record.url === "string" && hasCredentials(record.url)) problems.push(invalid("bad_location", "/url"));
     if (Array.isArray(record.auxiliary)) {
       record.auxiliary.forEach((aux, i) => {
@@ -516,22 +439,18 @@ function checkRules(record: JsonObject, problems: Problem[]): void {
     const { form, files, description, held_at: held } = record.original;
     const list = Array.isArray(files) ? files : [];
     list.forEach((f, i) => size(isObject(f) ? f.size : undefined, `/original/files/${i}/size`));
-    // The address a rule read is on the upstream record; here only a basis with no version is wrong.
     if (record.original.version_basis !== undefined && typeof record.original.version !== "string") {
       problems.push(invalid("untraceable_version", "/original/version_basis"));
     }
     for (const name of badRepositoryFields(record.original.repository_file)) problems.push(invalid("bad_repository_file", `/original/repository_file/${name}`));
-    // A digital original is tied by its digest; a physical one by what it is and where it is held.
     if (form === "physical" ? list.length > 0 || typeof description !== "string" || typeof held !== "string" : list.length === 0) {
       problems.push(invalid("bad_original", "/original"));
     }
   }
   if (record.kind === "text_review") {
     const reviewed = isObject(record.reviewed) && isObject(record.reviewed.by) ? record.reviewed.by.kind : undefined;
-    // A model's review is a flag, never a person's verification.
     if (reviewed === "model" && record.outcome !== "flagged") problems.push(invalid("model_verification", "/outcome"));
   }
-  // A note binds a sentence and its source, or one record, never both.
   if (record.kind === "annotation" && (record.item !== undefined ? record.sentence !== undefined || record.source !== undefined : record.source !== undefined && record.sentence === undefined)) {
     problems.push(invalid("bad_binding", "/item"));
   }
@@ -593,7 +512,6 @@ export function validateRecord(record: Json, path: string): Validation {
   return { problems, references };
 }
 
-/** A part's front matter (CONTRACT-007 D). `paged` comes from its manifest. */
 export function validatePart(front: Json, paged: boolean): Problem[] {
   const problems: Problem[] = [];
   checkShape("SourcePage", front, "", "source_page", problems, []);
@@ -621,7 +539,6 @@ export function validateProject(settings: Json): Validation {
   return { problems, references };
 }
 
-/** `rules.md` headings (CONTRACT-001 J). */
 export function checkRuleHeadings(text: string): { code: "rule_heading_invalid" | "rule_id_duplicate"; line: number; rule?: string }[] {
   const problems: ReturnType<typeof checkRuleHeadings> = [];
   const seen = new Set<string>();
