@@ -1,24 +1,43 @@
-// The CSL-JSON reader (CONTRACT-003 C). It has its own JSON parser because each
-// member's source text, with its number text, must be kept, and every fault
-// needs its line.
-import { checkField, emptyParsed, type Issue, LEGACY_LIMITS, LimitExceeded, type Limits, lineFinder, type Parsed, type ParsedField } from "./legacy.ts";
+import {
+  checkField,
+  emptyParsed,
+  type Issue,
+  LEGACY_LIMITS,
+  LimitExceeded,
+  type Limits,
+  lineFinder,
+  type Parsed,
+  type ParsedField,
+} from "./legacy.ts";
 
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 const LONE_SURROGATE = /\p{Surrogate}/u;
 
 class Syntax extends Error {
-  constructor(readonly at: number, readonly detail: string) {
+  constructor(
+    readonly at: number,
+    readonly detail: string,
+  ) {
     super(detail);
   }
 }
 
-export function parseCslJson(text: string, limits: Limits = LEGACY_LIMITS): Parsed {
+export function parseCslJson(
+  text: string,
+  limits: Limits = LEGACY_LIMITS,
+): Parsed {
   const result = emptyParsed();
   const lineAt = lineFinder(text);
   let at = 0;
   let key: string | undefined;
 
-  const fault = (code: string, offset: number, detail: string, name?: string, entry = key) => {
+  const fault = (
+    code: string,
+    offset: number,
+    detail: string,
+    name?: string,
+    entry = key,
+  ) => {
     if (result.faults.length >= limits.faults) return;
     const issue: Issue = { code, line: lineAt(offset), detail };
     if (entry !== undefined) issue.entry = entry;
@@ -44,15 +63,24 @@ export function parseCslJson(text: string, limits: Limits = LEGACY_LIMITS): Pars
     space();
     if (text[at] !== '"') throw new Syntax(at, "A string is expected.");
     const start = at++;
-    while (at < text.length && text[at] !== '"') at += text[at] === "\\" ? 2 : 1;
+    while (at < text.length && text[at] !== '"')
+      at += text[at] === "\\" ? 2 : 1;
     if (text[at] !== '"') throw new Syntax(start, "A string is not closed.");
     at++;
     try {
       const decoded = JSON.parse(text.slice(start, at)) as string;
-      if (LONE_SURROGATE.test(decoded)) fault("lone_surrogate", start, "A string holds half of a surrogate pair.");
+      if (LONE_SURROGATE.test(decoded))
+        fault(
+          "lone_surrogate",
+          start,
+          "A string holds half of a surrogate pair.",
+        );
       return decoded;
     } catch {
-      throw new Syntax(start, "A string holds a character or escape that JSON does not allow.");
+      throw new Syntax(
+        start,
+        "A string holds a character or escape that JSON does not allow.",
+      );
     }
   };
   /** Check one value and move past it. Duplicate member names are faults. */
@@ -72,7 +100,13 @@ export function parseCslJson(text: string, limits: Limits = LEGACY_LIMITS): Pars
           space();
           const offset = at;
           const name = string();
-          if (names.has(name)) fault("duplicate_member", offset, "A member name is repeated in one object.", name);
+          if (names.has(name))
+            fault(
+              "duplicate_member",
+              offset,
+              "A member name is repeated in one object.",
+              name,
+            );
           names.add(name);
           take(":");
         }
@@ -97,10 +131,15 @@ export function parseCslJson(text: string, limits: Limits = LEGACY_LIMITS): Pars
     space();
     const start = at;
     key = undefined;
-    if (result.seen >= limits.entries) throw new LimitExceeded("entries", lineAt(start));
+    if (result.seen >= limits.entries)
+      throw new LimitExceeded("entries", lineAt(start));
     const ordinal = result.seen++;
     if (text[at] !== "{") {
-      fault("not_an_item", start, "Each member of the array must be an object.");
+      fault(
+        "not_an_item",
+        start,
+        "Each member of the array must be an object.",
+      );
       skip(1);
       return;
     }
@@ -115,7 +154,13 @@ export function parseCslJson(text: string, limits: Limits = LEGACY_LIMITS): Pars
         const offset = at;
         const name = string();
         checkField(name, lineAt(offset), limits);
-        if (names.has(name)) fault("duplicate_member", offset, "A member name is repeated in one object.", name);
+        if (names.has(name))
+          fault(
+            "duplicate_member",
+            offset,
+            "A member name is repeated in one object.",
+            name,
+          );
         names.add(name);
         take(":");
         space();
@@ -127,7 +172,10 @@ export function parseCslJson(text: string, limits: Limits = LEGACY_LIMITS): Pars
         if (name === "id" || name === "type") {
           const scalar = JSON.parse(value) as unknown;
           if (name === "type" && typeof scalar === "string") type = scalar;
-          if (name === "id" && (typeof scalar === "string" || typeof scalar === "number")) {
+          if (
+            name === "id" &&
+            (typeof scalar === "string" || typeof scalar === "number")
+          ) {
             // A number keeps its own text.
             key = typeof scalar === "string" ? scalar : value;
           }
@@ -137,12 +185,23 @@ export function parseCslJson(text: string, limits: Limits = LEGACY_LIMITS): Pars
       }
     }
     // The key may follow the member at fault.
-    if (key !== undefined) for (const f of result.faults.slice(faultsBefore)) f.entry = key;
+    if (key !== undefined)
+      for (const f of result.faults.slice(faultsBefore)) f.entry = key;
     if (result.faults.length > faultsBefore) return;
-    if (type === undefined) result.notes.push({ code: "no_type", line: lineAt(start), detail: "The item names no type.", ...(key === undefined ? {} : { entry: key }) });
+    if (type === undefined)
+      result.notes.push({
+        code: "no_type",
+        line: lineAt(start),
+        detail: "The item names no type.",
+        ...(key === undefined ? {} : { entry: key }),
+      });
     result.entries.push({
-      ordinal, line: lineAt(start), text: text.slice(start, at), fields,
-      ...(key === undefined ? {} : { key }), ...(type === undefined ? {} : { type }),
+      ordinal,
+      line: lineAt(start),
+      text: text.slice(start, at),
+      fields,
+      ...(key === undefined ? {} : { key }),
+      ...(type === undefined ? {} : { type }),
     });
   };
 
@@ -160,11 +219,16 @@ export function parseCslJson(text: string, limits: Limits = LEGACY_LIMITS): Pars
     }
     key = undefined;
     space();
-    if (at !== text.length) fault("trailing_text", at, "Text follows the array.");
+    if (at !== text.length)
+      fault("trailing_text", at, "Text follows the array.");
   } catch (error) {
     if (!(error instanceof Syntax)) throw error;
     // JSON gives no safe place to resume, so reading stops here.
-    fault("json_syntax", error.at, `${error.detail} Items after this point were not read.`);
+    fault(
+      "json_syntax",
+      error.at,
+      `${error.detail} Items after this point were not read.`,
+    );
   }
   return result;
 }

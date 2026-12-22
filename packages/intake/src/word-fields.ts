@@ -14,7 +14,8 @@ const INSTRUCTIONS: [RegExp, WordFieldKind][] = [
 ];
 
 export const instructionKind = (instruction: string): WordFieldKind =>
-  INSTRUCTIONS.find(([pattern]) => pattern.test(instruction.trim()))?.[1] ?? "other";
+  INSTRUCTIONS.find(([pattern]) => pattern.test(instruction.trim()))?.[1] ??
+  "other";
 
 /** The kind of a content control's tag, when a reference manager's. */
 export function tagKind(tag: string): WordFieldKind | undefined {

@@ -1,10 +1,12 @@
-// Typed footnotes and endnotes, and the visible text of a reference-manager
-// field, against the works the project holds (SD-015 BR-1508 to BR-1511). A
-// reference is written as a marker only where every word of it is accounted for:
-// the authors, the title, and the publication details are the record's own, and
-// what is left is a lead-in and a page. So no word the author typed is lost.
-// Everything else is left as typed, for the author.
-import { type Description, firstFamilies, plain, titleSpans, tokens, wordKey, type Work } from "./works.ts";
+import {
+  type Description,
+  firstFamilies,
+  plain,
+  titleSpans,
+  tokens,
+  wordKey,
+  type Work,
+} from "./works.ts";
 
 export const BINDING_PROFILE = "note-binding/1";
 
@@ -39,21 +41,38 @@ const LEAD_IN = /^(see also|see|cf\.)\s+/i;
 /** A part without its lead-in, which is kept as typed. */
 export function leadIn(segment: string): { prefix?: string; body: string } {
   const found = LEAD_IN.exec(segment);
-  return found ? { prefix: found[1]!, body: segment.slice(found[0].length) } : { body: segment };
+  return found
+    ? { prefix: found[1]!, body: segment.slice(found[0].length) }
+    : { body: segment };
 }
 
 /** `ibid.` or `Ibid.`, alone or with a page, and nothing else. */
 export function ibid(body: string): { locator?: string } | undefined {
-  const found = new RegExp(String.raw`^[Ii]bid\.(?:,\s*(?:pp?\.\s*)?(${PAGES}))?\.?$`, "u").exec(body);
-  return found ? (found[1] === undefined ? {} : { locator: found[1] }) : undefined;
+  const found = new RegExp(
+    String.raw`^[Ii]bid\.(?:,\s*(?:pp?\.\s*)?(${PAGES}))?\.?$`,
+    "u",
+  ).exec(body);
+  return found
+    ? found[1] === undefined
+      ? {}
+      : { locator: found[1] }
+    : undefined;
 }
-
-// ---- Full references ----
 
 const NAME_JOINERS = new Set(["and", "et", "al"]);
 /** Words that only mark what the number or address beside them is. */
 const MARKS = new Set(["vol", "no", "p", "pp", "doi", "ed"]);
-const DETAILS = ["container-title", "publisher", "publisher-place", "collection-title", "volume", "issue", "number", "edition", "page"];
+const DETAILS = [
+  "container-title",
+  "publisher",
+  "publisher-place",
+  "collection-title",
+  "volume",
+  "issue",
+  "number",
+  "edition",
+  "page",
+];
 
 /** Whether the words before a title are this work's authors, and begin or hold its first author's family name. */
 function authorsOnly(head: string, work: Description): boolean {
@@ -61,8 +80,16 @@ function authorsOnly(head: string, work: Description): boolean {
   const known = new Set(work.authors.flatMap((a) => a.words));
   const initials = new Set(work.authors.flatMap((a) => a.initials));
   const holds = ` ${words.join(" ")} `;
-  return words.length > 0 && words.every((w) => known.has(w) || NAME_JOINERS.has(w) || (w.length === 1 && initials.has(w))) &&
-    firstFamilies(work).some((f) => holds.includes(` ${f} `));
+  return (
+    words.length > 0 &&
+    words.every(
+      (w) =>
+        known.has(w) ||
+        NAME_JOINERS.has(w) ||
+        (w.length === 1 && initials.has(w)),
+    ) &&
+    firstFamilies(work).some((f) => holds.includes(` ${f} `))
+  );
 }
 
 /** Takes one run of words out of `pool`, when it holds them together. */
@@ -82,12 +109,21 @@ function take(pool: string[], wanted: string[]): boolean {
  * family name, its whole title, and its year.
  */
 export function noteNames(body: string, work: Description): boolean {
-  if (work.title === undefined || work.year === undefined || !body.includes(work.year)) return false;
+  if (
+    work.title === undefined ||
+    work.year === undefined ||
+    !body.includes(work.year)
+  )
+    return false;
   const text = plain(body.replace(/\s+/g, " "));
   return titleSpans(text, work.title, "note").some((span) => {
     const head = ` ${tokens(text.slice(0, span.start)).join(" ")} `;
-    return firstFamilies(work).some((f) => head.includes(` ${f} `)) &&
-      new RegExp(String.raw`(?<![\p{N}])${work.year}(?![\p{N}])`, "u").test(text.slice(span.end));
+    return (
+      firstFamilies(work).some((f) => head.includes(` ${f} `)) &&
+      new RegExp(String.raw`(?<![\p{N}])${work.year}(?![\p{N}])`, "u").test(
+        text.slice(span.end),
+      )
+    );
   });
 }
 
@@ -95,7 +131,10 @@ export function noteNames(body: string, work: Description): boolean {
  * Reads a full reference as this work and a page, accounting for every word.
  * Nothing is returned where a word is neither the record's own nor the page.
  */
-export function fullReference(body: string, work: Description): { locator?: string } | undefined {
+export function fullReference(
+  body: string,
+  work: Description,
+): { locator?: string } | undefined {
   if (work.title === undefined || work.year === undefined) return undefined;
   const text = plain(body.replace(/\s+/g, " ")).replace(/\.$/, "");
   const typed = body.replace(/\s+/g, " ").replace(/\.$/, "");
@@ -103,30 +142,48 @@ export function fullReference(body: string, work: Description): { locator?: stri
     const head = text.slice(0, span.start).replace(/["']$/, "").trimEnd();
     if (!head.endsWith(",") || !authorsOnly(head, work)) continue;
     let tail = text.slice(span.end);
-    for (const address of [work.url, ...work.dois.flatMap((d) => [`https://doi.org/${d}`, `http://doi.org/${d}`, d])]) {
+    for (const address of [
+      work.url,
+      ...work.dois.flatMap((d) => [
+        `https://doi.org/${d}`,
+        `http://doi.org/${d}`,
+        d,
+      ]),
+    ]) {
       if (address) tail = tail.split(plain(address)).join(" ");
     }
     // The page is read from the text as typed, so that its dash stays as typed.
-    const last = new RegExp(String.raw`[,:]\s*(?:pp?\.\s*)?(${PAGES})\s*$`, "u");
+    const last = new RegExp(
+      String.raw`[,:]\s*(?:pp?\.\s*)?(${PAGES})\s*$`,
+      "u",
+    );
     let locator = last.exec(typed)?.[1];
     if (locator !== undefined) {
-      const ofRange = work.bib.page !== undefined && wordKey(work.bib.page) === wordKey(locator);
-      const onlyYear = locator === work.year && tokens(tail).filter((w) => w === work.year).length === 1;
+      const ofRange =
+        work.bib.page !== undefined &&
+        wordKey(work.bib.page) === wordKey(locator);
+      const onlyYear =
+        locator === work.year &&
+        tokens(tail).filter((w) => w === work.year).length === 1;
       if (ofRange || onlyYear || !last.test(tail)) locator = undefined;
       else tail = tail.replace(last, "");
     }
     const pool = tokens(tail);
-    const details = DETAILS.map((name) => work.bib[name]).filter((v) => v !== undefined).map(tokens).sort((a, b) => b.length - a.length);
+    const details = DETAILS.map((name) => work.bib[name])
+      .filter((v) => v !== undefined)
+      .map(tokens)
+      .sort((a, b) => b.length - a.length);
     for (const detail of details) take(pool, detail);
     if (!take(pool, [work.year])) continue;
-    if (pool.every((w) => w === "" || MARKS.has(w))) return locator === undefined ? {} : { locator };
+    if (pool.every((w) => w === "" || MARKS.has(w)))
+      return locator === undefined ? {} : { locator };
   }
   return undefined;
 }
 
-// ---- Short forms ----
-
-const SMALL_WORDS = new Set("a an the of on in and or to for der die das le la les el".split(" "));
+const SMALL_WORDS = new Set(
+  "a an the of on in and or to for der die das le la les el".split(" "),
+);
 
 export interface ShortForm {
   /** The family names as typed, compared as words. */
@@ -147,25 +204,60 @@ export function shortForm(body: string): ShortForm | undefined {
   who = who.replace(/\s+et al\.?$/, "");
   const names = who.split(/\s+and\s+|\s*&\s*/).map(wordKey);
   const rest = text.slice(comma + 1).trim();
-  const quoted = new RegExp(String.raw`^"([^"]+?)[,.]?"(?:\s*,?\s*(?:pp?\.\s*)?(${PAGES}))?$`, "u").exec(rest) ??
-    new RegExp(String.raw`^'(.+?)[,.]?'(?:\s*,?\s*(?:pp?\.\s*)?(${PAGES}))?$`, "u").exec(rest);
-  const bare = quoted ?? new RegExp(String.raw`^([^,"]+?)(?:,\s*(?:pp?\.\s*)?(${PAGES}))?$`, "u").exec(rest);
+  const quoted =
+    new RegExp(
+      String.raw`^"([^"]+?)[,.]?"(?:\s*,?\s*(?:pp?\.\s*)?(${PAGES}))?$`,
+      "u",
+    ).exec(rest) ??
+    new RegExp(
+      String.raw`^'(.+?)[,.]?'(?:\s*,?\s*(?:pp?\.\s*)?(${PAGES}))?$`,
+      "u",
+    ).exec(rest);
+  const bare =
+    quoted ??
+    new RegExp(
+      String.raw`^([^,"]+?)(?:,\s*(?:pp?\.\s*)?(${PAGES}))?$`,
+      "u",
+    ).exec(rest);
   // A short title of articles and small words alone begins too many titles to say which is meant.
-  if (!bare || names.some((n) => n === "") || !/\p{L}/u.test(bare[1]!) || tokens(bare[1]!).every((w) => SMALL_WORDS.has(w))) return undefined;
-  const locator = bare[2] === undefined ? undefined : new RegExp(String.raw`(${PAGES})\s*$`, "u").exec(typed)?.[1];
-  return { names, etAl, title: wordKey(bare[1]!), ...(locator === undefined ? {} : { locator }) };
+  if (
+    !bare ||
+    names.some((n) => n === "") ||
+    !/\p{L}/u.test(bare[1]!) ||
+    tokens(bare[1]!).every((w) => SMALL_WORDS.has(w))
+  )
+    return undefined;
+  const locator =
+    bare[2] === undefined
+      ? undefined
+      : new RegExp(String.raw`(${PAGES})\s*$`, "u").exec(typed)?.[1];
+  return {
+    names,
+    etAl,
+    title: wordKey(bare[1]!),
+    ...(locator === undefined ? {} : { locator }),
+  };
 }
 
 /** Whether a short form names this work: its authors, and words that begin its title (BR-1509). */
 export function shortNames(form: ShortForm, work: Description): boolean {
   // Every author is named, in order, unless `et al.` stands for the rest.
-  const authors = form.names.every((name, i) => work.authors[i]?.families.includes(name) === true) &&
-    (form.etAl ? work.authors.length > form.names.length : work.authors.length === form.names.length);
-  const begins = (title: string | undefined) => title !== undefined && `${wordKey(title)} `.startsWith(`${form.title} `);
-  return authors && (begins(work.title) || (work.shortTitle !== undefined && wordKey(work.shortTitle) === form.title));
+  const authors =
+    form.names.every(
+      (name, i) => work.authors[i]?.families.includes(name) === true,
+    ) &&
+    (form.etAl
+      ? work.authors.length > form.names.length
+      : work.authors.length === form.names.length);
+  const begins = (title: string | undefined) =>
+    title !== undefined && `${wordKey(title)} `.startsWith(`${form.title} `);
+  return (
+    authors &&
+    (begins(work.title) ||
+      (work.shortTitle !== undefined &&
+        wordKey(work.shortTitle) === form.title))
+  );
 }
-
-// ---- Binding one note ----
 
 export interface BoundPart {
   work: Work;
@@ -176,7 +268,12 @@ export interface BoundPart {
   locator?: string;
 }
 
-export type NoteProblem = "note_reference_several" | "note_reference_words" | "note_reference_part" | "note_ibid" | "note_no_citation_key"
+export type NoteProblem =
+  | "note_reference_several"
+  | "note_reference_words"
+  | "note_reference_part"
+  | "note_ibid"
+  | "note_no_citation_key"
   /** Only under a reader's marks: the layout of the note, or of its hyphens, is in doubt. */
   | "note_uncertain_layout";
 
@@ -202,37 +299,82 @@ export interface NoteContext {
   previousCandidates: string[];
 }
 
-type PartRead = { part: BoundPart } | { problem: NoteProblem; candidates: string[] } | undefined;
+type PartRead =
+  | { part: BoundPart }
+  | { problem: NoteProblem; candidates: string[] }
+  | undefined;
 
-function readPart(segment: string, first: boolean, context: NoteContext): PartRead {
+function readPart(
+  segment: string,
+  first: boolean,
+  context: NoteContext,
+): PartRead {
   const { prefix, body } = leadIn(segment);
-  const bound = (work: Work, rule: BindingRule, locator: string | undefined): PartRead =>
-    work.key === undefined ? { problem: "note_no_citation_key", candidates: [work.id] }
-      : { part: { work, rule, asFound: segment, ...(prefix ? { prefix } : {}), ...(locator === undefined ? {} : { locator }) } };
+  const bound = (
+    work: Work,
+    rule: BindingRule,
+    locator: string | undefined,
+  ): PartRead =>
+    work.key === undefined
+      ? { problem: "note_no_citation_key", candidates: [work.id] }
+      : {
+          part: {
+            work,
+            rule,
+            asFound: segment,
+            ...(prefix ? { prefix } : {}),
+            ...(locator === undefined ? {} : { locator }),
+          },
+        };
 
   const same = ibid(body);
   if (same) {
     // Inside a note, `ibid.` after another part refers to that part, which no rule here reads.
-    const work = first && context.previous !== undefined ? context.works.find((w) => w.id === context.previous) : undefined;
+    const work =
+      first && context.previous !== undefined
+        ? context.works.find((w) => w.id === context.previous)
+        : undefined;
     if (work) return bound(work, "ibid", same.locator);
-    return context.previousCandidates.length > 0 ? { problem: "note_ibid", candidates: context.previousCandidates } : undefined;
+    return context.previousCandidates.length > 0
+      ? { problem: "note_ibid", candidates: context.previousCandidates }
+      : undefined;
   }
 
-  const named = context.works.filter((w) => w.descriptions.some((d) => noteNames(body, d)));
-  if (named.length > 1) return { problem: "note_reference_several", candidates: named.map((w) => w.id) };
+  const named = context.works.filter((w) =>
+    w.descriptions.some((d) => noteNames(body, d)),
+  );
+  if (named.length > 1)
+    return {
+      problem: "note_reference_several",
+      candidates: named.map((w) => w.id),
+    };
   if (named.length === 1) {
-    const read = named[0]!.descriptions.map((d) => fullReference(body, d)).find((r) => r !== undefined);
-    return read ? bound(named[0]!, "full_reference", read.locator) : { problem: "note_reference_words", candidates: [named[0]!.id] };
+    const read = named[0]!.descriptions
+      .map((d) => fullReference(body, d))
+      .find((r) => r !== undefined);
+    return read
+      ? bound(named[0]!, "full_reference", read.locator)
+      : { problem: "note_reference_words", candidates: [named[0]!.id] };
   }
 
   const form = shortForm(body);
   if (!form) return undefined;
-  const fits = context.works.filter((w) => w.descriptions.some((d) => shortNames(form, d)));
+  const fits = context.works.filter((w) =>
+    w.descriptions.some((d) => shortNames(form, d)),
+  );
   const earlier = fits.filter((w) => context.cited.has(w.id));
   // A note left as typed may have been the first citing of another work that fits.
   const doubt = fits.length > 1 && context.earlierUnbound === true;
-  if (earlier.length === 1 && !doubt) return bound(earlier[0]!, "short_form", form.locator);
-  return fits.length > 0 ? { problem: "note_reference_several", candidates: (earlier.length > 0 && !doubt ? earlier : fits).map((w) => w.id) } : undefined;
+  if (earlier.length === 1 && !doubt)
+    return bound(earlier[0]!, "short_form", form.locator);
+  return fits.length > 0
+    ? {
+        problem: "note_reference_several",
+        candidates: (earlier.length > 0 && !doubt ? earlier : fits).map(
+          (w) => w.id,
+        ),
+      }
+    : undefined;
 }
 
 export function bindNote(text: string, context: NoteContext): NoteBinding {
@@ -249,9 +391,22 @@ export function bindNote(text: string, context: NoteContext): NoteBinding {
       cited.add(read.part.work.id);
     } else problems.push(read);
   }
-  if (all.length > 0 && parts.length === all.length) return { state: "bound", parts };
-  const candidates = [...new Set([...parts.map((p) => p.work.id), ...problems.flatMap((p) => p.candidates)])];
+  if (all.length > 0 && parts.length === all.length)
+    return { state: "bound", parts };
+  const candidates = [
+    ...new Set([
+      ...parts.map((p) => p.work.id),
+      ...problems.flatMap((p) => p.candidates),
+    ]),
+  ];
   if (candidates.length === 0) return { state: "unclassified" };
   // Where some part would bind and another does not, that is why the note stays as typed.
-  return { state: "ambiguous", reason: parts.length > 0 || unread > 0 ? "note_reference_part" : problems[0]!.problem, candidates };
+  return {
+    state: "ambiguous",
+    reason:
+      parts.length > 0 || unread > 0
+        ? "note_reference_part"
+        : problems[0]!.problem,
+    candidates,
+  };
 }

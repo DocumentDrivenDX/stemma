@@ -1,5 +1,3 @@
-// What the Word reader returns: the neutral document and everything the reader
-// reports beside it (CONTRACT-003 F, "The Word reader").
 import type { Document } from "./document.ts";
 
 export const WORD_REVISION_VIEW =
@@ -35,11 +33,35 @@ export interface Place {
 }
 
 export type WordItemKind =
-  | "text_box" | "shape_text" | "drawing" | "attribute_text" | "embedded_object" | "imported_chunk" | "equation"
-  | "symbol" | "generated_text" | "list_number" | "hidden_text" | "ruby_text" | "placeholder_text" | "alternate_content"
-  | "unknown_element" | "unexpected_text"
-  | "unreferenced_note" | "missing_note" | "repeated_note_reference" | "unread_note_reference" | "missing_comment"
-  | "header" | "footer" | "metadata" | "custom_data" | "chart" | "diagram" | "glossary" | "other_part";
+  | "text_box"
+  | "shape_text"
+  | "drawing"
+  | "attribute_text"
+  | "embedded_object"
+  | "imported_chunk"
+  | "equation"
+  | "symbol"
+  | "generated_text"
+  | "list_number"
+  | "hidden_text"
+  | "ruby_text"
+  | "placeholder_text"
+  | "alternate_content"
+  | "unknown_element"
+  | "unexpected_text"
+  | "unreferenced_note"
+  | "missing_note"
+  | "repeated_note_reference"
+  | "unread_note_reference"
+  | "missing_comment"
+  | "header"
+  | "footer"
+  | "metadata"
+  | "custom_data"
+  | "chart"
+  | "diagram"
+  | "glossary"
+  | "other_part";
 
 /** Content that is not plain converted text: what it is, what text it holds, and where it is. */
 export interface WordItem {
@@ -51,7 +73,14 @@ export interface WordItem {
   detail?: string;
 }
 
-export type WordFieldKind = "zotero" | "mendeley" | "endnote" | "citavi" | "word_citation" | "word_bibliography" | "other";
+export type WordFieldKind =
+  | "zotero"
+  | "mendeley"
+  | "endnote"
+  | "citavi"
+  | "word_citation"
+  | "word_bibliography"
+  | "other";
 
 export interface WordField {
   kind: WordFieldKind;
@@ -85,13 +114,31 @@ export interface WordComment {
 }
 
 export type RevisionKind =
-  | "insertion" | "deletion" | "move_to" | "move_from" | "paragraph_mark_inserted" | "paragraph_mark_removed"
-  | "row_inserted" | "row_deleted" | "cell_inserted" | "cell_deleted" | "cell_merged" | "formatting";
+  | "insertion"
+  | "deletion"
+  | "move_to"
+  | "move_from"
+  | "paragraph_mark_inserted"
+  | "paragraph_mark_removed"
+  | "row_inserted"
+  | "row_deleted"
+  | "cell_inserted"
+  | "cell_deleted"
+  | "cell_merged"
+  | "formatting";
 
 /** Formatting of a paragraph's text that the Stemma copy has no way to hold, and a link, whose target it cannot hold. */
 export type WordUnkeptKind =
-  | "underline" | "strikethrough" | "superscript" | "subscript" | "small_capitals" | "all_capitals" | "highlighting"
-  | "roman_in_italic" | "unbold_in_bold" | "link";
+  | "underline"
+  | "strikethrough"
+  | "superscript"
+  | "subscript"
+  | "small_capitals"
+  | "all_capitals"
+  | "highlighting"
+  | "roman_in_italic"
+  | "unbold_in_bold"
+  | "link";
 
 export interface WordUnkept {
   kind: WordUnkeptKind;

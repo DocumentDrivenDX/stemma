@@ -4,21 +4,53 @@ import type { ListPlace, Paragraph } from "./document.ts";
 import { instructionKind, tagKind } from "./word-fields.ts";
 import { Numbering } from "./word-numbering.ts";
 import {
-  type PartReport, type Place, type Revision, type RevisionKind, WORD_COVERAGE, WORD_REVISION_VIEW,
-  type WordAccount, type WordComment, type WordField, type WordItem, type WordItemKind, type WordReading, type WordUnkept,
+  type PartReport,
+  type Place,
+  type Revision,
+  type RevisionKind,
+  WORD_COVERAGE,
+  WORD_REVISION_VIEW,
+  type WordAccount,
+  type WordComment,
+  type WordField,
+  type WordItem,
+  type WordItemKind,
+  type WordReading,
+  type WordUnkept,
   type WordUnkeptKind,
 } from "./word-reading.ts";
 import {
-  childElements, childNamed, descendants, type Disposition, isElement, parseXml, pathOf, textNodes,
-  type XmlElement, type XmlText,
+  childElements,
+  childNamed,
+  descendants,
+  type Disposition,
+  isElement,
+  parseXml,
+  pathOf,
+  textNodes,
+  type XmlElement,
+  type XmlText,
 } from "./word-xml.ts";
-import { openWordZip, overLimit, startsLikeContainer, unreadable, WORD_LIMITS, WordError, type WordLimits, type WordZip } from "./word-zip.ts";
+import {
+  openWordZip,
+  overLimit,
+  startsLikeContainer,
+  unreadable,
+  WORD_LIMITS,
+  WordError,
+  type WordLimits,
+  type WordZip,
+} from "./word-zip.ts";
 
 export { WORD_LIMITS, WordError, type WordLimits } from "./word-zip.ts";
 
 type NoteKind = "footnote" | "endnote";
 
-interface Format { level?: number; caption?: boolean; numbered?: boolean }
+interface Format {
+  level?: number;
+  caption?: boolean;
+  numbered?: boolean;
+}
 
 interface Style extends Format {
   quote?: boolean;
@@ -40,9 +72,15 @@ interface Building {
   styles: Styling[];
 }
 
-const QUOTE_STYLE = /^(?:quote|intense quote|block text|block quote|block quotation|quotation|quotations)$/i;
+const QUOTE_STYLE =
+  /^(?:quote|intense quote|block text|block quote|block quotation|quotation|quotations)$/i;
 
-interface OpenField { instruction: string; bytes: number; data?: string; from?: Place }
+interface OpenField {
+  instruction: string;
+  bytes: number;
+  data?: string;
+  from?: Place;
+}
 
 interface Story {
   part: string;
@@ -57,40 +95,80 @@ interface Story {
   comment?: string;
 }
 
-interface Anchor { start?: Place; end?: Place; mark?: Place; removed?: true }
+interface Anchor {
+  start?: Place;
+  end?: Place;
+  mark?: Place;
+  removed?: true;
+}
 
-const set = (names: string): Set<string> => new Set(names.split(" ").map((n) => (n.includes(":") ? n : `w:${n}`)));
+const set = (names: string): Set<string> =>
+  new Set(names.split(" ").map((n) => (n.includes(":") ? n : `w:${n}`)));
 
-const CONTAINERS = set("document body sdtContent smartTag customXml dir bdo rubyBase");
-const PROPERTIES = set("pPr rPr tblPr tblPrEx trPr tcPr sectPr sdtPr sdtEndPr tblGrid smartTagPr customXmlPr rubyPr altChunkPr background");
+const CONTAINERS = set(
+  "document body sdtContent smartTag customXml dir bdo rubyBase",
+);
+const PROPERTIES = set(
+  "pPr rPr tblPr tblPrEx trPr tcPr sectPr sdtPr sdtEndPr tblGrid smartTagPr customXmlPr rubyPr altChunkPr background",
+);
 const MARKERS = set(
   "bookmarkEnd proofErr permStart permEnd moveFromRangeStart moveFromRangeEnd moveToRangeStart moveToRangeEnd " +
-  "customXmlInsRangeStart customXmlInsRangeEnd customXmlDelRangeStart customXmlDelRangeEnd customXmlMoveFromRangeStart " +
-  "customXmlMoveFromRangeEnd customXmlMoveToRangeStart customXmlMoveToRangeEnd lastRenderedPageBreak footnoteRef endnoteRef " +
-  "annotationRef separator continuationSeparator",
+    "customXmlInsRangeStart customXmlInsRangeEnd customXmlDelRangeStart customXmlDelRangeEnd customXmlMoveFromRangeStart " +
+    "customXmlMoveFromRangeEnd customXmlMoveToRangeStart customXmlMoveToRangeEnd lastRenderedPageBreak footnoteRef endnoteRef " +
+    "annotationRef separator continuationSeparator",
 );
-const GENERATED = set("pgNum dayShort dayLong monthShort monthLong yearShort yearLong");
+const GENERATED = set(
+  "pgNum dayShort dayLong monthShort monthLong yearShort yearLong",
+);
 const REMOVED = set("del moveFrom");
 const INLINE_TEXT = new Set(["w:t", "a:t", "m:t"]);
-const LAYOUT = new Set(["wp:posOffset", "wp:align", "wp14:pctWidth", "wp14:pctHeight", "wp14:pctPosHOffset", "wp14:pctPosVOffset"]);
-const UNDERSTOOD = new Set(["w", "a", "pic", "m", "v", "o", "wp", "wp14", "wps", "wpg", "wpc", "wpi", "w14", "w15"]);
+const LAYOUT = new Set([
+  "wp:posOffset",
+  "wp:align",
+  "wp14:pctWidth",
+  "wp14:pctHeight",
+  "wp14:pctPosHOffset",
+  "wp14:pctPosVOffset",
+]);
+const UNDERSTOOD = new Set([
+  "w",
+  "a",
+  "pic",
+  "m",
+  "v",
+  "o",
+  "wp",
+  "wp14",
+  "wps",
+  "wpg",
+  "wpc",
+  "wpi",
+  "w14",
+  "w15",
+]);
 
 const blank = (text: string): boolean => !/\S/.test(text);
 const mark = (node: XmlText, disposition: Disposition): void => {
   node.disposition ??= disposition;
 };
 const on = (element: XmlElement | undefined): boolean =>
-  element !== undefined && !["0", "false", "off", "none"].includes(element.attrs["w:val"] ?? "");
+  element !== undefined &&
+  !["0", "false", "off", "none"].includes(element.attrs["w:val"] ?? "");
 const marksRemoval = (settings: XmlElement | undefined): boolean =>
-  settings !== undefined && childElements(settings).some((c) => REMOVED.has(c.name));
-const value = (element: XmlElement | undefined, name: string): string | undefined => childNamed(element, name)?.attrs["w:val"];
+  settings !== undefined &&
+  childElements(settings).some((c) => REMOVED.has(c.name));
+const value = (
+  element: XmlElement | undefined,
+  name: string,
+): string | undefined => childNamed(element, name)?.attrs["w:val"];
 const stated = (attrs: Record<string, string>) => ({
   ...(attrs["w:author"] !== undefined ? { author: attrs["w:author"] } : {}),
   ...(attrs["w:date"] !== undefined ? { date: attrs["w:date"] } : {}),
 });
 
-
-function styleReader(styles: Map<string, XmlElement>): (id: string | undefined) => Style {
+function styleReader(
+  styles: Map<string, XmlElement>,
+): (id: string | undefined) => Style {
   const known = new Map<string, Style>();
   return (id) => {
     if (id === undefined) return { run: new Map() };
@@ -100,14 +178,19 @@ function styleReader(styles: Map<string, XmlElement>): (id: string | undefined) 
     let decided = false;
     let numbering: string | undefined;
     let numberingLevel: string | undefined;
-    for (let at: string | undefined = id, depth = 0; at !== undefined && depth < 20; depth++) {
+    for (
+      let at: string | undefined = id, depth = 0;
+      at !== undefined && depth < 20;
+      depth++
+    ) {
       const style = styles.get(at);
       const name = value(style, "w:name") ?? at;
       const properties = childNamed(style, "w:pPr");
       numbering ??= value(childNamed(properties, "w:numPr"), "w:numId");
       numberingLevel ??= value(childNamed(properties, "w:numPr"), "w:ilvl");
       const run = childNamed(style, "w:rPr");
-      for (const setting of run ? childElements(run) : []) if (!found.run.has(setting.name)) found.run.set(setting.name, setting);
+      for (const setting of run ? childElements(run) : [])
+        if (!found.run.has(setting.name)) found.run.set(setting.name, setting);
       if (QUOTE_STYLE.test(name)) found.quote = true;
       if (!decided) {
         const heading = /^heading ?([1-9])$/i.exec(name)?.[1];
@@ -125,12 +208,12 @@ function styleReader(styles: Map<string, XmlElement>): (id: string | undefined) 
     }
     if (numbering !== undefined && numbering !== "0") found.numbered = true;
     if (numbering !== undefined) found.numbering = numbering;
-    if (numberingLevel !== undefined) found.numberingLevel = Number(numberingLevel);
+    if (numberingLevel !== undefined)
+      found.numberingLevel = Number(numberingLevel);
     known.set(id, found);
     return found;
   };
 }
-
 
 class Reader {
   readonly paragraphs: Paragraph[] = [];
@@ -138,11 +221,17 @@ class Reader {
   readonly fields: WordField[] = [];
   readonly revisions: Revision[] = [];
   readonly anchors = new Map<string, Anchor>();
-  readonly notes: Record<NoteKind, Map<string, XmlElement>> = { footnote: new Map(), endnote: new Map() };
+  readonly notes: Record<NoteKind, Map<string, XmlElement>> = {
+    footnote: new Map(),
+    endnote: new Map(),
+  };
   readonly noteParts: Record<NoteKind, string> = { footnote: "", endnote: "" };
   readonly usedNotes = new Set<XmlElement>();
   readonly removedNotes = new Set<XmlElement>();
-  private readonly labels: Record<NoteKind, number> = { footnote: 0, endnote: 0 };
+  private readonly labels: Record<NoteKind, number> = {
+    footnote: 0,
+    endnote: 0,
+  };
   private tables = 0;
   format: (id: string | undefined) => Style = () => ({ run: new Map() });
   targets = new Map<string, string>();
@@ -153,14 +242,24 @@ class Reader {
   constructor(private readonly limits: WordLimits) {}
 
   story(part: string, mode: Story["mode"], extra: Partial<Story> = {}): Story {
-    return { part, mode, location: "body", lines: [], fields: [], tables: [], ...extra };
+    return {
+      part,
+      mode,
+      location: "body",
+      lines: [],
+      fields: [],
+      tables: [],
+      ...extra,
+    };
   }
 
   private gathering(parent: Story, fields: OpenField[] = []): Story {
     const host = parent.mode === "document" ? parent : parent.host;
     return this.story(parent.part, "collect", {
-      fields, location: parent.location,
-      ...(host ? { host } : {}), ...(parent.comment !== undefined ? { comment: parent.comment } : {}),
+      fields,
+      location: parent.location,
+      ...(host ? { host } : {}),
+      ...(parent.comment !== undefined ? { comment: parent.comment } : {}),
     });
   }
 
@@ -184,7 +283,11 @@ class Reader {
   }
 
   place(story: Story, element: XmlElement): Place {
-    const place: Place = { part: story.part, path: pathOf(element), ...(story.comment !== undefined ? { comment: story.comment } : {}) };
+    const place: Place = {
+      part: story.part,
+      path: pathOf(element),
+      ...(story.comment !== undefined ? { comment: story.comment } : {}),
+    };
     const flow = story.mode === "document" ? story : story.host;
     if (flow?.building) {
       place.start = place.end = flow.building.text.length;
@@ -194,15 +297,35 @@ class Reader {
   }
 
   item(kind: WordItemKind, text: string, place: Place, detail?: string): void {
-    this.items.push({ kind, text, place, ...(detail !== undefined ? { detail } : {}) });
+    this.items.push({
+      kind,
+      text,
+      place,
+      ...(detail !== undefined ? { detail } : {}),
+    });
   }
 
-  private revision(kind: RevisionKind, element: XmlElement, story: Story): void {
-    this.revisions.push({ kind, ...stated(element.attrs), place: this.place(story, element) });
+  private revision(
+    kind: RevisionKind,
+    element: XmlElement,
+    story: Story,
+  ): void {
+    this.revisions.push({
+      kind,
+      ...stated(element.attrs),
+      place: this.place(story, element),
+    });
   }
 
   private building(story: Story): Building {
-    return (story.building ??= { text: "", bytes: 0, places: [], notes: [], format: {}, styles: [] });
+    return (story.building ??= {
+      text: "",
+      bytes: 0,
+      places: [],
+      notes: [],
+      format: {},
+      styles: [],
+    });
   }
 
   private flush(story: Story): void {
@@ -213,7 +336,13 @@ class Reader {
       if (!blank(built.text)) story.lines.push(built.text);
       return;
     }
-    const counted: ListPlace | undefined = built.numbering && this.numbering.next(built.numbering.id, built.numbering.level, built.styleId);
+    const counted: ListPlace | undefined =
+      built.numbering &&
+      this.numbering.next(
+        built.numbering.id,
+        built.numbering.level,
+        built.styleId,
+      );
     if (blank(built.text) && built.notes.length === 0) {
       for (const place of built.places) {
         delete place.start;
@@ -223,16 +352,32 @@ class Reader {
       return;
     }
     const table = story.tables.at(-1);
-    const location = table ? "table" : story.location === "body" && built.format.caption ? "caption" : story.location;
+    const location = table
+      ? "table"
+      : story.location === "body" && built.format.caption
+        ? "caption"
+        : story.location;
     const index = this.paragraphs.length;
-    const heading = location === "body" && built.format.level !== undefined && !blank(built.text);
+    const heading =
+      location === "body" &&
+      built.format.level !== undefined &&
+      !blank(built.text);
     const running = !heading && location !== "table" && location !== "caption";
     const styles = normalizeStyles(built.text, built.styles);
     this.paragraphs.push({
-      text: built.text, location,
+      text: built.text,
+      location,
       ...(heading ? { headingLevel: built.format.level! } : {}),
       ...(story.note !== undefined ? { note: story.note } : {}),
-      ...(built.notes.length ? { noteRefs: built.notes.map((n) => ({ at: n.at, location: n.kind, note: n.label })) } : {}),
+      ...(built.notes.length
+        ? {
+            noteRefs: built.notes.map((n) => ({
+              at: n.at,
+              location: n.kind,
+              note: n.label,
+            })),
+          }
+        : {}),
       ...(table ? { table: { ...table } } : {}),
       ...(styles.length ? { styles } : {}),
       ...(running && built.style?.quote ? { quote: true as const } : {}),
@@ -240,11 +385,23 @@ class Reader {
     });
     for (const place of built.places) place.paragraph = index;
     if (built.format.numbered && built.element) {
-      this.item("list_number", "", { part: story.part, path: pathOf(built.element), paragraph: index, start: 0, end: 0 });
+      this.item("list_number", "", {
+        part: story.part,
+        path: pathOf(built.element),
+        paragraph: index,
+        start: 0,
+        end: 0,
+      });
     }
     for (const note of built.notes) {
       const element = this.notes[note.kind].get(note.id)!;
-      this.read(element, this.story(this.noteParts[note.kind], "document", { location: note.kind, note: note.label }));
+      this.read(
+        element,
+        this.story(this.noteParts[note.kind], "document", {
+          location: note.kind,
+          note: note.label,
+        }),
+      );
     }
   }
 
@@ -255,18 +412,21 @@ class Reader {
       if (source) mark(source, "reported");
       return;
     }
-    if (source) mark(source, story.mode === "collect" ? "reported" : "converted");
+    if (source)
+      mark(source, story.mode === "collect" ? "reported" : "converted");
     if (!text) return;
     const built = this.building(story);
     built.text += text;
     built.bytes += Buffer.byteLength(text);
-    if (built.bytes > this.limits.text_value_bytes) overLimit("the size of one paragraph");
+    if (built.bytes > this.limits.text_value_bytes)
+      overLimit("the size of one paragraph");
   }
 
   private extend(field: OpenField, text: string): void {
     field.instruction += text;
     field.bytes += Buffer.byteLength(text);
-    if (field.bytes > this.limits.embedded_bytes) overLimit("the size of one embedded field");
+    if (field.bytes > this.limits.embedded_bytes)
+      overLimit("the size of one embedded field");
   }
 
   walk(element: XmlElement, story: Story, except?: XmlElement): void {
@@ -287,12 +447,21 @@ class Reader {
         this.flush(story);
       } else {
         mark(node, "reported");
-        this.item("unexpected_text", node.text, this.place(story, parent), parent.name);
+        this.item(
+          "unexpected_text",
+          node.text,
+          this.place(story, parent),
+          parent.name,
+        );
       }
     }
   }
 
-  private textElement(element: XmlElement, story: Story, take: (node: XmlText) => void): void {
+  private textElement(
+    element: XmlElement,
+    story: Story,
+    take: (node: XmlText) => void,
+  ): void {
     for (const child of element.children) {
       if (isElement(child)) this.visit(child, story);
       else take(child);
@@ -305,7 +474,11 @@ class Reader {
     if (PROPERTIES.has(name)) return this.properties(element, story);
     if (MARKERS.has(name)) return this.walk(element, story);
     if (REMOVED.has(name)) {
-      this.revision(name === "w:del" ? "deletion" : "move_from", element, story);
+      this.revision(
+        name === "w:del" ? "deletion" : "move_from",
+        element,
+        story,
+      );
       return this.remove(element, story);
     }
     if (GENERATED.has(name)) {
@@ -313,23 +486,59 @@ class Reader {
       return this.walk(element, story);
     }
     switch (name) {
-      case "w:p": return this.paragraph(element, story);
-      case "w:r": return this.run(element, story);
-      case "w:t": return this.textElement(element, story, (node) => this.write(story, node.text, node));
-      case "w:tab": case "w:ptab": this.write(story, " "); return this.walk(element, story);
-      case "w:br": this.write(story, attrs["w:type"] === "page" ? " " : "\n"); return this.walk(element, story);
-      case "w:cr": this.write(story, "\n"); return this.walk(element, story);
-      case "w:noBreakHyphen": this.write(story, "-"); return this.walk(element, story);
-      case "w:softHyphen": return this.walk(element, story);
-      case "w:ins": case "w:moveTo":
-        this.revision(name === "w:ins" ? "insertion" : "move_to", element, story);
+      case "w:p":
+        return this.paragraph(element, story);
+      case "w:r":
+        return this.run(element, story);
+      case "w:t":
+        return this.textElement(element, story, (node) =>
+          this.write(story, node.text, node),
+        );
+      case "w:tab":
+      case "w:ptab":
+        this.write(story, " ");
         return this.walk(element, story);
-      case "w:delText": case "w:delInstrText": return this.remove(element, story);
+      case "w:br":
+        this.write(story, attrs["w:type"] === "page" ? " " : "\n");
+        return this.walk(element, story);
+      case "w:cr":
+        this.write(story, "\n");
+        return this.walk(element, story);
+      case "w:noBreakHyphen":
+        this.write(story, "-");
+        return this.walk(element, story);
+      case "w:softHyphen":
+        return this.walk(element, story);
+      case "w:ins":
+      case "w:moveTo":
+        this.revision(
+          name === "w:ins" ? "insertion" : "move_to",
+          element,
+          story,
+        );
+        return this.walk(element, story);
+      case "w:delText":
+      case "w:delInstrText":
+        return this.remove(element, story);
       case "w:hyperlink": {
-        if (attrs["w:tooltip"]) this.item("attribute_text", attrs["w:tooltip"], this.place(story, element), "w:tooltip");
-        const address = attrs["r:id"] === undefined ? undefined : this.external.get(story.part)?.get(attrs["r:id"]);
-        const target = address ?? (attrs["w:anchor"] === undefined ? undefined : `#${attrs["w:anchor"]}`);
-        if (target === undefined || story.mode !== "document") return this.walk(element, story);
+        if (attrs["w:tooltip"])
+          this.item(
+            "attribute_text",
+            attrs["w:tooltip"],
+            this.place(story, element),
+            "w:tooltip",
+          );
+        const address =
+          attrs["r:id"] === undefined
+            ? undefined
+            : this.external.get(story.part)?.get(attrs["r:id"]);
+        const target =
+          address ??
+          (attrs["w:anchor"] === undefined
+            ? undefined
+            : `#${attrs["w:anchor"]}`);
+        if (target === undefined || story.mode !== "document")
+          return this.walk(element, story);
         const from = this.place(story, element);
         this.walk(element, story);
         const end = this.building(story).text.length;
@@ -337,22 +546,34 @@ class Reader {
         this.unkept.push({ kind: "link", place: from, detail: target });
         return;
       }
-      case "w:tbl": return this.table(element, story);
-      case "w:tr": return this.row(element, story);
-      case "w:tc": return this.cell(element, story);
-      case "w:sdt": return this.contentControl(element, story);
-      case "w:fldSimple": return this.simpleField(element, story);
-      case "w:fldChar": return this.fieldCharacter(element, story);
-      case "w:instrText": return this.textElement(element, story, (node) => {
-        const field = story.fields.at(-1);
-        if (field && field.from === undefined) {
-          this.extend(field, node.text);
-          mark(node, "reported");
-        } else if (!blank(node.text)) {
-          mark(node, "reported");
-          this.item("unexpected_text", node.text, this.place(story, element), name);
-        }
-      });
+      case "w:tbl":
+        return this.table(element, story);
+      case "w:tr":
+        return this.row(element, story);
+      case "w:tc":
+        return this.cell(element, story);
+      case "w:sdt":
+        return this.contentControl(element, story);
+      case "w:fldSimple":
+        return this.simpleField(element, story);
+      case "w:fldChar":
+        return this.fieldCharacter(element, story);
+      case "w:instrText":
+        return this.textElement(element, story, (node) => {
+          const field = story.fields.at(-1);
+          if (field && field.from === undefined) {
+            this.extend(field, node.text);
+            mark(node, "reported");
+          } else if (!blank(node.text)) {
+            mark(node, "reported");
+            this.item(
+              "unexpected_text",
+              node.text,
+              this.place(story, element),
+              name,
+            );
+          }
+        });
       case "w:fldData": {
         const field = story.fields.at(-1);
         if (!field) break;
@@ -363,48 +584,103 @@ class Reader {
       }
       case "w:ffData":
         for (const inner of descendants(element)) {
-          const typed = inner.name === "w:default" && inner.parent?.name === "w:textInput" || inner.name === "w:listEntry";
-          if (typed && inner.attrs["w:val"]) this.item("attribute_text", inner.attrs["w:val"], this.place(story, inner), inner.name);
+          const typed =
+            (inner.name === "w:default" &&
+              inner.parent?.name === "w:textInput") ||
+            inner.name === "w:listEntry";
+          if (typed && inner.attrs["w:val"])
+            this.item(
+              "attribute_text",
+              inner.attrs["w:val"],
+              this.place(story, inner),
+              inner.name,
+            );
         }
         return this.properties(element, story);
       case "w:bookmarkStart":
         if (/^ZOTERO_/i.test(attrs["w:name"] ?? "")) {
           const place = this.place(story, element);
-          this.fields.push({ kind: "zotero", form: "bookmark", instruction: attrs["w:name"]!, decoded: false, from: place, to: place });
+          this.fields.push({
+            kind: "zotero",
+            form: "bookmark",
+            instruction: attrs["w:name"]!,
+            decoded: false,
+            from: place,
+            to: place,
+          });
         }
         return this.walk(element, story);
-      case "w:commentRangeStart": this.anchor(element, story, "start"); return this.walk(element, story);
-      case "w:commentRangeEnd": this.anchor(element, story, "end"); return this.walk(element, story);
-      case "w:commentReference": this.anchor(element, story, "mark"); return this.walk(element, story);
-      case "w:footnoteReference": this.noteReference(element, story, "footnote"); return this.walk(element, story);
-      case "w:endnoteReference": this.noteReference(element, story, "endnote"); return this.walk(element, story);
+      case "w:commentRangeStart":
+        this.anchor(element, story, "start");
+        return this.walk(element, story);
+      case "w:commentRangeEnd":
+        this.anchor(element, story, "end");
+        return this.walk(element, story);
+      case "w:commentReference":
+        this.anchor(element, story, "mark");
+        return this.walk(element, story);
+      case "w:footnoteReference":
+        this.noteReference(element, story, "footnote");
+        return this.walk(element, story);
+      case "w:endnoteReference":
+        this.noteReference(element, story, "endnote");
+        return this.walk(element, story);
       case "w:sym":
-        this.item("symbol", "", this.place(story, element), `font ${attrs["w:font"] ?? "not stated"}, character ${attrs["w:char"] ?? "not stated"}`);
+        this.item(
+          "symbol",
+          "",
+          this.place(story, element),
+          `font ${attrs["w:font"] ?? "not stated"}, character ${attrs["w:char"] ?? "not stated"}`,
+        );
         return this.walk(element, story);
       case "w:ruby": {
         for (const child of element.children) {
           if (!isElement(child)) this.loose(element, child, story);
-          else if (child.name === "w:rt") this.reported(child, story, "ruby_text");
+          else if (child.name === "w:rt")
+            this.reported(child, story, "ruby_text");
           else this.visit(child, story);
         }
         return;
       }
-      case "w:drawing": case "w:pict": return this.graphic(element, story, "drawing");
-      case "w:txbxContent": return this.textBox(element, story);
-      case "w:object": return this.graphic(element, story, "embedded_object");
-      case "mc:AlternateContent": return this.alternate(element, (branch) => this.walk(branch, story), story);
-      case "a:p": this.walk(element, story); if (story.mode === "collect") this.flush(story); return;
+      case "w:drawing":
+      case "w:pict":
+        return this.graphic(element, story, "drawing");
+      case "w:txbxContent":
+        return this.textBox(element, story);
+      case "w:object":
+        return this.graphic(element, story, "embedded_object");
+      case "mc:AlternateContent":
+        return this.alternate(
+          element,
+          (branch) => this.walk(branch, story),
+          story,
+        );
+      case "a:p":
+        this.walk(element, story);
+        if (story.mode === "collect") this.flush(story);
+        return;
       case "w:altChunk": {
-        this.item("imported_chunk", "", this.place(story, element), this.targets.get(attrs["r:id"] ?? "") ?? "target not found");
+        this.item(
+          "imported_chunk",
+          "",
+          this.place(story, element),
+          this.targets.get(attrs["r:id"] ?? "") ?? "target not found",
+        );
         return this.walk(element, story);
       }
     }
     if (story.mode === "collect") return this.walk(element, story);
-    if (name === "m:oMath" || name === "m:oMathPara") return this.reported(element, story, "equation");
+    if (name === "m:oMath" || name === "m:oMathPara")
+      return this.reported(element, story, "equation");
     this.reported(element, story, "unknown_element", name);
   }
 
-  private reported(element: XmlElement, story: Story, kind: WordItemKind, detail?: string): void {
+  private reported(
+    element: XmlElement,
+    story: Story,
+    kind: WordItemKind,
+    detail?: string,
+  ): void {
     const place = this.place(story, element);
     const inner = this.gathering(story, story.fields);
     this.walk(element, inner);
@@ -419,34 +695,63 @@ class Reader {
           this.revision("formatting", child, story);
           continue;
         }
-        const inRunSettings = node.name === "w:rPr" && node.parent?.name === "w:pPr";
+        const inRunSettings =
+          node.name === "w:rPr" && node.parent?.name === "w:pPr";
         const inserted = child.name === "w:ins" || child.name === "w:moveTo";
         const removed = REMOVED.has(child.name);
-        if (inRunSettings && (inserted || removed)) this.revision(inserted ? "paragraph_mark_inserted" : "paragraph_mark_removed", child, story);
-        else if (node.name === "w:trPr" && (inserted || removed)) this.revision(inserted ? "row_inserted" : "row_deleted", child, story);
-        else if (child.name === "w:cellIns") this.revision("cell_inserted", child, story);
-        else if (child.name === "w:cellDel") this.revision("cell_deleted", child, story);
-        else if (child.name === "w:cellMerge") this.revision("cell_merged", child, story);
+        if (inRunSettings && (inserted || removed))
+          this.revision(
+            inserted ? "paragraph_mark_inserted" : "paragraph_mark_removed",
+            child,
+            story,
+          );
+        else if (node.name === "w:trPr" && (inserted || removed))
+          this.revision(
+            inserted ? "row_inserted" : "row_deleted",
+            child,
+            story,
+          );
+        else if (child.name === "w:cellIns")
+          this.revision("cell_inserted", child, story);
+        else if (child.name === "w:cellDel")
+          this.revision("cell_deleted", child, story);
+        else if (child.name === "w:cellMerge")
+          this.revision("cell_merged", child, story);
         else visit(child);
       }
     };
     visit(element);
-    const held = [...textNodes(element)].filter((n) => n.disposition === undefined && !blank(n.text));
+    const held = [...textNodes(element)].filter(
+      (n) => n.disposition === undefined && !blank(n.text),
+    );
     if (held.length > 0) {
       for (const node of held) mark(node, "reported");
-      this.item("unexpected_text", held.map((n) => n.text).join("\n"), this.place(story, element), element.name);
+      this.item(
+        "unexpected_text",
+        held.map((n) => n.text).join("\n"),
+        this.place(story, element),
+        element.name,
+      );
     }
   }
 
   private remove(element: XmlElement, story: Story): void {
     for (const node of textNodes(element)) mark(node, "removed");
     for (const inner of descendants(element)) {
-      if (inner.name === "w:footnoteReference" || inner.name === "w:endnoteReference") {
-        const note = this.notes[inner.name === "w:footnoteReference" ? "footnote" : "endnote"].get(inner.attrs["w:id"] ?? "");
+      if (
+        inner.name === "w:footnoteReference" ||
+        inner.name === "w:endnoteReference"
+      ) {
+        const note = this.notes[
+          inner.name === "w:footnoteReference" ? "footnote" : "endnote"
+        ].get(inner.attrs["w:id"] ?? "");
         if (note) this.removedNotes.add(note);
-      } else if (inner.name === "w:commentRangeStart") this.anchor(inner, story, "start", true);
-      else if (inner.name === "w:commentRangeEnd") this.anchor(inner, story, "end", true);
-      else if (inner.name === "w:commentReference") this.anchor(inner, story, "mark", true);
+      } else if (inner.name === "w:commentRangeStart")
+        this.anchor(inner, story, "start", true);
+      else if (inner.name === "w:commentRangeEnd")
+        this.anchor(inner, story, "end", true);
+      else if (inner.name === "w:commentReference")
+        this.anchor(inner, story, "mark", true);
     }
   }
 
@@ -458,29 +763,51 @@ class Reader {
     const style = this.format(styleId);
     const outline = value(properties, "w:outlineLvl");
     const numbering = value(childNamed(properties, "w:numPr"), "w:numId");
-    const level = outline === undefined ? style.level : Number(outline) < 9 ? Number(outline) + 1 : undefined;
-    const numbered = numbering === undefined ? style.numbered : numbering !== "0";
-    built.format = { ...(level !== undefined ? { level } : {}), ...(style.caption ? { caption: true } : {}), ...(numbered ? { numbered } : {}) };
+    const level =
+      outline === undefined
+        ? style.level
+        : Number(outline) < 9
+          ? Number(outline) + 1
+          : undefined;
+    const numbered =
+      numbering === undefined ? style.numbered : numbering !== "0";
+    built.format = {
+      ...(level !== undefined ? { level } : {}),
+      ...(style.caption ? { caption: true } : {}),
+      ...(numbered ? { numbered } : {}),
+    };
     built.element = element;
     built.style = style;
     if (styleId !== undefined) built.styleId = styleId;
     const list = numbering ?? style.numbering;
     const direct = value(childNamed(properties, "w:numPr"), "w:ilvl");
-    const listLevel = direct === undefined ? style.numberingLevel : Number(direct);
-    if (numbered && list !== undefined) built.numbering = { id: list, ...(listLevel !== undefined ? { level: listLevel } : {}) };
+    const listLevel =
+      direct === undefined ? style.numberingLevel : Number(direct);
+    if (numbered && list !== undefined)
+      built.numbering = {
+        id: list,
+        ...(listLevel !== undefined ? { level: listLevel } : {}),
+      };
     else delete built.numbering;
     this.walk(element, story, properties);
     if (!marksRemoval(childNamed(properties, "w:rPr"))) this.flush(story);
   }
 
   private run(element: XmlElement, story: Story): void {
-    const hidden = story.mode === "document" && on(childNamed(childNamed(element, "w:rPr"), "w:vanish"));
+    const hidden =
+      story.mode === "document" &&
+      on(childNamed(childNamed(element, "w:rPr"), "w:vanish"));
     const before = story.building;
     const from = before?.text.length ?? 0;
     this.walk(element, story);
     const built = story.building;
-    if (built && (before === undefined || built === before) && built.text.length > from) {
-      if (story.mode === "document") this.formatted(element, story, built, from);
+    if (
+      built &&
+      (before === undefined || built === before) &&
+      built.text.length > from
+    ) {
+      if (story.mode === "document")
+        this.formatted(element, story, built, from);
       if (hidden) {
         const place = this.place(story, element);
         place.start = from;
@@ -489,32 +816,53 @@ class Reader {
     }
   }
 
-  private formatted(element: XmlElement, story: Story, built: Building, from: number): void {
+  private formatted(
+    element: XmlElement,
+    story: Story,
+    built: Building,
+    from: number,
+  ): void {
     if (blank(built.text.slice(from))) return;
     const settings = childNamed(element, "w:rPr");
     const character = this.format(value(settings, "w:rStyle")).run;
-    const own = (name: string): XmlElement | undefined => childNamed(settings, name) ?? character.get(name);
+    const own = (name: string): XmlElement | undefined =>
+      childNamed(settings, name) ?? character.get(name);
     const base = (name: string): boolean => on(built.style?.run.get(name));
     const rtl = on(own("w:rtl"));
     const complex = rtl || on(own("w:cs"));
-    const [italic, bold] = complex ? ["w:iCs", "w:bCs"] as const : ["w:i", "w:b"] as const;
+    const [italic, bold] = complex
+      ? (["w:iCs", "w:bCs"] as const)
+      : (["w:i", "w:b"] as const);
     const end = built.text.length;
-    if (on(own(italic)) && !base(italic)) built.styles.push({ style: "emphasis", start: from, end });
-    if (on(own(bold)) && !base(bold)) built.styles.push({ style: "strong", start: from, end });
+    if (on(own(italic)) && !base(italic))
+      built.styles.push({ style: "emphasis", start: from, end });
+    if (on(own(bold)) && !base(bold))
+      built.styles.push({ style: "strong", start: from, end });
     if (rtl) {
       const lang = childNamed(settings, "w:lang")?.attrs["w:bidi"];
-      built.styles.push({ style: "language", dir: "rtl", ...(lang !== undefined && lang.trim() !== "" ? { lang } : {}), start: from, end });
+      built.styles.push({
+        style: "language",
+        dir: "rtl",
+        ...(lang !== undefined && lang.trim() !== "" ? { lang } : {}),
+        start: from,
+        end,
+      });
     }
     const unkept = (kind: WordUnkeptKind) => {
       const place = this.place(story, element);
       place.start = from;
       this.unkept.push({ kind, place });
     };
-    const toggled = (name: string): boolean => childNamed(settings, name) === undefined && on(character.get(name)) && base(name);
-    if (toggled(italic) || (own(italic) && !on(own(italic)) && base(italic))) unkept("roman_in_italic");
+    const toggled = (name: string): boolean =>
+      childNamed(settings, name) === undefined &&
+      on(character.get(name)) &&
+      base(name);
+    if (toggled(italic) || (own(italic) && !on(own(italic)) && base(italic)))
+      unkept("roman_in_italic");
     if (toggled(bold)) unkept("unbold_in_bold");
     let linked = false;
-    for (let at = element.parent; at && !linked; at = at.parent) linked = at.name === "w:hyperlink";
+    for (let at = element.parent; at && !linked; at = at.parent)
+      linked = at.name === "w:hyperlink";
     if (!linked && on(own("w:u"))) unkept("underline");
     if (on(own("w:strike")) || on(own("w:dstrike"))) unkept("strikethrough");
     const raised = own("w:vertAlign")?.attrs["w:val"];
@@ -526,7 +874,11 @@ class Reader {
 
   private table(element: XmlElement, story: Story): void {
     this.flush(story);
-    story.tables.push({ table: story.mode === "document" ? ++this.tables : 0, row: 0, cell: 0 });
+    story.tables.push({
+      table: story.mode === "document" ? ++this.tables : 0,
+      row: 0,
+      cell: 0,
+    });
     this.walk(element, story);
     this.flush(story);
     story.tables.pop();
@@ -562,16 +914,30 @@ class Reader {
   private contentControl(element: XmlElement, story: Story): void {
     const properties = childNamed(element, "w:sdtPr");
     const tag = value(properties, "w:tag");
-    const kind = (tag === undefined ? undefined : tagKind(tag)) ??
-      (childNamed(properties, "w:citation") ? "word_citation" : childNamed(properties, "w:bibliography") ? "word_bibliography" : undefined);
+    const kind =
+      (tag === undefined ? undefined : tagKind(tag)) ??
+      (childNamed(properties, "w:citation")
+        ? "word_citation"
+        : childNamed(properties, "w:bibliography")
+          ? "word_bibliography"
+          : undefined);
     const placeholder = on(childNamed(properties, "w:showingPlcHdr"));
     const from = kind ? this.place(story, element) : undefined;
     for (const child of element.children) {
       if (!isElement(child)) this.loose(element, child, story);
-      else if (placeholder && child.name === "w:sdtContent") this.reported(child, story, "placeholder_text");
+      else if (placeholder && child.name === "w:sdtContent")
+        this.reported(child, story, "placeholder_text");
       else this.visit(child, story);
     }
-    if (kind) this.fields.push({ kind, form: "content_control", instruction: tag ?? "", decoded: false, from: from!, to: this.place(story, element) });
+    if (kind)
+      this.fields.push({
+        kind,
+        form: "content_control",
+        instruction: tag ?? "",
+        decoded: false,
+        from: from!,
+        to: this.place(story, element),
+      });
   }
 
   private simpleField(element: XmlElement, story: Story): void {
@@ -588,8 +954,13 @@ class Reader {
     const from = this.place(story, element);
     this.walk(element, story, data);
     this.fields.push({
-      kind: instructionKind(instruction), form: "simple_field", instruction,
-      ...(stored !== undefined ? { data: stored } : {}), decoded: false, from, to: this.place(story, element),
+      kind: instructionKind(instruction),
+      form: "simple_field",
+      instruction,
+      ...(stored !== undefined ? { data: stored } : {}),
+      decoded: false,
+      from,
+      to: this.place(story, element),
     });
   }
 
@@ -597,11 +968,16 @@ class Reader {
     const type = element.attrs["w:fldCharType"];
     const open = story.fields.at(-1);
     if (type === "begin") {
-      if (story.fields.length >= this.limits.open_fields) overLimit("the number of fields inside one another");
+      if (story.fields.length >= this.limits.open_fields)
+        overLimit("the number of fields inside one another");
       story.fields.push({ instruction: "", bytes: 0 });
       return this.walk(element, story);
     }
-    if ((type !== "separate" && type !== "end") || !open || (type === "separate" && open.from)) {
+    if (
+      (type !== "separate" && type !== "end") ||
+      !open ||
+      (type === "separate" && open.from)
+    ) {
       unreadable("a field does not open and close in order");
     }
     this.walk(element, story);
@@ -610,13 +986,23 @@ class Reader {
       story.fields.pop();
       const to = this.place(story, element);
       this.fields.push({
-        kind: instructionKind(open!.instruction), form: "field", instruction: open!.instruction,
-        ...(open!.data !== undefined ? { data: open!.data } : {}), decoded: false, from: open!.from ?? to, to,
+        kind: instructionKind(open!.instruction),
+        form: "field",
+        instruction: open!.instruction,
+        ...(open!.data !== undefined ? { data: open!.data } : {}),
+        decoded: false,
+        from: open!.from ?? to,
+        to,
       });
     }
   }
 
-  private anchor(element: XmlElement, story: Story, which: "start" | "end" | "mark", removed = false): void {
+  private anchor(
+    element: XmlElement,
+    story: Story,
+    which: "start" | "end" | "mark",
+    removed = false,
+  ): void {
     if (story.mode === "comment") return;
     const id = element.attrs["w:id"] ?? "";
     let anchor = this.anchors.get(id);
@@ -625,18 +1011,32 @@ class Reader {
     if (removed) anchor.removed = true;
   }
 
-  private noteReference(element: XmlElement, story: Story, kind: NoteKind): void {
+  private noteReference(
+    element: XmlElement,
+    story: Story,
+    kind: NoteKind,
+  ): void {
     const id = element.attrs["w:id"] ?? "";
     const note = this.notes[kind].get(id);
-    const unread = (item: WordItemKind) => this.item(item, "", this.place(story, element), `${kind} ${id}`);
+    const unread = (item: WordItemKind) =>
+      this.item(item, "", this.place(story, element), `${kind} ${id}`);
     if (!note) return unread("missing_note");
-    if (story.mode !== "document" || story.location !== "body" || story.fields.some((f) => f.from === undefined)) {
+    if (
+      story.mode !== "document" ||
+      story.location !== "body" ||
+      story.fields.some((f) => f.from === undefined)
+    ) {
       return unread("unread_note_reference");
     }
     if (this.usedNotes.has(note)) return unread("repeated_note_reference");
     this.usedNotes.add(note);
     const built = this.building(story);
-    built.notes.push({ kind, id, label: String(++this.labels[kind]), at: built.text.length });
+    built.notes.push({
+      kind,
+      id,
+      label: String(++this.labels[kind]),
+      at: built.text.length,
+    });
   }
 
   private textBox(element: XmlElement, story: Story): void {
@@ -644,7 +1044,11 @@ class Reader {
     this.item("text_box", this.read(element, this.gathering(story)), place);
   }
 
-  private graphic(element: XmlElement, story: Story, kind: "drawing" | "embedded_object"): void {
+  private graphic(
+    element: XmlElement,
+    story: Story,
+    kind: "drawing" | "embedded_object",
+  ): void {
     const place = this.place(story, element);
     const before = this.items.length;
     const described = new Set<string>();
@@ -658,14 +1062,26 @@ class Reader {
             mark(child, "reported");
           }
         } else if (child.name === "w:txbxContent") this.textBox(child, story);
-        else if (child.name === "mc:AlternateContent") this.alternate(child, scan, story);
+        else if (child.name === "mc:AlternateContent")
+          this.alternate(child, scan, story);
         else if (REMOVED.has(child.name)) this.visit(child, story);
         else {
-          for (const key of ["descr", "title", "alt", "o:title", ...(child.name === "v:textpath" ? ["string"] : [])]) {
+          for (const key of [
+            "descr",
+            "title",
+            "alt",
+            "o:title",
+            ...(child.name === "v:textpath" ? ["string"] : []),
+          ]) {
             const text = child.attrs[key];
             if (text && !blank(text) && !described.has(text)) {
               described.add(text);
-              this.item("attribute_text", text, this.place(story, child), `${child.name} ${key}`);
+              this.item(
+                "attribute_text",
+                text,
+                this.place(story, child),
+                `${child.name} ${key}`,
+              );
             }
           }
           scan(child);
@@ -675,13 +1091,25 @@ class Reader {
     };
     scan(element);
     if (!blank(shape)) this.item("shape_text", shape.trim(), place);
-    if (kind === "embedded_object" || this.items.length === before) this.item(kind, "", place);
+    if (kind === "embedded_object" || this.items.length === before)
+      this.item(kind, "", place);
   }
 
-  private alternate(element: XmlElement, take: (branch: XmlElement) => void, story: Story): void {
-    const branches = childElements(element).filter((c) => c.name === "mc:Choice" || c.name === "mc:Fallback");
-    const chosen = branches.find((b) => b.name === "mc:Choice" && b.requires!.every((r) => UNDERSTOOD.has(r))) ??
-      branches.find((b) => b.name === "mc:Fallback") ?? branches[0];
+  private alternate(
+    element: XmlElement,
+    take: (branch: XmlElement) => void,
+    story: Story,
+  ): void {
+    const branches = childElements(element).filter(
+      (c) => c.name === "mc:Choice" || c.name === "mc:Fallback",
+    );
+    const chosen =
+      branches.find(
+        (b) =>
+          b.name === "mc:Choice" && b.requires!.every((r) => UNDERSTOOD.has(r)),
+      ) ??
+      branches.find((b) => b.name === "mc:Fallback") ??
+      branches[0];
     for (const child of element.children) {
       if (!isElement(child)) this.loose(element, child, story);
       else if (!branches.includes(child)) this.visit(child, story);
@@ -694,8 +1122,10 @@ class Reader {
       if (branch === chosen) continue;
       const text = plainText(branch);
       const differs = squashed(text) !== "" && squashed(text) !== expected;
-      for (const node of textNodes(branch)) mark(node, differs ? "reported" : "duplicate");
-      if (differs) this.item("alternate_content", text.trim(), this.place(story, branch));
+      for (const node of textNodes(branch))
+        mark(node, differs ? "reported" : "duplicate");
+      if (differs)
+        this.item("alternate_content", text.trim(), this.place(story, branch));
     }
   }
 }
@@ -705,7 +1135,11 @@ function plainText(element: XmlElement): string {
   const visit = (node: XmlElement) => {
     for (const child of node.children) {
       if (!isElement(child)) {
-        if (!LAYOUT.has(node.name) && (INLINE_TEXT.has(node.name) || !blank(child.text))) text += child.text;
+        if (
+          !LAYOUT.has(node.name) &&
+          (INLINE_TEXT.has(node.name) || !blank(child.text))
+        )
+          text += child.text;
       } else if (REMOVED.has(child.name)) {
         for (const removed of textNodes(child)) mark(removed, "removed");
       } else {
@@ -718,10 +1152,14 @@ function plainText(element: XmlElement): string {
   return text;
 }
 
+interface Relationship {
+  id: string;
+  type: string;
+  target: string;
+}
 
-interface Relationship { id: string; type: string; target: string }
-
-const SUPPORT = /^(?:\[Content_Types\]\.xml|(?:.*\/)?_rels\/[^/]*\.rels|word\/(?:styles|stylesWithEffects|settings|fontTable|webSettings|numbering|people|commentsExtended|commentsIds|commentsExtensible)\.xml|word\/theme\/[^/]+\.xml|customXml\/itemProps\d*\.xml)$/;
+const SUPPORT =
+  /^(?:\[Content_Types\]\.xml|(?:.*\/)?_rels\/[^/]*\.rels|word\/(?:styles|stylesWithEffects|settings|fontTable|webSettings|numbering|people|commentsExtended|commentsIds|commentsExtensible)\.xml|word\/theme\/[^/]+\.xml|customXml\/itemProps\d*\.xml)$/;
 const TEXT_PART = /\.(?:html?|xhtml|mht|mhtml|rtf|txt)$/i;
 
 const PART_KINDS: [RegExp, WordItemKind][] = [
@@ -734,19 +1172,32 @@ const PART_KINDS: [RegExp, WordItemKind][] = [
   [/(?:^|\/)diagrams?\//i, "diagram"],
 ];
 
-function relationships(source: string, zip: WordZip, parse: (name: string) => XmlElement): Relationship[] | undefined {
+function relationships(
+  source: string,
+  zip: WordZip,
+  parse: (name: string) => XmlElement,
+): Relationship[] | undefined {
   const slash = source.lastIndexOf("/") + 1;
   const folder = source.slice(0, slash);
   const name = `${folder}_rels/${source.slice(slash)}.rels`;
   if (!zip.names.includes(name)) return undefined;
   const found: Relationship[] = [];
   for (const element of childElements(parse(name))) {
-    const { Id: id, Type: type, Target: target, TargetMode: mode } = element.attrs;
+    const {
+      Id: id,
+      Type: type,
+      Target: target,
+      TargetMode: mode,
+    } = element.attrs;
     if (!id || !type || !target || mode === "External") continue;
     const steps: string[] = [];
-    for (const step of (target.startsWith("/") ? target.slice(1) : folder + target).split("/")) {
+    for (const step of (target.startsWith("/")
+      ? target.slice(1)
+      : folder + target
+    ).split("/")) {
       if (step === "..") {
-        if (steps.pop() === undefined) unreadable("a relationship leads outside the package");
+        if (steps.pop() === undefined)
+          unreadable("a relationship leads outside the package");
       } else if (step !== "." && step !== "") steps.push(step);
     }
     found.push({ id, type, target: steps.join("/") });
@@ -754,22 +1205,32 @@ function relationships(source: string, zip: WordZip, parse: (name: string) => Xm
   return found;
 }
 
-function externalTargets(source: string, zip: WordZip, parse: (name: string) => XmlElement): Map<string, string> {
+function externalTargets(
+  source: string,
+  zip: WordZip,
+  parse: (name: string) => XmlElement,
+): Map<string, string> {
   const slash = source.lastIndexOf("/") + 1;
   const name = `${source.slice(0, slash)}_rels/${source.slice(slash)}.rels`;
   if (!zip.names.includes(name)) return new Map();
-  return new Map(childElements(parse(name)).flatMap((e) => {
-    const { Id: id, Target: target, TargetMode: mode } = e.attrs;
-    return id && target && mode === "External" ? [[id, target] as const] : [];
-  }));
+  return new Map(
+    childElements(parse(name)).flatMap((e) => {
+      const { Id: id, Target: target, TargetMode: mode } = e.attrs;
+      return id && target && mode === "External" ? [[id, target] as const] : [];
+    }),
+  );
 }
 
-function numberingOf(name: string | undefined, parse: (name: string) => XmlElement): Numbering {
+function numberingOf(
+  name: string | undefined,
+  parse: (name: string) => XmlElement,
+): Numbering {
   if (name === undefined) return new Numbering();
   try {
     return new Numbering(parse(name));
   } catch (error) {
-    if (error instanceof WordError && error.code === "docx_unreadable") return new Numbering();
+    if (error instanceof WordError && error.code === "docx_unreadable")
+      return new Numbering();
     throw error;
   }
 }
@@ -782,7 +1243,12 @@ function joined(unkept: WordUnkept[], paragraphs: Paragraph[]): WordUnkept[] {
     if (paragraph === undefined) continue;
     const key = JSON.stringify([one.kind, one.detail, paragraph]);
     const before = last.get(key);
-    if (one.kind !== "link" && before && blank(paragraphs[paragraph]!.text.slice(before.place.end, start))) before.place.end = end!;
+    if (
+      one.kind !== "link" &&
+      before &&
+      blank(paragraphs[paragraph]!.text.slice(before.place.end, start))
+    )
+      before.place.end = end!;
     else {
       const own = { ...one, place: { ...one.place } };
       last.set(key, own);
@@ -792,7 +1258,10 @@ function joined(unkept: WordUnkept[], paragraphs: Paragraph[]): WordUnkept[] {
   return out;
 }
 
-function byId(root: XmlElement, name: string): { entries: Map<string, XmlElement>; others: XmlElement[] } {
+function byId(
+  root: XmlElement,
+  name: string,
+): { entries: Map<string, XmlElement>; others: XmlElement[] } {
   const entries = new Map<string, XmlElement>();
   const others: XmlElement[] = [];
   for (const element of childElements(root)) {
@@ -808,24 +1277,42 @@ function byId(root: XmlElement, name: string): { entries: Map<string, XmlElement
   return { entries, others };
 }
 
-export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = WORD_LIMITS): WordReading {
+export function readWord(
+  file: string,
+  bytes: Uint8Array,
+  limits: WordLimits = WORD_LIMITS,
+): WordReading {
   if (!/\.docx$/i.test(file) && !startsLikeContainer(bytes)) {
-    throw new WordError("docx_unreadable", "takeover reads a Word .docx file or a PDF, and this file is neither. Another format, such as Markdown, has to be saved as .docx or PDF first.");
+    throw new WordError(
+      "docx_unreadable",
+      "takeover reads a Word .docx file or a PDF, and this file is neither. Another format, such as Markdown, has to be saved as .docx or PDF first.",
+    );
   }
   const zip = openWordZip(bytes, limits);
   const budget = { elements: 0 };
   const parsed = new Map<string, XmlElement>();
   const parse = (name: string): XmlElement => {
     let root = parsed.get(name);
-    if (!root) parsed.set(name, (root = parseXml(zip.bytes(name), limits, budget)));
+    if (!root)
+      parsed.set(name, (root = parseXml(zip.bytes(name), limits, budget)));
     return root;
   };
   const has = new Set(zip.names);
-  const needed = (name: string) => (has.has(name) ? name : unreadable("a part its relationships name is missing"));
+  const needed = (name: string) =>
+    has.has(name)
+      ? name
+      : unreadable("a part its relationships name is missing");
 
   const packaged = relationships("", zip, parse);
-  const named = packaged?.find((r) => r.type.endsWith("/officeDocument"))?.target;
-  const main = named !== undefined ? needed(named) : packaged === undefined && has.has("word/document.xml") ? "word/document.xml" : unreadable("it names no main document");
+  const named = packaged?.find((r) =>
+    r.type.endsWith("/officeDocument"),
+  )?.target;
+  const main =
+    named !== undefined
+      ? needed(named)
+      : packaged === undefined && has.has("word/document.xml")
+        ? "word/document.xml"
+        : unreadable("it names no main document");
   const related = relationships(main, zip, parse);
   const folder = main.slice(0, main.lastIndexOf("/") + 1);
   const partOf = (kind: string, usual: string): string | undefined => {
@@ -837,16 +1324,26 @@ export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = W
   };
 
   const root = parse(main);
-  if (root.name !== "w:document" || !childNamed(root, "w:body")) unreadable("the main part is not a Word document");
+  if (root.name !== "w:document" || !childNamed(root, "w:body"))
+    unreadable("the main part is not a Word document");
 
   const reader = new Reader(limits);
   reader.targets = new Map((related ?? []).map((r) => [r.id, r.target]));
   const stylesPart = partOf("styles", "styles.xml");
-  reader.format = styleReader(new Map((stylesPart ? childElements(parse(stylesPart)) : [])
-    .filter((e) => e.name === "w:style").map((e) => [e.attrs["w:styleId"] ?? "", e])));
+  reader.format = styleReader(
+    new Map(
+      (stylesPart ? childElements(parse(stylesPart)) : [])
+        .filter((e) => e.name === "w:style")
+        .map((e) => [e.attrs["w:styleId"] ?? "", e]),
+    ),
+  );
 
-  const numberingPart = related ? related.find((r) => r.type.endsWith("/numbering") && has.has(r.target))?.target
-    : has.has(`${folder}numbering.xml`) ? `${folder}numbering.xml` : undefined;
+  const numberingPart = related
+    ? related.find((r) => r.type.endsWith("/numbering") && has.has(r.target))
+        ?.target
+    : has.has(`${folder}numbering.xml`)
+      ? `${folder}numbering.xml`
+      : undefined;
   reader.numbering = numberingOf(numberingPart, parse);
   reader.external.set(main, externalTargets(main, zip, parse));
 
@@ -867,7 +1364,11 @@ export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = W
   for (const list of noteLists) {
     if (!list) continue;
     const all = new Set([...list.entries.values(), ...list.others]);
-    reader.readOutside(parse(list.name), all, reader.story(list.name, "comment"));
+    reader.readOutside(
+      parse(list.name),
+      all,
+      reader.story(list.name, "comment"),
+    );
     for (const note of all) {
       if (reader.usedNotes.has(note)) continue;
       if (reader.removedNotes.has(note)) {
@@ -876,7 +1377,12 @@ export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = W
       }
       const text = reader.read(note, reader.story(list.name, "collect"));
       if (!blank(text)) {
-        reader.item("unreferenced_note", text, { part: list.name, path: pathOf(note) }, note.attrs["w:type"] ?? `${list.kind} ${note.attrs["w:id"] ?? ""}`);
+        reader.item(
+          "unreferenced_note",
+          text,
+          { part: list.name, path: pathOf(note) },
+          note.attrs["w:type"] ?? `${list.kind} ${note.attrs["w:id"] ?? ""}`,
+        );
       }
     }
   }
@@ -884,16 +1390,23 @@ export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = W
   const commentsPart = partOf("comments", "comments.xml");
   if (commentsPart) examined.add(commentsPart);
 
-  const chunks = new Set((related ?? []).filter((r) => r.type.endsWith("/aFChunk")).map((r) => r.target));
+  const chunks = new Set(
+    (related ?? [])
+      .filter((r) => r.type.endsWith("/aFChunk"))
+      .map((r) => r.target),
+  );
   const parts: PartReport[] = zip.names.map((name) => {
     if (examined.has(name)) return { name, disposition: "read" };
-    if (name === stylesPart || (SUPPORT.test(name) && !chunks.has(name))) return { name, disposition: "support" };
-    const kind = PART_KINDS.find(([pattern]) => pattern.test(name))?.[1] ?? "other_part";
+    if (name === stylesPart || (SUPPORT.test(name) && !chunks.has(name)))
+      return { name, disposition: "support" };
+    const kind =
+      PART_KINDS.find(([pattern]) => pattern.test(name))?.[1] ?? "other_part";
     if (/\.xml$/i.test(name)) {
       const part = parse(name);
       examined.add(name);
       const text = reader.read(part, reader.story(name, "collect"));
-      if (!blank(text)) reader.item(kind, text, { part: name, path: pathOf(part) });
+      if (!blank(text))
+        reader.item(kind, text, { part: name, path: pathOf(part) });
       return { name, disposition: "reported" };
     }
     if (TEXT_PART.test(name)) {
@@ -908,56 +1421,112 @@ export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = W
   if (commentsPart) {
     const part = parse(commentsPart);
     const { entries, others } = byId(part, "w:comment");
-    reader.readOutside(part, new Set([...entries.values(), ...others]), reader.story(commentsPart, "comment"));
+    reader.readOutside(
+      part,
+      new Set([...entries.values(), ...others]),
+      reader.story(commentsPart, "comment"),
+    );
     for (const other of others) {
       const text = reader.read(other, reader.story(commentsPart, "collect"));
-      reader.item("other_part", text, { part: commentsPart, path: pathOf(other) }, "w:comment");
+      reader.item(
+        "other_part",
+        text,
+        { part: commentsPart, path: pathOf(other) },
+        "w:comment",
+      );
     }
     for (const [id, element] of entries) {
-      const text = reader.read(element, reader.story(commentsPart, "comment", { comment: id }));
+      const text = reader.read(
+        element,
+        reader.story(commentsPart, "comment", { comment: id }),
+      );
       const anchor = reader.anchors.get(id);
       const from = anchor?.start ?? anchor?.mark ?? anchor?.end;
       const to = anchor?.end ?? anchor?.mark ?? anchor?.start;
       const range = anchor?.start !== undefined && anchor.end !== undefined;
       const initials = element.attrs["w:initials"];
-      const paragraph = range && from!.paragraph !== undefined && from!.paragraph === to!.paragraph ? reader.paragraphs[from!.paragraph] : undefined;
+      const paragraph =
+        range &&
+        from!.paragraph !== undefined &&
+        from!.paragraph === to!.paragraph
+          ? reader.paragraphs[from!.paragraph]
+          : undefined;
       comments.push({
-        id, ...stated(element.attrs), ...(initials !== undefined ? { initials } : {}), text,
+        id,
+        ...stated(element.attrs),
+        ...(initials !== undefined ? { initials } : {}),
+        text,
         anchor: range ? "range" : from ? "point" : "none",
         ...(from ? { from, to: to! } : {}),
-        ...(paragraph ? { anchoredText: paragraph.text.slice(from!.start, to!.end) } : {}),
+        ...(paragraph
+          ? { anchoredText: paragraph.text.slice(from!.start, to!.end) }
+          : {}),
         ...(anchor?.removed ? { onRemovedText: true as const } : {}),
       });
     }
   }
   const known = new Set(comments.map((c) => c.id));
   for (const [id, anchor] of reader.anchors) {
-    if (!known.has(id)) reader.item("missing_comment", "", (anchor.start ?? anchor.mark ?? anchor.end)!, `comment ${id}`);
+    if (!known.has(id))
+      reader.item(
+        "missing_comment",
+        "",
+        (anchor.start ?? anchor.mark ?? anchor.end)!,
+        `comment ${id}`,
+      );
   }
 
   const linkFields = reader.fields.flatMap((f): WordUnkept[] => {
-    const address = f.kind === "other" ? /^\s*HYPERLINK\s+([\s\S]*?)\s*$/i.exec(f.instruction)?.[1] : undefined;
+    const address =
+      f.kind === "other"
+        ? /^\s*HYPERLINK\s+([\s\S]*?)\s*$/i.exec(f.instruction)?.[1]
+        : undefined;
     if (address === undefined || f.from.comment !== undefined) return [];
-    const within = f.from.paragraph === f.to.paragraph && f.to.end !== undefined;
-    return [{ kind: "link", place: { ...f.from, ...(within ? { end: f.to.end! } : {}) }, detail: address }];
+    const within =
+      f.from.paragraph === f.to.paragraph && f.to.end !== undefined;
+    return [
+      {
+        kind: "link",
+        place: { ...f.from, ...(within ? { end: f.to.end! } : {}) },
+        detail: address,
+      },
+    ];
   });
 
   return {
-    file, sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length,
-    support: "untested", revisionView: WORD_REVISION_VIEW, coverage: [...WORD_COVERAGE],
+    file,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    size: bytes.length,
+    support: "untested",
+    revisionView: WORD_REVISION_VIEW,
+    coverage: [...WORD_COVERAGE],
     document: { file, paragraphs: reader.paragraphs },
-    comments, fields: reader.fields, revisions: reader.revisions, items: reader.items, parts,
+    comments,
+    fields: reader.fields,
+    revisions: reader.revisions,
+    items: reader.items,
+    parts,
     unkept: joined([...reader.unkept, ...linkFields], reader.paragraphs),
     account: account([...examined].map((name) => [name, parse(name)])),
   };
 }
 
 export function account(parts: [string, XmlElement][]): WordAccount {
-  const counts: WordAccount = { values: 0, converted: 0, removed: 0, reported: 0, layout: 0, duplicate: 0 };
+  const counts: WordAccount = {
+    values: 0,
+    converted: 0,
+    removed: 0,
+    reported: 0,
+    layout: 0,
+    duplicate: 0,
+  };
   for (const [name, root] of parts) {
     for (const node of textNodes(root)) {
       if (blank(node.text)) continue;
-      if (!node.disposition) throw new Error(`the Word account does not add up: a text value in ${name} has no end`);
+      if (!node.disposition)
+        throw new Error(
+          `the Word account does not add up: a text value in ${name} has no end`,
+        );
       counts.values++;
       counts[node.disposition]++;
     }

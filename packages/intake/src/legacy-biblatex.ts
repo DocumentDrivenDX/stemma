@@ -1,15 +1,37 @@
-// The BibLaTeX reader (CONTRACT-003 C). It expands only `@string` substitution.
-// Values stay TeX source; nothing is run and no file or address in them is opened.
-import { checkField, emptyParsed, type Issue, LEGACY_LIMITS, LimitExceeded, type Limits, lineFinder, type Parsed, type ParsedField } from "./legacy.ts";
+import {
+  checkField,
+  emptyParsed,
+  type Issue,
+  LEGACY_LIMITS,
+  LimitExceeded,
+  type Limits,
+  lineFinder,
+  type Parsed,
+  type ParsedField,
+} from "./legacy.ts";
 
-export const MONTH_MACROS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+export const MONTH_MACROS = [
+  "jan",
+  "feb",
+  "mar",
+  "apr",
+  "may",
+  "jun",
+  "jul",
+  "aug",
+  "sep",
+  "oct",
+  "nov",
+  "dec",
+];
 
 const OPENING = /@[ \t\r\n]*([A-Za-z]+)[ \t\r\n]*([{(])/y;
 const WORD_AFTER_AT = /@[ \t]*[A-Za-z]+/y;
 /** A line that starts an entry: where reading resumes after a fault. */
 const ENTRY_LINE = /(?:^|[\r\n])[ \t]*(?=@[A-Za-z]+[ \t]*[{(])/g;
 const ENTRY_INSIDE = /[\r\n][ \t]*@[A-Za-z]+[ \t]*\{[^\r\n{}=,]*,/;
-const LEFTOVER_FIELD = /(?:^|[\r\n])[ \t]*(?:,[ \t]*)?[A-Za-z][\w-]*[ \t]*=[ \t]*[{"\d]/;
+const LEFTOVER_FIELD =
+  /(?:^|[\r\n])[ \t]*(?:,[ \t]*)?[A-Za-z][\w-]*[ \t]*=[ \t]*[{"\d]/;
 const NAME = /[^\s=,{}()"#%@]+/y;
 const WORD = /[^\s,{}()"#%=]+/y;
 
@@ -28,7 +50,11 @@ function trimBlank(text: string): string {
 }
 
 class Fault extends Error {
-  constructor(readonly code: string, readonly at: number, readonly detail: string) {
+  constructor(
+    readonly code: string,
+    readonly at: number,
+    readonly detail: string,
+  ) {
     super(detail);
   }
 }
@@ -41,7 +67,10 @@ interface Value {
   unknown: string[];
 }
 
-export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Parsed {
+export function parseBiblatex(
+  text: string,
+  limits: Limits = LEGACY_LIMITS,
+): Parsed {
   const result = emptyParsed();
   const lineAt = lineFinder(text);
   /** `@string` names whose value is known. */
@@ -51,7 +80,13 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
   /** Where the entry being read began, for the line of a fault. */
   let opened = 0;
 
-  const note = (code: string, offset: number, detail: string, entry?: string, name?: string) => {
+  const note = (
+    code: string,
+    offset: number,
+    detail: string,
+    entry?: string,
+    name?: string,
+  ) => {
     const issue: Issue = { code, line: lineAt(offset), detail };
     if (entry !== undefined) issue.entry = entry;
     if (name !== undefined) issue.name = name;
@@ -59,7 +94,8 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
   };
   const spend = (units: number) => {
     expanded += units;
-    if (expanded > limits.expandedUnits) throw new LimitExceeded("expandedUnits", lineAt(at));
+    if (expanded > limits.expandedUnits)
+      throw new LimitExceeded("expandedUnits", lineAt(at));
   };
   const match = (pattern: RegExp): RegExpExecArray | null => {
     pattern.lastIndex = at;
@@ -79,7 +115,11 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
       if (text[at] !== "%") return;
       const end = endOfLine(at);
       result.blocks.push({ kind: "comment", text: text.slice(at, end) });
-      note("comment_in_entry", at, "A % comment inside an entry is kept as a file comment.");
+      note(
+        "comment_in_entry",
+        at,
+        "A % comment inside an entry is kept as a file comment.",
+      );
       at = end;
     }
   };
@@ -87,7 +127,11 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
   /** A group too long to keep: either it was never closed, or a real value is over the limit. */
   const overlong = (start: number): never => {
     if (ENTRY_INSIDE.test(text.slice(start, start + limits.fieldBytes))) {
-      throw new Fault("unclosed_brace", start, "A brace or quotation mark opened here is not closed.");
+      throw new Fault(
+        "unclosed_brace",
+        start,
+        "A brace or quotation mark opened here is not closed.",
+      );
     }
     throw new LimitExceeded("fieldBytes", lineAt(start));
   };
@@ -103,14 +147,25 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
       const c = text[at]!;
       if (depth === 0 && c === close) return text.slice(start + 1, at++);
       if (c === "{") {
-        if (++depth >= limits.depth) throw new LimitExceeded("depth", lineAt(at));
+        if (++depth >= limits.depth)
+          throw new LimitExceeded("depth", lineAt(at));
       } else if (c === "}") {
-        if (depth === 0) throw new Fault("unbalanced_brace", at, "A closing brace has no opening brace.");
+        if (depth === 0)
+          throw new Fault(
+            "unbalanced_brace",
+            at,
+            "A closing brace has no opening brace.",
+          );
         depth--;
       }
     }
-    throw new Fault(close === '"' ? "unclosed_quote" : "unclosed_brace", start,
-      close === '"' ? "A quotation mark opened here is not closed." : "A brace opened here is not closed.");
+    throw new Fault(
+      close === '"' ? "unclosed_quote" : "unclosed_brace",
+      start,
+      close === '"'
+        ? "A quotation mark opened here is not closed."
+        : "A brace opened here is not closed.",
+    );
   };
 
   /** A field value or `@string` value: parts joined by `#`. */
@@ -126,31 +181,50 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
       else if (c === '"') part = { literal: group('"') };
       else {
         const word = match(WORD)?.[0];
-        if (word === undefined) throw new Fault("missing_value", at, "A value is expected here.");
+        if (word === undefined)
+          throw new Fault("missing_value", at, "A value is expected here.");
         const known = macros.get(word.toLowerCase());
-        part = /^\d+$/.test(word) ? { literal: word } : known !== undefined ? { literal: known } : { unknown: word };
+        part = /^\d+$/.test(word)
+          ? { literal: word }
+          : known !== undefined
+            ? { literal: known }
+            : { unknown: word };
       }
       // Summed before joining, so repeated macros cannot build a huge string.
       length += "literal" in part ? part.literal.length : part.unknown.length;
-      if (length > limits.fieldBytes) throw new LimitExceeded("fieldBytes", lineAt(start));
+      if (length > limits.fieldBytes)
+        throw new LimitExceeded("fieldBytes", lineAt(start));
       parts.push(part);
       space();
       if (text[at] !== "#") break;
       at++;
     }
     const unknown = parts.flatMap((p) => ("unknown" in p ? [p.unknown] : []));
-    const joined = unknown.length === 0
-      ? parts.map((p) => (p as { literal: string }).literal).join("")
-      : parts.map((p) => ("unknown" in p ? p.unknown : `{${p.literal}}`)).join(" # ");
+    const joined =
+      unknown.length === 0
+        ? parts.map((p) => (p as { literal: string }).literal).join("")
+        : parts
+            .map((p) => ("unknown" in p ? p.unknown : `{${p.literal}}`))
+            .join(" # ");
     checkField(joined, lineAt(start), limits);
     spend(joined.length);
-    return { value: joined, encoding: unknown.length === 0 ? "tex" : "raw", unknown };
+    return {
+      value: joined,
+      encoding: unknown.length === 0 ? "tex" : "raw",
+      unknown,
+    };
   };
 
   const noteUnknown = (read: Value, offset: number, entry?: string) => {
     for (const name of read.unknown) {
       if (!MONTH_MACROS.includes(name.toLowerCase())) {
-        note("undefined_macro", offset, "A macro is used with no @string definition before it. The value is kept as written and not mapped.", entry, name);
+        note(
+          "undefined_macro",
+          offset,
+          "A macro is used with no @string definition before it. The value is kept as written and not mapped.",
+          entry,
+          name,
+        );
       }
     }
   };
@@ -174,23 +248,38 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
     if (lower === "string") {
       space();
       const name = match(NAME)?.[0];
-      if (name === undefined) throw new Fault("bad_string_definition", at, "A name is expected in @string.");
+      if (name === undefined)
+        throw new Fault(
+          "bad_string_definition",
+          at,
+          "A name is expected in @string.",
+        );
       expect("=", "bad_string_definition", "An = is expected in @string.");
       const read = value();
       noteUnknown(read, start);
-      expect(close, "bad_string_definition", "The @string definition is not closed.");
+      expect(
+        close,
+        "bad_string_definition",
+        "The @string definition is not closed.",
+      );
       if (read.encoding === "tex") macros.set(name.toLowerCase(), read.value);
       else macros.delete(name.toLowerCase());
-      result.blocks.push({ kind: "string_definition", text: text.slice(start, at), name: name.toLowerCase() });
+      result.blocks.push({
+        kind: "string_definition",
+        text: text.slice(start, at),
+        name: name.toLowerCase(),
+      });
       return;
     }
 
     const ordinal = result.seen++;
-    if (result.seen > limits.entries) throw new LimitExceeded("entries", lineAt(start));
+    if (result.seen > limits.entries)
+      throw new LimitExceeded("entries", lineAt(start));
     space();
     const key = match(open === "{" ? /[^,\s{}"#=%]*/y : /[^,\s{}()"#=%]*/y)![0];
     space();
-    if (key === "" || text[at] === "=") throw new Fault("missing_key", at, "The entry has no key.");
+    if (key === "" || text[at] === "=")
+      throw new Fault("missing_key", at, "The entry has no key.");
     checkField(key, lineAt(start), limits);
     const fields: ParsedField[] = [];
     const names = new Set<string>();
@@ -198,32 +287,69 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
       for (;;) {
         space();
         if (text[at] === close) break;
-        if (at >= text.length) throw new Fault("unclosed_entry", start, "The entry is not closed.");
-        if (text[at] !== ",") throw new Fault("missing_comma", at, "A comma or the end of the entry is expected.");
+        if (at >= text.length)
+          throw new Fault("unclosed_entry", start, "The entry is not closed.");
+        if (text[at] !== ",")
+          throw new Fault(
+            "missing_comma",
+            at,
+            "A comma or the end of the entry is expected.",
+          );
         at++;
         space();
         if (text[at] === close) break;
-        if (at >= text.length) throw new Fault("unclosed_entry", start, "The entry is not closed.");
+        if (at >= text.length)
+          throw new Fault("unclosed_entry", start, "The entry is not closed.");
         const offset = at;
         const name = match(NAME)?.[0];
-        if (name === undefined) throw new Fault("missing_field_name", at, "A field name is expected.");
+        if (name === undefined)
+          throw new Fault(
+            "missing_field_name",
+            at,
+            "A field name is expected.",
+          );
         checkField(name, lineAt(offset), limits);
         expect("=", "missing_equals", "An = is expected after a field name.");
         const read = value();
         noteUnknown(read, offset, key);
         if (ENTRY_INSIDE.test(read.value)) {
-          note("entry_start_inside_value", offset, "A value holds a line that looks like the start of an entry. Check that no brace is missing.", key, name);
+          note(
+            "entry_start_inside_value",
+            offset,
+            "A value holds a line that looks like the start of an entry. Check that no brace is missing.",
+            key,
+            name,
+          );
         }
-        if (names.has(name.toLowerCase())) note("repeated_field", offset, "A field is repeated. Every value is kept.", key, name);
+        if (names.has(name.toLowerCase()))
+          note(
+            "repeated_field",
+            offset,
+            "A field is repeated. Every value is kept.",
+            key,
+            name,
+          );
         names.add(name.toLowerCase());
-        fields.push({ name, value: read.value, encoding: read.encoding, line: lineAt(offset) });
+        fields.push({
+          name,
+          value: read.value,
+          encoding: read.encoding,
+          line: lineAt(offset),
+        });
       }
     } catch (error) {
       if (error instanceof Fault) throw Object.assign(error, { key });
       throw error;
     }
     at++;
-    result.entries.push({ ordinal, line: lineAt(start), key, type, text: text.slice(start, at), fields });
+    result.entries.push({
+      ordinal,
+      line: lineAt(start),
+      key,
+      type,
+      text: text.slice(start, at),
+      fields,
+    });
   };
 
   /** Text between entries is a comment. */
@@ -233,7 +359,11 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
     if (comment === "") return;
     result.blocks.push({ kind: "comment", text: comment });
     if (LEFTOVER_FIELD.test(comment)) {
-      note("text_like_a_field", text.indexOf(comment, freeStart), "Text between entries looks like a field. Check that no entry was closed too early.");
+      note(
+        "text_like_a_field",
+        text.indexOf(comment, freeStart),
+        "Text between entries looks like a field. Check that no entry was closed too early.",
+      );
     }
   };
 
@@ -251,11 +381,19 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
     const opening = match(OPENING);
     if (!opening) {
       let before = opened - 1;
-      while (before >= 0 && (text[before] === " " || text[before] === "\t")) before--;
+      while (before >= 0 && (text[before] === " " || text[before] === "\t"))
+        before--;
       WORD_AFTER_AT.lastIndex = opened;
-      if ((before < 0 || text[before] === "\n" || text[before] === "\r") && WORD_AFTER_AT.test(text)) {
+      if (
+        (before < 0 || text[before] === "\n" || text[before] === "\r") &&
+        WORD_AFTER_AT.test(text)
+      ) {
         result.seen++;
-        result.faults.push({ code: "missing_opening", line: lineAt(opened), detail: "A line starts with @ and a word, with no { or ( after it." });
+        result.faults.push({
+          code: "missing_opening",
+          line: lineAt(opened),
+          detail: "A line starts with @ and a word, with no { or ( after it.",
+        });
       }
       at = opened + 1;
       continue;
@@ -272,7 +410,10 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
       const issue: Issue = {
         code: error.code,
         line: lineAt(opened),
-        detail: where === lineAt(opened) ? error.detail : `${error.detail} Noticed at line ${where}.`,
+        detail:
+          where === lineAt(opened)
+            ? error.detail
+            : `${error.detail} Noticed at line ${where}.`,
       };
       if (key !== undefined) issue.entry = key;
       result.faults.push(issue);

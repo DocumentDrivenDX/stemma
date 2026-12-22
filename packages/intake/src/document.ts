@@ -1,5 +1,3 @@
-// The neutral document that the reference-list reader and the author-date
-// matcher read. A format reader builds it; no format's own shapes appear here.
 import type { Styling } from "@stemma/manuscript";
 
 export type Location = "body" | "footnote" | "endnote" | "table" | "caption";

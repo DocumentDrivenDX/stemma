@@ -26,7 +26,7 @@ MARKERS = {
     'css': r'/\*',
 }
 HASH_NAMES = re.compile(r'^(?:(?:dockerfile|containerfile)(?:\..+)?|(?:gnu)?makefile|\.?justfile|\.(?:bashrc|zshrc|profile|envrc))$', re.I)
-STRINGS = r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|`(?:\\.|[^`\\])*`'
+STRINGS = r'"(?:\\.|[^"\\])*"|\'(?:(\\.|[^\'\\])\'|[^\'\\])\'|`(?:\\.|[^`\\])*`|/[^/]*(?:\/[^\\\/]|\\.)*\/'
 CHAR_STRINGS = r'"(?:\\.|[^"\\])*"|\'(?:\\[^\']+|[^\'\\])\'|`[^`]*`'
 CHAR_LANGUAGES = set('c h cc cpp hpp cs java kt kts scala go rs swift'.split())
 ALLOW = re.compile(

@@ -15,7 +15,13 @@ export interface Carried {
 }
 
 export function carried(read: Chapter): Carried {
-  const out: Carried = { italic: 0, bold: 0, right_to_left: 0, block_quotes: 0, list_items: 0 };
+  const out: Carried = {
+    italic: 0,
+    bold: 0,
+    right_to_left: 0,
+    block_quotes: 0,
+    list_items: 0,
+  };
   for (const event of read.blocks.flatMap((b) => b.inline)) {
     if (event.type !== "open") continue;
     if (event.format.type === "emphasis") out.italic++;
@@ -31,7 +37,8 @@ export function carried(read: Chapter): Carried {
       for (const child of node.items.flat()) count(child, quoted);
     }
   };
-  for (const node of [...read.body, ...read.notes.flatMap((n) => n.children)]) count(node, false);
+  for (const node of [...read.body, ...read.notes.flatMap((n) => n.children)])
+    count(node, false);
   return out;
 }
 
@@ -48,7 +55,11 @@ const UNKEPT: Record<WordUnkeptKind, string> = {
   link: "links: the words are written, the targets are not",
 };
 
-const STYLES: Record<Style, string> = { emphasis: "italic", strong: "bold", language: "right-to-left direction" };
+const STYLES: Record<Style, string> = {
+  emphasis: "italic",
+  strong: "bold",
+  language: "right-to-left direction",
+};
 
 /** One line for each kind of thing not kept, with every place it was. */
 export function layoutLosses(request: {
@@ -62,37 +73,68 @@ export function layoutLosses(request: {
   const { reading, found, planned, position } = request;
   const paragraphs = reading.document.paragraphs;
   const kinds = new Map<string, string[]>();
-  const lose = (kind: string, at: string) => kinds.set(kind, [...kinds.get(kind) ?? [], at]);
+  const lose = (kind: string, at: string) =>
+    kinds.set(kind, [...(kinds.get(kind) ?? []), at]);
   // A reference list is carried as sources, whose records hold no formatting; the coverage says so.
-  const listed = (paragraph: number | undefined) => paragraph !== undefined && found.listed.has(paragraph);
+  const listed = (paragraph: number | undefined) =>
+    paragraph !== undefined && found.listed.has(paragraph);
 
   for (const one of reading.unkept) {
     if (listed(one.place.paragraph)) continue;
-    lose(UNKEPT[one.kind], `${request.place(one.place)}${one.detail === undefined ? "" : ` to ${one.detail}`}`);
+    lose(
+      UNKEPT[one.kind],
+      `${request.place(one.place)}${one.detail === undefined ? "" : ` to ${one.detail}`}`,
+    );
   }
   for (const one of request.written.unwritten) {
-    lose(`${STYLES[one.style]} that the markup cannot mark where it stands`, `${position(one.from!)}: "${one.text}"`);
+    lose(
+      `${STYLES[one.style]} that the markup cannot mark where it stands`,
+      `${position(one.from!)}: "${one.text}"`,
+    );
   }
   for (const one of planned.lost.replaced) {
-    lose("italic, bold, or direction inside text that became a citation marker", position(one.paragraph, one.start, one.end));
+    lose(
+      "italic, bold, or direction inside text that became a citation marker",
+      position(one.paragraph, one.start, one.end),
+    );
   }
   const detached = new Set([...found.detached].flatMap((n) => n.paragraphs));
   for (const [index, paragraph] of paragraphs.entries()) {
     if (listed(index)) continue;
-    if (paragraph.styles && (paragraph.location === "table" || detached.has(index))) {
-      lose("italic, bold, or direction in text kept unconverted", position(index));
+    if (
+      paragraph.styles &&
+      (paragraph.location === "table" || detached.has(index))
+    ) {
+      lose(
+        "italic, bold, or direction in text kept unconverted",
+        position(index),
+      );
     }
     if (paragraph.location === "caption") {
-      lose("captions' role: each is written as an ordinary paragraph, since the markup has a caption only inside a figure or table block", position(index));
+      lose(
+        "captions' role: each is written as an ordinary paragraph, since the markup has a caption only inside a figure or table block",
+        position(index),
+      );
     }
   }
   for (const one of planned.lost.listLabels) {
-    lose("list numbers in another form than 1. or 1), written as plain numbers", `${position(one.paragraph)}, Word's form ${one.label}`);
+    lose(
+      "list numbers in another form than 1. or 1), written as plain numbers",
+      `${position(one.paragraph)}, Word's form ${one.label}`,
+    );
   }
   for (const one of planned.lost.listDelimiters) {
-    lose("list numbers followed by another mark than in Word, so that two lists side by side stay apart",
-      `${position(one.paragraph)}, Word's ${one.number}${one.from} written as ${one.number}${one.to}`);
+    lose(
+      "list numbers followed by another mark than in Word, so that two lists side by side stay apart",
+      `${position(one.paragraph)}, Word's ${one.number}${one.from} written as ${one.number}${one.to}`,
+    );
   }
-  for (const paragraph of planned.lost.listDepths) lose("list items written at a shallower depth than Word shows", position(paragraph));
-  return [...kinds].map(([kind, places]) => `${kind}: ${places.length} (${places.join("; ")})`);
+  for (const paragraph of planned.lost.listDepths)
+    lose(
+      "list items written at a shallower depth than Word shows",
+      position(paragraph),
+    );
+  return [...kinds].map(
+    ([kind, places]) => `${kind}: ${places.length} (${places.join("; ")})`,
+  );
 }

@@ -1,6 +1,3 @@
-// What the three library codecs share: the parsed form, faults with their lines,
-// and the limits on untrusted input (CONTRACT-003 B, C, G; SD-003).
-
 export type LegacyFormat = "csl_json" | "biblatex" | "ris";
 
 /** Raised when a codec's mapping or preserved form changes (CONTRACT-003, Versioning). */
@@ -77,18 +74,28 @@ export interface Parsed {
 }
 
 export class LimitExceeded extends Error {
-  constructor(readonly limit: keyof Limits, readonly line: number) {
+  constructor(
+    readonly limit: keyof Limits,
+    readonly line: number,
+  ) {
     super(`input_limit: ${limit} at line ${line}`);
   }
 }
 
-export const emptyParsed = (): Parsed => ({ entries: [], blocks: [], faults: [], notes: [], seen: 0 });
+export const emptyParsed = (): Parsed => ({
+  entries: [],
+  blocks: [],
+  faults: [],
+  notes: [],
+  seen: 0,
+});
 
 /** A function from an offset in `text` to its line, counting from 1. CR, LF, and CRLF end lines. */
 export function lineFinder(text: string): (offset: number) => number {
   const starts = [0];
   const end = /\r\n|\r|\n/g;
-  for (let m = end.exec(text); m; m = end.exec(text)) starts.push(m.index + m[0].length);
+  for (let m = end.exec(text); m; m = end.exec(text))
+    starts.push(m.index + m[0].length);
   return (offset) => {
     let low = 0;
     let high = starts.length - 1;
@@ -102,20 +109,27 @@ export function lineFinder(text: string): (offset: number) => number {
 }
 
 /** A local absolute path, at the start of a value or of one part of a `file` field. */
-const POSIX_PATH = /(?:^|[:;{="])[ \t]*(?:file:\/\/|~\/|\/(?:Users|home|Volumes|private|var|tmp|mnt|media)\/)/;
+const POSIX_PATH =
+  /(?:^|[:;{="])[ \t]*(?:file:\/\/|~\/|\/(?:Users|home|Volumes|private|var|tmp|mnt|media)\/)/;
 /** A drive letter alone before its colon, which may be escaped, then a slash or backslashes. */
-const DRIVE_PATH = /(?:^|[:;{="])[ \t]*[A-Za-z]\\{0,2}:(?:\\{1,4}(?=[^\\])|\/(?!\/))/;
-export const looksLocal = (value: string): boolean => POSIX_PATH.test(value) || DRIVE_PATH.test(value);
+const DRIVE_PATH =
+  /(?:^|[:;{="])[ \t]*[A-Za-z]\\{0,2}:(?:\\{1,4}(?=[^\\])|\/(?!\/))/;
+export const looksLocal = (value: string): boolean =>
+  POSIX_PATH.test(value) || DRIVE_PATH.test(value);
 
 export const tooLong = (value: string, limits: Limits): boolean =>
-  value.length > limits.fieldBytes || (value.length * 3 > limits.fieldBytes && Buffer.byteLength(value) > limits.fieldBytes);
+  value.length > limits.fieldBytes ||
+  (value.length * 3 > limits.fieldBytes &&
+    Buffer.byteLength(value) > limits.fieldBytes);
 
 export function checkField(value: string, line: number, limits: Limits): void {
   if (tooLong(value, limits)) throw new LimitExceeded("fieldBytes", line);
 }
 
 /** The text of UTF-8 bytes without a byte-order mark, or the line of the first bytes that are not UTF-8. */
-export function decodeText(bytes: Uint8Array): { text: string } | { badLine: number } {
+export function decodeText(
+  bytes: Uint8Array,
+): { text: string } | { badLine: number } {
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   try {
     const text = decoder.decode(bytes);

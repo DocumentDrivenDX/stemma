@@ -1,12 +1,12 @@
-// A strict XML reader for the parts of a Word file. It refuses what is not
-// well-formed, so a damaged part never reads as a shorter whole one. It reads no
-// document type declaration, so no entity is defined and nothing is fetched.
-// Namespaces are resolved: a known one gets its usual prefix, whatever prefix
-// the file writes.
 import { overLimit, unreadable, type WordLimits } from "./word-zip.ts";
 
 /** What became of one text value, for the reader's account. */
-export type Disposition = "converted" | "removed" | "reported" | "layout" | "duplicate";
+export type Disposition =
+  | "converted"
+  | "removed"
+  | "reported"
+  | "layout"
+  | "duplicate";
 
 export interface XmlText {
   text: string;
@@ -24,51 +24,91 @@ export interface XmlElement {
   requires?: string[];
 }
 
-export const isElement = (node: XmlElement | XmlText): node is XmlElement => "name" in node;
+export const isElement = (node: XmlElement | XmlText): node is XmlElement =>
+  "name" in node;
 
 const OOXML = "http://schemas.openxmlformats.org/";
 const STRICT = "http://purl.oclc.org/ooxml/";
 const WORD = "http://schemas.microsoft.com/office/word/";
 
 const NAMESPACES = new Map<string, string>([
-  [`${OOXML}wordprocessingml/2006/main`, "w"], [`${STRICT}wordprocessingml/main`, "w"],
-  [`${OOXML}officeDocument/2006/relationships`, "r"], [`${STRICT}officeDocument/relationships`, "r"],
+  [`${OOXML}wordprocessingml/2006/main`, "w"],
+  [`${STRICT}wordprocessingml/main`, "w"],
+  [`${OOXML}officeDocument/2006/relationships`, "r"],
+  [`${STRICT}officeDocument/relationships`, "r"],
   [`${OOXML}markup-compatibility/2006`, "mc"],
-  [`${OOXML}drawingml/2006/wordprocessingDrawing`, "wp"], [`${STRICT}drawingml/wordprocessingDrawing`, "wp"],
-  [`${OOXML}drawingml/2006/main`, "a"], [`${STRICT}drawingml/main`, "a"],
-  [`${OOXML}drawingml/2006/picture`, "pic"], [`${STRICT}drawingml/picture`, "pic"],
-  [`${OOXML}officeDocument/2006/math`, "m"], [`${STRICT}officeDocument/math`, "m"],
+  [`${OOXML}drawingml/2006/wordprocessingDrawing`, "wp"],
+  [`${STRICT}drawingml/wordprocessingDrawing`, "wp"],
+  [`${OOXML}drawingml/2006/main`, "a"],
+  [`${STRICT}drawingml/main`, "a"],
+  [`${OOXML}drawingml/2006/picture`, "pic"],
+  [`${STRICT}drawingml/picture`, "pic"],
+  [`${OOXML}officeDocument/2006/math`, "m"],
+  [`${STRICT}officeDocument/math`, "m"],
   [`${OOXML}package/2006/relationships`, "rel"],
   ["urn:schemas-microsoft-com:vml", "v"],
   ["urn:schemas-microsoft-com:office:office", "o"],
   ["urn:schemas-microsoft-com:office:word", "w10"],
-  [`${WORD}2010/wordprocessingShape`, "wps"], [`${WORD}2010/wordprocessingGroup`, "wpg"],
-  [`${WORD}2010/wordprocessingCanvas`, "wpc"], [`${WORD}2010/wordprocessingInk`, "wpi"],
-  [`${WORD}2010/wordprocessingDrawing`, "wp14"], [`${WORD}2010/wordml`, "w14"], [`${WORD}2012/wordml`, "w15"],
+  [`${WORD}2010/wordprocessingShape`, "wps"],
+  [`${WORD}2010/wordprocessingGroup`, "wpg"],
+  [`${WORD}2010/wordprocessingCanvas`, "wpc"],
+  [`${WORD}2010/wordprocessingInk`, "wpi"],
+  [`${WORD}2010/wordprocessingDrawing`, "wp14"],
+  [`${WORD}2010/wordml`, "w14"],
+  [`${WORD}2012/wordml`, "w15"],
 ]);
 
 /** Elements and attributes whose values are embedded data, with the larger cap. */
 const EMBEDDED_TEXT = new Set(["w:instrText", "w:delInstrText", "w:fldData"]);
 const embeddedAttribute = (element: string, attribute: string): boolean =>
-  attribute === "o:gfxdata" || (element === "w:fldSimple" && attribute === "w:instr") || (element === "w:tag" && attribute === "w:val");
+  attribute === "o:gfxdata" ||
+  (element === "w:fldSimple" && attribute === "w:instr") ||
+  (element === "w:tag" && attribute === "w:val");
 
-const PREDEFINED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const PREDEFINED: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
 
 function decode(raw: string): string {
   if (!raw.includes("&")) return raw;
-  return raw.replace(/&(?:(amp|lt|gt|quot|apos);|#(\d{1,7});|#x([0-9a-fA-F]{1,6});)?/g, (whole, named?: string, decimal?: string, hex?: string) => {
-    if (named) return PREDEFINED[named]!;
-    if (whole === "&") return unreadable("a part holds an undefined or unfinished entity reference");
-    const code = decimal ? Number(decimal) : parseInt(hex!, 16);
-    const allowed = code === 9 || code === 10 || code === 13 || (code >= 32 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) && code !== 0xfffe && code !== 0xffff);
-    return allowed ? String.fromCodePoint(code) : unreadable("a part holds a character XML does not allow");
-  });
+  return raw.replace(
+    /&(?:(amp|lt|gt|quot|apos);|#(\d{1,7});|#x([0-9a-fA-F]{1,6});)?/g,
+    (whole, named?: string, decimal?: string, hex?: string) => {
+      if (named) return PREDEFINED[named]!;
+      if (whole === "&")
+        return unreadable(
+          "a part holds an undefined or unfinished entity reference",
+        );
+      const code = decimal ? Number(decimal) : parseInt(hex!, 16);
+      const allowed =
+        code === 9 ||
+        code === 10 ||
+        code === 13 ||
+        (code >= 32 &&
+          code <= 0x10ffff &&
+          !(code >= 0xd800 && code <= 0xdfff) &&
+          code !== 0xfffe &&
+          code !== 0xffff);
+      return allowed
+        ? String.fromCodePoint(code)
+        : unreadable("a part holds a character XML does not allow");
+    },
+  );
 }
 
 /** A part's text: UTF-8, or UTF-16 with a byte order mark. */
 export function decodePart(bytes: Uint8Array): string {
   try {
-    const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe ? "le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "be" : undefined;
+    const utf16 =
+      bytes[0] === 0xff && bytes[1] === 0xfe
+        ? "le"
+        : bytes[0] === 0xfe && bytes[1] === 0xff
+          ? "be"
+          : undefined;
     if (!utf16) return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     if (bytes.length % 2) throw new Error("odd length");
     const body = Buffer.from(bytes.subarray(2));
@@ -84,19 +124,38 @@ const ATTRIBUTE = /\s+([^\s/>=<"'&]+)\s*=\s*(?:"([^<"]*)"|'([^<']*)')/y;
 const TAG_END = /\s*(\/?)>/y;
 
 /** Elements read so far in one file, so that the cap covers all its parts. */
-export interface XmlBudget { elements: number }
+export interface XmlBudget {
+  elements: number;
+}
 
-export function parseXml(bytes: Uint8Array, limits: WordLimits, budget: XmlBudget): XmlElement {
+export function parseXml(
+  bytes: Uint8Array,
+  limits: WordLimits,
+  budget: XmlBudget,
+): XmlElement {
   let source = decodePart(bytes);
   if (source.charCodeAt(0) === 0xfeff) source = source.slice(1);
-  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(source)) unreadable("a part holds a character XML does not allow");
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(source))
+    unreadable("a part holds a character XML does not allow");
   if (source.includes("\r")) source = source.replace(/\r\n?/g, "\n");
   const broken = (): never => unreadable("a part is not well-formed XML");
 
-  const top: XmlElement = { name: "#document", attrs: {}, children: [], nth: 1 };
-  interface Open { element: XmlElement; written: string; scope: Record<string, string>; counts: Map<string, number> }
+  const top: XmlElement = {
+    name: "#document",
+    attrs: {},
+    children: [],
+    nth: 1,
+  };
+  interface Open {
+    element: XmlElement;
+    written: string;
+    scope: Record<string, string>;
+    counts: Map<string, number>;
+  }
   const rootScope: Record<string, string> = Object.create(null);
-  const stack: Open[] = [{ element: top, written: "", scope: rootScope, counts: new Map() }];
+  const stack: Open[] = [
+    { element: top, written: "", scope: rootScope, counts: new Map() },
+  ];
   let rooted = false;
   /** The text node being built, with its size, across comments and CDATA sections. */
   let last: { node: XmlText; bytes: number } | undefined;
@@ -114,7 +173,13 @@ export function parseXml(bytes: Uint8Array, limits: WordLimits, budget: XmlBudge
     }
     last.node.text += text;
     last.bytes += Buffer.byteLength(text);
-    if (last.bytes > (EMBEDDED_TEXT.has(element.name) ? limits.embedded_bytes : limits.text_value_bytes)) overLimit("the size of one text value");
+    if (
+      last.bytes >
+      (EMBEDDED_TEXT.has(element.name)
+        ? limits.embedded_bytes
+        : limits.text_value_bytes)
+    )
+      overLimit("the size of one text value");
   };
 
   let at = 0;
@@ -137,7 +202,10 @@ export function parseXml(bytes: Uint8Array, limits: WordLimits, budget: XmlBudge
       if (stack.length === 1) broken();
       addText(source.slice(at + 9, end - 3));
       at = end;
-    } else if (source.startsWith("<!", at)) unreadable("a part has a document type declaration, which is not processed");
+    } else if (source.startsWith("<!", at))
+      unreadable(
+        "a part has a document type declaration, which is not processed",
+      );
     else if (source.startsWith("<?", at)) at = after("?>", at + 2);
     else if (source[at + 1] === "/") {
       NAME.lastIndex = at + 2;
@@ -159,14 +227,18 @@ export function parseXml(bytes: Uint8Array, limits: WordLimits, budget: XmlBudge
         const found = ATTRIBUTE.exec(source);
         if (!found) break;
         if (pairs.has(found[1]!)) broken();
-        pairs.set(found[1]!, decode((found[2] ?? found[3] ?? "").replace(/[\t\n]/g, " ")));
+        pairs.set(
+          found[1]!,
+          decode((found[2] ?? found[3] ?? "").replace(/[\t\n]/g, " ")),
+        );
         at = ATTRIBUTE.lastIndex;
       }
       TAG_END.lastIndex = at;
       const end = TAG_END.exec(source) ?? broken();
       at = TAG_END.lastIndex;
 
-      if (++budget.elements > limits.xml_elements) overLimit("the number of XML elements");
+      if (++budget.elements > limits.xml_elements)
+        overLimit("the number of XML elements");
       if (stack.length > limits.xml_depth) overLimit("the XML nesting depth");
       const outer = stack.at(-1)!;
       if (stack.length === 1) {
@@ -176,7 +248,8 @@ export function parseXml(bytes: Uint8Array, limits: WordLimits, budget: XmlBudge
       let scope = outer.scope;
       for (const [key, value] of pairs) {
         if (key !== "xmlns" && !key.startsWith("xmlns:")) continue;
-        if (scope === outer.scope) scope = Object.create(outer.scope) as Record<string, string>;
+        if (scope === outer.scope)
+          scope = Object.create(outer.scope) as Record<string, string>;
         scope[key === "xmlns" ? "" : key.slice(6)] = value;
       }
       const usual = (uri: string): string => NAMESPACES.get(uri) ?? `{${uri}}`;
@@ -197,14 +270,28 @@ export function parseXml(bytes: Uint8Array, limits: WordLimits, budget: XmlBudge
         if (key === "xmlns" || key.startsWith("xmlns:")) continue;
         const resolved = resolve(key, true);
         if (resolved in attrs) broken();
-        if (Buffer.byteLength(value) > (embeddedAttribute(name, resolved) ? limits.embedded_bytes : limits.text_value_bytes)) overLimit("the size of one text value");
+        if (
+          Buffer.byteLength(value) >
+          (embeddedAttribute(name, resolved)
+            ? limits.embedded_bytes
+            : limits.text_value_bytes)
+        )
+          overLimit("the size of one text value");
         attrs[resolved] = value;
       }
       const nth = (outer.counts.get(name) ?? 0) + 1;
       outer.counts.set(name, nth);
-      const element: XmlElement = { name, attrs, children: [], parent: outer.element, nth };
+      const element: XmlElement = {
+        name,
+        attrs,
+        children: [],
+        parent: outer.element,
+        nth,
+      };
       if (name === "mc:Choice") {
-        element.requires = (attrs.Requires ?? "").split(/\s+/).filter(Boolean)
+        element.requires = (attrs.Requires ?? "")
+          .split(/\s+/)
+          .filter(Boolean)
           .map((prefix) => (scope[prefix] ? usual(scope[prefix]) : prefix));
       }
       outer.element.children.push(element);
@@ -219,12 +306,17 @@ export function parseXml(bytes: Uint8Array, limits: WordLimits, budget: XmlBudge
 /** Where an element stands in its part, such as `w:body/w:p[3]/w:r[1]`. */
 export function pathOf(element: XmlElement): string {
   const steps: string[] = [];
-  for (let at: XmlElement | undefined = element; at?.parent; at = at.parent) steps.push(`${at.name}[${at.nth}]`);
+  for (let at: XmlElement | undefined = element; at?.parent; at = at.parent)
+    steps.push(`${at.name}[${at.nth}]`);
   return steps.reverse().join("/");
 }
 
-export const childElements = (node: XmlElement): XmlElement[] => node.children.filter(isElement);
-export const childNamed = (node: XmlElement | undefined, name: string): XmlElement | undefined =>
+export const childElements = (node: XmlElement): XmlElement[] =>
+  node.children.filter(isElement);
+export const childNamed = (
+  node: XmlElement | undefined,
+  name: string,
+): XmlElement | undefined =>
   node?.children.find((c): c is XmlElement => isElement(c) && c.name === name);
 
 export function* descendants(node: XmlElement): Generator<XmlElement> {

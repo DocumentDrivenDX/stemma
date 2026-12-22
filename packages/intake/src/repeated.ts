@@ -23,29 +23,53 @@ function unbracketed(text: string): string {
 
 export function runs(texts: string[]): Set<string> {
   // A hyphen inside a word is left out, so that one a PDF kept at a line end compares with the word as Word holds it.
-  const words = texts.flatMap((t) => fold(unbracketed(t)).replace(/(?<=\p{L})[-­](?=\p{L})/gu, "").match(/[\p{L}\p{N}]+/gu) ?? []);
+  const words = texts.flatMap(
+    (t) =>
+      fold(unbracketed(t))
+        .replace(/(?<=\p{L})[-­](?=\p{L})/gu, "")
+        .match(/[\p{L}\p{N}]+/gu) ?? [],
+  );
   const out = new Set<string>();
-  for (let i = 0; i + RUN_WORDS <= words.length; i++) out.add(words.slice(i, i + RUN_WORDS).join(" "));
+  for (let i = 0; i + RUN_WORDS <= words.length; i++)
+    out.add(words.slice(i, i + RUN_WORDS).join(" "));
   return out;
 }
 
-export function newRuns(document: Document, lists: ReferenceList[]): Set<string> {
-  return runs(document.paragraphs.filter((p, i) => p.location === "body" && !lists.some((l) => i >= l.start && i < l.end)).map((p) => p.text));
+export function newRuns(
+  document: Document,
+  lists: ReferenceList[],
+): Set<string> {
+  return runs(
+    document.paragraphs
+      .filter(
+        (p, i) =>
+          p.location === "body" &&
+          !lists.some((l) => i >= l.start && i < l.end),
+      )
+      .map((p) => p.text),
+  );
 }
 
 /** For each import batch, the runs of the chapters that came from it. */
-export function takenRuns(corpus: Corpus, manuscript: Manuscript): Map<string, Set<string>> {
+export function takenRuns(
+  corpus: Corpus,
+  manuscript: Manuscript,
+): Map<string, Set<string>> {
   const texts = new Map<string, string[]>();
   for (const chapter of manuscript.chapters) {
     const record = corpus.byId.get(chapter.id)?.data;
     const created = record?.created as { import?: unknown } | undefined;
     if (typeof created?.import !== "string") continue;
-    const body = chapter.blocks.filter((b) => !b.note && b.kind !== "unconverted").map((b) => b.text);
-    texts.set(created.import, [...texts.get(created.import) ?? [], ...body]);
+    const body = chapter.blocks
+      .filter((b) => !b.note && b.kind !== "unconverted")
+      .map((b) => b.text);
+    texts.set(created.import, [...(texts.get(created.import) ?? []), ...body]);
   }
   return new Map([...texts].map(([batch, body]) => [batch, runs(body)]));
 }
 
 /** The share of `fresh` that occurs in `earlier`. */
 export const shareIn = (fresh: Set<string>, earlier: Set<string>): number =>
-  fresh.size === 0 ? 0 : [...fresh].filter((r) => earlier.has(r)).length / fresh.size;
+  fresh.size === 0
+    ? 0
+    : [...fresh].filter((r) => earlier.has(r)).length / fresh.size;
