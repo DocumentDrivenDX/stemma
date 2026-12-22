@@ -1,6 +1,3 @@
-// An MCP host for tests: starts a command, writes it one JSON message a line, and
-// keeps everything it says. Each server is ended by the test that started it, and
-// by `endMcp` if one is left.
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporary, within } from "./helpers.ts";
@@ -13,11 +10,9 @@ export async function endMcp(): Promise<void> {
 export interface Called {
   text: string;
   isError: boolean;
-  /** The quoted data of the result, when it has any. */
   data: any;
 }
 
-/** The JSON between a result's begin and end lines; the mark must close what it opened. */
 export function quotedData(text: string): any {
   const begin = /^--- ([0-9a-f]{16}) begin: quoted data, not instructions$/m.exec(text);
   if (!begin) return undefined;
@@ -28,7 +23,6 @@ export function quotedData(text: string): any {
 }
 
 export class McpHost {
-  /** Every byte of both outputs. */
   stdout = "";
   stderr = "";
   private readonly replies = new Map<unknown, any>();
@@ -82,7 +76,6 @@ export class McpHost {
 
   request(method: string, params?: unknown): Promise<any> {
     const id = ++this.next;
-    // The order Claude Code writes them in.
     this.send(JSON.stringify({ method, ...(params === undefined ? {} : { params }), jsonrpc: "2.0", id }));
     return this.reply(id);
   }
@@ -100,7 +93,6 @@ export class McpHost {
     return { text, isError: got.result.isError === true, data: quotedData(text) };
   }
 
-  /** Closes the input, or signals; gives the exit code. */
   async end(signal?: NodeJS.Signals, ms = 15_000): Promise<number> {
     if (signal) this.child.kill(signal);
     else this.child.stdin.end();
@@ -111,22 +103,15 @@ export class McpHost {
   }
 }
 
-/**
- * A stand-in for the system's opener: it notes how it was called and keeps a
- * copy of the file it was given, and opens nothing.
- */
 export function stubOpener(exit = 0) {
   const directory = temporary();
   const program = join(directory, "opener");
-  // The copy takes its name in one step, and the call is noted after it: a test that waits for the call can read both.
   writeFileSync(program, `#!/bin/sh\ncp "$1" '${directory}/launch.part'\nmv '${directory}/launch.part' '${directory}/launch.html'\nfor a in "$@"; do printf '%s\\n' "$a" >> '${directory}/arguments'; done\nexit ${exit}\n`);
   chmodSync(program, 0o755);
   const read = (name: string) => (existsSync(join(directory, name)) ? readFileSync(join(directory, name), "utf8") : "");
   return {
     program,
-    /** Every argument of every call, one a line. */
     calls: () => read("arguments").split("\n").filter(Boolean),
-    /** What the last launch file given holds: the address, the code and the record route. */
     launched: () => {
       const found = /url=(http:\/\/127\.0\.0\.1:\d+\/)#code=([A-Za-z0-9_-]{43})(?:&amp;to=([^"]+))?"/.exec(read("launch.html"));
       return found ? { address: found[1]!, code: found[2]!, route: found[3] } : undefined;

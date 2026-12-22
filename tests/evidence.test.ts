@@ -1,6 +1,3 @@
-// The evidence ledger that `build report` writes (CONTRACT-006 J, US-124): the
-// worked example's own ledger as committed, and the bundled command run on the
-// small invented project, whose report has sentences of every kind.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -33,13 +30,11 @@ const build = () => {
 };
 const mark = (text: string, authorship: string, actor: string, version = "draft") => done(["record", "add", "authorship_mark", "--input", "-", "--actor", actor],
   JSON.stringify({ text, authorship, version }));
-/** Names the copy's report version, or takes the name away. */
 const nameVersion = (version: unknown) => {
   const spec = JSON.parse(read("report/report.json")) as Record<string, unknown>;
   writeFileSync(join(copy, "report/report.json"), `${JSON.stringify({ ...spec, version }, null, 1)}\n`);
 };
 
-/** A sentence in the middle of the small project's paragraph, which holds no quotation and no note. */
 const SENTENCE = SMALL_SENTENCE;
 const sha = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 const unitOf = (units: Unit[], text: string) => units.find((u) => u.sha256 === sha(text))!;
@@ -61,14 +56,12 @@ describe("the evidence ledger", () => {
       expect(unit.labels.wording).toBe("unrecorded");
     }
     for (const subject of made.subjects) expect(subject.sha256).toBe(sha(readFileSync(join(EXAMPLE, "report", subject.path), "utf8")));
-    // AC1: all three kinds of basis occur, in the body and in comments.
     for (const basis of ["quotation", "cited", "uncited"]) expect(made.units.some((u) => u.labels.basis === basis), basis).toBe(true);
     for (const place of ["body", "comment"]) expect(made.units.some((u) => u.place === place), place).toBe(true);
     for (const unit of made.units) {
       if (unit.labels.basis === "uncited") expect(unit.quotations).toEqual([]);
       else expect(unit.quotations.length).toBeGreaterThan(0);
     }
-    // AC7: the checks with their counts, and what is not covered.
     expect(made.checks).toMatchObject({ label: "checked_clean", open: 0, open_by_check: {}, dismissals: [], not_implemented: [] });
     expect(made.checks.unreviewed).toBeGreaterThanOrEqual(0);
     expect(made.not_covered).toContain("whether any source supports any sentence");
@@ -97,7 +90,6 @@ describe("the evidence ledger", () => {
     expect(made.authorship).toEqual({ version: "second", marks_applied: 0, marks_of_other_versions: 2 });
     expect(made.units.every((u) => u.labels.wording === "unrecorded" && u.labels.declared_by === "none")).toBe(true);
 
-    // A mark of the new version applies without disturbing the earlier version's marks.
     mark(SENTENCE, "edited", "person:author", "second");
     made = build();
     expect(unitOf(made.units, SENTENCE).labels).toMatchObject({ wording: "edited", declared_by: "person" });
@@ -136,7 +128,6 @@ describe("the evidence ledger", () => {
 
   test("US-124-AC7: a dismissed result stays listed beside the label, without its reason", () => {
     const openNow = () => (JSON.parse(run(["check", "--format", "json"]).stdout.toString()) as { body: { results: { open: boolean; finding_key: string }[] } }).body.results.filter((r) => r.open);
-    // The small project has a finding of its own, so what the claim adds is what is looked for.
     const before = openNow().map((r) => r.finding_key);
     expect(build().checks.open).toBe(before.length);
     done(["record", "add", "claim", "--input", "-", "--actor", "person:author"], JSON.stringify({ text: "An invented claim.", role: "claim" }));
@@ -146,7 +137,6 @@ describe("the evidence ledger", () => {
     for (const finding of open) {
       done(["annotate", "--finding", finding.finding_key, "--effect", "dismiss", "--reason", "an invented reason to dismiss it", "--actor", "person:author"]);
     }
-    // A kind of record whose rules are not checked brings a check this version cannot run, so the label stays open. A claim brings none.
     expect(build().checks.not_implemented).toEqual([]);
     done(["record", "add", "ai_role", "--input", "-", "--actor", "person:author"], JSON.stringify({ name: "an invented role" }));
     const { checks } = build();
@@ -182,12 +172,10 @@ describe("the evidence ledger", () => {
     expect(compared()).toBe("flagged");
   }, 120_000);
 
-  // Last, since it leaves claims and judgments in the copy.
   test("US-124-AC6: a sentence shows support only as a model's judgment of a claim worded exactly as it is, of a passage it cites", () => {
     const passage = build().quotations.find((q) => q.id === "one")!.passages[0]!;
     const held = JSON.parse(read(`records/passages/${passage}.json`)) as { quote: { exact: string }; source: string };
     const quoted = held.quote.exact;
-    // The report's first sentence, as report.md words it: its note cites the first quotation.
     const sentence = `The reef: “${quoted}”.`;
     expect(unitOf(ledger().units, sentence).labels.support).toBe("not_judged");
     const added = (kind: string, value: object) => /records\/[a-z-]+\/([a-z]+-[0-9a-z]+)\.json/.exec(done(["record", "add", kind, "--input", "-", "--actor", "model:invented-drafter"], JSON.stringify(value)))![1]!;
@@ -201,7 +189,6 @@ describe("the evidence ledger", () => {
       const bundle = JSON.parse(done(["support", "prepare", claim, "--passage", passage])) as object;
       done(["support", "record", "--input", "-"], JSON.stringify({ ...bundle, model: "invented-judge", separate_context: true, verdict, quoted }));
     };
-    // A claim in other words, though about the same passage, says nothing of the sentence.
     judge(linked("Another invented claim about the reef."), "supported");
     expect(unitOf(build().units, sentence).labels.support).toBe("not_judged");
     const same = linked(sentence);

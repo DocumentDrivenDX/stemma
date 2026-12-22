@@ -1,6 +1,3 @@
-// `stemma browse` as shipped (US-119; SEC-035, SEC-036): where the code and
-// secret do and do not appear, what the processes listen on and connect to, what
-// is written, and how the run ends. Every run is started with --no-open.
 import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -13,12 +10,9 @@ import { smallProject } from "./small-project.ts";
 
 afterAll(endRuns);
 
-/** The small invented project, which has a source file, citations and a report. */
 const project = (): string => smallProject();
-/** The worked example, which takes long enough to read to be stopped while it is read. */
 const example = (): string => copyExample(join(temporary(), "coral"));
 
-/** Every file below a directory, links not followed. */
 function filesIn(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((e) => {
     const path = join(directory, e.name);
@@ -27,7 +21,6 @@ function filesIn(directory: string): string[] {
 }
 const treeOf = (directory: string) => filesIn(directory).sort().map((path) => `${path} ${createHash("sha256").update(readFileSync(path)).digest("hex")} ${lstatSync(path).mtimeMs}`);
 
-/** Every call the surface has, made rightly. */
 async function useEverything(one: Browsing): Promise<string> {
   const replies: string[] = [];
   const add = async (path: string, body: unknown = {}) => {
@@ -63,11 +56,9 @@ describe("US-119-AC1 and AC6: what a run shows and writes", () => {
     expect(one.info.address).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
     expect(one.info.opened).toBe(false);
     expect(one.secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    // The code was used, so the launch file and its directory are gone.
     expect(existsSync(dirname(one.info.launch_file))).toBe(false);
     const again = await redeem(one.info, one.code);
     expect([again.status, again.json.error.code, again.proved]).toEqual([401, "code_used", true]);
-    // The author is told once that the link was opened, and when.
     expect(one.run.stderr.match(/The one-time link was opened at \d{2}:\d{2}:\d{2} /g)).toHaveLength(1);
     const replies = await useEverything(one);
     const workers = childrenOf(one.run.child.pid);
@@ -104,7 +95,6 @@ describe("US-119-AC1 and AC6: what a run shows and writes", () => {
     const commands = [commandOf(run.child.pid), ...childrenOf(run.child.pid).map((c) => c.command)].join("\n");
     expect(await run.stop()).toBe(0);
     expect([run.stdout.includes(code), run.stderr.includes(code), commands.includes(code)]).toEqual([false, false, false]);
-    // Unused, it is removed when the run ends.
     expect(existsSync(dirname(path))).toBe(false);
   }, 60_000);
 
@@ -227,15 +217,12 @@ describe("US-119-AC9: how a run ends", () => {
   }, 60_000);
 
   test("it stops after the idle time without use, and use keeps it running", async () => {
-    // 1.2 s without use. On Windows 6 s: reading the process table there takes longer than 1.2 s.
     const one = await Browsing.start(project(), ["--idle-minutes", WINDOWS ? "0.1" : "0.02"]);
     const [worker] = childrenOf(one.run.child.pid);
-    // Used every quarter second for longer than the idle time.
     for (let i = 0; i < (WINDOWS ? 28 : 8); i++) {
       await Bun.sleep(250);
       expect((await one.call("/api/status")).status).toBe(200);
     }
-    // Refused calls are not use.
     const keepTrying = setInterval(() => void post(one.info, "/api/status", {}, "wrong").catch(() => {}), 100);
     try {
       expect(await one.run.ended(WINDOWS ? 20_000 : 8000)).toBe(0);

@@ -1,8 +1,3 @@
-// `status` (CONTRACT-002 B16; FR-110), through the built command line, over an
-// invented book. These are contract tests: scripts outside Stemma read this
-// JSON, so a field of version 1 that is renamed, removed, or given another type
-// fails here, and so does a field the contract's tables and this list disagree
-// on. Adding a field is allowed; changing one raises `schema_version`.
 import { describe, expect, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +9,6 @@ bundleCli();
 
 type Kind = "string" | "string|null" | "boolean" | "boolean|null" | "integer" | "array" | "object" | "object|null";
 
-/** Version 1, frozen. Each table of CONTRACT-002 B16 names exactly these fields. */
 const TOP: Record<string, Kind> = {
   schema_version: "integer", stemma_version: "string", content_is: "string", passages: "array", sources: "array",
 };
@@ -32,7 +26,6 @@ const SOURCE: Record<string, Kind> = {
   retired: "boolean", replaced_by: "string|null", admission: "string|null", intake: "string|null", recorded: "object",
   captures: "array", latest_capture: "string|null", passages: "array",
 };
-/** Fields within the objects above, frozen too. */
 const NESTED = {
   checks: { source_file_intact: "boolean|null", part_unchanged: "boolean|null", words_at_address: "boolean|null", locator_at_address: "boolean|null" },
   recorded: { at: "string|null", by_kind: "string|null", by_name: "string|null" },
@@ -46,7 +39,6 @@ const REASONS = ["no_source_file", "text_not_held", "source_damaged", "no_addres
 const kindOf = (value: unknown): string => value === null ? "null" : Array.isArray(value) ? "array"
   : Number.isInteger(value) ? "integer" : typeof value;
 
-/** Every field the frozen shape names is present, with its type. Fields not named are allowed. */
 function expectShape(value: Record<string, unknown>, shape: Record<string, Kind>, leaveOut: string[] = []): void {
   for (const [field, kind] of Object.entries(shape)) {
     if (leaveOut.includes(field)) continue;
@@ -66,11 +58,8 @@ describe("status (CONTRACT-002 B16)", () => {
     const reviewed = capture("We counted 37 islets", AUTHOR);
     const moved = capture("The lagoon was shallow", AUTHOR);
     expect(book.run("review", "add", text, "--scope", "passage", "--passage", reviewed, "--against", "the printed page", "--outcome", "agrees", ...AUTHOR).code).toBe(0);
-    // A person who disagrees has looked, but has not accepted the words.
     expect(book.run("review", "add", text, "--scope", "passage", "--passage", moved, "--against", "the printed page", "--outcome", "disagrees", ...AUTHOR).code).toBe(0);
-    // A model's flag is not a person's review.
     expect(book.run("review", "add", text, "--scope", "passage", "--passage", byModel, "--against", "the printed page", "--outcome", "flagged", "--actor", "model:invented-model").code).toBe(0);
-    // A newer capture of the same source, at a stated version.
     const second = book.file("reef-2.pdf", makePdf({ pages: PAGES.map((page, i) => (i === 4 ? [page[0]!, "A later printing adds this line."] : page)) }));
     const newer = book.json("source", "convert", second, "--source", source, ...AUTHOR, "--acquired-at", "2026-03-01T00:00:00Z", "--auto-pages", "--source-version", "second printing", "--name", "reef-2");
     expect(newer.code, newer.out + newer.err).toBeLessThan(2);
@@ -82,7 +71,6 @@ describe("status (CONTRACT-002 B16)", () => {
       return done.json as Json;
     };
 
-    // 1. All holds.
     const first = status(byModel, reviewed, "psg-0000000000nothing", moved, byModel, "author1850", "nokey2000", text);
     expectShape(first, TOP);
     expect(first.schema_version).toBe(1);
@@ -122,7 +110,6 @@ describe("status (CONTRACT-002 B16)", () => {
     expect(found.latest_capture).toBe(later);
     expect(found.passages).toEqual([byModel, reviewed, moved].sort());
 
-    // 2. A part file edited by hand, and the newer capture's text not held here.
     const parts = book.files().filter((f) => f.startsWith(`${directory}/`) && f !== `${directory}/source.md`);
     const page = parts.find((f) => book.read(f).includes("The reef was old"))!;
     book.write(page, book.read(page).replace("The reef was old", "The reef was young"));
@@ -134,7 +121,6 @@ describe("status (CONTRACT-002 B16)", () => {
     expect(second_.passages[1].person_review.reviewed).toBe(null);
     expect(second_.sources[0].captures.map((c: Json) => c.state)).toEqual(["damaged", "not_held"]);
 
-    // 3. The edit sealed by a person, and a locator written by hand into a record.
     expect(book.run("source", "seal", text, ...AUTHOR).code).toBe(0);
     const record = `records/passages/${moved}.json`;
     book.write(record, book.read(record).replace(/"value": "3"/, '"value": "4"'));

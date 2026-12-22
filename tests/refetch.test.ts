@@ -1,8 +1,3 @@
-// Fetching web pages again and comparing (FR-99; CONTRACT-002 B2, "Fetching web
-// pages again"), and the versions and dates a page or its address states
-// (CONTRACT-001 G, "Versions" and "Page dates"). Every page is invented. Nothing
-// uses the network: `fetch` is replaced, and addresses are written as numbers
-// so that no name is looked up.
 import { afterEach, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,7 +15,6 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-/** Answers each address with a body or a status; an address not named fails like a dead one. */
 function fakeFetch(answers: Record<string, string | number>): string[] {
   const asked: string[] = [];
   globalThis.fetch = (async (input: string | URL) => {
@@ -33,7 +27,6 @@ function fakeFetch(answers: Record<string, string | number>): string[] {
   return asked;
 }
 
-/** Runs a command in this process, so that the replaced fetch is the one it uses. */
 async function inProcess(book: Book, work: (options: Options) => Promise<number>, more: Partial<Options> = {}) {
   const options: Options = { project: book.project, format: "text", actor: "person:author", ...more };
   const write = process.stdout.write;
@@ -103,7 +96,6 @@ describe("the dates a page states about itself", () => {
       `<meta name="date" content="2026-01-01">`, `<script type="application/ld+json">{"datePublished": </script>`,
       `<script type="application/json">{"datePublished":"2026-01-01"}</script>`, `<meta name="ms.date" content="13/01/2026">`,
     ]) expect(pageDates(page(head, "<p>Text.</p>"))).toEqual([]);
-    // A date in the text is not metadata.
     expect(pageDates(page("", "<p>Published 2026-01-01.</p>"))).toEqual([]);
   });
 });
@@ -153,7 +145,6 @@ describe("source refetch", () => {
     const changed = capture(book, docs, "The engine runs on releases 16, 17 and 18.");
     const before = book.check();
 
-    // An older capture recorded no dates: the same bytes give them now.
     const newsRecord = first.find((u) => u.source === news);
     const { page_dates: _dropped, ...undated } = newsRecord;
     writeFileSync(join(book.project, `records/upstreams/${newsRecord.id}.json`), canonical(undated));
@@ -178,7 +169,6 @@ describe("source refetch", () => {
     expect(passages[moved].found[0]).not.toBe(passages[moved].locator);
     expect(passages[changed].status).toBe("not_found");
 
-    // The new capture is beside the old one; the old records are as they were.
     const after = upstreams(book);
     expect(after).toHaveLength(4);
     const fresh = after.find((u) => u.id === byKey.enginedocs.current.upstream);
@@ -188,12 +178,10 @@ describe("source refetch", () => {
     expect(after.find((u) => u.id === newsRecord.id).changed.by).toEqual({ kind: "person", name: "author" });
     expect(passageIds(book)).toEqual([kept, moved, changed].sort());
 
-    // The old passages keep checking as they did.
     const outcomes = (r: typeof before) => r.body.results.filter((x) => [kept, moved, changed].some((p) => x.subject.includes(p) || x.finding_key.includes(p)))
       .map((x) => `${x.check} ${x.subject} ${x.outcome}`).sort();
     expect(outcomes(book.check())).toEqual(outcomes(before));
 
-    // The text report says the same in words.
     fakeFetch({ [DOCS]: DOCS_AFTER, [NEWS]: NEWS_PAGE, [OLD]: 410 });
     const again = await inProcess(book, (o) => sourceRefetch(o, ["enginedocs", "engineold"]));
     expect(again.out).toContain("unchanged: the address gives the bytes of the latest capture");
@@ -217,7 +205,6 @@ describe("source refetch", () => {
     expect(done.out).toContain('"The engine runs on releases 16, 17 and 18."');
     expect(done.out).toContain("page dates now: modified 2026-03-25");
 
-    // A refused request is reported and nothing is written.
     const count = upstreams(book).length;
     fakeFetch({});
     const refused = await inProcess(book, (o) => sourceRefetch(o, [docs]));

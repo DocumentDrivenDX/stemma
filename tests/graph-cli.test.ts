@@ -1,6 +1,3 @@
-// `graph export` and `graph status` through the built command line (CONTRACT-005
-// B, C and its error table; US-094), and the page it makes for the worked
-// example, opened from a local file.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -16,7 +13,6 @@ beforeAll(async () => {
   built = await builtCli(temporary());
 }, 60_000);
 
-/** git with no configuration from the caller. */
 const GIT_ENV = { PATH: process.env.PATH ?? "", HOME: "/nonexistent", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
 const git = (cwd: string, ...args: string[]) => {
   const done = Bun.spawnSync(["git", ...args], { cwd, env: GIT_ENV });
@@ -30,7 +26,6 @@ function cli(args: string[], script = built) {
   return { code: done.exitCode, out, err: done.stderr.toString(), json: () => JSON.parse(out) };
 }
 
-/** A new project made by `init`, in its own repository, with one source and one claim, committed. */
 function project(repository = true): string {
   const dir = join(temporary(), "book");
   expect(cli(["init", "--project", dir]).code).toBe(0);
@@ -71,7 +66,6 @@ describe("graph export", () => {
     const dir = project();
     const claim = join(dir, "records/claims/clm-graphcliclaim01.json");
     const whole = readFileSync(claim, "utf8");
-    // Not in canonical form and with a field Stemma does not know: warnings only.
     writeFileSync(claim, JSON.stringify({ ...JSON.parse(whole), unheard_of: true }));
     expect(exportTo(dir).code).toBe(0);
     writeFileSync(join(dir, "records/README.md"), "# Notes\n");
@@ -106,18 +100,15 @@ describe("graph export", () => {
         expect(contents(out)).toEqual({ [name]: "someone else's\n" });
       }
     }
-    // A manifest that is Stemma's own owns only what it lists.
     const out = join(temporary(), "partly");
     expect(exportTo(dir, "--out", out).code).toBe(0);
     writeFileSync(join(out, "explorer.html"), "my own page\n");
     expect(exportTo(dir, "--out", out).code).toBe(5);
     expect(readFileSync(join(out, "explorer.html"), "utf8")).toBe("my own page\n");
-    // A directory or a link with an output name is not an export's file either.
     rmSync(join(out, "explorer.html"));
     mkdirSync(join(out, "explorer.html"));
     expect(exportTo(dir, "--out", out).code).toBe(5);
     rmSync(join(out, "explorer.html"), { recursive: true });
-    // An export cut short, its manifest written and a file not, can be made again.
     rmSync(join(out, "stemma.graph.json"));
     expect(cli(["graph", "status", "--project", dir, "--out", out]).code).toBe(1);
     expect(exportTo(dir, "--out", out).code).toBe(0);
@@ -154,7 +145,6 @@ describe("graph export", () => {
       const done = exportTo(dir, "--out", out);
       expect([out, done.code, done.err.includes("Nothing was written")]).toEqual([out, 5, true]);
     }
-    // A link under build/ that leads back among tracked files is followed, then refused.
     mkdirSync(join(dir, "build"));
     symlinkSync(join(dir, "tracked"), join(dir, "build/link"));
     expect(exportTo(dir, "--out", "build/link").code).toBe(5);
@@ -207,7 +197,6 @@ describe("graph export", () => {
     expect(second.json().manifest.data_identity).toBe(stale.json().data_identity);
     expect(git(clone, "status", "--porcelain")).toBe(" M records/claims/clm-graphcliclaim01.json\n");
 
-    // A manuscript edit alone makes an export stale. A clone holds no empty directory.
     mkdirSync(join(clone, "manuscript"), { recursive: true });
     writeFileSync(join(clone, "manuscript/one.md"), "# One\n");
     expect(cli(["graph", "status", "--project", clone]).code).toBe(1);
@@ -239,7 +228,6 @@ describe("graph export", () => {
   });
 
   test("a built copy without its page template says so and writes nothing", async () => {
-    // A copy of the build made for these tests.
     const copy = join(temporary(), "dist");
     cpSync(dirname(built), copy, { recursive: true });
     const script = join(copy, "stemma.js");
@@ -294,7 +282,6 @@ describe.skipIf(!browser)("the worked example's page, as the built command line 
     await main.getByRole("link", { name: /^(Passage|Citation|Source) / }).first().waitFor();
     await box.fill("theory most generally received");
     await box.press("Enter");
-    // The example holds two passages of this quotation; either one carries the flow.
     await main.getByRole("link", { name: /^Passage .*theory most generally/i }).first().click();
     await page.waitForURL(/\/Passage\/psg-/);
     const passage = new URL(page.url()).hash;
@@ -302,7 +289,6 @@ describe.skipIf(!browser)("the worked example's page, as the built command line 
     await links.filter({ hasText: "src-darwinreefs1842" }).first().click();
     await page.waitForURL(/\/Source\/src-darwinreefs1842$/);
     await main.getByRole("heading", { level: 1, name: /Structure and Distribution of Coral Reefs/ }).waitFor();
-    // The same link the other way round.
     await links.filter({ hasText: passage.split("/").at(-1)! }).first().click();
     await page.waitForURL((u) => u.hash === passage);
     await page.goBack();

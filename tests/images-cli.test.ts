@@ -1,7 +1,3 @@
-// Figures' images through the command line, typeset by the pinned Typst
-// (CONTRACT-006 G, "Images"): what reaches the PDF and what does not, an image
-// the typesetter cannot read, and `scan release` over picture files. Every
-// picture is made by the test, and every position in one is invented.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -32,7 +28,6 @@ const put = (root: string, path: string, bytes: Uint8Array | string): void => {
   writeFileSync(join(root, path), bytes);
 };
 
-/** The PDF's bytes with every compressed stream also unpacked, to look for what it carries. */
 function unpacked(pdf: Buffer): string {
   const text = pdf.toString("latin1");
   let all = text;
@@ -41,13 +36,11 @@ function unpacked(pdf: Buffer): string {
     try {
       all += inflateSync(pdf.subarray(from, text.indexOf("endstream", from))).toString("latin1");
     } catch {
-      // Not a compressed stream.
     }
   }
   return all;
 }
 
-/** How many pictures of each pixel size a PDF holds. */
 async function pictureSizes(path: string): Promise<string[]> {
   const { pdfjs, task } = await openPdf(new Uint8Array(readFileSync(path)), assetDirectory(), true);
   try {
@@ -69,7 +62,6 @@ async function pictureSizes(path: string): Promise<string[]> {
 const SECRETS = ["Exif", OWNER, SERIAL, "INVENTED-COMMENT", "INVENTED-XMP", "INVENTED-PNG"];
 const photo = (width = 64) => makeJpeg(width, 32, { position: true, owner: true, serial: true, comment: "INVENTED-COMMENT", xmp: "<x:xmpmeta><dc:creator>INVENTED-XMP</dc:creator></x:xmpmeta>" });
 
-/** A one-page PDF figure that holds a photograph with its metadata, made by the pinned Typst. */
 function pdfFigure(jpeg: Uint8Array): Uint8Array {
   const work = temporary();
   writeFileSync(join(work, "in.jpg"), jpeg);
@@ -114,9 +106,7 @@ describe("a build places figures' images", () => {
     const all = unpacked(pdf);
     for (const secret of SECRETS) expect([secret, all.includes(secret)]).toEqual([secret, false]);
     for (const size of ["64x32", "40x20", "48x32", "80x32"]) expect([size, (await pictureSizes(join(root, "build/camera-ready/book.pdf"))).includes(size)]).toEqual([size, true]);
-    // The files are the author's: not one byte of them is changed.
     for (const p of pictures) expect(sha256(readFileSync(join(root, `images/${p.name}`)))).toBe(sha256(p.file));
-    // No copy is left behind in the build's folder.
     expect(readdirSync(join(root, "build/camera-ready")).filter((name) => name === "assets")).toEqual([]);
     const record = read(root, "build/camera-ready/build.json");
     expect(record.images.map((i: { figure: string; effective_ppi?: number }) => [i.figure, i.effective_ppi])).toEqual([["fig-photo", 14], ["fig-blocks", 9], ["fig-drawing", undefined], ["fig-page", undefined]]);
@@ -138,7 +128,6 @@ describe("a build places figures' images", () => {
   }, 120_000);
 
   test("a JFIF preview never reaches the PDF, in a photograph or in one held by an SVG or a PDF figure", () => {
-    /** The photograph with a JFIF header that carries a 4 by 1 preview whose pixels spell a word. */
     const withPreview = (width: number, word: string): Uint8Array => {
       const base = makeJpeg(width, 32);
       const rest = base[3] === 0xe0 ? base.subarray(4 + (base[4]! << 8 | base[5]!)) : base.subarray(2);
@@ -150,7 +139,6 @@ describe("a build places figures' images", () => {
       { id: "fig-drawing", file: makeSvg(`<image width="40" height="20" href="data:image/jpeg;base64,${Buffer.from(withPreview(48, "PREVIEWSECR2")).toString("base64")}"/>`), name: "drawing.svg", media: "image/svg+xml" },
       { id: "fig-page", file: pdfFigure(withPreview(80, "PREVIEWSECR3")), name: "page.pdf", media: "application/pdf" },
     ];
-    // The typesetter carries a JPEG's bytes as they are, preview included, where nothing takes it out.
     expect(unpacked(Buffer.from(pictures[2]!.file))).toContain("PREVIEWSECR3");
     const root = project(pictures);
     const made = run(root, "build", "camera-ready", "--format", "json");
@@ -174,7 +162,6 @@ describe("a build places figures' images", () => {
     expect(results(root, "draft", "image.placement")).toEqual([["fig-broken", "fail", "typesetter_refused"], ["fig-outside", "fail", "format_not_placed"]]);
     expect(existsSync(join(root, "build/draft/book.pdf"))).toBe(true);
     expect(readFileSync(join(root, "build/draft/book.typ"), "utf8")).toContain('#image("assets/figure-2.png"');
-    // A finding of a build can be explained afterwards.
     const finding = read(root, "build/draft/report.json").body.results.find((r: Found) => r.check === "image.placement").finding_key;
     expect(run(root, "annotate", "--finding", finding, "--effect", "explain", "--reason", "to be redrawn", "--actor", "person:Author").code).toBeLessThan(2);
   }, 120_000);
@@ -200,7 +187,6 @@ describe("the print PDF and the archival PDF", () => {
   const ownResults = (root: string): [string, string][] => (read(root, "build/camera-ready/report.json").body.results as Found[])
     .filter((r) => r.check === "build.print_pdf" || r.check === "build.archival_pdf").map((r) => [r.check, r.reason_code ?? ""]);
   const why = (root: string, check: string): string => JSON.stringify((read(root, "build/camera-ready/report.json").body.results as Found[]).find((r) => r.check === check)!.evidence);
-  // The linked rendering for the explorer, which every build makes, is not one of the book's PDFs.
   const outputs = (root: string, mode = "camera-ready"): string[] => readdirSync(join(root, "build", mode)).filter((n) => n.endsWith(".pdf") && n !== "linked.pdf").sort();
 
   test("a camera-ready build writes the print PDF with the bleed set and a PDF/A-2b file, and says what neither is", async () => {
@@ -214,7 +200,6 @@ describe("the print PDF and the archival PDF", () => {
     expect(outputs(root)).toEqual(["archival-a2b.pdf", "book.pdf", "print.pdf"]);
     expect(ownResults(root)).toEqual([]);
     const print = readFileSync(join(root, "build/camera-ready/print.pdf"));
-    // 6 by 9 inches is 432 by 648 points; an eighth of an inch on every side adds 18 to each.
     expect(pageBoxes(print)).toEqual({ pages: [{ media: [450, 666], trim: [432, 648] }], bleed_box: false });
     expect(pageBoxes(readFileSync(join(root, "build/camera-ready/book.pdf"))).pages[0]!.media).toEqual([432, 648]);
     const archival = readFileSync(join(root, "build/camera-ready/archival-a2b.pdf"));
@@ -235,7 +220,6 @@ describe("the print PDF and the archival PDF", () => {
     for (const words of ["writes no BleedBox and no crop marks", "did not validate it against the standard and does not claim that it conforms", "No PDF/X"]) {
       expect([words, made.out.includes(words)]).toEqual([words, true]);
     }
-    // The same commit gives the same bytes, and a draft clears nothing of the camera-ready build's and makes neither file.
     run(root, "build", "camera-ready");
     expect(sha256(readFileSync(join(root, "build/camera-ready/archival-a2b.pdf")))).toBe(sha256(archival));
     run(root, "build", "draft");
@@ -253,7 +237,6 @@ describe("the print PDF and the archival PDF", () => {
     expect(why(root, "build.archival_pdf")).not.toContain(root);
     const finding = (read(root, "build/camera-ready/report.json").body.results as (Found & { finding_key: string })[]).find((r) => r.check === "build.archival_pdf")!.finding_key;
     expect(run(root, "annotate", "--finding", finding, "--effect", "explain", "--reason", "no archive asked", "--actor", "person:Author").code).toBeLessThan(2);
-    // A build after it replaces every file of the one before.
     expect(run(root, "build", "camera-ready").err).toBe("");
   }, 180_000);
 
