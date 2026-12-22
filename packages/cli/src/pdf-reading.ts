@@ -1,34 +1,22 @@
-// Reads an original PDF in a process of its own (CONTRACT-002 B, "Reading a
-// PDF"). The process ends itself past a bound on its memory, so this one can
-// still say which file and which limit, and write nothing for it.
 import { PDF_MANUSCRIPT_LIMITS, type PdfFacts, type PdfFactsPort, PdfRefused } from "@stemma/core";
 import { addPage, emptyPages, type PdfLimits, type PdfPageRead, type PdfProblem, type PdfRest, type PdfText } from "@stemma/extract";
 import type { PdfFactsLimits, PdfFactsProblem } from "../../extract/src/pdf-facts.ts";
 import { endedForMemory } from "../../core/src/memory-end.ts";
 
-/**
- * What the process is sent. `memory` is the resident bytes at which it ends
- * itself. With `loadedBefore`, what the PDF library prints while it loads has
- * been printed by an earlier reading of this command, and is not printed again.
- */
 export interface ReadWork {
   bytes: Uint8Array; limits: PdfLimits; memory: number; loadedBefore?: boolean;
-  /** What the caller takes to hold each piece of text it is sent: it comes off `memory` as the reading goes on. */
   held_per_piece?: number;
 }
 
 export type ReadReply = { text: PdfText } | { problem: PdfProblem | "too_much_memory" } | { failed: string };
 
-/** What the process sends while it reads, and last. */
 export interface ReadPages { pages: PdfPageRead[] }
 export type ReadEnd = { rest: PdfRest } | { problem: PdfProblem | "too_much_memory" } | { failed: string };
 
-/** The same process reading the page facts of a manuscript (CONTRACT-003 I). */
 export interface FactsWork { job: "facts"; bytes: Uint8Array; limits: PdfFactsLimits; memory: number; loadedBefore?: boolean }
 
 export type FactsReply = { facts: PdfFacts } | { problem: PdfFactsProblem | "too_much_memory" } | { failed: string };
 
-/** How long past the reading's own time limit, which it looks at between pages, the process is ended. */
 const GRACE_MS = 10_000;
 
 let readBefore = false;
@@ -42,14 +30,12 @@ export function readInOwnProcess(command: string[], given: ReadWork | FactsWork)
     let reply: ReadReply | FactsReply | undefined;
     const held = emptyPages();
     let late = false;
-    // Whether this side ended it. One killed otherwise was ended by its memory guard, or by the system.
     let ended = false;
     const end = () => {
       ended = true;
       child.kill("SIGKILL");
     };
     const child = Bun.spawn(command, {
-      // What the PDF library prints goes where this command's own output goes.
       stdin: "ignore", stdout: "inherit", stderr: "inherit", serialization: "advanced",
       ipc(message: ReadPages | ReadEnd | FactsReply) {
         if ("pages" in message) {
@@ -60,7 +46,6 @@ export function readInOwnProcess(command: string[], given: ReadWork | FactsWork)
         end();
       },
       onExit(done) {
-        // A process already gone is reported while `Bun.spawn` is still running, before the lines after it.
         queueMicrotask(() => {
           clearTimeout(timer);
           resolve(reply ?? (late ? { problem: "too_slow" }
@@ -92,11 +77,6 @@ const MANUSCRIPT_PROBLEMS: Record<PdfFactsProblem | "too_much_memory", string> =
   too_much_memory: "Reading this PDF needed more memory than the limit, so it was stopped. It may be damaged or unusually heavy: save a new copy with another program, or split it.",
 };
 
-/**
- * The port of `core` for a manuscript's page facts, joined to the PDF library:
- * it reads them in a process of its own (`command` starts the reading worker),
- * which is ended past the memory bound or the time limit.
- */
 export const pdfFactsPort = (command: string[], limits = PDF_MANUSCRIPT_LIMITS): PdfFactsPort => async (bytes) => {
   if (bytes.length > limits.file_bytes) {
     throw new PdfRefused("input_limit", `The file is over the size limit of ${limits.file_bytes / 1048576} MiB, so it was not read.`);
