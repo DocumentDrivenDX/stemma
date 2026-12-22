@@ -1,10 +1,3 @@
-// The process that reads a PDF, under a bound on its memory. It does one of three
-// jobs: the whole text of an original for a command that converts or compares it
-// (CONTRACT-002 B, "Reading a PDF"), the page facts of a manuscript (CONTRACT-003
-// I), or one page to place a highlight (CONTRACT-005 M, "Highlighting on
-// originals"). A command or the local server
-// starts one for each job, sends it the file's bytes, and ends it. It opens no
-// listener, gets no secret, makes no request, and writes no file.
 import { type PdfPageRead, PdfUnreadable, readPdfPages } from "../../extract/src/index.ts";
 import { locateOnPage } from "../../extract/src/pdf-highlight.ts";
 import { noHighlight } from "../../core/src/highlight.ts";
@@ -23,10 +16,8 @@ async function loadQuietly(): Promise<void> {
   }
 }
 
-/** How many pages are sent at once. */
 const BATCH = 50;
 
-/** Pages are sent as they are read and not kept here, so that the whole reading is held once, by the command. */
 async function whole(work: ReadWork): Promise<ReadEnd> {
   try {
     const bound = await guard(work.memory);
@@ -34,7 +25,6 @@ async function whole(work: ReadWork): Promise<ReadEnd> {
     let pages: PdfPageRead[] = [];
     const rest = await readPdfPages(work.bytes, work.limits, (page, pieces) => {
       pages.push(page);
-      // What the command now holds of the reading comes off what this process may take. No bound left ends it.
       if (work.held_per_piece) bound(Math.max(1, work.memory - pieces * work.held_per_piece));
       if (pages.length >= BATCH) {
         process.send!({ pages } satisfies ReadPages);

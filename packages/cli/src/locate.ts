@@ -1,6 +1,3 @@
-// Where an original can be had from (FR-98; CONTRACT-002 B and B2): `source
-// locate`, and the addresses `ingest --fetch` asks in turn. Whatever a location
-// is called, its bytes are the original only when their digest is.
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
@@ -11,22 +8,14 @@ import { emit, openCorpus, type Options, reportRecords, requireActor, requirePro
 
 const digestOf = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
-/** One request for one address. A refusal, a failure and any status but 200 are all thrown as FetchRefused. */
 async function ask(url: string): Promise<{ bytes: Uint8Array; sha256: string }> {
   const response = await fetchBytes(url, USER_AGENT);
   if (response.status !== 200) throw new FetchRefused(`The address answered ${response.status}.`);
   return { bytes: response.bytes, sha256: digestOf(response.bytes) };
 }
 
-/** What an address gave when it was not the recorded original. */
 export interface Other { url: string; bytes: Uint8Array; sha256: string }
 
-/**
- * Asks an upstream's addresses in order until one gives the recorded original,
- * which is kept in the ignored cache. Each address is asked once, in one way.
- * Other bytes are never kept; they go to `others` for the one use they have,
- * which is to see whether they still convert to text a manifest records.
- */
 export async function fetchOriginal(root: string, upstream: JsonObject, label: string, say: (line: string) => void, others?: Other[]): Promise<string | undefined> {
   const wanted = String(upstream.sha256);
   const addresses = addressesOf(upstream);
@@ -52,7 +41,6 @@ export async function fetchOriginal(root: string, upstream: JsonObject, label: s
   return undefined;
 }
 
-/** The names of the private copies an upstream lists. */
 export const privateLabels = (upstream: JsonObject): string[] =>
   (Array.isArray(upstream.locations) ? upstream.locations.filter(isObject) : []).flatMap((l) => (l.kind === "private" ? [printable(String(l.label))] : []));
 
@@ -73,7 +61,6 @@ export async function sourceLocate(options: Options, name: string | undefined): 
     upstream: name, kind: kind as LocationKind, actor, ...(url !== undefined ? { url } : {}), ...(label !== undefined ? { label } : {}),
     ...(options.note ? { note: options.note } : {}),
   };
-  // Planned once before anything is asked or read, so that a mistake makes no request.
   const first = planLocation(openCorpus(root), { ...request, now: new Date() });
   const lines: string[] = [];
   let gave: string | undefined;
@@ -113,7 +100,6 @@ export async function sourceLocate(options: Options, name: string | undefined): 
     `  ${standing}`,
     record ? "No source file was changed." : "Nothing new, so nothing was written.",
   ].join("\n");
-  // Something to look at is said by the exit code; nothing is blocked.
   const code = record ? reportRecords(options, written(root, [record.path]), `${head}\n`, result) : (emit(options, result, `${head}\n`), 0);
   return failed || differs ? 1 : code;
 }

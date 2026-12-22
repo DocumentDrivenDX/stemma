@@ -1,9 +1,3 @@
-// A build's pages for the served explorer (CONTRACT-005 M, "Typeset pages").
-// The only files read are the two a build writes for them, in the build's own
-// folder: both names and folders are fixed here, and no request supplies any
-// part of a path. No link is followed. The files are a project's, which anything
-// may have written, so the map is taken only whole, only for the data being
-// served, and only with the PDF whose digest it names.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -11,10 +5,8 @@ import {
 } from "@stemma/core";
 import { sha256 } from "@stemma/records";
 
-/** The largest map read. */
 const MOST_MAP_BYTES = 64 * 1024 * 1024;
 
-/** The bytes of a plain file reached through plain folders, or nothing. */
 function plainFile(root: string, parts: string[], most: number): Buffer | undefined {
   let at = root;
   for (const [i, part] of parts.entries()) {
@@ -24,7 +16,6 @@ function plainFile(root: string, parts: string[], most: number): Buffer | undefi
   }
   let descriptor: number | undefined;
   try {
-    // `O_NOFOLLOW` is not defined on Windows, where the check above stands alone.
     descriptor = openSync(at, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     const found = fstatSync(descriptor);
     return found.isFile() && found.size <= most ? readFileSync(descriptor) : undefined;
@@ -53,7 +44,6 @@ const pdfOf = (root: string, kind: PageKind, wanted: string): Buffer | undefined
   return bytes && sha256(bytes) === wanted ? bytes : undefined;
 };
 
-/** The pages of one build, when it was made from the data being served. */
 export function builtPages(root: string, kind: PageKind, identity: string, version: string): PagesAnswer {
   const found = mapOf(root, kind);
   if (!("made" in found)) return unavailablePages(kind, found.reason, found.why);
@@ -69,7 +59,6 @@ export function builtPages(root: string, kind: PageKind, identity: string, versi
   return pagesAnswer(kind, made);
 }
 
-/** The linked PDF with this digest, which must be the one the build's map names for the data being served. */
 export function builtPdf(root: string, kind: PageKind, wanted: string, identity: string): Buffer | undefined {
   const found = mapOf(root, kind);
   return "made" in found && found.made.data_identity === identity && found.made.linked_pdf.sha256 === wanted ? pdfOf(root, kind, wanted) : undefined;

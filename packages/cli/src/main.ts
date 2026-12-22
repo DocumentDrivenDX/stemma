@@ -1,5 +1,3 @@
-// The stemma command line (CONTRACT-002). Findings never stop a command: exit 1
-// only says that something is open. Each command group is a file in commands/.
 import { parseArgs } from "node:util";
 import "./collector.ts";
 import { ActorNeeded, DuplicateOriginal, InvalidInput } from "@stemma/core";
@@ -51,7 +49,6 @@ import { group as voice } from "./commands/voice.ts";
 import { CommandError, type Options, underWriteLock, usageError, VERSION, withAutoConvertScope } from "./context.ts";
 import { runtimeProblem } from "./runtime.ts";
 
-/** Every command group, in the order --help lists them. */
 export const GROUPS: CommandGroup[] = [
   project,
   setup,
@@ -116,10 +113,8 @@ const notYet = GROUPS.flatMap((group) => group.notYet ?? []);
 const NOT_YET = new Set(notYet.filter((name) => !name.includes(" ")));
 const NOT_YET_SUB = new Set(notYet.filter((name) => name.includes(" ")));
 
-/** The first words of two-word commands. */
 const TWO_WORDS = new Set([...Object.keys(COMMANDS), ...NOT_YET_SUB].filter((name) => name.includes(" ")).map((name) => name.split(" ")[0]!));
 
-/** Write-lock commands that never trigger automatic storage conversion. */
 export const NO_AUTO_CONVERT = new Set([
   "migrate",
   "catalog discard-pending",
@@ -131,7 +126,6 @@ export const NO_AUTO_CONVERT = new Set([
   "ledger sheet",
 ]);
 
-/** Commands that may fetch over the network or stream output before writing, so they re-plan in place instead of restarting. */
 const NO_RESTART_ON_CONVERT = new Set(["ingest", "source refetch", "source locate", "resolve"]);
 
 export async function main(argv: string[]): Promise<number> {
@@ -163,7 +157,6 @@ export async function main(argv: string[]): Promise<number> {
     }
     const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
     if (!command) throw usageError(`Unknown command: ${name}`);
-    // An option a command does not take is a mistake, not something to drop silently.
     const taken: string[] = ["project", "restricted-dir", ...command.options];
     const extra = Object.keys(values).find((option) => !taken.includes(option));
     if (extra) throw usageError(`--${extra} is not an option of this command.`);
@@ -201,12 +194,6 @@ export async function main(argv: string[]): Promise<number> {
   }
 }
 
-/**
- * A reader that stops early, as `| head` does, closes the pipe. What is left to
- * print then has nowhere to go, which is no error: it is dropped without a word.
- * The command still runs to its end, so that stopping the output never stops its
- * work halfway, and it exits with the code it would have had.
- */
 function dropClosedPipe(stream: NodeJS.WriteStream): void {
   stream.on("error", (error: NodeJS.ErrnoException) => {
     if (error.code !== "EPIPE") throw error;

@@ -1,6 +1,3 @@
-// `spot-check`: deterministic author working PDF showing original source pages
-// with Stemma's SHA-256-verified highlights or labelled dashed scan estimates
-// (CONTRACT-002 B; CONTRACT-005 M, "Highlighting on originals").
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -34,7 +31,6 @@ function formatViewLocator(view: SourceView): string | undefined {
   return view.locator ? `${view.locator.label} ${view.locator.value}` : undefined;
 }
 
-/** Verifies the leading magic bytes match the recorded image media type. */
 function validImageMagic(bytes: Buffer, mediaType: string): boolean {
   if (mediaType === "image/png") {
     return bytes.length >= 8
@@ -56,7 +52,6 @@ function partPlainText(part: { blocks: { content: string }[] }): string {
   return text.length > FALLBACK_TEXT_LIMIT ? `${text.slice(0, FALLBACK_TEXT_LIMIT)}…` : text;
 }
 
-/** Tests whether Typst can embed one specific asset/page so one bad original never kills the whole packet. */
 function assetEmbedsCleanly(typst: string, workDir: string, asset: { file: string; kind: "pdf" | "image"; page?: number }): string | undefined {
   const probeTyp = join(workDir, "probe.typ");
   const probePdf = join(workDir, "probe.pdf");
@@ -87,9 +82,7 @@ export async function spotCheckCommand(options: Options, ids: string[]): Promise
   const outDir = dirname(outFull);
   const outName = basename(outFull);
   try {
-    // Must be git-ignored and outside records/, sources/, manuscript/, research/.
     checkOutputDirectory(root, outDir, [outName]);
-    // Explicit --out never overwrites an existing file or symlink; only the default working path is replaced on rerun.
     if (explicitOut) checkNewFile(root, outFull);
   } catch (error) {
     if (error instanceof RefusedOutput) {
@@ -99,7 +92,6 @@ export async function spotCheckCommand(options: Options, ids: string[]): Promise
   }
   const rel = projectRelative(root, outArg) || outArg;
 
-  // Validate all requested IDs before checking STEMMA_DATA so bad IDs always exit 5 cleanly and report all at once.
   const corpus = openCorpus(root);
   const badIds = ids.filter((id) => {
     const kind = corpus.byId.get(id)?.data?.kind;
@@ -123,7 +115,6 @@ export async function spotCheckCommand(options: Options, ids: string[]): Promise
   const originals = createOriginals(root, places.places);
   const highlighter = createHighlighter(highlightCommand());
   const workDir = mkdtempSync(join(tmpdir(), "stemma-spot-check-"));
-  // Store only on-disk filename and kind (not 256 MiB Buffers) to keep memory bounded across items.
   const assetBySha = new Map<string, { file: string; kind: "pdf" | "image"; size: number }>();
   const unreadableSha = new Map<string, string>();
   let nextAsset = 0;
@@ -303,7 +294,6 @@ export async function spotCheckCommand(options: Options, ids: string[]): Promise
           if ("refused" in ranges && ranges.refused === "no_segment") {
             highlight = noHighlight("no_segment");
           } else {
-            // Mirror server/answers.ts: pass `unsupported_text` / `hyphen_split` with words so the highlighter can attempt a scan estimate.
             const target: HighlightTarget = {
               sha256: orig.sha256,
               size: orig.size,
@@ -319,14 +309,12 @@ export async function spotCheckCommand(options: Options, ids: string[]): Promise
             };
             const filePath = join(workDir, loaded.file);
             highlight = await highlighter.place(target, async () => ({ bytes: readFileSync(filePath), release() {} }));
-            // CONTRACT-005 M: a PDF whose page count differs from the record, or that is unreadable, shows no page.
             if (highlight.state === "none" && (highlight.reason === "page_count" || highlight.reason === "unreadable")) {
               refusedEmbedWhy = highlight.why;
             }
           }
         }
 
-        // Verify Typst can actually embed this page (catches encrypted PDFs, page count mismatch on unlinked pages, or corrupt images).
         if (!refusedEmbedWhy) {
           const probeErr = assetEmbedsCleanly(typst, workDir, asset);
           if (probeErr !== undefined) {
