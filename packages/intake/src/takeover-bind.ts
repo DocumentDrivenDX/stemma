@@ -1,8 +1,4 @@
-// Binding beyond author-date brackets: what embedded fields hold, and what typed
 // footnotes and endnotes say (CONTRACT-003 F2 and F6; SD-015 BR-1504 to
-// BR-1511). Everything here is a rule. A reference is written as a marker only
-// where one source is shown to be the one meant and no word of the text is
-// lost; anything else stays as typed and goes to the author with the candidates.
 import type { CitationItem as Marked } from "@stemma/manuscript";
 import { isObject, type JsonObject } from "@stemma/records";
 import type { Paragraph } from "./document.ts";
@@ -15,7 +11,6 @@ import type { WordField, WordReading } from "./word-reading.ts";
 import type { WordLimits } from "./word-zip.ts";
 import { type Description, describe, firstFamilies, matchesFor, tokens, type Work, wordKey, workOf } from "./works.ts";
 
-/** What takeover saves for the author about a field or a note. */
 export interface Said {
   category: "ambiguous_reference" | "duplicate_candidate" | "unread_content";
   reason: string;
@@ -32,12 +27,10 @@ export interface BoundCitation {
   rule: "field" | BindingRule;
 }
 
-// ---- Embedded fields ----
 
 interface FieldWork {
   item: FieldItem;
   description: Description;
-  /** The works the data is shown to be: one binds, several go to the author, none leaves it unbound. */
   works: string[];
 }
 
@@ -49,7 +42,6 @@ export interface BoundField {
 
 const FIELD_TOOLS = new Set(["zotero", "mendeley", "endnote"]);
 
-/** What a field's data says, in a line. */
 export function dataSaid(items: FieldWork[]): string {
   return items.map(({ item, description }) => [
     description.authors.map((a) => a.said).join(", "), description.year ?? "", description.title ? `"${description.title}"` : "",
@@ -64,24 +56,16 @@ const differs = (a: Description, b: Description): boolean =>
   (a.authors.length > 0 && b.authors.length > 0 && !firstFamilies(a).some((f) => firstFamilies(b).includes(f))) ||
   (a.dois.length > 0 && b.dois.length > 0 && !a.dois.some((d) => b.dois.includes(d)));
 
-/**
- * Decodes each reference-manager field of the text and binds each work its data
- * names (BR-1507). A work no source is shown to be gets one provisional source
- * from the data, shared by every field that names it.
- */
 export function bindFieldData(request: {
   reading: Pick<WordReading, "fields">;
   works: Work[];
   limits: WordLimits;
-  /** Makes the record of a provisional source from a field's data, and returns it. */
   makeSource: (item: FieldItem, description: Description, field: WordField) => JsonObject;
-  /** The project's sources in effect, for the data kept with those made from fields before. */
   sources: JsonObject[];
   say: (said: Said) => void;
   position: (field: WordField) => string;
 }): BoundField[] {
   const { reading, works } = request;
-  /** Data that is word for word the same names the same work, even where no value of it can be compared. */
   const identityOf = (type: unknown, fields: JsonObject[]) => JSON.stringify([type ?? "", fields.map((f) => [f.native_path, f.value])]);
   const alike = new Map<string, string>();
   for (const source of request.sources) {
@@ -93,7 +77,6 @@ export function bindFieldData(request: {
   const noted = new Set<string>();
   const out: BoundField[] = [];
   for (const field of reading.fields) {
-    // A comment's text is not the manuscript's.
     if (!FIELD_TOOLS.has(field.kind) || field.from.comment !== undefined) continue;
     const data = decodeField(field, reading.fields, request.limits);
     const items: FieldWork[] = [];
@@ -117,7 +100,6 @@ export function bindFieldData(request: {
           });
         }
       } else if (found.length === 1) {
-        // The data and the record are both kept; where they disagree, the author is shown both (BR-1504).
         const held = works.find((w) => w.id === found[0])!;
         const said = dataSaid([{ item: { record: item.record, preserved: item.preserved }, description, works: found }]);
         if (differs(description, held.descriptions[0]!) && !noted.has(`${held.id}\u0000${said}`)) {
@@ -132,16 +114,9 @@ export function bindFieldData(request: {
   return out;
 }
 
-// ---- Whether a field's visible text says what its data says ----
 
-/** Words that only mark what stands beside them. */
 const GENERIC = new Set(["and", "et", "al", "p", "pp", "n", "d"]);
 
-/**
- * Whether a short visible citation, such as `(Adair 2017, 12)`, holds each
- * work's author and year or title, every page the data has, and no word or
- * number that the data does not account for.
- */
 function shortAgrees(visible: string, items: FieldWork[], before: string): boolean {
   let pool = tokens(visible);
   const takeOne = (wanted: string | RegExp): boolean => {
@@ -157,7 +132,6 @@ function shortAgrees(visible: string, items: FieldWork[], before: string): boole
     const where = item.mode === "suppress-author" ? preceding : seen;
     if (families.length > 0 && !families.some((f) => where.includes(` ${f} `))) return false;
     for (const extra of [item.locator?.value, item.prefix, item.suffix]) {
-      // Each word the data adds must be in the text, once.
       if (extra !== undefined && !tokens(extra).every(takeOne)) return false;
     }
     const dated = description.year !== undefined && takeOne(new RegExp(`^${description.year}[a-z]?$`));
@@ -179,7 +153,6 @@ function shortAgrees(visible: string, items: FieldWork[], before: string): boole
   return pool.length === 0;
 }
 
-/** Whether visible text that is one full reference for each work says what the data says. */
 function noteAgrees(visible: string, items: FieldWork[]): boolean {
   const parts = segments(visible);
   return parts.length === items.length && items.every(({ item, description }, i) => {
@@ -190,27 +163,19 @@ function noteAgrees(visible: string, items: FieldWork[]): boolean {
   });
 }
 
-/**
- * Whether a field's visible text may be replaced from its data. In body text it
- * has to be wholly in brackets: words outside them, such as an author's name in
- * a narrative citation, are part of the sentence.
- */
 function agrees(visible: string, items: FieldWork[], paragraph: Paragraph, from: number): boolean {
   const note = paragraph.location === "footnote" || paragraph.location === "endnote";
   const bracketed = /^\s*(?:\([\s\S]*\)|\[[\s\S]*\])[.,;]?\s*$/.test(visible);
   return (note || bracketed) && (shortAgrees(visible, items, paragraph.text.slice(0, from)) || (note && noteAgrees(visible, items)));
 }
 
-// ---- Putting references in their places ----
 
-/** The source a reference-list entry is bound to, or the several it may be. */
 export type EntryBinding =
-  | { id: string; key?: string; /** A provisional source this takeover made from the entry's text. */ made: boolean }
+  | { id: string; key?: string;  made: boolean }
   | { several: string[] };
 
 export interface Placing {
   reading: Pick<WordReading, "document" | "fields">;
-  /** For a reading whose layout may be in doubt, as a PDF's: what typed notes have to respect. */
   doubts?: NoteDoubts;
   found: Layout;
   result: AuthorDateResult;
@@ -219,20 +184,15 @@ export interface Placing {
   entryOf: (item: CitationItem) => EntryBinding | undefined;
   newCitation: () => string;
   position: (paragraph: number, start?: number, end?: number) => string;
-  /** Where a reference field stands, wherever that is. */
   fieldPosition: (field: WordField) => string;
   say: (said: Said) => void;
 }
 
 export interface Placed {
-  /** Markers to write, by paragraph. */
   marked: Map<number, Marking[]>;
   citations: BoundCitation[];
-  /** Brackets that stand inside text written from a field or a typed reference. The matcher's reading of them is not used. */
   within: Set<Bracket>;
-  /** Linked brackets that a field's data does not bear out, with every source either of them names. */
   doubted: Map<Bracket, string[]>;
-  /** Notes written as citations, and notes left to the author with candidates. */
   boundNotes: Set<NoteIn>;
   askedNotes: Set<NoteIn>;
   fields: Map<BoundField, "written" | "left">;
@@ -267,10 +227,8 @@ export function placeReferences(p: Placing): Placed {
     marked: new Map(), citations: [], within: new Set(), doubted: new Map(), boundNotes: new Set(), askedNotes: new Set(), fields: new Map(),
   };
   const worksById = new Map(p.works.map((w) => [w.id, w]));
-  /** The sources cited so far, in document order. */
   const cited = new Set<string>();
   const notes = new Map<string, NoteState>();
-  /** Whether a note read so far was left as typed, with nothing in it linked. */
   let earlierUnbound = p.doubts?.earlierUnbound ?? false;
   const detached = new Set([...p.found.detached].flatMap((n) => n.paragraphs));
   const brackets = new Map<number, Bracket[]>();
@@ -283,10 +241,8 @@ export function placeReferences(p: Placing): Placed {
   const mark = (paragraph: number, start: number, end: number, items: Marked[]) =>
     out.marked.set(paragraph, [...out.marked.get(paragraph) ?? [], { bracket: { start, end }, items }]);
 
-  /** A linked item of a bracket, as the source it takes. */
   const linked = (item: CitationItem): EntryBinding | undefined => (item.state === "linked" ? p.entryOf(item) : undefined);
 
-  /** Decides one field: writes its marker, or leaves its text to the author. */
   const placeField = (bound: BoundField): { sources: string[] } => {
     const { field, data, items } = bound;
     if (data.state !== "citation") return { sources: [] };
@@ -296,7 +252,6 @@ export function placeReferences(p: Placing): Placed {
     const visible = index !== undefined && index === to.paragraph ? paragraphs[index]!.text.slice(from.start, to.end) : "";
     const inside = (index === undefined ? [] : brackets.get(index) ?? []).filter((b) => b.start < (to.paragraph === index ? to.end! : Infinity) && b.end > from.start!);
     const single = items.every((i) => i.works.length === 1);
-    // A bracket the matcher linked must agree: the same source, or the provisional source of a list entry of the same author and year.
     const contrary = inside.flatMap((bracket) => (bracket.state === "unlinked" ? [] : bracket.items.flatMap((item) => {
       const entry = linked(item);
       if (!entry) return [];
@@ -343,7 +298,6 @@ export function placeReferences(p: Placing): Placed {
 
   const noteAt = new Map(p.found.notes.flatMap((n) => n.paragraphs.map((i) => [i, n] as const)));
 
-  /** What the note holds, for an `ibid.` in the note after it. */
   const stateOf = (note: NoteIn): NoteState => {
     const own = note.paragraphs.flatMap((i) => brackets.get(i) ?? []);
     const written = note.paragraphs.flatMap((i) => out.marked.get(i) ?? []);
@@ -388,7 +342,6 @@ export function placeReferences(p: Placing): Placed {
     const paragraph: Paragraph = paragraphs[index!]!;
     const own = note.paragraphs.flatMap((i) => brackets.get(i) ?? []);
     const text = paragraph.text.trim();
-    // A note is read as typed references only where it is one paragraph of its own, with no field and no linked author-date citation.
     const typed = note.paragraphs.length === 1 && !p.found.detached.has(note) && paragraph.location === note.kind && paragraph.noteRefs === undefined &&
       !p.reading.fields.some((f) => f.kind !== "other" && f.from.comment === undefined && f.from.paragraph === index) &&
       !own.some((b) => b.state !== "unlinked" && b.items.some((i) => i.state === "linked"));
@@ -424,12 +377,10 @@ export function placeReferences(p: Placing): Placed {
     earlierUnbound ||= !note.paragraphs.some((i) => (out.marked.get(i) ?? []).length > 0) &&
       !own.some((b) => b.state !== "unlinked" && b.items.some((i) => i.state === "linked"));
     const state = stateOf(note);
-    // What a note left to the author may cite is offered for an `ibid.` after it.
     const offered = [...new Set([...state.candidates, ...asked])];
     notes.set(`${note.kind} ${note.number}`, { ...state, candidates: offered });
   };
 
-  // The text in reading order: each note where its marker stands.
   for (const index of p.found.flow) {
     const paragraph = paragraphs[index]!;
     const events = [
@@ -444,7 +395,6 @@ export function placeReferences(p: Placing): Placed {
     ];
     for (const event of events.sort((a, b) => a.at - b.at || a.rank - b.rank)) event.run();
   }
-  // A field that begins outside the flow, such as in a header, is still kept for the author.
   for (const bound of p.fields) {
     const at = bound.field.from.paragraph ?? bound.field.to.paragraph;
     if (bound.data.state === "citation" && !out.fields.has(bound) && (at === undefined || (!noteAt.has(at) && !p.found.flow.includes(at)))) placeField(bound);
@@ -452,7 +402,6 @@ export function placeReferences(p: Placing): Placed {
   return out;
 }
 
-/** The tools whose fields were decoded, each variant with what became of its fields. All are untested. */
 export function fieldAccount(fields: BoundField[], placed: Placed): { tool: FieldTool; variant: string; support: "untested"; fields: number; written: number; left: number }[] {
   const out = new Map<string, ReturnType<typeof fieldAccount>[number]>();
   for (const bound of fields) {

@@ -1,7 +1,4 @@
 // From record values back to native fields and entry types (CONTRACT-003 D,
-// Generating a native value). Only the names `legacy-map` reads for a record
-// path are written, so every generated value can be checked by reading it back
-// with the same mapping the import uses.
 import { CSL_DATES, CSL_IDENTIFIERS, CSL_NAMES, CSL_TYPES, CSL_VARIABLES, isObject, type Json, type JsonObject } from "@stemma/records";
 import { BIBLATEX_BIB, mapEntry, mappedValue, type NameParts, RIS_BIB } from "./legacy-map.ts";
 import type { LegacyFormat, ParsedField } from "./legacy.ts";
@@ -16,9 +13,7 @@ const split = (path: string): [string, string] => {
   return slash < 0 ? [path, ""] : [path.slice(0, slash), path.slice(slash + 1)];
 };
 
-// ---- what a record path holds ----
 
-/** The part of a record's value at a path that a library field can carry. */
 export function core(record: JsonObject, path: string): Json | undefined {
   const value = mappedValue(record, path);
   if (value === undefined) return undefined;
@@ -38,13 +33,11 @@ export function core(record: JsonObject, path: string): Json | undefined {
   return typeof value.value === "string" ? { value: value.value } : undefined;
 }
 
-// ---- the native names of a path ----
 
 const BIBLATEX_NAMES: Record<string, string> = { author: "author", editor: "editor", translator: "translator", "container-author": "bookauthor" };
 const RIS_NAMES: Record<string, string[]> = { author: ["AU", "A1"], editor: ["ED", "A2"] };
 const RIS_DATES = ["PY", "Y1", "DA"];
 
-/** Every native name the format reads for a record path. Empty when it has none. */
 export function nativeHomes(format: LegacyFormat, path: string): string[] {
   const [list, name] = split(path);
   if (format === "csl_json") {
@@ -76,7 +69,6 @@ export function nativeHomes(format: LegacyFormat, path: string): string[] {
   return RIS_BIB.find(([variable]) => variable === name)?.[1] ?? [];
 }
 
-// ---- values ----
 
 function balancedBraces(text: string): boolean {
   let depth = 0;
@@ -87,7 +79,6 @@ function balancedBraces(text: string): boolean {
   return depth === 0;
 }
 
-/** Plain text as TeX source. BibTeX counts every brace, so an unmatched one is written by name. */
 function texEscape(text: string): string {
   const paired = balancedBraces(text);
   return text.replace(/[\\{}$&%#_~^]|-(?=-)|`(?=`)|'(?=')/g, (c) => {
@@ -96,7 +87,6 @@ function texEscape(text: string): string {
     if (c === "^") return "\\textasciicircum{}";
     if (c === "{") return paired ? "\\{" : "\\textbraceleft{}";
     if (c === "}") return paired ? "\\}" : "\\textbraceright{}";
-    // An empty group stops two characters being read as one ligature.
     if (c === "-" || c === "`" || c === "'") return `${c}{}`;
     return `\\${c}`;
   });
@@ -115,7 +105,6 @@ function biblatexName(name: NameParts): string {
   };
   const plain = written(part(name.family));
   const back = mappedValue(mapEntry("biblatex", "book", [{ name: "author", value: plain, encoding: "tex", line: 0 }]).record, "contributions/author");
-  // Braces keep a family name whole, such as one that starts with a lowercase word.
   return Array.isArray(back) && back.length === 1 && sameName(back[0] as NameParts, name) ? plain : written(`{${texEscape(name.family)}}`);
 }
 
@@ -123,7 +112,6 @@ function risName(name: NameParts): string {
   if (name.literal !== undefined) return name.literal;
   const family = [name.particle, name.family].filter((p) => p !== undefined).join(" ");
   if (name.suffix !== undefined) return `${family}, ${name.given ?? ""}, ${name.suffix}`;
-  // With no comma a name is read as one literal name.
   return `${family}, ${name.given ?? ""}`.replace(/ $/, "");
 }
 
@@ -141,18 +129,12 @@ function cslDateValue(date: JsonObject): Json {
   return { "date-parts": parts, ...(ends.some((e) => e![4] === "~") ? { circa: true } : {}) };
 }
 
-/** A RIS value on lines the reader joins again; a line that would read as a tag is joined by a space. */
 function risValue(text: string): string {
   const lines = text.split(/\r\n|\r|\n/);
   const unsafe = lines.slice(1).some((line) => /^\s*[A-Z][A-Z0-9]\s*-/.test(line)) || (lines.length > 1 && lines.at(-1) === "");
   return lines.join(unsafe ? " " : "\n");
 }
 
-/**
- * The ways the format could write a record's value at a path, in order of
- * preference: each is the fields that would stand for the whole value. Empty when
- * the format has no home for it, or the record holds nothing a field can carry.
- */
 export function nativeCandidates(format: LegacyFormat, record: JsonObject, path: string): NativeField[][] {
   const value = core(record, path);
   const homes = nativeHomes(format, path);
@@ -179,7 +161,6 @@ export function nativeCandidates(format: LegacyFormat, record: JsonObject, path:
       const date = value as JsonObject;
       const text = String(date.edtf ?? date.literal);
       const written = (native: string) => [field(native, texEscape(text))];
-      // `year` is offered only for a plain year; `month` is never written beside it.
       return list === "dates" || !/^\d{4}$/.test(text) ? [written(homes[0]!)] : [written("date"), written("year")];
     }
     const text = list === "identifiers" ? strings[0]! : String((value as JsonObject).value);
@@ -189,7 +170,6 @@ export function nativeCandidates(format: LegacyFormat, record: JsonObject, path:
 
   const field = (native: string, written: string): NativeField => ({ name: native, value: risValue(written), encoding: "text" });
   if (list === "contributions") {
-    // A2 is read as an editor only in some types, which reading back settles.
     return homes.map((home) => (value as unknown as NameParts[]).map((one) => field(home, risName(one))));
   }
   if (list === "issued") {
@@ -206,7 +186,6 @@ export function nativeCandidates(format: LegacyFormat, record: JsonObject, path:
   return homes.map((home) => [field(home, text)]);
 }
 
-// ---- entry types ----
 
 const BIBLATEX_NATIVE: Record<string, string> = {
   "article-journal": "article", book: "book", chapter: "incollection", "paper-conference": "inproceedings", entry: "inreference",
@@ -221,7 +200,6 @@ const RIS_NATIVE: Record<string, string> = {
 };
 const ARTICLES = new Set(["article", "article-magazine", "article-newspaper"]);
 
-/** The native type for a record's type; `exact` is false where the format has no type that reads back as it. */
 export function nativeType(format: LegacyFormat, type: string | undefined): { type: string; exact: boolean } {
   const fallback = format === "biblatex" ? "misc" : format === "ris" ? "GEN" : "document";
   if (type === undefined) return { type: fallback, exact: true };
@@ -232,7 +210,6 @@ export function nativeType(format: LegacyFormat, type: string | undefined): { ty
   return { type: fallback, exact: false };
 }
 
-/** The record paths a record holds a value at, in the order a generated entry writes them. */
 export function pathsOf(record: JsonObject): string[] {
   return [...new Set([
     ...(record.title === undefined ? [] : ["title"]),

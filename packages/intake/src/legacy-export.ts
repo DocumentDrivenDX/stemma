@@ -1,7 +1,4 @@
 // Export of a project's sources to one library format (CONTRACT-003 C, D, E;
-// SD-003). An unedited value comes from the preserved native field; an edited or
-// new one is generated from the record. Everything the file cannot hold is
-// listed in the loss report. It writes no file.
 import { canonical, digest, isObject, isRetired, type JsonObject, parseJson } from "@stemma/records";
 import { parseLibrary } from "./legacy-import.ts";
 import { type Mapped, mapEntry, mappedValue } from "./legacy-map.ts";
@@ -13,17 +10,13 @@ export interface LossItem { path: string; class: LossClass; note?: string }
 export interface LossReport {
   schema: "stemma.loss-report/0";
   target: LegacyFormat;
-  /** By source record; also by import batch, for file content, and by path, for a file that could not be read. */
   records: { record: string; items: LossItem[] }[];
 }
 
 export interface ExportRequest {
   format: LegacyFormat;
-  /** One import batch's sources; without it, every source of the project. */
   batch?: string;
-  /** Every readable record of the project, with the records each one names. */
   records: Iterable<{ data?: JsonObject; references: { field: string; id: string }[] }>;
-  /** Record files that could not be read, so that a source among them is not silently left out. */
   unreadable?: string[];
 }
 
@@ -31,22 +24,18 @@ export type ExportResult =
   | { status: "written"; text: string; entries: number; loss: LossReport }
   | { status: "unknown_batch"; batch: string }
   | { status: "codec_incompatible"; batch: string; version: string }
-  /** The written text did not read back as what was to be written, so it is withheld. */
   | { status: "export_mismatch" };
 
 const LIBRARY_FORMATS = new Set<string>(["csl_json", "biblatex", "ris"]);
 
 const items = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isObject) : []);
 
-/** What the codec reads from fields, as a record would hold it after being saved. */
 function readFields(format: LegacyFormat, type: string | undefined, fields: NativeField[]): Mapped {
   const mapped = mapEntry(format, type, fields.map((f) => ({ ...f, line: 0 })));
   return { ...mapped, record: parseJson(canonical(mapped.record)).value as JsonObject };
 }
 
-/** A preserved field as the export works on it. */
 interface Slot extends NativeField {
-  /** The record path the codec mapped it to. */
   path?: string;
 }
 
@@ -67,21 +56,17 @@ const preservedOf = (entry: JsonObject): Preserved => ({
   })),
 });
 
-/** One entry to be written. */
 interface Draft {
   record: string;
   type: string;
   fields: NativeField[];
-  /** The preserved entry of this format it was made from. */
   from?: Preserved;
-  /** The key the import read, in whatever format. */
   nativeKey?: string;
   citationKey?: string;
   key?: string;
   losses: LossItem[];
 }
 
-/** The fields of one source in the target format, from its preserved entry where it has one. */
 function draft(format: LegacyFormat, record: JsonObject, from: Preserved | undefined): Draft {
   const losses: LossItem[] = [];
   const lose = (path: string, kind: LossClass, note: string) => {
@@ -96,7 +81,6 @@ function draft(format: LegacyFormat, record: JsonObject, from: Preserved | undef
     return { ...slot, ...(path === undefined ? {} : { path }) };
   });
 
-  // The type is kept as written while the record still holds what it was read as.
   const typeKept = from !== undefined && type === (typeof then!.record.type === "string" ? then!.record.type : undefined);
   let written: string;
   if (typeKept) written = from.type ?? (format === "csl_json" ? "" : nativeType(format, type).type);
@@ -107,7 +91,6 @@ function draft(format: LegacyFormat, record: JsonObject, from: Preserved | undef
     else if (from && type === undefined) lose("type", "unrepresented", "The record holds no type, so a general one is written.");
   }
 
-  /** Whether the record still holds at a path what the preserved fields were read as. */
   const unchanged = (path: string): boolean => {
     const now = mappedValue(record, path);
     const before = mappedValue(then!.record, path);
@@ -125,7 +108,6 @@ function draft(format: LegacyFormat, record: JsonObject, from: Preserved | undef
 
   const approximatedAtImport = new Set(then?.losses.filter((l) => l.class === "approximated").map((l) => l.index));
   const removed = new Set<number>();
-  /** Generated fields, by the index of the preserved field whose place they take. */
   const placed = new Map<number, NativeField[]>();
   const added: NativeField[] = [];
   for (const path of changed) {
@@ -133,7 +115,6 @@ function draft(format: LegacyFormat, record: JsonObject, from: Preserved | undef
       if (slot.path === path) removed.add(i);
     });
   }
-  /** Native names that some other record value already stands in. */
   const taken = new Set(slots.flatMap((s, i) => (s.path !== undefined && !removed.has(i) ? [fold(s.name)] : [])));
   if (format === "csl_json") for (const name of ["id", "type"]) taken.add(name);
 
@@ -142,7 +123,6 @@ function draft(format: LegacyFormat, record: JsonObject, from: Preserved | undef
     const candidates = nativeCandidates(format, record, path);
     const oldNames = new Set(old.map((i) => fold(slots[i]!.name)));
     const usable = candidates.filter((c) => c.every((f) => !taken.has(fold(f.name))));
-    // The name the replaced field had comes first, where the format reads the value there.
     usable.sort((a, b) => Number(b.every((f) => oldNames.has(fold(f.name)))) - Number(a.every((f) => oldNames.has(fold(f.name)))));
     const wanted = core(record, path);
     const chosen = usable.find((c) => {
@@ -168,8 +148,6 @@ function draft(format: LegacyFormat, record: JsonObject, from: Preserved | undef
       for (const name of names) taken.add(name);
     }
 
-    // Preserved fields with no mapping: the record wins a field it now claims,
-    // and one that merely names the same thing stays and is reported.
     const homes = new Set(nativeHomes(format, path).map(fold));
     slots.forEach((slot, i) => {
       if (slot.path !== undefined || removed.has(i)) return;
@@ -194,7 +172,6 @@ function draft(format: LegacyFormat, record: JsonObject, from: Preserved | undef
     else fields[at] = member;
   }
 
-  // Read the entry back: what does not come out as the record holds it is said.
   const back = readFields(format, written, fields).record;
   for (const path of held) {
     if (from && typeKept && !changed.includes(path)) continue;
@@ -210,10 +187,8 @@ function draft(format: LegacyFormat, record: JsonObject, from: Preserved | undef
   return { record: String(record.id), type: written, fields, losses, ...(from ? { from } : {}) };
 }
 
-/** Record fields that no library format holds. */
 const OWN_FIELDS = ["subtype", "key_aliases", "tags", "changes", "relations", "extents", "rights", "locator_label", "sort_key", "bibliography_group", "as_found", "x", "changed"];
 
-/** What a source holds that no entry can, apart from the values `draft` writes. */
 function ownLosses(record: JsonObject): LossItem[] {
   const out: LossItem[] = OWN_FIELDS.filter((f) => record[f] !== undefined).map((path) => ({ path, class: "unrepresented" }));
   if (record.admission !== undefined && record.admission !== "candidate") out.push({ path: "admission", class: "unrepresented" });
@@ -233,7 +208,6 @@ function ownLosses(record: JsonObject): LossItem[] {
   return out;
 }
 
-/** Preserved data of an entry that this export does not write from. */
 function otherLosses(format: LegacyFormat, entry: JsonObject, origin: string | undefined): LossItem[] {
   if (origin === undefined || !LIBRARY_FORMATS.has(origin) || origin === format) {
     return [{ path: `legacy/${String(entry.import)}`, class: "unrepresented", note: "Data preserved from another import." }];
@@ -243,7 +217,6 @@ function otherLosses(format: LegacyFormat, entry: JsonObject, origin: string | u
   const out = new Map<string, LossItem>();
   const partly = new Set(read.losses.filter((l) => l.class === "approximated").map((l) => l.index));
   other.slots.forEach((slot, i) => {
-    // The key and the type are carried as the entry's own.
     if ((origin === "csl_json" && (slot.name === "id" || slot.name === "type")) || (origin === "ris" && (slot.name === "ID" || slot.name === "ER"))) return;
     const approximated = partly.has(i);
     if (slot.path !== undefined && !approximated) return;
@@ -264,7 +237,6 @@ const writableKey = (format: LegacyFormat, key: string): boolean =>
 function assignKeys(format: LegacyFormat, drafts: Draft[]): void {
   for (const one of drafts) {
     const key = one.citationKey ?? one.nativeKey;
-    // A preserved entry that had no key stays without one.
     if (key !== undefined) one.key = writableKey(format, key) || (one.from !== undefined && key === one.nativeKey) ? key : one.record;
     else if (format === "biblatex" || (format === "csl_json" && !one.from)) one.key = one.record;
   }
@@ -313,7 +285,6 @@ function biblatex(blocks: ParsedBlock[], kept: FileEntry[]): string {
   const unknown = new Set(kept.flatMap(({ entry }) => entry.fields.filter((f) => f.encoding === "raw")
     .flatMap((f) => f.value.split(" # ")).map((part) => part.toLowerCase())));
   const strings = of("string_definition");
-  // A definition of a name that some value must keep unexpanded goes after the entries.
   const late = strings.some((s) => unknown.has(/^@\s*string\s*[{(]\s*([^\s=]+)/i.exec(s)?.[1]?.toLowerCase() ?? ""));
   const entries = kept.map(({ entry }) => {
     const fields = entry.fields.map((f) => `  ${f.name} = ${f.encoding === "raw" ? f.value : `{${f.value}}`},\n`);
@@ -341,7 +312,6 @@ function cslJson(kept: FileEntry[]): string {
   return objects.length === 0 ? "[]\n" : `[\n${objects.join(",\n")}\n]\n`;
 }
 
-/** Whether `text` reads back as exactly the entries and file content that were to be written. */
 function readsBack(format: LegacyFormat, text: string, blocks: ParsedBlock[], kept: FileEntry[]): boolean {
   let again;
   try {
@@ -349,9 +319,7 @@ function readsBack(format: LegacyFormat, text: string, blocks: ParsedBlock[], ke
   } catch {
     return false;
   }
-  // A CSL-JSON key and type are read from its members. The saved copies of them have LF line endings.
   const entry = (e: ParsedEntry) => JSON.stringify([format === "csl_json" ? null : [e.type, e.key], e.fields.map((f) => [f.name, f.value, f.encoding])]);
-  // Comments and text between records may join when written together, so their lines are compared.
   const loose = new Set(["comment", "header", "other"]);
   const lines = (list: ParsedBlock[]) => list.filter((b) => loose.has(b.kind))
     .flatMap((b) => b.text.split(/\r\n|\r|\n/)).map((l) => l.trim()).filter(Boolean).sort();
@@ -372,7 +340,6 @@ export function exportLibrary(request: ExportRequest): ExportResult {
   const { format } = request;
   const batches = new Map<string, JsonObject>();
   const sources: JsonObject[] = [];
-  /** For each record, the records that name it. A preserved entry's own link to its batch is not one. */
   const namedBy = new Map<string, JsonObject[]>();
   for (const file of request.records) {
     const data = file.data;
@@ -410,7 +377,6 @@ export function exportLibrary(request: ExportRequest): ExportResult {
     return version === CODEC_VERSION ? undefined : { status: "codec_incompatible", batch: String(batch.id), version };
   };
 
-  // File content goes into its own format only.
   const blocks: ParsedBlock[] = [];
   for (const batch of chosen) {
     if (batch.format === format) {
@@ -432,7 +398,6 @@ export function exportLibrary(request: ExportRequest): ExportResult {
       record(id, [{ path: "", class: "unrepresented", note: "A retired source is not exported." }]);
       continue;
     }
-    // The preserved entry written from: the chosen batch's, or the last of this format.
     const mine = only ? (origin(String(only.id)) === format ? inBatch : undefined)
       : legacy.findLast((e) => origin(String(e.import)) === format);
     if (mine) {
@@ -445,7 +410,6 @@ export function exportLibrary(request: ExportRequest): ExportResult {
     if (typeof source.citation_key === "string") made.citationKey = source.citation_key;
 
     const found = [...ownLosses(source), ...legacy.filter((e) => e !== mine).flatMap((e) => otherLosses(format, e, origin(String(e.import))))];
-    // Everything that depends on the source, directly or through another record.
     const seen = new Set<string>();
     const queue = [id];
     for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
@@ -476,7 +440,6 @@ export function exportLibrary(request: ExportRequest): ExportResult {
   }
 
   const kept = ordered.map((one, ordinal): FileEntry => {
-    // A RIS key is read from the first ID field that holds something.
     const key = format === "ris" ? one.fields.find((f) => f.name === "ID" && f.value.trim() !== "")?.value.trim() : one.key;
     return {
       entry: {

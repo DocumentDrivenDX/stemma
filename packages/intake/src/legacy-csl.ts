@@ -1,6 +1,4 @@
 // The CSL-JSON reader (CONTRACT-003 C). It has its own JSON parser because each
-// member's source text, with its number text, must be kept, and every fault
-// needs its line.
 import { checkField, emptyParsed, type Issue, LEGACY_LIMITS, LimitExceeded, type Limits, lineFinder, type Parsed, type ParsedField } from "./legacy.ts";
 
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
@@ -33,7 +31,6 @@ export function parseCslJson(text: string, limits: Limits = LEGACY_LIMITS): Pars
     if (text[at] !== expected) throw new Syntax(at, `${expected} is expected.`);
     at++;
   };
-  /** Take the next character if it is `wanted`. */
   const has = (wanted: string): boolean => {
     space();
     if (text[at] !== wanted) return false;
@@ -55,7 +52,6 @@ export function parseCslJson(text: string, limits: Limits = LEGACY_LIMITS): Pars
       throw new Syntax(start, "A string holds a character or escape that JSON does not allow.");
     }
   };
-  /** Check one value and move past it. Duplicate member names are faults. */
   const skip = (depth: number): void => {
     space();
     const first = text[at];
@@ -128,7 +124,6 @@ export function parseCslJson(text: string, limits: Limits = LEGACY_LIMITS): Pars
           const scalar = JSON.parse(value) as unknown;
           if (name === "type" && typeof scalar === "string") type = scalar;
           if (name === "id" && (typeof scalar === "string" || typeof scalar === "number")) {
-            // A number keeps its own text.
             key = typeof scalar === "string" ? scalar : value;
           }
         }
@@ -136,7 +131,6 @@ export function parseCslJson(text: string, limits: Limits = LEGACY_LIMITS): Pars
         take(",");
       }
     }
-    // The key may follow the member at fault.
     if (key !== undefined) for (const f of result.faults.slice(faultsBefore)) f.entry = key;
     if (result.faults.length > faultsBefore) return;
     if (type === undefined) result.notes.push({ code: "no_type", line: lineAt(start), detail: "The item names no type.", ...(key === undefined ? {} : { entry: key }) });
@@ -163,7 +157,6 @@ export function parseCslJson(text: string, limits: Limits = LEGACY_LIMITS): Pars
     if (at !== text.length) fault("trailing_text", at, "Text follows the array.");
   } catch (error) {
     if (!(error instanceof Syntax)) throw error;
-    // JSON gives no safe place to resume, so reading stops here.
     fault("json_syntax", error.at, `${error.detail} Items after this point were not read.`);
   }
   return result;

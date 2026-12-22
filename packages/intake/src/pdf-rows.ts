@@ -1,7 +1,4 @@
-// The lines of a PDF manuscript as the layout reader takes them: their text and
-// places, the lines taken out before structure is read, each page's reading
 // order, and the pages whose order is in doubt (CONTRACT-003 I, "Removed lines"
-// and "Reading order"). Pure functions of the page facts.
 import {
   columnSide, columnsOf, edgeLettersOf, edgesOf, isRaised, lineSize, PDF_RULES, type PdfFactsLine, type PdfFactsPage, type PdfRect,
   recurringHeads,
@@ -10,29 +7,22 @@ import { isStart } from "./lists.ts";
 import { fold } from "./text.ts";
 
 export interface Row {
-  /** The page, counted from 1, and the line's place among the page's lines as the file gives them. */
   page: number;
   at: number;
-  /** The line without the white-space pieces that open it. */
   line: PdfFactsLine;
-  /** The line's text with runs of space made one, and none at its ends. */
   text: string;
-  /** For each piece of `line`, where its text lies in `text`. */
   spans: { start: number; end: number }[];
   size: number;
   left: number;
   right: number;
-  /** The baseline of the line's main piece. */
   y: number;
   box: PdfRect;
   column: "" | "1" | "2";
-  /** Offsets in `text` where a piece begins a wide gap after the one before it, as cells and columns do. */
   apart: number[];
 }
 
 export type RemovalRule = "download_stamp" | "repeated-line" | "page-number" | "list-heading-repeat";
 
-/** A line taken out before structure is read. A download stamp's words are never recorded, only the rule that found it. */
 export interface RemovedLine { page: number; rule: RemovalRule; text?: string; stamp?: string }
 
 export const inkedPieces = (line: PdfFactsLine) => line.items.filter((i) => i.text.trim() !== "");
@@ -64,10 +54,8 @@ export function rowOf(page: number, at: number, line: PdfFactsLine): Row {
   return { page, at, line: trimmed, text, spans, size, left: box.x0, right: box.x1, y: main.y, box, column: "", apart: [] };
 }
 
-/** More of a page's width than this between two pieces of one height puts what stands on the two sides apart. */
 const GAP = 0.04;
 
-/** Where a line's own pieces stand apart. */
 function gapsIn(row: Row, width: number): number[] {
   let reach: number | undefined;
   return row.line.items.flatMap((item, i) => {
@@ -79,11 +67,9 @@ function gapsIn(row: Row, width: number): number[] {
   });
 }
 
-// ---- Numbers ----
 
 const ROMAN = /^(?=[ivxlc])(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$/;
 
-/** The number a lower-case Roman numeral up to 99 writes, or nothing. */
 export function romanValue(text: string): number | undefined {
   if (!ROMAN.test(text)) return undefined;
   const worth: Record<string, number> = { i: 1, v: 5, x: 10, l: 50, c: 100 };
@@ -98,7 +84,6 @@ export interface NumberStart {
   numeral: Numeral;
   value: number;
   label: string;
-  /** How much of the row's text the number takes, with the full stop after it. */
   length: number;
 }
 
@@ -108,7 +93,6 @@ export function numberOf(label: string): { numeral: Numeral; value: number } | u
   return roman === undefined ? undefined : { numeral: "roman", value: roman };
 }
 
-/** The note number a line begins with: raised, or followed by a full stop or a space. */
 export function numberStart(row: Row): NumberStart | undefined {
   const first = row.line.items[0]!;
   const raised = first.text.trim();
@@ -121,22 +105,18 @@ export function numberStart(row: Row): NumberStart | undefined {
   return typed && number ? { form: typed[2] ? "stop" : "space", ...number, label: typed[1]!, length: typed[0].length } : undefined;
 }
 
-// ---- Headings and titles ----
 
 export const isSizeHeading = (row: Row, body: number): boolean =>
   body > 0 && row.size >= body * PDF_RULES.heading_ratio && row.text.length <= PDF_RULES.heading_characters;
 
-/** A line's text with no raised piece after its first, so that a title keeps its words when a note marker follows it. */
 const unmarked = (row: Row): string => row.spans
   .map((span, i) => (i > 0 && isRaised(row.line, i) ? "" : row.text.slice(span.start, span.end))).join("").trim();
 
-/** A line that is only `Notes` or `Endnotes`. */
 export const isNotesTitle = (row: Row): boolean => ["notes", "endnotes"].includes(fold(unmarked(row)));
 
 /** A line that is only a reference list's title (CONTRACT-003 H, rule 1). */
 export const isListTitle = (row: Row): boolean => isStart(unmarked(row));
 
-// ---- Removed lines ----
 
 const PAGE_NUMBER = /^(?:\d{1,4}|[ivxlcdm]+|[IVXLCDM]+)$/;
 
@@ -147,14 +127,8 @@ const pageNumberValue = (text: string): { kind: "arabic" | "roman"; value: numbe
   return value === undefined ? undefined : { kind: "roman", value };
 };
 
-/**
- * Takes out running heads and feet and page numbers. `pages` are the rows of
- * each converted page. A list or notes title is no running head here: removing
- * the one that starts a list would hide the list.
- */
 export function removeFurniture(pages: Row[][]): { pages: Row[][]; removed: RemovedLine[] } {
   const heads = recurringHeads(pages.map((rows) => rows.map((r) => r.line)));
-  /** By how much a page number differs from its page's index, with the pages it does so on. */
   const offsets = new Map<string, Set<number>>();
   const edges = pages.map((rows) => new Set(edgesOf(rows.map((r) => r.line))));
   const offsetOf = (row: Row) => {
@@ -179,11 +153,8 @@ export function removeFurniture(pages: Row[][]): { pages: Row[][]; removed: Remo
   return { pages: kept, removed };
 }
 
-// ---- Reading order ----
 
-/** Whether two pieces share a line's height with a gap between them of more than 4% of the page's width. */
 function sharedHeight(rows: Row[], width: number): boolean {
-  // A raised marker stands at no line's height: two in one line would else read as text side by side.
   const pieces = rows.flatMap((r) => r.line.items.filter((item, i) => item.text.trim() !== "" && !isRaised(r.line, i))).sort((a, b) => b.y - a.y);
   const bands: (typeof pieces)[] = [];
   for (const piece of pieces) {

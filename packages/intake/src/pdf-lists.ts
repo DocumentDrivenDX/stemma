@@ -1,38 +1,26 @@
-// Whether the layout of a reference list in a PDF shows where each entry begins
 // (CONTRACT-003 I, "List entries"; SD-015 BR-1531). Entries are taken from a
-// list only when its layout separates every one of them.
 import type { Row } from "./pdf-rows.ts";
 
 const SAME = 2;
 const SAME_SIZE = 0.1;
-/** A line reaches the margin when it ends within this many text sizes of the farthest right end of any line of text. */
 const REACH = 3;
 
 export interface Separation {
-  /** For each of the list's lines, whether an entry begins with it. */
   starts: boolean[];
 }
 
-/** The first line that breaks the rule, and which rule. */
 export interface NotSeparable { row: Pick<Row, "page" | "text">; rule: string }
 
-/** Whether a line ends near the right margin, as a line of running text that wraps does. */
 export const reachesMargin = (row: Row, farthest: number): boolean => row.right >= farthest - REACH * row.size;
 
 interface Group { rows: number[]; positions: number[] }
 
-/**
- * `rows` are a list's lines in reading order, and `farthest` is the farthest
- * right end of any line of text in the file. With `entire` false, only what must
- * hold of any part of such a list is asked: it need show no continuation line.
- */
 export function separate(rows: Row[], farthest: number, entire = true): Separation | NotSeparable {
   const first = rows[0];
   if (!first) return { starts: [] };
   const odd = rows.find((r) => Math.abs(r.size - first.size) > SAME_SIZE);
   if (odd) return { row: odd, rule: "it is set in another size than the list's first line" };
 
-  // The two positions may shift together from page to page, so each page, and each of its columns, is looked at by itself.
   const groups = new Map<string, Group>();
   let apart: number | undefined;
   for (const [i, row] of rows.entries()) {
@@ -63,7 +51,6 @@ export function separate(rows: Row[], farthest: number, entire = true): Separati
         continue;
       }
       if (pairs.length === 0) continue;
-      // A page whose lines stand at one position is read by the pages that show both.
       const entry = pairs.some(([e]) => Math.abs(e - left) <= SAME);
       const rest = pairs.some(([, c]) => Math.abs(c - left) <= SAME);
       if (entry === rest) return { row: rows[i]!, rule: "whether it begins an entry cannot be told from its position" };
@@ -79,13 +66,7 @@ export function separate(rows: Row[], farthest: number, entire = true): Separati
   return { starts };
 }
 
-/** Whether text stops at a comma, a joining word, or a hyphen, which no sentence or entry ends with. */
 export const stopsUnfinished = (text: string): boolean => /(?:[,&‐‑­-]|(?<![\p{L}])and)$/u.test(text);
 
-/**
- * Whether the text on the two sides of an entry's beginning may belong
- * together, however the lines are indented: a line that stops unfinished, or
- * that reaches the margin with no sentence end.
- */
 export const mayRunOn = (before: Row, farthest: number): boolean =>
   stopsUnfinished(before.text) || (reachesMargin(before, farthest) && !/[.?!]["'”’»)\]]*$/u.test(before.text));

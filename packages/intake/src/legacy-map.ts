@@ -1,6 +1,4 @@
-// The subset of preserved native fields that becomes source record fields
 // (CONTRACT-003 D, SD-003). Names follow the CSL-JSON projection. Nothing is
-// guessed: a value this cannot read stays preserved and unmapped.
 import { CSL_DATES, CSL_IDENTIFIERS, CSL_NAMES, CSL_TYPES, CSL_VARIABLES, digest, isObject, type Json, type JsonObject } from "@stemma/records";
 import { MONTH_MACROS } from "./legacy-biblatex.ts";
 import { type LegacyFormat, looksLocal, type ParsedField } from "./legacy.ts";
@@ -9,12 +7,9 @@ import { splitOuter, texToText } from "./legacy-tex.ts";
 export interface NameParts { family?: string; given?: string; particle?: string; suffix?: string; literal?: string }
 
 export interface Mapped {
-  /** Source record fields, ready to merge into a record. */
   record: JsonObject;
-  /** For each native field by index, the record path that received it. */
   paths: Map<number, string>;
   losses: { index: number; class: "unrepresented" | "approximated"; note: string }[];
-  /** Set when the native type has no CSL counterpart. */
   unrecognizedType: boolean;
 }
 
@@ -101,7 +96,6 @@ export function mappedValue(record: JsonObject, path: string): Json | undefined 
 
 export const mappedDigest = (record: JsonObject, path: string): string => digest(mappedValue(record, path));
 
-// ---- dates ----
 
 const pad = (n: number, width: number) => String(n).padStart(width, "0");
 
@@ -113,7 +107,6 @@ function datePart(year: number, month?: number, day?: number): string | undefine
   return `${pad(year, 4)}-${pad(month, 2)}${day === undefined ? "" : `-${pad(day, 2)}`}`;
 }
 
-/** An ISO-style date as BibLaTeX writes it, as EDTF; `undefined` for any other form. */
 function isoDate(value: string): string | undefined {
   const found = /^(\d{4})(?:-(\d\d)(?:-(\d\d))?)?([~?%]?)$/.exec(value);
   if (!found) return undefined;
@@ -130,7 +123,6 @@ function biblatexDate(value: string): JsonObject {
   return { literal: value };
 }
 
-/** A CSL date. `undefined` when it holds more than a PartialDate can say. */
 function cslDate(value: Json): { date: JsonObject } | undefined {
   if (!isObject(value)) return undefined;
   const known = new Set(["date-parts", "circa", "raw", "literal"]);
@@ -150,14 +142,11 @@ function cslDate(value: Json): { date: JsonObject } | undefined {
   return literal ? { date: { literal } } : undefined;
 }
 
-// ---- names ----
 
 const COMMA = /,/y;
 const SPACES = /[\s~]+/y;
-// The look-behind stops a long run of space being rescanned from each of its positions.
 const AND = /(?<!\s)\s+and(?=\s)\s+/iy;
 
-/** Whether a name word is a particle: its first letter outside braces is lowercase. */
 function startsLower(word: string): boolean {
   if (word.startsWith("{") && !word.startsWith("{\\")) return false;
   const letter = /\p{L}/u.exec(texToText(word)?.text ?? "")?.[0];
@@ -174,13 +163,11 @@ function wholeGroup(source: string): boolean {
   return false;
 }
 
-/** One BibTeX name in its source form, split into parts still in TeX. */
 function splitName(source: string): Record<keyof NameParts, string | undefined> | undefined {
   const empty = { family: undefined, given: undefined, particle: undefined, suffix: undefined, literal: undefined };
   if (wholeGroup(source)) return { ...empty, literal: source };
   const commas = splitOuter(source, COMMA).map((p) => p.trim());
   if (commas.every((p) => /^(family|given|prefix|suffix)\s*=/i.test(p))) {
-    // BibLaTeX's extended name form.
     const parts: Record<string, string> = {};
     for (const p of commas) {
       const equals = p.indexOf("=");
@@ -243,7 +230,6 @@ function biblatexNames(source: string): { names: NameParts[]; others: boolean; a
   return { names, others, approximated };
 }
 
-/** A name as RIS writes it: `Family, Given, Suffix`. A name with no comma is kept whole. */
 function risName(value: string): NameParts | undefined {
   const parts = value.split(",").map((p) => p.trim());
   if (parts.length === 1) return parts[0] ? { literal: parts[0] } : undefined;
@@ -254,7 +240,6 @@ function risName(value: string): NameParts | undefined {
   return name;
 }
 
-// ---- BibLaTeX ----
 
 export const BIBLATEX_BIB: [string, string[]][] = [
   ["container-title", ["journaltitle", "journal", "booktitle"]],
@@ -273,12 +258,10 @@ function mapBiblatex(type: string, fields: ParsedField[]): Mapped {
   const csl = Object.hasOwn(BIBLATEX_TYPES, lower) ? BIBLATEX_TYPES[lower]! : undefined;
   to.record.type = csl ?? lower;
 
-  /** The first field of each name. */
   const first = new Map<string, number>();
   fields.forEach((f, i) => {
     if (!first.has(f.name.toLowerCase())) first.set(f.name.toLowerCase(), i);
   });
-  /** A field's plain text, or `undefined` after recording why there is none. */
   const plain = (name: string): { index: number; text: string } | undefined => {
     const index = first.get(name);
     if (index === undefined) return undefined;
@@ -302,7 +285,6 @@ function mapBiblatex(type: string, fields: ParsedField[]): Mapped {
   for (const [field, role] of [["author", "author"], ["editor", "editor"], ["translator", "translator"], ["bookauthor", "container-author"]] as const) {
     const index = first.get(field);
     if (index === undefined) continue;
-    // `editortype` can make an editor a compiler or another role.
     if (field === "editor" && first.has("editortype")) continue;
     const read = fields[index]!.encoding === "tex" ? biblatexNames(fields[index]!.value) : undefined;
     if (!read) {
@@ -340,7 +322,6 @@ function mapBiblatex(type: string, fields: ParsedField[]): Mapped {
   const issue = plain("issue");
   if (issue) to.bib("issue", issue.text, [issue.index]);
   const number = plain("number");
-  // A journal's `number` is its issue; elsewhere it numbers the work or its series.
   if (number) to.bib(lower === "article" && to.free("bib/issue") ? "issue" : "number", number.text, [number.index]);
   const pages = plain("pages");
   if (pages) to.bib("page", pages.text, [pages.index]);
@@ -351,7 +332,6 @@ function mapBiblatex(type: string, fields: ParsedField[]): Mapped {
   return to.done(csl === undefined);
 }
 
-// ---- RIS ----
 
 export const RIS_BIB: [string, string[]][] = [
   ["container-title", ["T2", "JF", "JO", "JA"]],
@@ -372,7 +352,6 @@ function mapRis(type: string, fields: ParsedField[]): Mapped {
   });
   const all = (tag: string) => tagged.get(tag) ?? [];
   const text = (i: number) => fields[i]!.value.trim();
-  /** The one non-empty value of a tag. Several values have no single home, so none is chosen. */
   const single = (tag: string): number | undefined => {
     const indexes = all(tag).filter((i) => text(i) !== "");
     if (indexes.length > 1) for (const i of indexes) to.lose(i, "unrepresented", "A repeated tag has no single value in the record.");
@@ -384,7 +363,6 @@ function mapRis(type: string, fields: ParsedField[]): Mapped {
     if (i !== undefined) to.title(i, text(i));
   }
   const roles: [string, string[]][] = [["author", ["AU", "A1"]], ["editor", ["ED"]]];
-  // Only in these types is the secondary author an editor.
   if (["BOOK", "CHAP", "EDBOOK"].includes(code)) roles.push(["editor", ["A2"]]);
   for (const [role, tags] of roles) {
     for (const tag of tags) {
@@ -399,7 +377,6 @@ function mapRis(type: string, fields: ParsedField[]): Mapped {
     if (!to.free("issued")) break;
     const i = single(tag);
     if (i === undefined) continue;
-    // Year, month, day, and free text, divided by slashes.
     const found = /^(\d{4})(?:\/(\d{1,2})?(?:\/(\d{1,2})?(?:\/(.*))?)?)?$/.exec(text(i));
     const edtf = found && !found[4] ? datePart(Number(found[1]), found[2] ? Number(found[2]) : undefined, found[3] ? Number(found[3]) : undefined) : undefined;
     to.date("issued", edtf ? { edtf } : { literal: text(i) }, [i]);
@@ -424,7 +401,6 @@ function mapRis(type: string, fields: ParsedField[]): Mapped {
   if (doi !== undefined) to.identifiers("doi", [text(doi)], [doi]);
   const serial = single("SN");
   if (serial !== undefined) {
-    // SN holds either number; only its shape says which.
     const value = text(serial);
     const digits = value.replace(/[- ]/g, "");
     if (/^\d{4}-\d{3}[\dXx]$/.test(value)) to.identifiers("issn", [value], [serial]);
@@ -434,7 +410,6 @@ function mapRis(type: string, fields: ParsedField[]): Mapped {
   return to.done(code !== "" && csl === undefined);
 }
 
-// ---- CSL-JSON ----
 
 function cslNames(value: Json): { names: NameParts[]; approximated: boolean } | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -462,7 +437,6 @@ function mapCsl(type: string | undefined, fields: ParsedField[]): Mapped {
     const name = field.name;
     if (name === "id" || name === "type") return;
     const value = JSON.parse(field.value) as Json;
-    // A numeric variable keeps the number text of the file.
     const scalar = typeof value === "string" ? value : typeof value === "number" ? field.value : undefined;
     const lose = () => to.lose(i, "unrepresented", "The value's shape is not read.");
     if (name === "title") {
@@ -491,7 +465,6 @@ function mapCsl(type: string | undefined, fields: ParsedField[]): Mapped {
 export function mapEntry(format: LegacyFormat, type: string | undefined, fields: ParsedField[]): Mapped {
   // A record's own fields never hold a local path (CONTRACT-001 B), so such a value stays preserved only.
   const local = new Set(fields.flatMap((f, i) => (looksLocal(f.value) ? [i] : [])));
-  // A nameless empty value stands in each one's place, so that the other indexes hold.
   const open = fields.map((f, i) => (local.has(i) ? { ...f, name: "", value: format === "csl_json" ? '""' : "" } : f));
   const mapped = format === "biblatex" ? mapBiblatex(type ?? "", open)
     : format === "ris" ? mapRis(type ?? "", open) : mapCsl(type, open);
