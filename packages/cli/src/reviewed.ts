@@ -1,6 +1,3 @@
-// `unreviewed list` and `reviewed` (CONTRACT-002 B1). What a record or a passage
-// holds is untrusted data: in the text form it lies between lines carrying a
-// token the data does not hold, with hidden characters shown.
 import { planReviewed, type UnreviewedEntry, type UnreviewedOrigin, unreviewedListing } from "@stemma/core";
 import { isObject, showControls } from "@stemma/records";
 import { randomToken, writeProjectFile } from "@stemma/workspace";
@@ -75,6 +72,5 @@ export function reviewed(options: Options, targets: string[]): number {
   ];
   const code = reportRecords(options, written(root, plan.writes.map((w) => w.path)), `${head.join("\n")}\n`,
     { marked: plan.marked, stale: plan.stale, ...(plan.batch ? { batch: plan.batch } : {}) });
-  // A digest that no longer matches makes the request not valid as given (CONTRACT-002 I).
   return plan.stale.length > 0 ? 5 : code;
 }

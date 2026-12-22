@@ -1,5 +1,3 @@
-// `rounds status` and `rounds choose` (CONTRACT-002 B, "Rounds"; FR-73).
-// `choose` applies the one choice the author names, in one staged write.
 import { planChoice, renderChoice, renderRoundsStatus, type RoundAction, ROUND_ACTIONS, roundsStatus } from "@stemma/core";
 import type { Corpus } from "@stemma/records";
 import { randomToken, readProject, writeStaged } from "@stemma/workspace";
@@ -30,7 +28,6 @@ export function choose(options: Options): number {
   const actor = requireActor(options, "rounds choose records whose choice this is");
   const occurrence = options.occurrence === undefined ? undefined : number(options.occurrence, "occurrence", 1, 1);
   const root = requireProject(options);
-  // openCorpus says why a project cannot be read, and finishes a write that was interrupted.
   openCorpus(root);
   const given = Object.fromEntries((["citation", "item", "finding", "source", "locator", "prefix", "suffix"] as const)
     .flatMap((name) => (options[name] === undefined ? [] : [[name, options[name]]])));

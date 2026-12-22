@@ -1,7 +1,3 @@
-// The process that holds the data `browse` serves (CONTRACT-005 M). It builds
-// the export from the record files, loads it into arras's static client, and
-// answers the calls the command passes to it. The command starts it and it ends
-// with the command. It opens no listener and gets no secret.
 import "./collector.ts";
 import { dataIdentity, exportBlockers, servedData } from "@stemma/graph";
 import { manuscriptView } from "@stemma/publish";
@@ -19,11 +15,9 @@ function readable(root: string) {
 
 serveSnapshot({
   async build(root) {
-    // The project as read is let go once the data is made from it.
     const data = (() => {
       const corpus = readable(root);
       const include = corpus.settings.data?.bibliography_include;
-      // `graph` does not import `publish`: the report builder reaches it here.
       return servedData(corpus, { version: VERSION, manuscript: (exported) => manuscriptView(corpus, Array.isArray(include) ? include.map(String) : [], exported) });
     })();
     const answer = await answersOf({

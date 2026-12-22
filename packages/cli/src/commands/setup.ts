@@ -1,5 +1,3 @@
-// `setup` and `log add` (CONTRACT-002 B6; FR-1, FR-60). The launcher's own
-// `setup`, which takes no option, fetches the pinned Bun and never gets here.
 import { STYLE } from "@stemma/cite";
 import { CITATION_STYLE_NAME, planLogEntry, planSetup, printable, type SetupPlan, type StatedInput, validateFiles } from "@stemma/core";
 import { randomToken, RULES, writeProjectFile, writeStaged } from "@stemma/workspace";
@@ -28,7 +26,6 @@ function inputLines(input: StatedInput): string[] {
   ];
 }
 
-/** What a missing input leaves out. None of it is a finding, and nothing waits for any of it. */
 function notes(plan: SetupPlan): string[] {
   const missing = new Set(plan.inputs.filter((i) => i.state === "missing").map((i) => i.name));
   return [
@@ -61,7 +58,6 @@ function setup(options: Options): Promise<number> {
     const plan = planSetup({ corpus, input, actor, now: new Date(), token: randomToken, style: { sha256: STYLE.sha256, locale: "en-US" } });
     const rules = plan.rules_missing ? [{ path: "rules.md", text: RULES }] : [];
     const files = [...plan.files, ...rules];
-    // Together, so that an interrupted run leaves all of it or, once the next command has run, none or all.
     if (files.length > 0) {
       const writes = new Set(files.map((f) => f.path));
       writeStaged(root, files, new Map([corpus.settings, ...corpus.records].flatMap((f) => (f.bytes && writes.has(f.path) ? [[f.path, f.bytes] as const] : []))));

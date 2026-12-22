@@ -1,4 +1,3 @@
-// `rounds status` and `rounds choose`.
 import { choose, status } from "../rounds.ts";
 import { type CommandGroup, FLAG, STRING } from "./command.ts";
 

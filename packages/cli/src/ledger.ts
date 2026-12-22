@@ -1,4 +1,3 @@
-// `ledger` and `ledger sheet` (CONTRACT-002 B; ADR-011).
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
@@ -18,7 +17,6 @@ const within = (base: string, path: string): boolean => {
   return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
 };
 
-/** Follows every symbolic link along `path`, even when the final file does not exist yet. */
 function leadsTo(path: string, links = 0): string | undefined {
   const full = resolve(path);
   if (dirname(full) === full) return full;
@@ -29,7 +27,6 @@ function leadsTo(path: string, links = 0): string | undefined {
   return links >= 40 ? undefined : leadsTo(resolve(parent, readlinkSync(here)), links + 1);
 }
 
-/** Validates the target path for `ledger sheet` without regard to case, following symlinks. */
 function validateSheetTarget(root: string, target: string): { rel: string; full: string } {
   const refuse = (why: string): never => {
     throw new CommandError(5, "refused_path", `Cannot write a spreadsheet ledger at ${target}: ${why} Nothing was written.`);
@@ -41,7 +38,6 @@ function validateSheetTarget(root: string, target: string): { rel: string; full:
   try {
     landing = leadsTo(full);
   } catch {
-    // Handled below.
   }
   if (landing === undefined) refuse("the path cannot be resolved safely.");
   const projectReal = realpathSync(root).toLowerCase();
@@ -102,7 +98,6 @@ export function ledgerSheetCommand(options: Options, target: string | undefined)
   const synced = buildDocsyncSheet(scoped, all.rows, existing, all.unread_manuscript);
   const text = formatDocsyncLedger(synced.ledger);
 
-  // Guard against an external writer (such as docsync) modifying the file between our read and write.
   if (existingHash !== undefined) {
     const currentHash = existsSync(full) ? sha256(readFileSync(full)) : undefined;
     if (currentHash !== existingHash) {

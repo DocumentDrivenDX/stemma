@@ -1,4 +1,3 @@
-// `check`. `ingest` ends with it too.
 import { join } from "node:path";
 import { type CheckReport, renderReport } from "@stemma/core";
 import { canonical } from "@stemma/records";
@@ -10,7 +9,6 @@ import { type CommandGroup, FLAG, STRING } from "./command.ts";
 
 const REPORT_PATH = ".stemma/reports/check.json";
 
-/** Past this many lines, nobody reads the findings through, so the summary by check is printed instead. */
 const LINES_BEFORE_SUMMARY = 600;
 
 function textOf(body: CheckReport["body"], options: Options): string {
@@ -27,9 +25,7 @@ export async function check(options: Options): Promise<number> {
   if ([options.only !== undefined, options.summary, options.full].filter(Boolean).length > 1) throw usageError("Use one of --summary, --full, and --only.");
   const started = new Date();
   const root = requireProject(options);
-  // openCorpus says why a project cannot be read, before anything is checked.
   const corpus = openCorpus(root);
-  // A source file whose original is held here is converted again now, so that its text is compared with it.
   const { body, errors } = checksOf(options, root, corpus, await freshComparisons(root, corpus));
   const report: CheckReport = {
     schema: "stemma.check-report/0",
@@ -47,7 +43,6 @@ export async function check(options: Options): Promise<number> {
     process.stderr.write(`A check failed to run. This is a Stemma defect and no result may be read as a pass.\n${errors.join("\n")}\n`);
     return 70;
   }
-  // The report is written, but part of the manuscript could not be read (CONTRACT-006, Error Semantics).
   if (body.results.some((r) => r.check === "record.valid" && r.outcome === "unverifiable" && r.open && r.reason_code?.startsWith("manuscript_"))) return 3;
   return body.label === "checked_clean" ? 0 : 1;
 }

@@ -1,4 +1,3 @@
-// The `source` commands.
 import { sourceAdmission } from "../edit.ts";
 import { sourceCapture, sourceEnrich, sourceHistoryCommand, sourceList, sourceTag, sourceTitle } from "../enrich.ts";
 import { sourceLocate } from "../locate.ts";

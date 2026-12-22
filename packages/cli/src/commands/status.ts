@@ -1,6 +1,3 @@
-// `status` (CONTRACT-002 B16; FR-110): the status of the passages and sources a
-// script names, as versioned JSON. It writes nothing, and it exits 0 whenever it
-// answers: what it finds is the answer, never the exit code.
 import { InvalidInput, type PassageStatus, printable, type SourceStatus, statusReport } from "@stemma/core";
 import { parseJson } from "@stemma/records";
 import { emit, openCorpus, type Options, readInput, requireProject, usageError, VERSION } from "../context.ts";

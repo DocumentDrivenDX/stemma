@@ -1,4 +1,3 @@
-// `passage find`, `passage capture` and `passage link`.
 import { passageBatch, passageRow } from "../passage-batch.ts";
 import { passageLink } from "../passage-link.ts";
 import { passageCapture, passageFind } from "../sources.ts";
@@ -24,7 +23,6 @@ export const group: CommandGroup = {
     "passage find": { options: ["source"], args: 1, run: (options, rest) => passageFind(options, rest[0]) },
     "passage capture": {
       options: ["actor", "address", "to", "source", "row", "table", "input", "save"], args: 0,
-      // A run of many reads its input first, and takes the lock itself only to save.
       writes: (options) => options.input === undefined,
       run: (options) => (options.input !== undefined ? passageBatch(options) : options.row !== undefined ? passageRow(options) : passageCapture(options)),
     },

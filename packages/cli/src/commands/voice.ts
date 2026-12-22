@@ -1,5 +1,3 @@
-// `voice show`, `voice record` and `voice compare` (CONTRACT-002 B7; FR-69,
-// FR-70). A profile is guidance. No check reads one, and nothing waits for it.
 import {
   compareRestyle, type EffectiveVoice, InvalidInput, latestProfiles, planVoiceRecord, printable, resolveVoice, type RestyleComparison,
   type ShippedProfile, validateFiles, VOICE_PRECEDENCE, type VoiceRecordPlan,

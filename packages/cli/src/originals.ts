@@ -1,5 +1,3 @@
-// `originals add`, `originals remove`, and `originals list`
-// (CONTRACT-002 B; CONTRACT-005 M & N, "Originals").
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import {
@@ -49,7 +47,6 @@ function normalizedCandidates(root: string, given: string): Set<string> {
   try {
     out.add(join(realpathSync.native(dirname(resolved)), basename(resolved)));
   } catch {
-    // Immediate parent does not exist; nearest-existing form above still matches.
   }
   return out;
 }

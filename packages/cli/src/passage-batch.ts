@@ -1,6 +1,3 @@
-// `passage capture --row` and `passage capture --input` (CONTRACT-002 B). A row
-// is captured only where exactly one fits its label; a run of many writes only
-// with --save, and then every passage it captures together, or none.
 import { type BatchLine, batchOpen, capturePassage, findSource, InvalidInput, planBatch, printable, readBatch, rowLine, rowsNamed, SourceTexts } from "@stemma/core";
 import { idOf } from "@stemma/records";
 import { randomToken, writeProjectFile, writeStaged } from "@stemma/workspace";
