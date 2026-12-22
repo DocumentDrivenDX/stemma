@@ -1,10 +1,6 @@
-// The catalog layout (CONTRACT-001 Catalog).
-// A segment is immutable. Currency is the prev links, not file names, line order, or clocks.
-// Completeness of the file set is Git's tree plus the write journal, which the caller passes as `expected`.
 import { canonical, compareCodePoints, type Json, type JsonObject, JsonUnreadable, parseJson, sha256 } from "./json.ts";
 import { KINDS, recordPath } from "./kinds.ts";
 
-/** A line plus its LF must fit in this many bytes. The digest does not include the LF. */
 export const LINE_CAP = 50_331_648;
 
 const HEX = /^[0-9a-f]{64}$/;
@@ -17,15 +13,12 @@ export interface CatalogLine {
   row: number;
   id: string;
   digest: string;
-  /** SHA-256 of the exact line, without the LF. History uses this, not `digest`. */
   line: string;
   prev: string[];
-  /** Digests named in `after_revert`. The walk to a reverted line stops at a save that lists it. */
   after: string[];
   body: JsonObject;
 }
 
-/** A reverted line the prev walk reaches from a current head. */
 export interface CatalogRevertFinding {
   digest: string;
   line: string;
@@ -38,7 +31,6 @@ export interface CatalogRevertFinding {
 const isObject = (value: Json | undefined): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Compact JSON: sorted keys, no space, no null. The line digest is the SHA-256 of this, without the LF. */
 function compact(value: unknown): string {
   if (value === null || value === undefined) throw new Error("null is not allowed in a catalog line");
   if (typeof value === "string" || typeof value === "boolean" || typeof value === "number") return JSON.stringify(value);
@@ -59,7 +51,6 @@ function encodeLine(fields: Record<string, unknown>): { text: string; digest: st
   return { digest, text: `${compact({ ...fields, digest })}\n` };
 }
 
-/** True only when a real immutable segment marks this project as converted. */
 export const segmentHash = (path: string): string | undefined => SEGMENT.exec(path)?.[1];
 
 export function catalogFilesOf(files: StoredFile[]): boolean {
@@ -69,7 +60,6 @@ export function catalogFilesOf(files: StoredFile[]): boolean {
 export interface CatalogLoss {
   line: string;
   path: string;
-  /** Commit that removed the segment. The named blob is from a parent. */
   commit: string;
   blob: string;
   id?: string;
@@ -119,7 +109,6 @@ export function readCatalog(files: StoredFile[], expected?: readonly string[]): 
   return { problems, lines, heads };
 }
 
-/** Parse valid rows independently after checking the segment's exact bytes. */
 export function segmentLines(path: string, bytes: Uint8Array): { problems: CatalogProblem[]; lines: CatalogLine[] } {
   const badSegment = (detail: string) => ({ lines: [], problems: [{ path, detail }] });
   const hash = segmentHash(path);
@@ -200,7 +189,6 @@ export function currentHeads(lines: CatalogLine[]): CatalogLine[] {
   return [...unique.values()].filter((line) => !superseded.has(line.digest));
 }
 
-/** Validate one record's links without recursing into long edit histories. */
 export function linkProblem(lines: CatalogLine[]): string | undefined {
   const known = new Map(lines.map((line) => [line.digest, line.prev.length]));
   const children = new Map<string, string[]>();
@@ -225,7 +213,6 @@ export function linkProblem(lines: CatalogLine[]): string | undefined {
   if (roots.length !== known.size) return "The catalog links form a cycle.";
 }
 
-/** Whether a current head reaches a version without an explicit acknowledgement on that path. */
 export function reachesVersion(start: string, target: string, versions: ReadonlyMap<string, CatalogLine>): boolean {
   const seen = new Set<string>();
   const stack = [start];
@@ -257,7 +244,6 @@ export function revertedHeads(lines: CatalogLine[], heads: CatalogLine[], revert
   return findings;
 }
 
-/** The logical path a head is shown as. Callers still say `records/<kind>/<id>.json`. */
 export function headPath(body: JsonObject): string {
   const kind = String(body.kind);
   const id = String(body.id);
@@ -295,13 +281,10 @@ function putLine(body: JsonObject, prev: string[], after: string[] = []) {
   return encodeLine(fields);
 }
 
-/** One catalog put, including an explicit acknowledgement of reverted digests. */
 export function catalogPut(body: JsonObject, prev: string[] = [], after: string[] = []): string {
   return putLine(body, prev, after).text;
 }
 
-/** Convert the legacy records, reusing previously converted operations so
- * branches based on an earlier conversion keep the same record ancestry. */
 export function migrationSegments(records: JsonObject[], recovered: CatalogLine[], returning: CatalogLine[], afterRevert: ReadonlyMap<string, string[]>): SaveFile[] {
   const heads = versionsById([...recovered, ...returning]);
   const lines = returning.map((line) => putLine(line.body, line.prev, line.after));
@@ -316,10 +299,6 @@ export function migrationSegments(records: JsonObject[], recovered: CatalogLine[
   return pack(lines);
 }
 
-/**
- * The next save once a catalog exists: new segment files of these records.
- * `expected` is the catalog Git and the journal currently require. A legacy path is not written.
- */
 export function nextCatalogSave(existing: StoredFile[], records: SaveFile[], expected?: readonly string[], options: {
   afterRevert?: ReadonlyMap<string, string[]>;
   replacing?: ReadonlyMap<string, Uint8Array>;
