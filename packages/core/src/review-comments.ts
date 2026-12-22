@@ -1,8 +1,4 @@
-// `review import` (CONTRACT-005 E2; FR-79; SD-009 BR-911). It writes only
-// `review_comment` records: no claim, result or annotation changes. A comment
-// file is untrusted input. Its words are data: nothing here reads them as
-// instructions or markup, acts on them, or changes the manuscript, and no
-// refusal repeats them.
+
 import {
   canonical, COMMENT_LIMITS, type CommentFile, commentFileOf, commentUnsafe, type Corpus, idOf, isRetired, JsonUnreadable, type JsonObject, KINDS,
   parseJson, RECORD_SCHEMA, recordPath, sha256,

@@ -1,10 +1,4 @@
-// `suggestion record` (FR-82; SD-015 BR-1539; CONTRACT-002 B10): the constructs
-// and research method a model suggests for a taken-over chapter, each with the
-// passages it was suggested from. A suggestion is the model's proposal. Its
-// records name the model, start unreviewed, and take effect at once; the author
-// revises or retires them when they choose. The passages are copied from the
-// chapter, never taken from the input: finding the model's words there shows
-// that the chapter says them, not that they support the suggestion.
+
 import {
   canonical, type Corpus, idOf, isObject, isRetired, type JsonObject, KINDS, type LoadedFile, normalizeSentence, RECORD_SCHEMA, recordPath,
 } from "@stemma/records";

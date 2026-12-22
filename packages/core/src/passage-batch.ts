@@ -1,8 +1,4 @@
-// Many passages in one run (FR-90; CONTRACT-002 B): a list of sources with the
-// words to find, or with a table row's label. An entry is captured only where
-// its words stand in exactly one place as given, or exactly one row fits; every
-// other entry is listed with what was found, and nothing is chosen for the
-// author. The words and locators are copied as `passage capture` copies them.
+
 import { type Corpus, idOf, isObject, isRetired } from "@stemma/records";
 import { findSource } from "./enrich.ts";
 import { type Actor, InvalidInput } from "./operations.ts";

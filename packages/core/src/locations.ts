@@ -1,6 +1,4 @@
-// Adding a location to an upstream record, or recording what one gave (FR-98;
-// CONTRACT-002 B). Only the upstream record changes: no source file, passage or
-// other record is written, and a location already listed is not added twice.
+
 import { canonical, type Corpus, idOf, isLocationAddress, isLocationLabel, isObject, isRecordId, isRetired, type JsonObject, type LoadedFile } from "@stemma/records";
 import { assertValid } from "./capture.ts";
 import { findSource, type Written } from "./enrich.ts";

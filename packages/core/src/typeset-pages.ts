@@ -1,8 +1,4 @@
-// Typeset pages and their sentence links (CONTRACT-006 H; CONTRACT-005 J, M
-// "Typeset pages"; FR-65). A linked rendering is a second PDF with a link around
-// each sentence's words. Where those links lie on its pages is all a map here
-// says; which claims a sentence states is read from the files as they are now.
-// This is browser-safe: the served page imports it.
+
 
 export const SENTENCES_SCHEMA = "stemma.sentences/0";
 

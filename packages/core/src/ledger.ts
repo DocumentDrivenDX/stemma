@@ -1,7 +1,4 @@
-// Citation-checking ledger projection and `docsync.sheet/1` export/refresh
-// (CONTRACT-002 B; ADR-011). Pure read projection over the corpus: computes
-// nothing that contradicts `check`, never invents extracts, and separates
-// recorded model judgments (`model_verdict`) from human sheet answers (`verdict`).
+
 import { type Corpus, idOf, isObject, isRetired, type JsonObject, type LoadedFile, showControls } from "@stemma/records";
 import { activeRecords } from "./corpus-index.ts";
 import { cited, liveRecord, manuscriptOf, unreadManuscript, type Use } from "./checks/cited.ts";

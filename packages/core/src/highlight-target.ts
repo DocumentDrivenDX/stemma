@@ -1,7 +1,4 @@
-// What a page of a PDF must show for a passage to be marked on it (CONTRACT-005
-// M, "Highlighting on originals"): the part's whole text, and where in it the
-// quoted words lie, from the passage's recorded offsets. Nothing is searched
-// for.
+
 import { type Block, type Corpus, decodeText, MAIN_ROLES, NOTE_ROLES, sha256 } from "@stemma/records";
 import { SourceTexts, type StreamName, type TextView, unitAt } from "./matching/texts.ts";
 import { anchorsOf } from "./passages.ts";

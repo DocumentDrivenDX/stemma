@@ -1,10 +1,4 @@
-// A search and what it found (FR-16 to FR-18; SD-004; CONTRACT-001 G,
-// "Searches"; CONTRACT-002 B8). Stemma calls no search service: whoever searched
-// reports the query, the limits, where was searched and what came back, and this
-// code records it. A result becomes a `source` the author has not decided on,
-// beside the `search` record that says where it was found. Everything in a result
-// is data: this makes only candidate sources and one search record, and never an
-// admission, a change to a limit, or a change to a record that exists.
+
 import {
   canonical, citationKeys, type Corpus, idOf, isObject, isRecordId, isRetired, isSiteName, type Json, type JsonObject,
   JsonUnreadable, KINDS, normalizeSentence, parseJson, type Problem, RECORD_SCHEMA, recordPath, validateRecord,
@@ -72,7 +66,7 @@ export interface ResearchRecordPlan extends LimitReport {
   files: FileWrite[];
 }
 
-// ---------- limits ----------
+
 
 /** The host of a web address or of a bare site name; nothing for a name that is neither, such as "the library catalogue". */
 export function hostOf(value: string): string | undefined {
@@ -157,7 +151,7 @@ export function compareLimits(search: JsonObject, sourceOf: (id: string) => Json
   return { outside: [...outside], not_compared: [...uncompared] };
 }
 
-// ---------- recording ----------
+
 
 const only = (value: JsonObject, keys: string[], what: string): void => {
   const extra = Object.keys(value).find((key) => !keys.includes(key));
@@ -415,7 +409,7 @@ export function planResearchRecord(request: ResearchRecordRequest): ResearchReco
   };
 }
 
-// ---------- the searches that found a source ----------
+
 
 /** The searches in effect that list a source as a candidate, the first performed first. */
 export function searchesListing(corpus: Corpus, source: string): string[] {

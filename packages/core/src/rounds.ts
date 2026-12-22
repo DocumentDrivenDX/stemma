@@ -1,8 +1,4 @@
-// Resolution rounds (CONTRACT-002 B, "Rounds"; SD-015 BR-1514 to BR-1518,
-// BR-1525 and BR-1526). A choice is the author's: this applies the one named,
-// to the records and the Stemma copy, rechecks the result as one graph, and
-// returns every file to write together. It chooses nothing, picks no
-// candidate, and writes no original. Nothing here is required before other work.
+
 import { type Chapter, type CitationItem, LOCATOR_TERMS } from "@stemma/manuscript";
 import {
   canonical, citationKeys, type Corpus, idOf, isObject, isRetired, type JsonObject, KINDS, loadCorpus, type LoadedFile,
@@ -148,7 +144,7 @@ interface Step {
   sentences: Set<string>;
 }
 
-// ---------- looking things up ----------
+
 
 /** A source in effect, by its ID or a citation key that only it holds. */
 function sourceNamed(corpus: Corpus, named: string): LoadedFile {
@@ -219,7 +215,7 @@ function locatorOf(value: string): CitationItem["locator"] {
   return { label: parts[1]!, value: parts[2]! };
 }
 
-// ---------- saving ----------
+
 
 /** Adds one choice on a citation or an item. Its recheck is filled once every step has been applied. */
 function save(step: Step, made: Omit<ChoiceMade, "id" | "recheck" | "claims" | "action"> & { claims?: string[]; action?: RoundAction }): void {
@@ -253,7 +249,7 @@ function editMarker(step: Step, chapter: Chapter, citation: string, change: (ite
   step.draft.put(chapter.path, out);
 }
 
-// ---------- actions on a citation ----------
+
 
 function onCitation(step: Step, id: string): void {
   const { request, draft } = step;
@@ -330,7 +326,7 @@ function onCitation(step: Step, id: string): void {
   saveOnCitation(step, open, { ...named, new_source: target ? idOf(target)! : previous! });
 }
 
-// ---------- removing a listed source ----------
+
 
 function listed(corpus: Corpus): string[] {
   return strings(corpus.settings.data?.bibliography_include);
@@ -349,7 +345,7 @@ function unlist(step: Step, named: string): void {
   save(step, { previous_source: source });
 }
 
-// ---------- bind and close ----------
+
 
 const LIST_REASONS = new Set(["list_entry", "list_entry_unread", "list_entry_several", "again_list_entry"]);
 
@@ -565,7 +561,7 @@ function closeItem(step: Step, id: string): void {
   save(step, { item: id });
 }
 
-// ---------- one choice ----------
+
 
 /** What a finding key names: a citation, or a listed source that is never cited. */
 function targetOfFinding(corpus: Corpus, request: ChoiceRequest, results: Result[]): ChoiceRequest {

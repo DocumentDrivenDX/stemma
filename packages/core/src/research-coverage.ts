@@ -1,8 +1,4 @@
-// The coverage review (FR-18; SD-004 BR-409): the searches and decisions that
-// were logged, grouped by the language, period and region they were recorded
-// with. A value that is not recorded counts as unknown and is never worked out
-// from anything else. It covers what was logged and says nothing of the
-// literature.
+
 import { type Corpus, idOf, isObject, type JsonObject } from "@stemma/records";
 import { activeRecords } from "./corpus-index.ts";
 import { bibValue, compareLimits, type LimitReport } from "./research-record.ts";

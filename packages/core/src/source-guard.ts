@@ -1,8 +1,4 @@
-// Finding source text in what is about to leave the project (FR-46;
-// CONTRACT-002 E1, "The package scan"). Text is compared as letters and digits
-// only, in one case, so that line breaks, hyphenation, spacing and punctuation
-// do not hide a copy. It finds copies, never a paraphrase, a translation, a
-// picture of words, or a copy with its letters changed.
+
 import { blockText, compareCodePoints, type Corpus, idOf, isObject, type Json, type JsonObject, parseBlocks, splitFrontMatter, streamsOf } from "@stemma/records";
 
 /** A run of this many letters and digits that source text also holds is a long run, about eight English words. */

@@ -1,8 +1,4 @@
-// `plan record`, `plan bundle` and `activity record` (FR-24, FR-25; SD-006
-// BR-601 to BR-609; CONTRACT-002 B9). A model writes the outline and the prose.
-// This code stores the plan it was given and says what in the ledger is in effect
-// and whether each item is reviewed. It writes no claim and judges no argument,
-// and nothing waits for a plan, a review, or an activity record.
+
 import {
   canonical, type Corpus, idOf, isObject, isRetired, type Json, type JsonObject, KINDS, type LoadedFile, RECORD_SCHEMA, recordPath,
 } from "@stemma/records";
@@ -43,7 +39,7 @@ const chapterOrder = (a: LoadedFile, b: LoadedFile): number =>
 export const plansInEffect = (corpus: Corpus, type: "outline" | "chapter_spec", chapter?: string): LoadedFile[] =>
   inEffect(corpus, "plan").filter((p) => p.data!.plan_type === type && (type === "outline" || p.data!.chapter === chapter));
 
-// ---------- plan record ----------
+
 
 const LISTS = [["claims", "claim"], ["constructs", "construct"], ["methods", "method"]] as const;
 
@@ -243,7 +239,7 @@ export function outlineCoverage(corpus: Corpus): OutlineCoverage {
   };
 }
 
-// ---------- plan bundle ----------
+
 
 const cut = (text: string): { text: string; text_trimmed?: true } => {
   const points = Array.from(text);
@@ -456,7 +452,7 @@ export function planBundle(request: BundleRequest): PlanBundle {
   return done();
 }
 
-// ---------- activity record ----------
+
 
 export interface ActivityRequest { corpus: Corpus; input: string; actor?: Actor; now: Date; token: () => string }
 

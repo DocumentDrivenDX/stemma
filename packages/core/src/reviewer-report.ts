@@ -1,7 +1,4 @@
-// The check report and the disclosure as a reviewer package holds them
-// (CONTRACT-002 E1 and B14; FR-45, FR-46). Both are made field by field from
-// what may leave the project, so a field added to a report is not in a package
-// until it is added here.
+
 import { type Disclosure, renderDisclosure } from "./disclosure.ts";
 import { excerptOf, type Redacted, type ReviewerScrub, stringsOf, WORDS_WITHHELD } from "./reviewer-scrub.ts";
 import type { BuildFacts, Outcome, ReportBody, Result, Summary } from "./report.ts";

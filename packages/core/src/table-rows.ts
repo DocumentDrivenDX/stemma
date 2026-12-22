@@ -1,7 +1,4 @@
-// A table row named by its label (FR-102; CONTRACT-002 B): the words of its
-// first cell, optionally with words of its table's caption or of the heading it
-// lies under. Finding one is a lookup, not a choice: where several rows fit,
-// all are listed and none is taken.
+
 import { blockText, tableRows } from "@stemma/records";
 import { addressText } from "./passages.ts";
 import { blockSpans, type SourceTexts, type TextView } from "./matching/texts.ts";

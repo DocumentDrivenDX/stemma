@@ -1,11 +1,4 @@
-// The AI-use disclosure (FR-45; SD-009 BR-905 to BR-907; CONTRACT-002 B14),
-// made by script from the project's records and one run of the checks. It calls
-// no model and writes nothing, and holds no time and nothing of the computer, so
-// that unchanged records give the same statement.
-//
-// It states only what is recorded and says what is not. A record that is absent
-// shows nothing: not that no AI was used, and not that a person wrote or
-// reviewed anything. A recorded mark, note or name is what someone declared.
+
 import {
   checkRuleHeadings, compareCodePoints, type Corpus, idOf, isObject, isRetired, type Json, type JsonObject, type LoadedFile, normalizeSentence,
   sha256, showControls,

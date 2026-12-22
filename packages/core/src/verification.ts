@@ -1,6 +1,4 @@
-// Comparison runs, text reviews and coverage (CONTRACT-001 G, FR-88, FR-89).
-// A run or a review binds to the text digest of each page it looked at, so it
-// goes stale exactly when that text changes. None of this blocks anything.
+
 import {
   type Corpus, idOf, isObject, type JsonObject, type LoadedFile, type LoadedPart, type LoadedText, madeOnce, recordedConverter, rulesFor, sha256, streamsOf, textDigest,
 } from "@stemma/records";

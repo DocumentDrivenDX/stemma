@@ -1,8 +1,4 @@
-// Annotations (CONTRACT-001 G; CONTRACT-002 E and F): a saved note that explains
-// or dismisses one finding. An annotation never changes an outcome. An
-// explanation leaves the finding open and is shown with it; only a person's
-// dismissal makes it not open, and it stays listed with the reason. A note
-// applies only while everything it was bound to is as it was.
+
 import { canonical, checkShape, compareCodePoints, type Corpus, hidesGeometry, idOf, isObject, KINDS, parseJson, type Problem, RECORD_SCHEMA, recordPath } from "@stemma/records";
 import { type Actor, InvalidInput } from "./operations.ts";
 import type { RecordWrite } from "./capture.ts";

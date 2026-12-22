@@ -1,8 +1,4 @@
-// Searching the project's own sources first (FR-19; SD-004 BR-407 and BR-408;
-// CONTRACT-002 B8). The match is literal, over the stored text, with no model
-// and no network. What was not found is said only of the text that was
-// searched: the report names every source it could not search, or could not
-// search reliably, with the reason.
+
 import { canonical, citationKeys, type Corpus, isObject, isRetired, type JsonObject, KINDS, RECORD_SCHEMA, recordPath } from "@stemma/records";
 import { assertValid, type RecordWrite } from "./capture.ts";
 import { activeRecords } from "./corpus-index.ts";

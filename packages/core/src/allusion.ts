@@ -1,10 +1,4 @@
-// The allusion matcher of SD-016 slice 4 (section 2 rule 8): how a bare sentence that alludes to a claim's
-// wording is found, and the quoted-text normalisation every context field rides through (`quotedText` with its
-// `CONTROLS` regex). It stands on its own so a check registered in `run.ts` can import it without pulling in
-// `support-context.ts`, which imports `ledger.ts`, which imports `run.ts` (SD-016 section 6, slice 4a2): this
-// module imports neither of those two, only the record and manuscript readers it needs. Behaviour is unchanged
-// from where the matcher lived: `support-context.ts` imports it from here and re-exports `quotedText`, so the
-// public core export and intake's `context-hints` import stay as they were.
+
 import { type Corpus, idOf, isObject } from "@stemma/records";
 import { manuscriptOf } from "./manuscript-reader.ts";
 import { activeRecords } from "./corpus-index.ts";

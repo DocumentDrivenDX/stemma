@@ -1,11 +1,4 @@
-// `report record` (CONTRACT-002 B11; FR-105): the records behind a report, made
-// in one run from one file of notes, claims, attestations, citations, and the
-// report's sentences with the passages each cites. Each entry is made as `record
-// add` makes a record, then checked against the record rules beside everything
-// else the run writes. An entry that cannot be made, or breaks a rule, is not
-// written and is said, with why, as is every entry that rests on it. Quotations
-// and places are copied from passage records. Nothing the file leaves out is
-// filled in with a guess: no confidence, reason, stance, role, or link.
+
 import {
   type Corpus, isObject, isRetired, type JsonObject, JsonUnreadable, KINDS, loadCorpus, parseJson, type ProjectContent,
 } from "@stemma/records";

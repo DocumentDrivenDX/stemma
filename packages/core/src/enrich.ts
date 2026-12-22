@@ -1,8 +1,4 @@
-// Iterative capture (FR-94): a source is usable at any stage and gains details
-// later. Everything here changes one source record, additively, and says who
-// made each change, when, and from where. No source file is ever written, so
-// text, digests and passage addresses stay as they were. A recorded value is
-// never replaced unless the author asks for it.
+
 import { blockText, canonical, citationKeys, type Corpus, idOf, isCitationKey, isObject, isRetired,type JsonObject, KINDS, type LoadedFile, RECORD_SCHEMA, recordPath, type RepositoryFile, type VersionBasis } from "@stemma/records";
 import { compareLookup, describe, foldName } from "./checks/metadata.ts";
 import { assertValid } from "./capture.ts";
@@ -49,7 +45,7 @@ function rewrite(file: LoadedFile, data: JsonObject, pending: Pending[], actor: 
   return { id: idOf(file)!, path: file.path, text };
 }
 
-// ---------- tags ----------
+
 
 const TAG = /^(?:[\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{M}\p{N}._-]*:)?[\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{M}\p{N}._-]*$/u;
 
@@ -87,7 +83,7 @@ export function planTags(corpus: Corpus, request: { source: string; add: string[
   return { source: idOf(file)!, tags, added, removed, record };
 }
 
-// ---------- citation keys ----------
+
 
 const withoutCase = (key: string): string => key.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
@@ -132,7 +128,7 @@ export function withKey(data: JsonObject, key: string, aliases: string[]): JsonO
   return next;
 }
 
-// ---------- library information ----------
+
 
 const PLAIN_FIELDS = ["title", "type", "subtype", "issued", "citation_key", "locator_label"];
 export const BIB_FIELDS = [
@@ -338,7 +334,7 @@ export function planEnrich(corpus: Corpus, request: EnrichRequest) {
   return { source, added, replaced, same, disagreements, notes, from: from!, record: rewrite(file, data, pending, request.actor, request.now) };
 }
 
-// ---------- title from the capture (FEAT-002 ITR-06) ----------
+
 
 /** A title one of a source's source files states, and where in it. */
 export interface CapturedTitle { title: string; text: string; directory: string; where: string }
@@ -389,7 +385,7 @@ export function planTitle(corpus: Corpus, name: string, ranBy: Actor, now: Date)
   return { source, label, found, ...(recorded ? { recorded } : {}), ...(made.record ? { record: made.record } : {}) };
 }
 
-// ---------- capture ----------
+
 
 export interface OriginalRequest {
   original: { sha256: string; size: number; media_type: string };
@@ -446,7 +442,7 @@ export function planCapture(corpus: Corpus, request: OriginalRequest): { source:
   return { source, new_source: !named, upstream, records };
 }
 
-// ---------- stages, listing and history ----------
+
 
 /** How far a source has come: a record, an original, text. Each is a fine place to be. */
 export const STAGES = ["record", "captured", "text"] as const;

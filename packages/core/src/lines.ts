@@ -1,7 +1,4 @@
-// Places in text kept line for line, as a file from a code repository is
-// (FR-100; CONTRACT-007 H, "Lines"). A line's number is its number in the file.
-// Such a text has one part, and its main stream is the file's lines joined by
-// line feeds.
+
 import type { TextView } from "./matching/texts.ts";
 import { InvalidInput } from "./errors.ts";
 

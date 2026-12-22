@@ -1,7 +1,4 @@
-// The figures of the chapter files, the image file each names, and the size it
-// is placed at (CONTRACT-006 G, "Images"). A figure names its file by SHA-256;
-// an image record with that digest says where in the project the file is. The
-// checks and the build read the same bytes, once for one reading of a project.
+
 import type { Node } from "@stemma/manuscript";
 import { type AssetProblem, type Corpus, isObject, isRetired, type JsonObject, sha256 } from "@stemma/records";
 import { manuscriptOf } from "./checks/cited.ts";

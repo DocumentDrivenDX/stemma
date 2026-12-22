@@ -1,6 +1,4 @@
-// Looking for stored restricted values in text (CONTRACT-001 H; CONTRACT-002 C,
-// "Restricted values"). It answers only where a value is, never what it is: no
-// result, message or error made here holds any part of a stored value.
+
 import { canonical, isObject, type Json, type JsonObject, parseJson } from "@stemma/records";
 
 export const RESTRICTED_SCHEMA = "stemma.restricted/0";
@@ -44,7 +42,7 @@ export const entryText = (entry: RestrictedEntry): string => canonical({
   ...(entry.earlier.length > 0 ? { earlier: entry.earlier } : {}),
 });
 
-// ---------- matching ----------
+
 
 /** How near, in characters, a latitude and a longitude must stand to count as one place. */
 export const PAIR_WINDOW = 200;

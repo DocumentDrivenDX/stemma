@@ -1,7 +1,4 @@
-// Voice and style profiles (FR-69, FR-70; CONTRACT-002 B7; SD-014): the shipped
-// profiles as they are read, the profile a project has in effect, a change to
-// it, and the comparison of a passage before and after a restyle. A profile is
-// guidance for drafting. Nothing here judges prose, and no check reads one.
+
 import { canonical, type Corpus, idOf, isGuidanceId, isObject, isRetired, type JsonObject, KINDS, type LoadedFile, RECORD_SCHEMA, recordPath, sha256 } from "@stemma/records";
 import { type Chapter, type Citation, doubleQuotes, readManuscript } from "@stemma/manuscript";
 import { assertValid, type FileWrite } from "./capture.ts";

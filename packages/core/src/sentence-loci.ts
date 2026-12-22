@@ -1,6 +1,4 @@
-// How a sentence is named, and which claims the marks give it (CONTRACT-002 B,
-// "Reading records"; CONTRACT-006 H). `record trace` and the typeset pages read
-// both from here, so that a sentence on a page and one traced are the same.
+
 import type { Chapter, Citation } from "@stemma/manuscript";
 
 /** One locus for each of a chapter's sentences: `<chapter id>#<12 digits of its digest>#<n>`, `n` counting equal sentences from 0. */

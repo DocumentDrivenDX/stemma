@@ -1,7 +1,4 @@
-// The status of passages and sources for scripts (CONTRACT-002 B16; FR-110).
-// A report, not a gate: it reads the records and the source files held here,
-// writes nothing, and its answer never decides an exit code. Its JSON is a
-// versioned interface; within a version no field is renamed or removed.
+
 import { canonical, compareCodePoints, type Corpus, idOf, isObject, isRetired, type Json, type JsonObject, type LoadedFile, type LoadedText } from "@stemma/records";
 import { activeWhere } from "./corpus-index.ts";
 import { sourcesByKey } from "./checks/bibliography.ts";

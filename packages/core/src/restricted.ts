@@ -1,6 +1,4 @@
-// `restricted set` and `restricted mark`, and what no command may write into a
-// restricted record (CONTRACT-001 H; CONTRACT-002 B12). No message made here
-// holds any part of a position.
+
 import {
   canonical, checkShape, type Corpus, geometryProblems, hidesGeometry, idOf, isObject, isRetired, type Json, type JsonObject, JsonUnreadable,
   KIND_TYPES, type LoadedFile, maybeRestricted, parseJson, type Problem, releasedArea, TYPES,
@@ -46,7 +44,7 @@ function location(corpus: Corpus, id: string, retiredToo: boolean): LoadedFile {
   return file;
 }
 
-// ---------- restricted set ----------
+
 
 const SET_SHAPE = 'The input is {"geometry": {"type": "Point" or "Polygon", "positions": [{"lon": "<decimal>", "lat": "<decimal>"}]}, "strings": ["<other written form to look for>"]}; `strings` may be left out.';
 
@@ -86,7 +84,7 @@ function replaced(held: RestrictedEntry | undefined, id: string, geometry: JsonO
   return { location_id: id, geometry, strings: [...new Set([...held.strings, ...strings])], earlier };
 }
 
-// ---------- restricted mark ----------
+
 
 export interface MarkRequest {
   corpus: Corpus; id: string; class: string; release: string; actor: Actor; now: Date; reason?: string;

@@ -1,6 +1,4 @@
-// What every string of a reviewer output passes through (FR-46; CONTRACT-002
-// E1; CONTRACT-005 E). A reviewer package leaves the author's machine, so each
-// string is treated as one that will be public.
+
 import { type Corpus, EMAIL_WITHHELD, isLocalPath, isObject, isRetired, unsafeText } from "@stemma/records";
 import { guardedEntries, recordedRestricted, WITHHELD_VALUE } from "./checks/restricted.ts";
 import { type RestrictedMatcher, restrictedMatcher, type RestrictedRead } from "./restricted-match.ts";

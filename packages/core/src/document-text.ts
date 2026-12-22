@@ -1,9 +1,4 @@
-// The text a document of the documents view shows, and where its passages are
-// marked in it (CONTRACT-005 O). The served page has a source file's whole text
-// from the server; the offline page has only the source views, so it shows the
-// stretches of text around each passage that they hold, joined where they meet.
-// A passage is marked only where its own view says `highlighted` and gives the
-// very words that stand at its address: nothing is found by searching the text.
+
 import type { SourceView } from "./source-view.ts";
 import type { DocumentPassage } from "./evidence-documents.ts";
 

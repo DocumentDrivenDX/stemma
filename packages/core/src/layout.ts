@@ -1,8 +1,4 @@
-// Text whose layout is part of what it says (FR-107, FR-108): preformatted text,
-// such as code, command output and configuration, and tables. Which words of a
-// passage are such text is read from the source file's blocks, and a passage
-// record keeps it, so that a copy without the text can print it too
-// (CONTRACT-007 H; CONTRACT-001 G, "Passages").
+
 import { type Block, isObject, type JsonObject, pipeCells, recordedConverter, rulesFor, tableRows } from "@stemma/records";
 import { renderQuotation } from "./matching/quote-fold.ts";
 import { codePoints, layoutRegions, slicePoints, type TextView } from "./matching/texts.ts";

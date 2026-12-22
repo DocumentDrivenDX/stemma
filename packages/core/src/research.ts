@@ -1,7 +1,4 @@
-// The index of research notes (CONTRACT-001 L). It is worked out from paths and
-// first headings each time it is asked for, so there is no index file to go
-// stale or to conflict when branches merge. A note is not a record, a source or
-// evidence, and nothing here judges its name or form.
+
 import { compareCodePoints, type Corpus, decodeUtf8 } from "@stemma/records";
 import { findCoordinates } from "./checks/coordinates.ts";
 

@@ -1,8 +1,4 @@
-// Places a reader can find in a source with no pages (CONTRACT-001 G; FR-101):
-// its sections, each with the number or heading the document states and its own
-// anchor, and the paragraphs counted within each. Nothing here is made up: a
-// section number is one a heading states, and a section that no number or
-// heading tells apart is given no name.
+
 import {
   blockText, type Corpus, innerHeading, isObject, type JsonObject, paragraphList, PARAGRAPH_ROLES, type Place, PLACE_ANCHOR, readPlaces, recordedConverter,
   rulesFor, SECTION_NUMBER, writePlaces,

@@ -1,7 +1,4 @@
-// Record states for the graph export (CONTRACT-005 J, `stemma.states/0`). Only
-// states that can be computed from the files the data identity covers (record
-// files, stemma.json, rules.md, source files and manuscript files) are given.
-// A record with no state has not been shown to be clear of anything.
+
 import { compareCodePoints, type Corpus, idOf, isObject, isRetired, type LoadedFile } from "@stemma/records";
 import { annotate } from "./annotations.ts";
 import { sortResults } from "./findings.ts";

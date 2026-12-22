@@ -1,7 +1,4 @@
-// Changing records that exist (CONTRACT-002 B): `record edit`, `source admit`
-// and `source reject`, and `key rename`. Each change says who made it. A review
-// mark records what a person said, so a person's edit keeps it and a model's or
-// script's edit ends it (CONTRACT-001 G).
+
 import {
   canonical, type CatalogLine, type Corpus, headPath, hidesGeometry, idOf, isObject, isRetired, type Json, type JsonObject, JsonUnreadable, maybeRestricted,
   KINDS, type LoadedFile, loadFile, normalizeSentence, parseJson, RECORD_SCHEMA, recordPath, sha256,
@@ -30,7 +27,7 @@ function editable(corpus: Corpus, id: string): LoadedFile {
   return file;
 }
 
-// ---------- record edit ----------
+
 
 /** Kinds that no edit changes, beside those only a command makes, with what to do instead. */
 const NOT_EDITED: Record<string, string> = {
@@ -236,7 +233,7 @@ export function planKeep(chosen: CatalogLine, heads: CatalogLine[], actor: Actor
   return { id, path, text: canonical(next) };
 }
 
-// ---------- source admit and reject ----------
+
 
 export interface AdmissionRequest {
   source: string; outcome: "admitted" | "rejected"; reason?: string; actor: Actor; now: Date; token: () => string;
@@ -291,7 +288,7 @@ export function planAdmission(corpus: Corpus, request: AdmissionRequest): Admiss
   };
 }
 
-// ---------- key rename ----------
+
 
 export interface KeyRenameRequest { source: string; key: string; actor: Actor; now: Date }
 

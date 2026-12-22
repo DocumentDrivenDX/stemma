@@ -1,9 +1,3 @@
-// Batch editorial rulings (`ruling record` and `ruling list`; CONTRACT-002 B17).
-// Records each author ruling dated as a `governing_entry` in the project's
-// `decision_log` (under `x["stemma.ruling"]`, per CONTRACT-001 K), and
-// optionally writes linked entries into `changelog` (and `errata` when a cause
-// is stated) for `accept` and `modify` rulings.
-// A ruling records what the author decided; it is never proof of accuracy.
 import {
   canonical, type Corpus, idOf, isCalendarDate, isObject, type JsonObject, KINDS, parseJson, JsonUnreadable, RECORD_SCHEMA, recordPath,
 } from "@stemma/records";

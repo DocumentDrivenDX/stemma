@@ -1,8 +1,4 @@
-// What a capture records about a file from a code repository (FR-100;
-// CONTRACT-001 G, "Repository files"). The author supplies the file and says
-// which repository, commit and path it is. Stemma reads no repository, calls no
-// git, and runs nothing from one: what it works out itself is the blob id of the
-// bytes it was given.
+
 import { badRepositoryFields, gitBlobId, type RepositoryFile } from "@stemma/records";
 import { InvalidInput } from "./operations.ts";
 

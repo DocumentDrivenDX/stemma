@@ -1,8 +1,4 @@
-// The shape of the manuscript view (`stemma.manuscript/0`; CONTRACT-005 L): the
-// assembled report as an export read it, with what each quotation, citation and
-// bibliography entry rests on. `publish` makes it from the data the report is
-// built from, `graph` writes it, and the explorer reads it. None of them finds a
-// link by matching text.
+
 import type { SourceView, ViewWork } from "./source-view.ts";
 
 export const MANUSCRIPT_SCHEMA = "stemma.manuscript/0";

@@ -1,7 +1,4 @@
-// A highlight on an original (CONTRACT-005 M, "Highlighting on originals"): what
-// the server answers, how an estimate on a scan was derived, and the words for
-// each reason it draws nothing. The words are fixed: none holds a path or text
-// from a file. This module is in the served page too.
+
 
 /** A box as fractions of the page as drawn, from its top left corner. */
 export interface HighlightBox { left: number; top: number; width: number; height: number }

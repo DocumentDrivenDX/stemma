@@ -1,5 +1,4 @@
-// `retire` (CONTRACT-002 B; CONTRACT-001 C): removal sets `retired` and the file
-// stays. What rested on a retired record is then listed by source.changed.
+
 import { canonical, type Corpus, idOf, isObject, isRetired, serializeManifest, splitFrontMatter } from "@stemma/records";
 import { type Actor, InvalidInput } from "./operations.ts";
 import type { RecordWrite } from "./capture.ts";

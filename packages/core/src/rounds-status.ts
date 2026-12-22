@@ -1,9 +1,4 @@
-// What is left to work through in rounds (CONTRACT-002 B, "Rounds"; SD-015
-// BR-1514; FR-73 and FR-93): the open findings on citations, quotations and
-// listed entries from a run just made, and the intake items no choice has
-// settled. It is computed on each call and saved nowhere, so stopping and
-// resuming needs no state. Each cause is listed once, with the places it
-// affects, so that the list of a whole book can be read.
+
 import { compareCodePoints, type Corpus, idOf, isObject, type JsonObject, type LoadedFile } from "@stemma/records";
 import { active, currentSource, hasManuscript } from "./checks/bibliography.ts";
 import { cited, manuscriptOf } from "./checks/cited.ts";

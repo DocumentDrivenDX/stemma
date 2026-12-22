@@ -1,14 +1,4 @@
-// `audit record` (FR-43; SD-009 BR-901 to BR-903; CONTRACT-002 B14). A model
-// audits a chapter: rival readings first, then citation repair, each stage saved
-// by its own run. This code saves what the model found. It changes no
-// manuscript, claim, result or note, and nothing waits for an audit.
-//
-// A finding is confirmed only where it names a failing result of a scripted
-// check that is about the audited chapter, and about its claim where it names
-// one, worked out here and never taken from the input. What is confirmed is the
-// script's result, not the finding's words. A passage the model chose that it
-// says shows the problem is still the model's judgment, so that finding is
-// suspected, with evidence.
+
 import { canonical, type Corpus, idOf, isObject, isRetired, type JsonObject, KINDS, RECORD_SCHEMA, recordPath } from "@stemma/records";
 import { assertValid, type FileWrite } from "./capture.ts";
 import { cited, manuscriptOf } from "./checks/cited.ts";

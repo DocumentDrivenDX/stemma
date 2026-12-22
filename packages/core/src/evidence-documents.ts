@@ -1,11 +1,4 @@
-// The documents view's data (CONTRACT-005 O; FEAT-012 DOC-01 to DOC-04): each
-// source as a document, with its passages in text order and, for each passage,
-// every place that uses it: the report's quotations, the chapters' citations,
-// citation records, and notes with the claims they are evidence for. It is
-// made from the export's graph records and manuscript view alone, so that the
-// offline page and the served page make the same thing. It decides nothing
-// about what is highlighted: that is each passage's own source view's to say.
-// Nothing here reads a file; the page bundles it.
+
 import type { ManuscriptPart, ManuscriptView } from "./manuscript-view.ts";
 
 /** A record or a link of `stemma.graph.json`. */

@@ -1,10 +1,4 @@
-// One citation, passage or report quotation shown in its source text
-// (CONTRACT-005 K; FEAT-012 SRC-01 to SRC-04). The command line, the export and
-// a later server all give what this makes, from the corpus alone.
-//
-// A highlight that could be wrong is the worst failure here: text is returned
-// only for the state `highlighted`, and every doubt gives another state, with
-// why, and no text.
+
 import {
   canonical, citationKeys, compareCodePoints, type Corpus, groupedByKey, idOf, isLocalPath, isObject, isRetired, type Json, type JsonObject,
   type LoadedFile,

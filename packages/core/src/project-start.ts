@@ -1,8 +1,4 @@
-// `setup` and `log add` (CONTRACT-002 B6; SD-001): what an author states about a
-// project, and its governing records. Only stated values are written, nothing
-// recorded is replaced unless the author names it, and what is missing is shown
-// as missing. The claim and construct registers are the claim and construct
-// records themselves, so no register file is made.
+
 import {
   canonical, type Corpus, idOf, isCalendarDate, isObject, type JsonObject, JsonUnreadable, KINDS, type LoadedFile, parseJson, RECORD_SCHEMA,
   recordPath,

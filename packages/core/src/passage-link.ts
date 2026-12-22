@@ -1,14 +1,4 @@
-// `passage link` (CONTRACT-002 B15): once cited sources' text is held, find the
-// words each chapter citation quotes in that text, copy them into a passage
-// record, and name the passage in the citation record, so that the manuscript
-// browser highlights them. It is pure: given the project's files, it returns
-// every file to write and a row for every citation.
-//
-// A highlight that could be wrong is the worst failure here. A link is made only
-// where the quotation, under the quotation rules, stands in exactly one place
-// that is consistent with the place the chapter cites; every doubt is reported
-// and leaves the citation as it was. Only `passage` is added to a citation
-// record, and the chapter file is not written.
+
 import {
   canonical, idOf, isObject, isRetired, type Json, type JsonObject, loadCorpus, type LoadedFile, type ProjectContent,
 } from "@stemma/records";

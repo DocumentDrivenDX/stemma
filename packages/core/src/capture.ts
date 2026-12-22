@@ -1,7 +1,4 @@
-// Planning source files and what happens to them (CONTRACT-002 B; SD-002 BR-201
-// to BR-212): a new source file from a converted original, new page labels,
-// sealing a person's edits, comparison runs, and reviews. Nothing here touches a
-// file; the caller writes what these functions return.
+
 import {
   type Block, canonical, type Corpus, fileDigest, idOf, isObject, isRecordId, isRetired, type Json, type JsonObject, JsonUnreadable, type LoadedPart,
   KINDS, assembleMarkedText, checkPageSegments, pageLabels, type PageSegment, parseBlocks, parseJson, partFile, readBlocks, readMarkedSlices, RECORD_SCHEMA, recordPath, serializeManifest,

@@ -1,6 +1,4 @@
-// Catalogue lookups (FR-33): the addresses asked, and what is read from the
-// responses. The caller does the fetching; these functions only read text. A
-// response is data, never instructions.
+
 import { canonical, isObject, type Json, type JsonObject, parseJson, KINDS, recordPath, RECORD_SCHEMA, sha256 } from "@stemma/records";
 import { type Actor, InvalidInput } from "./operations.ts";
 

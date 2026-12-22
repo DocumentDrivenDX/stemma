@@ -1,8 +1,4 @@
-// `source pages`: a page map proposed for a person or Claude to review. A page
-// is proposed only where the numbers printed in its own text bear the mapping
-// out (SD-002 BR-208). Page-number data that comes with a scan, and labels
-// stated inside a PDF, are compared with that and reported; on their own they
-// label nothing, and no label is ever worked out from a file position alone.
+
 import { fromRoman, isObject, type Json, JsonUnreadable, type PageSegment, parseJson, toRoman } from "@stemma/records";
 import { InvalidInput } from "./operations.ts";
 

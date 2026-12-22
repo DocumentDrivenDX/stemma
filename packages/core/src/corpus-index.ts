@@ -1,8 +1,4 @@
-// Lookups over one loaded corpus, each made once. Without them every check
-// rescans every record for each item, and a run's time grows with the square of
-// the project. A corpus is not changed after `loadCorpus`: a different one is a
-// different object, and gets its own lookups. Each list keeps the order of
-// `corpus.records` and is shared, so a caller that sorts it copies it first.
+
 import { type Corpus, isRetired, type LoadedFile } from "@stemma/records";
 
 const known = new WeakMap<Corpus, Map<string, unknown>>();
