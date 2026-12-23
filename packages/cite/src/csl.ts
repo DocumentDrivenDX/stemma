@@ -1,18 +1,11 @@
-// Source records projected to CSL-JSON (CONTRACT-006 G2), deterministically and
-// only from what the records hold: no value is supplied, guessed or tidied here.
-// A part (a chapter, a letter in a collection, an article in a volume of
-// proceedings) names its container with a `part_of` relation and takes from it
-// what it does not state itself.
 import { type Corpus, isObject, isRetired, type Json, type JsonObject } from "@stemma/records";
 
 export type CslItem = Record<string, unknown> & { id: string; type: string };
 
-/** Stemma contribution roles that CSL names directly. */
 const NAME_ROLES = new Set([
   "author", "editor", "translator", "recipient", "container-author", "collection-editor", "editorial-director",
   "interviewer", "illustrator", "composer", "director", "original-author", "reviewed-author",
 ]);
-/** What a part takes from its container when it does not state it. */
 const INHERITED = [
   "publisher", "publisher-place", "volume", "edition", "collection-title", "collection-number", "number-of-volumes",
 ];
@@ -20,7 +13,6 @@ const INHERITED = [
 const text = (value: Json | undefined): string | undefined =>
   isObject(value) && typeof value.value === "string" ? value.value : typeof value === "string" ? value : undefined;
 
-/** An EDTF date or interval of years, months and days as CSL date parts. */
 export function dateParts(edtf: string): { "date-parts": number[][] } | undefined {
   const one = (s: string) => {
     const m = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/.exec(s);
@@ -45,7 +37,6 @@ function names(record: JsonObject): Record<string, JsonObject[]> {
   return out;
 }
 
-/** The record's own CSL variables: type, title, names, dates, bib fields, identifiers, extents. */
 function own(record: JsonObject): Record<string, unknown> {
   const item: Record<string, unknown> = {};
   if (typeof record.type === "string") item.type = record.type;
@@ -81,14 +72,6 @@ export function containerOf(corpus: Corpus, record: JsonObject): JsonObject | un
   return target?.kind === "source" && !isRetired(target) ? target : undefined;
 }
 
-/**
- * The CSL item for a source record. A part takes its container's title as
- * `container-title`, the container's authors as `container-author` and its
- * editors as `editor`, and the container's publication details it does not
- * state itself. An article number (`number`) of a journal article that states
- * no page range stands where the page range would, so that a note's page
- * locator is not printed beside it.
- */
 export function cslItem(corpus: Corpus, record: JsonObject): CslItem {
   const item = own(record) as CslItem;
   item.id = String(record.id);
@@ -97,16 +80,12 @@ export function cslItem(corpus: Corpus, record: JsonObject): CslItem {
   if (container) {
     const theirs = own(container);
     if (typeof theirs.title === "string") item["container-title"] ??= theirs.title;
-    // A corporate author of the volume (a committee, a society) is not repeated as
-    // "by …" after each part's own authors; the volume's title and imprint name it.
     const people = Array.isArray(theirs.author) ? (theirs.author as JsonObject[]).filter((n) => n.literal === undefined) : [];
     if (people.length > 0 && item.type !== "personal_communication") item["container-author"] ??= people;
     if (Array.isArray(theirs.editor)) item.editor ??= theirs.editor;
     for (const name of INHERITED) if (theirs[name] !== undefined) item[name] ??= theirs[name];
     if (theirs.issued !== undefined) item.issued ??= theirs.issued;
   }
-  // With no shortened title recorded, the short form uses the main title: the
-  // title before a subtitle that a colon, semicolon or full stop introduces.
   if (item["title-short"] === undefined && typeof item.title === "string") {
     const main = /^(.*?\p{L}{3,})[:;.]\s+\p{Lu}/u.exec(item.title)?.[1];
     if (main) item["title-short"] = main;
@@ -118,7 +97,6 @@ export function cslItem(corpus: Corpus, record: JsonObject): CslItem {
   return item;
 }
 
-/** The source a key names: its citation key, an alias, or its record ID. */
 export function sourceByKey(corpus: Corpus, key: string): JsonObject | undefined {
   const direct = corpus.byId.get(key)?.data;
   if (direct?.kind === "source" && !isRetired(direct)) return direct;
