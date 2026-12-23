@@ -1,7 +1,3 @@
-// Originals: the binaries and files that source files are converted from. They
-// are never written into the project's tracked files. A fetched or supplied
-// original may be kept in `.stemma/originals/<sha256>`, which git ignores;
-// nothing depends on it.
 import { createHash, randomBytes } from "node:crypto";
 import {
   closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync,
@@ -11,7 +7,6 @@ import { extname, join } from "node:path";
 
 const CHUNK = 1 << 20;
 
-/** Hashes a regular file in pieces. `sink` receives each piece. */
 export function hashFile(path: string, sink?: (chunk: Uint8Array) => void): { sha256: string; size: number } {
   const handle = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
   try {
@@ -39,10 +34,6 @@ export interface Original { bytes: Uint8Array; sha256: string; size: number; med
 
 const starts = (bytes: Uint8Array, ...values: number[]) => values.every((v, i) => bytes[i] === v);
 
-/**
- * The type from content. A file name's extension only tells Markdown from other
- * UTF-8 text, which have the same content. Nothing in the file is run.
- */
 export function mediaType(bytes: Uint8Array, name: string): string | undefined {
   const head = new TextDecoder("latin1").decode(bytes.subarray(0, 4096));
   if (head.startsWith("%PDF-")) return "application/pdf";
@@ -51,7 +42,6 @@ export function mediaType(bytes: Uint8Array, name: string): string | undefined {
   if (starts(bytes, 0x49, 0x49, 0x2a, 0x00) || starts(bytes, 0x4d, 0x4d, 0x00, 0x2a)) return "image/tiff";
   if (starts(bytes, 0x50, 0x4b, 0x03, 0x04)) {
     if (head.includes("mimetypeapplication/epub+zip")) return "application/epub+zip";
-    // A DOCX names its main part in the archive's directory.
     return Buffer.from(bytes).includes("word/document.xml")
       ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : undefined;
   }
@@ -68,11 +58,6 @@ export function mediaType(bytes: Uint8Array, name: string): string | undefined {
   return /^\.(md|markdown)$/i.test(extname(name)) ? "text/markdown" : "text/plain";
 }
 
-/**
- * The bytes of a file from a code repository: any UTF-8 text without a null
- * character. It is recorded as plain text whatever it holds, so that no
- * converter reads it as a page or as markup; it is kept line for line.
- */
 export function repositoryOriginal(bytes: Uint8Array): Original {
   let text: string;
   try {
@@ -85,7 +70,6 @@ export function repositoryOriginal(bytes: Uint8Array): Original {
   return { bytes, sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length, media_type: "text/plain" };
 }
 
-/** `textFile`: the file is one from a code repository (`repositoryOriginal`). */
 export function readOriginal(path: string, limit: number, textFile = false): Original {
   let stat;
   try {
@@ -107,13 +91,10 @@ export function readOriginal(path: string, limit: number, textFile = false): Ori
 
 export const cacheDirectory = (root: string): string => join(root, ".stemma/originals");
 
-/** Keeps a copy in the ignored cache, named by its digest. */
 export function cacheOriginal(root: string, bytes: Uint8Array, sha256: string): string {
   const directory = cacheDirectory(root);
   mkdirSync(directory, { recursive: true });
   const target = join(directory, sha256);
-  // A random name opened with `wx` fails if it already exists as a link or file,
-  // so bytes are never written through one planted at the old `.tmp` name.
   const temporary = `${target}.${randomBytes(6).toString("hex")}.tmp`;
   try {
     writeFileSync(temporary, bytes, { flag: "wx" });
@@ -124,10 +105,6 @@ export function cacheOriginal(root: string, bytes: Uint8Array, sha256: string): 
   return target;
 }
 
-/**
- * Finds an original by digest in the cache and the given files or directories.
- * Only files of the recorded size are hashed. Links are not followed.
- */
 export function findOriginal(root: string, wanted: { sha256: string; size: number }, places: string[] = []): string | undefined {
   const queue = [join(cacheDirectory(root), wanted.sha256), ...places];
   for (let i = 0; i < queue.length && i < 100_000; i++) {
