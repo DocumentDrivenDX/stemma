@@ -1,11 +1,3 @@
-// The local server's HTTP surface and its rules (CONTRACT-005 M). Every check
-// but the signature, which covers the body, is made before a body is read, and a
-// refusal holds nothing from the request.
-// No part of a request reaches the file system: the assets are strings in
-// memory, and the routes are compared whole. Nothing is logged.
-//
-// node:http, not Bun.serve: on the pinned Bun only node:http ends a request
-// whose headers or body arrive too slowly.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { DRAWN_TYPES, MOST_ORIGINAL_BYTES } from "../../core/src/original-pages.ts";
 import { MAC_HEADER, MAC_SHAPE, NONCE_HEADER, NONCE_SHAPE, PROOF_HEADER } from "../../core/src/browse-proof.ts";
@@ -18,12 +10,10 @@ import { ProcessGone } from "./process.ts";
 import type { Prove, Session, Signed } from "./session.ts";
 import type { Answer, Verdict } from "./snapshots.ts";
 
-/** Reasons that mean no page was read at all, and that asking again will not change by itself. */
 const UNREAD = new Set(["not_held", "changed", "too_large", "page_count", "unreadable"]);
 export const HOST = "127.0.0.1";
 export const LIMITS = { headerBytes: 16 * 1024, bodyBytes: 64 * 1024, requestMs: 10_000, connections: 64 };
 export const REQUEST_HEADER = "x-stemma-request";
-/** Rule 13 for originals: the largest given, how many are held in memory at once, and how long one may take to be taken. */
 export const ORIGINAL_LIMITS = { bytes: MOST_ORIGINAL_BYTES, held: 2, sendMs: 120_000 };
 
 export const SECURITY_HEADERS: Record<string, string> = {
@@ -36,7 +26,6 @@ export const SECURITY_HEADERS: Record<string, string> = {
   "x-frame-options": "DENY",
 };
 
-/** The pinned pdf.js beyond what is in the page's script: its worker and decoders by path, and the data it asks for by name. */
 export interface PdfAssets {
   scripts: Record<string, string>;
   data: Map<string, Uint8Array>;
@@ -50,7 +39,6 @@ export interface Assets {
 }
 
 const SCRIPT = "text/javascript; charset=utf-8";
-/** What the answer with an original carries in place of the page's policy: it is never a document or a script. */
 export const ORIGINAL_HEADERS: Record<string, string> = {
   "content-security-policy": "default-src 'none'; sandbox; frame-ancestors 'none'",
   "content-disposition": 'attachment; filename="original"',
@@ -62,7 +50,6 @@ const ASSETS: Record<string, ["html" | "js" | "css", string]> = {
   "/app.css": ["css", "text/css; charset=utf-8"],
 };
 
-/** The calls a snapshot answers, by path. */
 const SNAPSHOT_CALLS: Record<string, string> = {
   "/api/boot": "boot", "/api/arras": "arras", "/api/query": "query", "/api/source-view": "source-view", "/api/manuscript": "manuscript", "/api/search": "search",
   "/api/original-page": "original-page", "/api/maps": "maps", "/api/sentences": "sentences", "/api/trace": "trace",
@@ -70,50 +57,34 @@ const SNAPSHOT_CALLS: Record<string, string> = {
 };
 const CALLS = new Set(["/api/session", "/api/status", "/original", "/api/original-highlight", "/api/pages", "/api/pages-pdf", "/pdfjs-data", ...Object.keys(SNAPSHOT_CALLS)]);
 
-/**
- * Where typeset pages come from (CONTRACT-005 M, "Typeset pages"). A request
- * chooses only among the fixed kinds; the files read for one, and the program a
- * preview runs, are fixed by the command, which gives this. Asking for a
- * preview may start one, under the bounds of "Preview".
- */
 export interface TypesetPages {
   pages(kind: PageSource, identity: string): PagesAnswer;
-  /** The PDF of one kind of the data with this identity, when it has this digest. */
   pdf(kind: PageSource, sha256: string, identity: string): Uint8Array | undefined;
-  /** Ends whatever is typesetting. */
   close?(): Promise<void>;
 }
 
-/** Headers a rule reads. Node keeps only the first of some repeats, so a repeat is refused. */
 const ONCE = ["host", "origin", "content-type", "content-length", "transfer-encoding", REQUEST_HEADER, NONCE_HEADER, MAC_HEADER];
 
 export interface ListenOptions {
   assets: Assets;
   session: Session;
   check(): Promise<Verdict>;
-  /** Told of each call that passed every rule. */
   used?(): void;
   limits?: Partial<typeof LIMITS>;
-  /** Where originals are read from. Without it, none is held. */
   originals?: Originals;
   originalLimits?: Partial<typeof ORIGINAL_LIMITS>;
-  /** What reads a page of an original to place a highlight. Without it, none is placed. It is closed with the server. */
   highlighter?: Highlighter;
-  /** Where typeset pages come from. Without it, none is held. */
   typeset?: TypesetPages;
 }
 
-/** An answer whose body is bytes: only ever a successful one. */
 interface Bytes {
   bytes: Uint8Array;
   headers?: Record<string, string>;
-  /** Called when the bytes are taken or given up, and with it whatever holds them. */
   sent?(): void;
 }
 
 export interface Listening {
   port: number;
-  /** `http://127.0.0.1:<port>/` */
   address: string;
   close(): Promise<void>;
 }
@@ -121,7 +92,6 @@ export interface Listening {
 const STALE = (message: string) => refusal(503, "index_stale", message);
 const INTERNAL = refusal(500, "internal_error", "The server failed, which is a Stemma defect.");
 
-/** The body, unless it is longer than allowed. The server's request timeout bounds how long it may take. */
 function readBody(request: IncomingMessage, most: number): Promise<Buffer | undefined> {
   return new Promise((resolve) => {
     const pieces: Buffer[] = [];
@@ -146,7 +116,6 @@ export async function listen(options: ListenOptions): Promise<Listening> {
   let origin = "";
 
   const originalLimits = { ...ORIGINAL_LIMITS, ...options.originalLimits };
-  /** The places for an original held in memory (rule 13). */
   let free = originalLimits.held;
   const waiting: (() => void)[] = [];
   async function hold(): Promise<() => void> {
@@ -165,12 +134,10 @@ export async function listen(options: ListenOptions): Promise<Listening> {
   const send = (response: ServerResponse, status: number, type: string, body: string | Uint8Array, more: Record<string, string> = {}) => {
     if (response.headersSent || response.destroyed) return;
     response.writeHead(status, { ...SECURITY_HEADERS, ...more, "content-type": type, "content-length": Buffer.byteLength(body), connection: "close" });
-    // One request a connection: whatever else is arriving on it is not read.
     response.end(body);
   };
   const answer = (response: ServerResponse, { status, body }: Answer) => send(response, status, "application/json", body);
   const refuse = (response: ServerResponse, status: number, code: string, message: string) => answer(response, refusal(status, code, message));
-  /** An answer to a request whose signature held, with its proof. */
   const proved = (response: ServerResponse, prove: Prove, { status, body }: Answer) =>
     send(response, status, "application/json", body, { [PROOF_HEADER]: prove(status, body) });
 
@@ -185,7 +152,6 @@ export async function listen(options: ListenOptions): Promise<Listening> {
       const value = request.headers[name];
       return typeof value === "string" ? value : undefined;
     };
-    // Rule 2: this also refuses another site's name made to point at this computer (DNS rebinding).
     if (header("host") !== host) return refuse(response, 403, "forbidden_host", "The Host header is not this server's address.");
     const { method, url = "" } = request;
     if (method !== "GET" && method !== "POST") return refuse(response, 405, "method_not_allowed", "Only GET and POST are answered.");
@@ -195,7 +161,6 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     const chunked = header("transfer-encoding") !== undefined;
 
     if (method === "GET") {
-      // `url` is the request line's target as sent: nothing is decoded or resolved.
       const asset = Object.hasOwn(ASSETS, url) ? ASSETS[url]! : undefined;
       const scripts = options.assets.pdf?.scripts ?? {};
       const script = Object.hasOwn(scripts, url) ? scripts[url]! : undefined;
@@ -214,7 +179,6 @@ export async function listen(options: ListenOptions): Promise<Listening> {
       : refuse(response, 401, "unauthorized", "The request is not signed with the secret of this run.");
     const nonce = header(NONCE_HEADER) ?? "";
     const mac = header(MAC_HEADER) ?? "";
-    // The signature covers the body, so only its shape can be told before the body is read.
     if (!NONCE_SHAPE.test(nonce) || !MAC_SHAPE.test(mac)) return unsigned();
     if (length !== undefined && !(Number(length) <= limits.bodyBytes)) return refuse(response, 413, "too_large", "The request body is too large.");
     const bytes = await readBody(request, limits.bodyBytes);
@@ -235,7 +199,6 @@ export async function listen(options: ListenOptions): Promise<Listening> {
 
     const admitted = session.admit(signed);
     if (!admitted) return unsigned();
-    // No proof: a request that was sent before has had its one proved answer.
     if (admitted.verdict === "replayed") return refuse(response, 401, "replayed", "That request has been sent before, or its time is not now.");
     const { prove } = admitted;
     if (admitted.verdict === "too_many") return proved(response, prove, refusal(503, "too_many_calls", "Too many calls in too short a time. Wait a minute."));
@@ -245,7 +208,6 @@ export async function listen(options: ListenOptions): Promise<Listening> {
       if (!("bytes" in made)) return proved(response, prove, made);
       const { bytes: body, headers, sent } = made;
       if (sent) {
-        // What holds the bytes is let go when the answer has been taken, or given up as not taken.
         if (response.destroyed) return sent();
         const late = setTimeout(() => response.destroy(), originalLimits.sendMs);
         response.once("close", () => {
@@ -260,7 +222,6 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     }
   }
 
-  /** The bytes of an original, or why they are not given (CONTRACT-005 M, "Originals"). */
   async function original(process: Extract<Verdict, { state: "current" }>["process"], body: Record<string, unknown>, response: ServerResponse): Promise<Answer | Bytes> {
     const { sha256 } = body;
     if (Object.keys(body).length !== 1 || typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256)) return refusal(400, "bad_request", "The request body is not what this call takes.");
@@ -270,7 +231,6 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     if (!DRAWN_TYPES.includes(recorded.media_type)) return refusal(415, "original_unsupported", "Only PDF originals and PNG or JPEG page images are given.");
     if (recorded.size > originalLimits.bytes) return refusal(422, "original_too_large", `The original is recorded as ${recorded.size} bytes, more than the ${originalLimits.bytes} this server gives.`);
     const release = await hold();
-    // Nobody is left to take it, so it is not read.
     if (response.destroyed) {
       release();
       return INTERNAL;
@@ -288,7 +248,6 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     }
   }
 
-  /** Where a passage's words lie on a page of its original, or why they are not marked (CONTRACT-005 M, "Highlighting on originals"). */
   async function highlight(verdict: Extract<Verdict, { state: "current" }>, body: Record<string, unknown>, response: ServerResponse): Promise<Answer> {
     const asked = await verdict.process.ask("highlight-target", body);
     if (asked.status !== 200) return asked;
@@ -296,15 +255,12 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     const answered = (made: Highlight): Answer => ({ status: 200, body: JSON.stringify({ data_identity: verdict.data_identity, result: made }) });
     if ("highlight" in result) return answered(result.highlight);
     const { target } = result;
-    // Where no highlight can be placed whatever the page shows, the page is read only for an estimate.
-    // So where it cannot be read at all, that stays the reason.
     const kept = (made: Highlight): Highlight => (
       target.refused && made.state === "none" && UNREAD.has(made.reason) ? noHighlight(target.refused) : made
     );
     if (target.size > originalLimits.bytes) return answered(kept(noHighlight("too_large")));
     if (!options.highlighter) return answered(kept(noHighlight("failed")));
     const placed = await options.highlighter.place(target, async () => {
-      // The original read for this counts among those held at once.
       const release = await hold();
       if (response.destroyed || !options.originals) {
         release();
@@ -320,11 +276,9 @@ export async function listen(options: ListenOptions): Promise<Listening> {
         throw error;
       }
     }, () => response.destroyed);
-    // `failed` here may be a passing fault, so it is told as it is.
     return answered(kept(placed));
   }
 
-  /** What there is of one kind of typeset pages, or the bytes of its PDF (CONTRACT-005 M, "Typeset pages"). */
   async function typesetPages(url: string, identity: string, body: Record<string, unknown>, response: ServerResponse): Promise<Answer | Bytes> {
     const { kind, sha256, ...more } = body;
     const wantsPdf = url === "/api/pages-pdf";
@@ -337,7 +291,6 @@ export async function listen(options: ListenOptions): Promise<Listening> {
         : unavailablePages(kind as PageSource, "not_offered", "This server was started without typeset pages.");
       return { status: 200, body: JSON.stringify({ data_identity: identity, result: made }) };
     }
-    // The PDF read for this counts among the originals held at once.
     const release = await hold();
     if (response.destroyed) {
       release();
@@ -354,7 +307,6 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     }
   }
 
-  /** The answer to a call that was accepted. */
   async function respond(url: string, text: string, response: ServerResponse): Promise<Answer | Bytes> {
     let body: Record<string, unknown>;
     try {
@@ -365,12 +317,10 @@ export async function listen(options: ListenOptions): Promise<Listening> {
       return refusal(400, "bad_request", "The body is not a JSON object.");
     }
     options.used?.();
-    // The pinned pdf.js's own data, which no project file is part of, so no scan is waited for. The name is only looked up.
     if (url === "/pdfjs-data") {
       const found = Object.keys(body).length === 1 && typeof body.name === "string" ? options.assets.pdf?.data.get(body.name) : undefined;
       return found ? { bytes: found } : refusal(404, "not_found", "There is no such data of the PDF library.");
     }
-    // The scan this waits for begins after the request arrived.
     const verdict = await options.check();
     if (url === "/api/status") {
       const state = verdict.state === "current" ? { state: "current", data_identity: verdict.data_identity }
@@ -386,7 +336,6 @@ export async function listen(options: ListenOptions): Promise<Listening> {
       if (url === "/api/original-highlight") return await highlight(verdict, body, response);
       return await verdict.process.ask(SNAPSHOT_CALLS[url]!, body);
     } catch (error) {
-      // Only a process that has ended is a reason to wait; anything else would have the page wait for ever.
       if (!(error instanceof ProcessGone)) throw error;
       return STALE("The data this call needed is gone. Stemma is reading the project again.");
     }
@@ -395,16 +344,13 @@ export async function listen(options: ListenOptions): Promise<Listening> {
   const server = createServer({ maxHeaderSize: limits.headerBytes, connectionsCheckingInterval: Math.min(1000, limits.requestMs) } as Parameters<typeof createServer>[0] & object, (request, response) => {
     handle(request, response).catch(() => answer(response, INTERNAL));
   });
-  // Rule 10. Headers and body must both have arrived within the one limit.
   server.headersTimeout = limits.requestMs;
   server.requestTimeout = limits.requestMs;
   server.keepAliveTimeout = 1;
   server.maxConnections = limits.connections;
-  // No client of this server asks to send a body only if invited.
   server.on("checkContinue", (_request, response: ServerResponse) => refuse(response, 417, "bad_request", "Expect is not supported."));
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    // Rule 1: the loopback address and no other.
     server.listen(0, HOST, resolve);
   });
   const { port } = server.address() as { port: number };
