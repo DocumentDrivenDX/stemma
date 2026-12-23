@@ -1,7 +1,3 @@
-// `ingest` (CONTRACT-002 B; PRD Core Pipeline, stages 1 and 2): capture what a
-// plan lists, then for every upstream record find its original, convert it again
-// and compare, make the lookups that are listed and missing, and check. Run
-// again at any time; it adds only what is missing or out of date.
 import { dirname, resolve } from "node:path";
 import {
   assertValid, capturedTitle, checkRepositoryName, currentRun, InvalidInput, recordedValue, sourceIdOf, LIMITS, printable, reconversions, repositoryFile, type RepositoryName, type Resolver, RESOLVERS,
@@ -44,7 +40,6 @@ const asOriginal = (bytes: Uint8Array, name: string): Original => {
   return { bytes, sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length, media_type: type };
 };
 
-/** A plan entry's `repository_file`: which file of which repository the author says it is. */
 function planRepository(entry: JsonObject, label: string): RepositoryName | undefined {
   if (entry.repository_file === undefined) return undefined;
   const held = isObject(entry.repository_file) ? entry.repository_file : {};
@@ -61,7 +56,6 @@ function planRepository(entry: JsonObject, label: string): RepositoryName | unde
   return { repository, commit, path };
 }
 
-/** What a raw address gave is taken for the file only if it was not led elsewhere, and is not a page about it. */
 function refuseUnlessRaw(response: { bytes: Uint8Array; url: string }, file: RepositoryName): void {
   const problem = rawAddressProblem(response.url, file);
   if (problem) throw new FetchRefused(`The address led to ${printable(response.url)}. ${problem}`);
@@ -71,7 +65,6 @@ function refuseUnlessRaw(response: { bytes: Uint8Array; url: string }, file: Rep
   }
 }
 
-/** A file that cannot be converted stops ingest. What it finished before that file is whole, and stays. */
 const during = <T>(work: Promise<T>): Promise<T> => work.catch((error) => {
   if (!(error instanceof InvalidInput)) throw error;
   throw new CommandError(5, "invalid_input", `${error.message} No source file or record was written for it; what ingest wrote before it stays.`);
@@ -81,16 +74,13 @@ export async function ingest(options: Options, check: (options: Options) => numb
   const actor = requireActor(options, "ingest records who ran it");
   const root = requireProject(options);
   const places = (options.originals ?? []).map((p) => resolve(root, p));
-  // FEAT-002 PIP-03: by default one line per source and a summary; --full prints each stage's lines as they come.
   const full = options.full === true;
   const say = (line: string) => {
     if (options.format === "text") process.stdout.write(`${line}\n`);
   };
-  /** A stage's heading or total: printed where it happens with --full, and in the summary otherwise. */
   const totals: string[] = [];
   const total = (line: string) => (full ? say(line) : totals.push(line));
   const heading = (line: string) => full && say(line);
-  /** What was done for one source. `brief` is its part of the source's one line; null leaves it to --full. */
   const bySource = new Map<string, string[]>();
   const about = (label: string, detail: string, brief: string | null = detail) => {
     if (full) return say(`  ${label}: ${detail}`);
@@ -98,11 +88,9 @@ export async function ingest(options: Options, check: (options: Options) => numb
     if (brief !== null) said.push(brief);
     bySource.set(label, said);
   };
-  /** A part of a source's one line that --full does not print. */
   const brief = (label: string, line: string) => full || about(label, line);
   const unversioned: string[] = [];
   const { entries: given, base } = planEntries(options, root);
-  // A plan names each source by its ID or a citation key (FEAT-002 ITR-05). All are resolved before anything is captured.
   const named = openCorpus(root);
   const entries = given.map((entry, n): JsonObject & { source: string } => {
     const source = text(entry.source);
@@ -131,10 +119,8 @@ export async function ingest(options: Options, check: (options: Options) => numb
     let original: Original;
     let retrieved = text(entry.retrieved_at);
     const file = text(entry.file);
-    // The addresses the original came from: the one asked and, where it was fetched, the one that answered.
     const cameFrom = url ? [url] : [];
     const repository = planRepository(entry, label);
-    // A repository file's address is fetched again later, so only its raw address at the commit is ever recorded.
     const wrongAddress = repository && url ? rawAddressProblem(url, repository) : undefined;
     if (wrongAddress) {
       about(label, `${printable(wrongAddress)} Nothing was asked and nothing was captured.`);
@@ -176,13 +162,10 @@ export async function ingest(options: Options, check: (options: Options) => numb
       auxiliary.push({ role: String(aux.role), url: String(aux.url), sha256: createHash("sha256").update(found).digest("hex"), size: found.length });
       if (aux.role === "page_numbers") pageNumbers = resolve(base, path);
     }
-    // Stated, or read by a rule; never guessed (FR-99).
     const stated = text(entry.version);
     const read = readVersion(cameFrom, versionPath);
-    // A repository file's commit, which the plan gives, is its version unless the plan states another.
     const planned = stated ?? repository?.commit;
     const version: SourceVersion | undefined = planned ? { version: planned, version_basis: "plan" } : read;
-    // What the page states about itself, read by script (CONTRACT-001 G, "Page dates").
     const dates = repository ? [] : pageDatesIn(original.bytes, original.media_type);
     const id = `${KINDS.upstream!.prefix}${randomToken()}`;
     const now = new Date().toISOString().replace(/\.\d+Z$/, "Z");
@@ -239,7 +222,6 @@ export async function ingest(options: Options, check: (options: Options) => numb
     const label = String(corpus.byId.get(String(data.source))?.data?.citation_key ?? data.source);
     const mine = [...corpus.texts].filter(([, t]) => t.manifest.data!.source === data.source && !isRetired(t.manifest.data!)
       && list((t.manifest.data!.original as JsonObject).files).some((f) => f.sha256 === data.sha256));
-    // A current comparison need not be made again; --reconvert makes it all the same.
     const wanted = { sha256: String(data.sha256), size: Number(data.size) };
     let path = findOriginal(root, wanted, places);
     const others: Other[] = [];
@@ -249,20 +231,16 @@ export async function ingest(options: Options, check: (options: Options) => numb
     const told = (line: string) => about(label, line.startsWith(prefix) ? line.slice(prefix.length) : line.trim());
     if (!path && options.fetch) path = await fetchOriginal(root, data, label, told, absent.length > 0 ? others : undefined);
     else if (path && absent.length > 0 && Array.isArray(data.locations)) about(label, "the recorded original is in .stemma/originals/ or a place given with --originals, so no address was asked.", null);
-    // The digest was matched when the file was found; it is read as that kind of original.
     const fromRepository = isObject(data.repository_file);
     const original = path ? { ...readOriginal(path, LIMITS.input_bytes, fromRepository), media_type: String(data.media_type), name: path } : undefined;
-    // Text that is not here is written again first, so that it can then be compared like any other.
     for (const [, loaded] of absent) {
       const entry = entries.find((e) => e.source === data.source && text(e.url) === text(data.url));
       if (original) {
         about(label, (await restoreText(root, loaded, original, entry, base, markedLayout)).said);
         continue;
       }
-      // Bytes that are not the original may still hold the same text. Only the manifest's digests can say so.
       let restored = false;
       for (const other of others) {
-        // A repository file is read as lines whatever its content looks like.
         if (!fromRepository && mediaType(other.bytes, new URL(other.url).pathname) !== data.media_type) continue;
         const done = await restoreText(root, loaded, { ...other, size: other.bytes.length, media_type: String(data.media_type), name: other.url }, entry, base, markedLayout, other.url);
         about(label, done.said);
@@ -284,7 +262,6 @@ export async function ingest(options: Options, check: (options: Options) => numb
     }
     if (mine.length > 0 && todo.length === 0) brief(label, "comparison current");
     for (const { id, loaded, standing } of todo) {
-      // Already reported above.
       if (loaded.notHeld) continue;
       if (!loaded.usable) {
         about(label, `${loaded.directory} is damaged, so it was not compared.`);
@@ -337,7 +314,6 @@ export async function ingest(options: Options, check: (options: Options) => numb
   }
   total(`  ${made} lookup(s) made, ${saved} already saved.`);
 
-  // A source whose record has no title, where its capture states one, is offered the copy (FEAT-002 ITR-06).
   const titled = openCorpus(root);
   const untitled: string[] = [];
   for (const source of new Set(upstreams.map((u) => String(u.data!.source)))) {

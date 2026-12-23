@@ -1,4 +1,3 @@
-// `ruling record` and `ruling list`.
 import { rulingListCommand, rulingRecordCommand } from "../rulings.ts";
 import { type CommandGroup, FLAG, STRING } from "./command.ts";
 

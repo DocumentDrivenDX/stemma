@@ -1,5 +1,3 @@
-// `restricted set`, `restricted get` and `restricted mark` (CONTRACT-002 B12).
-// Only `get` prints a position. No other line, result or error here holds one.
 import {
   entryText, guardedEntries, InvalidInput, MARK_LIMITS, planRestrictedMark, planRestrictedSet, printable, renderFindings, type RestrictedEntry,
   restrictedMatcher, restrictedResults, type Result,
@@ -14,11 +12,6 @@ import { shownPath, shownResults } from "./scan.ts";
 
 const REACHED = "Git history, earlier exports, builds and pages, and anything already sent to a model may still hold the position; nothing done now recalls them. `scan release <output folder>` searches earlier outputs.";
 
-/**
- * Reads, changes and writes one entry under its lock, and gives what was
- * written. Without the lock, the later of two commands would drop the value the
- * earlier one stored, which would then no longer be looked for.
- */
 function rewrite<T>(directory: string, id: string, change: (held: RestrictedEntry | undefined) => { entry: RestrictedEntry; made: T }): T {
   try {
     return withEntryLock(directory, id, () => {
@@ -35,7 +28,6 @@ function rewrite<T>(directory: string, id: string, change: (held: RestrictedEntr
   }
 }
 
-/** The entry held for one location. One that cannot be read is never overwritten. */
 function entryOf(directory: string, id: string) {
   const read = readStore(directory);
   if (read.unreadable.includes(id) || read.unreadable.includes("the store itself")) {
@@ -44,7 +36,6 @@ function entryOf(directory: string, id: string) {
   return { read, entry: read.entries.find((e) => e.location_id === id) };
 }
 
-/** Where stored values stand in the project's files now: positions only, and no path that itself holds one. */
 const found = (corpus: Corpus, directory: string): Result[] => {
   const read = readStore(directory);
   return shownResults(restrictedResults(corpus, read).filter((r) => r.open), restrictedMatcher(guardedEntries(corpus, read)));
@@ -58,14 +49,12 @@ export function restrictedSet(options: Options, id: string | undefined): number 
   if (!id) throw usageError("restricted set needs a location ID.");
   if (!options.input) throw usageError("restricted set needs --input - (standard input), or --input <file> outside the project.");
   const root = requireProject(options);
-  // A file inside the project can be committed, which is what the store is there to prevent.
   if (options.input !== "-" && insideProjectTree(root, resolve(root, options.input))) {
     throw new InvalidInput("The input file is inside the project, or the git repository that holds it, where git can take it in. Delete that file, check that git does not hold it, and pass the value on standard input (--input -).");
   }
   const input = readInput(root, options.input);
   const corpus = openCorpus(root);
   const { directory } = storeDirectory(options, root, corpus);
-  // Whatever could refuse the input is asked before the store is touched.
   planRestrictedSet(corpus, id, input, undefined);
   const entry = rewrite(directory, id, (held) => {
     const entry = planRestrictedSet(corpus, id, input, held);
@@ -115,7 +104,6 @@ export function restrictedMark(options: Options, id: string | undefined): number
   let directory: string | undefined;
   if (plan.store) {
     ({ directory } = storeDirectory(options, root, corpus));
-    // The store first: if writing the record then fails, the value is in both places rather than in neither.
     plan = rewrite(directory, id, (held) => {
       const made = planRestrictedMark({ ...asked, held });
       return { entry: made.store!, made };
@@ -128,7 +116,6 @@ export function restrictedMark(options: Options, id: string | undefined): number
   stage(root, corpus, plan.files);
   const after = openCorpus(root);
   const problems = written(root, plan.files.map((f) => f.path)).filter((r) => r.open);
-  // Where nothing moved, the store need not be reachable for the mark to take effect.
   let open: Result[] = [];
   let digestIn = plan.digest_in;
   try {

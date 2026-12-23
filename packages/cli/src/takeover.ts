@@ -1,6 +1,3 @@
-// The `takeover` command (CONTRACT-002 B; CONTRACT-003 F and I). The original
-// and any reference library are read and never written. Everything the intake
-// makes is written together or not at all.
 import { statSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { type Actor, PDF_MANUSCRIPT_LIMITS, PdfRefused, renderTakeover, renderTakeoverAgain } from "@stemma/core";
@@ -16,10 +13,8 @@ import { pdfFactsPort } from "./pdf-reading.ts";
 
 const SOFTWARE: Actor = { kind: "software", name: "stemma takeover" };
 
-/** A library's format, by the end of its name, as reference tools write them. */
 const LIBRARY_FORMATS: Record<string, LegacyFormat> = { ".bib": "biblatex", ".biblatex": "biblatex", ".json": "csl_json", ".ris": "ris" };
 
-/** Reads a file the author names, refusing one over its limit by name. */
 function readNamed(root: string, file: string, limit: number): Uint8Array {
   try {
     const stat = statSync(resolve(root, file));
@@ -28,7 +23,6 @@ function readNamed(root: string, file: string, limit: number): Uint8Array {
     }
   } catch (error) {
     if (error instanceof CommandError) throw error;
-    // Reported by the read below.
   }
   return namedFile(root, file, limit)!;
 }
@@ -39,13 +33,11 @@ function libraryOf(root: string, file: string): LibraryFile {
   return { name: basename(file), bytes: readNamed(root, file, LEGACY_LIMITS.fileBytes), format };
 }
 
-/** Whether a file is read as a PDF: by what it starts with, or by its name where it is no archive, as a Word file is. */
 function isPdf(name: string, bytes: Uint8Array): boolean {
   const start = Buffer.from(bytes.subarray(0, 5)).toString("latin1");
   return start === "%PDF-" || (extname(name).toLowerCase() === ".pdf" && !start.startsWith("PK"));
 }
 
-/** The manuscript's PDF read in a process of its own, under its bounds (CONTRACT-003 I, "Limits and damage"). */
 async function readPdfFile(name: string, bytes: Uint8Array, file: string): Promise<PdfReading> {
   try {
     return await readPdfManuscript(pdfFactsPort(workerCommand("highlight-worker")), { name, bytes });
@@ -115,7 +107,6 @@ export async function takeover(options: Options, named: string[]): Promise<numbe
     }
   });
 
-  // The originals are only ever read (INT-03). This says so from the files, not from the code.
   for (const [original, digest, limit] of digests) {
     if (sha256(namedFile(root, original, limit)!) !== digest) {
       throw new CommandError(5, "stale_input", `${original} changed while it was being read. What was written reflects it as it was first read.`, [original]);
@@ -137,7 +128,6 @@ export async function takeover(options: Options, named: string[]): Promise<numbe
   return report(options, root, plan.report);
 }
 
-/** Saves a report, and returns where. */
 function save(root: string, name: string, made: IntakeReport | AgainReport): string {
   const path = `.stemma/reports/${name}.json`;
   writeProjectFile(root, path, canonical(made));

@@ -1,8 +1,3 @@
-// `excerpt` (CONTRACT-002 G): a bounded piece of source text, or a citation or
-// quotation shown in its source. Source text and everything else from a record
-// is untrusted data: what lies in a data block is between lines carrying a token
-// the data does not hold, other values are put on one line, and hidden
-// characters are shown.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -22,7 +17,6 @@ const line = (value: string): string => showControls(value).replace(/[\n\t]+/g, 
 const block = (mark: string, heading: string, text: string): string[] =>
   [`--- ${mark} begin: ${line(heading)}`, showControls(text), `--- ${mark} end`];
 
-/** The quotation marked inside its context, the marks carrying the token. */
 const marked = (mark: string, before: string, quoted: string, after: string): string =>
   `${before}[[${mark} quotation>>${quoted}<<${mark} quotation]]${after}`;
 
@@ -51,7 +45,6 @@ const workWords = (work: WorkName): string =>
 
 const place = (locator: { label: string; value: string }): string => line(`${locator.label} ${locator.value}`);
 
-/** Whether a file with each recorded digest is in the originals cache or the project. It is found by hashing, now. */
 function heldOriginals(root: string, passages: SourceView[]): Record<string, boolean> {
   const held: Record<string, boolean> = {};
   for (const file of passages.flatMap((p) => p.original?.files ?? [])) {
@@ -59,7 +52,6 @@ function heldOriginals(root: string, passages: SourceView[]): Record<string, boo
     try {
       held[file.sha256] = findOriginal(root, file, [root]) !== undefined;
     } catch {
-      // A file or directory that cannot be read: nothing can be said, so nothing is.
     }
   }
   return held;
@@ -150,7 +142,6 @@ function viewText(made: ViewExcerpt, held: Record<string, boolean>): string {
   return [...lines, MODEL_NOTICE].join("\n");
 }
 
-/** The quotations of the project's report (CONTRACT-006 I). */
 function reportQuotations(root: string): unknown[] {
   const path = join(root, projectRelative(root, "report/report.json"));
   let spec: unknown;

@@ -1,10 +1,3 @@
-// The process that typesets one preview for the served explorer (CONTRACT-005 M,
-// "Preview"). It reads the project, typesets it as `build draft` would with no
-// image converter named, into the temporary folder the command made, with the
-// pinned Typst where it is already installed, and links its sentences. It
-// fetches nothing, runs nothing but that Typst, writes nothing in the project,
-// opens no listener and gets no secret. It leads its own process group, so that
-// the command ends it and the typesetter together.
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { manuscriptOf, type Parity } from "@stemma/core";
@@ -46,7 +39,6 @@ async function typesetPreview(corpus: Corpus, shown: (text: string) => string, {
   if (typst === undefined) {
     return none("typst_not_installed", `The pinned Typst ${TYPST_VERSION} is not installed on this computer, and a preview downloads nothing. Run \`build draft\` once, or ask your assistant to: it fetches and checks it. Then open the preview again.`);
   }
-  // No converter is named, so no program of the author's is ever run for a request.
   const planned = await planImages(corpus, root);
   mkdirSync(directory, { recursive: true });
   const typeset = await typesetBook(corpus, planned, "draft", typst, directory);
@@ -69,14 +61,12 @@ async function typesetPreview(corpus: Corpus, shown: (text: string) => string, {
   return { made: { pages, parity, problems: problems.map(shown) } };
 }
 
-/** The folders of this run, none of which the page is told. */
 const placesOf = (...places: (string | undefined)[]): string[] => places.filter((place): place is string => place !== undefined);
 
 process.on("disconnect", () => process.exit(0));
 process.once("message", (work: PreviewWork) => {
   void guard(work.memory)
     .then(() => preview(work))
-    // Reached only where the project could not be read at all.
     .catch((error: unknown) => none("failed", `The preview could not be made: ${previewWords(undefined, placesOf(work.root, work.data, work.directory))(error instanceof Error ? error.message : String(error))}`))
     .then((answer) => process.send!(answer));
 });

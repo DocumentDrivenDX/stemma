@@ -1,5 +1,3 @@
-// The source commands (CONTRACT-002 B): capture and convert, labels, sealing a
-// person's edits, comparisons, reviews, coverage, passages, and lookups.
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -32,7 +30,6 @@ const readJson = (bytes: Uint8Array, what: string): JsonObject => {
     const { value } = parseJson(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     if (isObject(value)) return value;
   } catch {
-    // Reported below.
   }
   throw new InvalidInput(`${what} is not one readable JSON object.`);
 };
@@ -106,18 +103,14 @@ export interface ConvertRequest {
   root: string;
   corpus: Corpus;
   originals: Original[];
-  /** The first original as the caller named it. */
   named: string;
   options: Options;
   actor: { kind: "person" | "model" | "software"; name: string };
   identity?: JsonObject;
-  /** The version of what was acquired and how it was learned; the caller settles both. */
   version?: SourceVersion;
-  /** For a file from a code repository, which one the author says it is. Its one original is kept line for line. */
   repository?: RepositoryName;
 }
 
-/** The file --repository, --commit and --path name: all three or none. */
 export function namedRepository(options: Options): RepositoryName | undefined {
   const { repository, commit, path } = options;
   if (repository === undefined && commit === undefined && path === undefined) return undefined;
@@ -129,28 +122,22 @@ export function namedRepository(options: Options): RepositoryName | undefined {
   return name;
 }
 
-/** The same name from the upstream record that holds one. */
 export const repositoryOf = (record: JsonObject | undefined): RepositoryName | undefined => {
   const held = record?.repository_file;
   return isObject(held) ? { repository: String(held.repository), commit: String(held.commit), path: String(held.path) } : undefined;
 };
 
-/** What is said where bytes already recorded are named as another file: one set of bytes is one original (FR-98). */
 export const heldAs = (held: RepositoryName): string => (
   `These bytes are already recorded for this source as ${held.path} at commit ${held.commit} of ${held.repository}. A file that is the same at two commits is one original.`);
 
-/** The lines that say which repository file a new record holds, and what its blob id shows. */
 export const repositoryLines = (file: RepositoryFile): string[] =>
   [printable(`  repository file: ${file.path} at commit ${file.commit} of ${file.repository}`), printable(`  ${blobWords(file)}`)];
 
-/** A record made before Stemma kept the basis has a version and none. */
 export interface SourceVersion { version: string; version_basis?: VersionBasis }
 
-/** The line that says which version a new record holds. */
 export const versionLine = (held: SourceVersion | undefined): string => `  version: ${versionWords(held?.version, held?.version_basis)}`;
 
 function sameText(corpus: Corpus, plan: SourceTextPlan, repository?: RepositoryFile) {
-  // Equal lines from another commit or path are another capture.
   const named = (value: unknown) => canonical(isObject(value) ? value : null);
   for (const [text, loaded] of corpus.texts) {
     const data = loaded.manifest.data!;
@@ -162,7 +149,6 @@ function sameText(corpus: Corpus, plan: SourceTextPlan, repository?: RepositoryF
   return undefined;
 }
 
-/** Converts and writes one source file. Shared by `source convert` and `ingest`. */
 export async function convertAndWrite(request: ConvertRequest) {
   const { root, corpus, originals, options, actor } = request;
   const base = root;
@@ -202,7 +188,6 @@ export async function convertAndWrite(request: ConvertRequest) {
     }
     if (tool) converted.tools = [tool, ...converted.tools.filter((t) => t.name !== "unknown" && t.name !== tool.name)];
     if (method === "ocr") converted.recognition = options.recognition ?? `${tool!.name} ${tool!.version}`;
-    // Whether the supplied pages are all of the original's pages is known only where they can be counted.
     const count = original?.media_type === "application/pdf" ? (await readPdfCopy(original.bytes, request.named)).pages.length : undefined;
     if (count !== undefined && converted.parts.length === count && !transcription) converted.page_count = count;
     else {
@@ -243,7 +228,6 @@ export async function convertAndWrite(request: ConvertRequest) {
   };
   let plan = planSourceText(corpus, planRequest);
   const labelled = converted.parts.filter((p) => p.label.status === "labelled").length;
-  // The same conversion run again for the same source is already held: nothing is duplicated.
   const repeated = sameText(corpus, plan, repository);
   if (repeated) return { plan: { ...plan, text: repeated.text, directory: repeated.directory }, converted, notes, labelled, repository, repeated: true };
   if (runBeforeProjectWrite(root)?.migrationDigest) {
@@ -253,7 +237,6 @@ export async function convertAndWrite(request: ConvertRequest) {
   return { plan, converted, notes, labelled, repository, repeated: false };
 }
 
-/** Whether the named source's capture of this very file says it is from a repository, which decides how it is read. */
 function capturedAsRepository(corpus: Corpus, source: string | undefined, path: string): boolean {
   if (source === undefined) return false;
   const id = String(findSource(corpus, source).data!.id);
@@ -263,16 +246,13 @@ function capturedAsRepository(corpus: Corpus, source: string | undefined, path: 
     const { sha256 } = hashFile(path);
     return mine.some((f) => f.data!.sha256 === sha256);
   } catch {
-    // What cannot be read is reported when it is read.
     return false;
   }
 }
 
-/** What `source capture` already recorded about these originals, so that it is not typed again. */
 function asCaptured(corpus: Corpus, options: Options, originals: Original[]): { options: Options; upstream?: JsonObject } {
   const held = originals.flatMap((o) => holdersOf(corpus, o.sha256));
   if (options.source === undefined) {
-    // One that a source file already holds is refused where the conversion is planned.
     const mapped = [...corpus.texts.values()].some((t) => !isRetired(t.manifest.data!)
       && originals.some((o) => JSON.stringify(t.manifest.data!.original).includes(o.sha256)));
     if (held.length > 0 && !mapped) {
@@ -293,11 +273,6 @@ function asCaptured(corpus: Corpus, options: Options, originals: Original[]): { 
   };
 }
 
-/**
- * What the author states, or else what the capture recorded, which is nothing
- * where it recorded nothing. Only where no capture is recorded is the address
- * the author names read by the rules.
- */
 function convertedVersion(given: Options, upstream: JsonObject | undefined, origin: string | undefined): SourceVersion | undefined {
   if (given["source-version"]) return { version: given["source-version"], version_basis: "author" };
   if (!upstream) return origin ? readVersion([origin]) : undefined;
@@ -323,7 +298,6 @@ export async function sourceConvert(given: Options, files: string[]): Promise<nu
   if (!options["acquired-at"] || !TIME.test(options["acquired-at"])) {
     throw usageError("source convert records when you got the original and does not guess it: give --acquired-at, for example 2026-01-05T09:58:00Z.");
   }
-  // A repository file's commit, which the author gives, is its version unless something else was stated or recorded.
   const version = convertedVersion(given, upstream, repository ? undefined : options.origin)
     ?? (named ? { version: named.commit, version_basis: "author" as const } : undefined);
   const done = await convertAndWrite({
@@ -386,13 +360,11 @@ export function sourceSeal(options: Options, text: string | undefined): number {
   return 0;
 }
 
-/** Whether Stemma made a source file's text from its original, and so can make it again. */
 export function canConvertAgain(conversion: JsonObject, media: string): boolean {
   const used = (conversion.tools as JsonObject[]).map((t) => String(t.name));
   return media === "application/pdf" ? used.includes("pdfjs-dist") : !IMAGE_TYPES.includes(media) && ["born_text", "markup"].includes(String(conversion.method));
 }
 
-/** Converts an original again with a source file's recorded settings and compares each part, recording nothing. */
 async function compareAgain(corpus: Corpus, id: string, original: Original & { name: string }, actor: ConvertRequest["actor"]) {
   const text = corpus.texts.get(id);
   if (!text) throw new InvalidInput(`No readable source file has the ID ${id}.`);
@@ -407,7 +379,6 @@ async function compareAgain(corpus: Corpus, id: string, original: Original & { n
   const labels = new Map(text.parts.map((p) => [p.index, {
     status: String(p.front.label_status) as "labelled", ...(typeof p.front.label === "string" ? { label: p.front.label } : {}),
   }]));
-  // The rules the text was made with, so that a later change of rules is not read as a difference.
   const version = recordedConverter(data);
   const rules = rulesFor(version ?? "") ?? CONVERTER_VERSION;
   const { converted } = await convertOriginal(original, { recognized: conversion.method === "ocr", labels, version: rules, ...(isObject(tie.repository_file) ? { lines: true } : {}) });
@@ -421,16 +392,9 @@ async function compareAgain(corpus: Corpus, id: string, original: Original & { n
   return { plan, rules };
 }
 
-/** Converts an original again with a source file's recorded settings, compares each part, and records the comparison as asked. */
 export async function reconvert(
   root: string, corpus: Corpus, id: string, original: Original & { name: string }, actor: ConvertRequest["actor"],
-  /** A current comparison, when one exists: a result that repeats it is not recorded again. */
   standing?: JsonObject,
-  /**
-   * Whether a comparison in which nothing differs is recorded. `ingest` says no: a fresh conversion by the same
-   * converter that made the text agrees with it by construction, so a file per source says nothing. It still records
-   * every difference, and a clean one where an earlier comparison of this source file exists, so that the newest wins.
-   */
   keepClean = true,
 ) {
   const made = await compareAgain(corpus, id, original, actor);
@@ -473,7 +437,6 @@ export function sourceCompare(options: Options, id: string | undefined): number 
   const root = requireProject(options);
   const corpus = openCorpus(root);
   const bytes = namedFile(root, options.with, LIMITS.text_bytes)!;
-  // A comparison records differing words, so a download stamp goes first.
   const pages = normalizeText(new TextDecoder().decode(bytes)).split("\f").map((page) => removeStamps(page).text);
   if (pages.length > 1 && !/\S/u.test(pages.at(-1)!)) pages.pop();
   const text = corpus.texts.get(id);
@@ -553,7 +516,6 @@ export function coverage(options: Options, id: string | undefined): number {
   const texts = [...corpus.texts].filter(([t, v]) => (!id || t === id) && !isRetired(v.manifest.data!));
   if (id && texts.length === 0) throw new InvalidInput(`No source file in effect has the ID ${id}.`);
   const verification = texts.map(([, text]) => coverageOf(corpus, text, tools()));
-  // Which version each was converted from (FR-99). One that records none is coverage, never a finding.
   const versions = texts.map(([text, loaded]) => {
     const tie = loaded.manifest.data!.original as JsonObject;
     return {
@@ -581,7 +543,6 @@ export function passageFind(options: Options, words: string | undefined): number
   const { found, total } = searchPassages(corpus, source, words);
   const texts = new SourceTexts(corpus);
   const unusable = texts.of(source).unusable;
-  // A locator may hold a heading's words, so it is the source's data too.
   const lines = found.length === 0 ? ["The words were not found in this source's text."] : found.flatMap((f) => [
     `${f.address}`,
     `  ${printable(f.places.join("; "))}; ${f.match === "loose" ? "loose match (another case, or part of a word)" : `${f.match} match`}${f.locator ? `; ${f.locator.label} ${printable(f.locator.value)}` : "; no locator can be copied here"}`,
@@ -621,7 +582,6 @@ export function passageCapture(options: Options): number {
   return reportRecords(options, written(root, [record.path]), `${head}\n`, result);
 }
 
-/** Makes one lookup and saves its response. A refused or failed request writes nothing. */
 export async function lookUp(root: string, source: string, resolver: Resolver, scheme: string, value: string, actor: ConvertRequest["actor"]) {
   const url = lookupAddress(resolver, value);
   const response = await fetchBytes(url, USER_AGENT, 10 * 1024 * 1024);
@@ -632,7 +592,6 @@ export async function lookUp(root: string, source: string, resolver: Resolver, s
   return record;
 }
 
-/** Saves the Crossref chapter list for each source's ISBN. A missing ISBN fetches nothing. */
 async function resolveChapters(options: Options, root: string, sources: string[], actor: ConvertRequest["actor"]): Promise<number> {
   const corpus = openCorpus(root);
   const lines: string[] = [];
@@ -694,13 +653,11 @@ export async function resolveCommand(options: Options, sources: string[]): Promi
   const lines: string[] = [];
   const made: string[] = [];
   let failed = false;
-  // Every name is resolved before any lookup is made, so that a mistake makes no request.
   for (const source of sources.map((name) => sourceIdOf(corpus, name))) {
     const wanted = via ? [{ resolver: via, scheme: via === "crossref" ? "doi" : "ia", value: options.identifier! }]
       : corpus.records.filter((f) => f.data?.kind === "upstream" && f.data.source === source && !isRetired(f.data))
         .flatMap((f) => (Array.isArray(f.data!.lookups) ? f.data!.lookups.filter(isObject) : []))
         .map((l) => ({ resolver: String(l.resolver) as Resolver, scheme: String((l.identifier as JsonObject).scheme), value: String((l.identifier as JsonObject).value) }));
-    // With none listed there, the identifiers on the source record are looked up.
     if (wanted.length === 0) {
       const held = corpus.byId.get(source)!.data!.identifiers;
       for (const i of Array.isArray(held) ? held.filter(isObject) : []) {
@@ -730,18 +687,11 @@ export async function resolveCommand(options: Options, sources: string[]): Promi
   return failed ? 1 : 0;
 }
 
-/** What `check` remembers on this computer, in the git-ignored `.stemma/`: that a source file's text agreed with its original as it stood. */
 const REMEMBERED = ".stemma/reconverted.json";
 const CHECKING: ConvertRequest["actor"] = { kind: "software", name: "stemma check" };
 
 interface Remembered { original_sha256: string; rules: string; pages: Record<string, string> }
 
-/**
- * Converts again, for `check`, each source file whose original is in `.stemma/originals/`, and says whether the text
- * still agrees with it, a person's corrections undone. Nothing is committed: a conversion that nothing since has
- * changed is remembered here, so that the next check need not make it again. A source file whose original is not
- * here is left out, and `check` says it was not compared.
- */
 export async function freshComparisons(root: string, corpus: Corpus): Promise<Map<string, FreshComparison>> {
   const out = new Map<string, FreshComparison>();
   let memory: Record<string, Remembered> = {};

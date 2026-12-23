@@ -1,4 +1,3 @@
-// `specialist export` and `specialist import` (CONTRACT-002 B18).
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
@@ -33,7 +32,6 @@ function realTarget(path: string): string {
   return join(realpathSync(head), ...rest);
 }
 
-/** Validates `--sheet <file>` is safe to write/refresh, does not collide with `--out` or `--from-sheet`, and returns existing contents if present. */
 function checkSheetTarget(root: string, path: string, outDir: string, fromSheetPath?: string): string | undefined {
   const refuse = (why: string): never => {
     throw new CommandError(5, "output_refused", `Nothing was written. ${path} cannot be used for --sheet. ${why}`, [path]);
@@ -59,7 +57,6 @@ function checkSheetTarget(root: string, path: string, outDir: string, fromSheetP
         refuse("--sheet cannot point to the same file as --from-sheet, because refreshing would overwrite the source ledger.");
       }
     } catch {
-      // Handled when reading --from-sheet.
     }
   }
   const existing = lstatSync(path, { throwIfNoEntry: false });
@@ -69,7 +66,6 @@ function checkSheetTarget(root: string, path: string, outDir: string, fromSheetP
   return readFileSync(path, "utf8");
 }
 
-/** Refuses overwriting an existing `questions.json` in `outDir` that already contains typed answers (I4). */
 function checkExistingPacketAnswers(outDir: string): void {
   const existingQuestions = join(outDir, "questions.json");
   if (!existsSync(existingQuestions)) return;
@@ -90,7 +86,6 @@ function checkExistingPacketAnswers(outDir: string): void {
     }
   } catch (error) {
     if (error instanceof CommandError) throw error;
-    // Unparseable file is replaced safely below.
   }
 }
 
@@ -198,7 +193,6 @@ export function specialistExport(options: Options): number {
   if (withheldParts.length > 0) lines.push(`Withheld before export: ${withheldParts.join(", ")}.`);
   lines.push("Nothing was sent anywhere. Review the packet before sending; no source originals are attached.");
 
-  // Omit full `items` text from stdout JSON so coordinate-shaped text is never printed to stdout (I1).
   emit(
     options,
     {

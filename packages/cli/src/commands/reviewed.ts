@@ -1,4 +1,3 @@
-// `unreviewed list` and `reviewed`.
 import { reviewed, unreviewedList } from "../reviewed.ts";
 import { type CommandGroup, STRING } from "./command.ts";
 

@@ -1,6 +1,3 @@
-// `passage link` (CONTRACT-002 B15). Every new passage record and every citation
-// record that now names one are written together, or nothing is. The chapter
-// files are only read.
 import { join } from "node:path";
 import { type Actor, passageLinksOpen, planPassageLinks, renderPassageLinks } from "@stemma/core";
 import { canonical } from "@stemma/records";
@@ -9,7 +6,6 @@ import { actorOf, emit, openCorpus, type Options, requireProject } from "./conte
 
 const SOFTWARE: Actor = { kind: "software", name: "stemma passage link" };
 
-/** Where the whole report of the latest run is saved. */
 export const PASSAGE_LINK_REPORT = ".stemma/reports/passage-link.json";
 
 export function passageLink(options: Options): number {

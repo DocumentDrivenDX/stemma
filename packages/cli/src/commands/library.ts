@@ -1,4 +1,3 @@
-// `import` and `export`: reference libraries.
 import { exportCommand, importCommand } from "../library.ts";
 import { type CommandGroup, FLAG, STRING } from "./command.ts";
 

@@ -1,4 +1,3 @@
-// `cite format`.
 import { citeFormat } from "../publish.ts";
 import { type CommandGroup, STRING } from "./command.ts";
 

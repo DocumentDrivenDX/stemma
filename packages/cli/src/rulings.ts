@@ -1,4 +1,3 @@
-// `ruling record` and `ruling list` (CONTRACT-002 B17).
 import {
   activeRecords, InvalidInput, listRulings, normalizeDecision, parseRulingInput, parseRulingsFromSheet, planRulings,
   printable, renderRulings, splitCitationRef, validateFiles,
@@ -37,7 +36,6 @@ export function rulingRecordCommand(options: Options): Promise<number> {
     const afterCorpus = openCorpus(root);
     const results = validateFiles(afterCorpus, new Set(plan.files.map((f) => f.path)));
 
-    // Only suggest active citation record IDs in a command; list any other Q rows safely as data.
     const activeCitations = new Set(activeRecords(afterCorpus, "citation").flatMap((f) => idOf(f) ?? []));
     const validSpotIds: string[] = [];
     const otherSpotIds: string[] = [];
