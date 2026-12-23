@@ -1,5 +1,3 @@
-// The project operations behind the commands. A user interface calls these same
-// functions; neither it nor the command line adds rules of its own.
 import {
   canonical, type Corpus, hasCredentials, isObject, isRecordId, JsonUnreadable, KINDS, maybeRestricted, normalizeSentence, parseJson, RECORD_SCHEMA,
   recordPath, sha256, serializeManifest, serializePart, splitFrontMatter, parseBlocks, type JsonObject, type LoadedFile,
@@ -16,8 +14,6 @@ import { recordResults } from "./run.ts";
 import { InvalidInput } from "./errors.ts";
 export { InvalidInput } from "./errors.ts";
 
-/** A request that is not valid as given (exit 5), as opposed to a finding. */
-/** The caller has to say who is adding the record. */
 export class ActorNeeded extends Error {}
 
 export interface Actor { kind: "person" | "model" | "software"; name: string }
@@ -28,12 +24,6 @@ const UNSAFE: Record<UnsafeText, string> = {
   secret_parameter: "holds an address with a parameter that commonly carries a key, token, signature or password (such as `key`, `api_key`, `token`, `access_token`, `sig` or `password`), which is not saved into a project. Take that parameter and its value out of the address and record the rest, or name the catalogue; where it matters that access needed a key, say so in words.",
 };
 
-/**
- * Refuses, in what a command is about to save, any text that holds a local path
- * or a secret in an address (`unsafeText`). Every string in the value is read.
- * The value itself is never repeated in the refusal. `location` is for a value
- * that says where something is.
- */
 export function refuseUnsafe(value: unknown, what: string, location = false): void {
   if (typeof value === "string") {
     const why = unsafeText(value, location) ?? (location && hasCredentials(value) ? "credentials" : undefined);
@@ -44,16 +34,13 @@ export function refuseUnsafe(value: unknown, what: string, location = false): vo
   }
 }
 
-/** A time as a record stamp writes it. */
 export const stampTime = (now: Date): string => now.toISOString().replace(/\.\d+Z$/, "Z");
 
 export interface NewRecord {
   kind: string; input: string; actor?: Actor; now: Date; token: () => string; corpus?: Corpus;
-  /** The corpus's source texts, where one run makes many records and each file is to be read once. */
   texts?: SourceTexts;
 }
 
-/** Kinds a command makes itself, so that their contents are copied or computed rather than typed. */
 export const MADE_BY_COMMAND: Record<string, string> = {
   source_text: "source convert", passage: "passage capture", comparison_run: "source verify or source compare",
   text_review: "review add", resolution: "resolve", annotation: "annotate", decision: "source admit or source reject",
@@ -61,12 +48,10 @@ export const MADE_BY_COMMAND: Record<string, string> = {
   audit_finding: "audit record",
 };
 
-/** Turns a record's fields into the file `record add` writes (CONTRACT-002 B). */
 export function prepareRecord(request: NewRecord): { id: string; path: string; text: string } {
   const { kind } = request;
   if (kind === "plan") throw new InvalidInput("A plan is written by `plan record`, which checks what it names and keeps earlier versions.");
   if (MADE_BY_COMMAND[kind])throw new InvalidInput(`A ${kind} record is made by \`${MADE_BY_COMMAND[kind]}\`, which copies or computes what it holds.`);
-  // Not in MADE_BY_COMMAND: its `handled` field is edited, which `edit.ts` allows.
   if (kind === "review_comment") throw new InvalidInput("A review_comment record is made by `review import`, which takes a reviewer's comment file as untrusted input.");
   let parsed;
   try {
@@ -123,19 +108,12 @@ export function prepareRecord(request: NewRecord): { id: string; path: string; t
   return { id, path: recordPath(kind, id), text: canonical(record) };
 }
 
-/** The most entries a refused list names, so that one repeated mistake does not bury the message. */
 const REFUSALS_SHOWN = 20;
 
 export interface NewRecords extends Omit<NewRecord, "input" | "texts"> {
-  /** A JSON array of the objects `prepareRecord` takes. */
   entries: unknown[];
 }
 
-/**
- * Makes the records a list gives, from one reading of the project, so that
- * adding thousands does not read it thousands of times. All or none: where any
- * entry is refused, every refusal is said and no record is made.
- */
 export function prepareRecords(request: NewRecords): { id: string; path: string; text: string }[] {
   const { entries, corpus, ...each } = request;
   if (entries.length === 0) throw new InvalidInput("The list holds no record.");
@@ -162,7 +140,6 @@ export function prepareRecords(request: NewRecords): { id: string; path: string;
   return made;
 }
 
-/** The entries of an input that is a JSON array, or nothing where it is not one. */
 export function recordList(input: string): unknown[] | undefined {
   if (!input.trimStart().startsWith("[")) return undefined;
   let parsed;
@@ -178,14 +155,8 @@ export function recordList(input: string): unknown[] | undefined {
   return Array.isArray(parsed.value) ? parsed.value : undefined;
 }
 
-/** Whether a stamp names a person, spelled exactly. */
 const byPerson = (stamp: unknown): boolean => isObject(stamp) && isObject(stamp.by) && stamp.by.kind === "person";
 
-/**
- * A new record starts unreviewed. It is written as reviewed only when `--actor`
- * is a person, since a review mark records what a person said. The input's own
- * stamps do not stand in for that, and none of them may name anything else.
- */
 function reviewMark(record: JsonObject, request: NewRecord): void {
   record.review ??= { state: "unreviewed" };
   const review = record.review;
@@ -198,11 +169,9 @@ function reviewMark(record: JsonObject, request: NewRecord): void {
   review.decided ??= { at: stampTime(request.now), by: { ...actor } };
 }
 
-/** Files that `fmt` would rewrite. A rewrite never changes a value. */
 export function formatPlan(corpus: Corpus, wanted: Set<string>): { path: string; text: string }[] {
   const parts = corpus.partFiles.flatMap((file) => {
     if (!wanted.has(file.path) || file.state !== "ok" || !file.formattable || !file.bytes) return [];
-    // Layout only: the front matter's form, line endings, and blank lines at block and file edges.
     const before = new TextDecoder("utf-8", { ignoreBOM: true }).decode(file.bytes);
     const split = splitFrontMatter(before);
     if ("problem" in split) return [];
@@ -220,7 +189,6 @@ export function formatPlan(corpus: Corpus, wanted: Set<string>): { path: string;
 
 export const fileOf = (result: Result): string => result.evidence.find((e) => e.name === "file")?.value ?? result.subject;
 
-/** record.valid results for the chosen project files. */
 export function validateFiles(corpus: Corpus, wanted: Set<string>): Result[] {
   return recordResults(corpus).filter((r) => wanted.has(fileOf(r)));
 }

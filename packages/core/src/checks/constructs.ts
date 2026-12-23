@@ -1,11 +1,3 @@
-// construct.complete and construct.credit (CONTRACT-002 C; SD-005 BR-511;
-// SD-007 BR-720) over the construct register. The first reads records only. The
-// second reads fixed forms that stand directly beside a registered label. A form
-// that names a registered originator passes. One that names another recorded
-// person is not judged: such a form also writes that person's own use of a
-// concept, or cites the claim made, so the check never fails on it. It reads no
-// other wording: it cannot tell what a sentence says about who a concept is
-// from, so a pass or silence is no proof that credit is right.
 import { type Corpus, idOf, isObject, isRetired, type JsonObject, type LoadedFile, sha256 } from "@stemma/records";
 import { type Chapter, type Citation, doubleQuotes, type Range, splitSentences } from "@stemma/manuscript";
 import { once } from "../corpus-index.ts";
@@ -22,7 +14,6 @@ const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filt
 const filled = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 const labelOf = (construct: JsonObject): string | undefined => (isObject(construct.label) ? filled(construct.label.value) : undefined);
 
-// ---------- construct.complete ----------
 
 const unreadableSource = (corpus: Corpus, id: string): boolean => corpus.records.some((f) =>
   (f.state === "unreadable" || f.state === "version_unsupported") && f.path === `records/sources/${id}.json`);
@@ -36,7 +27,6 @@ export function constructCompleteResults(corpus: Corpus): Result[] {
     const evidence: Evidence[] = [{ name: "construct_file", class: "location", value: construct.path }];
     const label = labelOf(data);
     if (label) evidence.push({ name: "construct_label", class: "manuscript", value: label });
-    // FR-82: a check that reaches a suggestion shows it as one, until a person marks it reviewed.
     if (Array.isArray(data.origins) && isObject(data.created) && isObject(data.created.by) && data.created.by.kind === "model" && !isReviewed(construct)) {
       evidence.push({ name: "review_mark", class: "metadata", value: "a model suggested this from the chapter, and it is unreviewed" });
     }
@@ -66,9 +56,7 @@ export function constructCompleteResults(corpus: Corpus): Result[] {
   });
 }
 
-// ---------- the people the project records ----------
 
-/** The folded forms under which one name may be written in prose: whole, and by family name. */
 function formsOf(name: unknown, variants: unknown): string[] {
   const out: string[] = [];
   if (isObject(name)) {
@@ -91,50 +79,41 @@ const shownName = (name: unknown): string => {
   return [name.given, name.particle, name.family, name.suffix].filter((p) => typeof p === "string" && p !== "").join(" ");
 };
 
-/** An agent record that can be read; a retired one still says what a person is called. */
 function agentOf(corpus: Corpus, id: unknown): JsonObject | undefined {
   const data = typeof id === "string" ? corpus.byId.get(id)?.data : undefined;
   return data?.kind === "agent" ? data : undefined;
 }
 
-/** Every form of every name the project records: its agents, and the names its sources print. */
 const recordedNames = (corpus: Corpus): Set<string> => once(corpus, "recorded names", () => new Set([
   ...active(corpus, "agent").flatMap((a) => formsOf(a.data!.name, a.data!.variants)),
   ...active(corpus, "source").flatMap((s) => list(s.data!.contributions).flatMap((c) => formsOf(c.as_printed, undefined))),
 ]));
 
-/** Whether a run of capitalized words ends with one of these names, as "Unlike Mary Mapp" ends with "mapp". */
 function endsWithName(run: string, names: Set<string>): boolean {
   const words = foldName(run).split(" ");
   return words.some((_, i) => names.has(words.slice(i).join(" ")));
 }
 
-/** Whether any stretch of a run of capitalized words is a recorded name. */
 const holdsName = (run: string, names: Set<string>): boolean => {
   const words = foldName(run).split(" ");
   return words.some((_, from) => words.some((__, to) => to >= from && names.has(words.slice(from, to + 1).join(" "))));
 };
 
-// ---------- the register as the credit check reads it ----------
 
 interface Entry {
-  /** The label as the first construct under it writes it. */
   label: string;
   pattern: RegExp;
   constructs: LoadedFile[];
   originators: Set<string>;
   originNames: Set<string>;
   originSources: Set<string>;
-  /** Originators as shown, and the originator records that cannot be read. */
   shown: string[];
   unread: string[];
 }
 
-/** One apostrophe for both, so that offsets stay as they were. */
 const plain = (text: string): string => text.replace(/’/g, "'");
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** The constructs in effect by label, without regard to case: those that share one share their originators. */
 const register = (corpus: Corpus): Entry[] => once(corpus, "construct register", () => {
   const entries = new Map<string, Entry>();
   for (const construct of active(corpus, "construct").filter(takesPart)) {
@@ -167,7 +146,6 @@ const register = (corpus: Corpus): Entry[] => once(corpus, "construct register",
 
 interface Mention { entry: Entry; start: number; end: number }
 
-/** Where registered labels stand in a text. A label inside a longer one is the longer one's. */
 function mentions(corpus: Corpus, text: string): Mention[] {
   const seen = plain(text);
   const found = register(corpus).flatMap((entry) => [...seen.matchAll(entry.pattern)]
@@ -181,27 +159,19 @@ function mentions(corpus: Corpus, text: string): Mention[] {
   });
 }
 
-// ---------- the two forms ----------
 
 const WORD = String.raw`\p{Lu}[\p{L}\p{M}]*(?:'\p{Lu}[\p{L}\p{M}]*|-[\p{L}\p{M}]+)*\.?`;
 const PARTICLE = "(?:van|von|de|der|den|del|da|di|du|la|le|ter|ten)";
-/** Capitalized words, with the particles that names hold. */
 const RUN = `(?:${PARTICLE}\\s+)*${WORD}(?:\\s+(?:${PARTICLE}\\s+)*${WORD})*`;
 
-/** "Mapp's label" and "Jones' label". A citation taken out of the text leaves a space before the apostrophe. */
 const POSSESSIVE = new RegExp(`(?<![\\p{L}\\p{N}])(${RUN})(?:\\s+et\\s+al\\.)?\\s*(?:'s|(?<=s)')\\s+["“'‘]?$`, "u");
-/** The names before one joined to it by "and": any of several joint holders may be the originator. */
 const JOINED = new RegExp(`(?<![\\p{L}\\p{N}])(${RUN})\\s*,?\\s+(?:and|&)\\s+$`, "u");
 const LISTED = new RegExp(`(?<![\\p{L}\\p{N}])(${RUN})\\s*,\\s*$`, "u");
-/** "label (Mapp 1901)", with an optional locator, naming one work. */
 const PARENTHESIS = new RegExp(
   `^["”'’]?\\s*\\(\\s*(${RUN}(?:(?:\\s*,)?\\s+(?:and|&)\\s+${RUN}|\\s*,\\s*${RUN})*)(?:\\s+et\\s+al\\.)?\\s*,?\\s+(?:1[5-9]|20)\\d\\d[a-z]?(?:\\s*[,:][^();]*)?\\)`, "u");
-/** Words that end in "'s" without owning anything. */
 const NOT_NAMES = new Set(["it", "that", "there", "here", "what", "who", "he", "she", "let", "where"]);
-/** A parenthesis that opens so points to a work; it does not say whom the concept is from. */
 const LEAD_IN = /^(?:see|cf\.?|compare|also|e\.g\.)(?:\s|$)/iu;
 
-/** What was not judged, in the words the report's coverage lines use. */
 export const CREDIT_COVERAGE = {
   no_originator: "text that credits a construct with no registered originator was not judged (name its originator's agent record in `originators`)",
   other_party: "a possessive, parenthesis or citation beside a construct label that names a recorded person or work other than a registered originator's was not judged, since it may give that person's own use of the concept or cite the claim made (`check --format json` shows the words and whom they name)",
@@ -213,11 +183,9 @@ export const CREDIT_COVERAGE = {
 type Uncovered = keyof typeof CREDIT_COVERAGE;
 
 type Reading =
-  /** The names credited, and whether one of them is a registered originator. */
   | { form: string; credited: string; originator: boolean; start: number; end: number }
   | { uncovered: Uncovered; start: number; end: number };
 
-/** What a name or names written beside a label say, or why they are not judged. */
 function judge(corpus: Corpus, entry: Entry, names: string[]): { originator: boolean } | { uncovered: Uncovered } {
   if (entry.originators.size === 0) return { uncovered: "no_originator" };
   if (names.some((name) => endsWithName(name, entry.originNames))) return { originator: true };
@@ -240,7 +208,6 @@ function possessive(corpus: Corpus, text: string, { entry, start, end }: Mention
   return "uncovered" in said ? { ...said, ...range } : { form: "possessive", credited: names.join(" and "), ...said, ...range };
 }
 
-/** Whether nothing but the end of a clause follows. */
 const endsClause = (rest: string): boolean => /^["”'’)\]]*\s*(?:[.;:?!]|$)/u.test(rest.trimStart());
 
 function parenthesis(corpus: Corpus, text: string, { entry, start, end }: Mention): Reading | undefined {
@@ -254,15 +221,12 @@ function parenthesis(corpus: Corpus, text: string, { entry, start, end }: Mentio
   return "uncovered" in said ? { ...said, ...range } : { form: "parenthesis", credited: found[1]!, ...said, ...range };
 }
 
-/** A citation cluster of the manuscript that stands directly after a label: "label [@key] and so on". */
 function cluster(corpus: Corpus, text: string, { entry, start }: Mention, citations: Citation[], offset: number): Reading | undefined {
   const range = { start, end: offset };
-  // Without the author's name, such a citation prints no one beside the label.
   if (citations.every((c) => c.mode === "suppress-author")) return undefined;
   if (citations.some((c) => c.key === "?" || c.prefix !== undefined || c.mode !== undefined)) return { uncovered: "unclear_citation", ...range };
   if (endsClause(text.slice(offset))) return { uncovered: "clause_end", ...range };
   const sources = citations.map((c) => sourcesByKey(corpus).get(c.key) ?? []);
-  // A key that names no single source is cite.key's.
   if (sources.some((s) => s.length !== 1)) return { uncovered: "unclear_citation", ...range };
   if (entry.originators.size === 0 && entry.originSources.size === 0) return { uncovered: "no_originator", ...range };
   const form = "citation";
@@ -278,17 +242,13 @@ function cluster(corpus: Corpus, text: string, { entry, start }: Mention, citati
   const credited = [...new Set(authors.flatMap((a) => a.by.map((x) => x.shown)))].join("; ");
   if (originator) return { form, credited: credited || citations.map((c) => c.key).join("; "), originator, ...range };
   if (entry.originators.size === 0) return { uncovered: "no_originator", ...range };
-  // One work with no recorded author could be the originator's.
   return authors.some((a) => a.by.length === 0) ? { uncovered: "unclear_citation", ...range } : { form, credited, originator, ...range };
 }
 
-/** One text the check reads: a block of a chapter, or without a manuscript a citation record's sentence. */
 interface Read {
   text: string;
   subject: string;
-  /** Tells this text apart from others, whatever else in the project changes. */
   anchor: string;
-  /** Quoted stretches: what they credit is the quoted writer's doing. */
   quoted: Range[];
   sentences: { start: number; end: number; sentence?: { text: string; sha256: string } }[];
   where: Evidence[];
@@ -298,7 +258,6 @@ interface Read {
 
 function blocksOf(chapter: Chapter): Read[] {
   return chapter.blocks.flatMap((block, index): Read[] => {
-    // A block quote is the quoted writer's words, and unconverted text is not read.
     if (block.quoted || block.kind === "unconverted") return [];
     const spans: Range[] = [];
     const open: { start: number; quote: boolean }[] = [];
@@ -319,7 +278,6 @@ function blocksOf(chapter: Chapter): Read[] {
         const sentence = held.length === ranges.length ? held[n] : undefined;
         return { ...range, ...(sentence && sentence.text !== "" ? { sentence: { text: sentence.text, sha256: sentence.sha256 } } : {}) };
       }),
-      // The block's own place; the sentence and the words are in the evidence too.
       where: [positionOf(chapter.path, block)],
       citationsAfter: (end) => {
         const event = block.inline.find((e) => e.type === "citations" && e.offset >= end && /^["”'’]?\s*$/u.test(block.text.slice(end, e.offset)));
@@ -332,9 +290,7 @@ function blocksOf(chapter: Chapter): Read[] {
 function reads(corpus: Corpus): Read[] {
   const chapters = hasManuscript(corpus) ? manuscriptOf(corpus).chapters.flatMap(blocksOf) : [];
   const seen = new Set<string>();
-  // The sentences that citation records hold, where those stand in for a chapter file (see `cited`).
   return chapters.concat(cited(corpus).sentences.filter(({ uses }) => !uses[0]!.written).flatMap(({ uses, text }): Read[] => {
-    // Records that share a sentence read it once.
     if (seen.has(text)) return [];
     seen.add(text);
     const use = uses[0]!;
@@ -366,7 +322,6 @@ export function constructCreditResults(corpus: Corpus): Result[] {
       const key = JSON.stringify([read.anchor, sentence?.sha256 ?? sha256(read.text), ids, "uncovered" in reading ? reading.uncovered : reading.form]);
       const n = seen.get(key) ?? 0;
       seen.set(key, n + 1);
-      // A form that names another party is never a failure: it may not be credit at all.
       const other = !("uncovered" in reading) && !reading.originator;
       const unreadable = other && entry.unread.length > 0;
       const covered = "uncovered" in reading ? reading.uncovered : other && !unreadable ? "other_party" : undefined;
@@ -395,7 +350,6 @@ export function constructCreditResults(corpus: Corpus): Result[] {
       }));
     };
 
-    /** The sentences, with a label, where one of the forms was found. */
     const answered = new Set<string>();
     for (const mention of found) {
       const after = read.citationsAfter(mention.end);
@@ -403,12 +357,10 @@ export function constructCreditResults(corpus: Corpus): Result[] {
         possessive(corpus, text, mention),
         parenthesis(corpus, text, mention) ?? (after ? cluster(corpus, text, mention, after.citations, after.offset) : undefined),
       ].flatMap((r) => (r === undefined ? [] : [r]))
-        // A form wholly inside quotation marks is what the quoted writer wrote.
         .filter((r) => !read.quoted.some((q) => q.start <= r.start && r.end <= q.end));
       for (const reading of readings) emit(mention, reading);
       if (readings.length > 0) answered.add(`${at(mention.start)} ${mention.entry.label}`);
     }
-    // A recorded name elsewhere in the sentence may be credit in other words, which is not judged.
     for (const mention of found) {
       const n = at(mention.start);
       const key = `${n} ${mention.entry.label}`;

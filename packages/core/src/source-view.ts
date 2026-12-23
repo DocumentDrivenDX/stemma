@@ -1,10 +1,3 @@
-// One citation, passage or report quotation shown in its source text
-// (CONTRACT-005 K; FEAT-012 SRC-01 to SRC-04). The command line, the export and
-// a later server all give what this makes, from the corpus alone.
-//
-// A highlight that could be wrong is the worst failure here: text is returned
-// only for the state `highlighted`, and every doubt gives another state, with
-// why, and no text.
 import {
   canonical, citationKeys, compareCodePoints, type Corpus, groupedByKey, idOf, isLocalPath, isObject, isRetired, type Json, type JsonObject,
   type LoadedFile,
@@ -20,7 +13,6 @@ import { currentReview, partDigest } from "./verification.ts";
 
 export const SOURCE_VIEW_SCHEMA = "stemma.sourceview/0";
 
-/** Code points of one page's text kept on each side of the quoted piece (CONTRACT-005 K). */
 export const SOURCE_VIEW_CONTEXT = { paged: 20_000, unpaged: 1_500 };
 
 export type SourceViewState =
@@ -34,7 +26,6 @@ export interface ViewFlag { reading: string; suggested?: string; note?: string }
 
 export type ViewReview =
   | { by: "person"; review: string; scope: string; outcome: string; against?: string; flags: ViewFlag[] }
-  /** A model's or software's review is shown only as the flags it raised. */
   | { by: "model" | "software"; review: string; flags: ViewFlag[] };
 
 export interface ViewComparison {
@@ -58,10 +49,8 @@ export interface PageSegment {
   reviews: ViewReview[];
 }
 
-/** Another place an upstream lists for its original (FR-98): an address, or the author's name for a private copy. */
 export interface ViewLocation {
   kind: string; url?: string; label?: string;
-  /** What this place gave the last time it was compared, as the record says: the original's bytes or others. */
   compared?: { at: string; same: boolean };
 }
 
@@ -79,7 +68,6 @@ export interface ViewOriginal {
   acquired_at?: string;
   version?: string;
   files: ViewOriginalFile[];
-  /** Page images of pages the passage does not lie on. */
   other_page_files?: number;
 }
 
@@ -108,40 +96,31 @@ export interface SourceView {
   locator?: { label: string; value: string };
   citation?: { key?: string; source?: string; quotation?: string; sentence?: string };
   quotation?: QuotationListing;
-  /** For a citation or a report quotation: the passages, each with a view of its own. */
   passages: PassagePointer[];
   source_text?: ViewSourceText;
-  /** Empty unless the view is a passage's and its state is `highlighted`. */
   segments: PageSegment[];
   original?: ViewOriginal;
 }
 
-/** One quotation of an assembled report's `report.json` (CONTRACT-006 I). */
 export interface ListedQuotation extends QuotationListing {
   id: string;
   passages: PassagePointer[];
 }
 
 export interface SourceViewOptions {
-  /** The quotations of a report, for a request by quotation ID. */
   quotations?: unknown[];
   context?: { paged: number; unpaged: number };
 }
 
 export interface SourceViewRequest { kind: "citation" | "passage" | "quotation"; id: string }
 
-/** One citation item of a chapter file, as it reads now. */
 export interface ChapterCited {
-  /** What the view is known by. */
   id: string;
   key: string;
   locator?: { label: string; value: string };
-  /** The citation record the item names. */
   record?: string;
   sentence?: string;
-  /** The words the chapter quotes and attributes to this item. */
   quoted: string[];
-  /** The words a chapter taken over from a PDF kept with a line-end hyphen (CONTRACT-002 D). */
   keptHyphens?: string[];
 }
 
@@ -154,7 +133,6 @@ const WHY: Record<Exclude<SourceViewState, "citation_differs" | "invalid_anchor"
 
 const foldStored = (text: string) => fold(text, "stored");
 
-/** The quotations that are not among a passage's words, as a chapter citation compares them. */
 export function quotationsAway(exact: string, quoted: string[], keptHyphens?: string[]): string[] {
   const words = foldStored(exact);
   return quoted.filter((quotation) => {
@@ -164,7 +142,6 @@ export function quotationsAway(exact: string, quoted: string[], keptHyphens?: st
   });
 }
 
-/** Whether a quotation takes in the whole of a passage's words, as a chapter citation compares them. */
 export function quotesWhole(exact: string, quotation: string, keptHyphens?: string[]): boolean {
   const words = foldStored(exact);
   const all = words.text.trim();
@@ -174,7 +151,6 @@ export function quotesWhole(exact: string, quotation: string, keptHyphens?: stri
 
 type CitedPlace = { label: string; value: string };
 
-/** A range's hyphen and its dash are one mark, as the build reads them (CONTRACT-006 G). */
 export const samePlace = (cited: CitedPlace, stored: JsonObject): boolean => {
   const plain = (value: unknown) => String(value).replace(/-/g, "–").trim();
   return cited.label === stored.label && plain(cited.value) === plain(stored.value);
@@ -183,16 +159,13 @@ const list = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.fil
 const invalid = (file: LoadedFile): boolean => file.problems.some((p) => p.reason === "record_invalid");
 const words = (value: unknown): value is string => typeof value === "string" && value !== "";
 
-/** A string from a record that may leave the project: nothing that is a path on a machine. */
 function releasable(value: unknown, location = false): string | undefined {
   return words(value) && !isLocalPath(value, location) ? value : undefined;
 }
-/** A record's string as `why` may repeat it. */
 const said = (value: string): string => releasable(value) ?? "a withheld value";
 const optional = <K extends string>(name: K, value: unknown): { [k in K]?: string } =>
   (value === undefined ? {} : { [name]: value }) as { [k in K]?: string };
 
-/** Whether a passage whose address gives its words lies wholly within a cited place, as `quote.page` judges it. */
 export function liesWithin(texts: SourceTexts, passage: JsonObject, cited: CitedPlace): boolean {
   const now = textAt(texts, passage);
   if (now.state !== "ok") return false;
@@ -204,12 +177,6 @@ export function liesWithin(texts: SourceTexts, passage: JsonObject, cited: Cited
   return judge?.({ view: now.view, stream: now.stream, start: unit(anchor[0]!.index, anchor[0]!.start), end: unit(last.index, last.end) }) === "covered";
 }
 
-/**
- * Whether the place a chapter cites fits a passage's (CONTRACT-005 L): it is
- * the passage's own, or it is wider and the passage lies wholly `within` it, as
- * a range of pages may. The manuscript browser and a build's notes both go by
- * this.
- */
 export function citedPlaceFits(texts: SourceTexts, passage: JsonObject, cited: CitedPlace | undefined): "same" | "within" | undefined {
   if (!cited) return undefined;
   if (samePlace(cited, isObject(passage.locator) ? passage.locator : {})) return "same";
@@ -219,21 +186,16 @@ export function citedPlaceFits(texts: SourceTexts, passage: JsonObject, cited: C
 type Failure = { state: Exclude<SourceViewState, "highlighted">; why: string };
 const differs = (why: string): Failure => ({ state: "citation_differs", why });
 
-/** Makes source views over one corpus, reading each record list once. A view holds source text, so none is kept. */
 export class SourceViews {
-  /** The source files as they are read, which whoever else reads this corpus may share. */
   readonly texts: SourceTexts;
   private readonly context: { paged: number; unpaged: number };
   private readonly quotations: unknown[];
-  /** Each passage's state and why, once its view has been made. */
   private readonly states = new Map<string, { state: SourceViewState; why: string }>();
   private readonly runPages = new Map<JsonObject, Map<number, JsonObject[]>>();
   private readonly currency = new Map<JsonObject, boolean>();
-  /** Records in effect that break no rule, by kind and by what they are looked up by. */
   private readonly runs = new Map<string, JsonObject[]>();
   private readonly reviews = new Map<string, JsonObject[]>();
   private readonly upstreams = new Map<string, JsonObject[]>();
-  /** Sources in effect by citation key and alias, invalid ones included, so that a shared key is seen. */
   private readonly keys = new Map<string, Set<string>>();
 
   constructor(private readonly corpus: Corpus, options: SourceViewOptions = {}) {
@@ -275,20 +237,17 @@ export class SourceViews {
     };
   }
 
-  /** The source in effect that a source is `part_of`. */
   private containerOf(id: string): string | undefined {
     const relation = list(this.record(id, "source")?.data!.relations).find((r) => r.type === "part_of");
     const target = relation ? this.record(String(relation.target), "source") : undefined;
     return target && !isRetired(target.data!) ? String(relation!.target) : undefined;
   }
 
-  /** How a view names a source and the work it is part of. */
   work(id: string): ViewWork {
     const container = this.containerOf(id);
     return { ...this.name(id), ...(container ? { part_of: this.name(container) } : {}) };
   }
 
-  /** The one source in effect that a key or a source ID names. */
   private named(name: string): { id: string } | { problem: string } {
     const direct = this.record(name, "source");
     let id: string;
@@ -298,13 +257,11 @@ export class SourceViews {
       if (found.length !== 1) return { problem: found.length === 0 ? "names no source in effect" : "names more than one source" };
       id = found[0]!;
     }
-    // A broken record's relations must not decide which works match.
     const container = this.containerOf(id);
     const broken = [id, ...(container ? [container] : [])].some((each) => invalid(this.record(each, "source")!));
     return broken ? { problem: "names a source that breaks a record rule, or is part of one" } : { id };
   }
 
-  /** Whether a passage of `source` may be cited as `cited`: that source, or a part of it. */
   private supports(cited: string, source: string): boolean {
     return cited === source || this.containerOf(cited) === source;
   }
@@ -320,10 +277,6 @@ export class SourceViews {
     return this.states.get(id)!;
   }
 
-  /**
-   * Reads the states of many passages, those of one source together, before
-   * their citations are asked for in the order a manuscript gives them.
-   */
   readStates(ids: Iterable<string>): void {
     const readable = [...new Set(ids)].filter((id) => this.record(id, "passage"));
     groupedByKey(readable, (id) => String(this.record(id, "passage")!.data!.source), (id) => void this.stateOf(id));
@@ -367,7 +320,6 @@ export class SourceViews {
       if (!part || part.digest !== a.page_sha256) return fail({ state: "changed", why: WHY.changed });
       if (a.end > codePoints(part.streams[a.stream])) return fail(badAnchor("The passage's address runs past the end of a page's text."));
     }
-    // More than one piece must be one stretch of the stream: to the end of each page and from the start of the next.
     const order = view.streams[anchor[0]!.stream].spans.map((s) => s.index);
     const continuous = anchor.every((a, i) => (i === 0 || (a.start === 0 && order.indexOf(a.index) === order.indexOf(anchor[i - 1]!.index) + 1))
       && (i === anchor.length - 1 || a.end === codePoints(view.part(a.index)!.streams[a.stream])));
@@ -411,14 +363,12 @@ export class SourceViews {
       })));
   }
 
-  /** A run's entries for one page. */
   private pagesOf(run: JsonObject, index: number): JsonObject[] {
     let pages = this.runPages.get(run);
     if (!pages) this.runPages.set(run, pages = grouped(list(run.pages), (p) => [Number(p.index)]));
     return pages.get(index) ?? [];
   }
 
-  /** Whether a review still describes the text. */
   private stillCurrent(review: JsonObject, view: TextView): boolean {
     return this.currency.get(review) ?? this.currency.set(review, currentReview(review, view.loaded)).get(review)!;
   }
@@ -451,7 +401,6 @@ export class SourceViews {
     };
   }
 
-  /** The original as the source file records it (CONTRACT-007 C). Whether anyone holds it is not part of a view. */
   private original(view: TextView, pages: number[]): ViewOriginal {
     const data = view.loaded.manifest.data!;
     const original = isObject(data.original) ? data.original : {};
@@ -468,7 +417,6 @@ export class SourceViews {
       files: kept.map((f) => ({
         sha256: String(f.sha256), size: Number(f.size), media_type: String(f.media_type),
         ...(typeof f.index === "number" ? { index: f.index } : {}),
-        // Only an upstream of these bytes names where they came from; its other addresses are not originals.
         upstreams: (this.upstreams.get(String(f.sha256)) ?? []).map((u) => {
           const locations = list(u.locations).map((l): ViewLocation => ({
             kind: String(l.kind), ...optional("url", releasable(l.url, true)), ...optional("label", releasable(l.label, true)),
@@ -484,7 +432,6 @@ export class SourceViews {
     };
   }
 
-  /** The state of a view of passages: the first passage that cannot be highlighted decides. */
   private passagesState(pointers: PassagePointer[]): Failure | undefined {
     for (const { passage } of pointers) {
       if (!this.record(passage, "passage")) return { state: "no_passage", why: `No readable passage record has the ID ${said(passage)}, so nothing is highlighted.` };
@@ -537,12 +484,6 @@ export class SourceViews {
     return give({ state: "highlighted", why: "The citation's quotation, cited place and work agree with its passage, whose address still gives exactly those words." });
   }
 
-  /**
-   * A citation as a chapter file cites it now (CONTRACT-005 L, "The chapter
-   * files"). The chapter says what is cited: its key, its place and the words it
-   * quotes. The citation record it names says only which passage that is; its
-   * own key, place and quotation are what was first written, and are not read.
-   */
   chapterCitation(cited: ChapterCited): SourceView {
     const named = cited.key === "?" ? undefined : this.named(cited.key);
     const work = named && "id" in named ? named.id : undefined;
@@ -584,10 +525,6 @@ export class SourceViews {
     });
   }
 
-  /**
-   * The works whose text a chapter citation with this key may be shown in: the
-   * cited work, and the work it is part of. Or why the key names no one work.
-   */
   citedWorks(key: string): { works: string[] } | { problem: string } {
     const named = this.named(key);
     if (!("id" in named)) return named;
@@ -632,6 +569,5 @@ export class SourceViews {
   }
 }
 
-/** One view. For many over one corpus, use `SourceViews`. */
 export const sourceView = (corpus: Corpus, request: SourceViewRequest, options: SourceViewOptions = {}): SourceView =>
   new SourceViews(corpus, options).view(request);

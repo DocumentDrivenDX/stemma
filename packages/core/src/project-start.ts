@@ -1,8 +1,3 @@
-// `setup` and `log add` (CONTRACT-002 B6; SD-001): what an author states about a
-// project, and its governing records. Only stated values are written, nothing
-// recorded is replaced unless the author names it, and what is missing is shown
-// as missing. The claim and construct registers are the claim and construct
-// records themselves, so no register file is made.
 import {
   canonical, type Corpus, idOf, isCalendarDate, isObject, type JsonObject, JsonUnreadable, KINDS, type LoadedFile, parseJson, RECORD_SCHEMA,
   recordPath,
@@ -13,44 +8,32 @@ import { planEdit } from "./edit.ts";
 import { PROBLEMS } from "./findings.ts";
 import { type Actor, InvalidInput, refuseUnsafe, stampTime } from "./operations.ts";
 
-/** The governing records setup creates, each with the name it gets. Standing rules are `rules.md`. */
 export const GOVERNING_RECORDS = [
   { record_type: "changelog", name: "Changelog" },
   { record_type: "errata", name: "Errata" },
   { record_type: "decision_log", name: "Decision log" },
 ] as const;
 
-/** The one citation style Stemma formats (CONTRACT-006 G), as `setup` names it. */
 export const CITATION_STYLE_NAME = "chicago-notes-bibliography";
 
-/** What `citation_style` holds for it: the pinned style file's digest and the locale. */
 export interface PinnedStyle { sha256: string; locale: string }
 
-/** `kept` was recorded and not restated; `unchanged` was restated as it is; `differs` was not written. */
 export type InputState = "added" | "unchanged" | "kept" | "revised" | "differs" | "missing";
 
 export interface StatedInput {
-  /** `thesis`, `audience`, `scope`, `citation_style`, `methodology`, or `construct:<label>`. */
   name: string;
   state: InputState;
-  /** What the project holds after this run. */
   value?: string;
-  /** The record that holds it, for a thesis, a methodology or a construct. */
   record?: string;
-  /** What the input said, where it was not written. */
   stated?: string;
-  /** Why it was not written, and what to do. */
   why?: string;
 }
 
 export interface SetupPlan {
-  /** New files, and files to replace, written together. */
   files: FileWrite[];
-  /** Whether the project had no `rules.md`, which the caller then writes. */
   rules_missing: boolean;
   governing: { record_type: string; record: string; state: "created" | "held" }[];
   inputs: StatedInput[];
-  /** Record files that cannot be read, any of which may hold what is shown as missing. */
   unreadable: string[];
 }
 
@@ -79,7 +62,6 @@ export function inputObject(input: string, shape: string): JsonObject {
   return parsed.value;
 }
 
-/** A string the author stated. An empty one states nothing, so it is refused rather than stored. */
 export function statedText(value: unknown, name: string): string {
   if (typeof value !== "string" || value.trim() === "") throw new InvalidInput(`${name} is a text that is not empty. Leave out what the author has not stated.`);
   return value;
@@ -108,7 +90,6 @@ function parseSetup(input: string): Stated {
   if (stated.citation_style !== undefined && stated.citation_style !== CITATION_STYLE_NAME) {
     throw new InvalidInput(`Stemma formats one citation style, "${CITATION_STYLE_NAME}" (Chicago, notes and bibliography). Leave citation_style out for any other, and keep the style the author uses as a standing rule or a decision-log entry in their words.`);
   }
-  // A named choice that names nothing stated would be silently dropped.
   const names = new Set([...TEXTS.filter((n) => stated[n] !== undefined), ...stated.constructs.map((c) => `construct:${c.label}`)]);
   const stray = [...stated.replace].find((name) => !names.has(name));
   if (stray !== undefined) throw new InvalidInput(`\`replace\` names ${stray}, for which the input states no value.`);
@@ -139,7 +120,6 @@ export function planSetup(request: SetupRequest): SetupPlan {
     plan.files.push({ path: recordPath(kind, id), text });
     return id;
   };
-  /** A revision keeps one current statement, and the review mark follows who made it. */
   const edit = (id: string, set: JsonObject): void => {
     const record: RecordWrite | undefined = planEdit({ corpus, id, input: JSON.stringify({ set }), actor, now }).record;
     if (record) plan.files.push({ path: record.path, text: record.text });
@@ -152,7 +132,6 @@ export function planSetup(request: SetupRequest): SetupPlan {
       : { record_type, record: add("governing_record", { record_type, name }), state: "created" });
   }
 
-  /** A statement that one record holds: the thesis, the methodology, or one construct. */
   const statement = (
     name: string, value: string | undefined, held: LoadedFile[], read: (f: LoadedFile) => string | undefined,
     make: () => string, change: (id: string) => void, same: (f: LoadedFile) => boolean,
@@ -184,7 +163,6 @@ export function planSetup(request: SetupRequest): SetupPlan {
     () => add("claim", { role: "thesis", text: stated.thesis!, review: { state: "unreviewed" } }),
     (id) => edit(id, { text: stated.thesis! }), (f) => f.data!.text === stated.thesis);
 
-  // Settings: audience, scope and citation style.
   const settings: JsonObject = { ...corpus.settings.data! };
   let settingsChanged = false;
   const setting = (name: "audience" | "scope" | "citation_style", value: string | undefined, stored: unknown, shown: string | undefined, next: string | JsonObject, same: boolean): void => {
@@ -204,7 +182,6 @@ export function planSetup(request: SetupRequest): SetupPlan {
   const held = isObject(settings.citation_style) ? settings.citation_style : undefined;
   const pinned = { id: CITATION_STYLE_NAME, sha256: style.sha256, locale: style.locale };
   if (stated.citation_style !== undefined && settings.citation_style === stated.citation_style) {
-    // Only the style's name is recorded: the same style, so there is nothing for the author to choose, but not yet in the form a project holds.
     settings.citation_style = pinned;
     settingsChanged = true;
     plan.inputs.push({ name: "citation_style", state: "revised", value: stated.citation_style });
@@ -236,7 +213,6 @@ export function planSetup(request: SetupRequest): SetupPlan {
       (id) => edit(id, set),
       (f) => Object.entries(set).every(([field, value]) => f.data![field] === value));
   }
-  // The rest of the construct register, as it stands.
   for (const construct of constructs) {
     const label = labelOf(construct);
     if (label === undefined || stated.constructs.some((c) => c.label === label)) continue;
@@ -251,7 +227,6 @@ export interface LogRequest { corpus: Corpus; record: string; input: string; act
 const ENTRY_FIELDS = ["text", "date", "version", "cause", "fix", "chapter"] as const;
 const LOG_SHAPE = 'The input is {"text": "…"} with any of "date" (YYYY-MM-DD), "version", "cause", "fix" and "chapter" (a chapter ID).';
 
-/** One new entry in a governing record. Nothing the input does not state is filled, a date included. */
 export function planLogEntry(request: LogRequest): RecordWrite & { record_type: string } {
   const { corpus, record, actor } = request;
   const holder = activeRecords(corpus, "governing_record").find((f) => idOf(f) === record);

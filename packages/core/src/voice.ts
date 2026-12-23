@@ -1,7 +1,3 @@
-// Voice and style profiles (FR-69, FR-70; CONTRACT-002 B7; SD-014): the shipped
-// profiles as they are read, the profile a project has in effect, a change to
-// it, and the comparison of a passage before and after a restyle. A profile is
-// guidance for drafting. Nothing here judges prose, and no check reads one.
 import { canonical, type Corpus, idOf, isGuidanceId, isObject, isRetired, type JsonObject, KINDS, type LoadedFile, RECORD_SCHEMA, recordPath, sha256 } from "@stemma/records";
 import { type Chapter, type Citation, doubleQuotes, readManuscript } from "@stemma/manuscript";
 import { assertValid, type FileWrite } from "./capture.ts";
@@ -9,7 +5,6 @@ import { type Actor, InvalidInput, stampTime } from "./operations.ts";
 import { inputObject, statedText } from "./project-start.ts";
 import { isReviewed, takesPart } from "./review.ts";
 
-/** What no profile entry changes (AMD-03). It is an instruction: no script proves that a rewrite kept a claim's meaning. */
 export const VOICE_PRECEDENCE = "A voice profile never changes a quotation or what a claim asserts. An entry that asks for either is not followed for that text.";
 
 export interface GuidanceEntry { lid: string; text: string }
@@ -20,11 +15,9 @@ export interface ShippedProfile {
   title: string;
   summary: string;
   entries: GuidanceEntry[];
-  /** SHA-256 of the file's text with LF line ends. */
   sha256: string;
 }
 
-/** A shipped profile's file: `# <title>`, a summary, then each entry under `## <entry id>`. */
 export function parseShippedProfile(id: string, version: number, text: string): ShippedProfile {
   const lf = text.replace(/\r\n/g, "\n");
   const [head, ...sections] = lf.split(/^## /m);
@@ -39,7 +32,6 @@ export function parseShippedProfile(id: string, version: number, text: string): 
   return { id, version, title, summary: head!.slice(head!.indexOf("\n") + 1).trim(), entries, sha256: sha256(lf) };
 }
 
-/** Each profile's newest shipped version. */
 export function latestProfiles(shipped: ShippedProfile[]): ShippedProfile[] {
   const latest = new Map<string, ShippedProfile>();
   for (const profile of shipped) if ((latest.get(profile.id)?.version ?? 0) < profile.version) latest.set(profile.id, profile);
@@ -47,7 +39,6 @@ export function latestProfiles(shipped: ShippedProfile[]): ShippedProfile[] {
 }
 
 export interface EffectiveEntry extends GuidanceEntry {
-  /** `shipped`, or the project record that added or replaced it. */
   from: string;
   overrides?: string;
 }
@@ -55,18 +46,13 @@ export interface EffectiveEntry extends GuidanceEntry {
 export interface VoiceRecordState { record: string; mark: "reviewed" | "unreviewed"; entries: string[]; examples: string[] }
 
 export interface EffectiveVoice {
-  /** Absent when no profile is in use: drafting then goes on without one. */
   profile?: { base: string; version?: number; title?: string; record: string };
   entries: EffectiveEntry[];
-  /** Entries of the project's that are not applied until revised. */
   left_out: { record: string; entry: string; why: string }[];
-  /** What the author is to be told before drafting uses the profile. */
   notices: string[];
-  /** The project records the profile is made of, oldest first. */
   records: VoiceRecordState[];
 }
 
-/** Applies one entry to a list, or says why it cannot be applied. */
 function apply(entries: EffectiveEntry[], entry: GuidanceEntry & { overrides?: string }, from: string): string | undefined {
   const { lid, text, overrides } = entry;
   if (entries.some((e) => e.lid === lid && lid !== overrides)) return `An entry named ${lid} is already in the profile. To replace it, give "overrides": "${lid}".`;
@@ -83,12 +69,6 @@ function apply(entries: EffectiveEntry[], entry: GuidanceEntry & { overrides?: s
 const guidanceOf = (data: JsonObject): (GuidanceEntry & { overrides?: string })[] =>
   (Array.isArray(data.entries) ? data.entries.filter(isObject) : []) as unknown as (GuidanceEntry & { overrides?: string })[];
 
-/**
- * The profile in effect: the newest shipped version of the base, then what each
- * of the project's records of that base adds or replaces, oldest first. A retired
- * record is skipped, so retiring a change takes it out and retiring the latest
- * choice brings back what was in use before it.
- */
 export function resolveVoice(corpus: Corpus, shipped: ShippedProfile[]): EffectiveVoice {
   const out: EffectiveVoice = { entries: [], left_out: [], notices: [], records: [] };
   const pointer = corpus.settings.data?.voice_profile;
@@ -146,15 +126,12 @@ export function resolveVoice(corpus: Corpus, shipped: ShippedProfile[]): Effecti
 export interface VoiceChange { entry: string; action: "added" | "replaced"; text: string; replaces?: string; was?: string }
 
 export interface VoiceRecordPlan {
-  /** The new profile record, its examples, and stemma.json, written together. Empty when nothing would change. */
   files: FileWrite[];
   record?: string;
   base: string;
-  /** The profile that was in use, when the base changes. */
   was_base?: string;
   changes: VoiceChange[];
   examples: string[];
-  /** Quoted words found in the examples, from which no style is to be learned. */
   quoted_in_examples: { example: string; words: string }[];
 }
 
@@ -163,11 +140,6 @@ export interface VoiceRecordRequest { corpus: Corpus; shipped: ShippedProfile[];
 const VOICE_SHAPE = 'The input is {"base"?: "<shipped profile id>", "entries"?: [{"lid", "text", "overrides"?}], "examples"?: ["<passage of the author\'s own writing>"], "provided_by"?: "<the author\'s name>", "model"?, "prompt_version"?}.';
 const VOICE_FIELDS = ["base", "entries", "examples", "provided_by", "model", "prompt_version"];
 
-/**
- * The quoted words of an example that can be told apart: words between double
- * quotation marks, and lines of a Markdown block quote. Other quoting is not
- * detected.
- */
 export function quotedIn(example: string): string[] {
   const blocks = example.split(/\r?\n/).filter((line) => /^\s*>/.test(line)).map((line) => line.replace(/^\s*>\s?/, "")).filter((line) => line !== "");
   const rest = example.split(/\r?\n/).filter((line) => !/^\s*>/.test(line)).join("\n");
@@ -214,7 +186,6 @@ export function planVoiceRecord(request: VoiceRecordRequest): VoiceRecordPlan {
   const plan: VoiceRecordPlan = {
     files: [], base, ...(!same && current.profile ? { was_base: current.profile.base } : {}), changes, examples: [], quoted_in_examples: [],
   };
-  // The same choice again changes nothing, unless it records that the shipped text is now another.
   if (same && given.length === 0 && corpus.byId.get(current.profile!.record)?.data?.base_sha256 === profile.sha256) return plan;
   if (!corpus.settings.formattable) throw new InvalidInput("stemma.json holds values that rewriting would change. Correct it first.");
 
@@ -233,7 +204,6 @@ export function planVoiceRecord(request: VoiceRecordRequest): VoiceRecordPlan {
     base_id: base, base_sha256: profile.sha256, ...(given.length > 0 ? { entries: given } : {}),
     ...(typeof pointer === "string" && corpus.byId.get(pointer)?.data?.kind === "voice_profile" ? { previous: pointer } : {}),
     ...(model === undefined ? {} : { model }), ...(promptVersion === undefined ? {} : { prompt_version: promptVersion }),
-    // In effect at once, and unreviewed until the author says otherwise (FR-70).
     review: { state: "unreviewed" },
   });
   const author = optional("provided_by");
@@ -251,7 +221,6 @@ export interface Difference { removed: string[]; added: string[] }
 
 export interface ClaimDifference {
   claims: string[];
-  /** `gone` and `new` are anchors on one side only; `changed` is one on both whose words or sentences differ. */
   change: "gone" | "new" | "changed";
   before: string[];
   after: string[];
@@ -262,12 +231,10 @@ export interface RestyleComparison {
   quotations: Difference;
   citations: Difference;
   claims: ClaimDifference[];
-  /** Double quotation marks with no partner: what they quote was not read, so it was not compared. */
   unpaired_quote_marks: [number, number];
   differs: boolean;
 }
 
-/** What one list holds that the other does not, each as often as it is there. */
 function missingFrom(list: string[], other: string[]): string[] {
   const left = new Map<string, number>();
   for (const item of other) left.set(item, (left.get(item) ?? 0) + 1);
@@ -281,7 +248,6 @@ function missingFrom(list: string[], other: string[]): string[] {
 const difference = (before: string[], after: string[]): Difference => ({ removed: missingFrom(before, after), added: missingFrom(after, before) });
 
 function readPassage(text: string, which: string): Chapter {
-  // The reader reads chapter files, so the text is given a chapter's name. Nothing is looked up under it.
   const read = readManuscript([{ path: "manuscript/chp-comparison0000.md", bytes: new TextEncoder().encode(text) }]);
   const [problem] = read.problems;
   if (problem) throw new InvalidInput(`The ${which} text cannot be read as manuscript text (line ${problem.line}, column ${problem.column}: ${problem.detail}), so nothing was compared.`);
@@ -293,7 +259,6 @@ const citationWords = (c: Citation): string =>
 
 const quotationWords = (q: Chapter["quotations"][number]): string => `"${q.text}"${q.citation ? ` [${citationWords(q.citation)}]` : ""}`;
 
-/** The words of each claim anchor and of each sentence it runs through, by the claims it names. */
 function anchors(chapter: Chapter): Map<string, { ids: string[]; marked: string[]; sentences: string[] }> {
   const out = new Map<string, { ids: string[]; marked: string[]; sentences: string[] }>();
   for (const span of chapter.claims) {
@@ -307,11 +272,6 @@ function anchors(chapter: Chapter): Map<string, { ids: string[]; marked: string[
   return out;
 }
 
-/**
- * What a restyle changed that a script can see (BR-1406): quotations, citations,
- * and every sentence inside a claim anchor. It does not say whether a changed
- * sentence still asserts what its claim does.
- */
 export function compareRestyle(before: string, after: string): RestyleComparison {
   const [one, two] = [readPassage(before, "first"), readPassage(after, "second")];
   const quotations = difference(one.quotations.map(quotationWords), two.quotations.map(quotationWords));

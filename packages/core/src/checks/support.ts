@@ -1,9 +1,3 @@
-// support.current (CONTRACT-002 C; SD-007 BR-721 to BR-723; FR-52 to FR-54):
-// for each cited claim and each passage offered as its support, whether a
-// current support record is there, and what it says. It reads records, source
-// text and the manuscript, and calls no model. A pass says that a current
-// record is present and resolved. It never says that the source supports the
-// claim: a verdict is a model's judgment.
 import { idOf, isObject, type Corpus } from "@stemma/records";
 import { result } from "../findings.ts";
 import { SourceTexts } from "../matching/texts.ts";
@@ -14,12 +8,9 @@ import { itemOf, subjectOf } from "./records.ts";
 
 const CHECK = "support.current";
 
-/** What a pass is, said wherever one is shown (CONTRACT-002 C). */
 export const SUPPORT_PASS = "A current support record is present and resolved. It is a model's judgment, not verification.";
-/** The evidence name under which a report lists verdicts that were retired while what they judged is unchanged. */
 export const RETIRED_VERDICT = "retired_model_verdict";
 
-/** How many places a finding names where a claim is cited. */
 const PLACES = 5;
 
 const manuscript = (name: string, value: string): Evidence => ({ name, class: "manuscript", value });
@@ -27,11 +18,6 @@ const metadata = (name: string, value: string): Evidence => ({ name, class: "met
 const location = (name: string, value: string): Evidence => ({ name, class: "location", value });
 const sourceText = (name: string, value: string): Evidence => ({ name, class: "source_text", value });
 
-/**
- * One recorded judgment: whose it is, the words it quoted, and what it said.
- * The quoted words and the explanation are a model's text, which can hold source
- * words, so they are redacted as source text is.
- */
 function judged(name: string, record: JudgedRecord): Evidence[] {
   const data = record.file.data!;
   return [
@@ -68,14 +54,12 @@ function pairResult(pair: Pair, where: Evidence[], unreadable: string[]): Result
       ? pair.stale.flatMap((r) => [metadata("earlier_judgment", verdictWords(r)), metadata("changed_since", r.changed.join("; "))])
       : []),
     ...pair.unsure.flatMap((r) => judged("judgment_not_compared", r)),
-    // With a finding against the claim, every current record is shown, so that a later run cannot hide an earlier one.
     ...pair.current.flatMap((r) => (negative.length > 0 ? judged("model_judgment", r) : [metadata("model_judgment", verdictWords(r))])),
     ...pair.retiredAgainst.map((r) => metadata(RETIRED_VERDICT, retiredWords(r))),
     ...(pair.status === "record_unreadable" ? unreadable.map((path) => location("cannot_be_read", path)) : []),
   ];
   const unverifiable = pair.status === "text_unavailable" || pair.status === "passage_unavailable" || pair.status === "record_unreadable";
   const outcome = pair.status === "supported" ? "pass" : unverifiable ? "unverifiable" : "fail";
-  // The key holds the digests of what is judged, so that a note on a finding ends when the claim, the passage or its pages change.
   const inputs = [text, quote ?? "", JSON.stringify(record?.anchor ?? [])];
   const found = result({
     check: CHECK, outcome, ...(outcome === "pass" ? {} : { reason: pair.status }), subject: subjectOf(claim),
@@ -86,13 +70,8 @@ function pairResult(pair: Pair, where: Evidence[], unreadable: string[]): Result
   return found;
 }
 
-/** The one line a report's coverage summary gives all claims that no citation cites. */
 const UNCITED = "claims that no citation is linked to, so no claim-support judgment of them is looked for";
 
-/**
- * Claims in effect that are not cited. Nothing is wrong with one, and nothing
- * needs doing; but a report must not let their support be taken as looked at.
- */
 function uncitedClaims(corpus: Corpus): Result[] {
   const named = new Set(citedClaims(corpus).map((c) => c.id));
   return active(corpus, "claim").filter((claim) => !named.has(idOf(claim)!)).map((claim) => result({
@@ -110,7 +89,6 @@ export function supportResults(corpus: Corpus, texts = new SourceTexts(corpus)):
       ...(where.length > PLACES ? [metadata("cited_in_more_places", String(where.length - PLACES))] : []),
     ];
     if (pairs.length > 0) return pairs.map((pair) => pairResult(pair, places, unreadable));
-    // A claim whose way to a passage may be in a file that cannot be read is not said to reach none.
     const hidden = hiddenLinks(corpus);
     return [result({
       check: CHECK, outcome: hidden.length > 0 ? "unverifiable" : "fail",

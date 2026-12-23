@@ -1,7 +1,3 @@
-// What the project cites, quotes and locates now (CONTRACT-002 C, "Reading the
-// manuscript"). With manuscript files, they are authoritative: a citation record
-// then keeps only what was first written. Without them, or for what may be in a
-// chapter file that cannot be read, the citation records say.
 import { type Corpus, idOf, isObject, isRetired, type JsonObject, type LoadedFile, sha256 } from "@stemma/records";
 import { type Chapter, type Citation, type Position, type Quotation } from "@stemma/manuscript";
 import type { Evidence, Result } from "../report.ts";
@@ -12,23 +8,19 @@ import { itemOf, subjectOf } from "./records.ts";
 
 export { manuscriptOf } from "../manuscript-reader.ts";
 
-/** Names that say a file holds manuscript text. Others, such as pictures, are not part of what is cited. */
 const TEXT_FILE = /\.(?:md|markdown|mdown|mkd|mdx|qmd|rmd|txt|text|tex|docx|doc|odt|rtf|html|htm)$/i;
 export const holdsText = (path: string): boolean => TEXT_FILE.test(path);
 
-/** The files under manuscript/ whose text, citations included, no check read. */
 export function unreadManuscript(corpus: Corpus): string[] {
   const { problems, unread } = manuscriptOf(corpus);
   return [...problems.map((p) => p.path), ...unread.filter(holdsText)];
 }
 
-/** What the project is known to cite: while a manuscript file is unread, a record standing in for a chapter does not show it. */
 export function citedForCertain(corpus: Corpus): Use[] {
   const { uses } = cited(corpus);
   return hasManuscript(corpus) && unreadManuscript(corpus).length > 0 ? uses.filter((use) => use.written) : uses;
 }
 
-/** The chapter a citation record says it was written in. */
 function chapterOf(data: JsonObject): string | undefined {
   for (const field of [data.chapter, data.document_position]) {
     const found = typeof field === "string" ? /\bchp-[0-9a-z]+/.exec(field)?.[0] : undefined;
@@ -37,39 +29,26 @@ function chapterOf(data: JsonObject): string | undefined {
   return undefined;
 }
 
-/** One citation: an item in a chapter file, or without a manuscript a citation record. */
 export interface Use {
   subject: string;
-  /** The stable pointer within the project that findings about this citation share. */
   locus: string;
-  /** The citation key. A record may name its source instead. */
   key?: string;
-  /** The sources in effect that it names. */
   matches: LoadedFile[];
   locator?: JsonObject;
   sentence?: { text: string; sha256: string };
-  /** The index of that sentence among its chapter's sentences, where a chapter file holds the citation, so a sentence repeated elsewhere is found at this occurrence. */
   sentenceAt?: number;
-  /** What an annotation binds when there is no sentence. */
   item?: Result["item"];
-  /** The chapter file that holds it, or the record's file. */
   path: string;
-  /** Where it is, for evidence. */
   where: Evidence[];
-  /** The citation record: this one, or the one a manuscript item names, which is then history. */
   record?: LoadedFile;
-  /** Whether a chapter file holds it. */
   written: boolean;
-  /** The claims of the claim spans around it, or those its record names. */
   claims: string[];
 }
 
 export interface QuotedUse {
   use: Use;
   text: string;
-  /** The pointer of this quotation's findings, without the check's suffix. */
   locus: string;
-  /** In a chapter taken over from a PDF, the words in which it kept a line-end hyphen (CONTRACT-002 D). */
   keptHyphens?: string[];
 }
 
@@ -81,14 +60,11 @@ export interface Unattributed {
   sentence?: { text: string; sha256: string };
 }
 
-/** One sentence with citations, for the figures in it. */
 export interface CitingSentence {
   uses: Use[];
-  /** Its words without quotations, or as recorded. */
   text: string;
   quotation?: string;
   locators: string[];
-  /** Whether it cites more than one source, so that which holds a figure cannot be told. */
   several: boolean;
 }
 
@@ -107,7 +83,6 @@ export const positionOf = (path: string, place: Position): Evidence =>
 const sentenceIn = (data: JsonObject) => isObject(data.sentence) && typeof data.sentence.text === "string" && typeof data.sentence.sha256 === "string"
   ? { text: data.sentence.text, sha256: data.sentence.sha256 } : undefined;
 
-/** Adds to `out` what the citation records say, those `skip` holds apart. */
 function fromRecords(corpus: Corpus, out: Cited, skip: (citation: LoadedFile) => boolean = () => false): Cited {
   const uses: Use[] = [];
   for (const { citation, key, matches } of resolveCitations(corpus)) {
@@ -125,7 +100,6 @@ function fromRecords(corpus: Corpus, out: Cited, skip: (citation: LoadedFile) =>
     out.uses.push(use);
     if (typeof data.quotation === "string") out.quoted.push({ use, text: data.quotation, locus: use.locus });
   }
-  // A record holds one citation and its sentence, so records that share a sentence cite it together.
   const sharing = new Map<unknown, number>();
   for (const use of uses) {
     const { sentence } = use.record!.data!;
@@ -142,7 +116,6 @@ function fromRecords(corpus: Corpus, out: Cited, skip: (citation: LoadedFile) =>
   return out;
 }
 
-/** Counts equal things in reading order, so that no two share a pointer. */
 function ordinals(): (parts: string[]) => string {
   const seen = new Map<string, number>();
   return (parts) => {
@@ -153,7 +126,6 @@ function ordinals(): (parts: string[]) => string {
   };
 }
 
-/** The words the batch that made a chapter lists as holding a line-end hyphen. Only a PDF batch lists any. */
 export function keptHyphensOf(corpus: Corpus, chapter: string): string[] | undefined {
   const created = corpus.byId.get(chapter)?.data?.created;
   if (!isObject(created) || typeof created.import !== "string") return undefined;
@@ -170,7 +142,6 @@ function fromChapter(corpus: Corpus, chapter: Chapter, sources: (key: string) =>
   }
   const sentenceOf = (index: number | undefined) => {
     const sentence = index === undefined ? undefined : chapter.sentences[index];
-    // A block that holds only citations has no words to bind to.
     return sentence && sentence.text !== "" ? { text: sentence.text, sha256: sentence.sha256 } : undefined;
   };
   const shown = (sentence: { text: string } | undefined): Evidence[] =>
@@ -222,7 +193,6 @@ function fromChapter(corpus: Corpus, chapter: Chapter, sources: (key: string) =>
 
   for (const [index, uses] of bySentence) {
     const sentence = chapter.sentences[index]!;
-    // The figures of a block quotation are quoted words, which quote.present compares.
     if (chapter.blocks[sentence.block]!.quoted && blocks.some((b) => b.includes(sentence.text.replace(/^["“]|["”]$/g, "")))) continue;
     let text = sentence.text;
     for (const quotation of words.get(index) ?? []) text = text.split(quotation.text).join(" ");
@@ -231,7 +201,6 @@ function fromChapter(corpus: Corpus, chapter: Chapter, sources: (key: string) =>
   }
 }
 
-/** The record's content while it is in effect. A chapter file may name a retired one. */
 export const liveRecord = (use: Use): JsonObject | undefined =>
   use.record?.data && !isRetired(use.record.data) ? use.record.data : undefined;
 
@@ -241,11 +210,6 @@ export const cited = (corpus: Corpus): Cited => once(corpus, "cited", () => {
   const byKey = sourcesByKey(corpus);
   const { chapters } = manuscriptOf(corpus);
   for (const chapter of chapters) fromChapter(corpus, chapter, (key) => byKey.get(key) ?? [], out);
-  // A file that cannot be read must not take its citations out of every check. While there is one, a citation
-  // record is checked as recorded where no chapter read here names it and it does not say it was written in
-  // one of them: a record of a chapter that was read, which its text no longer names, is history.
-  // A record of a sentence in a document outside the manuscript is in no chapter, so it is always checked as
-  // recorded (CONTRACT-001 G).
   const unread = unreadManuscript(corpus).length > 0;
   const named = new Set(chapters.flatMap((c) => c.citations.flatMap((x) => (x.id === undefined ? [] : [x.id]))));
   const read = new Set(chapters.map((c) => c.id));

@@ -1,8 +1,3 @@
-// The checks that only a build can run (CONTRACT-002 C and F): whether the
-// citation processor could format every citation as the records give it, whether
-// every figure was placed and what its drawing keeps, whether every character shows in the PDF, whether
-// every chapter and block is typeset as what it is, and whether what was built is
-// what git holds. None of them stops a build.
 import { type Corpus, digest } from "@stemma/records";
 import { result, sortResults } from "../findings.ts";
 import type { BuildFacts, Evidence, ReportBody, Result } from "../report.ts";
@@ -12,19 +7,13 @@ import { cited } from "./cited.ts";
 import { figureEvidence, figureLocus } from "./images.ts";
 import type { Figure } from "../figures.ts";
 
-/** The check IDs a build adds to those of `check`. */
 export const BUILD_CHECKS = [
   "build.archival_pdf", "build.chapter_left_out", "build.missing_character", "build.print_pdf", "build.uncommitted", "build.unconverted", "cite.format",
   "image.font", "image.placement", "image.vector", "package.leak",
 ] as const;
 
-/** Why a camera-ready build made no archival PDF. */
 export interface NoArchivalPdf { reason: "tool_limit" | "cmyk_picture"; why: string; figures: string[] }
 
-/**
- * `build.archival_pdf`, only where the PDF/A was not made. No pass is given: that the typesetter wrote the file is no
- * proof that it meets the standard.
- */
 export const archivalResults = (missing: NoArchivalPdf | undefined): Result[] => (!missing ? [] : [result({
   check: "build.archival_pdf", outcome: "fail", reason: missing.reason, subject: "project", locus: "archival-pdf",
   evidence: [
@@ -33,13 +22,11 @@ export const archivalResults = (missing: NoArchivalPdf | undefined): Result[] =>
   ],
 })]);
 
-/** `build.print_pdf`, only where a bleed is set and no print PDF was made with it. */
 export const printResults = (missing: { reason: "bleed_not_understood" | "tool_limit"; why: string } | undefined): Result[] => (!missing ? [] : [result({
   check: "build.print_pdf", outcome: "fail", reason: missing.reason, subject: "project", locus: "print-pdf",
   evidence: [{ name: "problem", class: "metadata", value: missing.why }],
 })]);
 
-/** How many pages or lines one finding lists before it counts the rest. */
 const LISTED = 20;
 
 const listed = (name: string, values: string[]): Evidence[] => [
@@ -47,23 +34,14 @@ const listed = (name: string, values: string[]): Evidence[] => [
   ...(values.length > LISTED ? [{ name: `more_${name}`, class: "metadata" as const, value: String(values.length - LISTED) }] : []),
 ];
 
-/** A character no face of the typesetter holds. `pages` and `places` are empty where they could not be told. */
 export interface MissingCharacter {
   character: string;
-  /** The PDF pages it is set on. */
   pages: number[];
-  /** The lines of the typeset chapter files that hold it. */
   places: { path: string; line: number; text: string }[];
 }
 
 const codePoint = (character: string): string => `U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;
 
-/**
- * `build.missing_character`: one result for each character that shows as an
- * empty box or as nothing, one for empty glyphs whose characters could not be
- * told, or one pass for a PDF with neither. `unnamed` is the pages with empty
- * glyphs where no character was identified.
- */
 export function missingCharacterResults(missing: MissingCharacter[], unnamed: number[]): Result[] {
   const check = "build.missing_character";
   if (missing.length === 0 && unnamed.length === 0) return [result({ check, outcome: "pass", subject: "project", locus: "characters" })];
@@ -71,7 +49,6 @@ export function missingCharacterResults(missing: MissingCharacter[], unnamed: nu
   return [
     ...missing.map((one) => result({
       check, outcome: "fail", reason: "no_glyph", subject: "project",
-      // A note on it applies while the lines that hold the character are as they were.
       locus: `characters#${codePoint(one.character)}#${digest(one.places.map((p) => [p.path, p.text]))}`,
       keyedFrom: one.places.map((p) => p.text),
       evidence: [
@@ -88,12 +65,10 @@ export function missingCharacterResults(missing: MissingCharacter[], unnamed: nu
   ];
 }
 
-/** A block takeover or an author left unconverted, which a PDF prints as it is written. */
 export interface UnconvertedBlock { path: string; line: number; chapter: string; id?: string; text: string }
 
 export const unconvertedResults = (blocks: UnconvertedBlock[]): Result[] => blocks.map((block) => result({
   check: "build.unconverted", outcome: "fail", reason: "printed_as_written", subject: block.path,
-  // A note on it applies while the block's words are as they were.
   locus: `${block.chapter}#${block.id ?? ""}#${digest(block.text)}`,
   keyedFrom: [block.text],
   evidence: [
@@ -102,7 +77,6 @@ export const unconvertedResults = (blocks: UnconvertedBlock[]): Result[] => bloc
   ],
 }));
 
-/** A chapter file a build does not typeset because its chapter record is retired. */
 export interface LeftOutChapter { path: string; chapter: string }
 
 export const leftOutResults = (chapters: LeftOutChapter[]): Result[] => chapters.map((one) => result({
@@ -115,19 +89,15 @@ export type CiteFormatReason =
 
 export interface CiteFormatProblem {
   reason: CiteFormatReason;
-  /** The citation: the chapter file and its place among the chapter's citations. Absent for a listed bibliography key. */
   at?: { path: string; citation: number };
   key: string;
-  /** What exactly is wrong, from structured values only: never source or manuscript text. */
   problem: string;
   source?: string;
 }
 
-/** `cite.format`: one result for each problem, or one pass for a build with none. */
 export function citeFormatResults(corpus: Corpus, problems: CiteFormatProblem[]): Result[] {
   const check = "cite.format";
   if (problems.length === 0) return [result({ check, outcome: "pass", subject: "project", locus: "formatting" })];
-  // The uses of a chapter file stand in the order of its citations.
   const uses = new Map<string, ReturnType<typeof cited>["uses"]>();
   for (const use of cited(corpus).uses) {
     if (!use.written) continue;
@@ -149,17 +119,14 @@ export function citeFormatResults(corpus: Corpus, problems: CiteFormatProblem[])
       ...(use?.sentence ? { sentence: use.sentence } : {}),
     });
   });
-  // One cause met twice at one place is one finding.
   return [...new Map(results.map((r) => [r.finding_key, r])).values()];
 }
 
-/** Why a build did not place a figure's image, by what the author can do about it. */
 export type PlacementReason =
   | "no_image_record" | "file_not_read" | "file_differs" | "format_not_placed" | "no_converter" | "conversion_failed" | "typesetter_refused";
 
 export interface UnplacedFigure { figure: Figure; reason: PlacementReason; why: string; file?: string }
 
-/** `image.placement`: each figure whose image a build did not place, where a labelled box stands instead. */
 export const placementResults = (unplaced: UnplacedFigure[]): Result[] => unplaced.map(({ figure, reason, why, file }) => result({
   check: "image.placement", outcome: "fail", reason, subject: figure.path, locus: figureLocus(figure),
   evidence: [
@@ -169,7 +136,6 @@ export const placementResults = (unplaced: UnplacedFigure[]): Result[] => unplac
   ],
 }));
 
-/** What a build found of one placed or converted vector figure. */
 export interface VectorFinding {
   figure: Figure;
   file?: string;
@@ -179,7 +145,6 @@ export interface VectorFinding {
   detail?: string;
 }
 
-/** `image.vector` and `image.font`: what of a vector figure becomes pixels, is dropped, or may be set in another face. */
 export const vectorResults = (found: VectorFinding[]): Result[] => found.map(({ figure, file, check, outcome, reason, detail }) => result({
   check, outcome, ...(reason ? { reason } : {}), subject: figure.path, locus: figureLocus(figure),
   evidence: [
@@ -189,7 +154,6 @@ export const vectorResults = (found: VectorFinding[]): Result[] => found.map(({ 
   ],
 }));
 
-/** `image.metadata` on a built PDF: metadata of the kinds looked for that a picture in the PDF still holds. */
 export const carriedMetadataResults = (carried: { output: string; kinds: string[] }[]): Result[] => carried.map(({ output, kinds }) => result({
   check: "image.metadata", outcome: "fail", reason: "carried_into_pdf", subject: "project", locus: `built#${output}`,
   evidence: [
@@ -198,7 +162,6 @@ export const carriedMetadataResults = (carried: { output: string; kinds: string[
   ],
 }));
 
-/** `build.uncommitted`, from what git said (FR-39). */
 export function uncommittedResults(tree: { available: boolean; commit?: string; changed: string[] }): Result[] {
   const check = "build.uncommitted";
   const of = (outcome: Result["outcome"], reason: string | undefined, evidence: Result["evidence"]) => [result({
@@ -213,10 +176,6 @@ export function uncommittedResults(tree: { available: boolean; commit?: string; 
   return of("pass", undefined, [{ name: "commit", class: "metadata", value: tree.commit }]);
 }
 
-/**
- * The report of a build: every scripted check as it stands now with what only a
- * build checks, the notes that apply to those too, and the one label rule.
- */
 export function buildBody(corpus: Corpus, checked: ReportBody, mode: "draft" | "camera-ready" | "reviewer", added: Result[], facts: BuildFacts): ReportBody {
   const ran = new Set(added.map((r) => r.check));
   const results = sortResults([...checked.results, ...annotate(corpus, added)]);

@@ -1,6 +1,3 @@
-// source.original (CONTRACT-002 C): a source file's original is one its upstream
-// records name, and the newest fresh conversion of that original, with a
-// person's corrections undone, gives the committed text.
 import { type Corpus, isObject } from "@stemma/records";
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
@@ -12,7 +9,6 @@ import { activeTexts } from "./structure.ts";
 const at = (name: string, value: string): Evidence => ({ name, class: "location", value });
 const meta = (name: string, value: string): Evidence => ({ name, class: "metadata", value });
 
-/** A comparison made while checking: the original converted again now, or remembered from an earlier time on this machine. */
 export interface FreshComparison {
   parts: number;
   differing: { index: number; differing_words: number; differences: { reading: string; other: string }[] }[];
@@ -36,13 +32,11 @@ export function originalResults(corpus: Corpus, tools: Record<string, string>, f
     }
     const upstreamWords = upstreams.length > 0 ? [meta("upstream", "the original's digest matches an upstream record")] : [];
     if (text.notHeld) {
-      // source.pages holds the open finding; this says only that nothing was compared.
       return [result({
         ...shared, outcome: "unverifiable", reason: "text_not_held", locus: id, coverage: true,
         evidence: [...evidence, ...upstreamWords, meta("coverage", "not compared with its original: its text is not here")],
       })];
     }
-    // A conversion made now, or remembered from one made here, says more than a record someone committed.
     const live = fresh.get(id);
     if (live && live.differing.length > 0) {
       const shown: Evidence[] = live.differing.slice(0, 5).flatMap((p) => p.differences.slice(0, 2).flatMap((d): Evidence[] => [

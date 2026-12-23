@@ -1,7 +1,3 @@
-// What record.valid says about a manuscript (CONTRACT-006, Error Semantics): a
-// chapter file the reader refuses, which no check could read, a citation or
-// claim ID in a chapter that names no record, and a cross-reference or an
-// anchor ID that cannot name one place. None repeats manuscript text.
 import { compareCodePoints, type Corpus } from "@stemma/records";
 import type { Chapter, Position } from "@stemma/manuscript";
 import { result } from "../findings.ts";
@@ -10,11 +6,6 @@ import { cited, holdsText, manuscriptOf, positionOf } from "./cited.ts";
 
 const CHECK = "record.valid";
 
-/**
- * Cross-references name headings, figures, tables and alternatives sections in
- * any chapter. While a chapter file cannot be read, a target found in none is
- * not called missing: it may be in that file.
- */
 function crossReferenceResults(chapters: Chapter[], someUnread: boolean): Result[] {
   const anchors = new Map<string, { path: string; at: Position }[]>();
   for (const chapter of chapters) {
@@ -53,8 +44,6 @@ export function manuscriptFileResults(corpus: Corpus): Result[] {
         ? "no citation record stands in for what this file cites"
         : `${standIn} citation record(s) that no chapter file read here names are checked as recorded` }],
   }));
-  // A file that may hold manuscript text stays open, so that the project is not called checked clean. Another
-  // file, such as a picture, is only said to be left out.
   out.push(...unread.map((path) => result({
     check: CHECK, outcome: "unverifiable", subject: path, locus: path,
     ...(holdsText(path) ? { reason: "manuscript_text_unread" } : { reason: "manuscript_file_unread", coverage: true }),
@@ -64,7 +53,6 @@ export function manuscriptFileResults(corpus: Corpus): Result[] {
 
   out.push(...crossReferenceResults(chapters, problems.length > 0));
 
-  // A record that cannot be read has its own finding, so its ID is not called missing.
   const unreadable = new Set(corpus.records.filter((f) => f.state !== "ok").map((f) => f.path.replace(/^.*\//, "").replace(/\.json$/, "")));
   for (const chapter of chapters) {
     const named = [

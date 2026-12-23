@@ -1,8 +1,3 @@
-// Searching the project's own sources first (FR-19; SD-004 BR-407 and BR-408;
-// CONTRACT-002 B8). The match is literal, over the stored text, with no model
-// and no network. What was not found is said only of the text that was
-// searched: the report names every source it could not search, or could not
-// search reliably, with the reason.
 import { canonical, citationKeys, type Corpus, isObject, isRetired, type JsonObject, KINDS, RECORD_SCHEMA, recordPath } from "@stemma/records";
 import { assertValid, type RecordWrite } from "./capture.ts";
 import { activeRecords } from "./corpus-index.ts";
@@ -10,7 +5,6 @@ import { SourceTexts } from "./matching/texts.ts";
 import { type Actor, InvalidInput, refuseUnsafe, stampTime } from "./operations.ts";
 import { type FoundPassage, searchPassages } from "./passages.ts";
 
-/** The most places listed for one query in one source. `total` counts them all. */
 export const CORPUS_PLACES = 5;
 
 export const CORPUS_METHOD =
@@ -22,7 +16,6 @@ export interface ScopedSource extends SearchedSource { reasons: string[] }
 
 export interface CorpusHit extends SearchedSource {
   total: number;
-  /** Whether this source is also listed as not reliably searched. */
   reliable: boolean;
   places: Pick<FoundPassage, "text" | "address" | "match" | "places" | "locator" | "link">[];
 }
@@ -30,14 +23,10 @@ export interface CorpusHit extends SearchedSource {
 export interface CorpusReport {
   method: string;
   queries: { query: string; found: boolean; sources: CorpusHit[] }[];
-  /** Searched, with nothing known to keep a word of theirs from being found. */
   searched: SearchedSource[];
-  /** Searched, but what they do not seem to hold is not reported as absent from them. */
   not_reliably_searched: ScopedSource[];
   not_searched: ScopedSource[];
-  /** How many sources whose text was searched hold converted text whose quality no one has assessed. */
   unassessed: number;
-  /** What may be said about what was not found, never about work outside the project. */
   statements: string[];
 }
 
@@ -97,7 +86,6 @@ export function searchCorpus(corpus: Corpus, queries: string[]): CorpusReport {
   const found = wanted.map((query) => {
     const hits = withText.flatMap(({ source, reliable }): CorpusHit[] => {
       const { found: places, total } = searchPassages(corpus, source.source, query, CORPUS_PLACES, texts);
-      // Where a source's words stand, not the words: `excerpt` reads them, within its limits.
       return total === 0 ? [] : [{ ...source, total, reliable, places: places.map(({ exact: _e, quotation: _q, ...place }) => place) }];
     });
     return { query, found: hits.length > 0, sources: hits };
@@ -122,7 +110,6 @@ function statementsOf(queries: CorpusReport["queries"], n: { searched: number; w
   return out;
 }
 
-/** The `search` record a corpus search is saved as: what was asked, where, and what the scope was. */
 export function planCorpusSearchRecord(report: CorpusReport, request: { actor: Actor; now: Date; token: () => string; tool: string }): RecordWrite {
   report.queries.forEach((q, i) => refuseUnsafe(q.query, `query ${i + 1}`));
   const stamp = { at: stampTime(request.now), by: { ...request.actor } };
@@ -144,5 +131,4 @@ export function planCorpusSearchRecord(report: CorpusReport, request: { actor: A
   return { id, path: recordPath("search", id), text };
 }
 
-/** Whether a record in effect is a search of the corpus. */
 export const isCorpusSearch = (data: JsonObject): boolean => data.kind === "search" && data.scope === "corpus" && !isRetired(data);

@@ -1,9 +1,3 @@
-// What is left to work through in rounds (CONTRACT-002 B, "Rounds"; SD-015
-// BR-1514; FR-73 and FR-93): the open findings on citations, quotations and
-// listed entries from a run just made, and the intake items no choice has
-// settled. It is computed on each call and saved nowhere, so stopping and
-// resuming needs no state. Each cause is listed once, with the places it
-// affects, so that the list of a whole book can be read.
 import { compareCodePoints, type Corpus, idOf, isObject, type JsonObject, type LoadedFile } from "@stemma/records";
 import { active, currentSource, hasManuscript } from "./checks/bibliography.ts";
 import { cited, manuscriptOf } from "./checks/cited.ts";
@@ -12,13 +6,11 @@ import { printable, groupResults, renderFindings } from "./render.ts";
 import type { Result } from "./report.ts";
 import { bindKind, type ChoicePlan, ROUND_ACTIONS, type RoundAction, typedWords } from "./rounds.ts";
 
-/** The checks whose open findings are about a reference: a citation, a quotation, or a listed entry. */
 export const REFERENCE_CHECKS = new Set(["cite.key", "bib.uncited", "source.held", "quote.present", "quote.page", "locator.extent", "number.present", "source.changed"]);
 
 export interface Candidate { id: string; key?: string; label: string }
 
 export interface RoundEntry {
-  /** An intake item's ID, or a finding's key. */
   id: string;
   kind: "item" | "finding";
   position?: string;
@@ -26,34 +18,27 @@ export interface RoundEntry {
   citation?: string;
   source?: string;
   candidates?: Candidate[];
-  /** The choices `rounds choose` can apply here. With none, change the chapter file or a record by hand. */
   actions: RoundAction[];
   evidence?: Result["evidence"];
 }
 
-/** Entries that share a cause. */
 export interface RoundCause {
   kind: "item" | "finding";
-  /** The check of findings, or the intake category of items. */
   check: string;
   reason: string;
   message: string;
   why: string;
   suggestions: string[];
-  /** Whether these are one reference-list entry repeated word for word, which one bind or close can settle with --repeats. */
   repeats?: true;
   count: number;
   entries: RoundEntry[];
 }
 
 export interface RoundsStatus {
-  /** The choices made so far, oldest first. */
   made: { id: string; action: string; at: string; by: string; citation?: string; item?: string; previous_source?: string; new_source?: string }[];
-  /** Claims a removal has left with no citation (takeover.removal, open). */
   left_uncited: { claim: string; text: string; finding_key: string }[];
   open: { causes: number; findings: number; items: number };
   causes: RoundCause[];
-  /** Bracketed years left as text: counted, and listed only on request. They are not remaining work. */
   unlinked: { count: number; entries?: RoundEntry[] };
 }
 
@@ -114,7 +99,6 @@ function findingEntry(corpus: Corpus, found: Result, written: Set<string>): Roun
   };
 }
 
-/** Where an entry stands, for listing in the order the book reads. */
 function placeOrder(chapters: Map<string, number>, position = ""): [number, number, number] {
   const written = /^(manuscript\/[^,]+), line (\d+), column (\d+)/.exec(position);
   if (written) return [chapters.get(written[1]!) ?? Number.MAX_SAFE_INTEGER, Number(written[2]), Number(written[3])];
@@ -162,7 +146,6 @@ export function roundsStatus(corpus: Corpus, results: Result[], options: { unlin
     reasons.set(key, [...reasons.get(key) ?? [], file]);
   }
   causes.push(...[...reasons.values()].map((members) => itemCause(members, false)));
-  // The largest causes first, so that the first lines of a book-size list settle the most; equal ones in book order.
   causes.sort((a, b) => b.count - a.count || order(a.entries[0]!, b.entries[0]!) || compareCodePoints(a.check, b.check) || compareCodePoints(a.reason, b.reason));
 
   const made = active(corpus, "round_choice").map((file) => {
@@ -205,7 +188,6 @@ function entryLines(entry: RoundEntry): string[] {
   ];
 }
 
-/** The text form. `offset` and `limit` page the causes; every one is in the JSON form. */
 export function renderRoundsStatus(status: RoundsStatus, page: { offset: number; limit: number }): string {
   const { open, made, left_uncited: uncited, unlinked } = status;
   const lines = [
@@ -220,7 +202,6 @@ export function renderRoundsStatus(status: RoundsStatus, page: { offset: number;
   lines.push("", open.causes === 0 ? "No open reference findings and no open intake items."
     : `OPEN: ${open.findings} finding(s) on references and ${open.items} intake item(s), from ${open.causes} cause(s). The largest causes come first. Nothing waits for any of this.`);
   shown.forEach((cause, i) => {
-    // Findings of one check and reason are grouped by what they are about, such as one source not held.
     const about = cause.entries[0]!.evidence?.find((e) => e.name === "key")?.value;
     const tag = [cause.kind === "finding" ? cause.check : cause.reason, ...(about && cause.check !== "bib.uncited" ? [`key ${about}`] : []), `${cause.count}`].join(", ");
     lines.push("", `${page.offset + i + 1}. ${printable(cause.message.length > WIDTH * 2 ? short(cause.message) : cause.message)}  [${printable(tag)}]`,
@@ -239,7 +220,6 @@ export function renderRoundsStatus(status: RoundsStatus, page: { offset: number;
   return `${lines.join("\n")}\n`;
 }
 
-/** What one choice did, with the recheck as the checks gave it. */
 export function renderChoice(plan: ChoicePlan): string {
   const first = plan.choices[0]!;
   const lines = [

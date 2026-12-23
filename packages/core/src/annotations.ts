@@ -1,8 +1,3 @@
-// Annotations (CONTRACT-001 G; CONTRACT-002 E and F): a saved note that explains
-// or dismisses one finding. An annotation never changes an outcome. An
-// explanation leaves the finding open and is shown with it; only a person's
-// dismissal makes it not open, and it stays listed with the reason. A note
-// applies only while everything it was bound to is as it was.
 import { canonical, checkShape, compareCodePoints, type Corpus, hidesGeometry, idOf, isObject, KINDS, parseJson, type Problem, RECORD_SCHEMA, recordPath } from "@stemma/records";
 import { type Actor, InvalidInput } from "./operations.ts";
 import type { RecordWrite } from "./capture.ts";
@@ -11,12 +6,9 @@ import { sourceBinding } from "./checks/changed.ts";
 import { HIDDEN_KEY, type Result } from "./report.ts";
 import { grouped } from "./corpus-index.ts";
 
-/** Facts that keep a project from being checked clean: they can be explained, not dismissed. */
 const NOT_DISMISSIBLE = new Set(["source.held", "record.valid", "build.uncommitted"]);
-/** A project with text that is not here is never checked clean (FR-104), so that finding cannot be dismissed either. */
 const dismissible = (found: Result): boolean => !NOT_DISMISSIBLE.has(found.check) && !(found.check === "source.pages" && found.reason_code === "not_held");
 
-/** What a note on this finding binds to, copied from the finding and never from a caller. */
 function bindingOf(corpus: Corpus, found: Result): Record<string, unknown> {
   if (found.sentence) {
     const source = found.source === undefined ? undefined : corpus.byId.get(found.source)?.data;
@@ -30,7 +22,6 @@ function bindingOf(corpus: Corpus, found: Result): Record<string, unknown> {
 
 const valueOf = (found: Result, name: string): string | undefined => found.evidence.find((e) => e.name === name)?.value;
 
-/** For a near match: the two texts the writer was shown. */
 function comparedOf(found: Result): Record<string, string> | undefined {
   const [cited, stored, profile] = [valueOf(found, "cited_text"), valueOf(found, "source_passage"), valueOf(found, "profile")];
   return (found.reason_code === "near_match" || found.reason_code === "layout_differs") && cited !== undefined && stored !== undefined && profile !== undefined
@@ -39,7 +30,6 @@ function comparedOf(found: Result): Record<string, string> | undefined {
 
 const same = (a: unknown, b: unknown): boolean => canonical({ value: a ?? false }) === canonical({ value: b ?? false });
 
-/** Marks each finding with the notes that still apply to it. */
 export function annotate(corpus: Corpus, results: Result[]): Result[] {
   const notes = [...active(corpus, "annotation")].sort((a, b) => (a.path < b.path ? -1 : 1));
   if (notes.length === 0) return results;
@@ -75,23 +65,17 @@ export interface ListedAnnotation {
   finding_key: string;
   by: string;
   reason: string;
-  /** Whether this run reports the finding the note was written on, with everything it binds unchanged. */
   applies: boolean;
-  /** Why it does not: it is retired, no finding has its key now, or what it was bound to has changed. */
   not_applying?: "retired" | "no_finding" | "changed";
-  /** Whether the finding it applies to is still open. */
   finding_open?: boolean;
 }
 
 export interface AnnotationListing {
   items: ListedAnnotation[];
-  /** Files under records/annotations/ that cannot be read or have no ID, so that none is taken as absent. */
   not_listed: string[];
 }
 
-/** Every annotation record, retired ones too, and what this run's results say of each. Writes nothing. */
 export function annotationListing(corpus: Corpus, results: Result[]): AnnotationListing {
-  // A note written before a finding was withheld holds the key the finding had then.
   const found = new Map(results.filter((r) => r.outcome !== "pass").flatMap((r) => [r.finding_key, r[HIDDEN_KEY] ?? r.finding_key].map((key) => [key, r] as const)));
   const notListed = corpus.records
     .filter((f) => f.path.startsWith("records/annotations/") && (f.state !== "ok" || idOf(f) === undefined))
@@ -104,7 +88,6 @@ export function annotationListing(corpus: Corpus, results: Result[]): Annotation
     const by = isObject(note.written) && isObject(note.written.by) ? note.written.by : {};
     return {
       id, file: file.path, effect: String(note.effect), check: String(note.check),
-      // A withheld finding's old key can test a guess of the hidden text, so its present key is given.
       finding_key: result?.withheld ? result.finding_key : String(note.finding_key),
       by: `${String(by.kind)} ${String(by.name)}`, reason: String(note.reason), applies,
       ...(applies ? { finding_open: result!.open }
@@ -123,7 +106,6 @@ export interface AnnotationRequest {
   token: () => string;
 }
 
-/** A note on one finding of a run just made. */
 export function planAnnotation(corpus: Corpus, results: Result[], request: AnnotationRequest): RecordWrite & { finding: Result } {
   const found = results.find((r) => r.finding_key === request.finding);
   if (!found || found.outcome === "pass") throw new InvalidInput("No finding of this project has that finding key. Take it from the report `check` writes.");

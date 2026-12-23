@@ -1,22 +1,12 @@
-// review.listed (CONTRACT-001 G, "Reviewers"; CONTRACT-002 C): when stemma.json
-// lists the project's reviewers, each person a record in effect names who is
-// not on the list. A report only: nothing is refused, and no review mark or
-// count of what is unreviewed reads the list.
 import { compareCodePoints, type Corpus, idOf, isObject, isRetired, KIND_TYPES, type LoadedFile, TYPES } from "@stemma/records";
 import { result } from "../findings.ts";
 import type { Result } from "../report.ts";
 
-/** The reviewers stemma.json lists, or undefined when it sets none. */
 export function listedReviewers(corpus: Corpus): Set<string> | undefined {
   const list = corpus.settings.data?.reviewers;
   return Array.isArray(list) ? new Set(list.filter((name): name is string => typeof name === "string")) : undefined;
 }
 
-/**
- * Where a record names a person actor, by the record schema: each field whose
- * type is Actor, followed through the nested types that lead to one. Data that
- * only looks like an actor, such as preserved legacy data, is not read.
- */
 export function personActors(value: unknown, type: string, path = ""): { field: string; name: string }[] {
   const fields = TYPES[type];
   if (!fields || !isObject(value)) return [];
@@ -31,7 +21,6 @@ export function personActors(value: unknown, type: string, path = ""): { field: 
   });
 }
 
-/** One result for each record in effect and each person it names: a pass for a listed name. Nothing without a list. */
 export function reviewerResults(corpus: Corpus): Result[] {
   const listed = listedReviewers(corpus);
   if (!listed) return [];

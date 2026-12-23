@@ -1,8 +1,3 @@
-// source.changed (CONTRACT-002 C; SD-002 BR-212): a note, claim, passage or
-// citation rests on a source file or source that has since been retired, on a
-// passage whose pages have changed, or on one selected before the source's
-// details changed. It is computed from the records each time and stores nothing.
-// Damaged source files are source.pages' finding.
 import { citationKeys, type Corpus, digest, groupedByKey, idOf, isObject, isRetired, type JsonObject, type LoadedFile, SOURCE_BINDING_FIELDS } from "@stemma/records";
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
@@ -13,11 +8,9 @@ import { cited, liveRecord, type Use } from "./cited.ts";
 import { grouped, once } from "../corpus-index.ts";
 import { itemOf, subjectOf } from "./records.ts";
 
-/** `SourceBinding.record_sha256` (CONTRACT-001 E). */
 export const sourceBinding = (source: JsonObject): string =>
   digest(Object.fromEntries(SOURCE_BINDING_FIELDS.flatMap((f) => (source[f] === undefined ? [] : [[f, source[f]]]))));
 
-/** The source with one logged addition undone. */
 function without(source: JsonObject, field: string, value: string): JsonObject {
   const key = field.startsWith("bib.") ? "bib" : field === "authors" ? "contributions" : field;
   const out: JsonObject = { ...source };
@@ -30,11 +23,6 @@ function without(source: JsonObject, field: string, value: string): JsonObject {
   return out;
 }
 
-/**
- * Whether details have only been added since a binding was made, by the changes
- * the record logs (FR-94). A detail added contradicts nothing that was selected
- * before; a detail changed or removed, or an edit the log does not show, may.
- */
 export function onlyAdded(source: JsonObject, bound: string): boolean {
   let state = source;
   for (const change of (Array.isArray(source.changes) ? source.changes.filter(isObject) : []).reverse()) {
@@ -55,11 +43,9 @@ const list = (value: unknown): string[] => (value === undefined ? [] : [value].f
 
 function walker(corpus: Corpus, texts: SourceTexts) {
   const links = grouped<unknown, LoadedFile>(active(corpus, "attestation"), (l) => [l.data!.claim]);
-  // Each source's digest is made once however many passages name it.
   const bindings = new Map<LoadedFile, string>();
   const bindingNow = (file: LoadedFile) => bindings.get(file) ?? bindings.set(file, sourceBinding(file.data!)).get(file)!;
   const unreadable = new Set(corpus.records.filter((f) => f.state !== "ok").map((f) => f.path.replace(/^.*\//, "").replace(/\.json$/, "")));
-  /** Whether each passage's words are still at its address, without the text, which is not kept. */
   const addresses = new Map<LoadedFile, { state: "ok" | "unavailable" } | { state: "changed"; index: number }>();
   const addressNow = (file: LoadedFile) => {
     let known = addresses.get(file);
@@ -69,16 +55,13 @@ function walker(corpus: Corpus, texts: SourceTexts) {
     }
     return known;
   };
-  // Every passage in effect is followed, so their text is read first, that of one source together.
   groupedByKey(active(corpus, "passage"), (file) => String(file.data!.source), addressNow);
 
-  /** Follows one record's dependencies. A dependency that cannot be read keeps the result open. */
   return function follow(id: string, walk: Walk, through: string[], seen: Set<string>): void {
     if (seen.has(id)) return;
     seen.add(id);
     const file = corpus.byId.get(id);
     if (!file) {
-      // A reference to no record at all is record.valid's finding.
       if (unreadable.has(id)) walk.unread = true;
       return;
     }
@@ -108,19 +91,15 @@ function walker(corpus: Corpus, texts: SourceTexts) {
 }
 
 export interface Dependant {
-  /** The record, or for a citation in a chapter file the citation. */
   subject: string;
-  /** The record's file, or the chapter file. */
   path: string;
   file?: LoadedFile;
   use?: Use;
   walk: Walk;
   source?: string;
-  /** A source file of the source was retired, and nothing says when this citation was written. */
   unfollowed?: LoadedFile[];
 }
 
-/** Every passage, note, claim and citation that rests on a source, with what has changed under it. */
 export function dependants(corpus: Corpus, texts = new SourceTexts(corpus)): Dependant[] {
   const follow = walker(corpus, texts);
   const readable = (kind: string) => corpus.records.filter((f) => f.state === "ok" && f.data?.kind === kind);
@@ -139,14 +118,12 @@ export function dependants(corpus: Corpus, texts = new SourceTexts(corpus)): Dep
   for (const use of cited(corpus).uses) {
     const walk: Walk = { changes: [], reached: 0, unread: false };
     const seen = new Set<string>();
-    // A record names its source by key or ID; a chapter file names it by key.
     const record = liveRecord(use);
     let sources = use.matches;
     if (sources.length === 0) {
       sources = (use.key !== undefined ? (use.key === "?" ? [] : retiredByKey.get(use.key)) : retiredById.get(use.record!.data!.source)) ?? [];
     }
     for (const claim of use.claims) follow(claim, walk, [], seen);
-    // In a chapter file, a record's passage counts only while the key still names its source.
     let passage = record?.passage === undefined ? undefined : String(record.passage);
     if (passage !== undefined && use.written) {
       const from = corpus.byId.get(passage)?.data?.source;
@@ -157,8 +134,6 @@ export function dependants(corpus: Corpus, texts = new SourceTexts(corpus)): Dep
     let unfollowed: LoadedFile[] = [];
     if (source) {
       follow(source, walk, [], seen);
-      // A citation with no passage names no source file. It is taken to rest on those its
-      // source had while the citation existed: the ones retired after it was recorded.
       if (passage === undefined) {
         const since = record ? String(isObject(record.created) ? record.created.at : "") : undefined;
         for (const file of filesBySource.get(source) ?? []) {
@@ -208,7 +183,6 @@ export function changedResults(corpus: Corpus, texts = new SourceTexts(corpus)):
     const item = use ? use.item : itemOf(file!);
     const reason = (["depends_on_retired", "text_changed", "source_details_changed"] as const).find((r) => walk.changes.some((c) => c.reason === r))
       ?? (walk.unread ? "record_unreadable" : unfollowed ? "retired_text_not_followed" : undefined);
-    // Not following a retired source file shows nothing wrong: it says what was not covered.
     const coverage = reason === "retired_text_not_followed";
     if (coverage) {
       evidence.push(...unfollowed!.map((f): Evidence => ({ name: "retired_source_file", class: "location", value: f.path })),
