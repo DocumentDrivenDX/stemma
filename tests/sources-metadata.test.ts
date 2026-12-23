@@ -1,5 +1,3 @@
-// Metadata and identifier checks, run through the built
-// command line. Every source here is invented, and nothing uses the network.
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +22,6 @@ describe("metadata and identifiers (FR-86)", () => {
     const wrong = reef({ issued: { edtf: "1851" } });
     const finding = of(wrong.book.check(), "meta.source")[0]!;
     expect([finding.outcome, finding.reason_code, finding.open, evidence(finding, "year_the_copy_states")]).toEqual(["fail", "mismatch", true, ["1850"]]);
-    // A saved lookup that repeats the wrong year does not outweigh the title page.
     saveLookup(wrong.book, wrong.source, "internet_archive", "invented00reef", { result: { title: "The Invented Reef", date: "1851" } });
     expect(verdicts(wrong.book.check(), "meta.source")).toEqual(["fail mismatch"]);
   });
@@ -40,12 +37,10 @@ describe("metadata and identifiers (FR-86)", () => {
     };
     const found = checked("E.25. Release 9.6");
     expect([found.outcome, evidence(found, "title_page_parts")]).toEqual(["pass", ["index 0, 1, 2"]]);
-    // A level-1 heading that gives another title contradicts the record.
     const other = checked("E.25. Release 9.5");
     expect([other.outcome, other.reason_code, evidence(other, "title_the_page_heads")]).toEqual(["fail", "mismatch", ["E.25. Release 9.5"]]);
   });
 
-  /** A captured book whose title page gives no year, as recognition may leave one. */
   function undated(year: string) {
     const book = new Book();
     const source = book.source("author1850", { contributions: [{ lid: "a", role: "author", as_printed: { family: "Author" } }], issued: { edtf: year } });
@@ -73,7 +68,6 @@ describe("metadata and identifiers (FR-86)", () => {
     saveLookup(contradicted.book, contradicted.source, "internet_archive", "invented00reef", dated("1850"));
     const report = contradicted.book.check();
     expect([verdicts(report, "meta.resolver"), of(report, "meta.source")[0]!.outcome, report.body.label]).toEqual([["fail mismatch"], "unverifiable", "open_findings"]);
-    // One catalogue that agrees does not outweigh another that does not.
     saveLookup(contradicted.book, contradicted.source, "crossref", "10.1234/x", { message: { title: ["The Invented Reef"], author: [{ family: "Author" }], issued: { "date-parts": [[1851]] } } });
     expect(of(contradicted.book.check(), "meta.source")[0]!.outcome).toBe("unverifiable");
   });
@@ -107,7 +101,6 @@ describe("metadata and identifiers (FR-86)", () => {
     expect(evidence(finding, "title_the_copy_states")).toEqual(["A Different Work"]);
   });
 
-  /** Saves a lookup as `resolve` would, from a response written here. */
   function saveLookup(book: Book, source: string, resolver: "crossref" | "internet_archive", value: string, body: unknown, status = 200) {
     const record = planResolution({
       source, resolver, scheme: resolver === "crossref" ? "doi" : "ia", value, url: "https://catalogue.invalid/x",
@@ -120,7 +113,6 @@ describe("metadata and identifiers (FR-86)", () => {
     return record;
   }
 
-  /** Saves a chapter list as `resolve --chapters` would, from a response written here. */
   function saveChapters(book: Book, source: string, body: unknown, isbn = "9789004123456") {
     const record = planResolution({
       source, resolver: "crossref", scheme: "crossref-chapters", value: isbn, query: `chapters:${isbn}`, url: chapterListAddress(isbn),
@@ -224,16 +216,12 @@ describe("metadata and identifiers (FR-86)", () => {
       return { book, text, report: book.check() };
     };
     const verdict = (year: string, fields: Record<string, unknown>, resolver?: "crossref") => verdicts(against(year, fields, resolver).report, "meta.resolver");
-    // The volume statement's own years: the record's year is the last of them.
     expect(verdict("1850", { volume: "v.10 (1848-1850)" })).toEqual(["pass"]);
     expect(verdict("1850", { volume: "v.2 (1843:Nov.-1850:June)" })).toEqual(["pass"]);
-    // The title page shows 1850, but the volume statement ends elsewhere.
     expect(verdict("1850", { volume: "v.10 (1848-1849)" })).toEqual(["fail mismatch"]);
     expect(verdict("1849", { volume: "v.10 (1848-1850)" })).toEqual(["fail mismatch"]);
     expect(verdict("1850", { volume: "v.10 (1838-1850)" })).toEqual(["fail mismatch"]);
-    // No years for the volume: only the copy or a person can show the year.
     expect(verdict("1850", { volume: "v. 2" })).toEqual(["pass"]);
-    // Without a volume statement, before the set began, or from another catalogue, years are compared as before.
     expect(verdict("1850", {})).toEqual(["fail mismatch"]);
     expect(verdict("1830", { volume: "v. 2" })).toEqual(["fail mismatch"]);
     expect(verdict("1850", { volume: "10" }, "crossref")).toEqual(["fail mismatch"]);
@@ -270,7 +258,6 @@ describe("metadata and identifiers (FR-86)", () => {
     expect(figuresIn("Ray puts the town at its peak (Ray 2001, 213–89 [VERIFY]).", undefined, "213-289")).toEqual([]);
     expect(figuresIn("See p. 12.", undefined, "12")).toEqual([]);
     expect(figuresIn("See pp. 18–25.", undefined, "18-25")).toEqual([]);
-    // A number after a year that is not the citation pin stays.
     expect(figuresIn("In 1850, 37 houses stood (Author 2024, 12).", undefined, "12")).toEqual(["37"]);
 
     const { book } = reef();

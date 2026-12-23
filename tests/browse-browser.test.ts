@@ -1,8 +1,3 @@
-// The served explorer in headless Chromium (US-119): reached through the launch
-// file, reading only from its own server, taken down when it can no longer be
-// current; and what a hostile page in the same browser can do to the server.
-// Fetch the browser with ./scripts/dev.sh browsers; without it these tests are
-// skipped, and say so.
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -22,14 +17,12 @@ afterAll(async () => {
 
 describe.skipIf(!browser)("US-119 the served explorer in a browser", () => {
   test("AC1, AC3, AC4, AC6: from the launch file to the source of a citation, through a change, a reload and the server's end", async () => {
-    // The worked example, end to end; the other tests use the small project.
     const dir = example();
     const { run, info, code } = await unused(dir);
     const { context, page, seen } = await watched();
     try {
       await page.goto(pathToFileURL(info.launch_file).href);
       await opening(page).waitFor();
-      // The code is gone from the address, and from the history behind it.
       expect(page.url()).not.toContain(code);
       expect(page.url().startsWith(info.address)).toBe(true);
       expect(existsSync(info.launch_file)).toBe(false);
@@ -56,7 +49,6 @@ describe.skipIf(!browser)("US-119 the served explorer in a browser", () => {
         await page.locator(".stemma-source mark").first().waitFor();
       }
 
-      // A change takes down what is shown, then the new data comes at the same place, with hostile text inert.
       await page.goto(`${info.address}#/explore/stemma/Source`);
       await searchBox(page).waitFor();
       const id = retitle(dir, `Zebra ${HOSTILE}`);
@@ -73,7 +65,6 @@ describe.skipIf(!browser)("US-119 the served explorer in a browser", () => {
       await page.reload();
       await page.getByRole("main").getByRole("heading", { level: 1, name: /^Zebra/ }).waitFor();
 
-      // A tab that was never given the code has no access, and a used code gives none.
       const other = await context.newPage();
       await other.goto(info.address);
       await notice(other, "This tab has no access").waitFor();
@@ -88,18 +79,12 @@ describe.skipIf(!browser)("US-119 the served explorer in a browser", () => {
       const elsewhere = seen.requests.filter((r) => !r.includes(` ${origin}/`) && !r.startsWith("GET file:") && !r.includes(" data:"));
       expect(elsewhere).toEqual([]);
       expect(seen.requests.filter((r) => r.includes(secret) || (r.includes(code) && !r.startsWith("GET file:")))).toEqual([]);
-      // Neither is in any header or body the page sent: each only signs. The local file's own address is not sent anywhere.
       expect(seen.sent.length).toBeGreaterThan(20);
       expect(seen.sent.filter((r) => r.includes(secret) || r.includes(code))).toEqual([]);
-      // A call made while the records are being read again is answered 503 `index_stale`,
-      // which the browser logs whether or not it happens to be caught in that moment. This copy of
-      // the example holds no original, which `/original` answers 404; the browser logs that too.
       expect([seen.errors.filter((e) => !/Failed to load resource.*\b(503|404)\b/.test(e)), seen.dialogs]).toEqual([[], []]);
-      // Nothing else was 404.
       expect(seen.notFound.filter((u) => u !== `${origin}/original`)).toEqual([]);
 
       expect(await run.stop()).toBe(0);
-      // The page tries for about half a minute before it says so.
       await notice(page, "Stemma’s server has stopped").waitFor({ timeout: 50_000 });
       await takenDown(page);
       expect(Object.keys((await stored(page)).session)).toEqual([]);
@@ -118,7 +103,6 @@ describe.skipIf(!browser)("US-119 the served explorer in a browser", () => {
       const secret = (await stored(page)).session["stemma.secret"]!;
       await page.route("**/api/query", async (route) => {
         const response = await route.fetch();
-        // Proved as the server proves it: only a holder of the secret can make the page read it at all.
         const body = JSON.stringify({ ...(await response.json()), data_identity: "other", result: { data: null, errors: [], marker: "FROM OTHER DATA" } });
         const proof = responseProof(secret, "/api/query", response.status(), body, route.request().headers()["x-stemma-nonce"]!);
         await route.fulfill({ response, body, headers: { ...response.headers(), "content-length": String(Buffer.byteLength(body)), "x-stemma-proof": proof } });
@@ -134,14 +118,12 @@ describe.skipIf(!browser)("US-119 the served explorer in a browser", () => {
       await page.unroute("**/api/query");
       slow = 0;
       await searchBox(page).waitFor({ timeout: 15_000 });
-      // The server goes unheard: what is shown is covered.
       let release!: () => void;
       const held = new Promise<void>((resolve) => (release = resolve));
       await page.route("**/api/status", async (route) => {
         await held;
         await route.continue().catch(() => {});
       });
-      // Past the 8 seconds without a confirmation, on the page's clock.
       await page.clock.runFor(9000);
       await notice(page, "Checking that this is current").waitFor({ timeout: 20_000 });
       expect(await searchBox(page).isVisible()).toBe(false);
@@ -202,7 +184,6 @@ describe.skipIf(!browser)("US-119 the served explorer in a browser", () => {
       expect(tried.map((outcome) => outcome.replace("read opaque 0 ", "failed"))).toEqual(["failed", "failed", "failed", "failed", "blocked"]);
       const framed = page.frames().find((f) => f !== page.mainFrame() && f.name() !== "sink");
       expect(await framed?.locator("#root").count().catch(() => 0) ?? 0).toBe(0);
-      // Not one of those used the code up.
       expect(posted.filter(([, status]) => status < 400)).toEqual([]);
       expect((await redeem(info, code)).status).toBe(200);
       await run.stop();

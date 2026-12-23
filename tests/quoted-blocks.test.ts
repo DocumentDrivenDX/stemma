@@ -1,7 +1,3 @@
-// Quotations of preformatted text and tables: what the quotation checks take as
-// a difference (FR-107; CONTRACT-002 D, `quote-preformatted/0`), and how a built
-// report prints them (FR-108; CONTRACT-006 I, "Quotations as blocks"). Every
-// source here is invented.
 import { describe, expect, test } from "bun:test";
 import { capturePassage, citationFromPassage, quoteResults, sourceBinding } from "@stemma/core";
 import { buildReport } from "@stemma/publish";
@@ -30,13 +26,11 @@ const manifest = (version = "3", repository?: Rec) => ({
 });
 const files = (records: Rec[], more: Rec = manifest()) => content({ ...project({ pages, records, manifest: more }), sources: [web] });
 const load = (records: Rec[] = [], more?: Rec) => loadCorpus(files(records, more));
-/** The same project with no part files: the text is not held, and the manifest says nothing is damaged. */
 const unheld = (records: Rec[], more?: Rec) => {
   const made = files(records, more);
   return loadCorpus({ ...made, sources: made.sources.filter((f) => f.path.endsWith("source.md")) });
 };
 
-/** The address of the words from the first `from` to the end of the `to` that follows it. */
 function addressOf(corpus: Corpus, from: string, to = from): string {
   const text = corpus.texts.get(TEXT)!;
   const stream = text.parts[0]!.blocks.map((b) => (b.role === "table"
@@ -54,7 +48,6 @@ function captured(from: string, to?: string, more?: Rec) {
   return { made, record: JSON.parse(made.record.text) as Rec };
 }
 
-/** What `quote.present` says of a typed quotation of the source, in a citation record that names no passage. */
 function judged(quotation: string) {
   const record = {
     schema: "stemma.record/0", id: "cit-typed0000001", kind: "citation", created: { at: AT, by: { kind: "person", name: "Author" } },
@@ -131,7 +124,6 @@ describe("a passage of preformatted text or a table", () => {
   test("whole rows of a table are kept as rows and cells, with the heading row only where it is quoted", () => {
     expect(captured("Setting", "pool_size 20 *each*").record.layout).toEqual([expect.objectContaining({ role: "table", table: TABLE })]);
     expect(captured("work_mem", "MB").record.layout).toEqual([expect.objectContaining({ table: "| work_mem | 4 | MB |" })]);
-    // Words within one cell are not a table, and part of a row keeps no cells.
     expect(captured("pool_size").record.layout).toEqual([]);
     expect(captured("4 MB").record.layout[0]).toEqual({ role: "table", start: 0, end: 4 });
   });
@@ -169,7 +161,6 @@ describe("a built report prints them as blocks", () => {
 
   test("Typst gets the code as a string, shown as it stands in a fixed-width face, and the table as a table", () => {
     expect(typ).toContain('set text(font: "DejaVu Sans Mono", size: ');
-    // A tab is set as spaces to its stop of eight.
     const [one, two] = [" ".repeat(8), " ".repeat(16)];
     expect(typ).toContain(`#raw(block: true, "func main() {\\n${one}if ok {\\n${two}name  := \\"a-b\\" // \\"x\\" <y> \`z\` \\\\\\n    four\\n\\n${one}}\\n}")`);
     expect(typ).toContain('table.header([#"Setting"], [#"Default"], [#"Unit"]),');
@@ -185,7 +176,6 @@ describe("a built report prints them as blocks", () => {
     expect(body.files["report.md"]).toContain("| Setting | Default | Unit |\n| --- | --- | --- |\n| work\\_mem | 4 | MB |\n\n*Column headings from the source table, shown for context; they are not quoted.*");
     expect(body.files["report.typ"]).toContain('table.header([#emph[#"Setting"]], [#emph[#"Default"]], [#emph[#"Unit"]]),');
     expect(body.files["report.typ"]).toContain('#text(size: 0.85em, style: "italic")[#"Column headings from the source table, shown for context; they are not quoted."]');
-    // The headings are not words of the quotation, and nothing is lost.
     expect([...body.quotations.values()][0]!.text).toBe("work_mem 4 MB");
     expect(body.layout).toEqual([]);
     const noted = build("It is set so.[^rows|{{q:rows}}]\n").files["verification.md"]!;
@@ -238,7 +228,6 @@ describe("a built report prints them as blocks", () => {
       ["* nor this", "\\* nor this"], ["1. step", "1\\. step"], ["12) step", "12\\) step"], ["> not a quotation", "\\> not a quotation"],
       [">nor this", "\\>nor this"], ["---", "\\---"], ["===", "\\==="], ["- - -", "\\- - -"], ["***", "\\***"], ["___", "\\___"],
       ["```sh", "\\```sh"], ["~~~ nor a fence", "\\~~~ nor a fence"], ["| not a table", "\\| not a table"], ["<!-- not hidden -->", "\\<!-- not hidden -->"],
-      // What opens nothing is left as it is, italics among it.
       ["*set* in italics, # 1. - > within", "*set* in italics, # 1. - > within"], ["***both*** kinds", "***both*** kinds"],
       ["#hashtag", "#hashtag"], ["-1 degrees", "-1 degrees"], ["3.5 times", "3.5 times"], ["1901. was the year", "1901\\. was the year"],
     ];
@@ -248,7 +237,6 @@ describe("a built report prints them as blocks", () => {
         { manuscript: "r.src", quotations: [spec.quotations[0]!] }, "{{q:code}}\n");
       expect(made.files["report.md"]).toContain(`\`\`\`\n${code}\n\`\`\`\n\n> ${written}\n`);
     }
-    // Every line of the prose, not the first alone.
     expect(markdownBlock({ kind: "prose", text: "first\n# second\n---" })).toBe("> first\n> \\# second\n> \\---");
   });
 
@@ -257,7 +245,6 @@ describe("a built report prints them as blocks", () => {
       { manuscript: "r.src", quotations: [{ ...spec.quotations[1]!, corrections: [{ was, now, by: "person:Author", basis: "page image" }] }] }, "{{q:table}}\n");
     for (const now of ["work_mem 4 [sic]", "work_mem 5"]) expect(() => build("work_mem 4", now)).toThrow("runs across table cells or blocks");
     expect(build("work_mem", "work_mem [sic]").files["report.md"]).toContain("work\\_mem \\[sic\\]");
-    // `$` is a character of the correction, not a pattern of the replacement.
     expect(build("pool_size", "$$ $&").files["report.md"]).toContain("\\$\\$ \\$\\&");
   });
 

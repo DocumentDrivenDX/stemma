@@ -1,11 +1,6 @@
-// Raw HTTP for the local server's tests: a request exactly as written, so that
-// nothing a client library would add, join or normalize is in the way.
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { connect } from "node:net";
 
-// The proofs of CONTRACT-005 M, written here again from the contract with
-// another library, so that the tests hold the code to the contract and not to
-// itself.
 const sha256 = (data: string | Uint8Array) => createHash("sha256").update(data).digest();
 
 function hmac(key: string, fields: (string | Buffer)[]): string {
@@ -19,7 +14,6 @@ function hmac(key: string, fields: (string | Buffer)[]): string {
   return mac.digest("base64url");
 }
 
-/** Which key signs: the one-time code for the exchange, the secret for a call. */
 export type Use = "code" | "call";
 export const useOf = (path: string): Use => (path === "/api/session" ? "code" : "call");
 
@@ -35,7 +29,6 @@ export interface Reply {
   status: number;
   headers: Record<string, string>;
   body: string;
-  /** How long until the server ended the connection; Infinity when it had not within the wait. */
   endedMs: number;
 }
 
@@ -72,7 +65,6 @@ export function raw(port: number, pieces: string[], options: { gapMs?: number; w
   });
 }
 
-/** A request with the headers given, in order; `undefined` leaves one out. */
 export function request(method: string, target: string, headers: [string, string | undefined][], body?: string): string {
   const fields = headers.filter((h): h is [string, string] => h[1] !== undefined).map(([name, value]) => `${name}: ${value}\r\n`);
   if (body !== undefined && !headers.some(([name]) => /^(content-length|transfer-encoding)$/i.test(name))) fields.push(`Content-Length: ${Buffer.byteLength(body)}\r\n`);

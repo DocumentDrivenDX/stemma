@@ -1,7 +1,3 @@
-// Writes of ignored state must not follow a planted link: the originals cache
-// writes through its own temp name, pending-catalog saves go through
-// writeProjectFile, and the auto-convert notice does too. Invented data only;
-// no network, no browser.
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
@@ -21,14 +17,12 @@ describe("cache writes refuse planted links", () => {
     const bytes = Buffer.from("an invented original");
     const digest = digestOf(bytes);
     writeFileSync(join(root, "victim.md"), "precious");
-    // A link planted at the old deterministic `${digest}.tmp` name.
     const planted = join(root, ".stemma/originals", `${digest}.tmp`);
     mkdirSync(join(root, ".stemma/originals"), { recursive: true });
     symlinkSync(join(root, "victim.md"), planted);
     const target = cacheOriginal(root, bytes, digest);
     expect(readFileSync(join(root, "victim.md"), "utf8")).toBe("precious");
     expect(target.endsWith(digest)).toBe(true);
-    // The planted link itself stays where it was; only the write ignores it.
     expect(readFileSync(planted, "utf8")).toContain("precious");
   });
 
@@ -40,8 +34,6 @@ describe("cache writes refuse planted links", () => {
     Bun.spawnSync(["git", "-C", root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "Legacy project"]);
     const victim = join(root, "victim.md");
     writeFileSync(victim, "precious");
-    // Plant a link at the old pid-named temp file, then record a save in this
-    // very process so the guessable name matches.
     const planted = join(root, `.stemma/pending-catalog.json.${process.pid}.tmp`);
     mkdirSync(join(root, ".stemma"), { recursive: true });
     symlinkSync(victim, planted);
@@ -58,7 +50,6 @@ describe("cache writes refuse planted links", () => {
     Bun.spawnSync(["git", "-C", root, "init", "-b", "main"]);
     Bun.spawnSync(["git", "-C", root, "add", "--", "."]);
     Bun.spawnSync(["git", "-C", root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "Legacy project"]);
-    // Leave the checkout dirty so conversion refuses and the notice is written.
     writeFileSync(join(root, "notes.txt"), "Uncommitted draft\n");
     const victim = join(root, "victim.md");
     writeFileSync(victim, "precious");

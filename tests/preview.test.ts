@@ -1,7 +1,3 @@
-// The bounds on the previews the local server typesets (CONTRACT-005 M,
-// "Preview"), with a stand-in worker that starts a process of its own as the real
-// one starts Typst; and the real worker where no Typst is installed. All text is
-// invented.
 import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { platform } from "node:os";
@@ -19,7 +15,6 @@ import { typesetCorpus, typesetFiles } from "./typeset-fixture.ts";
 
 const PDF = "%PDF-1.7 an invented preview";
 
-/** What the stand-in does is named in the data identity it is asked for; it notes each start in `log`. */
 const standIn = (log: string): string[] => {
   const path = join(temporary(), "worker.ts");
   writeFileSync(path, `
@@ -35,7 +30,6 @@ const standIn = (log: string): string[] => {
       mkdirSync(work.directory);
       writeFileSync(join(work.directory, "linked.pdf"), ${JSON.stringify(PDF)});
       if (work.identity.startsWith("held")) {
-        // A folder nothing can be removed from, as Windows leaves one that a typesetter still holds.
         mkdirSync(join(work.directory, "held"));
         writeFileSync(join(work.directory, "held", "file"), "");
         chmodSync(join(work.directory, "held"), 0o500);

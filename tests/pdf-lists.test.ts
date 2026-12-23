@@ -1,10 +1,6 @@
-// A seeded set for reference lists in PDF manuscripts (SD-015 P4): hanging,
-// spaced, split, and run-on layouts of one invented list, with a hand-made list
-// of the entry each citation means. No layout may link a citation to any other.
 import { describe, expect, test } from "bun:test";
 import { FULL, heading, indented, match, readPages, spaced, type Spec } from "./pdf-layout-pages.ts";
 
-/** Each entry as the lines it is printed on. The second and the fourth read as solo works if a line of theirs is taken alone. */
 const ENTRIES: string[][] = [
   ["Adair, J. 2017. Rivers of salt, in an invented account whose long title runs over to", "a second line. Leeds."],
   ["Adair, A., and", "Brel, B. 2017. A shared work."],
@@ -14,7 +10,6 @@ const ENTRIES: string[][] = [
 ];
 const WHOLE = ENTRIES.map((lines) => lines.join(" "));
 
-/** The entry each citation means, by hand; no entry is the one `(Brel 2017)` means. */
 const ANSWERS: Record<string, number | undefined> = {
   "(Adair 2017)": 0, "(Adair and Brel 2017)": 1, "(Brel 2017)": undefined, "(Brel 2003)": 2, "(Corso 1999)": 3, "(Dunmore 1998)": 4,
 };
@@ -28,13 +23,11 @@ const TEXT: string[] = [
 type Line = string | Spec;
 const hanging = (): Line[] => ENTRIES.flatMap(([first, ...rest]) => [first!, ...rest.map(indented)]);
 
-/** Every link made, with any that is not the answer. */
 async function links(pages: Line[][]): Promise<{ made: number; wrong: string[] }> {
   const reading = await readPages(pages);
   const result = match(reading);
   const items = result.brackets.flatMap((b) => (b.state === "unlinked" ? [] : b.items.map((item) => ({ bracket: b.text, item }))));
   const linked = items.flatMap(({ bracket, item }) => (item.state === "linked" ? [{ bracket, entry: item.entry.asFound }] : []))
-    // A bracket inside an entry that is read as text is not one of the chapter's citations.
     .filter((l) => l.bracket in ANSWERS);
   return {
     made: linked.length,

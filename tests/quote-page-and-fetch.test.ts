@@ -1,8 +1,3 @@
-// Regressions for two audit findings of 2026-12-21: `quote.page` judges every
-// occurrence of a quotation (CONTRACT-002 D) and tries a PDF's hyphen-stripped
-// reading only where the words were not found as printed; and a kept HTTP status
-// keeps only the start of its body instead of buffering all of it (SEC-013).
-// Every source, address and word here is invented, and nothing uses the network.
 import { describe, expect, test } from "bun:test";
 import { canonical, type Corpus, loadCorpus } from "@stemma/records";
 import { SourceTexts, runChecks } from "@stemma/core";
@@ -14,7 +9,6 @@ const CHAPTER = "chp-aaaaaaaaaaaa";
 const PATH = `manuscript/${CHAPTER}.md`;
 const bytes = (text: string) => new TextEncoder().encode(text);
 
-/** A corpus over the given pages with one chapter quoting `chapter`. */
 function corpus(chapter: string, pages: Page[]): Corpus {
   const made = content(project({ records: [], pages }));
   made.settings = { path: "stemma.json", bytes: bytes(canonical({ schema: "stemma.project/0", format: 0, project_id: "sourceviewtest" })) };
@@ -42,7 +36,6 @@ describe("quote.page judges every occurrence (CONTRACT-002 D)", () => {
     const pages: Page[] = [{ label: "1", blocks: [{ role: "paragraph", content: Array.from({ length: repeat }, () => sentence).join(" ") }] }];
     const c = corpus("", pages);
     const views = new SourceTexts(c).of(VOLUME).views;
-    // Warm the fold so only the search's scans are counted.
     for (const view of views) for (const stream of ["main", "notes"] as const) view.folded(stream);
     const real = String.prototype.indexOf;
     let scans = 0;
@@ -57,7 +50,6 @@ describe("quote.page judges every occurrence (CONTRACT-002 D)", () => {
       String.prototype.indexOf = real;
     }
     expect(found).toHaveLength(repeat);
-    // One pass over the places, not one pass per occurrence: a handful of scans per hit at most.
     expect(scans).toBeLessThan(repeat * 3 + 50);
   });
 });
@@ -72,7 +64,6 @@ describe("quote.page reads a kept hyphen only where the words are not found as p
     const views = new SourceTexts(c).of(VOLUME).views;
     const found = occurrences(views, "the well-known fact that reefs grow", ["well-|known"]);
     const labels = found.flatMap((o) => o.view.partsOf(o.stream, o.start, o.end).map((i) => o.view.part(i)?.label));
-    // The words stand as printed on page 5, so the hyphen-stripped reading of page 12 is never tried.
     expect(labels).toEqual(["5"]);
   });
 
@@ -91,7 +82,6 @@ describe("a kept HTTP status keeps only the start of its body (SEC-013)", () => 
     let pulled = 0;
     const body = new ReadableStream<Uint8Array>({
       pull(controller) {
-        // Any reader that goes past the kept start is caught: only the start may be read.
         if (++pulled > 8) controller.error(new Error("the body was read past the kept start"));
         else controller.enqueue(new Uint8Array(1024).fill(pulled));
       },

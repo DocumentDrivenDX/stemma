@@ -1,5 +1,3 @@
-// Capture and source files, paper originals and recognized text, run through the built
-// command line. Every source here is invented, and nothing uses the network.
 import { describe, expect, test } from "bun:test";
 import { cpSync, existsSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
@@ -45,8 +43,6 @@ describe("capture (FR-6)", () => {
     for (const name of ["../outside", "UPPER", "a/b"]) {
       expect(book.run("source", "convert", hostile, "--source", source, "--name", name, ...AUTHOR, ...ACQUIRED).code).toBe(5);
     }
-    // A source directory that is a link out of the project is not followed.
-    // Windows cannot create that link without a privilege this test does not have.
     if (!WINDOWS) {
       const outside = temporary();
       symlinkSync(outside, join(book.project, "sources/linked"));

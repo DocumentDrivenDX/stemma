@@ -1,5 +1,3 @@
-// The accuracy set and its scorer (scripts/support-accuracy.ts). No model is
-// called: the answers here are made up, to see that they are counted rightly.
 import { describe, expect, test } from "bun:test";
 import { bundleOf, bundles, type Item, readSet, score, SEEDS } from "../scripts/support-accuracy.ts";
 

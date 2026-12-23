@@ -1,6 +1,3 @@
-// Invented PDF books that lead the version 3 PDF source rules (CONTRACT-007 I)
-// through their paths, for tests/pdf-rules-pinned.test.ts. Changing a page here
-// changes its pinned digests. Every word is invented.
 import type { Label } from "@stemma/extract";
 import type { PdfLineSpec, PdfOptions } from "./pdf.ts";
 
@@ -13,7 +10,6 @@ const raised = (number: string, text: string, y: number, x = 72): PdfLineSpec =>
 const small = (text: string, y: number, x = 72): PdfLineSpec => at(text, y, x, 8);
 const heading = (text: string, y: number, x = 72): PdfLineSpec => at(text, y, x, 16);
 
-/** Prose lines under a height, different on each page, so that only the running head recurs. */
 const body = (word: string, y: number): PdfLineSpec[] => [
   `The invented ${word} wardens kept a roll of every boat that came by night.`,
   `Their ${word} roll names the master, the cargo and the toll that was taken.`,
@@ -22,15 +18,8 @@ const body = (word: string, y: number): PdfLineSpec[] => [
 ].map((text, i) => at(text, y - i * 14));
 
 const RUNNING_HEAD = "THE INVENTED GATE ROLLS";
-/** A page with a recurring head and a printed number at its foot. */
 const framed = (folio: string, lines: PdfLineSpec[]): PdfLineSpec[] => [at(RUNNING_HEAD, 770), ...lines, at(folio, 40, 290)];
 
-/**
- * Running heads and page numbers; footnotes by number and by symbol; two headed
- * notes sections with numbering that restarts, one with a note that nothing
- * refers to and one carried over a page; a headed run with a gap in its numbers;
- * and a reference list's title after the last section.
- */
 const HEADED_PAGES: PdfLineSpec[][] = [
   framed("11", [
     heading("Of the First Gate", 720),
@@ -75,7 +64,6 @@ const HEADED_PAGES: PdfLineSpec[][] = [
   ]),
 ];
 
-/** Notes with no heading, in one smaller size to the end of the file, with raised numbers, as a word processor prints them. */
 const END_PAGES: PdfLineSpec[][] = [
   framed("1", [
     ...body("mill", 720),
@@ -93,13 +81,11 @@ const END_PAGES: PdfLineSpec[][] = [
   ]),
 ];
 
-/** One side of a two-column page, written line by line in turn with the other, so that only reading order parts them. */
 const interleaved = (left: PdfLineSpec[], right: PdfLineSpec[]): PdfLineSpec[] =>
   Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [left[i], right[i]]).flat().filter((l) => l !== undefined);
 
 const side = (x: number, y: number, lines: (string | Segment[])[]): PdfLineSpec[] => lines.map((text, i) => at(text, y - i * 14, x));
 
-/** Two columns on both pages, with raised numbers in each and a headed notes section that runs down the right column. */
 const COLUMN_PAGES: PdfLineSpec[][] = [
   interleaved(
     side(40, 700, ["Left one tells of eels.", [{ text: "Left two makes a claim." }, up("1")], "Left three goes on.", "Left four goes on.", "Left five goes on.", "Left six ends here."]),
@@ -118,7 +104,6 @@ const COLUMN_PAGES: PdfLineSpec[][] = [
   ),
 ];
 
-/** Notes numbered in Roman numerals, a number followed by a full stop, and pages that are not framed. */
 const ROMAN_PAGES: PdfLineSpec[][] = [
   [...body("tithe", 720), at([{ text: "A barn is claimed." }, up("i")], 650), at([{ text: "A loft is claimed." }, up("ii")], 636)],
   [
@@ -136,7 +121,6 @@ const printed = (folios: string[]): Map<number, Label> =>
 
 export const PINNED_BOOKS: PinnedBook[] = [
   { name: "headed notes sections", options: { pages: HEADED_PAGES }, labels: printed(["11", "12", "13", "14", "15"]) },
-  // With no page labels, the reader's own removal of page numbers is what keeps them out of the notes.
   { name: "headed notes sections with no page labels", options: { pages: HEADED_PAGES } },
   { name: "notes at the end of the file", options: { pages: END_PAGES }, labels: printed(["1", "2", "3"]) },
   { name: "two columns", options: { pages: COLUMN_PAGES } },

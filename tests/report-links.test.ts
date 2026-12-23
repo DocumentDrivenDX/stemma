@@ -1,7 +1,3 @@
-// Where `build report` writes and reads: every file it writes stays inside the
-// project, even when the report folder is a symbolic link to a folder outside it
-// or a report file is hard-linked to one outside it, and the template it reads is
-// only ever a plain file inside the report folder, never through a link.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -30,7 +26,6 @@ describe("where the report goes", () => {
     const done = run(copy, "build", "report", "report");
     expect(done.stderr.toString()).toContain("leaves the project");
     expect(done.exitCode).toBe(5);
-    // Nothing new reached the folder the link points at: only the two files copied in.
     expect(readdirSync(outside).sort()).toEqual(["report.json", "report.src"]);
   }, 120_000);
 
@@ -49,7 +44,6 @@ describe("where the report goes", () => {
 });
 
 describe("where the template comes from", () => {
-  /** Names another template in report.json, then builds and says what came of it. */
   const buildWith = (manuscript: string, extra: (copy: string, work: string) => void = () => {}) => {
     const work = temporary();
     const copy = smallProject(join(work, "small"));
@@ -83,8 +77,6 @@ describe("where the template comes from", () => {
   test.skipIf(WINDOWS)("refuses --check through a linked parent of the report folder, and reads nothing outside it", () => {
     const work = temporary();
     const copy = smallProject(join(work, "small"));
-    // The report moves under a folder that is a link out of the project, holding
-    // a template whose bytes must never reach the report.
     const away = join(work, "away");
     mkdirSync(join(away, "docs"), { recursive: true });
     cpSync(join(copy, "report"), join(away, "docs/report"), { recursive: true });

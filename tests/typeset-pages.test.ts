@@ -1,7 +1,3 @@
-// Typeset pages without the typesetter or a browser (CONTRACT-006 H;
-// CONTRACT-005 J and M, "Typeset pages"; FR-65): which words a linked rendering
-// links, what of a build's folder is read, what the server answers and refuses,
-// and what an export says of each sentence. All text is invented.
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { platform } from "node:os";
@@ -26,7 +22,6 @@ const identity = dataIdentity(corpus).data_identity;
 describe("the linked rendering", () => {
   const linked = buildBook(corpus, "draft", [], new Map(), { linked: true });
   const plain = buildBook(corpus, "draft");
-  /** The words linked under each sentence's number, joined. */
   const wordsOf = (typ: string, number: number) => [...typ.matchAll(new RegExp(`#link\\("${SENTENCE_LINK}${number}"\\)\\[#("(?:[^"\\\\]|\\\\.)*");\\];`, "g"))]
     .map((m) => JSON.parse(m[1]!) as string).join("");
 
@@ -201,7 +196,6 @@ describe("an export's sentence map", () => {
     const text = exportGraph(corpus, { version: "9.9.9-test" }).files.find((f) => f.name === FILES.sentences)!.text;
     const made = JSON.parse(text);
     expect(made.schema).toBe("stemma.export-sentences/0");
-    // A build's file of this name has another shape, so neither is read as the other.
     expect(sentencePagesOf(made)).toBeUndefined();
     expect(made.loci.map((l: any) => [l.locus, l.claims])).toEqual([[loci[0], []], [loci[1], [AGE]], [loci[2], []], [loci[3], [BARE]], [loci[4], []]]);
     expect(made.loci[4].citations).toEqual([{ key: "volume1850", locator: { label: "page", value: "2" }, record: "cit-onepage00001" }]);

@@ -1,10 +1,3 @@
-// SD-016 slice 3d: the `ibid` classifier in intake. It builds the NoteContext section 3 describes from a Corpus
-// and the claim's note, then classifies the note with ibid() and bindNote: the note before settles an ibid when
-// it holds exactly one resolved citation, and every source that note could have cited stands as ambiguous
-// candidates otherwise. Slice 3e adds the `pronoun` classifier below: a shown sentence whose subject is a
-// pronoun with an attribution verb and no antecedent gives `pronoun`, `antecedent: null`. All text is invented;
-// no model is called. These tests do not repeat the bundle tests in support-context.test.ts (which hand hints
-// in) nor note-binding's own tests: they cover the classifier and the context it builds over a real chapter.
 import { describe, expect, test } from "bun:test";
 import { manuscriptOf, prepareContext } from "@stemma/core";
 import { type Corpus, loadCorpus } from "@stemma/records";
@@ -17,28 +10,23 @@ const CLAIM = "clm-lagoon000001";
 const HUE = "src-hue000001";
 const bytes = (text: string) => new TextEncoder().encode(text);
 
-/** A project holding the volume and a second source, with one chapter under test. */
 function corpus(chapter: string): Corpus {
   const made = content(project({ records: [], sources: [source(VOLUME, "volume1850"), source(HUE, "hue1850")] }));
   made.manuscript = [{ path: PATH, bytes: bytes(chapter) }];
   return loadCorpus(made);
 }
 
-/** The claim cites hue1850 in its sentence and carries the marker of note 2; note 1 holds what note 2's ibid points at. */
 const withFirstNote = (first: string) => "# A chapter\n\n"
   + "One stands here.[^1] "
   + `[Two stands here.[@hue1850 page="3"][^2]]{.claim ids="${CLAIM}"}\n\n`
   + `[^1]: ${first}\n[^2]: Ibid., 20.\n`;
 
-/** A project like `corpus`, but with hue1850 carrying a printed family name, for the antecedent rules of 3e. */
 function namedCorpus(chapter: string): Corpus {
   const made = content(project({ records: [], sources: [source(VOLUME, "volume1850"), source(HUE, "hue1850", { contributions: [{ as_printed: { family: "Hue" } }] })] }));
   made.manuscript = [{ path: PATH, bytes: bytes(chapter) }];
   return loadCorpus(made);
 }
 
-/** A chapter whose paragraph opens with `leading` and closes with the claim's cited sentence; note 2 is not an
- * ibid, so only the pronoun classifier can speak. */
 const leadingToClaim = (leading: string) => "# A chapter\n\n"
   + `${leading} [Two stands here.[@hue1850 page="3"][^2]]{.claim ids="${CLAIM}"}\n\n`
   + `[^2]: See also Venn et al., Invented rivers, 2024, 14.\n`;
@@ -128,10 +116,6 @@ describe("the pronoun classifier (SD-016 slice 3e)", () => {
     ]);
   });
   test("a hint rides only on a sentence the bundle shows, chosen by core's own side cap (SD-016 slice 3d review)", () => {
-    // The far sentence lies 30 + 1 + 386 = 417 code points from the near one, past CONTEXT_BOUNDS.side (400),
-    // so core's `sideSentences` keeps the near alone and `before` names it alone. Intake walks exactly those
-    // sentences through the same exported function, so the pronoun hint comes for the near sentence alone:
-    // the two copies cannot drift (the review of 1d9968aa found intake counting code points its own way).
     const far = "The tide rose over the weir at dawn and the water carried leaves past the stones and gathered them against the old pier where the boats stayed tied until the season turned, and the fishers returned to the lagoon mouth with their nets still wet from the night before, and the gulls followed the boat out past the point and back again across the long shallow water at the edge of the bar.";
     const c = corpus(`# A chapter\n\n${far} She argues the tide drives it. [Two stands here.[@hue1850 page="3"][^2]]{.claim ids="${CLAIM}"}\n\n[^2]: See also Venn et al., Invented rivers, 2024, 14.\n`);
     expect(prepareContext(c, CLAIM).context!.before).toBe("She argues the tide drives it.");

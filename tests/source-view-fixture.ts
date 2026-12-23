@@ -1,6 +1,3 @@
-// An invented project for the source view: a letter that is part of a volume, a
-// three-page book with a footnote and characters outside the basic plane, and
-// passages and citations that each test changes. Nothing here is a real source.
 import { renderQuotation, sourceBinding } from "@stemma/core";
 import {
   type Block, canonical, type Corpus, fileDigest, loadCorpus, normalizeSentence, type ProjectContent, recordPath, serializeManifest,
@@ -26,7 +23,6 @@ export const source = (id: string, key: string, more: Rec = {}): Rec => ({
 export interface Page { label?: string; chapter?: string; blocks: Block[] }
 const block = (content: string, role = "paragraph"): Block => ({ role, content, ...(role === "footnote" ? { label: "1" } : {}) });
 
-/** Page 1 ends in a hyphenated word that page 2 finishes. Page 2 opens with characters outside the basic plane. */
 export const PAGES: Page[] = [
   { label: "1", blocks: [block("THE REEF 1", "running-head"), block("The reef was old. We saw the la-")] },
   { label: "2", blocks: [block("\u{1D49C}\u{1F600}goon was deep, and nothing more is known of it."), block("1 An invented note about \u{1D49C} soundings.", "footnote")] },
@@ -37,9 +33,7 @@ export interface Project {
   sources: Rec[];
   records: Rec[];
   pages: Page[];
-  /** Changes to the source file's manifest before it is written. */
   manifest: Rec;
-  /** Changes to a written part file, after its digest is listed: an unsealed edit. */
   tamper?: (path: string, text: string) => string;
 }
 
@@ -50,7 +44,6 @@ export const partText = (page: Page, index: number, paged: boolean): string => s
 
 const file = (path: string, text: string): SourceFile => ({ path, bytes: new TextEncoder().encode(text) });
 
-/** The anchor of a stretch of one page's stream, found by its words. */
 export function anchorOf(pages: Page[], index: number, stream: "main" | "notes", words: string): Rec {
   const text = streamsOf(pages[index]!.blocks)[stream];
   const at = text.indexOf(words);
@@ -80,7 +73,6 @@ export function citation(id: string, of: Rec, more: Rec = {}): Rec {
   };
 }
 
-/** The standard passages: one page, across a break, and in a note. */
 export function standard(pages: Page[] = PAGES) {
   const one = passage("psg-onepage00001", [anchorOf(pages, 1, "main", "nothing more is known")], "nothing more is known");
   const first = anchorOf(pages, 0, "main", "We saw the la-");
@@ -92,7 +84,6 @@ export function standard(pages: Page[] = PAGES) {
 
 export function project(change: Partial<Project> = {}): Project {
   const pages = change.pages ?? structuredClone(PAGES);
-  // The standard passages are made only for a project that does not bring its own records.
   const records = change.records ?? (() => {
     const { one, two, note } = standard(pages);
     return [one, two, note, citation("cit-onepage00001", one)];

@@ -1,4 +1,3 @@
-// Converters and the source-file format (CONTRACT-007), on invented originals.
 import { describe, expect, test } from "bun:test";
 import { crc32 } from "node:zlib";
 import {
@@ -17,7 +16,6 @@ const bytes = (text: string) => new TextEncoder().encode(text);
 const blocksOf = (converted: Converted) => converted.parts.flatMap((p) => p.blocks);
 const mainOf = (converted: Converted) => converted.parts.map((p) => streamsOf(p.blocks).main).filter(Boolean).join("\n");
 const roles = (converted: Converted) => blocksOf(converted).map((b) => b.role);
-/** The part files a conversion gives, as written. */
 const written = (converted: Converted) => converted.parts.map((p) => serializePart({ index: p.index }, p.blocks)).join("\u0000");
 
 describe("the source file format", () => {
@@ -117,7 +115,6 @@ describe("text-native converters (FR-84)", () => {
     expect(mainOf(made)).not.toMatch(/license|Gutenberg|Footnote|Illustration/);
     expect(made.parts.map((p) => streamsOf(p.blocks).furniture).join(" ")).toContain("license text");
     expect(roles(made)).toContain("figure");
-    // A bracketed number with no matching note stays as text.
     expect(mainOf(made)).toContain("See page [2].");
     expect(written(convertText(GUTENBERG))).toBe(written(made));
   });
@@ -174,10 +171,8 @@ describe("text-native converters (FR-84)", () => {
   });
 
   test("DocBook footnote markers are markers, and only the note is a note", () => {
-    // The shape DocBook's HTML stylesheets give, as on postgresql.org: marker and note share the class "footnote".
     const made = convertHtml('<html><body><p>One value. <a href="#ftn.n1" class="footnote"><sup class="footnote" id="n1">[7]</sup></a> More.</p>' +
       '<table><tr><td>cell<a href="#ftn.n2" class="footnote"><sup class="footnote" id="n2">[a]</sup></a></td></tr></table>' +
-      // A marker that no paragraph holds.
       '<div><a href="#ftn.n3" class="footnote"><sup class="footnote" id="n3">[8]</sup></a></div>' +
       '<div class="footnotes"><hr><div id="ftn.n1" class="footnote"><p><a href="#n1" class="para"><sup class="para">[7]</sup></a> The first note.</p></div>' +
       '<div id="ftn.n2" class="footnote"><p><a href="#n2" class="para"><sup class="para">[a]</sup></a> The table note.</p></div>' +
@@ -194,7 +189,6 @@ describe("text-native converters (FR-84)", () => {
   });
 
   test("kramdown footnotes are markers and notes, paired by the link when the note prints no number", () => {
-    // The shape kramdown gives, as on pgbouncer.org: the note's number is the list's, and is not printed in it.
     const note = (n: number, words: string) => `<li id="fn:${n}" role="doc-endnote"><p>${words} <a href="#fnref:${n}" class="reversefootnote" role="doc-backlink">&#8617;</a></p></li>`;
     const mark = (n: number, shown: number) => `<sup id="fnref:${n}" role="doc-noteref"><a href="#fn:${n}" class="footnote" rel="footnote">${shown}</a></sup>`;
     const made = convertHtml(`<html><body><table><tr><td>Parameters ${mark(0, 1)}</td></tr></table><p>Yes ${mark(1, 2)}</p>` +
@@ -206,7 +200,6 @@ describe("text-native converters (FR-84)", () => {
   });
 
   test("a link of the class footnote to a place in the page is never a note body", () => {
-    // With neither a superscript nor a role, nothing says it is a marker, so it stays text.
     const made = convertHtml('<html><body><div><a href="#fn:1" class="footnote" rel="footnote">1</a></div></body></html>');
     expect(blocksOf(made).map((b) => [b.role, b.content])).toEqual([["paragraph", "1"]]);
   });
@@ -234,12 +227,7 @@ describe("text-native converters (FR-84)", () => {
   });
 
   test("SEC-007 a stored entry cannot pass the entry cap by stating a small size", () => {
-    // A stored entry expands to nothing: its bytes are returned as they are, so the
-    // caps must hold on those bytes, not only on the size the directory states.
-    // The caps are scaled down so the test stays small; the path is the same one
-    // a 150 MiB stored entry would take under ZIP_LIMITS.
     const limits = { ...ZIP_LIMITS, entry_bytes: 1024, total_bytes: 8192 };
-    /** A one-entry archive holding `text` stored, with the directory stating `stated` (or the true size). */
     const stored = (name: string, text: string, stated?: number): Uint8Array => {
       const raw = Buffer.from(text);
       const local = Buffer.alloc(30);
@@ -261,11 +249,8 @@ describe("text-native converters (FR-84)", () => {
       end.writeUInt32LE(local.length + name.length + raw.length, 16);
       return new Uint8Array(Buffer.concat([local, Buffer.from(name), raw, central, Buffer.from(name), end]));
     };
-    // The audit's shape: the directory states 10 bytes, but 2 KiB of stored markup
-    // follows, over the 1 KiB entry cap. Without the check the bytes come back as text.
     const liar = stored("word/document.xml", `<w:document>${"x".repeat(2048)}</w:document>`, 10);
     expect(() => readZip(liar, limits).text("word/document.xml")).toThrow(Unconvertible);
-    // A stored entry whose bytes match its stated size still reads.
     const honest = stored("mimetype", "application/epub+zip");
     expect(readZip(honest, limits).text("mimetype")).toBe("application/epub+zip");
   });
@@ -277,7 +262,6 @@ describe("text-native converters (FR-84)", () => {
   });
 });
 
-/** Three invented pages with a running head, a heading, a raised note marker, its note, and a folio. */
 export const structured = (): (string | PdfLineSpec)[][] => ["Of Salt", "Of Fields", "Of Ships"].map((heading, i) => [
   { segments: [{ text: "THE HARBOUR BOOK" }], y: 780 },
   { segments: [{ text: heading }], size: 16, y: 740 },

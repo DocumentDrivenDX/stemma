@@ -1,5 +1,3 @@
-// `stemma.sourceviews.json` in the author export (CONTRACT-005 E and K), over an
-// invented project.
 import { describe, expect, test } from "bun:test";
 import { sourceView } from "@stemma/core";
 import { type Export, exportGraph, exportOwnFiles, exportStaleness, FILES, MANIFEST } from "@stemma/graph";
@@ -51,7 +49,6 @@ describe("stemma.sourceviews.json", () => {
     expect(text(only)).not.toContain("The reef was old");
     expect(counted(make(), "SourceText", "page_text")).toBe(1);
     expect(counted(make({ records: [] }), "SourceText", "page_text")).toBe(PAGES.length);
-    // A running head is no part of the page's text, in any view.
     expect(text(make())).not.toContain("THE REEF 1");
   });
 
@@ -86,7 +83,6 @@ describe("stemma.sourceviews.json", () => {
     const whole = make();
     expect([counted(whole, "SourceView", "size_cap"), whole.manifest.warnings]).toEqual([0, []]);
     const size = Buffer.byteLength(JSON.stringify(views(whole)[one.id]));
-    // Room for about one view: the one a citation points to, though others sort before it.
     const out = make({}, Math.ceil(size * 1.6));
     expect(views(out)[one.id].state).toBe("highlighted");
     for (const id of [two.id, note.id]) {

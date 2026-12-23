@@ -1,8 +1,3 @@
-// `passage link` over an invented chapter taken over from an invented Word file
-// (CONTRACT-002 B15), through the built command line: what it links, what it
-// leaves and why, that nothing the author wrote changes, and that a second run
-// adds nothing. What each link highlights is asked of the source view the
-// browser shows.
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
@@ -19,7 +14,6 @@ const records = (made: TakenOver, directory: string): Citing[] =>
     const record = JSON.parse(made.book.read(f));
     return { id: record.id as string, record };
   });
-/** Every file the run may not change: all but the reports it saves, and the records it writes. */
 const kept = (made: TakenOver, but: (path: string) => boolean) =>
   Object.fromEntries(made.book.files().filter((f) => !f.startsWith(".stemma/") && !but(f)).map((f) => [f, made.book.read(f)]));
 const snapshot = (made: TakenOver) => kept(made, () => false);
@@ -66,7 +60,6 @@ describe("passage link over a taken-over chapter", () => {
     made.hold("adair2017");
     made.hold("brel2001");
     const before = records(made, "citations");
-    // What takeover leaves: a quotation, a place and the text as found, and no passage.
     expect(before.every((c) => c.record.passage === undefined && typeof c.record.as_found === "string")).toBe(true);
     expect(chapterCitations(made).filter((c) => c.view.state === "highlighted")).toEqual([]);
     const untouched = kept(made, (f) => f.startsWith("records/citations/"));
@@ -76,12 +69,10 @@ describe("passage link over a taken-over chapter", () => {
     expect(body.counts).toMatchObject({ citations: 13, quoted: 11, linked: 6, passages_made: 5, already_linked: 0, quoted_unlinked: 5, unquoted: 2, quotations_tied_to_no_citation: 0 });
     expect(body.linked.map((r) => [r.key, r.locator, r.quoted.join("|"), r.found.locator])).toEqual([
       ["adair2017", "page 12", "paid in salt at the old landing", "page 12"],
-      // A quotation inside a footnote, in its place in the reading order.
       ["brel2001", "page 4", "never rebuilt after the flood", "page 4"],
       ["adair2017", "page 13–14", "The lock books were kept by one family for three generations.", "page 13"],
       ["adair2017", "page 12", "the miller's share", "page 12"],
       ["adair2017", "page 12", "paid in salt at the old landing", "page 12"],
-      // A `.quote cite=` span.
       ["adair2017", "page 14", "three iron paddles", "page 14"],
     ]);
     const reasons = Object.fromEntries(body.unlinked.filter((r) => r.quoted.length > 0).map((r) => [r.quoted[0], r.reason]));
@@ -92,13 +83,10 @@ describe("passage link over a taken-over chapter", () => {
     expect(byWords(body.unlinked, "very low")[0]!.places_found).toBe(2);
     expect(byWords(body.unlinked, "painted red")[0]!.found!.map((f) => f.locator)).toEqual(["page 14"]);
 
-    // Where a passage differs from the chapter, the row says so.
     expect(byWords(body.linked, "miller")[0]!.differs.join(" ")).toContain("the source reads “the miller’s share”");
     expect(byWords(body.linked, "lock books")[0]!.differs.join(" ")).toContain("The chapter cites page 13–14; the passage lies within it, at page 13.");
-    // Two citations of the same words at the same place share one passage.
     expect(new Set(byWords(body.linked, "paid in salt").map((r) => r.passage)).size).toBe(1);
 
-    // Only passage records and the six citation records were written; a citation record gains its passage and who changed it.
     const now = records(made, "citations");
     expect(kept(made, (f) => f.startsWith("records/citations/") || f.startsWith("records/passages/"))).toEqual(untouched);
     for (const { id, record } of before) {
@@ -113,11 +101,9 @@ describe("passage link over a taken-over chapter", () => {
     const passages = records(made, "passages");
     expect(passages.length).toBe(5);
     expect(passages.every((p) => p.record.created.by.name === "stemma passage link" && p.record.review === undefined)).toBe(true);
-    // Copied from the source file: the line-end hyphen and the curly mark are the source's own.
     expect(passages.map((p) => p.record.quote.exact).sort()).toContain("The lock books were kept by one family for three genera-\ntions.");
     expect(passages.map((p) => p.record.quote.exact)).toContain("the miller’s share");
 
-    // The browser's own view of each chapter citation.
     const shown = chapterCitations(made);
     const highlighted = shown.filter((c) => c.view.state === "highlighted");
     expect(highlighted.length).toBe(6);
@@ -131,13 +117,11 @@ describe("passage link over a taken-over chapter", () => {
     expect(ranged.view.why).toContain("the passage lies within it, at page 13");
     expect(shown.filter((c) => c.view.state === "no_passage").length).toBe(7);
 
-    // The author's text already quotes these words, so a build puts no second copy of them in a note.
     const book = buildBook(corpus, "draft");
     expect(book.citationProblems.filter((p) => p.reason === "quotation_not_generated")).toEqual([]);
     expect(book.typ.split("paid in salt at the old landing").length - 1).toBe(2);
     expect(shown.filter((c) => c.note_quotation)).toEqual([]);
 
-    // A second run writes no record and finds the six linked.
     const settled = snapshot(made);
     const again = link(made);
     expect(again.body.counts).toMatchObject({ linked: 0, passages_made: 0, already_linked: 6, quoted_unlinked: 5 });
@@ -153,13 +137,11 @@ describe("passage link over a taken-over chapter", () => {
     made.hold("brel2001");
     const first = link(made);
     expect(first.body.linked.map((r) => r.quoted[0])).toEqual(["never rebuilt after the flood"]);
-    // The author changes the cited page: the link stays as it is, and is reported.
     made.book.write(made.path, made.book.read(made.path).replace(/(id="cit-\w+" page=)"4"(\]\.\]\{\.claim ids="clm-\w+"\}\s*)$/, '$1"5"$2'));
     const moved = link(made);
     const stale = moved.body.unlinked.filter((r) => r.reason === "names_another_passage");
     expect(stale.map((r) => [r.locator, r.detail!.includes("the place the chapter cites is not the passage's")])).toEqual([["page 5", true]]);
     expect(records(made, "passages").length).toBe(1);
-    // A wrong link can be taken out; naming one by hand is still refused, since it would overwrite what takeover found.
     const edit = (change: unknown) => made.book.run("record", "edit", stale[0]!.citation!, "--input", made.book.file("edit.json", JSON.stringify(change)), ...AUTHOR);
     const given = edit({ set: { passage: records(made, "passages")[0]!.id } });
     expect([given.code, given.err.includes("`passage link` names the passage")]).toEqual([5, true]);
@@ -169,7 +151,6 @@ describe("passage link over a taken-over chapter", () => {
     expect(byWords(link(made).body.unlinked, "never rebuilt").map((r) => r.reason)).toEqual(["other_place"]);
     expect(made.book.run("passage", "link").out).not.toContain("names_another_passage");
 
-    // A person captured the same words first: that record is named, and no second one is made.
     made.hold("adair2017");
     const found = made.book.json("passage", "find", "--source", made.source("adair2017"), "three iron paddles").json.found;
     const mine = made.book.json("passage", "capture", "--address", found[0].address, ...AUTHOR).json.passage;
@@ -188,7 +169,6 @@ describe("passage link over a taken-over chapter", () => {
     const added = made.book.run("source", "convert", "--source", made.source("brel2001"), ...AUTHOR, ...ACQUIRED, "--method", "manual",
       "--held-at", "another invented shelf", "--description", "Another invented printing", "--transcription", made.book.file("other.txt", other));
     expect(added.code, added.out + added.err).toBeLessThan(2);
-    // The second copy of the text is damaged, so only the first can be searched.
     const damaged = made.book.files().find((f) => f.startsWith("sources/") && f.includes("/pages/") && !first.includes(f))!;
     made.book.write(damaged, "other words\n");
     const before = snapshot(made);

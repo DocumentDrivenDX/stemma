@@ -1,6 +1,3 @@
-// A source named by its citation key wherever a command names one (FEAT-002
-// ITR-05), and a title copied from a source's capture into a record that has
-// none (ITR-06), run through the built command line. Every source is invented.
 import { describe, expect, test } from "bun:test";
 import { AUTHOR, Book, bundleCli } from "./sources-book.ts";
 
@@ -9,7 +6,6 @@ bundleCli();
 const page = (head: string, body: string) => `<!doctype html><html><head>${head}</head><body><main>${body}</main></body></html>\n`;
 const REEF = page('<title>Reef notes | Invented Site</title><meta property="og:title" content="Reef notes">', "<h1>On the reef</h1><p>The reef grows slowly in warm water.</p>");
 
-/** A web page recorded with no title, and its text. */
 function webpage(book: Book, key: string, html = REEF) {
   const source = book.add("source", { citation_key: key, type: "webpage" });
   book.convert(book.file(`${key}.html`, html), source, "--origin", `https://example.org/${key}`);
@@ -32,7 +28,6 @@ describe("a source named by its citation key (FEAT-002 ITR-05)", () => {
       expect(done.err).toContain("No readable source record has the ID or citation key reef2062.");
       expect(done.out).not.toContain("not found");
     }
-    // A key that is found reaches the command: the page has no printed pages, and resolve has nothing to look up.
     expect(book.run("excerpt", "--source", "reef2026", "--pages", "1").err).toContain("No source file labels printed page 1");
     expect(book.run("resolve", "reef2026", ...AUTHOR).out).toContain("no lookup is listed");
   });
@@ -42,9 +37,7 @@ describe("a title from the capture (FEAT-002 ITR-06)", () => {
   test("copied only where the record has none, logged as derived by script, and never over a recorded title", () => {
     const book = new Book();
     const reef = webpage(book, "reef2026");
-    // No title and no metadata: the first level-one heading is taken.
     const bare = webpage(book, "bare2026", page("", "<h1>A bare page</h1><p>Words.</p>"));
-    // A title a person entered is kept, whatever the page says.
     const kept = book.add("source", { citation_key: "kept2026", type: "webpage", title: { value: "My own title" } });
     book.convert(book.file("kept.html", REEF), kept, "--origin", "https://example.org/kept");
     const untitled = book.add("source", { citation_key: "none2026", type: "webpage" });
@@ -68,7 +61,6 @@ describe("a title from the capture (FEAT-002 ITR-06)", () => {
     expect(copied.changes[0].from).toMatch(/^derived by script from sources\/reef2026\/ \(txt-[0-9a-z]+\), the title its conversion recorded from the document's title and meta elements; run by person:author$/);
     expect(record(book, bare).changes[0].from).toContain("its first level-one heading");
 
-    // Run again, nothing changes.
     const files = book.files().map((f) => [f, f.startsWith("records/") ? book.read(f) : ""]);
     expect(book.run("source", "title", "--all", ...AUTHOR).out).toContain("none2026: no source file of it states a title");
     expect(book.files().map((f) => [f, f.startsWith("records/") ? book.read(f) : ""])).toEqual(files);

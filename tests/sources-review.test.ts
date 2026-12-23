@@ -1,5 +1,3 @@
-// Comparisons, reviews, and annotations, run through the built
-// command line. Every source here is invented, and nothing uses the network.
 import { describe, expect, test } from "bun:test";
 import { renderReport } from "@stemma/core";
 import { canonical } from "@stemma/records";
@@ -23,7 +21,6 @@ describe("comparisons and reviews (FR-85, FR-88, FR-89)", () => {
     const differs = book.run("source", "verify", text, "--original", original, ...AUTHOR);
     expect([differs.code, differs.out.includes('committed "73" / fresh "37"')]).toEqual([1, true]);
     expect(verdicts(book.check(), "source.original")).toEqual(["fail conversion_differs"]);
-    // Marked as a person's correction, the same change is accounted for.
     book.write(path, book.read(path).replace("73 islets", '<!--stemma:corrected was="37" by="person:author" basis="page-image"-->73<!--/stemma:corrected--> islets'));
     book.run("source", "seal", text, ...AUTHOR);
     book.run("source", "verify", text, "--original", original, ...AUTHOR);
@@ -52,7 +49,6 @@ describe("comparisons and reviews (FR-85, FR-88, FR-89)", () => {
     expect(book.check().body.verification[0]).toMatchObject({ reviewed_by_person: 0, flags: 1 });
     expect(review("--scope", "whole_page", "--pages", "2,3", "--outcome", "agrees", ...AUTHOR).code).toBe(0);
     expect(book.check().body.verification[0]).toMatchObject({ reviewed_by_person: 2, stale_reviews: 0 });
-    // A change of layout alone leaves a review current; a change of words does not.
     const path = `${directory}/pages/p0003.md`;
     book.write(path, book.read(path).replace('"columns": "undetermined"', '"columns": "1"'));
     book.run("source", "seal", text, ...AUTHOR);
@@ -96,14 +92,12 @@ describe("annotations (CONTRACT-001 G)", () => {
     expect([found.outcome, found.open]).toEqual(["fail", false]);
     expect(book.check().body.summary.dismissed).toBe(1);
     expect(renderReport(book.check().body)).toContain("a person dismissed these findings");
-    // A dismissal typed as a model's has no effect.
     const path = book.files().find((f) => f.startsWith("records/annotations/"))!;
     const note = JSON.parse(book.read(path));
     book.write(path, canonical({ ...note, written: { ...note.written, by: { kind: "model", name: "some-model" } } }));
     expect(finding().open).toBe(true);
     book.write(path, canonical(note));
     expect(finding().open).toBe(false);
-    // The note was bound to the record as it was.
     const record = `records/sources/${source}.json`;
     book.write(record, canonical({ ...JSON.parse(book.read(record)), issued: { edtf: "1852" } }));
     expect([finding().open, finding().annotations]).toEqual([true, []]);

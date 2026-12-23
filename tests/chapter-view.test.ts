@@ -1,6 +1,3 @@
-// The chapter files in the manuscript browser (CONTRACT-005 L, "The chapter
-// files"): each citation opens a view of what the chapter cites now, and every
-// doubt takes the highlight away. All text is invented.
 import { describe, expect, test } from "bun:test";
 import type { ChapterCitation, ChaptersView, ManuscriptView } from "@stemma/core";
 import { type Export, exportGraph, FILES, servedData } from "@stemma/graph";
@@ -62,7 +59,6 @@ describe("each citation opens what the chapter cites now", () => {
     expect(view.notes.at(-1)).toMatchObject({ label: "[1]", endnote: true, written: true });
     expect(view.chapters[0]!.endnotes).toEqual([view.notes.at(-1)!.number]);
     expect(view.bibliography.length).toBe(book.counts.bibliography_entries);
-    // Each stretch of each citation's words is in the typeset text.
     for (const citation of all(view)) {
       for (const run of citation.text ?? []) {
         for (const piece of run.text.split(/https?:\/\/\S+/).filter(Boolean)) expect(book.typ, words(citation)).toContain(JSON.stringify(piece).slice(1, -1));

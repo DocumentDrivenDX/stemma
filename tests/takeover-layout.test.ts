@@ -1,7 +1,3 @@
-// What the Stemma copy keeps of a Word chapter's layout (CONTRACT-006 E and F):
-// emphasis, right-to-left text, block quotations and lists, what is reported
-// when it cannot be kept, and the edit that changes only the bytes it must. All
-// text is invented, and no file saved by a real tool is tested.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -34,7 +30,6 @@ const STYLES = [
   `<w:style w:styleId="Bulleted"><w:name w:val="List Bullet"/><w:pPr>${num(1)}</w:pPr></w:style>`,
 ].join("");
 
-/** List 1 is bulleted, list 2 is numbered with lettered sub-items, and number 4 starts list 2 again at 5. */
 const NUMBERING = `<w:numbering ${NS}>` +
   `<w:abstractNum w:abstractNumId="0">${level(0, "bullet", "•")}${level(1, "bullet", "o")}</w:abstractNum>` +
   `<w:abstractNum w:abstractNumId="1">${level(0, "decimal", "%1.")}${level(1, "lowerLetter", "(%2)")}</w:abstractNum>` +
@@ -97,7 +92,6 @@ describe("the Word reader's layout", () => {
   test("a character style that sets what the paragraph's style sets turns it off, and that is reported", () => {
     const strong = (inner: string) => r(inner, '<w:rStyle w:val="Stress"/>');
     const made = readWord("a.docx", docx(p(r("It was ") + strong("calm") + r(" water."), style("Zitat")) +
-      // Set on the text itself, italic is italic, whatever its character style would toggle.
       p(r("Still ") + r("calm", '<w:rStyle w:val="Stress"/><w:i/>'), style("Zitat")) +
       p(r("A heading ") + r("plain", '<w:rStyle w:val="Weight"/>'), style("H1"))));
     expect(made.unkept.map((u) => [u.kind, made.document.paragraphs[u.place.paragraph!]!.text.slice(u.place.start, u.place.end)])).toEqual([
@@ -117,7 +111,6 @@ describe("the Word reader's layout", () => {
       ["the Salt ", 0, "-", undefined], ["the toll ", 0, "-", undefined],
     ]);
     expect(readWord("a.docx", docx(BODY, NOTES, null)).document.paragraphs.some((x) => x.list)).toBe(false);
-    // A numbering part that cannot be read does not stop the file being read.
     expect(readWord("a.docx", docx(BODY, NOTES, "<w:numbering>")).document.paragraphs.some((x) => x.list)).toBe(false);
   });
 
@@ -173,12 +166,9 @@ describe("takeover writes the layout into the Stemma copy", () => {
       /strikethrough: the struck text is written as ordinary text: 1 \(paragraph \d+, characters 0-6\)/, /superscript/, /underlining/,
       /links: the words are written, the targets are not: 1 \(paragraph \d+, characters \d+-\d+ to https:\/\/example\.org\/rolls\)/,
       /roman text set off inside an italic style: 1/, /captions' role.*: 1 \(paragraph \d+\)/, /Word's form lowerLetter "\(%2\)"/,
-      // The list that restarts at 5 stands beside another, so its 5. is written 5), and that is said.
       /list numbers followed by another mark than in Word[^:]*: 1 \(paragraph \d+, Word's 5\. written as 5\)\)/,
     ]) expect(lost).toMatch(expected);
-    // Numbered paragraphs written as list items are not said to be lost; the one with no definition is.
     expect(lost).toContain("list number: 1, not copied");
-    // The reference list is carried as sources, so its formatting is not listed.
     expect(lost).not.toContain("Rivers of salt");
     const batch = plan.files.map((f) => f.text).find((text) => text.includes('"import_batch"'))!;
     expect(batch).toContain("https://example.org/rolls");
@@ -244,7 +234,6 @@ describe("the writer's structure and formatting read back (CONTRACT-006 E)", () 
       const written = writeChapter({ blocks, notes }, clm);
       const read = readManuscript([{ path: "manuscript/chp-00000000000000000001.md", bytes: new TextEncoder().encode(written.text) }]);
       failures.push(...(read.problems.length ? read.problems.map((x) => x.detail) : verifyChapter(read.chapters[0]!, written)).map((f) => `${f}: ${JSON.stringify(written.text)}`));
-      // Whatever becomes of the formatting, the words are the ones given.
       const given = [...leaves(blocks), ...notes.flatMap((note) => leaves(note.blocks))].map((b) => (b.kind === "text" ? b.text : ""));
       expect(read.chapters[0]?.blocks.map((b) => b.text)).toEqual(given);
     }
@@ -260,7 +249,6 @@ describe("the writer's structure and formatting read back (CONTRACT-006 E)", () 
   });
 
   test("formatting Markdown cannot mark where it stands is left off and given back", () => {
-    // Italic punctuation between two letters has no delimiter that opens there.
     const written = writeChapter({ blocks: [{ kind: "text", text: "ab,cd", events: [], styles: [{ style: "emphasis", start: 2, end: 3 }], from: 4 }], notes: [] }, clm);
     expect([written.text, written.unwritten]).toEqual(["ab,cd\n", [{ style: "emphasis", text: ",", from: 4 }]]);
   });
@@ -292,7 +280,6 @@ describe("a tool's edit changes only the bytes it must (CONTRACT-006 F)", () => 
       return done.ok ? "ok" : done.reason;
     };
     expect(reason([edit], chapterDigest(new TextEncoder().encode("other")))).toBe("manuscript_changed");
-    // Inside the two bytes of the first letter, between a CR and its LF, past the end, and two that overlap.
     for (const edits of [[{ start: 1, end: 1, text: "" }], [{ start: at("\n"), end: at("\n"), text: "x" }], [{ start: 0, end: bytes.length + 1, text: "" }], [edit, edit]]) {
       expect(reason(edits)).toBe("edit_range");
     }

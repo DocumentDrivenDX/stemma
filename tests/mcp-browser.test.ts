@@ -1,6 +1,3 @@
-// `open` from the MCP server to the author's page in headless Chromium
-// (US-122-AC4): the launch file the opener is given leads to the record asked
-// for, and the code leaves the address. Without the browser these are skipped.
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -50,7 +47,6 @@ describe.skipIf(!browser)("US-122-AC4 in a browser", () => {
       expect(got.data.link_opened_at).toBeDefined();
       expect(got.text).not.toContain(code);
     }
-    // An address with anything but a record's route in it gives the page no code to use.
     const stranger = await context.newPage();
     await stranger.goto(`${opener.launched()!.address}#code=${"a".repeat(43)}&to=https://example.invalid/`);
     await stranger.getByRole("heading", { level: 1, name: "This tab has no access" }).waitFor();
