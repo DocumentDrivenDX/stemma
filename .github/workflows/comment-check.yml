@@ -1,0 +1,27 @@
+# Checks comments on added lines against the base branch. Files with the @generated
+# marker are exempt. Uses the bundled script from skills/helix/scripts/check-comments.py.
+#
+# Standard from the owner (2026-12-23), apply exactly: the comment check skips generated files
+# in all projects, covering the HELIX comment gate and each repo's CI comment check. Generated
+# files are identified by a header marker or an explicit path list, not a blanket directory glob.
+# audit.py and the CI gate must use the same rule so their numbers agree: one shared rule,
+# one implementation.
+name: comment-check
+on:
+  push:
+    branches:
+      - main
+      - '*[0-9]*'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check comments on added lines
+        run: |
+          uv run --script skills/helix/scripts/check-comments.py --base main
