@@ -1,10 +1,3 @@
-// When a preview is typeset for the served explorer, and how that is bounded
-// (CONTRACT-005 M, "Preview"). Only a call that passed every rule of the server
-// asks. One process runs at a time; the files of one snapshot are typeset at
-// most once, whatever it gave; it is ended, with the typesetter it started, when
-// it takes too long, when other data is asked for, and when the server closes.
-// What it writes goes into a new temporary folder, which is removed when it has
-// ended. This knows nothing of records.
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,24 +6,14 @@ import { MOST_ORIGINAL_BYTES } from "../../core/src/original-pages.ts";
 import { LINKED_PDF, type PagesAnswer, pagesAnswer, type Parity, type SentencePages, unavailablePages } from "../../core/src/typeset-pages.ts";
 import { endedForMemory } from "../../core/src/memory-end.ts";
 
-/**
- * `ms` bounds one preview from start to end. `memory` is the resident bytes at
- * which the worker ends itself; the typesetter it starts is bounded by time
- * alone. `againMs` is how long an answer that another try could change is kept.
- */
 export const PREVIEW_LIMITS = { ms: 180_000, memory: 2 * 1024 * 1024 * 1024, pdfBytes: MOST_ORIGINAL_BYTES, againMs: 10_000 };
 
-/** Reasons that can change with no change to the project's files, so that they are not kept for long. */
 const PASSING = new Set(["typst_not_installed", "stale"]);
 
-/** What the worker is sent. */
 export interface PreviewWork {
   root: string;
-  /** The data identity the preview must be of. */
   identity: string;
-  /** Where the pinned Typst is looked for. Nothing is fetched into it. */
   data: string | undefined;
-  /** The new temporary folder the worker writes in. */
   directory: string;
   memory: number;
 }
@@ -40,14 +23,11 @@ export type PreviewMade =
   | { unavailable: { reason: string; why: string } };
 
 export interface Previewer {
-  /** What there is of the preview of the data with this identity. Starts one when there is none of it. */
   pages(identity: string): PagesAnswer;
   pdf(identity: string, sha256: string): Uint8Array | undefined;
-  /** Ends the process that is typesetting, with its typesetter, and removes what it wrote. */
   close(): Promise<void>;
 }
 
-/** The folder the worker makes and writes in, inside the new temporary folder. */
 const WORK = "work";
 
 interface Job {
@@ -55,19 +35,16 @@ interface Job {
   started: number;
   answer?: PagesAnswer;
   pdf?: { sha256: string; bytes: Uint8Array };
-  /** When a passing answer is given up. */
   until?: number;
   end(): void;
   ended: Promise<void>;
 }
 
-/** Ends a process that leads its own group, with what it started. */
 function endGroup(pid: number): void {
   try {
     if (process.platform === "win32") Bun.spawnSync([join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"), "/PID", String(pid), "/T", "/F"], { stdout: "ignore", stderr: "ignore" });
     else process.kill(-pid, "SIGKILL");
   } catch {
-    // The group has ended already.
   }
 }
 
@@ -92,9 +69,7 @@ export function createPreviewer(
   const bounds = { ...PREVIEW_LIMITS, ...limits };
   let job: Job | undefined;
   let closed = false;
-  /** Every process not yet ended, so that closing waits for each. */
   const running = new Set<Job>();
-  /** Temporary folders that could not be removed when their process ended. */
   const leftovers = new Set<string>();
   const remove = (directory: string) => rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
 
@@ -118,7 +93,6 @@ export function createPreviewer(
         try {
           remove(directory);
         } catch {
-          // Windows keeps a folder that a typesetter left behind still holds. Closing tries again.
           leftovers.add(directory);
         } finally {
           running.delete(mine);
@@ -143,7 +117,6 @@ export function createPreviewer(
     try {
       let over = false;
       const child = Bun.spawn(command, {
-        // What the worker and the typesetter print could quote the project's text, so it goes nowhere.
         stdin: "ignore", stdout: "ignore", stderr: "ignore", serialization: "advanced", detached: true,
         ipc(message: PreviewMade) {
           reply = message;
@@ -151,17 +124,14 @@ export function createPreviewer(
         },
         onExit(done) {
           over = true;
-          // A process already gone is reported while `Bun.spawn` is still running, before the lines after it.
           queueMicrotask(() => {
             clearTimeout(timer);
-            // A worker that ended without answering, as by its memory guard, may leave its typesetter running.
             if (!reply) endGroup(done.pid);
             finish(typeof done.signalCode === "string" ? done.signalCode : null, done.exitCode);
           });
         },
       });
       mine.end = () => {
-        // A process that has ended may have left its number to another.
         if (!over) endGroup(child.pid);
       };
       const timer = setTimeout(() => {
@@ -206,7 +176,6 @@ export function createPreviewer(
           remove(directory);
           leftovers.delete(directory);
         } catch {
-          // It stays in the system's temporary folder; closing does not wait on it.
         }
       }
     },

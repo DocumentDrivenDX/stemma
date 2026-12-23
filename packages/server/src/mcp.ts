@@ -1,7 +1,3 @@
-// The Model Context Protocol over standard input and output, as far as a server
-// of tools needs it (CONTRACT-005 N, "Protocol"): one JSON-RPC message a line,
-// `initialize`, `ping`, `tools/list` and `tools/call`. It asks the host nothing.
-// It knows nothing of records: the tools and what answers them are given.
 import TOOLS from "./mcp-tools.json";
 
 export const MCP_TOOLS: { name: string }[] = TOOLS;
@@ -15,21 +11,16 @@ export interface ToolResult {
 
 export interface McpOptions {
   input: AsyncIterable<Uint8Array>;
-  /** Takes one whole message, which holds no line break. */
   write(line: string): void;
   version: string;
-  /** Called one at a time. `name` is one of the tools'. */
   call(name: string, args: Record<string, unknown>): Promise<ToolResult>;
-  /** A line already taken from the input, answered first. */
   first?: string | undefined;
-  /** Ends the serving, as the end of the input does. */
   stop?: AbortSignal | undefined;
 }
 
 type Id = string | number;
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The lines of a stream. A line longer than allowed is given as `undefined`, and none of it is kept. */
 export async function* linesOf(input: AsyncIterable<Uint8Array>, most: number): AsyncGenerator<string | undefined> {
   let held: Uint8Array[] = [];
   let size = 0;
@@ -59,7 +50,6 @@ export async function* linesOf(input: AsyncIterable<Uint8Array>, most: number): 
   if (size > 0) yield take();
 }
 
-/** Answers messages until the input ends or `stop` is signaled. A call still running then is not waited for. */
 export async function serveMcp(options: McpOptions): Promise<void> {
   const send = (message: Record<string, unknown>) => options.write(JSON.stringify({ jsonrpc: "2.0", ...message }));
   const fail = (id: Id | null, code: number, message: string) => send({ id, error: { code, message } });
@@ -82,13 +72,11 @@ export async function serveMcp(options: McpOptions): Promise<void> {
     if (!isObject(message) || message.jsonrpc !== "2.0") return fail(null, -32600, "The message is not a JSON-RPC 2.0 request.");
     const { id, method, params = {} } = message;
     if (typeof method !== "string") {
-      // An answer to a request: this server makes none.
       if ("result" in message || "error" in message) return;
       return fail(null, -32600, "The message has no method.");
     }
     if (id === undefined) {
       const asked = isObject(params) ? params.requestId : undefined;
-      // A call still waiting is then not made. One already running is finished.
       if (method === "notifications/cancelled" && (typeof asked === "string" || typeof asked === "number") && waiting > 0 && cancelled.size < MCP_LIMITS.waiting) cancelled.add(asked);
       return;
     }
