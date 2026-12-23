@@ -1,10 +1,3 @@
-// The documents view (CONTRACT-005 O; FEAT-012 DOC-01 to DOC-04), where the
-// explorer opens: every source as a document, read as text, with each passage
-// captured from it marked where it stands, and for the passage chosen, every
-// place that uses it, joined to it by a drawn thread. Above the text, a lineage
-// draws where in the manuscript each passage is used. Everything shown from a
-// record or a source is a text node. A passage is marked only where its own
-// source view says `highlighted` (document-text.ts); the page finds nothing.
 import { createContext, Fragment, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DocumentPart, DocumentText, TextRun } from "../../core/src/document-text.ts";
 import { excerptText, markable } from "../../core/src/document-text.ts";
@@ -13,24 +6,19 @@ import type { SourceView } from "../../core/src/source-view.ts";
 import { documentsHref, type DocumentsRoute, manuscriptHref, recordHref } from "./route.ts";
 import { Compact, type GetSourceView, type Loaded, STATES, Text, useLoaded, ViewBody, ViewsFailed } from "./SourcePanel.tsx";
 
-/** Where the documents come from: the export in the page, or the server. */
 export interface DocumentsData {
   list(asked: { text: string; offset: number; limit: number }): Promise<DocumentsPage>;
   document(asked: { id: string } | { passage: string }): Promise<EvidenceDocument | undefined>;
-  /** A source file's whole text; absent where the page has none, and `null` where it cannot be read. */
   text?(source: string, file: string): Promise<DocumentText | null>;
-  /** Whether the manuscript view has a report, and chapters. */
   report: boolean;
   chapters: boolean;
 }
 
-/** What a row not yet drawn is reckoned at: a title on two lines and its counts. */
 const ROW = 68;
 const PAGE = 100;
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const titleOf = (s: Pick<DocumentSummary, "title" | "key" | "id">) => s.title ?? s.key ?? s.id;
 
-/** How a passage is used, which its mark shows by its line as well as its color. */
 type Use = "manuscript" | "records" | "captured";
 const useOf = (p: DocumentPassage): Use => (p.report.length + p.chapters.length > 0 ? "manuscript" : p.citations.length + p.notes.length > 0 ? "records" : "captured");
 const USE_WORDS: Record<Use, string> = {
@@ -38,10 +26,6 @@ const USE_WORDS: Record<Use, string> = {
   records: "Used by a citation or a note only",
   captured: "Captured, not used yet",
 };
-
-// ---------------------------------------------------------------------------
-// The list of documents: the manuscript first, then every source, a window of
-// rows at a time, so that a project of any size lists as fast as a small one.
 
 function useListPage(data: DocumentsData, text: string) {
   const [pages, setPages] = useState<{ text: string; total?: number; rows: Map<number, DocumentSummary>; failed?: string }>({ text, rows: new Map() });
@@ -65,13 +49,6 @@ function useListPage(data: DocumentsData, text: string) {
   return { ...pages, want };
 }
 
-/**
- * Which rows of a long list are in sight, and where each stands. A row is as
- * tall as its words need, so that a whole title is read: rows not yet drawn are
- * reckoned at `ROW`, and each drawn row's own height replaces that once it is
- * measured. A row above the window that changes height moves the scroll by as
- * much, so that what is in sight stays put.
- */
 function useRowWindow(box: { current: HTMLDivElement | null }, total: number, reset: string) {
   const heights = useRef(new Map<number, number>());
   const [version, setVersion] = useState(0);
@@ -101,7 +78,6 @@ function useRowWindow(box: { current: HTMLDivElement | null }, total: number, re
   }, [total, version]);
   const offsetsNow = useRef(offsets);
   offsetsNow.current = offsets;
-  /** The row at a height of the list. */
   const at = (y: number, o = offsetsNow.current) => {
     let [lo, hi] = [0, Math.max(0, o.length - 2)];
     while (lo < hi) {
@@ -199,9 +175,7 @@ function Rail({ data, route, count }: { data: DocumentsData; route: DocumentsRou
   );
 }
 
-/** Ticks for the passages a source has: filled for those the manuscript uses, outlined for the rest. */
 function Usage({ summary }: { summary: DocumentSummary }) {
-  // The key tells apart two sources of one title.
   const key = summary.key !== undefined && summary.title !== undefined ? <span className="stemma-doc-row-key"><Text value={summary.key} /></span> : null;
   if (summary.passages === 0) return <span className="stemma-doc-row-meta">{key}No passage captured</span>;
   const shown = Math.min(summary.passages, 12);
@@ -225,10 +199,6 @@ function SourceRow({ summary, current }: { summary: DocumentSummary; current: bo
   );
 }
 
-// ---------------------------------------------------------------------------
-// One document: its text with the passages marked.
-
-/** Runs of a text cut where marks start and end, each with the passages over it, shortest first. */
 function pieces(run: TextRun, lengths: Map<string, number>): { text: string; over: string[] }[] {
   const cuts = new Set([0, run.text.length]);
   for (const m of run.marks) {
@@ -279,7 +249,6 @@ function Part({ part, document, chosen, level }: { part: DocumentPart; document:
   );
 }
 
-/** At most this many views are asked for at once, so that a document of many passages leaves the server room for the page's other calls. */
 const AT_ONCE = 6;
 
 async function viewsOf(passages: DocumentPassage[], getView: GetSourceView): Promise<Map<string, SourceView | undefined>> {
@@ -306,7 +275,6 @@ function useReading(data: DocumentsData, document: EvidenceDocument, getView: Ge
           const whole = await data.text(document.source.id, file.id);
           if (whole) return { file, text: whole };
         } catch {
-          // What the source views hold is shown instead, and says that it is not the whole text.
         }
       }
       const mine = document.passages.filter((p) => p.text === file.id);
@@ -322,12 +290,8 @@ function useReading(data: DocumentsData, document: EvidenceDocument, getView: Ge
   }, (failed) => ({ views: new Map(), files: [], failed }));
 }
 
-// ---------------------------------------------------------------------------
-// The lineage: the manuscript above, the document below, a line for each use.
-
 function Lineage({ document, chosen }: { document: EvidenceDocument; chosen: string | undefined }) {
   const uses = document.passages.flatMap((p, i) => [...p.report.map((r) => ({ p, i, at: r.at })), ...p.chapters.map((c) => ({ p, i, at: c.at }))]);
-  // Drawn at the width it is shown at, so that a mark keeps its shape.
   const [W, setW] = useState(640);
   const box = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -367,13 +331,8 @@ function Lineage({ document, chosen }: { document: EvidenceDocument; chosen: str
   );
 }
 
-/** The documents of the page, for the views that show a passage outside the documents view: the manuscript's panes. */
 export const DocumentsSource = createContext<DocumentsData | undefined>(undefined);
 
-/**
- * Under a passage shown in the manuscript's pane: the source it is from, read as
- * a document, and every place that uses it, as the documents view lists them.
- */
 export function PassageUses({ passage }: { passage: string }) {
   const data = useContext(DocumentsSource);
   const found = useLoaded<EvidenceDocument | undefined | null>(data ? passage : "", async () => (data ? (await data.document({ passage })) ?? null : undefined), () => null);
@@ -391,9 +350,6 @@ export function PassageUses({ passage }: { passage: string }) {
     </section>
   );
 }
-
-// ---------------------------------------------------------------------------
-// The margin: every passage, or the chosen one and everything that uses it.
 
 function Uses({ passage, document }: { passage: DocumentPassage; document: EvidenceDocument }) {
   const none = passage.report.length + passage.chapters.length + passage.citations.length + passage.notes.length === 0;
@@ -479,16 +435,13 @@ function Chosen({ passage, document, views, index }: {
   const shown = markable(passage, view);
   const previous = document.passages[index - 1];
   const next = document.passages[index + 1];
-  // A passage's view is its own only passage view, as `load` gives it.
   const found: Loaded | undefined = shown ? { view: view!, passages: [view!] } : undefined;
   const back = () => {
     const mark = window.document.querySelector<HTMLElement>(`.stemma-doc-text a[data-passage="${CSS.escape(passage.id)}"]`);
     mark?.scrollIntoView({ block: "center" });
     mark?.focus({ preventScroll: true });
   };
-  // The margin widens for the page and its original, so the text reflows: the passage is brought back into sight, and the margin to the page.
   const inset = useRef<HTMLDivElement>(null);
-  // Escape puts the page and its original away first, and only then lets the passage go.
   const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!original) return;
@@ -512,7 +465,6 @@ function Chosen({ passage, document, views, index }: {
       window.document.querySelector<HTMLElement>(`.stemma-doc-text a[data-passage="${CSS.escape(passage.id)}"]`)?.scrollIntoView({ block: "center" });
       bring();
     });
-    // Once more when the page's answer has laid the card out.
     const later = setTimeout(bring, 400);
     return () => {
       cancelAnimationFrame(frame);
@@ -584,7 +536,6 @@ function PassageList({ document, views }: { document: EvidenceDocument; views: M
   );
 }
 
-/** A line from the chosen passage's mark to the margin that lists its uses, while both are in sight. */
 function Thread({ chosen }: { chosen: string | undefined }) {
   const [path, setPath] = useState<{ d: string; x: number; y: number }>();
   useEffect(() => {
@@ -596,7 +547,6 @@ function Thread({ chosen }: { chosen: string | undefined }) {
     const draw = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        // Every piece of the passage's mark, in the text that is shown.
         const marks = [...document.querySelectorAll<HTMLElement>(`.stemma-doc-text a[aria-current]`)];
         const to = document.querySelector<HTMLElement>(".stemma-doc-chosen h2");
         const margin = document.querySelector<HTMLElement>(".stemma-doc-margin");
@@ -607,9 +557,7 @@ function Thread({ chosen }: { chosen: string | undefined }) {
         const at = to.getBoundingClientRect();
         const room = margin.getBoundingClientRect();
         if (bottom < 0 || top > window.innerHeight || room.left <= column.right) return setPath(undefined);
-        // A bracket beside the lines the passage takes, and from its middle a thread to the margin's heading.
         const x0 = Math.min(column.right + 12, room.left - 24);
-        // Where the margin's heading has scrolled away, the thread ends at the top of the margin.
         const [y1, x2, y2] = [(top + bottom) / 2, room.left + 2, Math.max(at.top + at.height / 2, Math.max(room.top, 0) + 16)];
         const bend = Math.max(16, (x2 - x0) / 2);
         setPath({
@@ -640,14 +588,12 @@ function Reader({ data, document, route, getView }: { data: DocumentsData; docum
   useEffect(() => {
     if (route.passage === undefined) heading.current?.focus({ preventScroll: true });
   }, [document.source.id]);
-  // The chosen passage is brought into the middle of the window once its text is there.
   useEffect(() => {
     if (!reading || !chosen) return;
     const mark = window.document.querySelector<HTMLElement>(`.stemma-doc-text a[data-passage="${CSS.escape(chosen.id)}"]`);
     if (mark) {
       const box = mark.getBoundingClientRect();
       const margin = window.document.querySelector<HTMLElement>(".stemma-doc-margin");
-      // Over a narrow screen the margin covers the lower part of the window, so the passage goes above it.
       const covered = margin && getComputedStyle(margin).position === "fixed" ? margin.getBoundingClientRect().top : window.innerHeight;
       if (covered < window.innerHeight) {
         if (box.top < 48 || box.bottom > covered - 16) window.scrollBy(0, box.top - 64);
@@ -701,13 +647,11 @@ function Reader({ data, document, route, getView }: { data: DocumentsData; docum
   );
 }
 
-/** Each source the manuscript uses, with a tick at each place it is used, start to end: the manuscript's sources at a glance. */
 function Concordance({ data }: { data: DocumentsData }) {
   const [shown, setShown] = useState(40);
   const [rows, setRows] = useState<{ list: DocumentSummary[]; total: number; done: boolean }>();
   useEffect(() => {
     let current = true;
-    // Those the manuscript uses come first in the list, so pages are read until one ends with a source it does not use.
     void (async () => {
       const list: DocumentSummary[] = [];
       for (let offset = 0; ; offset += PAGE) {
@@ -770,7 +714,6 @@ export function Documents({ data, route, getView }: { data: DocumentsData; route
   const asked = route.source === undefined && route.passage === undefined ? undefined : route.source !== undefined ? { id: route.source } : { passage: route.passage! };
   const key = asked === undefined ? "" : JSON.stringify(asked);
   const found = useLoaded<{ document?: EvidenceDocument | undefined; failed?: string }>(key, async () => (asked ? { document: await data.document(asked) } : {}), (failed) => ({ failed }));
-  // A passage named alone is shown in its source, under the source's own address.
   useEffect(() => {
     if (route.source === undefined && route.passage !== undefined && found?.document) {
       window.history.replaceState(null, "", documentsHref({ source: found.document.source.id, passage: route.passage }));
@@ -778,7 +721,6 @@ export function Documents({ data, route, getView }: { data: DocumentsData; route
     }
   }, [found]);
   const passageAlone = route.source === undefined && route.passage !== undefined;
-  // On a narrow screen the list folds away while a document is read.
   const [listed, setListed] = useState(asked === undefined);
   useEffect(() => setListed(asked === undefined), [route.source]);
   return (

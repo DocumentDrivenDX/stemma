@@ -1,7 +1,3 @@
-// How the served page gets a typeset PDF (CONTRACT-005 M, "Typeset pages"): the
-// bytes come as a signed call with a proved answer, are checked against the
-// digest asked for, and are drawn by the same pdf.js, with the same limits, as
-// an original. One PDF is held at a time.
 import { CannotDraw, type PdfEngine, type PdfPages } from "./pdf-engine.ts";
 import type { PageData } from "./Pages.tsx";
 import { CallFailed, type Read, type Server } from "./remote.ts";

@@ -1,4 +1,3 @@
-// Whichever map the address names, from the data both pages hold.
 import type { MapsData } from "../../graph/src/maps.ts";
 import { ArgumentView } from "./Maps.tsx";
 import { PlacesView } from "./PlacesMap.tsx";
