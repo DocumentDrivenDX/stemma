@@ -1,31 +1,21 @@
-// `stemma.sourceviews.json` (CONTRACT-005 K): one source view, as `core` makes
-// it, for each citation and passage the graph holds. It carries the text of
-// cited pages, so it is for the `author` audience only and is never part of a
-// reviewer package. It holds nothing about which originals a machine has, so the
-// same records give the same bytes everywhere. `rights` fields filter nothing.
 import { findCoordinates, SOURCE_VIEW_SCHEMA, type SourceView, SourceViews } from "@stemma/core";
 import { compareCodePoints, type Corpus, groupedByKey } from "@stemma/records";
 import { jsonText } from "./module.ts";
 import type { Count, Projection, Warning } from "./project.ts";
 
 export const SOURCE_VIEWS_SCHEMA = "stemma.sourceviews/0";
-/** The most the passage views may take, in bytes as written (CONTRACT-005 K). A design assumption. */
 export const SOURCE_VIEWS_CAP = 8_000_000;
 
-/** What `stemma.sourceviews.json` holds under `views`, and what making it left out. */
 export interface SourceViewsFile {
   views: Record<string, SourceView>;
-  /** What was left out, including the parts none of whose text is in the export. */
   omissions: Count[];
   warnings: Warning[];
 }
 
-/** Everything in a view that came from source text or prose, which could hold a coordinate. */
 function proseOf(view: SourceView): string[] {
   return [
     view.citation?.sentence, view.citation?.quotation,
     ...view.segments.flatMap((s) => [
-      // Run together, so that a coordinate cut by the highlight is still found.
       s.before + s.quoted + s.after, s.place, s.quality.note,
       ...s.reviews.flatMap((r) => r.flags.flatMap((f) => [f.reading, f.suggested, f.note])),
     ]),
@@ -38,7 +28,6 @@ const bytesOf = (view: SourceView): number => Buffer.byteLength(jsonText({ views
 export function sourceViewsFile(corpus: Corpus, projection: Projection, cap = SOURCE_VIEWS_CAP, quoted: ReadonlySet<string> = new Set()): SourceViewsFile {
   const make = new SourceViews(corpus);
   const idsOf = (type: string) => projection.entities.filter((e) => e.type === type).map((e) => e.key).sort(compareCodePoints);
-  /** The source of a record's passage, or of a passage: what reading its view reads. */
   const sourceOf = (id: string): string => {
     const data = corpus.byId.get(id)?.data;
     const passage = data?.kind === "citation" ? corpus.byId.get(String(data.passage))?.data : data;
@@ -51,11 +40,8 @@ export function sourceViewsFile(corpus: Corpus, projection: Projection, cap = SO
     return false;
   };
   const citations = groupedByKey(idsOf("Citation"), sourceOf, (id) => make.view({ kind: "citation", id })).filter(kept);
-  // A view holds source text, so each passage's is made, measured and let go.
-  // Only those the cap leaves in are made again; one without text is held as it is.
   const passages = groupedByKey(idsOf("Passage"), sourceOf, (id) => {
     const view = make.view({ kind: "passage", id });
-    // Only a view that holds source text counts against the cap.
     const size = view.segments.length > 0 && cap !== Number.POSITIVE_INFINITY ? bytesOf(view) : 0;
     const without: SourceView = size === 0 ? view : {
       schema: SOURCE_VIEW_SCHEMA, kind: "passage", id: view.id, state: "not_exported",
@@ -65,7 +51,6 @@ export function sourceViewsFile(corpus: Corpus, projection: Projection, cap = SO
     return { id, state: view.state, size, without };
   }).filter(kept);
 
-  // Those a highlighted citation or report quotation points to come first, so that the cap takes them last.
   const cited = new Set([...quoted, ...citations.filter((v) => v.state === "highlighted").flatMap((v) => v.passages.map((p) => p.passage))]);
   const ordered = [...passages.filter((v) => cited.has(v.id)), ...passages.filter((v) => !cited.has(v.id))];
   let used = 0;
