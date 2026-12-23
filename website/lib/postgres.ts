@@ -1,7 +1,3 @@
-// The PostgreSQL worked example as the site reads it: its records, its report
-// and research log, and its recorded runs. The page and the drawings take names,
-// counts and quoted words from here, and each reader throws when the files stop
-// saying what the page says about them. It loads nothing heavy.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { exampleDir, frontMatter, readRecords } from "./example.ts";
@@ -21,9 +17,7 @@ export interface Work {
   key: string;
   title: string;
   kind: string;
-  /** The version captured, where the record names one, and the date of the work or the day it was read. */
   when: string;
-  /** Whether the published copy holds its text. */
   held: boolean;
 }
 
@@ -38,7 +32,6 @@ function kind(source: any): string {
   return container.endsWith("Documentation") ? "Documentation" : "Web page";
 }
 
-/** Every work of the example, by kind and then by key. */
 export function works(): Work[] {
   const left = keysNotCommitted(POSTGRES);
   const upstreams = records("upstreams");
@@ -55,7 +48,6 @@ export function works(): Work[] {
   return listed.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.key.localeCompare(b.key));
 }
 
-/** The report's footnote that quotes these words: its number and its paragraphs. */
 function footnote(report: string, quotation: string) {
   const bare = quotation.replace(/[.”"]+$/, "");
   const found = [...report.matchAll(/^\[\^(\d+)\]: (.*(?:\n(?: {4}.*)?)*?)(?=\n\[\^|\n*$)/gm)]
@@ -64,10 +56,8 @@ function footnote(report: string, quotation: string) {
   return { number: Number(found[0]![1]), paragraphs: found[0]![2]!.split("\n").map((l) => l.trim()).filter(Boolean) };
 }
 
-/** The citation the page follows from a documentation page to a footnote. */
 const FOLLOWED = "cit-cs670qx1rx2s7se8ydx7";
 
-/** One documentation page, from the record of its original to a footnote. */
 export function followed() {
   const citation = must(records("citations").find((c) => c.id === FOLLOWED), `no longer has ${FOLLOWED}`);
   const source = must(records("sources").find((s) => s.citation_key === citation.key), "no longer records the page followed");
@@ -81,7 +71,6 @@ export function followed() {
     file: p.file, heading: String(frontMatter(`sources/${citation.key}/${p.file}`, POSTGRES).section ?? "").replace(/ #$/, ""),
   }));
   const anchored = sections[passage.anchor[0].index]!;
-  // Notes on this passage, and the claims each is linked to.
   const claims = new Map(records("claims").map((c) => [c.id, c]));
   const note = must(records("notes").find((n) => (n.passages ?? []).includes(passage.id)), "no longer has a note on the passage followed");
   const links = records("attestations").filter((a) => a.evidence === note.id).map((a) => ({ stance: String(a.stance), claim: claims.get(a.claim) }));
@@ -89,7 +78,6 @@ export function followed() {
   must(links.some((l) => l.claim?.role === "thesis"), "no longer links that note to the thesis");
   const report = read("report/report.md");
   must(report.includes(citation.sentence.text), "'s report no longer holds the sentence followed");
-  // The manuscript marks no claim, so nothing links this sentence to the claim but the passage.
   must(!read("report/report.src").includes("clm-"), "'s report now names claims");
   return {
     source, upstream: upstreams[0]!, manifest: text, sections, anchored, passage, citation, note,
@@ -97,7 +85,6 @@ export function followed() {
   };
 }
 
-/** How the captures at the Internet Archive compared with the recorded originals, over every upstream record. */
 export function archived() {
   const compared = records("upstreams").flatMap((u) => (u.locations ?? [])
     .filter((l: any) => l.kind === "web_archive" && l.compared)
@@ -105,7 +92,6 @@ export function archived() {
   return { captures: compared.length, same: compared.filter(Boolean).length };
 }
 
-/** The theses the research log says were considered and dropped, in its words. */
 export function rejected() {
   const log = read("report/research-log.md");
   const section = log.slice(log.indexOf("## Candidate theses considered"), log.indexOf("\n## ", log.indexOf("## Candidate theses considered") + 3));
@@ -115,7 +101,6 @@ export function rejected() {
   return found;
 }
 
-/** A passage of the research log or the report, which must hold it word for word. */
 const quoted = (path: string, words: string): string => (must(read(path).includes(words), `no longer says “${words.slice(0, 50)}…” in ${path}`), words);
 
 export function argument() {
@@ -141,7 +126,6 @@ export function argument() {
   };
 }
 
-/** The report's title and section headings. */
 export function outline() {
   const report = read("report/report.md");
   const title = must(/^# (.+)$/m.exec(report)?.[1], "'s report has no title");
@@ -151,7 +135,6 @@ export function outline() {
   return { title, sections, notes };
 }
 
-/** What the research did not do, as the example's README lists it. */
 export function gaps(): string[] {
   const readme = read("README.md");
   const section = readme.slice(readme.indexOf("\n## Gaps"), readme.indexOf("\nSee [", readme.indexOf("\n## Gaps")));
@@ -167,32 +150,26 @@ export function gaps(): string[] {
 
 const recorded = (name: string) => readFileSync(join(RECORDED, name), "utf8");
 
-/** The numbered findings of a printed report, each without its number. */
 export const findings = (transcript: string): string[] =>
   transcript.split("\n\n").flatMap((block) => (/^\d+\. /.test(block) ? [block.replace(/^\d+\. /, "")] : []));
 
 function run(name: string) {
   const text = recorded(name);
-  // A run that checked clean prints no counts: nothing is open and nothing was left out.
   const line = must(/^(?:OPEN FINDINGS: (\d+) problem\(s\), (\d+) could not be checked, (\d+) kind\(s\) of check this version does not run\.|CHECKED CLEAN:).*$/m.exec(text),
     `'s run ${name} no longer says how it ended`);
   const notRun = Number(line[3] ?? 0);
   must(text.includes("\nNOT CHECKED: ") === notRun > 0, `'s run ${name} no longer says what was not checked`);
-  // A run with no finding has none to stop at: its first lines then end at the first blank line.
   const first = text.indexOf("\n\n1. ");
   return {
     text, line: line[0], problems: Number(line[1] ?? 0), unchecked: Number(line[2] ?? 0), notRun,
-    /** The report as printed from its first line to its first finding, if it has one. */
     head: text.slice(0, first >= 0 ? first : text.indexOf("\n\n")),
     findings: findings(text),
   };
 }
 
-/** The three recorded runs, checked against one another. */
 export function runs() {
   const left = keysNotCommitted(POSTGRES);
   const published = run("postgres-check.txt");
-  // A citation is linked to a claim by its record, or by a claim mark in the manuscript.
   const unlinked = !records("citations").some((c) => (c.claims ?? []).length > 0) && !read("report/report.src").includes("clm-");
   const complete = run("postgres-check-full.txt");
   const trial = run("postgres-trial.txt");

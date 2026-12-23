@@ -1,5 +1,3 @@
-// The site's pages. Command output, findings, the check list, the principles and
-// the contrast table are read from files, never retyped here.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CheckReport, Result } from "@stemma/core";
@@ -28,20 +26,14 @@ const code = (text: string) => `<code>${escape(text)}</code>`;
 const table = (label: string, head: string[], rows: string[][]) =>
   `<div class="table-wrap" tabindex="0" role="region" aria-label="${escape(label)}"><table><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 
-/** A narrow drawing with its list beside it where there is room. */
 const paired = (drawn: string, listed: string) => `<div class="paired">\n${drawn}\n${listed}\n</div>`;
-/** A section whose heading sits in the margin on wide screens. `body` and `aside` are trusted HTML. */
 const band = (title: string, body: string, { id = "", aside = "" } = {}) =>
   `<section class="band"><div class="band-head"><h2${id ? ` id="${id}"` : ""}>${title}</h2>${aside}</div><div class="band-body">\n${body}\n</div></section>`;
-/** The title block that opens a page. */
 const opening = (title: string, lead: string, rest = "") =>
   `<div class="opening"><div class="opening-text"><h1>${title}</h1>\n<p class="lead">${lead}</p>\n${rest}</div></div>`;
-/** A full-width section under its own heading, for drawings. */
 const spread = (id: string, title: string, body: string) =>
   `<section class="spread" aria-labelledby="${id}">\n<h2 id="${id}">${title}</h2>\n${body}\n</section>`;
-/** A step's number, as part of its section's heading. */
 const numeral = (n: number) => `<span class="numeral">${n}</span> `;
-/** Links to places on the same page. */
 const contents = (label: string, links: [string, string][]) =>
   `<nav class="contents" aria-label="${escape(label)}"><ul>${links.map(([href, text]) => `<li><a href="#${href}">${text}</a></li>`).join("")}</ul></nav>`;
 
@@ -52,7 +44,6 @@ interface Check {
 const checks = (): Check[] => JSON.parse(generated("checks.json"));
 const report = (name: string): CheckReport => JSON.parse(generated(`reports/check-${name}.json`));
 
-/** One finding from a JSON report, as a card. */
 export function findingCard(r: Result): string {
   const word = r.outcome === "pass" ? "pass" : r.outcome === "fail" ? "fail" : "unverifiable";
   return `<article class="finding" aria-label="${escape(`${r.check} ${word}`)}">
@@ -63,7 +54,6 @@ export function findingCard(r: Result): string {
 </article>`;
 }
 
-/** Detail that is there for whoever wants it. `body` is trusted HTML. */
 const more = (summary: string, body: string) => `<details class="more"><summary>${summary}</summary>\n${body}\n</details>`;
 const transcript = (text: string, caption = "<strong>Transcript</strong> of a real run, with folder names replaced.") => excerpt(caption, text);
 
@@ -78,7 +68,6 @@ function shot(file: string): string {
   return `<figure class="shot"><a href="screenshots/${file}"><img src="screenshots/${file}" width="${width}" height="${height}" loading="lazy" alt="${escape(found.alt)}"></a><figcaption>${escape(found.title)}. ${LABEL} The picture is made from the real output of a run. Select it to see it full size. The same words are on the <a href="examples.html">Examples</a> page.</figcaption></figure>`;
 }
 
-/** One numbered finding from the demo transcript, from its first line to the next blank one. */
 function demoFinding(heading: string): string {
   const text = generated("transcripts/demo.txt");
   const start = text.indexOf(heading);
@@ -98,7 +87,6 @@ const CHECKED: [string, string][] = [
 const entries = (list: [string, string][]) =>
   `<dl class="entries">${list.map(([term, text]) => `<div><dt>${term}</dt><dd>${text}</dd></div>`).join("")}</dl>`;
 
-/** The kinds of technical source the home page names, and how each is cited. What each says is checked against lib/graphs.ts in the drawing on How it works. */
 const TECHNICAL: [string, string][] = [
   ["Documentation, for the version you name", "Capture the pages for the version you are writing about, and note the version on the record. Your project keeps their text as you captured it, even if the page online changes."],
   ["Release notes", "Quote what changed from the notes themselves, with the release they belong to."],
@@ -138,7 +126,6 @@ ${band("What stays yours", `<p>Judgment stays with you. A pass only means that y
 ${band("Part of a family", `<p>Stemma belongs to <a href="https://documentdrivendx.github.io/">DocumentDrivenDX</a>. The project plans its own work with <a href="https://github.com/DocumentDrivenDX/helix">HELIX</a>; you do not need it. The drawings of boxes and lines on this site are made from data with <a href="https://github.com/DocumentDrivenDX/umf-visual">umf-visual</a>.</p>`)}`;
 }
 
-/** One round of research in detail, and the words the site uses. */
 const ROUND: { title: string; you: string; happens: string[] }[] = [
   { title: "Start a project", you: "Start a Stemma project in this folder.", happens: [
     "Claude creates a few project files and overwrites nothing.",
@@ -211,7 +198,6 @@ ${spread("places", "Where your material lives", places())}
 ${band("Words used here", entries(WORDS))}`;
 }
 
-/** Each principle in everyday words, keyed by its name in the principles file. */
 const PLAIN: Record<string, string> = {
   "Tools and reports, not gates and approvals": "Stemma points things out and explains them. It never stops you writing, or asks you to approve something before you can carry on.",
   "No source, no citation": "A citation should rest on a source you hold. The assistant is told never to invent one, and a citation with no source to compare it with is shown as unchecked.",
@@ -237,7 +223,6 @@ function principles(): string {
 <ol class="principles">${names.map((name) => `<li><strong>${escape(name)}.</strong> <span>${PLAIN[name]}</span></li>`).join("\n")}</ol>`;
 }
 
-/** What a person might say, and what Stemma then does. Each maps to a command the demo or tests run. */
 const ASKS: [string, string][] = [
   ["Start a Stemma project in this folder.", "Creates the project files and overwrites nothing."],
   ["Add a source record for this book, taking the details from its title page.", "Writes a record of the work. Claude says where each detail came from."],
@@ -269,7 +254,6 @@ ${band("Before you add material", `<p><strong>Anything in a project may be sent 
 <p><a href="how.html#places">Where your material lives</a></p>`)}`;
 }
 
-/** Each check in everyday words, in the order an author meets them. Must say no more than checks.json. */
 const PLAIN_CHECKS: { id: string; question: string; looks: string; limit: string }[] = [
   { id: "source.held", question: "Do you hold what you cite?", looks: "Each cited source needs its text in your project, and that text must be undamaged.",
     limit: "It does not compare the text with the pictures of the pages, or show that the source supports your sentence." },
@@ -406,7 +390,6 @@ ${band("What is not checked", `<p>A report runs the checks that apply to what is
 <p>No check tells you whether a source supports your argument, or whether you chose the right source.</p>`, { id: "not-checked" })}`;
 }
 
-/** What each numbered step of the demo shows, in everyday words. Keyed by its number. */
 const STORY: [string, string][] = [
   ["Start a project", "A new project is created, and two invented books are recorded."],
   ["Cite, with a slip", "Two citations are added. One mistypes the short label of its source, and a book that is never cited is listed for the bibliography."],
@@ -421,7 +404,6 @@ const STORY: [string, string][] = [
   ["What a clean result looks like", "A project that records a source but cites nothing is called checked clean. That says nothing about citations, because there are none."],
 ];
 
-/** The demo transcript, one part for each of its numbered steps. */
 function demoSteps(): string {
   const [, ...parts] = generated("transcripts/demo.txt").split(/^=============== /m);
   if (parts.length !== STORY.length) throw new Error("the demo's steps changed; update their plain descriptions");
@@ -447,7 +429,6 @@ ${band("Pictures of the output", `<p>The tool's output as pictures, including da
 ${more("Show six pictures", ["check-quotations.png", "demo-first-check.png", "check-findings-light.png", "check-findings-dark.png", "check-clean.png", "check-findings-phone.png"].map(shot).join("\n"))}`, { id: "screenshots" })}`;
 }
 
-/** Where each fact in the worked example comes from, in everyday words. */
 const PROVENANCE: [string, string][] = [
   ["Title, author, publisher, place and year", "Read from the picture of the title page. The computer-read text of that page does not hold the year of publication; the saved Internet Archive record of the same item gives it, and the check names that record as its basis."],
   ["The four quotations", "An AI model chose the passages, and a script copied them. The model then compared each with the picture of its page: PDF pages 19, 105 and 106, counting from 0."],
@@ -457,7 +438,6 @@ const PROVENANCE: [string, string][] = [
   ["The other works", "Their titles, names and years were read from pictures of their title pages or first pages."],
 ];
 
-/** A source record as a plain reference. */
 function reference(source: any): string {
   const names = (source.contributions ?? []).map((c: any) => {
     const n = c.as_printed;
@@ -471,7 +451,6 @@ function reference(source: any): string {
 
 function darwin(): string {
   const { source, upstream, manifest, pages, citations, passages } = darwinBook();
-  // The works whose text the example holds; a letter, chapter or article cited within one has its own record and is not listed.
   const works = records("sources").filter((s) => !(s.relations ?? []).some((r: any) => r.type === "part_of")).sort((a, b) => Number(a.issued.edtf) - Number(b.issued.edtf) || String(a.citation_key).localeCompare(String(b.citation_key)));
   const cited = citations.map((c) => {
     const [before, after] = c.sentence.text.split(c.quotation) as [string, string?];
@@ -527,10 +506,8 @@ ${band("What this does not show", `<p>The checks show that four quotations agree
 const POSTGRES_ON_GITHUB = `${REPOSITORY}/tree/main/examples/postgres-web-apps`;
 const POSTGRES_FILE = `${REPOSITORY}/blob/main/examples/postgres-web-apps`;
 
-/** One line of Markdown as the report writes a footnote: italics become titles, and addresses stay text. */
 const footnoteLine = (line: string) => escape(line).replace(/\*([^*]+)\*/g, "<cite>$1</cite>");
 const quotation = (text: string) => `<blockquote class="quote"><p>${escape(text)}</p></blockquote>`;
-/** Lines cut from a transcript. `[…]` marks where lines are left out. */
 const cut = (...parts: string[]) => parts.join("\n\n[…]\n\n");
 
 function postgres(): string {
@@ -631,16 +608,10 @@ ${band("What no check shows", `<p>No check tells you that a source supports the 
 <p><a href="${POSTGRES_FILE}/research">The note on how sources were chosen, and what is missing</a></p>`, { id: "limits" })}`;
 }
 
-/**
- * What the recorded run with all the text ended in. It can be an earlier
- * version's recording, since it is made only where all the text is, so what it
- * left out is said of the version that made it.
- */
 const fullRun = (notRun: number, unlinked: boolean): string => (notRun === 0
   ? `the check ends with no problem, nothing it could not check and no kind of check left out, so it calls the project <strong>checked clean</strong>${unlinked ? ", though no claim’s support was looked for, because no citation in this example is linked to a claim" : ""}. That means these checks found nothing open, not that the report is right.`
   : `the recorded run ends with no problem and nothing it could not check. The version that made the recording did not run ${notRun} ${notRun === 1 ? "kind" : "kinds"} of check that applied, so it did <strong>not call the project checked clean</strong>.`);
 
-/** The first lines of one source file of the PostgreSQL example. */
 const sourceFile = (key: string, file: string) => read(`examples/postgres-web-apps/sources/${key}/${file}`).split("\n").slice(0, 30).join("\n");
 
 function design(): string {
@@ -717,7 +688,6 @@ const BODIES: Record<(typeof NAV)[number]["file"], () => string> = {
 
 export const PAGES: Page[] = NAV.map((p) => ({ ...p, body: BODIES[p.file] }));
 
-/** The pages that open a group in the navigation: the examples, then what is about the project. */
 const NAV_GROUP_STARTS = ["postgres.html", "principles.html"];
 
 export function render(page: Page): string {
