@@ -1,20 +1,13 @@
-// The only network use in Stemma: fetching an original or a catalogue response
-// when a command asks for it (SEC-013). HTTPS only, bounded, with redirects
-// followed by hand and each address checked. Only the address and a user agent
-// naming Stemma and its version are sent. A refusal is reported, never worked
-// around.
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
 export const FETCH_LIMITS = { bytes: 200 * 1024 * 1024, milliseconds: 300_000, redirects: 5 };
 
-/** How much of a kept status's body is kept; the rest is never read into memory. */
 const KEPT_START = 4096;
 
 export class FetchRefused extends Error {}
 
 export const privateAddress = (address: string): boolean => {
-  // An IPv4 address written inside IPv6 (::ffff:7f00:1, ::7f00:1, 64:ff9b::7f00:1) is judged as the IPv4 address it reaches.
   const embedded = /^(?:::(?:ffff:(?:0:)?)?|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(address);
   if (embedded) {
     const [high, low] = [parseInt(embedded[1]!, 16), parseInt(embedded[2]!, 16)];
@@ -42,11 +35,6 @@ async function checkAddress(url: URL): Promise<void> {
   if (addresses.some(privateAddress)) throw new FetchRefused(`${host} is a local or private address, which is not fetched.`);
 }
 
-/**
- * `url` is the address that answered, after any redirects. A status in `kept`
- * (404 unless the caller names others) is returned with the start of its body;
- * any other status but success is refused.
- */
 export async function fetchBytes(address: string, userAgent: string, limit = FETCH_LIMITS.bytes, kept: readonly number[] = [404]): Promise<{ bytes: Uint8Array; status: number; url: string }> {
   let url: URL;
   try {
@@ -69,7 +57,6 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
       continue;
     }
     if (kept.includes(response.status)) {
-      // Only the start of the body is kept: it is streamed to that point and then stopped, so a large body is never buffered.
       const chunks: Uint8Array[] = [];
       let size = 0;
       for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {

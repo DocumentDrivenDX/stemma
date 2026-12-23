@@ -1,8 +1,3 @@
-// A write of many files that happens whole or not at all (Data Design,
-// Consistency; SD-015 BR-1501). Every file is staged, a journal names the
-// renames, and only then is anything put in place. An interrupted write is
-// finished, or its staged files discarded, by the next command. One writer at a
-// time holds the project's write lock. Hand edits bypass both.
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { canonical, CATALOG_PROJECT_FORMAT, isObject, nextCatalogSave, parseJson, segmentHash, sha256 } from "@stemma/records";
@@ -16,18 +11,14 @@ const LOCK = ".stemma/write.lock";
 const JOURNAL = ".stemma/journal.json";
 const STAGING = ".stemma/staging";
 
-/** Another command is writing in this project. */
 export class ProjectBusy extends Error {
-  /** `guard` is the lock guard that stood in the way: the file to delete where no command is running. */
   constructor(message: string, readonly guard?: string) {
     super(message);
   }
 }
-/** A file changed between being read and being written, so nothing was written. */
 export class StaleInput extends Error {}
 export class CatalogSaveRefused extends Error {}
 export class MigrationInterrupted extends StaleInput {}
-/** A filesystem space or permission fault stopped a migration cleanly. */
 export class MigrationStorageError extends Error {
   readonly precheck: boolean;
   readonly path?: string;
@@ -38,7 +29,6 @@ export class MigrationStorageError extends Error {
   }
 }
 
-/** Internal signal: automatic conversion finished before the first write, so the lock owner should re-plan once. */
 class ProjectConvertedRetry extends Error {}
 
 const STORAGE_FAULT_CODES = new Set(["ENOSPC", "EDQUOT", "EROFS", "EACCES", "EPERM"]);
@@ -56,18 +46,12 @@ const running = (pid: number): boolean => {
   }
 };
 
-/**
- * The locks this process holds, with how many times each was taken. A process
- * runs one command, so a command's own helpers may take its lock again.
- */
 const held = new Map<string, number>();
 
 const keyOf = (root: string): string => join(realpathSync.native(root), LOCK);
 
-/** Where the making of a lock has got to; a test brings in another command at each. */
 export type LockStep = "guarded" | "stale" | "removed" | "taken";
 
-/** Makes a lock file that names this process; false where there is one already. */
 function make(path: string): boolean {
   try {
     writeFileSync(path, `${process.pid}\n`, { flag: "wx" });
@@ -78,10 +62,8 @@ function make(path: string): boolean {
   }
 }
 
-/** The process a lock file names: 0 where its record is incomplete or names none, nothing where there is no file. */
 function holderOf(path: string): number | undefined {
   try {
-    // Only a whole line counts: the first digits of a number cut short name another process.
     return Number(/^([1-9]\d*)\n$/.exec(readFileSync(path, "utf8"))?.[1] ?? 0);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -89,18 +71,10 @@ function holderOf(path: string): number | undefined {
   }
 }
 
-/** Removes a lock file, only while it names this process. */
 export function releaseLock(path: string): void {
   if (holderOf(path) === process.pid) rmSync(path, { force: true });
 }
 
-/**
- * Makes a lock file, or throws ProjectBusy where a running process holds it.
- * One left by a process that has ended is taken over. Every lock is made by one
- * command at a time, the one that makes the guard file beside it, so none is
- * made between reading an ended holder and removing its lock. No command removes
- * a guard it did not make.
- */
 export function createLock(path: string, reached: (step: LockStep) => void = () => {}): void {
   const guard = `${path}.reclaim`;
   if (!make(guard)) throw new ProjectBusy(LOCK, guard);
@@ -120,7 +94,6 @@ export function createLock(path: string, reached: (step: LockStep) => void = () 
   }
 }
 
-/** Takes the write lock, or takes again one this process holds. Returns what gives it back. */
 function acquire(root: string): { release: () => void; outermost: boolean } {
   const path = safeTarget(root, LOCK);
   const key = keyOf(root);
@@ -152,7 +125,6 @@ function pruneUndoneMigration(root: string): void {
   if (listCatalogFiles(root).length === 0) catalogCheckout(root, [], true);
 }
 
-/** Runs `work` while holding the write lock. A lock left by a process that has ended is taken over. */
 export function withWriteLock<T>(root: string, work: () => T): T {
   const { release, outermost } = acquire(root);
   try {
@@ -173,7 +145,6 @@ export function withWriteLock<T>(root: string, work: () => T): T {
   }
 }
 
-/** The same for work that ends later: the lock is held until it has ended. */
 export async function holdWriteLock<T>(root: string, work: () => T | Promise<T>): Promise<T> {
   const { release, outermost } = acquire(root);
   try {
@@ -194,7 +165,6 @@ export async function holdWriteLock<T>(root: string, work: () => T | Promise<T>)
   }
 }
 
-/** Whether this process currently holds the write lock for `root`. */
 export function hasWriteLock(root: string): boolean {
   if (held.size === 0) return false;
   try {
@@ -204,12 +174,10 @@ export function hasWriteLock(root: string): boolean {
   }
 }
 
-/** Fails where a command writes the project without the lock, which is a defect in that command. */
 export function assertWriteLock(root: string, path: string): void {
   if (!held.has(keyOf(root))) throw new Error(`${path} was about to be written without the project's write lock.`);
 }
 
-/** Only what a staged write may put in place. */
 const writable = (path: string): boolean => path === "stemma.json" || path === "rules.md" || path === ".gitattributes"
   || Boolean(segmentHash(path))
   || /^(?:records\/[a-z-]+\/[0-9a-z-]+\.json|manuscript\/[0-9a-z-]+\.md|sources\/[a-z0-9][a-z0-9-]{0,79}\/(?:source\.md|text\.md|(?:pages\/p|sections\/s)\d{4,}\.md))$/.test(path);
@@ -243,7 +211,6 @@ function fileHash(root: string, path: string): string | undefined {
   return existsSync(file) ? sha256(readFileSync(file)) : undefined;
 }
 
-/** Verify both sides of every change again before resuming any interrupted replacement. */
 function moveMigration(root: string, token: string, plan: MigrationJournal): void {
   const origin = pendingOrigin(root);
   const staged = (path: string) => `${STAGING}/${token}/${path}`;
@@ -258,8 +225,6 @@ function moveMigration(root: string, token: string, plan: MigrationJournal): voi
       if (current !== undefined && current !== before) throw new StaleInput(path);
     }
   } catch (error) {
-    // Git or a hand edit superseded the migration. Keep the working files and
-    // discard only our staging area, so another command can inspect the damage.
     const reset = error instanceof StaleInput && listCatalogFiles(root).length === 0
       && catalogCheckout(root, [], true, plan).undone.some((save) => isMigrationSave(save, plan));
     finishJournal(root);
@@ -267,7 +232,6 @@ function moveMigration(root: string, token: string, plan: MigrationJournal): voi
     if (error instanceof StaleInput || error instanceof UnsafePath) throw new MigrationInterrupted(error.message);
     throw error;
   }
-  // Git's rules can change without changing HEAD while a journal is waiting.
   checkMigrationGitOperation(root);
   const additions = plan.publish.filter((file) => !file.before).map((file) => file.path);
   checkMigrationIgnores(root, additions);
@@ -300,7 +264,6 @@ function moveMigration(root: string, token: string, plan: MigrationJournal): voi
   }
 }
 
-/** A repeat of an already published plan writes nothing. */
 export function migrationWasApplied(root: string, digest: string): boolean {
   try {
     const plan = JSON.parse(readFileSync(safeTarget(root, MIGRATION_RECEIPT), "utf8")) as MigrationJournal;
@@ -316,7 +279,6 @@ function move(root: string, journal: Journal): void {
   if (journal.migration) return moveMigration(root, journal.token, journal.migration);
   for (const file of journal.files) {
     const staged = safeTarget(root, `${STAGING}/${journal.token}/${file}`);
-    // A file no longer staged was put in place before the interruption.
     if (!existsSync(staged)) continue;
     const target = safeTarget(root, file);
     mkdirSync(dirname(target), { recursive: true });
@@ -326,10 +288,6 @@ function move(root: string, journal: Journal): void {
   finishJournal(root);
 }
 
-/**
- * Finishes a write that was interrupted after its journal was saved, and
- * discards what was staged without one. Call it only while holding the lock.
- */
 function finishInterrupted(root: string): void {
   const path = safeTarget(root, JOURNAL);
   if (!existsSync(path)) {
@@ -348,7 +306,6 @@ function finishInterrupted(root: string): void {
   move(root, journal);
 }
 
-/** Whether an earlier command left a write unfinished. */
 export const writeInterrupted = (root: string): boolean => existsSync(join(root, JOURNAL));
 
 export const LEGACY_RECORD = /^records\/[a-z-]+\/[0-9a-z-]+\.json$/;
@@ -357,9 +314,7 @@ const CONTENT_PATH = /^(?:(?:records|sources|manuscript)\/|(?:stemma\.json|rules
 type SaveFile = { path: string; text: string };
 
 export interface BeforeProjectWriteResult {
-  /** Migration digest if automatic conversion ran during this write. */
   migrationDigest?: string;
-  /** Pre- and post-conversion bytes of stemma.json if conversion bumped its format. */
   settingsBumped?: { before: Uint8Array; after: Uint8Array };
 }
 
@@ -369,7 +324,6 @@ let beforeProjectWriteRestart = false;
 let canRestartOnConvert = 0;
 const activeMigrations = new Map<string, string>();
 
-/** Configure the per-command automatic conversion hook (set by the CLI for converting commands). */
 export function setBeforeProjectWrite(
   hook: BeforeProjectWriteHook | undefined,
   options?: { restart?: boolean },
@@ -386,7 +340,6 @@ export function setBeforeProjectWrite(
   };
 }
 
-/** Run the configured pre-write hook for `root`, recording any active migration digest for this command. */
 export function runBeforeProjectWrite(root: string): BeforeProjectWriteResult | undefined {
   if (!beforeProjectWriteHook) return undefined;
   const result = beforeProjectWriteHook(root);
@@ -397,7 +350,6 @@ export function runBeforeProjectWrite(root: string): BeforeProjectWriteResult | 
   return result;
 }
 
-/** Turn logical record files into immutable segments only on a converted project. */
 export function catalogSaveFiles(root: string, records: SaveFile[], options?: Parameters<typeof nextCatalogSave>[3]): SaveFile[] | undefined {
   const catalog = listCatalogFiles(root);
   const { expectation, tree } = catalogCheckout(root, catalog);
@@ -419,10 +371,6 @@ export function catalogSaveFiles(root: string, records: SaveFile[], options?: Pa
   }
 }
 
-/**
- * Writes the files together. Each must be new, except those in `replacing`,
- * which must still hold the bytes given. Call it only while holding the lock.
- */
 export function writeStaged(root: string, files: SaveFile[], replacing: Map<string, Uint8Array>): void {
   assertWriteLock(root, files[0]?.path ?? JOURNAL);
   const converted = files.some((file) => CONTENT_PATH.test(file.path) || Boolean(segmentHash(file.path)))
@@ -505,7 +453,6 @@ function checkWritableDirectory(directory: string): void {
   accessSync(current, constants.W_OK | constants.X_OK);
 }
 
-/** Verify write access to every publish and remove parent folder before staging or writing a journal. */
 function checkMigrationWritable(root: string, publish: readonly { path: string; before?: string }[], remove: readonly { path: string }[]): void {
   const directories = new Map<string, string>([[join(root, ".stemma"), ".stemma"]]);
   for (const { path } of publish) {
@@ -550,7 +497,6 @@ function checkMigrationWritable(root: string, publish: readonly { path: string; 
   }
 }
 
-/** Stage and verify a pinned migration, including the destinations of every removed file. */
 export function writeMigration(root: string, options: {
   digest: string;
   changes: readonly { path: string; bytes: Uint8Array; before?: string }[];
@@ -580,7 +526,6 @@ export function writeMigration(root: string, options: {
     const journal: Journal = { token, files: [], migration };
     writeProjectFile(root, JOURNAL, `${JSON.stringify(journal)}\n`);
   } catch (error) {
-    // Nothing was journaled or published yet: discard partial staged files.
     rmSync(join(root, STAGING, token), { recursive: true, force: true });
     const code = storageFaultCode(error);
     if (code) throw new MigrationStorageError(code, error instanceof Error ? error.message : String(error));
