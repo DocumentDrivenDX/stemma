@@ -1,9 +1,3 @@
-// `record trace` (CONTRACT-002 B, "Reading records"; FR-49, FR-65): from a
-// sentence to its claims and their evidence, and from a claim or its evidence
-// back to each sentence. It follows only the links the records and the claim
-// marks hold, matches no text, and judges nothing: a link says what someone
-// recorded, not that the evidence supports the sentence. Every link it cannot
-// follow is named.
 import { activeRecords, cited, documentPlacements, hasManuscript, linksInEffect, manuscriptOf, sentenceClaims, sentenceLoci, sourcesByKey } from "@stemma/core";
 import { type Corpus, idOf, isLocalPath, isObject, type Json, type JsonObject, type LoadedFile } from "@stemma/records";
 import { type Inspected, type NotShown, whyNotShown } from "./inspect.ts";
@@ -13,30 +7,24 @@ const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filt
 export interface TraceCitation {
   key: string;
   locator?: Json;
-  /** The citation record it names, where one is in effect. */
   record?: string;
   passage?: string;
-  /** The sources in effect that the key names and the explorer shows. */
   sources: string[];
 }
 
 export interface TraceSentence {
-  /** What `record trace` takes to name this sentence again; a citation record's ID where there is no manuscript. */
   locus: string;
   path: string;
   line?: number;
   column?: number;
   text: string;
-  /** The claims the manuscript, or without one the citation record, links it to. Empty when none: nothing then shows what supports it. */
   claims: string[];
   citations: TraceCitation[];
 }
 
 export interface TraceEvidence {
   attestation: string;
-  /** As recorded, such as `supports` or `contradicts`. */
   stance: string;
-  /** The note or passage it names, when that can be followed. */
   evidence?: string;
   passages: string[];
 }
@@ -44,7 +32,6 @@ export interface TraceEvidence {
 export interface TraceClaim {
   id: string;
   evidence: TraceEvidence[];
-  /** Recorded inferences that conclude it. Their premises are named and not followed further. */
   inferences: { id: string; premises: string[] }[];
 }
 
@@ -52,42 +39,32 @@ export interface TraceRecord {
   type: string;
   label: string;
   states: string[];
-  /** A claim's text, a note's body or a passage's quoted words, as the explorer's record page has it. */
   text?: string;
-  /** A passage's source. */
   source?: string;
-  /** A passage's locator, as the explorer's record page has its fields. */
   locator?: Record<string, Json>;
 }
 
 export interface Gap extends Omit<NotShown, "status"> {
   status: NotShown["status"];
-  /** The sentence's locus or the record the link is from. */
   from: string;
-  /** What the link names, when it names something. */
   to?: string;
 }
 
 export interface Trace {
   from: { record: string; type: string } | { sentence: string };
   manuscript: { state: "read" | "none"; unread: string[] };
-  /** The sentences asked about, or those that lead to what was asked about. */
   sentences: TraceSentence[];
   claims: TraceClaim[];
   records: Record<string, TraceRecord>;
-  /** Links that are broken, missing or withheld. */
   gaps: Gap[];
 }
 
-/** `manuscript/chp-x.md:12`, `chp-x:12`, `chp-x#<sentence digest>` or `chp-x#<sentence digest>#<n>`. */
 const LOCUS = /^(?:manuscript\/)?(chp-[0-9a-z]+)(?:\.md)?(?::(\d{1,9})|#([0-9a-f]{8,64})(?:#(\d{1,9}))?)$/;
 export const isSentenceLocus = (value: string): boolean => LOCUS.test(value);
 
 const TEXT_FIELD: Record<string, string> = { Claim: "text", Note: "body", Passage: "quoteExact" };
-/** The kinds a trace starts from. */
 export const TRACED = ["claim", "attestation", "note", "passage", "source", "citation"];
 
-/** What one citation names, read once its sentence is known. `names` are the sources of a citation that has no key. */
 type Cite = (key: string, locator: unknown, record: string | undefined, from: string, names?: string[]) => TraceCitation;
 
 interface Held extends TraceSentence {
@@ -96,16 +73,13 @@ interface Held extends TraceSentence {
   ordinal?: number;
 }
 
-/** Every sentence of the manuscript, or without one each citation record's sentence. */
 function sentencesOf(corpus: Corpus, citation: Cite): { all: Held[]; read: Trace["manuscript"] } {
   const placements = documentPlacements(corpus);
-  // A record's own sentence, as the checks read it where there is no manuscript or it is in a document outside it.
   const ofRecord = (use: ReturnType<typeof cited>["uses"][number]): Held => {
     const data = use.record!.data!;
     const id = idOf(use.record!)!;
     const sentence = isObject(data.sentence) ? data.sentence : {};
     const key = use.key ?? String(use.matches[0]?.data?.citation_key ?? data.source ?? "?");
-    // A record may name its source by ID rather than by a key.
     const names = use.key === undefined ? use.matches.map((s) => idOf(s)!) : undefined;
     const placed = placements.get(id);
     return {
@@ -131,18 +105,15 @@ function sentencesOf(corpus: Corpus, citation: Cite): { all: Held[]; read: Trace
   return { all: [...all, ...elsewhere], read: { state: "read", unread: [...manuscript.problems.map((p) => p.path), ...manuscript.unread].sort() } };
 }
 
-/** A sentence of a chapter file, as the typeset pages list it. */
 export interface ListedSentence {
   locus: string;
   chapter: string;
   path: string;
   line: number;
   text: string;
-  /** The claims its marks give it. Empty when none: nothing then shows what supports it. */
   claims: string[];
 }
 
-/** Every sentence of the chapter files, in the order each chapter holds them. */
 export function listedSentences(corpus: Corpus): ListedSentence[] {
   return manuscriptOf(corpus).chapters.flatMap((chapter) => {
     const loci = sentenceLoci(chapter);
@@ -151,15 +122,8 @@ export function listedSentences(corpus: Corpus): ListedSentence[] {
   });
 }
 
-/** Its own name: a build's file of the same file name has another shape (`SENTENCES_SCHEMA`). */
 export const SENTENCE_MAP_SCHEMA = "stemma.export-sentences/0";
 
-/**
- * `stemma.sentences.json` as an export writes it (CONTRACT-005 J): each
- * sentence's locus with the claims and citations of the exported records. It
- * holds no sentence's words, and a claim or record the export leaves out is not
- * named.
- */
 export function sentenceMap(corpus: Corpus, exported: ReadonlySet<string>) {
   const loci = manuscriptOf(corpus).chapters.flatMap((chapter) => {
     const names = sentenceLoci(chapter);
@@ -176,10 +140,6 @@ export function sentenceMap(corpus: Corpus, exported: ReadonlySet<string>) {
   return { schema: SENTENCE_MAP_SCHEMA, loci };
 }
 
-/**
- * The trace from a record or a sentence. `undefined` when the ID or locus names
- * nothing a trace starts from.
- */
 export function trace(corpus: Corpus, made: Inspected, from: string): Trace | undefined {
   const shown = new Map<string, Inspected["projection"]["entities"][number]>();
   for (const e of made.projection.entities) if (!shown.has(e.key)) shown.set(e.key, e);
@@ -189,7 +149,6 @@ export function trace(corpus: Corpus, made: Inspected, from: string): Trace | un
   const kindOf = (id: string): string => String(corpus.byId.get(id)?.data?.kind);
   const dataOf = (id: string): JsonObject => corpus.byId.get(id)!.data!;
 
-  /** Whether a link to `id` can be followed. It is then listed among the records; otherwise why not is a gap. */
   function follow(id: unknown, kinds: string[], source: string): id is string {
     if (typeof id !== "string") return false;
     const entity = shown.get(id);
@@ -215,7 +174,6 @@ export function trace(corpus: Corpus, made: Inspected, from: string): Trace | un
   }
 
   const byKey = sourcesByKey(corpus);
-  /** What a citation of a listed sentence points at. Its gaps are kept only for sentences that are listed. */
   const pointers = new Map<string, (() => void)[]>();
   const citation: Cite = (key, locator, record, at, names) => {
     const named = record === undefined ? undefined : corpus.byId.get(record);
@@ -279,7 +237,6 @@ export function trace(corpus: Corpus, made: Inspected, from: string): Trace | un
     const kind = kindOf(from);
     if (!corpus.byId.get(from)?.data || !TRACED.includes(kind)) return undefined;
     start = { record: from, type: shown.get(from)?.type ?? kind };
-    /** Citations of the manuscript, or records, that lead to a sentence by themselves. */
     const cites: (c: TraceCitation) => boolean = (c) => {
       if (kind === "citation") return c.record === from;
       if (kind === "passage") return c.passage === from;
@@ -295,7 +252,6 @@ export function trace(corpus: Corpus, made: Inspected, from: string): Trace | un
         for (const f of notes) if (f.data!.source === from) evidence.add(idOf(f)!);
       }
       for (const f of notes) if (strings(f.data!.passages).some((p) => evidence.has(p))) evidence.add(idOf(f)!);
-      // On the way back too, nothing is reached through a record the explorer does not show.
       for (const id of evidence) if (!follow(id, ["note", "passage"], from)) evidence.delete(id);
       const resting = active("attestation").filter((a) => evidence.has(String(a.data!.evidence)) && follow(idOf(a)!, ["attestation"], from));
       if (kind === "claim") addClaim(from, from);
@@ -303,7 +259,6 @@ export function trace(corpus: Corpus, made: Inspected, from: string): Trace | un
       for (const a of resting) addClaim(String(a.data!.claim), idOf(a)!);
       if ((kind === "note" || kind === "passage") && resting.length === 0) gap({ from, status: "missing", why: "no claim rests on it" });
     }
-    // A claim that is retired or withheld still has sentences marked with it, which are the links to repair.
     listed = sentences.all.filter((s) => (kind === "claim" && s.claims.includes(from)) || s.claims.some((id) => claims.has(id)) || s.citations.some(cites));
     const stated = new Set(listed.flatMap((s) => s.claims));
     for (const id of claims.keys()) {
@@ -323,7 +278,6 @@ export function trace(corpus: Corpus, made: Inspected, from: string): Trace | un
         ? "the document no longer holds this sentence, so the record is stale (`check`, document.sentence)"
         : "the document was not read, so whether it still holds this sentence is not known (`check`, document.sentence)" });
     }
-    // A claim that a listed sentence is also linked to is named even when the trace did not start from it.
     for (const id of sentence.claims) follow(id, ["claim"], sentence.locus);
     for (const point of pointers.get(sentence.locus) ?? []) point();
   }
