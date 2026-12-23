@@ -1,11 +1,3 @@
-// The chapter files in the manuscript browser (CONTRACT-005 L, "The chapter
-// files"): the text the checks read, with its notes numbered and its citations
-// formatted as `build draft` does both, and each citation opening a source view
-// of what the chapter cites now. It is made from the one parsed model, so the
-// page finds no link: no citation, highlight or place comes from matching text.
-//
-// A link or a highlight that could be wrong is the worst failure, so every doubt
-// takes the text, the highlight or the link away.
 import { type CiteItem, type Cluster, formatCitations, italicRuns, problemWords, sourceByKey } from "@stemma/cite";
 import {
   type ChapterCitation, type ChapterNode, type ChapterNote, type ChapterPart, type ChaptersView, type ChapterText, emptyChapters, type FormattedRun,
@@ -21,18 +13,13 @@ const runsOf = (formatted: string): FormattedRun[] =>
 
 const releasable = (value: unknown): string | undefined => (typeof value === "string" && value !== "" && !isLocalPath(value) ? value : undefined);
 
-/** A cluster as written in its note, waiting for the processor's words. */
 interface Slot {
   note: ChapterNote;
-  /** Indexes into the note's citations. */
   items: number[];
-  /** For each of them, what the processor is given, or the words printed for one tied to no source. */
   given: ({ item: CiteItem } | { unbound: string })[];
-  /** Whether the writer's own words follow in the note, so the style's closing full stop is left off. */
   runsOn: boolean;
 }
 
-/** The chapter files as read now, or nothing when the project has none. */
 export function chaptersView(corpus: Corpus, include: string[], exported: Exported): ChaptersView | undefined {
   const manuscript = manuscriptOf(corpus);
   const unread = manuscript.problems.map((p) => `${p.path}, line ${p.line}, column ${p.column}, cannot be read, so none of that file is shown: ${p.detail}. \`check\` says more.`);
@@ -49,7 +36,6 @@ export function chaptersView(corpus: Corpus, include: string[], exported: Export
   const slots: Slot[] = [];
   let footnotes = 0;
   let endnotes = 0;
-  // Where a book has both kinds, an endnote's number stands in brackets, as a build prints it.
   const hasEndnotes = chapters.some(({ chapter }) => chapter.notes.some((n) => n.noteKind === "endnote"));
   const hasFootnotes = chapters.some(({ chapter }) => chapter.notes.some((n) => n.noteKind === "footnote")
     || chapter.blocks.some((b) => b.note === undefined && b.inline.some((e) => e.type === "citations")));
@@ -66,21 +52,18 @@ export function chaptersView(corpus: Corpus, include: string[], exported: Export
     for (const { chapter } of chapters) walk(chapter.body);
   }
 
-  /** The record a chapter's citation names, while it is in effect and breaks no rule, so that an export holds it. */
   const recordOf = (id: string | undefined): JsonObject | undefined => {
     const file = id === undefined ? undefined : corpus.byId.get(id);
     return file?.state === "ok" && file.data?.kind === "citation" && !isRetired(file.data) && !file.problems.some((p) => p.reason === "record_invalid")
       ? file.data : undefined;
   };
 
-  /** Where takeover found a citation and its sentence, from what the citation and claim records say. */
   function placeIn(chapter: Chapter, index: number, record: JsonObject | undefined): OriginalPlace | undefined {
     const citation = chapter.citations[index]!;
     const batch = isObject(record?.created) ? record.created.import : undefined;
     if (!record || typeof batch !== "string") return undefined;
     const sentence = chapter.sentences[citation.sentence]!;
     const at = releasable(record.document_position);
-    // A claim's origin says where its sentence stood; a PDF's names the sentence's own lines.
     const stated = chapter.claims.filter((span) => span.citations.includes(citation)).flatMap((span) => span.ids).flatMap((id) => {
       const claim = corpus.byId.get(id)?.data;
       if (claim?.kind !== "claim" || isRetired(claim) || !exported("Claim", id) || !Array.isArray(claim.origins)) return [];
@@ -96,7 +79,6 @@ export function chaptersView(corpus: Corpus, include: string[], exported: Export
     };
   }
 
-  /** One citation item: what it cites now, its source view, and what the processor is given for it. */
   function item(chapter: Chapter, index: number, written: string | undefined): { citation: ChapterCitation; given: Slot["given"][number] } {
     const cited = chapter.citations[index]!;
     const { key, locator } = cited;
@@ -113,14 +95,12 @@ export function chaptersView(corpus: Corpus, include: string[], exported: Export
     const source = key === "?" ? undefined : sourceByKey(corpus, key);
     const sourceId = source === undefined ? undefined : String(source.id);
     const why = sourceId === undefined ? undefined : withheld([...new Set([sourceId, listedUnder(sourceId)])]);
-    // Nothing may rest on a record the export leaves out, its reason and details included.
     const pointer = typeof record?.passage === "string" && corpus.byId.get(record.passage)?.data?.kind === "passage" ? record.passage : undefined;
     const passageOut = pointer !== undefined && !exported("Passage", pointer);
     if (passageOut || (sourceId !== undefined && !sourceExported(sourceId))) {
       view = { schema: SOURCE_VIEW_SCHEMA, kind: "citation", id, state: "not_exported", why: LEFT_OUT, passages: [], segments: [] };
     } else if (isLocalPath(view.why)) view = { ...view, why: WITHHELD_PATH };
 
-    // The words the build puts in the note, shown only where this view highlights them.
     const made = key === "?" || !source || passageOut ? {} : noteQuotation(corpus, texts, chapter, cited);
     const quotation = made.quotation;
     const shown = quotation && view.state === "highlighted" && !quotedAlready(chapter, cited, written, quotation.text) && !holdsPath(quotation.text)
@@ -141,7 +121,6 @@ export function chaptersView(corpus: Corpus, include: string[], exported: Export
       view,
     };
     const where = locator ? `, ${locator.label} ${locator.value}` : "";
-    // A citation record left out gives none of its words.
     const { id: _, ...anonymous } = cited;
     const unbound = unboundWords(corpus, as_found === undefined ? anonymous : cited);
     const given: Slot["given"][number] = key === "?" ? { unbound: `${before}${unbound}${after}` }
@@ -156,7 +135,6 @@ export function chaptersView(corpus: Corpus, include: string[], exported: Export
     return { citation, given };
   }
 
-  /** Puts a cluster into a note and returns where it stands. */
   function cluster(chapter: Chapter, indexes: number[], note: ChapterNote, written: string | undefined, runsOn: boolean): ChapterPart {
     const made = indexes.map((index) => item(chapter, index, written));
     const items = made.map((one) => note.citations.push(one.citation) - 1);
@@ -194,7 +172,6 @@ export function chaptersView(corpus: Corpus, include: string[], exported: Export
       if (words === "") return;
       out.push(isLocalPath(words) ? { kind: "withheld" } : { kind: "text", text: words.replace(/\n/g, " "), ...format() });
     };
-    // A block whose whole text begins as a path is withheld whole, however it is divided.
     const secret = isLocalPath(text);
     const upTo = (to: number) => {
       if (to > cursor && !secret) write(text.slice(cursor, to));
@@ -249,7 +226,6 @@ export function chaptersView(corpus: Corpus, include: string[], exported: Export
         }
         case "note": {
           const definition = chapter.notes.find((n) => n.note === event.note)!;
-          // An endnote takes its number after what it holds, as a build numbers it; it can hold no further note.
           const note = newNote(event.noteKind === "endnote", true);
           note.body = nodes(state, definition.children, { label: definition.note, note });
           if (note.endnote) state.ends.push(note.number);
@@ -294,7 +270,6 @@ export function chaptersView(corpus: Corpus, include: string[], exported: Export
         return { kind: "figure", ...(alt === undefined ? {} : { alt }), ...(caption ? { caption } : {}) };
       }
       case "table": {
-        // Cells, then the caption: the order in which their notes are numbered.
         const head = node.head.map(words);
         const rows = node.rows.map((row) => row.map(words));
         const caption = node.caption === undefined ? undefined : words(node.caption);
@@ -313,7 +288,6 @@ export function chaptersView(corpus: Corpus, include: string[], exported: Export
     return { path: chapter.path, ...(title === undefined ? {} : { title }), body, endnotes: state.ends };
   });
 
-  // Every cluster in the order its note's marker stands, as a build formats them.
   const ordered = [...slots].sort((a, b) => a.note.number - b.note.number || slots.indexOf(a) - slots.indexOf(b));
   const clusters: Cluster[] = [];
   const clusterOf = new Map<Slot, number>();
@@ -333,7 +307,6 @@ export function chaptersView(corpus: Corpus, include: string[], exported: Export
     if (unbound !== "") text = [text, unbound].filter(Boolean).join(" ");
     if (slot.runsOn) text = withoutStop(text);
     const items = slot.items.map((i) => slot.note.citations[i]!);
-    // One item withheld withholds the cluster's words, which are formatted together.
     const why = items.find((c) => c.withheld !== undefined)?.withheld
       ?? (items.some((c) => c.view.state === "not_exported") ? LEFT_OUT : isLocalPath(text) ? WITHHELD_PATH : undefined);
     for (const citation of items) {
