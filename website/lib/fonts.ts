@@ -1,6 +1,3 @@
-// The site's @font-face rules and the font files they need. Unlike the captured
-// pages (screens.ts), the site takes Source Serif 4 with its optical size axis
-// and its own italic, for display headings and quoted words.
 import { RANGES, SUBSETS } from "./screens.ts";
 
 const FACES = [

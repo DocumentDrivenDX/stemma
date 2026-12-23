@@ -1,5 +1,3 @@
-// WCAG 2.2 contrast, and the color tokens read from src/tokens.css so that the
-// design page and its tests cannot drift from the stylesheet.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -25,7 +23,6 @@ export function contrast(a: string, b: string): number {
 
 export const BACKGROUNDS = ["--arras-color-ground", "--arras-color-surface", "--arras-color-surface-sunken"];
 
-/** Every pairing the design allows to carry meaning, with the WCAG floor it must meet. */
 export const PAIRS: { fg: string; bg: string; floor: number }[] = [
   ...["--arras-color-text", "--arras-color-text-muted", "--arras-color-accent",
     "--stm-color-ok", "--stm-color-warn", "--stm-color-bad"].flatMap((fg) => BACKGROUNDS.map((bg) => ({ fg, bg, floor: 4.5 }))),
