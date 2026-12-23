@@ -1,24 +1,13 @@
-// A tool's edit of one chapter file (CONTRACT-006 F; SD-015, Manuscript
-// writer). It replaces stretches of the file's bytes and leaves every other byte
-// as it is: nothing is re-written from the parsed model. It writes no file; the
-// caller writes what it returns in its own atomic write.
 import { sha256, type SourceFile } from "@stemma/records";
 import { type CitationItem, readCluster } from "./attributes.ts";
 import type { Manuscript, Position } from "./model.ts";
 
-/** A citation cluster as it stands in a chapter file's text, by string offsets. */
 export interface ClusterPlace {
   start: number;
-  /** The offset after its `]`. */
   end: number;
   items: { start: number; end: number; item: CitationItem }[];
 }
 
-/**
- * The cluster that begins at a citation's line and column in the file's text as
- * it is, CRLF kept. Undefined where the text there does not read as a cluster,
- * as when a line of a block quote or a list divides it.
- */
 export function clusterAt(text: string, at: Position): ClusterPlace | undefined {
   let from = 0;
   for (let line = 1; line < at.line; line++) {
@@ -36,33 +25,22 @@ export function clusterAt(text: string, at: Position): ClusterPlace | undefined 
   }
 }
 
-/** The byte offset of a string offset, for an edit of the file's bytes. */
 export const byteOffset = (text: string, offset: number): number => new TextEncoder().encode(text.slice(0, offset)).length;
 
-/** Replaces the bytes from `start` up to `end`, as they were read, with `text`. */
 export interface SpanEdit { start: number; end: number; text: string }
 
 export type EditRefusal =
-  /** The file is not the bytes that were read. */
   | "manuscript_changed"
-  /** An edit lies outside the file, overlaps another, or divides a character or a line end. */
   | "edit_range"
-  /** The file did not read before the edit, or would not read after it. */
   | "edit_unreadable";
 
 export type Edited = { ok: true; bytes: Uint8Array } | { ok: false; reason: EditRefusal };
 
 export const chapterDigest = (bytes: Uint8Array): string => sha256(bytes);
 
-/** Whether `at` falls inside a UTF-8 character or between a CR and its LF. */
 const divides = (bytes: Uint8Array, at: number): boolean =>
   at > 0 && at < bytes.length && ((bytes[at]! & 0xc0) === 0x80 || (bytes[at] === 0x0a && bytes[at - 1] === 0x0d));
 
-/**
- * Applies edits to one chapter file. `read` is the digest (`chapterDigest`) of
- * the bytes the edits were worked out from, and `current` the file as it is now.
- * `reader` is the manuscript reader that checks use.
- */
 export function editChapter(
   path: string, current: Uint8Array, read: string, edits: SpanEdit[], reader: (files: SourceFile[]) => Manuscript,
 ): Edited {

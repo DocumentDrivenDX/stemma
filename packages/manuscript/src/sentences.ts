@@ -1,5 +1,3 @@
-// The sentence profile `sentence-split/0` (SD-007 BR-711 to BR-714). A change
-// to these rules is a new profile version, because it can end annotations.
 export const SENTENCE_PROFILE = "sentence-split/0";
 
 const ABBREVIATIONS = new Set(("e.g. i.e. cf. Cf. viz. vs. Dr. Mr. Mrs. Ms. Prof. Rev. Fr. St. p. pp. f. ff. fol. fols. n. nn. no. " +
@@ -11,7 +9,6 @@ const IDEOGRAPHIC = /[。！？]/u;
 
 export interface Range { start: number; end: number }
 
-/** Matched pairs of double quotation marks, and the marks left without a partner. */
 export function doubleQuotes(text: string): { pairs: Range[]; unpaired: number[] } {
   const pairs: Range[] = [];
   const unpaired: number[] = [];
@@ -35,18 +32,11 @@ export function doubleQuotes(text: string): { pairs: Range[]; unpaired: number[]
   return { pairs: pairs.sort((a, b) => a.start - b.start || b.end - a.end), unpaired: unpaired.sort((a, b) => a - b) };
 }
 
-/** Whether the period at `i` ends a listed abbreviation or an initial (BR-713). */
 function abbreviated(text: string, i: number): boolean {
   const token = /[^\s(\[“‘"']*$/u.exec(text.slice(0, i + 1))![0];
   return ABBREVIATIONS.has(token) || /(?:^|\.)\p{Lu}\.$/u.test(token);
 }
 
-/**
- * The sentences of one block's plain text, as ranges that leave out the white
- * space between them. No boundary falls inside any of `whole` (BR-712). At
- * each of `references`, where a cross-reference stood, a build writes a number,
- * so what follows it does not count as the next sentence's first word.
- */
 export function splitSentences(text: string, whole: Range[] = [], references: number[] = []): Range[] {
   const ends: number[] = [];
   for (const match of text.matchAll(TERMINATOR)) {
