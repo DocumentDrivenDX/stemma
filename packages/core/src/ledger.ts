@@ -328,13 +328,13 @@ function openFindingsForUse(results: Result[], use: Use, sourceId: string | null
   const recordId = use.record ? idOf(use.record) : undefined;
   const recordPath = use.record?.path;
   const claimSet = new Set(use.claims);
-  const posValue = use.where[0]?.value;
+  const place = use.where[0];
   const seen = new Set<string>();
   const out: LedgerFinding[] = [];
   for (const r of results) {
     if (!r.open) continue;
     const hasPos = r.evidence.some((e) => e.name === "manuscript_position");
-    const atPosition = posValue !== undefined && r.evidence.some((e) => e.name === "manuscript_position" && e.value === posValue);
+    const atPosition = place !== undefined && r.evidence.some((e) => e.name === place.name && e.value === place.value);
     const atQuotePos = quotePositions.size > 0 && r.evidence.some((e) => e.name === "manuscript_position" && quotePositions.has(e.value));
     const keyEv = r.evidence.find((e) => e.name === "key")?.value;
     if (r.check === "cite.key" && keyEv !== undefined && keyEv !== use.key) continue;

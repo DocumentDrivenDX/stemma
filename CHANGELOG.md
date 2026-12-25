@@ -5,6 +5,11 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- `number.present` reads the citation records of one sentence together, as it
+  reads a chapter's citations: two records that name one source give one result,
+  so a figure the source lacks is reported. The result names the place of every
+  citation it rests on, and the ledger shows it in each of their rows. Dates such
+  as `May 3`, `3–5 May`, `03/05/1850` and `1850-05-03` are no longer figures.
 - `scan release` reads each PDF in a process of its own, within the limits on
   memory, time, pages and text that other commands that read a PDF keep. A PDF
   past a limit is listed as not read, with the limit, and the scan goes on.

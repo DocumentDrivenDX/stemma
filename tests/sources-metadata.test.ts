@@ -249,6 +249,30 @@ describe("metadata and identifiers (FR-86)", () => {
     expect(figuresIn("In 1850 “about 12 were seen” on 3 May, 4.5% of 1,200.")).toEqual(["4.5%", "1,200"]);
   });
 
+  test("dates are not figures, and a number that counts what follows a month name is", () => {
+    for (const [sentence, figures] of [
+      ["On May 3 the survey began.", []], ["on June 14 boats sank.", []], ["It began May 3.", []], ["By May 3 the survey was done.", []],
+      ["May 3, 1850, saw 12.", ["12"]], ["In June 14 boats sank.", ["14"]], ["May 3.5% rose.", ["3.5%"]], ["On May 3.5% rose.", ["3.5%"]],
+      ["In May 45, or more, sank.", ["45"]],
+      ["From 3\u20135 May.", []], ["From 3-5 May.", []], ["From May 3\u20135.", []], ["From May 3-5, it rained.", []],
+      ["From May 3-June 5.", []], ["It began May 3 1850.", []], ["In May 3 1850,000 sank.", ["3", "1850,000"]],
+      ["In May 3\u20135 boats sank.", ["3", "5"]], ["On May 3-5% sank.", ["3", "5%"]],
+      ["On 03/05/1850 it began.", []], ["On 25/12/1850 it began.", []], ["On 1850-05-03 it began.", []], ["On 1850-05-03, 12 sank.", ["12"]],
+      ["Part 13/14/1850 failed.", ["13", "14"]], ["Part 1850-13-03 failed.", ["13", "03"]], ["Part 1850-05-03-07 failed.", ["05", "03", "07"]],
+      ["Part 7/03/05/1850 failed.", ["7", "03", "05"]],
+      ["Part 1850-05-03\u201307 failed.", ["05", "03", "07"]], ["Part 7\u20131850-05-03 failed.", ["7", "05", "03"]],
+      ["Part 03/05/1850\u201307 failed.", ["03", "05", "07"]], ["Part 7\u201303/05/1850 failed.", ["7", "03", "05"]],
+      ["From 1850-05-03\u20131850-05-07.", []], ["From 03/05/1850\u201307/05/1850.", []],
+      ["Part 1850-05-03\u20131850-05-07-09 failed.", ["05", "03", "07", "09"]], ["Part 09-1850-05-03\u20131850-05-07 failed.", ["09", "05", "03", "07"]],
+      ["Part 03/05/1850\u201307/05/1850/9 failed.", ["03", "05", "07", "9"]], ["Part 7/03/05/1850\u201307/05/1850 failed.", ["7", "03", "05", "07"]],
+      ["It began May 3 ; then stopped.", []], ["It began May 3 - then stopped.", []], ["It began May 3\u2026", []], ["In May 3 'tall' boats sank.", ["3"]],
+      ["On May 3 \u2013 40 boats sank.", ["40"]], ["On May 3 - 40 boats sank.", ["40"]], ["It began May 3 \u2013 12 boats sank.", ["12"]],
+      ["From May 3 \u2013 5, it rained.", []], ["On May 3 \u2013 5% sank.", ["5%"]], ["In May 3\u2013\u20135 boats sank.", ["3", "5"]],
+      ["It began May 3 -", []], ["It began May 3 -- 40 boats sank.", ["40"]], ["In May 3- and 5-foot boats sank.", ["3", "5"]],
+      ["Part 1850-05-03\u2013\u20131850-05-07 failed.", ["05", "03", "07"]], ["Part 03/05/1850\u2013-07/05/1850 failed.", ["03", "05", "07"]],
+    ] as const) expect([sentence, figuresIn(sentence)]).toEqual([sentence, [...figures]]);
+  });
+
   test("a citation's own page pin is not a figure, and the same number elsewhere is", () => {
     expect(figuresIn("The rim held 37 islets (Author 2024b, 236).", undefined, "236")).toEqual(["37"]);
     expect(figuresIn("The rim held 236 islets (Author 2024b, 236).", undefined, "236")).toEqual(["236"]);
@@ -257,6 +281,7 @@ describe("metadata and identifiers (FR-86)", () => {
     expect(figuresIn("Walker gives the chapter (Walker 2013, 143-75).", undefined, "143-175")).toEqual([]);
     expect(figuresIn("Ray puts the town at its peak (Ray 2001, 213–89 [VERIFY]).", undefined, "213-289")).toEqual([]);
     expect(figuresIn("See p. 12.", undefined, "12")).toEqual([]);
+    expect(figuresIn("It held 99 islets on page 12.", undefined, "1")).toEqual(["99", "12"]);
     expect(figuresIn("See pp. 18–25.", undefined, "18-25")).toEqual([]);
     expect(figuresIn("In 1850, 37 houses stood (Author 2024, 12).", undefined, "12")).toEqual(["37"]);
 
