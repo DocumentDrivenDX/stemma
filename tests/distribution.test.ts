@@ -48,14 +48,15 @@ describe("the PowerShell launcher says what the shell launcher says", () => {
   });
 });
 
-describe("hosted runs are for release tags only, and advisory (ADR-007)", () => {
+describe("hosted runs are for release tags, except the comment gate on pull requests, and advisory (ADR-007)", () => {
   interface Workflow { on: unknown; permissions?: unknown; jobs: Record<string, { needs?: unknown; permissions?: unknown; steps: { run?: string; uses?: string }[] }> }
   const names = readdirSync(join(ROOT, ".github/workflows"));
   const workflow = (name: string) => Bun.YAML.parse(read(`.github/workflows/${name}`)) as Workflow;
 
-  test("a release tag starts every workflow, and only the test run may also be started by hand", () => {
-    expect(names.sort()).toEqual(["publish.yml", "rebuild-report.yml", "tests.yml"]);
-    for (const name of names) {
+  test("a release tag starts every workflow but the comment gate, which only a pull request starts, and only the test run may also be started by hand", () => {
+    expect(names.sort()).toEqual(["comment-check.yml", "publish.yml", "rebuild-report.yml", "tests.yml"]);
+    expect(workflow("comment-check.yml").on).toBe("pull_request");
+    for (const name of names.filter((name) => name !== "comment-check.yml")) {
       const byHand = name === "tests.yml" ? { workflow_dispatch: null } : {};
       expect([name, workflow(name).on]).toEqual([name, { push: { tags: ["v*"] }, ...byHand }]);
     }
