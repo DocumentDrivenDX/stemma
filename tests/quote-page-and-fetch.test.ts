@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
+import * as dns from "node:dns/promises";
 import { canonical, type Corpus, loadCorpus } from "@stemma/records";
 import { SourceTexts, runChecks } from "@stemma/core";
-import { fetchBytes } from "@stemma/workspace";
+import { fetchBytes, FetchRefused } from "@stemma/workspace";
 import { occurrences } from "../packages/core/src/checks/quotes.ts";
 import { content, project, type Page, VOLUME } from "./source-view-fixture.ts";
 
@@ -106,5 +107,63 @@ describe("a kept HTTP status keeps only the start of its body (SEC-013)", () => 
     } finally {
       globalThis.fetch = realFetch;
     }
+  });
+});
+describe("a fetch connects to an address that was checked (SEC-013)", () => {
+  const realFetch = globalThis.fetch;
+  const realDns = { ...dns };
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    mock.module("node:dns/promises", () => realDns);
+  });
+
+  function answerLookups(answer: (host: string, call: number) => string[]): string[] {
+    const looked: string[] = [];
+    const lookup = async (host: string) => {
+      looked.push(host);
+      return answer(host, looked.length).map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
+    };
+    mock.module("node:dns/promises", () => ({ ...realDns, lookup, default: { ...realDns, lookup } }));
+    return looked;
+  }
+
+  function answerRequests(answer: (url: string) => Response) {
+    const asked: { url: string; host: string | null; serverName: string | undefined }[] = [];
+    globalThis.fetch = (async (input: string | URL, init: BunFetchRequestInit) => {
+      const tls = init.tls as { serverName?: string } | undefined;
+      asked.push({ url: String(input), host: new Headers(init.headers as HeadersInit).get("host"), serverName: tls?.serverName });
+      return answer(String(input));
+    }) as unknown as typeof fetch;
+    return asked;
+  }
+
+  test("a name is looked up once, and its checked address is asked under that name", async () => {
+    const looked = answerLookups((_, call) => [call === 1 ? "203.0.113.7" : "127.0.0.1"]);
+    const asked = answerRequests(() => new Response("reef"));
+    const got = await fetchBytes("https://reef.example/a?b=1", "stemma/test");
+    expect(looked).toEqual(["reef.example"]);
+    expect(asked).toEqual([{ url: "https://203.0.113.7/a?b=1", host: "reef.example", serverName: "reef.example" }]);
+    expect(got.url).toBe("https://reef.example/a?b=1");
+  });
+
+  test("a redirect to a name with a private address is refused before any request to it", async () => {
+    answerLookups((host) => [host === "reef.example" ? "203.0.113.7" : "10.0.0.8"]);
+    const asked = answerRequests(() => new Response(null, { status: 302, headers: { location: "https://atoll.example/b" } }));
+    await expect(fetchBytes("https://reef.example/a", "stemma/test")).rejects.toThrow(new FetchRefused("atoll.example is a local or private address, which is not fetched."));
+    expect(asked.map((request) => request.url)).toEqual(["https://203.0.113.7/a"]);
+  });
+
+  test("when one address cannot be reached, the next checked one is asked", async () => {
+    answerLookups(() => ["2001:db8::7", "203.0.113.8"]);
+    const asked = answerRequests((url) => {
+      if (url.includes("[")) throw new Error("connection refused");
+      return new Response("reef");
+    });
+    const got = await fetchBytes("https://reef.example:8443/a", "stemma/test");
+    expect(asked).toEqual([
+      { url: "https://[2001:db8::7]:8443/a", host: "reef.example:8443", serverName: "reef.example" },
+      { url: "https://203.0.113.8:8443/a", host: "reef.example:8443", serverName: "reef.example" },
+    ]);
+    expect(new TextDecoder().decode(got.bytes)).toBe("reef");
   });
 });
