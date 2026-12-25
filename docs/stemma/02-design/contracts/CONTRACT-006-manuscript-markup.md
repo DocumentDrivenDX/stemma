@@ -909,7 +909,13 @@ by the same rules, sized for its page (G).
 `verification.md` lists, for each note, each passage's address, record, printed
 page, how it was checked, and every change from the source text; and, for each
 cited work, where its details were read, from the source record's change log. It
-is not part of the publication. `report.typ` escapes all text (G5).
+is not part of the publication. `report.typ` escapes all text (G5). It sets
+`**bold**`, `*italic*`, `***both***`, code spans, links, bulleted and numbered
+lists and pipe tables as `report.md` shows them: a numbered list starts at its
+first item's number, a list nests by its items' indentation, and a table's
+columns take the alignment its delimiter row gives. This applies to all text the
+report sets, quotations included, so a quotation whose stored text holds such
+Markdown is set as that Markdown renders. Other Markdown is printed as written.
 
 **Places by section.** A `section` locator in the form of CONTRACT-001 G that
 names headings, or a number with paragraphs, is printed as the place itself, with
