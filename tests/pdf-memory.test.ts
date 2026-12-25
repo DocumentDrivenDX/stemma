@@ -1,22 +1,13 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { constants, deflateRawSync, deflateSync } from "node:zlib";
 import { LIMITS } from "@stemma/core";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { readInOwnProcess } from "../packages/cli/src/pdf-reading.ts";
 import { readPdf } from "../packages/extract/src/index.ts";
 import { builtCli, temporary, slashed } from "./helpers.ts";
-import { rawPdf, stream } from "./highlight-pdf.ts";
+import { unpacksLarge } from "./highlight-pdf.ts";
 import { makePdf } from "./pdf.ts";
-
-function unpacksLarge(mib: number): Uint8Array {
-  const unit = "1 0 0 1 40 700 Tm (a) Tj 1 0 0 1 300 100 Tm (b) Tj\n";
-  const block = Buffer.from(`BT /F1 10 Tf\n${unit.repeat(Math.floor(1048576 / unit.length))}ET\n`);
-  const once = deflateRawSync(block, { level: 9, finishFlush: constants.Z_FULL_FLUSH });
-  const inner = Buffer.concat([Buffer.from([0x78, 0xda]), ...Array.from({ length: mib }, () => once), Buffer.from([0x03, 0x00])]);
-  return rawPdf({ content: "", objects: [], contents: stream("/Filter [/FlateDecode /FlateDecode]", deflateSync(inner, { level: 9 }).toString("latin1")) });
-}
 
 const LIMIT_SAID = "needed more than the limit of 0.5 GiB of memory";
 const worker = [process.execPath, ...ISOLATION_FLAGS, join(import.meta.dir, "../packages/cli/src/highlight-worker.ts")];
@@ -173,5 +164,48 @@ describe("every command that reads a PDF is bounded, writes nothing, and exits 5
       expect(done.err).toContain("needed more than the limit");
     }
     expect(everything(made.project)).toEqual(before);
+  });
+});
+
+describe("scan release reads a PDF within the same bounds, and goes on past one it cannot read", () => {
+  const POSITION = "-12.34567, 98.76543";
+  const scan = (bin: string, files: Record<string, Uint8Array | string>) => {
+    const { base, project } = book();
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(project, name), content);
+    const done = run(bin, ["scan", "release", "--project", project, "--restricted-dir", join(base, "none"), "--format", "json"]);
+    const said = JSON.parse(done.out) as { not_read: { file: string; why: string }[]; results: { subject: string; check: string; outcome: string; reason_code?: string; evidence: { name: string; value: string }[] }[] };
+    return { code: done.code, notRead: said.not_read, about: (file: string) => said.results.filter((r) => r.subject === file) };
+  };
+
+  test("a file of a few KB that passes the memory limit is not read, and the file after it is", () => {
+    const found = scan(bounded, { "a-heavy.pdf": unpacksLarge(512), "b-notes.txt": `Seen at ${POSITION}.\n` });
+    expect(found.code).toBe(1);
+    expect(found.notRead).toEqual([{ file: "a-heavy.pdf", why: expect.stringContaining(LIMIT_SAID) }]);
+    expect(found.notRead[0]!.why).toContain("was not looked at");
+    expect(found.about("a-heavy.pdf")).toEqual([expect.objectContaining({ check: "coordinate.stray", outcome: "unverifiable", reason_code: "file_unreadable" })]);
+    expect(found.about("b-notes.txt")).toEqual([expect.objectContaining({ check: "coordinate.stray", outcome: "fail", reason_code: "coordinate_text" })]);
+  }, 120_000);
+
+  test("one with too many pieces or that is damaged or encrypted is named with why, and a readable one gives its page, line and column", () => {
+    const pdf = makePdf({ pages: [["An invented tide table."], ["Kept by the clerk.", `Seen at ${POSITION}.`]] });
+    const files = { "damaged.pdf": pdf.slice(0, 200), "locked.pdf": makePdf({ pages: [["x"]], encrypted: true }), "tides.pdf": pdf };
+    const found = scan(cli, files);
+    expect(found.code).toBe(1);
+    expect(found.notRead).toEqual(["damaged.pdf", "locked.pdf"].map((file) => ({ file, why: "a PDF whose text could not be extracted" })));
+    for (const { file } of found.notRead) expect(found.about(file)).toEqual([expect.objectContaining({ outcome: "unverifiable", reason_code: "file_unreadable" })]);
+    expect(found.about("tides.pdf")[0]!.evidence).toContainEqual(expect.objectContaining({ name: "positions", value: "PDF page 2, line 2, column 9" }));
+    const dense = scan(sparse, { "tides.pdf": makePdf({ pages: Array.from({ length: 4 }, () => ["An invented tide table.", "kept by the clerk"]) }) });
+    expect([dense.code, dense.notRead]).toEqual([1, [{ file: "tides.pdf", why: expect.stringContaining("more than the limit of 5 separate pieces of text") }]]);
+  }, 60_000);
+
+  test("a missing part of Stemma is an error of the command", () => {
+    const copy = join(temporary(), "dist");
+    cpSync(dirname(cli), copy, { recursive: true });
+    rmSync(join(copy, "pdfjs/cmaps"), { recursive: true });
+    const { project } = book();
+    writeFileSync(join(project, "tides.pdf"), makePdf({ pages: [["An invented tide table."]] }));
+    expect(run(join(copy, "stemma.js"), ["scan", "release", "--project", project]).code).toBe(70);
+    rmSync(join(copy, "highlight-worker.js"));
+    expect(run(join(copy, "stemma.js"), ["scan", "release", "--project", project]).err).toContain("lacks one of its parts");
   });
 });

@@ -1,3 +1,4 @@
+import { constants, deflateRawSync, deflateSync } from "node:zlib";
 import { readPdf } from "../packages/extract/src/index.ts";
 import { locateOnPage } from "../packages/extract/src/pdf-highlight.ts";
 import { cleanText } from "../packages/extract/src/model.ts";
@@ -34,6 +35,14 @@ export function rawPdf(raw: Raw): Uint8Array {
   out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
   out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
   return new Uint8Array(Buffer.from(out, "latin1"));
+}
+
+export function unpacksLarge(mib: number): Uint8Array {
+  const unit = "1 0 0 1 40 700 Tm (a) Tj 1 0 0 1 300 100 Tm (b) Tj\n";
+  const block = Buffer.from(`BT /F1 10 Tf\n${unit.repeat(Math.floor(1048576 / unit.length))}ET\n`);
+  const once = deflateRawSync(block, { level: 9, finishFlush: constants.Z_FULL_FLUSH });
+  const inner = Buffer.concat([Buffer.from([0x78, 0xda]), ...Array.from({ length: mib }, () => once), Buffer.from([0x03, 0x00])]);
+  return rawPdf({ content: "", objects: [], contents: stream("/Filter [/FlateDecode /FlateDecode]", deflateSync(inner, { level: 9 }).toString("latin1")) });
 }
 
 export const line = (text: string, y = 700, size = 24, x = 40): string => `BT /F1 ${size} Tf ${x} ${y} Td (${text}) Tj ET`;

@@ -1,11 +1,13 @@
 import {
-  effectivePpi, type Figure, type FigureImage, figureImages, IMAGE_PROBLEMS, imageFacts, type ImageFacts, type ImageFormat, type ImageProblem,
+  effectivePpi, type Figure, type FigureImage, figureImages, IMAGE_PROBLEMS, imageFacts, type ImageFacts, type ImageFormat, type ImageProblem, LIMITS,
   MEDIA_TYPES, PDF_METADATA_COVERAGE, placedCopy, PLACED_FORMATS, placedSize, type PlacementReason, RASTER_FORMATS, toldKinds, trimOf,
   type UnplacedFigure, type VectorFinding,
 } from "@stemma/core";
-import { assetDirectory, openPdf } from "@stemma/extract";
 import { type Converter, type ConvertedFrom, convertImage, figureKey, findConverter, type SetImage } from "@stemma/publish";
 import { type Corpus, sha256 } from "@stemma/records";
+import type { PdfFigure } from "../../extract/src/pdf-figure.ts";
+import { workerCommand } from "./browse.ts";
+import { memoryShare, readInOwnProcess } from "./pdf-reading.ts";
 
 export interface ConverterNames { tiff?: string; eps?: string }
 
@@ -48,15 +50,6 @@ const REASONS: Record<ImageProblem, PlacementReason> = {
 
 const BUILT_IN_FAMILIES = new Set(["libertinus serif", "new computer modern", "new computer modern math", "dejavu sans mono"]);
 
-interface PdfFigure {
-  pages: number;
-  width: number;
-  height: number;
-  picturesOnly: boolean;
-  pictures: number;
-  unembedded: string[];
-}
-
 export async function quietly<T>(work: () => Promise<T>): Promise<T> {
   const { log, warn } = console;
   console.log = console.warn = () => {};
@@ -64,28 +57,6 @@ export async function quietly<T>(work: () => Promise<T>): Promise<T> {
     return await work();
   } finally {
     Object.assign(console, { log, warn });
-  }
-}
-
-async function readPdfFigure(bytes: Uint8Array): Promise<PdfFigure> {
-  const { pdfjs, task } = await openPdf(bytes, assetDirectory(), true, true);
-  try {
-    const document = await task.promise;
-    const page = await document.getPage(1);
-    const { width, height } = page.getViewport({ scale: 1 });
-    const operators = await page.getOperatorList();
-    const { OPS } = pdfjs;
-    const paints = new Set<number>([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageXObjectRepeat, OPS.paintImageMaskXObject]);
-    const pictures = operators.fnArray.filter((fn) => paints.has(fn)).length;
-    const draws = operators.fnArray.some((fn) => fn === OPS.constructPath || fn === OPS.showText || fn === OPS.shadingFill);
-    const fonts = new Set(operators.fnArray.flatMap((fn, i) => (fn === OPS.setFont ? [String(operators.argsArray[i][0])] : [])));
-    const unembedded = [...fonts].flatMap((id) => {
-      const font = page.commonObjs.has(id) ? page.commonObjs.get(id) as { name?: string; missingFile?: boolean } : undefined;
-      return font?.missingFile ? [font.name ?? "an unnamed font"] : [];
-    });
-    return { pages: document.numPages, width, height, picturesOnly: pictures > 0 && !draws, pictures, unembedded: [...new Set(unembedded)].sort() };
-  } finally {
-    await task.destroy();
   }
 }
 
@@ -102,6 +73,18 @@ function lossesOf(from: ImageFacts, to: ImageFacts): string[] {
 
 class Unplaced {
   constructor(readonly reason: PlacementReason, readonly why: string) {}
+}
+
+async function readPdfFigure(bytes: Uint8Array): Promise<PdfFigure> {
+  const reply = await readInOwnProcess(workerCommand("highlight-worker"), {
+    job: "figure", bytes, memory: memoryShare(), limits: { milliseconds: LIMITS.conversion_seconds * 1000 },
+  });
+  if ("figure" in reply) return reply.figure;
+  if ("failed" in reply) throw new Error(reply.failed);
+  throw new Unplaced("format_not_placed", reply.problem === "too_much_memory"
+    ? `reading the PDF needed more than the limit of ${LIMITS.pdf_memory_bytes / 1073741824} GiB of memory for the whole command`
+    : reply.problem === "too_slow" ? `reading the PDF passed the time limit of ${LIMITS.conversion_seconds} seconds`
+      : "the PDF cannot be read: it may be damaged or protected by a password");
 }
 
 export async function planImages(corpus: Corpus, root: string, named: ConverterNames = {}): Promise<ImagePlan> {
@@ -158,14 +141,7 @@ export async function planImages(corpus: Corpus, root: string, named: ConverterN
     }
     const copy = placedCopy(bytes, facts);
     if (!copy) throw new Unplaced("format_not_placed", "a copy without the file's metadata could not be made, since a picture inside it cannot be read");
-    let pdf: PdfFigure | undefined;
-    if (facts.format === "pdf") {
-      try {
-        pdf = await quietly(() => readPdfFigure(copy));
-      } catch {
-        throw new Unplaced("format_not_placed", "the PDF cannot be read: it may be damaged or protected by a password");
-      }
-    }
+    const pdf = facts.format === "pdf" ? await readPdfFigure(copy) : undefined;
     const size = placedSize(trim, figure, pdf ?? facts);
     const raster = RASTER_FORMATS.includes(facts.format);
     plan.placed.push({
