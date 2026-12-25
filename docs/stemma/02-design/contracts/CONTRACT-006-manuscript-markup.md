@@ -814,6 +814,11 @@ project's records by `build report` (CONTRACT-002 B). Its directory holds:
   those quotations; `[^<ids>|<comment>]` adds the author's comment, which may hold
   `{{q:<id>}}`; `{{bibliography}}` is replaced by the bibliography.
 
+Neither input may be a file the build writes: `report.md`, `report.typ`,
+`verification.md`, `evidence.json`, `report.pdf`, or `build/notes.json` in the
+report's directory. Where `report.json` or the template resolves to one of them,
+the build stops with `report_input` (exit 5) and writes nothing.
+
 A quotation is copied from each passage's address, which must still give the
 passage's `quote.exact`, and the passage must belong to the cited source or the
 work it is `part_of`. Line-end hyphens are joined unless listed in

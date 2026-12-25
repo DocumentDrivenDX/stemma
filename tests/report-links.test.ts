@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { builtCli, temporary, WINDOWS } from "./helpers.ts";
@@ -89,5 +89,28 @@ describe("where the template comes from", () => {
     expect(done.exitCode).toBe(5);
     expect(done.stdout.toString()).not.toContain("outside template content");
     expect(readFileSync(join(away, "docs/report/report.src"), "utf8")).toBe("outside template content\n");
+  }, 120_000);
+
+  test("refuses a manuscript that is one of the files the build writes, and leaves it as it was", () => {
+    for (const name of ["report.md", "report.typ", "verification.md", "evidence.json", "report.pdf", "build/notes.json"]) {
+      const { done, copy } = buildWith(name, (made) => {
+        mkdirSync(join(made, "report/build"));
+        renameSync(join(made, "report/report.src"), join(made, "report", name));
+      });
+      expect(done.stderr.toString(), name).toContain(`report/${name}, which the build writes`);
+      expect(done.exitCode, name).toBe(5);
+      expect(readFileSync(join(copy, "report", name), "utf8"), name).toContain("{{bibliography}}");
+      expect(readdirSync(join(copy, "report")).sort(), name).toEqual([...new Set(["build", "report.json", name.split("/")[0]!])].sort());
+    }
+  }, 120_000);
+
+  test.skipIf(WINDOWS)("refuses a report.json that is a link to one of them", () => {
+    const { done, copy } = buildWith("report.src", (made) => {
+      renameSync(join(made, "report/report.json"), join(made, "report/evidence.json"));
+      symlinkSync("evidence.json", join(made, "report/report.json"));
+    });
+    expect(done.stderr.toString()).toContain("report/evidence.json, which the build writes");
+    expect(done.exitCode).toBe(5);
+    expect(existsSync(join(copy, "report/report.md"))).toBe(false);
   }, 120_000);
 });
