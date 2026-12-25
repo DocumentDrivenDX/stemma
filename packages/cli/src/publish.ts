@@ -71,6 +71,17 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   }
   const specPath = join(base, "report.json");
   if (!existsSync(specPath)) throw new InvalidInput(`${rel}/report.json does not exist.`);
+  const notBuilt = (why: string) => {
+    const told = options.check ? " Whether the report's files are current cannot be told." : "";
+    return new CommandError(5, "report_input", `The report was not built: ${why}. Nothing was written.${told}`, [rel]);
+  };
+  const refuseOutput = (input: string, path: string) => {
+    if (!existsSync(path)) return;
+    const real = realpathSync.native(path);
+    const output = REPORT_OUTPUTS.find((file) => existsSync(join(base, file)) && realpathSync.native(join(base, file)) === real);
+    if (output) throw notBuilt(`its input ${rel}/${input} is the file ${rel}/${output}, which the build writes. Rename the input, and name the manuscript's new file in ${rel}/report.json`);
+  };
+  refuseOutput("report.json", specPath);
   const spec = readJson(specPath, `${rel}/report.json`) as ReportSpec;
   if (!isObject(spec) || typeof spec.manuscript !== "string" || !Array.isArray(spec.quotations)) {
     throw new InvalidInput(`${rel}/report.json needs "manuscript" (a file name) and "quotations" (a list).`);
@@ -81,6 +92,7 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   const name = spec.manuscript;
   const segments = name.split("/");
   const templatePath = join(base, ...segments);
+  refuseOutput(name, templatePath);
   const confined = !name.includes("\\") && !name.includes("\0") && !/^[A-Za-z]:/.test(name)
     && !segments.some((segment) => segment === "" || segment === "." || segment === "..");
   const parentsPlain = confined && segments.slice(0, -1).every((_, i) => {
@@ -97,15 +109,6 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   }
   if (!confined || !parentsPlain || !templateStat?.isFile()) {
     throw new InvalidInput(`The template that ${rel}/report.json names, "${name}", is not a plain file inside ${rel}/, so it is not read.`);
-  }
-  const notBuilt = (why: string) => {
-    const told = options.check ? " Whether the report's files are current cannot be told." : "";
-    return new CommandError(5, "report_input", `The report was not built: ${why}. Nothing was written.${told}`, [rel]);
-  };
-  for (const [input, path] of [["report.json", specPath], [name, templatePath]] as const) {
-    const real = realpathSync.native(path);
-    const output = REPORT_OUTPUTS.find((file) => existsSync(join(base, file)) && realpathSync.native(join(base, file)) === real);
-    if (output) throw notBuilt(`its input ${rel}/${input} is the file ${rel}/${output}, which the build writes. Rename the input, and name the manuscript's new file in ${rel}/report.json`);
   }
   const template = readFileSync(templatePath, "utf8");
   let built;

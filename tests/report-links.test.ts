@@ -45,14 +45,14 @@ describe("where the report goes", () => {
 });
 
 describe("where the template comes from", () => {
-  const buildWith = (manuscript: string, extra: (copy: string, work: string) => void = () => {}) => {
+  const buildWith = (manuscript: string, extra: (copy: string, work: string) => void = () => {}, ...options: string[]) => {
     const work = temporary();
     const copy = smallProject(join(work, "small"));
     extra(copy, work);
     const spec = JSON.parse(readFileSync(join(copy, "report/report.json"), "utf8")) as Record<string, unknown>;
     spec.manuscript = manuscript;
     writeFileSync(join(copy, "report/report.json"), JSON.stringify(spec));
-    return { done: run(copy, "build", "report", "report"), copy };
+    return { done: run(copy, "build", "report", "report", ...options), copy };
   };
 
   test("refuses a template report.json names outside report/, and writes nothing", () => {
@@ -103,6 +103,28 @@ describe("where the template comes from", () => {
       expect(readFileSync(join(copy, "report", name), "utf8"), name).toContain("{{bibliography}}");
       expect(readdirSync(join(copy, "report")).sort(), name).toEqual([...new Set(["build", "report.json", name.split("/")[0]!])].sort());
     }
+  }, 120_000);
+
+  test.skipIf(WINDOWS)("gives report_input for an input that leads to one of them, whatever else is wrong with it", () => {
+    const code = (name: string, extra: (made: string) => void) => {
+      const { done } = buildWith(name, extra, "--format", "json");
+      expect(done.exitCode, name).toBe(5);
+      return `${done.stdout.toString()}${done.stderr.toString()}`;
+    };
+    const taken = (made: string) => renameSync(join(made, "report/report.src"), join(made, "report/report.md"));
+    expect(code("./report.md", taken)).toContain('"report_input"');
+    expect(code("linked.src", (made) => {
+      taken(made);
+      symlinkSync("report.md", join(made, "report/linked.src"));
+    })).toContain('"report_input"');
+
+    const copy = smallProject(join(temporary(), "small"));
+    renameSync(join(copy, "report/report.src"), join(copy, "report/report.md"));
+    rmSync(join(copy, "report/report.json"));
+    symlinkSync("report.md", join(copy, "report/report.json"));
+    const done = run(copy, "build", "report", "report", "--format", "json");
+    expect(`${done.stdout.toString()}${done.stderr.toString()}`).toContain('"report_input"');
+    expect(done.exitCode).toBe(5);
   }, 120_000);
 
   test.skipIf(WINDOWS)("refuses a report.json that is a link to one of them", () => {
