@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { noHighlight } from "@stemma/core";
+import { readPdfTexts } from "@stemma/extract";
 import { compileTypst, obtainTypst, spotCheckTypst } from "@stemma/publish";
-import { pdfText } from "../packages/cli/src/scan.ts";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { builtCli, ROOT, temporary, WINDOWS } from "./helpers.ts";
 import { CITATION, folderOf, originalPdf, PASSAGES, pdfTie, writeOriginalsProject } from "./originals-fixture.ts";
@@ -112,7 +112,7 @@ describe("spot-check Typst generation & SEC-010 compilation", () => {
       const typst = await obtainTypst(join(ROOT, ".tools"), () => {});
       compileTypst(typst, workDir, typPath, pdfPath);
 
-      const extracted = (await pdfText(new Uint8Array(readFileSync(pdfPath)))).map((p) => p.text).join("\n");
+      const extracted = (await readPdfTexts(new Uint8Array(readFileSync(pdfPath)), { pages: 100, text_bytes: 1_000_000, milliseconds: 60_000 })).map((p) => p.text).join("\n");
       expect(extracted).toContain('#panic("nope")');
       expect(extracted).toContain("$5");
       expect(extracted).toContain("a@b.org");

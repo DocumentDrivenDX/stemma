@@ -4,7 +4,7 @@ import {
   type Block, decodeText, encodeText, parseBlocks, serializePart, splitFrontMatter, streamsOf, textDigest,
 } from "@stemma/records";
 import {
-  convertDocx, convertEpub, convertHtml, convertMarkdown, convertPdf, convertText, type Converted, PDFJS_VERSION, readPdf, Unconvertible,
+  convertDocx, convertEpub, convertHtml, convertMarkdown, convertMarkupOrText, convertPdf, convertText, type Converted, PDFJS_VERSION, readPdf, Unconvertible,
 } from "@stemma/extract";
 import { mediaType } from "@stemma/workspace";
 import { renderQuotation } from "@stemma/core";
@@ -253,6 +253,60 @@ describe("text-native converters (FR-84)", () => {
     expect(() => readZip(liar, limits).text("word/document.xml")).toThrow(Unconvertible);
     const honest = stored("mimetype", "application/epub+zip");
     expect(readZip(honest, limits).text("mimetype")).toBe("application/epub+zip");
+  });
+
+  test("SEC-007 a container that lists one name twice is refused", () => {
+    const part = (text: string) => `<w:document><w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`;
+    const two = zip({ "word/document.xml": part("The reef grows."), "word/documenu.xml": part("The reef shrinks.") });
+    const twice = new Uint8Array(Buffer.from(Buffer.from(two).toString("latin1").replaceAll("word/documenu.xml", "word/document.xml"), "latin1"));
+    expect(mainOf(convertDocx(two))).toBe("The reef grows.");
+    expect(() => convertDocx(twice)).toThrow(Unconvertible);
+  });
+
+  test("SEC-007 the directory is the one whose end record ends the file", () => {
+    const archive = Buffer.from(zip({ "word/document.xml": "The reef grows." }));
+    const commented = (comment: Buffer) => {
+      const out = Buffer.concat([archive, comment]);
+      out.writeUInt16LE(comment.length, archive.length - 2);
+      return new Uint8Array(out);
+    };
+    const another = Buffer.alloc(40);
+    another.writeUInt32LE(0x06054b50, 0);
+    for (const held of [commented(Buffer.from("An invented comment.")), commented(another)]) {
+      const read = readZip(held);
+      expect(read.names).toEqual(["word/document.xml"]);
+      expect(read.text("word/document.xml")).toBe("The reef grows.");
+    }
+    const apart = Buffer.from(archive);
+    apart.writeUInt32LE(apart.readUInt32LE(apart.length - 10) - 1, apart.length - 10);
+    expect(() => readZip(new Uint8Array(apart))).toThrow(Unconvertible);
+    expect(() => readZip(new Uint8Array(Buffer.concat([archive, Buffer.from("more")])))).toThrow(Unconvertible);
+  });
+
+  test("HTML is known by its opening, past any comments, or by its name", () => {
+    const page = '<!-- saved -->\n<!DOCTYPE html><html><body><h1>Reefs</h1><p>The reef grows slowly.</p></body></html>';
+    const type = mediaType(bytes(page), "page")!;
+    expect(type).toBe("text/html");
+    const made = convertMarkupOrText(bytes(page), type);
+    expect(blocksOf(made).map((b) => [b.role, b.content])).toEqual([["heading", "Reefs"], ["paragraph", "The reef grows slowly."]]);
+    expect(mediaType(bytes(`<!-- ${"saved ".repeat(400)}--> <!-- again --><html>`), "page")).toBe("text/html");
+    expect(mediaType(bytes("<title>Reefs</title><p>The reef grows.</p>"), "page.html")).toBe("text/html");
+    expect(mediaType(bytes("<title>Reefs</title>"), "PAGE.HTM")).toBe("text/html");
+    expect(mediaType(bytes('<?xml version="1.0"?>\n<html xmlns="http://www.w3.org/1999/xhtml"></html>'), "page.html")).toBe("application/xhtml+xml");
+    expect(mediaType(bytes("# Pages\n\nA page starts with <html>.\n"), "notes.md")).toBe("text/markdown");
+    expect(mediaType(bytes("A page starts with <html>.\n"), "notes.txt")).toBe("text/plain");
+    expect(mediaType(bytes("<!-- never closed <html>"), "notes.txt")).toBe("text/plain");
+  });
+
+  test("an EPUB's chapter addresses are decoded, and one that cannot be is refused", () => {
+    const book = (href: string) => zip({
+      mimetype: "application/epub+zip",
+      "META-INF/container.xml": '<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>',
+      "OPS/book.opf": `<package><manifest><item id="a" href="${href}"/></manifest><spine><itemref idref="a"/></spine></package>`,
+      "OPS/chapter one.xhtml": "<html><body><p>First.</p></body></html>",
+    });
+    expect(mainOf(convertEpub(book("chapter%20one.xhtml")))).toBe("First.");
+    expect(() => convertEpub(book("chapter%ZZ.xhtml"))).toThrow(Unconvertible);
   });
 
   test("empty text is refused rather than captured", () => {

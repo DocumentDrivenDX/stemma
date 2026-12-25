@@ -1,9 +1,4 @@
-/* Color, radius and space tokens (docs/stemma/02-design/DESIGN.md, Tokens).
-   The --arras-* values are the default role tokens of
-   @documentdrivendx/arras-ui 0.8.1 (MIT OR Apache-2.0, Copyright (c) 2026
-   DocumentDrivenDX contributors). The --stm-* values are Stemma's own.
-   light-dark() keeps one line per token. The page follows the system setting;
-   data-appearance on the root element overrides it. */
+/* --arras-* values from @documentdrivendx/arras-ui 0.8.1 (MIT OR Apache-2.0), Copyright (c) 2026 DocumentDrivenDX contributors. */
 :root {
   color-scheme: light dark;
   --arras-color-ground: light-dark(#f6f7f9, #0f131a);

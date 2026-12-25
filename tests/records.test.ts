@@ -61,6 +61,21 @@ describe("record rules", () => {
     expect(codes(load([file(bad)])).sort()).toEqual(["missing_field", "not_an_object", "unknown_field", "value_not_allowed"]);
   });
 
+  test("REC-04: a record file with a duplicate key is unreadable, and no record is read from it", () => {
+    const text = canonical(source("src-aaaaaaaa", "a2001")).replace('"id": "src-aaaaaaaa",', '"id": "src-aaaaaaaa",\n  "id": "src-bbbbbbbb",');
+    const [loaded] = load([{ path: "records/sources/src-aaaaaaaa.json", bytes: bytes(text) }]).records;
+    expect(loaded!.unreadable).toBe("duplicate_key");
+    expect(loaded!.data).toBeUndefined();
+  });
+
+  test("REC-05: a record's file name is its ID, in lowercase letters and digits after the kind's prefix", () => {
+    for (const id of ["src-AAAAAAAA", "src-aaaa:aaa", "src-aaaa.aaa", "src-aaaa aaa"]) {
+      expect(codes(load([file(source(id, "a2001"))]))).toContain("bad_id");
+    }
+    const [moved] = load([{ path: "records/sources/SRC-aaaaaaaa.json", bytes: bytes(canonical(source("src-aaaaaaaa", "a2001"))) }]).records;
+    expect(moved!.problems).toContainEqual({ reason: "record_misplaced", code: "wrong_location", field: "/id", target: "records/sources/src-aaaaaaaa.json" });
+  });
+
   test("citation keys are unique without ASCII case, except a replacement's alias", () => {
     const a = file(source("src-aaaaaaaa", "Smith1990"));
     const b = file(source("src-bbbbbbbb", "smith1990"));

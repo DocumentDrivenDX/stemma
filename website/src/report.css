@@ -1,5 +1,3 @@
-/* Report excerpts, findings and figures. The site and the captured command
-   line pages both use this file. */
 .excerpt { margin: 0; border: 1px solid var(--stm-color-line-strong); border-radius: var(--arras-radius-card); background: var(--arras-color-surface); overflow: hidden; }
 .excerpt > figcaption { padding: var(--stm-space-2) var(--stm-space-4); border-bottom: 1px solid var(--stm-color-line-strong); background: var(--arras-color-surface-sunken); color: var(--arras-color-text-muted); font: 500 0.8125rem/1.5 var(--stm-font-sans); }
 .excerpt > figcaption strong { color: var(--arras-color-text); font-weight: 650; }

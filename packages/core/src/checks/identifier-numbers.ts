@@ -34,7 +34,7 @@ const ATTACHED = /^[-:–]$/u;
 const LIST_JOINER = /^(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or|to|through)\s+|\s*(?:&|–|—|-)\s*)$/u;
 const COMMA_ONLY = /^\s*,\s*$/u;
 
-const AFTER_LIST_NUMBER = new RegExp(`^(?:\\s*$|[.,;:!?)\\]"”'’_]|\\s*[(\\[_&–—]|\\s+-\\s|\\s*(?:${[
+export const AFTER_LIST_NUMBER = new RegExp(`^(?:\\s*$|[.,;:!?)\\]"”'’_]|\\s*[(\\[_&–—]|\\s+-\\s|\\s*(?:${[
   "and|or|nor|but|to|through|of|in|on|at|for|from|with|by|as|than|that|which|when|where|while|if|so|not|only|each|all|both|also",
   "is|are|was|were|be|has|have|had|do|does|did|will|would|can|could|may|might|must|shall|should",
   "say|says|show|shows|describe|describes|cover|covers|differ|differs|define|defines|apply|applies",
