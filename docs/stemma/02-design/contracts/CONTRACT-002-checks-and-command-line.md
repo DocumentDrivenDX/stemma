@@ -2368,7 +2368,11 @@ The rules below fill what CONTRACT-006 leaves open (assumptions).
   one source count once. A sentence that cites more than one source is `several_citations` for
   each source. Citation records of one sentence in one document and chapter are
   read together, as the citations of a chapter's sentence are. A figure result
-  names the place of every citation it rests on, the first one first.
+  names the place of every citation it rests on, the first one first. Dates are
+  not figures: `3 May`, `3–5 May`, `1850-05-03`, `03/05/1850`, and `May 3` or
+  `May 3–5` where `on` stands before the month or the sentence's end,
+  punctuation, a joining word, or an article follows the day. In `In June 14
+  boats sank`, 14 is a figure.
 - **Numbers left out** (FR-107; TCH-01; assumptions). A number marked as a
   version, a section or standard number, or another identifier is not a figure
   to find in the source. This applies with or without a manuscript. A number is

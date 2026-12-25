@@ -5,7 +5,7 @@ import type { Evidence, LeftOutNumber, Result } from "../report.ts";
 import { activeWhere, once } from "../corpus-index.ts";
 import { cited, type CitingSentence, type Use } from "./cited.ts";
 import { citedPages, citesUnlisted } from "./locators.ts";
-import { type LeftOut, LEFT_OUT_WORDS, leftOutOf, type Occurrence, type SourceNames } from "./identifier-numbers.ts";
+import { AFTER_LIST_NUMBER, type LeftOut, LEFT_OUT_WORDS, leftOutOf, type Occurrence, type SourceNames } from "./identifier-numbers.ts";
 
 const FIGURE = /(?<![\p{L}\p{N}.,])\d+(?:[.,]\d+)*(?:\s?%)?/gu;
 
@@ -41,6 +41,26 @@ function stripLocatorPins(text: string, locators: string[]): string {
   });
 }
 
+const MONTH = "(?:January|February|March|April|May|June|July|August|September|October|November|December)";
+const DAY = "(?:0?[1-9]|[12]\\d|3[01])";
+const MONTH_NUMBER = "(?:0?[1-9]|1[0-2])";
+const MONTH_AFTER = new RegExp(`^\\s?${MONTH}\\b`);
+const DATES = [
+  new RegExp(`(?<![\\p{L}\\p{N}.,/–-])${DAY}\\s*[-–]\\s*${DAY}\\s?${MONTH}\\b`, "gu"),
+  new RegExp(`(?<![\\d/-]|\\d[.,])\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?![\\d/-]|[.,]\\d)`, "gu"),
+  new RegExp(`(?<![\\d/-]|\\d[.,])(?:${MONTH_NUMBER}/${DAY}|${DAY}/${MONTH_NUMBER})/\\d{4}(?![\\d/-]|[.,]\\d)`, "gu"),
+];
+const MONTH_DAY = new RegExp(`(?<![\\p{L}\\p{N}])([Oo][Nn]\\s+)?${MONTH}\\s+${DAY}(?:\\s*[-–]\\s*${DAY})?(?![\\d/]|[.,:]\\d|\\s?%|\\s*[-–]\\s*\\d)`, "gu");
+const ARTICLE = /^\s+(?:the|an?)\b/i;
+
+function datesIn(text: string): { start: number; end: number }[] {
+  const monthFirst = [...text.matchAll(MONTH_DAY)].filter((m) => {
+    const after = text.slice(m.index + m[0].length);
+    return m[1] !== undefined || AFTER_LIST_NUMBER.test(after) || ARTICLE.test(after);
+  });
+  return [...DATES.flatMap((date) => [...text.matchAll(date)]), ...monthFirst].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+}
+
 export interface SentenceNumbers {
   figures: string[];
   leftOut: LeftOut[];
@@ -54,12 +74,14 @@ export function readNumbers(sentence: string, quotations: string[] = [], locator
     text = text.replace(new RegExp(`\\b(?:pp?\\.|pages?|chapters?|ch\\.|paragraphs?)\\s*${body}`, "gi"), " _ ");
   }
   text = stripLocatorPins(text, locators);
+  const dates = datesIn(text);
   const found: Occurrence[] = [...text.matchAll(FIGURE)].flatMap((m) => {
     const after = text.slice(m.index + m[0].length);
     const figure = m[0].replace(/\s/g, "");
     if (/^(st|nd|rd|th)\b/i.test(after) || /^(1[5-9]|20)\d\d$/.test(figure)) return [];
-    if (/^\s?(January|February|March|April|May|June|July|August|September|October|November|December)\b/.test(after)) return [];
-    return [{ figure, start: m.index, end: m.index + m[0].length }];
+    const start = m.index, end = start + m[0].length;
+    if (MONTH_AFTER.test(after) || dates.some((date) => date.start <= start && end <= date.end)) return [];
+    return [{ figure, start, end }];
   });
   const marked = leftOutOf(text, found, sources);
   const figures = [...new Set(found.flatMap((o, i) => (marked.has(i) ? [] : [o.figure])))];
