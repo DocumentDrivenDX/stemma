@@ -5,6 +5,8 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- `doctor` also reports the limits on a fetch, on an archive a converter opens,
+  and on a reference library file, as SD-002 and CONTRACT-003 G say it does.
 - `stemma init` now changes only the project's own `.gitignore` and
   `.gitattributes`: it adds its lines to a copy and renames that into place, so
   another hard link to either file keeps its exact bytes. Existing content and
