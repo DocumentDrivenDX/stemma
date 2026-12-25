@@ -3,10 +3,9 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PDF_MANUSCRIPT_LIMITS } from "@stemma/core";
-import { ZIP_LIMITS } from "@stemma/extract";
 import { readPdfFacts } from "../packages/extract/src/pdf-facts.ts";
-import { LEGACY_LIMITS, PDF_COVERAGE, planTakeover, readPdfManuscript } from "../packages/intake/src/index.ts";
-import { FETCH_LIMITS, randomToken, readProject, withWriteLock, writeStaged } from "../packages/workspace/src/index.ts";
+import { PDF_COVERAGE, planTakeover, readPdfManuscript } from "../packages/intake/src/index.ts";
+import { randomToken, readProject, withWriteLock, writeStaged } from "../packages/workspace/src/index.ts";
 import { heading, indented, placed, run, small, spaced, type Spec, up } from "./pdf-layout-pages.ts";
 import { CHAPTER, command, type Pages, pdf, project, tree } from "./pdf-takeover-fixture.ts";
 import type { PdfOptions } from "./pdf.ts";
@@ -87,11 +86,13 @@ describe("takeover of a PDF chapter through the command", () => {
   test("doctor publishes the fetch, archive and library limits", () => {
     const { root } = project();
     const info = JSON.parse(command(root, "doctor", "--format", "json").out);
-    expect([info.fetch_limits, info.archive_limits, info.library_limits]).toEqual([FETCH_LIMITS, ZIP_LIMITS, LEGACY_LIMITS]);
+    expect(info.fetch_limits).toEqual({ bytes: 209_715_200, milliseconds: 300_000, redirects: 5 });
+    expect(info.archive_limits).toEqual({ entries: 20_000, entry_bytes: 104_857_600, total_bytes: 419_430_400 });
+    expect(info.library_limits).toEqual({ file_bytes: 104_857_600, entries: 100_000, depth: 64, field_bytes: 1_048_576, expanded_utf16_units: 104_857_600, faults: 100 });
     const text = command(root, "doctor").out;
     expect(text).toContain("Limits on a fetch: 200 MiB, 300 seconds and 5 redirects.");
     expect(text).toContain("Limits on an archive that a converter opens: 20,000 entries, 100 MiB an entry and 400 MiB expanded.");
-    expect(text).toContain("Limits on a reference library file: 100 MiB a file, 100,000 entries, 64 levels of nesting, 1 MiB a field, 104,857,600 characters of expanded text and 100 faults.");
+    expect(text).toContain("Limits on a reference library file: 100 MiB a file, 100,000 entries, 64 levels of nesting, 1 MiB a field, 104,857,600 UTF-16 code units of expanded text and 100 faults.");
   });
 });
 
