@@ -1,7 +1,7 @@
 import { type Captured, type Cluster, containerOf, formatCitations, type Formatted, problemWords, sourceByKey, type TextVersion, versionOfText } from "@stemma/cite";
 import { keepsLayout, layoutAt, type LayoutPiece, placeLink, preformatted, recordedLayout, runInQuotation, SourceTexts, textAt, type TextView, unitAt } from "@stemma/core";
 import { type Corpus, isLocalPath, isObject, isRetired, joinPlaces, type JsonObject, versionWords } from "@stemma/records";
-import { blockPlain, mapBlock, markdownBlock, markdownLimits, type QuoteBlock, quoteBlocks, type Segment as QuotedSegment, typstBlock, typstLimits } from "./blocks.ts";
+import { blockPlain, literal, mapBlock, markdownBlock, markdownLimits, type QuoteBlock, quoteBlocks, type Segment as QuotedSegment, typstBlock, typstLimits } from "./blocks.ts";
 
 export class ReportError extends Error {}
 
@@ -459,50 +459,68 @@ function withBlocksApart(parts: Part[]): Part[] {
 const TYPST_SPECIAL = /([\\#$*_`<>@[\]~=/+-])/g;
 const escapeTypst = (s: string): string => s.replace(TYPST_SPECIAL, "\\$1");
 
-const typstString = (s: string): string => `"${s.replace(/["\\]/g, "\\$&")}"`;
-
 export function typstText(s: string): string {
   const out: string[] = [];
   let pos = 0;
-  for (const m of s.matchAll(/(`+)(.+?)\1(?!`)|\*\*(?=\S)(.+?)(?<=\S)\*\*|\*(?=[^\s*])([^*]+?)(?<=[^\s*])\*|https?:\/\/\S+?(?=[.,;)]?(?:\s|$))/g)) {
+  const pattern = /(?<ticks>`+)(?<code>.+?)\k<ticks>(?!`)|\*\*\*(?=\S)(?<both>.+?)(?<=\S)\*\*\*|\*\*(?=\S)(?<bold>.+?)(?<=\S)\*\*|\*(?=[^\s*])(?<italic>[^*]+?)(?<=[^\s*])\*|https?:\/\/\S+?(?=[.,;)]?(?:\s|$))/g;
+  for (const m of s.matchAll(pattern)) {
+    const { code, both, bold, italic } = m.groups!;
     out.push(escapeTypst(s.slice(pos, m.index)));
-    if (m[2] !== undefined) out.push(`#raw(${typstString(m[2].trim() === "" ? m[2] : m[2].replace(/^ (.*) $/, "$1"))})`);
-    else if (m[3] !== undefined) out.push(`#strong[${typstText(m[3])}]`);
-    else if (m[4] !== undefined) out.push(`_${escapeTypst(m[4])}_`);
-    else out.push(`#link(${typstString(m[0])})`);
+    if (code !== undefined) out.push(`#raw(${literal(code.trim() === "" ? code : code.replace(/^ (.*) $/, "$1"))})`);
+    else if (both !== undefined) out.push(`#strong[#emph[${typstText(both)}]]`);
+    else if (bold !== undefined) out.push(`#strong[${typstText(bold)}]`);
+    else if (italic !== undefined) out.push(`_${typstText(italic)}_`);
+    else out.push(`#link(${literal(m[0])})`);
     pos = m.index! + m[0].length;
   }
   out.push(escapeTypst(s.slice(pos)));
   return out.join("");
 }
 
-const LIST_ITEM = /^(?:[-*+]|\d{1,9}[.)])[ \t]+/;
+const LIST_ITEM = /^([ \t]*)(?:[-*+]|(\d{1,9})[.)])[ \t]+/;
 const tableCells = (line: string): string[] => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
 const DELIMITER_ROW = /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/;
+const columnAlign = (cell: string) => (cell.startsWith(":") && cell.endsWith(":") ? "center" : cell.endsWith(":") ? "right" : "left");
+
+function typstTable(rows: string[], inline: (text: string) => string): string {
+  const head = tableCells(rows[0]!);
+  const aligns = head.map((_, i) => columnAlign(tableCells(rows[1]!)[i] ?? ""));
+  const align = aligns.every((a) => a === "left") ? "left" : `(${aligns.join(", ")})`;
+  const fill = (r: string[]) => head.map((_, i) => `[${inline(r[i] ?? "")}]`);
+  return [
+    `#table(columns: ${head.length}, align: ${align}, stroke: 0.4pt,`,
+    `  table.header(${head.map((c) => `[#strong[${inline(c)}]]`).join(", ")}),`,
+    ...rows.slice(2).map((r) => `  ${fill(tableCells(r)).join(", ")},`),
+    ")",
+  ].join("\n");
+}
+
+function typstList(rows: string[], inline: (text: string) => string): string {
+  const items: { level: number; number: number | undefined; text: string }[] = [];
+  const indents: number[] = [];
+  for (const row of rows) {
+    const marker = LIST_ITEM.exec(row);
+    if (!marker) {
+      items.at(-1)!.text += ` ${row.trim()}`;
+      continue;
+    }
+    const indent = marker[1]!.replace(/\t/g, "    ").length;
+    while (indents.length > 0 && indents.at(-1)! > indent) indents.pop();
+    if (indents.length === 0 || indents.at(-1)! < indent) indents.push(indent);
+    items.push({ level: indents.length - 1, number: marker[2] === undefined ? undefined : Number(marker[2]), text: row.slice(marker[0].length) });
+  }
+  return items.map((item, i) => {
+    const before = items.slice(0, i).reverse().find((o) => o.level <= item.level);
+    const continues = before !== undefined && before.level === item.level && before.number !== undefined;
+    const marker = item.number === undefined ? "-" : continues || item.number === 1 ? "+" : `${item.number}.`;
+    return `${"  ".repeat(item.level)}${marker} ${inline(item.text)}`;
+  }).join("\n");
+}
 
 export function typstParagraph(para: string, inline: (text: string) => string): string {
   const rows = para.split("\n");
-  if (rows.length >= 2 && rows[0]!.includes("|") && DELIMITER_ROW.test(rows[1]!.trim())) {
-    const head = tableCells(rows[0]!);
-    const body = rows.slice(2).map(tableCells);
-    const cell = (c: string) => `[${inline(c)}]`;
-    const fill = (r: string[]) => head.map((_, i) => cell(r[i] ?? ""));
-    return [
-      `#table(columns: ${head.length}, align: left, stroke: 0.4pt,`,
-      `  table.header(${head.map((c) => `[#strong[${inline(c)}]]`).join(", ")}),`,
-      ...body.map((r) => `  ${fill(r).join(", ")},`),
-      ")",
-    ].join("\n");
-  }
-  if (LIST_ITEM.test(rows[0]!)) {
-    const items: { ordered: boolean; text: string }[] = [];
-    for (const row of rows) {
-      const marker = LIST_ITEM.exec(row);
-      if (marker) items.push({ ordered: /\d/.test(marker[0]), text: row.slice(marker[0].length) });
-      else items.at(-1)!.text += ` ${row.trim()}`;
-    }
-    return items.map((item) => `${item.ordered ? "+" : "-"} ${inline(item.text)}`).join("\n");
-  }
+  if (rows.length >= 2 && rows[0]!.includes("|") && DELIMITER_ROW.test(rows[1]!.trim())) return typstTable(rows, inline);
+  if (LIST_ITEM.test(rows[0]!) && LIST_ITEM.exec(rows[0]!)![1] === "") return typstList(rows, inline);
   return inline(para);
 }
 
