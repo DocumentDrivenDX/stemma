@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import * as dns from "node:dns/promises";
 import { canonical, type Corpus, loadCorpus } from "@stemma/records";
 import { SourceTexts, runChecks } from "@stemma/core";
@@ -165,5 +165,54 @@ describe("a fetch connects to an address that was checked (SEC-013)", () => {
       { url: "https://203.0.113.8:8443/a", host: "reef.example:8443", serverName: "reef.example" },
     ]);
     expect(new TextDecoder().decode(got.bytes)).toBe("reef");
+  });
+});
+
+describe("a transient failure is asked again", () => {
+  const realFetch = globalThis.fetch;
+  const slept = spyOn(Bun, "sleep");
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    slept.mockReset();
+  });
+
+  function answers(...list: (Response | Error)[]) {
+    let asked = 0;
+    slept.mockImplementation(async () => {});
+    globalThis.fetch = (async () => {
+      const answer = list[Math.min(asked++, list.length - 1)]!;
+      if (answer instanceof Error) throw answer;
+      return answer.clone();
+    }) as unknown as typeof fetch;
+    return () => ({ asked, waits: slept.mock.calls.map(([wait]) => wait) });
+  }
+  const get = () => fetchBytes("https://203.0.113.7/reef.html", "stemma/test");
+  const status = (code: number, after?: string) => new Response("no", { status: code, ...(after ? { headers: { "retry-after": after } } : {}) });
+  const reset = Object.assign(new Error("socket closed"), { code: "ECONNRESET" });
+
+  test("after a reset, a timeout, 429 or 5xx, waiting longer each time", async () => {
+    for (const failure of [reset, new DOMException("timed out", "TimeoutError"), status(429), status(503)]) {
+      const seen = answers(failure, failure, new Response("reef"));
+      expect(new TextDecoder().decode((await get()).bytes)).toBe("reef");
+      expect(seen()).toEqual({ asked: 3, waits: [1000, 2000] });
+      slept.mockReset();
+    }
+  });
+
+  test("three times at most, honouring Retry-After up to the cap, and says how often", async () => {
+    const seen = answers(status(429, "7"), status(429, "3600"), status(502));
+    await expect(get()).rejects.toThrow("answered 502, so nothing was fetched. It was asked 3 times.");
+    expect(seen()).toEqual({ asked: 3, waits: [7000, 60_000] });
+  });
+
+  test("never after a refusal", async () => {
+    for (const failure of [status(403), Object.assign(new Error("certificate does not match"), { code: "ERR_TLS_CERT_ALTNAME_INVALID" })]) {
+      const seen = answers(failure);
+      await expect(get()).rejects.toThrow(FetchRefused);
+      expect(seen()).toEqual({ asked: 1, waits: [] });
+    }
+    const seen = answers(new Response(null, { status: 302, headers: { location: "https://127.0.0.1/" } }));
+    await expect(get()).rejects.toThrow("local or private address");
+    expect(seen()).toEqual({ asked: 1, waits: [] });
   });
 });

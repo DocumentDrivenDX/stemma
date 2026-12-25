@@ -353,7 +353,7 @@ build (CONTRACT-006 I). A build that stops for damaged text says, with
 the non-retired upstream records of the named sources, or of every source, whose
 `url` is an `https` address, whose `media_type` is `text/html` or
 `application/xhtml+xml`, and that hold no `repository_file`. For each source
-and address it asks the address once, as `ingest --fetch` asks one (SEC-013),
+and address it asks the address as `ingest --fetch` asks one (SEC-013),
 and compares the answer with the latest capture of that address, by
 `retrieved_at`. Listed `locations` are not asked: they hold copies of an
 original, and the question is what the address gives now. Each page is one of:

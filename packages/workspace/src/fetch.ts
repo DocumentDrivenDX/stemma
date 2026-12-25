@@ -1,11 +1,31 @@
 import { lookup } from "node:dns/promises";
 import { isIP, isIPv6 } from "node:net";
 
-export const FETCH_LIMITS = { bytes: 200 * 1024 * 1024, milliseconds: 300_000, redirects: 5 };
+export const FETCH_LIMITS = { bytes: 200 * 1024 * 1024, milliseconds: 300_000, redirects: 5, attempts: 3, wait: 60_000 };
 
 const KEPT_START = 4096;
 
 export class FetchRefused extends Error {}
+
+class Transient extends FetchRefused {
+  constructor(message: string, readonly after?: number) {
+    super(message);
+  }
+}
+
+const TRANSIENT_ERRORS = ["ECONNRESET", "ETIMEDOUT"];
+
+const failed = (url: URL, error: unknown): FetchRefused => {
+  const { name, code, message } = error as { name?: string; code?: string; message?: string };
+  const Kind = name === "TimeoutError" || TRANSIENT_ERRORS.includes(code ?? "") ? Transient : FetchRefused;
+  return new Kind(`The request to ${url.host} failed: ${message ?? "no response"}.`);
+};
+
+const retryAfter = (value: string | null): number | undefined => {
+  if (value === null) return undefined;
+  const wait = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  return Number.isNaN(wait) ? undefined : Math.max(wait, 0);
+};
 
 export const privateAddress = (address: string): boolean => {
   const embedded = /^(?:::(?:ffff:(?:0:)?)?|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(address);
@@ -60,6 +80,21 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
   } catch {
     throw new FetchRefused("That is not a web address.");
   }
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetchOnce(url, userAgent, limit, kept);
+    } catch (error) {
+      if (error instanceof Transient && attempt < FETCH_LIMITS.attempts) {
+        await Bun.sleep(Math.min(error.after ?? 1000 * 2 ** (attempt - 1), FETCH_LIMITS.wait));
+        continue;
+      }
+      if (error instanceof FetchRefused && attempt > 1) throw new FetchRefused(`${error.message} It was asked ${attempt} times.`);
+      throw error;
+    }
+  }
+}
+
+async function fetchOnce(url: URL, userAgent: string, limit: number, kept: readonly number[]): Promise<{ bytes: Uint8Array; status: number; url: string }> {
   const signal = AbortSignal.timeout(FETCH_LIMITS.milliseconds);
   for (let hop = 0; hop <= FETCH_LIMITS.redirects; hop++) {
     const addresses = await checkAddress(url);
@@ -67,7 +102,7 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
     try {
       response = await fetchChecked(url, addresses, userAgent, signal);
     } catch (error) {
-      throw new FetchRefused(`The request to ${url.host} failed: ${error instanceof Error ? error.message : "no response"}.`);
+      throw failed(url, error);
     }
     const next = response.headers.get("location");
     if (response.status >= 300 && response.status < 400 && next) {
@@ -85,13 +120,22 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
       }
       return { bytes: new Uint8Array(Buffer.concat(chunks)), status: response.status, url: url.href };
     }
-    if (!response.ok) throw new FetchRefused(`${url.host} answered ${response.status}, so nothing was fetched.`);
+    if (!response.ok) {
+      const message = `${url.host} answered ${response.status}, so nothing was fetched.`;
+      if (response.status !== 429 && response.status < 500) throw new FetchRefused(message);
+      await response.body?.cancel();
+      throw new Transient(message, retryAfter(response.headers.get("retry-after")));
+    }
     const chunks: Uint8Array[] = [];
     let size = 0;
-    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-      size += chunk.length;
-      if (size > limit) throw new FetchRefused(`The response passed the limit of ${Math.round(limit / 1048576)} MiB.`);
-      chunks.push(chunk);
+    try {
+      for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+        size += chunk.length;
+        if (size > limit) throw new FetchRefused(`The response passed the limit of ${Math.round(limit / 1048576)} MiB.`);
+        chunks.push(chunk);
+      }
+    } catch (error) {
+      throw error instanceof FetchRefused ? error : failed(url, error);
     }
     return { bytes: new Uint8Array(Buffer.concat(chunks)), status: response.status, url: url.href };
   }
