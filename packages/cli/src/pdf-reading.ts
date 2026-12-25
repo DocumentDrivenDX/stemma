@@ -1,5 +1,5 @@
-import { PDF_MANUSCRIPT_LIMITS, type PdfFacts, type PdfFactsPort, PdfRefused } from "@stemma/core";
-import { addPage, emptyPages, type PdfLimits, type PdfPageRead, type PdfProblem, type PdfRest, type PdfText } from "@stemma/extract";
+import { LIMITS, type Metadata, PDF_MANUSCRIPT_LIMITS, type PdfFacts, type PdfFactsPort, PdfRefused } from "@stemma/core";
+import { addPage, emptyPages, type PdfLimits, type PdfPageRead, type PdfPageText, type PdfProblem, type PdfRest, type PdfText } from "@stemma/extract";
 import type { PdfFactsLimits, PdfFactsProblem } from "../../extract/src/pdf-facts.ts";
 import { endedForMemory } from "../../core/src/memory-end.ts";
 
@@ -17,17 +17,27 @@ export interface FactsWork { job: "facts"; bytes: Uint8Array; limits: PdfFactsLi
 
 export type FactsReply = { facts: PdfFacts } | { problem: PdfFactsProblem | "too_much_memory" } | { failed: string };
 
+export interface TextsWork { job: "texts"; bytes: Uint8Array; limits: PdfLimits; memory: number; loadedBefore?: boolean }
+
+export type TextsReply = ({ texts: PdfPageText[] } | { problem: PdfProblem | "too_much_memory" }) & { metadata?: Metadata } | { failed: string };
+
+type Work = ReadWork | FactsWork | TextsWork;
+type Reply = ReadReply | FactsReply | TextsReply;
+
+export const memoryShare = (): number => Math.max(1, LIMITS.pdf_memory_bytes - process.memoryUsage.rss());
+
 const GRACE_MS = 10_000;
 
 let readBefore = false;
 
 export function readInOwnProcess(command: string[], given: ReadWork): Promise<ReadReply>;
 export function readInOwnProcess(command: string[], given: FactsWork): Promise<FactsReply>;
-export function readInOwnProcess(command: string[], given: ReadWork | FactsWork): Promise<ReadReply | FactsReply> {
-  const work: ReadWork | FactsWork = { loadedBefore: readBefore, ...given };
+export function readInOwnProcess(command: string[], given: TextsWork): Promise<TextsReply>;
+export function readInOwnProcess(command: string[], given: Work): Promise<Reply> {
+  const work: Work = { loadedBefore: readBefore, ...given };
   readBefore = true;
   return new Promise((resolve) => {
-    let reply: ReadReply | FactsReply | undefined;
+    let reply: Reply | undefined;
     const held = emptyPages();
     let late = false;
     let ended = false;
@@ -37,7 +47,7 @@ export function readInOwnProcess(command: string[], given: ReadWork | FactsWork)
     };
     const child = Bun.spawn(command, {
       stdin: "ignore", stdout: "inherit", stderr: "inherit", serialization: "advanced",
-      ipc(message: ReadPages | ReadEnd | FactsReply) {
+      ipc(message: ReadPages | ReadEnd | FactsReply | TextsReply) {
         if ("pages" in message) {
           for (const page of message.pages) addPage(held, page);
           return;

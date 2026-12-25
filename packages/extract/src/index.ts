@@ -27,6 +27,12 @@ export class PdfUnreadable extends Error {
   }
 }
 
+export function unreadable(error: unknown): PdfUnreadable {
+  if (error instanceof PdfUnreadable) return error;
+  if ((error as { name?: string }).name === "PasswordException") return new PdfUnreadable("encrypted");
+  return new PdfUnreadable("damaged", error instanceof Error ? error.message : "");
+}
+
 export interface PdfLimits { pages: number; text_bytes: number; milliseconds: number; pieces?: number }
 
 export interface PdfPageRead { page: string; lines: PdfLine[]; width: number; removed: Removal[]; tables: TaggedTable[] }
@@ -92,10 +98,38 @@ export async function readPdfPages(
       tool: { name: "pdfjs-dist", version: pdfjs.version },
     };
   } catch (error) {
-    if (error instanceof PdfUnreadable) throw error;
-    const name = (error as { name?: string }).name;
-    if (name === "PasswordException") throw new PdfUnreadable("encrypted");
-    throw new PdfUnreadable("damaged", error instanceof Error ? error.message : "");
+    throw unreadable(error);
+  } finally {
+    await task.destroy();
+  }
+}
+
+export interface PdfPageText { page: number; text: string }
+
+export async function readPdfTexts(bytes: Uint8Array, limits: PdfLimits, assets = assetDirectory()): Promise<PdfPageText[]> {
+  const started = Date.now();
+  const { task } = await openPdf(bytes, assets, true);
+  try {
+    const document = await task.promise;
+    if (document.numPages > limits.pages) throw new PdfUnreadable("too_many_pages");
+    const pages: PdfPageText[] = [];
+    let size = 0;
+    let pieces = 0;
+    for (let number = 1; number <= document.numPages; number++) {
+      if (Date.now() - started > limits.milliseconds) throw new PdfUnreadable("too_slow");
+      const page = await document.getPage(number);
+      const { items } = await page.getTextContent();
+      pieces += items.length;
+      if (limits.pieces !== undefined && pieces > limits.pieces) throw new PdfUnreadable("too_many_pieces");
+      const text = items.map((item) => ("str" in item ? `${item.str}${item.hasEOL ? "\n" : ""}` : "")).join("");
+      size += Buffer.byteLength(text);
+      if (size > limits.text_bytes) throw new PdfUnreadable("too_much_text");
+      pages.push({ page: number, text });
+      page.cleanup();
+    }
+    return pages;
+  } catch (error) {
+    throw unreadable(error);
   } finally {
     await task.destroy();
   }
