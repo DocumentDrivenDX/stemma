@@ -1,5 +1,12 @@
 # Implementation plan: iteration 24, a citation shown in its source
 
+Status: done, on main (iteration 24). Built and tested in
+`tests/source-view.test.ts`, `tests/source-view-cli.test.ts`,
+`tests/source-view-export.test.ts` and `tests/source-view-browser.test.ts`: the
+export writes `stemma.sourceviews.json` and `stemma excerpt --citation` takes a
+citation. The line "Originals are not opened by this iteration" was superseded
+by iteration 25, which opens originals.
+
 Requirement: [build iterations](build-iterations.md), iteration 24. The same
 operation later serves the localhost server and MCP (iteration 25) and large
 projects (iteration 26).
