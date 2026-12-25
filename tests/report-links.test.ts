@@ -121,14 +121,24 @@ describe("what --check exits with", () => {
     const copy = smallProject(join(temporary(), "small"));
     const source = join(copy, "records/sources", `${VOLUME}.json`);
     writeFileSync(source, readFileSync(source, "utf8").replace("The volume1850 book", "The volume1850 book \ue010"));
-    const warning = "cite.format: note 1: the record of volume1850 holds characters the formatter reserves";
+    const passage = join(copy, "records/passages/psg-onepage00001.json");
+    writeFileSync(passage, JSON.stringify({ ...JSON.parse(readFileSync(passage, "utf8")), layout: [{ role: "preformatted", start: 0, end: 21 }] }));
+    const pages = join(copy, "sources/volume1850");
+    for (const file of readdirSync(pages)) if (file !== "source.md") rmSync(join(pages, file), { recursive: true });
+    const listed = join(copy, "report/report.json");
+    writeFileSync(listed, readFileSync(listed, "utf8").replace('"id":"one"', '"id":"one","italic":["known"]'));
+    const warnings = [
+      "cite.format: note 1: the record of volume1850 holds characters the formatter reserves",
+      "quotation layout: the quotation one: italics are not set within preformatted text or a table",
+    ];
     const built = run(copy, "build", "report", "report");
-    expect(built.stdout.toString()).toContain(warning);
+    expect(built.stderr.toString()).toBe("");
+    for (const warning of warnings) expect(built.stdout.toString()).toContain(warning);
     expect(built.exitCode).toBe(1);
 
     const current = run(copy, "build", "report", "report", "--check");
     expect(current.stdout.toString()).toContain("are current: 3 notes");
-    expect(current.stdout.toString()).toContain(warning);
+    for (const warning of warnings) expect(current.stdout.toString()).toContain(warning);
     expect(current.exitCode).toBe(0);
 
     writeFileSync(join(copy, "report/report.md"), "changed\n");
