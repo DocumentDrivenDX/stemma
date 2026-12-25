@@ -5,6 +5,12 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- `passage find` and `passage capture --input` name the `--row` form that
+  captures a table row when words are cells of one row, stand inside one of its
+  cells, or begin with its label.
+- `source.footnotes` no longer pairs a web page whose markup gave note markers
+  and no notes, or notes and no markers: it passes, and the report says under
+  coverage that pairing was not checked.
 - `stemma init` now changes only the project's own `.gitignore` and
   `.gitattributes`: it adds its lines to a copy and renames that into place, so
   another hard link to either file keeps its exact bytes. Existing content and

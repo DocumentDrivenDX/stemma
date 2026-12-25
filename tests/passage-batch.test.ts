@@ -15,10 +15,10 @@ const SURVEY = `<!doctype html><html><head><title>An Invented Survey</title></he
 <table><caption>Databases wanted</caption><tr><th>Database</th><th>Share</th></tr><tr><td>Invented SQL</td><td>30.1%</td></tr></table>
 </main></body></html>`;
 
-function project() {
+function project(page = SURVEY) {
   const book = new Book();
   const source = book.source("survey");
-  const file = book.file("survey.html", SURVEY);
+  const file = book.file("survey.html", page);
   expect(book.run("source", "capture", file, "--source", source, ...AUTHOR, ...ACQUIRED).code).toBeLessThan(2);
   expect(book.convert(file, source).code).toBeLessThan(2);
   return { book, source };
@@ -67,19 +67,28 @@ describe("a table row by its label", () => {
 describe("words that are cells of one table row", () => {
   test("are answered with the row form to use", () => {
     const { book, source } = project();
-    const row = '--row "Toy Store" --table "Databases in use"';
+    const row = "--row 'Toy Store' --table 'Databases in use'";
     const apart = book.run("passage", "find", "--source", source, "Toy Store 12.4%");
     expect(apart.code).toBe(1);
     expect(apart.out).toContain(row);
     expect(book.run("passage", "find", "--source", source, "310").out).toContain(`in one cell of a table row. To capture the whole row: ${row}`);
     expect(book.run("passage", "find", "--source", source, "Toy Store 310 12.4%").out).not.toContain("--row");
     expect(book.run("passage", "find", "--source", source, "Respondents named").out).not.toContain("--row");
+    expect(apart.out).toContain("These words are of a table row.");
+    const wrong = book.run("passage", "find", "--source", source, "Toy Store 99.9%").out;
+    expect(wrong).toContain(`The first words are the label of a table row; not all of the other words are in it. To capture the whole row: ${row}`);
 
     const input = book.file("cells.jsonl", [JSON.stringify({ source: "survey", words: "Toy Store 12.4%" }), JSON.stringify({ source, words: "310" })].join("\n"));
     const lines = book.json("passage", "capture", "--input", input).json.lines;
     expect(lines.map((l: { outcome: string }) => l.outcome)).toEqual(["none", "would_capture"]);
     expect(lines[0].hint).toContain('{"source":"survey","row":"Toy Store","table":"Databases in use"}');
     expect(lines[1].hint).toContain(row);
+  }, 60_000);
+
+  test("are answered with a form a shell passes as written", () => {
+    const { book, source } = project(SURVEY.replace("Toy Store", "Bob's $HOME `plan`").replace(">Invented SQL<", ">-5 dB pad<"));
+    expect(book.run("passage", "find", "--source", source, "Bob's 12.4%").out).toContain("--row 'Bob'\\''s $HOME `plan`' --table 'Databases in use'");
+    expect(book.run("passage", "find", "--source", source, "pad 48.2%").out).toContain("--row='-5 dB pad' --table 'Databases in use'");
   }, 60_000);
 });
 
