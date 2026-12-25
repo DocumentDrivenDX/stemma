@@ -181,6 +181,11 @@ with. Ready means no owner decision and no collision with an open PR.
 
 Slices 1 to 4 are built first, as draft pull requests.
 
+A downstream request that `passage find --source` refuse a citation key it
+cannot resolve needs no slice: `main` refuses it with exit 5 and names the key
+(`tests/source-names.test.ts:18`), and open PR #59 adds the test of the JSON
+error a script reads.
+
 ## Questions for the owner
 
 1. Hosted tests have not run on `main` since 2026-11-30 and the v0.0.31 tag run
