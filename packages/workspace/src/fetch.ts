@@ -15,15 +15,26 @@ class Transient extends FetchRefused {
 
 const TRANSIENT_ERRORS = ["ECONNRESET", "ETIMEDOUT"];
 
+const CERTIFICATE_ERROR = /CERT|TLS|SSL|SIGNATURE/;
+
+const transient = (error: unknown): boolean => {
+  const { name, code } = error as { name?: string; code?: string };
+  return name === "TimeoutError" || TRANSIENT_ERRORS.includes(code ?? "");
+};
+
+const weight = (error: unknown): number =>
+  CERTIFICATE_ERROR.test((error as { code?: string }).code ?? "") ? 2 : transient(error) ? 1 : 0;
+
 const failed = (url: URL, error: unknown): FetchRefused => {
-  const { name, code, message } = error as { name?: string; code?: string; message?: string };
-  const Kind = name === "TimeoutError" || TRANSIENT_ERRORS.includes(code ?? "") ? Transient : FetchRefused;
+  const { message } = error as { message?: string };
+  const Kind = transient(error) ? Transient : FetchRefused;
   return new Kind(`The request to ${url.host} failed: ${message ?? "no response"}.`);
 };
 
 const retryAfter = (value: string | null): number | undefined => {
   if (value === null) return undefined;
-  const wait = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  const wait = /^\d+$/.test(value) ? Number(value) * 1000
+    : /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)/.test(value) ? Date.parse(value) - Date.now() : NaN;
   return Number.isNaN(wait) ? undefined : Math.max(wait, 0);
 };
 
@@ -66,7 +77,7 @@ async function fetchChecked(url: URL, addresses: string[], userAgent: string, si
     try {
       return await fetch(target, { ...options, headers: { "user-agent": userAgent, host: url.host }, tls: { serverName: url.hostname } });
     } catch (error) {
-      failure = error;
+      if (failure === undefined || weight(error) >= weight(failure)) failure = error;
       if (signal.aborted) break;
     }
   }
@@ -109,18 +120,8 @@ async function fetchOnce(url: URL, userAgent: string, limit: number, kept: reado
       url = new URL(next, url);
       continue;
     }
-    if (kept.includes(response.status)) {
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
-        const piece = chunk.subarray(0, KEPT_START - size);
-        chunks.push(piece);
-        size += piece.length;
-        if (size >= KEPT_START) break;
-      }
-      return { bytes: new Uint8Array(Buffer.concat(chunks)), status: response.status, url: url.href };
-    }
-    if (!response.ok) {
+    const keep = kept.includes(response.status);
+    if (!keep && !response.ok) {
       const message = `${url.host} answered ${response.status}, so nothing was fetched.`;
       if (response.status !== 429 && response.status < 500) throw new FetchRefused(message);
       await response.body?.cancel();
@@ -129,10 +130,12 @@ async function fetchOnce(url: URL, userAgent: string, limit: number, kept: reado
     const chunks: Uint8Array[] = [];
     let size = 0;
     try {
-      for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-        size += chunk.length;
-        if (size > limit) throw new FetchRefused(`The response passed the limit of ${Math.round(limit / 1048576)} MiB.`);
-        chunks.push(chunk);
+      for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+        const piece = keep ? chunk.subarray(0, KEPT_START - size) : chunk;
+        size += piece.length;
+        if (size > limit && !keep) throw new FetchRefused(`The response passed the limit of ${Math.round(limit / 1048576)} MiB.`);
+        chunks.push(piece);
+        if (keep && size >= KEPT_START) break;
       }
     } catch (error) {
       throw error instanceof FetchRefused ? error : failed(url, error);

@@ -11,6 +11,8 @@ notes GitHub writes from its pull requests.
 - `source.footnotes` no longer pairs a web page whose markup gave note markers
   and no notes, or notes and no markers: it passes, and the report says under
   coverage that pairing was not checked.
+- A fetch that fails with a reset connection, a timeout, or HTTP 429 or 5xx is
+  tried up to three times, with backoff and honouring `Retry-After`.
 - `stemma init` now changes only the project's own `.gitignore` and
   `.gitattributes`: it adds its lines to a copy and renames that into place, so
   another hard link to either file keeps its exact bytes. Existing content and

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import * as dns from "node:dns/promises";
 import { canonical, type Corpus, loadCorpus } from "@stemma/records";
 import { SourceTexts, runChecks } from "@stemma/core";
@@ -109,23 +109,24 @@ describe("a kept HTTP status keeps only the start of its body (SEC-013)", () => 
     }
   });
 });
+const realDns = { ...dns };
+
+function answerLookups(answer: (host: string, call: number) => string[]): string[] {
+  const looked: string[] = [];
+  const lookup = async (host: string) => {
+    looked.push(host);
+    return answer(host, looked.length).map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
+  };
+  mock.module("node:dns/promises", () => ({ ...realDns, lookup, default: { ...realDns, lookup } }));
+  return looked;
+}
+
 describe("a fetch connects to an address that was checked (SEC-013)", () => {
   const realFetch = globalThis.fetch;
-  const realDns = { ...dns };
   afterEach(() => {
     globalThis.fetch = realFetch;
     mock.module("node:dns/promises", () => realDns);
   });
-
-  function answerLookups(answer: (host: string, call: number) => string[]): string[] {
-    const looked: string[] = [];
-    const lookup = async (host: string) => {
-      looked.push(host);
-      return answer(host, looked.length).map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
-    };
-    mock.module("node:dns/promises", () => ({ ...realDns, lookup, default: { ...realDns, lookup } }));
-    return looked;
-  }
 
   function answerRequests(answer: (url: string) => Response) {
     const asked: { url: string; host: string | null; serverName: string | undefined }[] = [];
@@ -170,19 +171,22 @@ describe("a fetch connects to an address that was checked (SEC-013)", () => {
 
 describe("a transient failure is asked again", () => {
   const realFetch = globalThis.fetch;
-  const slept = spyOn(Bun, "sleep");
+  let slept: ReturnType<typeof spyOn<typeof Bun, "sleep">>;
+  beforeEach(() => {
+    slept = spyOn(Bun, "sleep").mockImplementation(async () => {});
+  });
   afterEach(() => {
     globalThis.fetch = realFetch;
-    slept.mockReset();
+    mock.module("node:dns/promises", () => realDns);
+    slept.mockRestore();
   });
 
-  function answers(...list: (Response | Error)[]) {
+  function answers(...list: (Response | Error | (() => Response))[]) {
     let asked = 0;
-    slept.mockImplementation(async () => {});
     globalThis.fetch = (async () => {
       const answer = list[Math.min(asked++, list.length - 1)]!;
       if (answer instanceof Error) throw answer;
-      return answer.clone();
+      return typeof answer === "function" ? answer() : answer.clone();
     }) as unknown as typeof fetch;
     return () => ({ asked, waits: slept.mock.calls.map(([wait]) => wait) });
   }
@@ -195,7 +199,46 @@ describe("a transient failure is asked again", () => {
       const seen = answers(failure, failure, new Response("reef"));
       expect(new TextDecoder().decode((await get()).bytes)).toBe("reef");
       expect(seen()).toEqual({ asked: 3, waits: [1000, 2000] });
-      slept.mockReset();
+      slept.mockClear();
+    }
+  });
+
+  test("after a reset while the body is read, whether the status is kept or not", async () => {
+    for (const code of [200, 404]) {
+      const cut = () => new Response(new ReadableStream({ start: (body) => body.error(reset) }), { status: code });
+      const seen = answers(cut, new Response("reef", { status: code }));
+      expect(new TextDecoder().decode((await get()).bytes)).toBe("reef");
+      expect(seen()).toEqual({ asked: 2, waits: [1000] });
+      slept.mockClear();
+    }
+  });
+
+  test("with the usual wait where Retry-After is neither seconds nor a date", async () => {
+    const seen = answers(status(503, "-1"), status(503, "1.5"), new Response("reef"));
+    await get();
+    expect(seen().waits).toEqual([1000, 2000]);
+  });
+
+  test("with the address checked again on each attempt", async () => {
+    const looked = answerLookups((_, call) => [call === 1 ? "203.0.113.7" : "10.0.0.8"]);
+    const seen = answers(status(503));
+    await expect(fetchBytes("https://reef.example/a", "stemma/test")).rejects.toThrow("local or private address");
+    expect(looked).toHaveLength(2);
+    expect(seen().asked).toBe(1);
+  });
+
+  test("when one of several addresses reset and another cannot be reached, but not after a certificate failure", async () => {
+    answerLookups(() => ["203.0.113.7", "2001:db8::7"]);
+    const unreachable = Object.assign(new Error("connection refused"), { code: "ConnectionRefused" });
+    const seen = answers(reset, unreachable, new Response("reef"));
+    expect(new TextDecoder().decode((await fetchBytes("https://reef.example/a", "stemma/test")).bytes)).toBe("reef");
+    expect(seen()).toEqual({ asked: 3, waits: [1000] });
+    const mismatch = Object.assign(new Error("certificate does not match"), { code: "ERR_TLS_CERT_ALTNAME_INVALID" });
+    for (const list of [[mismatch, reset], [reset, mismatch]]) {
+      slept.mockClear();
+      const after = answers(...list);
+      await expect(fetchBytes("https://reef.example/a", "stemma/test")).rejects.toThrow("certificate does not match");
+      expect(after()).toEqual({ asked: 2, waits: [] });
     }
   });
 
