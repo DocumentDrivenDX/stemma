@@ -187,6 +187,10 @@ describe("a fetch keeps within its limits (SD-002 hostile input limits, SEC-013)
   const redirect = (to: string) => new Response(null, { status: 302, headers: { location: to } });
   const hop = (url: string) => Number(new URL(url).pathname.slice(1));
 
+  test("the limits are the ones SD-002 sets: 200 MiB, 300 seconds and 5 redirects", () => {
+    expect(FETCH_LIMITS).toEqual({ bytes: 200 * 1024 * 1024, milliseconds: 300_000, redirects: 5 });
+  });
+
   test(`${FETCH_LIMITS.redirects} redirects are followed, and one more is refused`, async () => {
     const asked = answerRequests((url) => hop(url) < FETCH_LIMITS.redirects ? redirect(`/${hop(url) + 1}`) : new Response("reef"));
     const got = await fetchBytes("https://203.0.113.7/0", "stemma/test");
@@ -213,6 +217,21 @@ describe("a fetch keeps within its limits (SD-002 hostile input limits, SEC-013)
     })));
     await expect(fetchBytes("https://203.0.113.7/reef", "stemma/test", 1024 * 1024)).rejects.toThrow(new FetchRefused("The response passed the limit of 1 MiB."));
     expect(pulled).toBeLessThanOrEqual(4);
+
+    answerRequests(() => new Response(new Uint8Array(1024 * 1024)));
+    expect((await fetchBytes("https://203.0.113.7/reef", "stemma/test", 1024 * 1024)).bytes).toHaveLength(1024 * 1024);
+  });
+
+  test("without a limit of its own, a fetch stops past 200 MiB", async () => {
+    const piece = new Uint8Array(16 * 1024 * 1024);
+    let sent = 0;
+    answerRequests(() => new Response(new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (++sent > 14) controller.error(new Error("the body was read past the limit"));
+        else controller.enqueue(piece);
+      },
+    })));
+    await expect(fetchBytes("https://203.0.113.7/reef", "stemma/test")).rejects.toThrow(new FetchRefused("The response passed the limit of 200 MiB."));
   });
 
   test("one time limit covers the whole fetch, redirects included, and ends it with a refusal", async () => {
@@ -227,8 +246,20 @@ describe("a fetch keeps within its limits (SD-002 hostile input limits, SEC-013)
       controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
       throw init.signal!.reason;
     });
-    await expect(fetchBytes("https://203.0.113.7/0", "stemma/test")).rejects.toThrow(FetchRefused);
+    await expect(fetchBytes("https://203.0.113.7/0", "stemma/test")).rejects.toThrow(new FetchRefused("The request to 203.0.113.7 ran past the limit of 300 seconds."));
     expect(limits).toEqual([FETCH_LIMITS.milliseconds]);
     expect(asked.map((a) => a.signal)).toEqual([controller.signal, controller.signal]);
+  });
+
+  test("the time limit also ends a body that is still arriving, and names the limit", async () => {
+    const controller = new AbortController();
+    AbortSignal.timeout = () => controller.signal;
+    answerRequests(() => new Response(new ReadableStream<Uint8Array>({
+      pull(stream) {
+        controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
+        stream.error(controller.signal.reason);
+      },
+    })));
+    await expect(fetchBytes("https://203.0.113.7/reef", "stemma/test")).rejects.toThrow(new FetchRefused("The request to 203.0.113.7 ran past the limit of 300 seconds."));
   });
 });
