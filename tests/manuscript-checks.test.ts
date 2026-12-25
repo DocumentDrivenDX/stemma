@@ -233,6 +233,16 @@ describe("citations in a chapter file", () => {
     const text = "It held 12 islets in 40 bays, with 99 reefs and 7 wrecks.";
     expect(figures(twice(text, { key: "volume1850", quotation: "12 islets" }, { key: "volume1850", quotation: "held 12 islets in 40 bays" })))
       .toEqual([["cit-samesentenc1", "fail", "figure_absent", "99, 7", true]]);
+    expect(figures(twice(text, { key: "volume1850", quotation: "12 islets in 40 bays" }, { key: "volume1850", quotation: "40 bays, with 99 reefs" })))
+      .toEqual([["cit-samesentenc1", "fail", "figure_absent", "7", true]]);
+  });
+
+  test("every record's page is left out of the figures whole, whatever the others begin with", () => {
+    for (const [text, first, second] of [
+      ["It held 99 islets (page 1; page 12).", "1", "12"], ["It held 99 islets (page 1; pages 1-5).", "1", "1-5"],
+    ] as const) {
+      expect(figures(twice(text, { key: "volume1850", ...page(first) }, { key: "volume1850", ...page(second) })).map((r) => r[3])).toEqual(["99"]);
+    }
   });
 
   test("a figure finding is in the ledger row of every citation it rests on, and of no other", () => {

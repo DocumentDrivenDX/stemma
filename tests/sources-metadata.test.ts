@@ -255,6 +255,7 @@ describe("metadata and identifiers (FR-86)", () => {
       ["May 3, 1850, saw 12.", ["12"]], ["In June 14 boats sank.", ["14"]], ["May 3.5% rose.", ["3.5%"]], ["On May 3.5% rose.", ["3.5%"]],
       ["In May 45, or more, sank.", ["45"]],
       ["From 3\u20135 May.", []], ["From 3-5 May.", []], ["From May 3\u20135.", []], ["From May 3-5, it rained.", []],
+      ["From May 3-June 5.", []], ["It began May 3 1850.", []], ["In May 3 1850,000 sank.", ["3", "1850,000"]],
       ["In May 3\u20135 boats sank.", ["3", "5"]], ["On May 3-5% sank.", ["3", "5%"]],
       ["On 03/05/1850 it began.", []], ["On 25/12/1850 it began.", []], ["On 1850-05-03 it began.", []], ["On 1850-05-03, 12 sank.", ["12"]],
       ["Part 13/14/1850 failed.", ["13", "14"]], ["Part 1850-13-03 failed.", ["13", "03"]], ["Part 1850-05-03-07 failed.", ["05", "03", "07"]],

@@ -107,13 +107,10 @@ function fromRecords(corpus: Corpus, out: Cited, skip: (citation: LoadedFile) =>
   }
   const together = grouped(uses, (use) => {
     const data = use.record!.data!;
-    const { sentence } = data;
-    return isObject(sentence) && typeof sentence.text === "string"
-      ? [JSON.stringify([data.document ?? null, chapterOf(data) ?? null, sentence.text])] : [];
+    return use.sentence ? [JSON.stringify([data.document ?? null, chapterOf(data) ?? null, use.sentence.sha256])] : [];
   });
   for (const group of together.values()) {
-    const { text } = group[0]!.record!.data!.sentence as { text: string };
-    out.sentences.push(citingSentence(group, text, group.flatMap((use) => {
+    out.sentences.push(citingSentence(group, group[0]!.sentence!.text, group.flatMap((use) => {
       const { quotation } = use.record!.data!;
       return typeof quotation === "string" ? [quotation] : [];
     })));

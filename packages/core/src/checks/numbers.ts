@@ -52,13 +52,29 @@ const DATES = [
 ];
 const MONTH_DAY = new RegExp(`(?<![\\p{L}\\p{N}])([Oo][Nn]\\s+)?${MONTH}\\s+${DAY}(?:\\s*[-–]\\s*${DAY})?(?![\\d/]|[.,:]\\d|\\s?%|\\s*[-–]\\s*\\d)`, "gu");
 const ARTICLE = /^\s+(?:the|an?)\b/i;
+const DATE_GOES_ON = new RegExp(`^(?:\\s*-\\s*${MONTH}\\b|\\s+(?:1[5-9]|20)\\d\\d\\b(?![.,]\\d))`);
 
-function datesIn(text: string): { start: number; end: number }[] {
+interface Span { start: number; end: number }
+
+function datesIn(text: string): Span[] {
   const monthFirst = [...text.matchAll(MONTH_DAY)].filter((m) => {
     const after = text.slice(m.index + m[0].length);
-    return m[1] !== undefined || AFTER_LIST_NUMBER.test(after) || ARTICLE.test(after);
+    return m[1] !== undefined || AFTER_LIST_NUMBER.test(after) || ARTICLE.test(after) || DATE_GOES_ON.test(after);
   });
   return [...DATES.flatMap((date) => [...text.matchAll(date)]), ...monthFirst].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+}
+
+function withoutQuoted(sentence: string, quotations: string[]): string {
+  const spans: Span[] = [...sentence.matchAll(/“[^”]*”|"[^"]*"/g)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+  for (const quotation of quotations.filter((q) => q !== "")) {
+    for (let at = sentence.indexOf(quotation); at >= 0; at = sentence.indexOf(quotation, at + 1)) spans.push({ start: at, end: at + quotation.length });
+  }
+  let text = "", end = 0;
+  for (const span of spans.sort((a, b) => a.start - b.start)) {
+    if (span.start >= end) text += `${sentence.slice(end, span.start)} _ `;
+    end = Math.max(end, span.end);
+  }
+  return text + sentence.slice(end);
 }
 
 export interface SentenceNumbers {
@@ -67,11 +83,10 @@ export interface SentenceNumbers {
 }
 
 export function readNumbers(sentence: string, quotations: string[] = [], locators: string[] = [], sources: SourceNames[] = []): SentenceNumbers {
-  let text = sentence.replace(/“[^”]*”|"[^"]*"/g, " _ ");
-  for (const quotation of quotations.filter((q) => q !== "").sort((a, b) => b.length - a.length)) text = text.split(quotation).join(" _ ");
-  for (const locator of locators) {
+  let text = withoutQuoted(sentence, quotations);
+  for (const locator of [...locators].sort((a, b) => b.length - a.length)) {
     const body = locator.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[\u2013\u2014-]/g, "[-\\u2013\\u2014]");
-    text = text.replace(new RegExp(`\\b(?:pp?\\.|pages?|chapters?|ch\\.|paragraphs?)\\s*${body}`, "gi"), " _ ");
+    text = text.replace(new RegExp(`\\b(?:pp?\\.|pages?|chapters?|ch\\.|paragraphs?)\\s*${body}(?!\\d)`, "gi"), " _ ");
   }
   text = stripLocatorPins(text, locators);
   const dates = datesIn(text);
