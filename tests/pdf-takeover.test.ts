@@ -3,9 +3,10 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PDF_MANUSCRIPT_LIMITS } from "@stemma/core";
+import { ZIP_LIMITS } from "@stemma/extract";
 import { readPdfFacts } from "../packages/extract/src/pdf-facts.ts";
-import { PDF_COVERAGE, planTakeover, readPdfManuscript } from "../packages/intake/src/index.ts";
-import { randomToken, readProject, withWriteLock, writeStaged } from "../packages/workspace/src/index.ts";
+import { LEGACY_LIMITS, PDF_COVERAGE, planTakeover, readPdfManuscript } from "../packages/intake/src/index.ts";
+import { FETCH_LIMITS, randomToken, readProject, withWriteLock, writeStaged } from "../packages/workspace/src/index.ts";
 import { heading, indented, placed, run, small, spaced, type Spec, up } from "./pdf-layout-pages.ts";
 import { CHAPTER, command, type Pages, pdf, project, tree } from "./pdf-takeover-fixture.ts";
 import type { PdfOptions } from "./pdf.ts";
@@ -81,6 +82,16 @@ describe("takeover of a PDF chapter through the command", () => {
     const { root } = project();
     expect(JSON.parse(command(root, "doctor", "--format", "json").out).pdf_manuscript_limits).toEqual(PDF_MANUSCRIPT_LIMITS);
     expect(command(root, "doctor").out).toContain(`Limits on a PDF manuscript: 200 MiB a file, ${PDF_MANUSCRIPT_LIMITS.pages} pages`);
+  });
+
+  test("doctor publishes the fetch, archive and library limits", () => {
+    const { root } = project();
+    const info = JSON.parse(command(root, "doctor", "--format", "json").out);
+    expect([info.fetch_limits, info.archive_limits, info.library_limits]).toEqual([FETCH_LIMITS, ZIP_LIMITS, LEGACY_LIMITS]);
+    const text = command(root, "doctor").out;
+    expect(text).toContain("Limits on a fetch: 200 MiB, 300 seconds and 5 redirects.");
+    expect(text).toContain("Limits on an archive that a converter opens: 20,000 entries, 100 MiB an entry and 400 MiB expanded.");
+    expect(text).toContain("Limits on a reference library file: 100 MiB a file, 100,000 entries, 64 levels of nesting, 1 MiB a field, 100 MiB of expanded text and 100 faults.");
   });
 });
 

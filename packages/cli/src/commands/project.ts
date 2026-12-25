@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { LIMITS, PDF_MANUSCRIPT_LIMITS } from "@stemma/core";
-import { WORD_LIMITS } from "@stemma/intake";
-import { initProject } from "@stemma/workspace";
+import { ZIP_LIMITS } from "@stemma/extract";
+import { LEGACY_LIMITS, WORD_LIMITS } from "@stemma/intake";
+import { FETCH_LIMITS, initProject } from "@stemma/workspace";
 import { emit, type Options, tools, usageError, VERSION } from "../context.ts";
 import { ISOLATION_FLAGS, PINNED_BUN, startedWith } from "../runtime.ts";
 import type { CommandGroup } from "./command.ts";
@@ -32,6 +33,9 @@ function doctor(options: Options): number {
     source_limits: LIMITS,
     word_limits: WORD_LIMITS,
     pdf_manuscript_limits: PDF_MANUSCRIPT_LIMITS,
+    fetch_limits: FETCH_LIMITS,
+    archive_limits: ZIP_LIMITS,
+    library_limits: LEGACY_LIMITS,
     originals_cache: project ? existsSync(join(project, ".stemma/originals")) : false,
   };
   const missing = ISOLATION_FLAGS.filter((f) => !flags[f]);
@@ -47,6 +51,9 @@ function doctor(options: Options): number {
     `Limits on originals: ${LIMITS.input_bytes / 1048576} MiB a file, ${LIMITS.text_bytes / 1048576} MiB of text and ${LIMITS.parts} pages or sections. A command that reads a PDF keeps within ${LIMITS.pdf_memory_bytes / 1073741824} GiB of memory, and takes no PDF of more than ${LIMITS.pdf_pieces.toLocaleString("en-US")} pieces of text.`,
     `Limits on a Word manuscript: ${WORD_LIMITS.file_bytes / 1048576} MiB a file, ${WORD_LIMITS.total_bytes / 1048576} MiB expanded, ${WORD_LIMITS.entries} archive entries. No Word file saved by a real tool has been tested.`,
     `Limits on a PDF manuscript: ${PDF_MANUSCRIPT_LIMITS.file_bytes / 1048576} MiB a file, ${PDF_MANUSCRIPT_LIMITS.pages} pages, ${PDF_MANUSCRIPT_LIMITS.text_bytes / 1048576} MiB of text, ${PDF_MANUSCRIPT_LIMITS.pieces} pieces of text, ${PDF_MANUSCRIPT_LIMITS.annotations} annotations and ${PDF_MANUSCRIPT_LIMITS.milliseconds / 1000} seconds. Reading it is stopped past ${PDF_MANUSCRIPT_LIMITS.memory_bytes / 1073741824} GiB of memory. No PDF saved by a real tool has been tested.`,
+    `Limits on a fetch: ${FETCH_LIMITS.bytes / 1048576} MiB, ${FETCH_LIMITS.milliseconds / 1000} seconds and ${FETCH_LIMITS.redirects} redirects.`,
+    `Limits on an archive that a converter opens: ${ZIP_LIMITS.entries.toLocaleString("en-US")} entries, ${ZIP_LIMITS.entry_bytes / 1048576} MiB an entry and ${ZIP_LIMITS.total_bytes / 1048576} MiB expanded.`,
+    `Limits on a reference library file: ${LEGACY_LIMITS.fileBytes / 1048576} MiB a file, ${LEGACY_LIMITS.entries.toLocaleString("en-US")} entries, ${LEGACY_LIMITS.depth} levels of nesting, ${LEGACY_LIMITS.fieldBytes / 1048576} MiB a field, ${LEGACY_LIMITS.expandedUnits / 1048576} MiB of expanded text and ${LEGACY_LIMITS.faults} faults.`,
     missing.length === 0
       ? "Start flags: no run-time downloads, and no .env or bunfig.toml is loaded."
       : `WARNING: started without ${missing.join(" ")}. A .env or bunfig.toml in the working directory could run code or change settings.`,
