@@ -34,6 +34,9 @@ notes GitHub writes from its pull requests.
   (`invalid_input`) instead of 70.
 - `doctor` also reports the limits on a fetch, on an archive a converter opens,
   and on a reference library file, as SD-002 and CONTRACT-003 G say it does.
+- A fetch that runs past its 300 seconds now says so and names the limit, also
+  when the time runs out while the page is still arriving; until now that case
+  ended in an unexplained error.
 - `stemma init` now changes only the project's own `.gitignore` and
   `.gitattributes`: it adds its lines to a copy and renames that into place, so
   another hard link to either file keeps its exact bytes. Existing content and

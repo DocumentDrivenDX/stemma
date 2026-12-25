@@ -53,6 +53,26 @@ async function fetchChecked(url: URL, addresses: string[], userAgent: string, si
   throw failure;
 }
 
+const timedOut = (url: URL) => new FetchRefused(`The request to ${url.host} ran past the limit of ${FETCH_LIMITS.milliseconds / 1000} seconds.`);
+
+async function readBody(response: Response, kept: boolean, limit: number): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+    if (kept) {
+      const piece = chunk.subarray(0, KEPT_START - size);
+      chunks.push(piece);
+      size += piece.length;
+      if (size >= KEPT_START) break;
+      continue;
+    }
+    size += chunk.length;
+    if (size > limit) throw new FetchRefused(`The response passed the limit of ${Math.round(limit / 1048576)} MiB.`);
+    chunks.push(chunk);
+  }
+  return new Uint8Array(Buffer.concat(chunks));
+}
+
 export async function fetchBytes(address: string, userAgent: string, limit = FETCH_LIMITS.bytes, kept: readonly number[] = [404]): Promise<{ bytes: Uint8Array; status: number; url: string }> {
   let url: URL;
   try {
@@ -67,6 +87,7 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
     try {
       response = await fetchChecked(url, addresses, userAgent, signal);
     } catch (error) {
+      if (signal.aborted) throw timedOut(url);
       throw new FetchRefused(`The request to ${url.host} failed: ${error instanceof Error ? error.message : "no response"}.`);
     }
     const next = response.headers.get("location");
@@ -74,26 +95,14 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
       url = new URL(next, url);
       continue;
     }
-    if (kept.includes(response.status)) {
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
-        const piece = chunk.subarray(0, KEPT_START - size);
-        chunks.push(piece);
-        size += piece.length;
-        if (size >= KEPT_START) break;
-      }
-      return { bytes: new Uint8Array(Buffer.concat(chunks)), status: response.status, url: url.href };
+    if (!kept.includes(response.status) && !response.ok) throw new FetchRefused(`${url.host} answered ${response.status}, so nothing was fetched.`);
+    try {
+      return { bytes: await readBody(response, kept.includes(response.status), limit), status: response.status, url: url.href };
+    } catch (error) {
+      if (error instanceof FetchRefused) throw error;
+      if (signal.aborted) throw timedOut(url);
+      throw new FetchRefused(`The response from ${url.host} broke off: ${error instanceof Error ? error.message : "no reason given"}.`);
     }
-    if (!response.ok) throw new FetchRefused(`${url.host} answered ${response.status}, so nothing was fetched.`);
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-      size += chunk.length;
-      if (size > limit) throw new FetchRefused(`The response passed the limit of ${Math.round(limit / 1048576)} MiB.`);
-      chunks.push(chunk);
-    }
-    return { bytes: new Uint8Array(Buffer.concat(chunks)), status: response.status, url: url.href };
   }
   throw new FetchRefused("Too many redirects.");
 }
