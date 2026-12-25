@@ -24,11 +24,15 @@ function commit(root: string, message: string): string {
 
 const PAGE = "<!doctype html><html><head><title>Reef</title></head><body><main><h1>Reef</h1><p>The reef grows slowly in warm water.</p></main></body></html>\n";
 
-function outcomes(project: string): Record<string, number> {
+function results(project: string): { check: string; outcome: string; reason_code?: string }[] {
   const done = run(["check", "--project", project, "--format", "json"]);
   expect([0, 1]).toContain(done.code);
+  return JSON.parse(done.out).body.results;
+}
+
+function outcomes(project: string): Record<string, number> {
   const counted: Record<string, number> = {};
-  for (const r of JSON.parse(done.out).body.results as { check: string; outcome: string; reason_code?: string }[]) {
+  for (const r of results(project)) {
     const key = `${r.check} ${r.outcome}${r.reason_code ? ` ${r.reason_code}` : ""}`;
     counted[key] = (counted[key] ?? 0) + 1;
   }
@@ -42,8 +46,9 @@ function capture(project: string, words: string) {
   const found = run(["passage", "find", "--source", "reef2026", words, "--project", project, "--format", "json"]);
   expect(found.code).toBe(0);
   const address = JSON.parse(found.out).found[0].address as string;
-  const made = run(["passage", "capture", "--address", address, "--actor", "model:test", "--project", project]);
+  const made = run(["passage", "capture", "--address", address, "--actor", "model:test", "--project", project, "--format", "json"]);
   expect(made.code, made.err).toBe(0);
+  return JSON.parse(made.out).passage as string;
 }
 
 function repository() {
@@ -56,9 +61,9 @@ function repository() {
   capture(root, "grows slowly");
   expect(existsSync(join(root, "catalog"))).toBe(true);
   const base = commit(root, "converted, and a passage");
-  book.add("source", { citation_key: "lagoon2026", type: "webpage" });
+  const second = book.add("source", { citation_key: "lagoon2026", type: "webpage" });
   const head = commit(root, "a second source");
-  return { book, root, commits: [first, base, head] };
+  return { book, root, second, commits: [first, base, head] };
 }
 
 const clone = (from: string, ...args: string[]) => {
@@ -82,42 +87,55 @@ describe("a disposable clone (FR-112)", () => {
     git(at, "checkout", "-q", "--detach", commits[1]!);
     git(at, "remote", "remove", "origin");
     git(root, "checkout", "-q", "--detach", commits[1]!);
-    expect(outcomes(at)).toEqual(outcomes(root));
+    expect(results(at)).toEqual(results(root));
 
     capture(at, "warm water");
     const local = commit(at, "the proposal");
-    git(root, "checkout", "-q", "main");
     const state = treeState(at);
     expect(state).toEqual({ available: true, commit: local, changed: [] });
     expect(uncommittedResults(state)[0]!.outcome).toBe("pass");
-    const counted = outcomes(at);
-    expect(counted["catalog.incomplete pass"]).toBe(1);
-    expect(Object.keys(counted).filter((k) => / fail/.test(k))).toEqual([]);
+    git(root, "fetch", "-q", at, "HEAD");
+    git(root, "checkout", "-q", "--detach", local);
+    expect(results(at)).toEqual(results(root));
   }, LONG);
 
-  test("files under review written into the clone and not committed fail catalog.incomplete and build.uncommitted", () => {
+  test("files under review written into the clone and not committed are not read and fail, while Stemma's own uncommitted saves are read and pass", () => {
     const { root, commits } = repository();
     const proposer = clone(root);
     git(proposer, "checkout", "-q", "--detach", commits[1]!);
-    capture(proposer, "warm water");
+    const passage = capture(proposer, "warm water");
+    const shown = (project: string) => run(["record", "show", passage, "--project", project]).code;
+    expect(shown(proposer)).toBe(0);
+    expect(catalogOnly(outcomes(proposer))).toEqual({ "catalog.incomplete pass": 1, "record.clash pass": 3 });
     const added = readdirSync(join(proposer, "catalog")).filter((f) => git(proposer, "status", "--porcelain", "--", `catalog/${f}`) !== "");
     expect(added).toHaveLength(1);
 
     const fresh = clone(root);
     git(fresh, "checkout", "-q", "--detach", commits[1]!);
     copyTree(join(proposer, "catalog", added[0]!), join(fresh, "catalog", added[0]!));
-    expect(outcomes(fresh)["catalog.incomplete fail missing_or_invalid"]).toBe(1);
+    expect(catalogOnly(outcomes(fresh))).toEqual({ "catalog.incomplete fail missing_or_invalid": 1 });
+    expect(shown(fresh)).toBe(5);
     const state = treeState(fresh);
     expect(state.changed).toEqual([`catalog/${added[0]}`]);
     expect(uncommittedResults(state)[0]!.reason_code).toBe("uncommitted_changes");
     commit(fresh, "the proposal");
-    expect(outcomes(fresh)["catalog.incomplete pass"]).toBe(1);
+    expect(catalogOnly(outcomes(fresh))).toEqual({ "catalog.incomplete pass": 1, "record.clash pass": 3 });
+    expect(shown(fresh)).toBe(0);
   }, LONG);
 
-  test("a shallow clone and a copy with no git say the catalog history is unverifiable, and check the rest as the repository does", () => {
-    const { root } = repository();
+  test("a shallow clone and a copy with no git say the catalog history is unverifiable, still report a clash, and check the rest as the repository does", () => {
+    const { book, root, second } = repository();
+    git(root, "checkout", "-q", "-b", "other");
+    for (const branch of ["other", "main"]) {
+      git(root, "checkout", "-q", branch);
+      const input = book.file("edit.json", JSON.stringify({ set: { title: { value: `The Lagoon, on ${branch}` } } }));
+      expect(book.run("record", "edit", second, "--input", input, ...AUTHOR).code).toBe(0);
+      commit(root, `an edit on ${branch}`);
+    }
+    git(root, "merge", "-q", "--no-edit", "other");
     const full = outcomes(root);
-    const unverifiable = { "catalog.incomplete unverifiable history_unavailable": 1, "catalog.revert_resurrected unverifiable history_unavailable": 1 };
+    expect(catalogOnly(full)).toEqual({ "catalog.incomplete pass": 1, "record.clash pass": 2, "record.clash fail multiple_heads": 1 });
+    const unverifiable = { "record.clash fail multiple_heads": 1, "catalog.incomplete unverifiable history_unavailable": 1, "catalog.revert_resurrected unverifiable history_unavailable": 1 };
 
     const shallow = clone(root, "--depth", "1");
     expect(git(shallow, "rev-parse", "--is-shallow-repository")).toBe("true");
@@ -135,11 +153,10 @@ describe("a disposable clone (FR-112)", () => {
     const lost = readdirSync(join(root, "catalog")).find((f) => git(root, "log", "--format=%s", "--", `catalog/${f}`) === "a second source")!;
     git(root, "rm", "-q", "--", `catalog/${lost}`);
     commit(root, "a line lost");
-    expect(outcomes(root)["catalog.incomplete fail missing_or_invalid"]).toBe(1);
-    expect(outcomes(clone(root))["catalog.incomplete fail missing_or_invalid"]).toBe(1);
+    expect(catalogOnly(outcomes(root))).toEqual({ "catalog.incomplete fail missing_or_invalid": 1 });
+    expect(catalogOnly(outcomes(clone(root)))).toEqual(catalogOnly(outcomes(root)));
 
-    const copy = snapshot(root);
-    expect(outcomes(copy)["catalog.incomplete pass"]).toBe(1);
+    expect(catalogOnly(outcomes(snapshot(root)))).toEqual({ "catalog.incomplete pass": 1, "record.clash pass": 2 });
   }, LONG);
 
   test("a blobless clone finds a loss while its remote serves the earlier blobs, and says unverifiable once the remote is gone", () => {
@@ -176,21 +193,5 @@ describe("a disposable clone (FR-112)", () => {
     expect(changed.length).toBeGreaterThan(0);
     writeFileSync(join(at, ".stemma", "scratch"), "local\n");
     expect(git(at, "status", "--porcelain", "--untracked-files=all", "--", ".stemma")).toBe("");
-  }, LONG);
-
-  test("a write in a clean clone of a project in the older format converts the whole project", () => {
-    const book = new Book();
-    const root = book.project;
-    git(root, "init", "-q", "-b", "main");
-    const source = book.add("source", { citation_key: "reef2026", type: "webpage" });
-    book.convert(book.file("reef.html", PAGE), source, "--origin", "https://example.org/reef");
-    commit(root, "a web page in the older format");
-    const at = clone(root);
-    expect(JSON.parse(book.read("stemma.json")).format).toBe(0);
-    const found = run(["passage", "find", "--source", "reef2026", "grows slowly", "--project", at, "--format", "json"]);
-    const made = run(["passage", "capture", "--address", JSON.parse(found.out).found[0].address, ...AUTHOR, "--project", at]);
-    expect(made.code).toBe(0);
-    expect(made.err).toContain("Converted this project to Stemma's new storage format");
-    expect(git(at, "status", "--porcelain", "--", "stemma.json")).not.toBe("");
   }, LONG);
 });

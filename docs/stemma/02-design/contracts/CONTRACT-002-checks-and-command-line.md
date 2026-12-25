@@ -94,29 +94,31 @@ absent (exit 4 if it cannot) and then runs
   service: cloned with full history, the base commit checked out (a detached
   HEAD, with no branch, remote, or upstream), the files under review committed
   locally on top, and the clone deleted afterwards. No built command commits,
-  stages, fetches, pushes, or changes git's configuration; git is asked only to
-  read the project's files, its uncommitted changes, the commit checked out, and
-  the history the catalog checks walk. In such a clone every check gives the
-  result it gives in the repository at the same commit, except that
-  `build.uncommitted` names the local commit. Other copies differ, and the
-  differences are part of this contract:
+  stages, fetches, pushes, or changes git's configuration; every git command they
+  run only reads. In such a clone every check gives the result it gives in the
+  repository at the same commit, except that `build.uncommitted` names the local
+  commit. Other copies differ, and the differences are part of this contract:
   - Files under review written in and left uncommitted: a catalog segment Stemma
-    did not write in that clone fails `catalog.incomplete` and its records are
-    not read; `build.uncommitted` fails with `uncommitted_changes`. Segments
-    Stemma wrote there are pending saves (Data Design, Consistency) and pass.
+    did not write in that clone fails `catalog.incomplete`, its records are not
+    read, and `record.clash` reports clashes only; `build.uncommitted` fails with
+    `uncommitted_changes`. Segments Stemma wrote there are pending saves (Data
+    Design, Consistency) and pass.
   - A shallow clone, a copy with no `.git`, or a blobless clone that cannot fetch
     an earlier segment the history walk needs: `catalog.incomplete` and
     `catalog.revert_resurrected` are `unverifiable` with `history_unavailable`,
     and `record.clash` reports clashes only. With no `.git`, `build.uncommitted`
     fails with `no_commit`, and files git would ignore are read.
   - A new repository holding one commit of the files: the catalog checks cover
-    that commit only, so a line lost earlier in the real history is not found.
-    Stemma cannot tell this from a new project and does not try to: the service
-    clones with full history (decided 2026-12-25).
-  - A write in a clean, committed clone of a project in an older format converts
-    it, as in any checkout (B, `migrate`), and no option turns that off. Each
-    such project is converted once, as its own reviewed change, before the
-    service writes to it (decided 2026-12-25).
+    that commit only, so a line lost earlier in the real history is not found,
+    and `record.clash` passes records that get no passing result in the
+    repository after such a loss. Stemma cannot tell this from a new project and
+    does not try to: the service clones with full history (decided 2026-12-25).
+  - Each project in an older format is converted once, on a branch and as its own
+    reviewed change, before the service writes to it (decided 2026-12-25).
+    Without that, a write in a clone with a detached HEAD leaves the project in
+    the older format and says so once on standard error, and a write in a clean
+    clone on a branch converts it where it is eligible (B, `migrate`). No option
+    turns that off.
   - The service runs the plugin tree's `dist/stemma.js`. The single release file
     supports only `check`, `doctor`, and `version` (decided 2026-12-25).
 

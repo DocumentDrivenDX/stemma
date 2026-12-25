@@ -6,24 +6,27 @@ at a base commit, commits the files under review there, runs commands, collects
 the files they changed, and deletes the copy. Nothing is pushed.
 
 Stemma supports this, under the conditions below. The contract is CONTRACT-002 A,
-"A disposable clone"; `tests/disposable-clone.test.ts` shows each case.
+"A disposable clone"; `tests/disposable-clone.test.ts` shows each row of the
+table under "What differs".
 
 ## What Stemma asks git
 
 Stemma runs git only to read. No built command commits, stages, fetches, pushes
 or changes git's configuration, so a clone's local commits stay local.
 (`catalog compact` and `catalog repair-merge` would commit or stage; neither is
-built.) It asks git four things:
+built.) A clone differs from the repository in what git answers to these:
 
 | What | How | Which results depend on it |
 |---|---|---|
 | The project's files | `git ls-files --cached --others --exclude-standard`. With no repository git can read, every file outside hidden and build folders | What every command reads |
 | Uncommitted changes | `git status` of the project, and the commit checked out | `build.uncommitted`, in builds only; `check` does not run it |
-| Pending saves | None of its own: a write that adds catalog files records them in `.stemma/pending-catalog.json`, with the clone's real path, branch and commit, until git commits them | `catalog.incomplete` for catalog files not yet committed |
+| Pending saves | The branch and commit checked out, matched with `.stemma/pending-catalog.json`, where a write that adds catalog files records them, with the clone's real path, branch and commit, until git commits them | `catalog.incomplete` for catalog files not yet committed |
 | Catalog history | Every commit reachable from the checked-out commit, with the earlier catalog files they removed | `catalog.incomplete`, `catalog.revert_resurrected` and the passing results of `record.clash` |
 
-Writes also convert a project that is still in an older storage format, when
-the checkout is committed and clean (see "Before you start" below).
+A build that writes to an output folder also asks whether git ignores each file
+it would write there, and refuses if git would take one in. A camera-ready build
+reads the time of the commit checked out. The conversion of a project in an older
+storage format asks for more, the branch among it (see "Before you start" below).
 
 ## Set up the clone
 
@@ -49,15 +52,17 @@ the checkout is committed and clean (see "Before you start" below).
 
 Each row is compared with `check` run on the repository itself at the same
 commit. Checks not named here give the same results in every row.
+`catalog.revert_resurrected` never passes: it gives no result when it finds
+nothing.
 
 | How the copy is made | `catalog.incomplete`, `catalog.revert_resurrected` | `record.clash` | `build.uncommitted` |
 |---|---|---|---|
 | Full clone, base commit checked out, files under review committed locally | As in the repository | As in the repository | Passes, and names the local commit, which exists only in the clone |
-| The same, with the files under review written in and **not committed** | A catalog file Stemma did not write in this clone fails `catalog.incomplete` (the path is outside HEAD and the pending saves), and the records in it are not read. Files Stemma itself wrote there are pending saves and pass | As in the repository, without the records not read | Fails with `uncommitted_changes` and lists the files |
-| Shallow clone (`--depth`) | `unverifiable`, `history_unavailable` | Only clashes are reported; no passing result for each record | As in the first row |
-| Blobless clone whose remote cannot be reached | `unverifiable`, `history_unavailable` once the history check needs an earlier file it does not hold; otherwise as in the repository | As in the repository | As in the first row |
+| The same, with the files under review written in and **not committed** | A catalog file Stemma did not write in this clone fails `catalog.incomplete` (the path is outside HEAD and the pending saves), and the records in it are not read. Files Stemma itself wrote there are pending saves and pass | With such a catalog file there, only clashes among the records read are reported; no passing result for any record | Fails with `uncommitted_changes` and lists the files |
+| Shallow clone (`--depth`) | `unverifiable`, `history_unavailable` | Only clashes are reported; no passing result for any record | As in the first row |
+| Blobless clone whose remote cannot be reached | `unverifiable`, `history_unavailable` once the history check needs an earlier file it does not hold; otherwise as in the repository | Once the history is unverifiable, only clashes are reported; otherwise as in the repository | As in the first row |
 | No `.git` at all | `unverifiable`, `history_unavailable` | Only clashes are reported | Fails with `no_commit`. Files git would ignore are read too |
-| **A new repository with one commit of the files** | **Pass, but only over that one commit**: a catalog line lost earlier in the real history is not found | As in the repository | As in the first row |
+| **A new repository with one commit of the files** | **`catalog.incomplete` passes, but only over that one commit**: a catalog line lost earlier in the real history is not found, and `catalog.revert_resurrected` sees that commit only | **Records pass that would not in the repository**, which gives no passing result after such a loss | As in the first row |
 
 The last row is the one to avoid: its passes look like the repository's, but
 they cover none of its history. Stemma cannot tell such a copy from a new
@@ -70,14 +75,19 @@ blobs where the service cannot reach the remote.
 
 ## Before you start
 
-A project still in the older storage format (`"format": 0` in `stemma.json`) is
-converted on the first write in a clean, committed checkout, and a disposable
-clone is one. The conversion rewrites most of the project's records and source
-files, so those changes would land in the files under review. Each such project
-is therefore converted once, as its own reviewed change, before the worker
-writes to it (decided 2026-12-25): run `stemma migrate --list`, then
-`stemma migrate --apply <digest>`. No switch turns conversion off. A command's
-standard error says so when it converts.
+Each project still in the older storage format (`"format": 0` in `stemma.json`)
+is converted once, as its own reviewed change, before the worker writes to it
+(decided 2026-12-25). On a branch, with everything committed, run
+`stemma migrate --list`, then `stemma migrate --apply <digest>`. Both are refused
+on a detached HEAD.
+
+Without that, what a write does depends on the clone. With a detached HEAD, the
+project is not converted: the write is saved in the older format, and standard
+error says once why conversion did not run. On a branch, the first write in a
+clean clone converts the project, unless `migrate` would refuse, the branch has
+diverged from another, or an earlier conversion was undone. That rewrites most of
+its records and source files, among the files under review, and standard error
+says so. No switch turns conversion off.
 
 ## Which copy of Stemma to run
 
