@@ -812,7 +812,8 @@ project's records by `build report` (CONTRACT-002 B). Its directory holds:
 - The template: paragraphs separated by blank lines. `{{q:<id>}}` is replaced by
   the quotation in curly double quotation marks; `[^<id>,<id>…]` is a note citing
   those quotations; `[^<ids>|<comment>]` adds the author's comment, which may hold
-  `{{q:<id>}}`; `{{bibliography}}` is replaced by the bibliography.
+  `{{q:<id>}}`; `{{bibliography}}` is replaced by the bibliography. In a code
+  span or a fenced block, `{{q:<id>}}` and `[^<id>]` stay as typed.
 
 Neither input may be a file the build writes: `report.md`, `report.typ`,
 `verification.md`, `evidence.json`, `report.pdf`, or `build/notes.json` in the
@@ -919,8 +920,10 @@ own text, in the body and in a note's comment: `#`, `##`, and `###` headings,
 pipe tables with a heading row, bullet lists (nested by indent), `**bold**`,
 `*italic*`, code spans, bare links, and a backslash before a punctuation mark
 that is to be printed. All other text is escaped (G5), so any other Markdown is
-printed as typed. A table's column alignment is not kept. A quotation's words are
-never read as a table, a list, bold, or code.
+printed as typed; a fenced block is too, unless a blank line divides it, since
+the template's paragraphs end there. A table's column alignment is not kept. A
+quotation's words are never read as a table, a list, bold, italic, or code: only
+the words its `italic` lists are set in italic.
 
 **Places by section.** A `section` locator in the form of CONTRACT-001 G that
 names headings, or a number with paragraphs, is printed as the place itself, with
