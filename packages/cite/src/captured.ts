@@ -1,15 +1,25 @@
+// The version of a changing source that was read, put into the citation of it
+// (FR-99, FR-106; CONTRACT-006 G, "Technical citation forms"). It comes from the
+// record of the text a quotation was copied from, and goes into a variable that
+// the pinned style prints. Nothing is guessed: a version with no record of how it
+// was learned is not put into any citation.
 import { type Corpus, isObject, isRetired, type JsonObject, type VersionBasis } from "@stemma/records";
 import type { CslItem } from "./csl.ts";
 
+/** What the record of a captured text says of the version that was read. */
 export interface Captured {
   version?: string;
   basis?: VersionBasis;
+  /** The full commit, for a file of a repository or an address that names one. */
   commit?: string;
+  /** The file's path in its repository. */
   path?: string;
 }
 
 export interface TextVersion {
+  /** What a citation of this text shows. Absent when the records give nothing that can be traced. */
   captured?: Captured;
+  /** A version recorded with no record of how it was learned, which no citation shows. */
   untraced?: string;
 }
 
@@ -21,6 +31,11 @@ const upstreamsOf = (corpus: Corpus, source: unknown, original: JsonObject): Jso
     data?.kind === "upstream" && !isRetired(data) && data.source === source && hashes.has(data.sha256 as string) ? [data] : []));
 };
 
+/**
+ * The version of one source text, from the text's own record of its original,
+ * or where that holds none that can be traced, from the upstream record of the
+ * same original. The record's manifest is read, so the text need not be held.
+ */
 export function versionOfText(corpus: Corpus, text: string): TextVersion {
   const manifest = corpus.texts.get(text)?.manifest.data;
   const original = manifest && isObject(manifest.original) ? manifest.original : undefined;
@@ -39,8 +54,10 @@ export function versionOfText(corpus: Corpus, text: string): TextVersion {
   return untraced === undefined ? {} : { untraced };
 }
 
+/** One detail of the captured version that a citation has to show: the variable it is in, and the words that say it. */
 export interface Shown {
   variable: "version" | "number" | undefined;
+  /** What is added in parentheses where the style prints no such variable for the item. */
   held: string;
 }
 
@@ -49,6 +66,7 @@ export interface Difference { variable: "version" | "number"; record: string; re
 export interface Applied {
   item: CslItem;
   shown: Shown[];
+  /** Where the record states another version or number than the one that was read. */
   differences: Difference[];
 }
 
@@ -60,6 +78,13 @@ const holds = (whole: string, part: string): boolean => {
 };
 const bare = (version: string): string => version.trim().toLowerCase().replace(/^(?:version|v\.?)\s*(?=\d)/, "");
 
+/**
+ * The item with the captured version in it. A commit is the item's number,
+ * "commit <full commit>"; the number of a request for comments is its number;
+ * every other version is its version. What the record already says is kept as
+ * the record writes it. A record that names another version than the one read
+ * does not change what was read, which the citation shows.
+ */
 export function withCaptured(base: CslItem, captured: Captured): Applied {
   const item: CslItem = { ...base };
   const shown: Shown[] = [];
