@@ -1,5 +1,5 @@
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { isIP, isIPv6 } from "node:net";
 
 export const FETCH_LIMITS = { bytes: 200 * 1024 * 1024, milliseconds: 300_000, redirects: 5 };
 
@@ -22,7 +22,7 @@ export const privateAddress = (address: string): boolean => {
   return /^(::1?$|f[cd]|fe[89ab]|ff)/i.test(address);
 };
 
-async function checkAddress(url: URL): Promise<void> {
+async function checkAddress(url: URL): Promise<string[]> {
   if (url.protocol !== "https:") throw new FetchRefused(`Only https addresses are fetched, not ${url.protocol}//.`);
   if (url.username || url.password) throw new FetchRefused("An address with a user name or password is not fetched.");
   const host = url.hostname.replace(/^\[|\]$/g, "");
@@ -33,6 +33,24 @@ async function checkAddress(url: URL): Promise<void> {
     throw new FetchRefused(`The host ${host} could not be found.`);
   }
   if (addresses.some(privateAddress)) throw new FetchRefused(`${host} is a local or private address, which is not fetched.`);
+  return addresses;
+}
+
+async function fetchChecked(url: URL, addresses: string[], userAgent: string, signal: AbortSignal): Promise<Response> {
+  const options = { redirect: "manual", signal } as const;
+  if (isIP(url.hostname.replace(/^\[|\]$/g, ""))) return fetch(url, { ...options, headers: { "user-agent": userAgent } });
+  let failure: unknown;
+  for (const address of addresses) {
+    const target = new URL(url);
+    target.hostname = isIPv6(address) ? `[${address}]` : address;
+    try {
+      return await fetch(target, { ...options, headers: { "user-agent": userAgent, host: url.host }, tls: { serverName: url.hostname } });
+    } catch (error) {
+      failure = error;
+      if (signal.aborted) break;
+    }
+  }
+  throw failure;
 }
 
 export async function fetchBytes(address: string, userAgent: string, limit = FETCH_LIMITS.bytes, kept: readonly number[] = [404]): Promise<{ bytes: Uint8Array; status: number; url: string }> {
@@ -44,10 +62,10 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
   }
   const signal = AbortSignal.timeout(FETCH_LIMITS.milliseconds);
   for (let hop = 0; hop <= FETCH_LIMITS.redirects; hop++) {
-    await checkAddress(url);
+    const addresses = await checkAddress(url);
     let response: Response;
     try {
-      response = await fetch(url, { redirect: "manual", signal, headers: { "user-agent": userAgent } });
+      response = await fetchChecked(url, addresses, userAgent, signal);
     } catch (error) {
       throw new FetchRefused(`The request to ${url.host} failed: ${error instanceof Error ? error.message : "no response"}.`);
     }

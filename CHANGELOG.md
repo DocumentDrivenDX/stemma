@@ -10,6 +10,14 @@ notes GitHub writes from its pull requests.
   so a figure the source lacks is reported. The result names the place of every
   citation it rests on, and the ledger shows it in each of their rows. Dates such
   as `May 3`, `3–5 May`, `03/05/1850` and `1850-05-03` are no longer figures.
+- `stemma init` now changes only the project's own `.gitignore` and
+  `.gitattributes`: it adds its lines to a copy and renames that into place, so
+  another hard link to either file keeps its exact bytes. Existing content and
+  the file mode are kept.
+- A fetch looks each host up once and connects only to an address it has checked,
+  on the first request and after every redirect. When a name has several
+  addresses, the next is asked if one cannot be reached. The certificate is still
+  checked against the name.
 - A `reference.implicit` finding's evidence now carries the match, `exact` or
   `near`, beside the locus of the allusive sentence: CONTRACT-002 C asks the
   finding to name the sentence, the kind and the match, and until now the
