@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { uncommittedResults } from "@stemma/core";
 import { treeState } from "@stemma/workspace";
 import { copyTree, temporary } from "./helpers.ts";
-import { AUTHOR, Book, bundleCli, run } from "./sources-book.ts";
+import { AUTHOR, Book, bundleCli, reefPdf, run } from "./sources-book.ts";
 
 bundleCli();
 
@@ -100,27 +100,50 @@ describe("a disposable clone (FR-112)", () => {
   }, LONG);
 
   test("files under review written into the clone and not committed are not read and fail, while Stemma's own uncommitted saves are read and pass", () => {
-    const { root, commits } = repository();
+    const { book, root, commits } = repository();
     const proposer = clone(root);
     git(proposer, "checkout", "-q", "--detach", commits[1]!);
     const passage = capture(proposer, "warm water");
+    const cited = book.file("cited.json", JSON.stringify({ citation_key: "atoll2026", type: "webpage" }));
+    expect(run(["record", "add", "source", "--input", cited, ...AUTHOR, "--project", proposer]).code).toBeLessThan(2);
+    mkdirSync(join(proposer, "manuscript"));
+    writeFileSync(join(proposer, "manuscript", "chp-000000000001.md"), "# Reef\n\nThe reef grows slowly [@atoll2026].\n");
     const shown = (project: string) => run(["record", "show", passage, "--project", project]).code;
+    const cites = (project: string) => Object.keys(outcomes(project)).filter((k) => k.startsWith("cite.key"));
     expect(shown(proposer)).toBe(0);
-    expect(catalogOnly(outcomes(proposer))).toEqual({ "catalog.incomplete pass": 1, "record.clash pass": 3 });
-    const added = readdirSync(join(proposer, "catalog")).filter((f) => git(proposer, "status", "--porcelain", "--", `catalog/${f}`) !== "");
-    expect(added).toHaveLength(1);
+    expect(catalogOnly(outcomes(proposer))).toEqual({ "catalog.incomplete pass": 1, "record.clash pass": 4 });
+    const added = readdirSync(join(proposer, "catalog")).map((f) => `catalog/${f}`).filter((f) => git(proposer, "status", "--porcelain", "--", f) !== "");
+    expect(added).toHaveLength(2);
 
     const fresh = clone(root);
     git(fresh, "checkout", "-q", "--detach", commits[1]!);
-    copyTree(join(proposer, "catalog", added[0]!), join(fresh, "catalog", added[0]!));
-    expect(catalogOnly(outcomes(fresh))).toEqual({ "catalog.incomplete fail missing_or_invalid": 1 });
+    const proposed = [...added.sort(), "manuscript/chp-000000000001.md"];
+    for (const path of proposed) copyTree(join(proposer, path), join(fresh, path));
+    expect(catalogOnly(outcomes(fresh))).toEqual({ "catalog.incomplete fail missing_or_invalid": 2 });
     expect(shown(fresh)).toBe(5);
+    expect(cites(fresh)).toEqual(["cite.key fail key_unknown"]);
     const state = treeState(fresh);
-    expect(state.changed).toEqual([`catalog/${added[0]}`]);
+    expect(state.changed).toEqual(proposed);
     expect(uncommittedResults(state)[0]!.reason_code).toBe("uncommitted_changes");
     commit(fresh, "the proposal");
-    expect(catalogOnly(outcomes(fresh))).toEqual({ "catalog.incomplete pass": 1, "record.clash pass": 3 });
+    expect(catalogOnly(outcomes(fresh))).toEqual({ "catalog.incomplete pass": 1, "record.clash pass": 4 });
     expect(shown(fresh)).toBe(0);
+    expect(cites(fresh)).toEqual(["cite.key pass"]);
+  }, LONG);
+
+  test("a source.original failure found through an original held in the repository is not reported in a full clone, which holds no original", () => {
+    const { book, root } = repository();
+    const source = book.source("author1850");
+    const plan = { captures: [{ source, file: book.file("reef.pdf", reefPdf()), url: "https://library.invalid/reef.pdf", retrieved_at: "2026-01-05T09:00:00Z" }] };
+    expect(book.run("ingest", "--plan", book.file("plan.json", JSON.stringify(plan)), ...AUTHOR).code).toBeLessThan(2);
+    const text = "sources/author1850/text.md";
+    book.write(text, book.read(text).replace("37 islets", "38 islets"));
+    const manifest = JSON.parse(book.read("sources/author1850/source.md").split("---\n")[1]!);
+    expect(book.run("source", "seal", manifest.id, ...AUTHOR).code).toBe(0);
+    commit(root, "the text edited");
+    const original = (project: string) => Object.keys(outcomes(project)).filter((k) => k.startsWith("source.original"));
+    expect(original(root)).toEqual(["source.original fail conversion_differs"]);
+    expect(original(clone(root))).toEqual(["source.original pass"]);
   }, LONG);
 
   test("a shallow clone and a copy with no git say the catalog history is unverifiable, still report a clash, and check the rest as the repository does", () => {
