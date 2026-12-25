@@ -812,7 +812,13 @@ project's records by `build report` (CONTRACT-002 B). Its directory holds:
 - The template: paragraphs separated by blank lines. `{{q:<id>}}` is replaced by
   the quotation in curly double quotation marks; `[^<id>,<id>…]` is a note citing
   those quotations; `[^<ids>|<comment>]` adds the author's comment, which may hold
-  `{{q:<id>}}`; `{{bibliography}}` is replaced by the bibliography.
+  `{{q:<id>}}`; `{{bibliography}}` is replaced by the bibliography. In a code
+  span or a fenced block, `{{q:<id>}}` and `[^<id>]` stay as typed.
+
+Neither input may be a file the build writes: `report.md`, `report.typ`,
+`verification.md`, `evidence.json`, `report.pdf`, or `build/notes.json` in the
+report's directory. Where `report.json` or the template resolves to one of them,
+the build stops with `report_input` (exit 5) and writes nothing.
 
 A quotation is copied from each passage's address, which must still give the
 passage's `quote.exact`, and the passage must belong to the cited source or the
@@ -888,7 +894,8 @@ within a block, and no line is rejoined, wrapped, or retyped on purpose.
   A table is a Typst table.
 
 **What an output cannot keep** is named by quotation ID, in what `build report`
-prints (`quotation layout: …`, exit 1) and in the changes column of
+prints (`quotation layout: …`; a build then exits 1, and `--check` still exits 0
+where the files are current) and in the changes column of
 `verification.md`, and the files are still written: a line too long to stay one
 line in `report.pdf`; part of a row, printed as lines with its cells not marked;
 rows with different numbers of cells; East Asian characters in a block, which
@@ -906,7 +913,17 @@ by the same rules, sized for its page (G).
 `verification.md` lists, for each note, each passage's address, record, printed
 page, how it was checked, and every change from the source text; and, for each
 cited work, where its details were read, from the source record's change log. It
-is not part of the publication. `report.typ` escapes all text (G5).
+is not part of the publication.
+
+**Markdown the template may hold.** `report.typ` typesets these in the author's
+own text, in the body and in a note's comment: `#`, `##`, and `###` headings,
+pipe tables with a heading row, bullet lists (nested by indent), `**bold**`,
+`*italic*`, code spans, bare links, and a backslash before a punctuation mark
+that is to be printed. All other text is escaped (G5), so any other Markdown is
+printed as typed; a fenced block is too, unless a blank line divides it, since
+the template's paragraphs end there. A table's column alignment is not kept. A
+quotation's words are never read as a table, a list, bold, italic, or code: only
+the words its `italic` lists are set in italic.
 
 **Places by section.** A `section` locator in the form of CONTRACT-001 G that
 names headings, or a number with paragraphs, is printed as the place itself, with

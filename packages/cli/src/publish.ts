@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { CITEPROC_VERSION, type CiteItem, formatCitations, LOCALE, problemWords, STYLE, technicalWords } from "@stemma/cite";
@@ -50,6 +50,8 @@ export function citeFormat(options: Options): number {
   return made.problems.length > 0 ? 1 : 0;
 }
 
+const REPORT_OUTPUTS = ["report.md", "report.typ", "verification.md", "evidence.json", "report.pdf", "build/notes.json"];
+
 export async function buildReportCommand(options: Options, dir: string | undefined): Promise<number> {
   const root = requireProject(options);
   const rel = projectRelative(root, dir ?? "report");
@@ -96,16 +98,21 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   if (!confined || !parentsPlain || !templateStat?.isFile()) {
     throw new InvalidInput(`The template that ${rel}/report.json names, "${name}", is not a plain file inside ${rel}/, so it is not read.`);
   }
+  const notBuilt = (why: string) => {
+    const told = options.check ? " Whether the report's files are current cannot be told." : "";
+    return new CommandError(5, "report_input", `The report was not built: ${why}. Nothing was written.${told}`, [rel]);
+  };
+  for (const [input, path] of [["report.json", specPath], [name, templatePath]] as const) {
+    const real = realpathSync.native(path);
+    const output = REPORT_OUTPUTS.find((file) => existsSync(join(base, file)) && realpathSync.native(join(base, file)) === real);
+    if (output) throw notBuilt(`its input ${rel}/${input} is the file ${rel}/${output}, which the build writes. Rename the input, and name the manuscript's new file in ${rel}/report.json`);
+  }
   const template = readFileSync(templatePath, "utf8");
   let built;
   try {
     built = buildReport(corpus, spec, template, include);
   } catch (error) {
-    if (error instanceof ReportError) {
-      const told = options.check ? " Whether the report's files are current cannot be told." : "";
-      throw new CommandError(5, "report_input", `The report was not built: ${error.message}. Nothing was written.${told}`, [rel]);
-    }
-    throw error;
+    throw error instanceof ReportError ? notBuilt(error.message) : error;
   }
   const problems = [...built.problems.map((p) => `cite.format: ${p}`), ...built.layout.map((p) => `quotation layout: ${p}`)];
   const restricted = storeForChecks(options, root, corpus);
@@ -135,7 +142,7 @@ export async function buildReportCommand(options: Options, dir: string | undefin
       return 1;
     }
     emit(options, { stale, notes: built.notes.length, uncompared, problems }, `${compared.map((n) => `${rel}/${n}`).join(", ")} are current: ${built.notes.length} notes.\n${after}`);
-    return problems.length > 0 ? 1 : 0;
+    return 0;
   }
   const written = new Map([...Object.keys(built.files), "build/notes.json", ...(options.pdf ? ["report.pdf"] : [])]
     .map((name) => [name, safeTarget(root, join(rel, name))] as const));
@@ -155,7 +162,7 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   ensureBuildDir();
   writeByRename(notesTarget, `${JSON.stringify({ notes: built.notes }, null, 1)}\n`);
   const unverified = built.technical > 0 ? [`${technicalWords(built.technical)} ${rel}/verification.md lists them.`] : [];
-  const lines = [...disclosure, `Wrote${Object.keys(built.files).map((n) => `${rel}/${n}`).join(", ")}: ${built.notes.length} notes, about ${built.words} words before the notes.`, ledgerWords(ledger), ...unverified, ...notCompared, ...problems];
+  const lines = [...disclosure, `Wrote ${Object.keys(built.files).map((n) => `${rel}/${n}`).join(", ")}: ${built.notes.length} notes, about ${built.words} words before the notes.`, ledgerWords(ledger), ...unverified, ...notCompared, ...problems];
   if (options.pdf) {
     const data = process.env.STEMMA_DATA;
     if (!data) throw new CommandError(4, "no_data_directory", "The plugin's data directory is not known, so the pinned Typst cannot be found or fetched. Run Stemma through its launcher.");
