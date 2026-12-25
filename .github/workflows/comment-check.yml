@@ -1,11 +1,3 @@
-# Checks comments on added lines against the base branch. Files with the @generated
-# marker are exempt. Uses the bundled script from skills/helix/scripts/check-comments.py.
-#
-# Standard from the owner (2026-12-23), apply exactly: the comment check skips generated files
-# in all projects, covering the HELIX comment gate and each repo's CI comment check. Generated
-# files are identified by a header marker or an explicit path list, not a blanket directory glob.
-# audit.py and the CI gate must use the same rule so their numbers agree: one shared rule,
-# one implementation.
 name: comment-check
 on: pull_request
 permissions:
@@ -20,6 +12,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
       - name: Check comments on added lines
         continue-on-error: true
         env:
