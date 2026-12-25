@@ -6,6 +6,14 @@ import { elements, find, localName, textOf, tree } from "./markup.ts";
 import { type Converted, converterTool, type Identity, PartBuilder, Unconvertible } from "./model.ts";
 import { readZip } from "./zip.ts";
 
+function decoded(address: string): string {
+  try {
+    return decodeURIComponent(address);
+  } catch {
+    throw new Unconvertible("The EPUB's reading order holds an address that cannot be read.");
+  }
+}
+
 export function convertEpub(bytes: Uint8Array): Converted {
   const zip = readZip(bytes);
   const container = zip.text("META-INF/container.xml");
@@ -18,7 +26,7 @@ export function convertEpub(bytes: Uint8Array): Converted {
   const chapters = find(document, "itemref").flatMap((ref) => {
     const item = items.get(ref.attrs.idref);
     if (!item?.href || (item.properties ?? "").split(/\s+/).includes("nav")) return [];
-    const path = posix.join(posix.dirname(rootPath), decodeURIComponent(item.href.split("#")[0]!));
+    const path = posix.join(posix.dirname(rootPath), decoded(item.href.split("#")[0]!));
     const text = zip.text(path);
     if (text === undefined) throw new Unconvertible("The EPUB's reading order names a document it does not hold.");
     return [tree(text, true)];

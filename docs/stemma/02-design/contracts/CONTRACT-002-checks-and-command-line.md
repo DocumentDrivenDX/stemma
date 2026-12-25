@@ -289,7 +289,12 @@ count its pages), `source verify`, and `ingest` (when it captures and when it
 compares again) parse a PDF. `source capture` and `check` do not. Each reading
 is made in a process of its own, which gets the file's bytes, opens no listener,
 makes no request, and writes no file. What the PDF library prints while it loads
-is printed for a command's first reading only.
+is printed for a command's first reading only. `scan release` parses each PDF it
+finds, and `build reviewer` the book it made, in such a process and within the
+limits below. A file past a limit is listed as not read, with the limit, and the
+scan goes on, where the commands above exit 5. The first page of a PDF figure is
+read so too, by a build or a preview, within the memory and time limits: a
+figure past one is not placed, and a labelled box names the figure.
 
 - **Memory bound.** A command that reads a PDF keeps within 4 GiB
   (4,294,967,296 bytes; `doctor` shows it) of resident memory, in two ways. A
@@ -1361,6 +1366,8 @@ data; git history; ignored files not named; decimal commas; scientific notation;
 broken by lines or PDF layout; place names and other words; PDF annotations,
 attachments, and properties; and long source text, which is `package.leak`'s),
 and lists each file not read with why. A clean result is stated not to be proof.
+A PDF is read within the limits of B, "Reading a PDF"; one past them is not read,
+is `unverifiable`, and does not stop the scan.
 It also reads what picture files tell about themselves (C, "Image checks"): of
 a JPEG, PNG, GIF, WebP, TIFF, EPS, or SVG file, and of the JPEG pictures in a
 PDF. It reports `image.metadata` for each file, naming kinds and no value, and
@@ -2399,7 +2406,13 @@ The rules below fill what CONTRACT-006 leaves open (assumptions).
   not bar it, as in `約37人`, and letters after the figure keep today's behavior,
   so `37km`, `37th`, and `37a` still count as the figure 37. Citations that name
   one source count once. A sentence that cites more than one source is `several_citations` for
-  each source.
+  each source. Citation records of one sentence in one document and chapter are
+  read together, as the citations of a chapter's sentence are. A figure result
+  names the place of every citation it rests on, the first one first. Dates are
+  not figures: `3 May`, `3–5 May`, `1850-05-03`, `03/05/1850`, and `May 3` or
+  `May 3–5` where `on` stands before the month or the sentence's end,
+  punctuation, a joining word, an article, or a year follows the day. In `In
+  June 14 boats sank`, 14 is a figure.
 - **Numbers left out** (FR-107; TCH-01; assumptions). A number marked as a
   version, a section or standard number, or another identifier is not a figure
   to find in the source. This applies with or without a manuscript. A number is

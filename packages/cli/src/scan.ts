@@ -1,13 +1,15 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import {
-  embeddedPictureMetadata, findCoordinates, guardedEntries, imageFacts, imageFormat, InvalidInput, lineColumns, type Metadata, metadataReason,
+  findCoordinates, guardedEntries, imageFacts, imageFormat, InvalidInput, LIMITS, lineColumns, type Metadata, metadataReason,
   PDF_METADATA_COVERAGE, printable, renderFindings, type RestrictedMatcher, restrictedMatcher, restrictedResults, result, type Result, sortResults, toldKinds,
 } from "@stemma/core";
 import { digest } from "@stemma/records";
-import { assetDirectory, openPdf } from "@stemma/extract";
+import type { PdfProblem } from "@stemma/extract";
 import { projectFiles, walkFiles } from "@stemma/workspace";
+import { workerCommand } from "./browse.ts";
 import { emit, openCorpus, type Options, requireProject } from "./context.ts";
+import { memoryShare, readInOwnProcess, type TextsReply } from "./pdf-reading.ts";
 import { storeForChecks } from "./restricted-store.ts";
 
 const MOST_BYTES = 200 * 1024 * 1024;
@@ -36,21 +38,21 @@ interface Text { page?: number; text: string }
 
 const startsWith = (bytes: Uint8Array, ...head: number[]): boolean => head.every((b, i) => bytes[i] === b);
 
-export async function pdfText(bytes: Uint8Array): Promise<Text[]> {
-  const { task } = await openPdf(bytes, assetDirectory(), true);
-  try {
-    const document = await task.promise;
-    const pages: Text[] = [];
-    for (let number = 1; number <= document.numPages; number++) {
-      const page = await document.getPage(number);
-      const content = await page.getTextContent();
-      pages.push({ page: number, text: content.items.map((item) => ("str" in item ? `${item.str}${item.hasEOL ? "\n" : ""}` : "")).join("") });
-      page.cleanup();
-    }
-    return pages;
-  } finally {
-    await task.destroy();
-  }
+const PDF_LIMITS_PASSED: Partial<Record<PdfProblem | "too_much_memory", string>> = {
+  too_many_pages: `it has more than the limit of ${LIMITS.parts} pages`,
+  too_much_text: `its text is larger than the limit of ${LIMITS.text_bytes / 1048576} MiB`,
+  too_many_pieces: `it holds more than the limit of ${LIMITS.pdf_pieces.toLocaleString("en-US")} separate pieces of text`,
+  too_slow: `reading it passed the time limit of ${LIMITS.conversion_seconds} seconds`,
+  too_much_memory: `reading it needed more than the limit of ${LIMITS.pdf_memory_bytes / 1073741824} GiB of memory for the whole command`,
+};
+
+export async function pdfTexts(bytes: Uint8Array): Promise<Exclude<TextsReply, { failed: string }>> {
+  const reply = await readInOwnProcess(workerCommand("highlight-worker"), {
+    job: "texts", bytes, memory: memoryShare(),
+    limits: { pages: LIMITS.parts, text_bytes: LIMITS.text_bytes, pieces: LIMITS.pdf_pieces, milliseconds: LIMITS.conversion_seconds * 1000 },
+  });
+  if ("failed" in reply) throw new Error(reply.failed);
+  return reply;
 }
 
 type Read = ({ texts: Text[]; broken?: string } | { not_read: string; failed?: true }) & { metadata?: Metadata; pdf?: true; picture?: true };
@@ -67,13 +69,12 @@ async function readTexts(path: string): Promise<Read> {
     return { not_read: "it cannot be opened", failed: true };
   }
   if (startsWith(bytes, 0x25, 0x50, 0x44, 0x46)) {
-    const metadata = embeddedPictureMetadata(bytes, true);
-    try {
-      const texts = await pdfText(bytes);
-      return texts.some((t) => t.text.trim() !== "") ? { texts, metadata, pdf: true } : { not_read: "a PDF with no text layer", metadata, pdf: true };
-    } catch {
-      return { not_read: "a PDF whose text could not be extracted", failed: true, metadata, pdf: true };
-    }
+    const read = await pdfTexts(bytes);
+    const told = { ...(read.metadata ? { metadata: read.metadata } : {}), pdf: true as const };
+    if ("texts" in read) return read.texts.some((t) => t.text.trim() !== "") ? { texts: read.texts, ...told } : { not_read: "a PDF with no text layer", ...told };
+    const passed = PDF_LIMITS_PASSED[read.problem];
+    const why = `a PDF whose text could not be extracted${passed ? `: ${passed}` : ""}${read.metadata ? "" : ". What its pictures tell about themselves was not looked at either"}`;
+    return { not_read: why, failed: true, ...told };
   }
   const format = imageFormat(bytes);
   if (format !== undefined && format !== "pdf") {
