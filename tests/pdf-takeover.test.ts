@@ -91,7 +91,7 @@ describe("takeover of a PDF chapter through the command", () => {
     const text = command(root, "doctor").out;
     expect(text).toContain("Limits on a fetch: 200 MiB, 300 seconds and 5 redirects.");
     expect(text).toContain("Limits on an archive that a converter opens: 20,000 entries, 100 MiB an entry and 400 MiB expanded.");
-    expect(text).toContain("Limits on a reference library file: 100 MiB a file, 100,000 entries, 64 levels of nesting, 1 MiB a field, 100 MiB of expanded text and 100 faults.");
+    expect(text).toContain("Limits on a reference library file: 100 MiB a file, 100,000 entries, 64 levels of nesting, 1 MiB a field, 104,857,600 characters of expanded text and 100 faults.");
   });
 });
 
