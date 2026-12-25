@@ -11,8 +11,8 @@ table under "What differs".
 
 A clone holds what git holds, and no more. Its checks give the repository's
 results only as far as they rest on files git holds and on the ignore rules the
-project commits. "What a clone lacks" below lists the results that rest on
-anything else.
+project commits. A result that rests on anything else can differ. "What a clone
+lacks" below gives the differences seen, not every one there can be.
 
 ## What Stemma asks git
 
@@ -23,7 +23,7 @@ built.) A clone differs from the repository in what git answers to these:
 
 | What | How | Which results depend on it |
 |---|---|---|
-| The project's files | `git ls-files --cached --others --exclude-standard`. With no repository git can read, every file outside hidden and build folders | `project.binary`, and the files `restricted scan release` searches. Records, source files and chapters are read from their own folders, ignored by git or not; an ignored one is not in a clone |
+| The project's files | `git ls-files --cached --others --exclude-standard`. With no repository git can read, Stemma walks the folders itself: `project.binary` leaves out hidden files and hidden, `build` and `node_modules` folders, while `scan release` leaves out only `.git`, `.stemma` and `node_modules` | `project.binary`, and the files `scan release` searches. Records, source files and chapters are read from their own folders, ignored by git or not; an ignored one is not in a clone |
 | Uncommitted changes | `git status` of the project, and the commit checked out | `build.uncommitted`, in builds only; `check` does not run it |
 | Pending saves | The branch and commit checked out, matched with `.stemma/pending-catalog.json`, where a write that adds catalog files records them, with the clone's real path, branch and commit, until git commits them | `catalog.incomplete` for catalog files not yet committed |
 | Catalog history | Every commit reachable from the checked-out commit, with the earlier catalog files they removed | `catalog.incomplete`, `catalog.revert_resurrected` and the passing results of `record.clash` |
@@ -56,16 +56,23 @@ storage format asks for more, the branch among it (see "Before you start" below)
 ## What a clone lacks
 
 These were seen by comparing `check` in a repository with nothing uncommitted
-and in a full clone of it at the same commit.
+and in a full clone of it at the same commit. Other results that need the same
+missing files can differ too.
 
 | Not in the clone | In the repository | In the clone |
 |---|---|---|
 | Originals kept in `.stemma/originals/`, which `init` has git ignore | `source.original` converts the original again, and fails with `conversion_differs` where the text differs from it | `source.original` makes no fresh conversion. It passes where no comparison is recorded, and its evidence says that this says nothing about the text against the original. A comparison recorded in the project is still used: a difference it holds fails in the clone too, and one made before the text last changed is `unverifiable`, `comparison_stale` |
-| Source text kept out of git ([FR-104](stemma/01-frame/prd.md)) | The checks read the text | `source.pages` is `unverifiable`, `not_held`; `source.changed` is `unverifiable`, `record_unreadable`; `meta.source`, `source.held`, `source.original` and `locator.extent` are `unverifiable`, `text_not_held`; `quote.present` and `number.present` are `unverifiable`, `text_unavailable`; `quote.page` and `source.labels` give no result; `record.valid` gives no result for the text file, so one passing result fewer |
+| Source text kept out of git ([FR-104](stemma/01-frame/prd.md)) | The checks read the text | `source.pages` is `unverifiable`, `not_held`; `source.changed` is `unverifiable`, `record_unreadable`; `meta.source`, `source.held`, `source.original` and `locator.extent` are `unverifiable`, `text_not_held`; `quote.present`, `number.present` and `support.current` are `unverifiable`, `text_unavailable`; `meta.resolver` can be `unverifiable`, `set_date` where it passes in the repository; `quote.page`, `source.labels` and `source.footnotes` give no result; `record.valid` gives no result for the text, page and section files that are absent, so one passing result fewer for each such file |
 | Picture files in an ignored folder, such as `images/` | `image.resolution` and `image.metadata` read the picture | Both are `unverifiable`, `image_unreadable` |
-| Ignore rules only the repository has, in `.git/info/exclude` or a user-wide ignore file | Where such a rule matches catalog files, `catalog.incomplete` fails with `ignored_segment` for each | `catalog.incomplete` passes |
+| The store of restricted locations' values, in the user's configuration folder | `restricted.leak` fails with `value_found` where a file of the project holds a stored value | Checked by a user who does not have the store, `restricted.leak` is `unverifiable`, `store_absent`, where a location needs it, and the value is not reported |
+| Ignore rules in the repository's `.git/info/exclude` | Where such a rule matches catalog files, `catalog.incomplete` fails with `ignored_segment` for each | `catalog.incomplete` passes |
 
-A clone does not cover these results. For the first three rows it does if the
+A user-wide ignore file belongs to whoever runs the check, not to the repository.
+The same user gets the same `ignored_segment` findings in the repository and in
+the clone. Where the service runs as another user or on another computer, they
+can appear in one and not in the other.
+
+A clone does not cover these results. For the first four rows it does if the
 service supplies the missing files at the same paths; where it does not, a pass
 from `source.original` in the clone does not say that it passes in the
 repository.
@@ -89,13 +96,20 @@ nothing.
 |---|---|---|---|
 | Full clone, base commit checked out, files under review committed locally | As in the repository | As in the repository | Passes, and names the local commit, which exists only in the clone |
 | The same, with the files under review written in and **not committed** | A catalog file Stemma did not write in this clone fails `catalog.incomplete` (the path is outside HEAD and the pending saves), and the records in it are not read. Files Stemma itself wrote there are pending saves and pass | With such a catalog file there, only clashes among the records read are reported; no passing result for any record | Fails with `uncommitted_changes` and lists the files |
-| Shallow clone (`--depth`) | `unverifiable`, `history_unavailable` | Only clashes are reported; no passing result for any record | As in the first row |
-| Blobless clone whose remote cannot be reached | `unverifiable`, `history_unavailable` once the history check needs an earlier file it does not hold; otherwise as in the repository | Once the history is unverifiable, only clashes are reported; otherwise as in the repository | As in the first row |
-| No `.git` at all | `unverifiable`, `history_unavailable` | Only clashes are reported | Fails with `no_commit`. `project.binary` also reports binary files in the copy that git would ignore, and does not look in hidden, `build` or `node_modules` folders, so a tracked binary file in one is reported in the repository and not in the copy |
+| Shallow clone (`--depth`) | `unverifiable`, `history_unavailable`, where the copy holds catalog files (see below) | Only clashes are reported; no passing result for any record | As in the first row |
+| Blobless clone whose remote cannot be reached | `unverifiable`, `history_unavailable` once the history check needs an earlier file it does not hold, where the copy holds catalog files (see below); otherwise as in the repository | Once the history is unverifiable, only clashes are reported; otherwise as in the repository | As in the first row |
+| No `.git` at all | `unverifiable`, `history_unavailable`, where the copy holds catalog files (see below) | Only clashes are reported | Fails with `no_commit`. `project.binary` also reports binary files in the copy that git would ignore, and does not look at hidden files, or in hidden, `build` or `node_modules` folders, so a tracked binary file there is reported in the repository and not in the copy |
 | **A new repository with one commit of the files** | **`catalog.incomplete` passes, but only over that one commit**: a catalog line lost earlier in the real history is not found, and `catalog.revert_resurrected` sees that commit only | **Records pass that would not in the repository**, which gives no passing result after such a loss | As in the first row |
 
-The last row is the one to avoid: its passes look like the repository's, but
-they cover none of its history. Stemma cannot tell such a copy from a new
+Where the commit checked out holds no catalog file and earlier ones did, the
+repository reports the loss with `catalog.incomplete`, but that check gives no
+result in a shallow clone, in a blobless clone cut off from its remote, or with no
+git. `catalog.revert_resurrected` is then `unverifiable` in a clone whose history
+shows the removal, and gives no result in the others. No result from these checks
+is not a sign that nothing was lost.
+
+The last row of the table is the one to avoid: its passes look like the
+repository's, but they cover none of its history. Stemma cannot tell such a copy from a new
 project that has one commit, and does not try to detect it (decided
 2026-12-25): the service clones with full history instead.
 

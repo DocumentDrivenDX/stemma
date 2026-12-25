@@ -73,14 +73,16 @@ Bun 1.4.5 works too, if you pin the action to a commit.
 - **No network.** `check` works offline.
 - **git, where it can use it.** Like every command, `check` lists the project's
   files with `git` when the project is in a repository git can read, and
-  otherwise looks at every file outside hidden and build folders. GitHub's
-  runners have git, and `actions/checkout` makes such a repository. It fetches
-  one commit unless told otherwise, and in such a shallow clone of a project with
-  a catalog in its history the catalog checks (`catalog.incomplete`,
-  `catalog.revert_resurrected`) say `unverifiable`: give it `fetch-depth: 0`
-  for them to read the history.
-  [disposable-clone.md](disposable-clone.md) lists what else differs in a copy, and
-  the files and results a clone lacks.
+  otherwise looks at every file that is not hidden, outside hidden, `build` and
+  `node_modules` folders. GitHub's runners have git, and `actions/checkout`
+  makes such a repository. It fetches
+  one commit unless told otherwise, and in such a shallow clone of a project that
+  holds catalog files the catalog checks (`catalog.incomplete`,
+  `catalog.revert_resurrected`) say `unverifiable`. Where that
+  commit holds none and earlier ones did, they give no result. Give it
+  `fetch-depth: 0` for them to read the history.
+  [disposable-clone.md](disposable-clone.md) says what else was seen to differ in
+  a copy, and what a clone lacks.
 - **It writes one file:** the full report, at `.stemma/reports/check.json`
   inside the project.
 

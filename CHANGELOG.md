@@ -10,15 +10,15 @@ notes GitHub writes from its pull requests.
   under review committed locally checks as the repository does, as far as the
   checks rest on files git holds and on the ignore rules the project commits.
   [docs/disposable-clone.md](docs/disposable-clone.md) says what a clone lacks,
-  such as originals and source text kept out of git, and which checks then
-  differ. It also says which checks differ with files left uncommitted, in a
-  shallow or blobless clone, with no git, and in a one-commit snapshot, whose
+  such as originals and source text kept out of git, and which checks were seen
+  to differ then. It also says which checks differ with files left uncommitted,
+  in a shallow or blobless clone, with no git, and in a one-commit snapshot, whose
   catalog checks cover that commit only. Such a service clones with full
   history, has each project in the older format converted once as its own
   reviewed change before its worker writes, and runs passage and conversion
   commands from the plugin tree. The CI example in
   `docs/release-file.md` now fetches the whole history, since a shallow checkout
-  leaves the catalog checks of a project with a catalog unverifiable.
+  leaves the catalog checks of a project that holds catalog files unverifiable.
 - `number.present` reads the citation records of one sentence together, as it
   reads a chapter's citations: two records that name one source give one result,
   so a figure the source lacks is reported. The result names the place of every
