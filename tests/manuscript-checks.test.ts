@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CURRENCY_TOKENS, dependants, KEYED_FROM, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
+import { buildLedger, CURRENCY_TOKENS, dependants, KEYED_FROM, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
 import { dataIdentity } from "@stemma/graph";
 import { AT, citation, content, OTHER, project, type Page, type Rec, standard, VOLUME } from "./source-view-fixture.ts";
@@ -233,6 +233,20 @@ describe("citations in a chapter file", () => {
     const text = "It held 12 islets in 40 bays, with 99 reefs and 7 wrecks.";
     expect(figures(twice(text, { key: "volume1850", quotation: "12 islets" }, { key: "volume1850", quotation: "held 12 islets in 40 bays" })))
       .toEqual([["cit-samesentenc1", "fail", "figure_absent", "99, 7", true]]);
+  });
+
+  test("a figure finding is in the ledger row of every citation it rests on, and of no other", () => {
+    const rows = (c: Corpus) => buildLedger(c, { stemmaVersion: "0" }).rows
+      .map((r) => [r.status, r.findings.filter((f) => f.check === "number.present").map((f) => f.finding_key)]);
+    const chapter = corpus(`# A chapter\n\nIt lists 63[@volume1850 page="1"] and 64.[@volume1850 page="2"] The reef was old.[@volume1850 page="1"]\n`);
+    const [found, ...more] = of(run(chapter).results, "number.present");
+    expect(more).toEqual([]);
+    expect(found!.evidence.filter((e) => e.name === "manuscript_position").map((e) => e.value)).toEqual([`${PATH}, line 3, column 12`, `${PATH}, line 3, column 42`]);
+    expect(rows(chapter)).toEqual([["stale", [found!.finding_key]], ["stale", [found!.finding_key]], ["not_checked", []]]);
+
+    const records = corpus(undefined, { records: twice("The rim held 99 islets.", { key: "volume1850", ...page("1") }, { key: "volume1850", ...page("2") }) });
+    const [recordedOnce] = of(run(records).results, "number.present");
+    expect(rows(records)).toEqual([["stale", [recordedOnce!.finding_key]], ["stale", [recordedOnce!.finding_key]]]);
   });
 
   test("a figure counts in the source unless a letter stands against it, save a whole currency code or abbreviation", () => {

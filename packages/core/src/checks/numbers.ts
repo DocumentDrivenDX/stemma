@@ -162,7 +162,7 @@ function sentenceNumbers(corpus: Corpus, texts: SourceTexts): { sentence: Citing
   }));
 }
 
-interface Cite { use: Use; locators: (JsonObject | undefined)[]; figures: string[]; leftOut: LeftOut[]; several: boolean }
+interface Cite { uses: Use[]; figures: string[]; leftOut: LeftOut[]; several: boolean }
 
 function figureCitations(corpus: Corpus, texts: SourceTexts): Cite[] {
   return sentenceNumbers(corpus, texts).flatMap(({ sentence, numbers: { figures, leftOut } }) => {
@@ -172,8 +172,8 @@ function figureCitations(corpus: Corpus, texts: SourceTexts): Cite[] {
       if (use.matches.length !== 1) return [];
       const id = idOf(use.matches[0]!);
       const existing = seen.get(id);
-      if (existing) { existing.locators.push(use.locator); return []; }
-      const cite = { use, locators: [use.locator], figures, leftOut, several: sentence.several };
+      if (existing) { existing.uses.push(use); return []; }
+      const cite = { uses: [use], figures, leftOut, several: sentence.several };
       seen.set(id, cite);
       return [cite];
     });
@@ -189,17 +189,20 @@ export function numbersLeftOut(corpus: Corpus, texts = new SourceTexts(corpus)):
 }
 
 export function numberResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
-  return groupedByKey(figureCitations(corpus, texts), ({ use }) => idOf(use.matches[0]!)!, ({ use, locators, figures, leftOut, several }) => {
+  return groupedByKey(figureCitations(corpus, texts), ({ uses }) => idOf(uses[0]!.matches[0]!)!, ({ uses, figures, leftOut, several }) => {
+    const use = uses[0]!;
+    const places = new Map(uses.map(({ where }) => [where[0]!.value, where[0]!]));
+    places.delete(use.where[0]!.value);
     const source = idOf(use.matches[0]!)!;
     const { views, unusable } = texts.of(source);
     const missing = figures.filter((f) => !views.some((v) => present(v.streams.main.text, f) || present(v.streams.notes.text, f)));
-    const misplaced = missing.length === 0 ? figures.flatMap((f) => { const reading = pageReading(views, locators, f); return reading?.verdict === "off_page" ? [{ figure: f, places: reading.places }] : []; }) : [];
+    const misplaced = missing.length === 0 ? figures.flatMap((f) => { const reading = pageReading(views, uses.map((u) => u.locator), f); return reading?.verdict === "off_page" ? [{ figure: f, places: reading.places }] : []; }) : [];
     const outcome = several || views.length === 0 || (missing.length > 0 && unusable > 0) ? "unverifiable"
       : missing.length > 0 || misplaced.length > 0 ? "fail" : "pass";
     const reason = several ? "several_citations" : outcome === "unverifiable" ? "text_unavailable"
       : outcome === "fail" ? (missing.length > 0 ? "figure_absent" : "figure_on_wrong_page") : undefined;
     const evidence: Evidence[] = [
-      ...use.where,
+      ...use.where, ...places.values(),
       { name: "key", class: "metadata", value: use.key ?? String(use.matches[0]!.data!.citation_key ?? source) },
       { name: "figures", class: "manuscript", value: figures.join(", ") },
       ...(outcome === "fail" && missing.length > 0 ? [{ name: "not_found", class: "manuscript" as const, value: missing.join(", ") }] : []),
