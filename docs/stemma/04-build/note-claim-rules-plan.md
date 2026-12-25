@@ -1,5 +1,14 @@
 # Implementation plan: iteration 2, note and claim rules and review marks
 
+Status: done, on main (iteration 2). The three defects below are fixed
+(`tests/notes-claims.test.ts`). The "no edit command" default was superseded:
+`record edit` exists
+(`packages/cli/src/commands/record.ts`, `packages/cli/src/edit.ts`; the kept mark
+is tested in `tests/record-changes.test.ts`, the command in
+`tests/auto-convert.test.ts`) and build iterations row 2 records that it keeps a
+review mark through a person's edit, so FR-23 is met for that path; an edit by
+hand still reads as unreviewed.
+
 FR-20, FR-21, FR-23. Planned by an Opus pass over the code.
 
 ## Already built

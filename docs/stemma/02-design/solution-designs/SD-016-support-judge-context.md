@@ -14,7 +14,10 @@ ddx:
 
 # Solution design: the support judge sees surrounding context
 
-Status: proposed. Design only; no code changes. Owner direction (15 Dec 2026):
+Status: built. The slices are on main (`packages/core/src/support-context.ts`,
+`tests/support-context.test.ts`, `tests/benchmark/`); the measured result is the
+"Gate result (slice 9)" paragraph in section 5. The owner questions below are
+still open. Owner direction (15 Dec 2026):
 capture enough context to represent each reference, detect implicit or subtle
 references in text, close failure modes, and measure quantitatively.
 
