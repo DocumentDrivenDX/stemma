@@ -100,14 +100,17 @@ absent (exit 4 if it cannot) and then runs
   commit. Other copies differ, and the differences are part of this contract:
   - Files under review written in and left uncommitted: a catalog segment Stemma
     did not write in that clone fails `catalog.incomplete`, its records are not
-    read, and `record.clash` reports clashes only; `build.uncommitted` fails with
-    `uncommitted_changes`. Segments Stemma wrote there are pending saves (Data
+    read, so no check gives a result for them and a reference to one is
+    reported as to a missing record, and `record.clash` reports clashes only;
+    `build.uncommitted` fails with `uncommitted_changes`. Segments Stemma wrote there are pending saves (Data
     Design, Consistency) and pass.
   - A shallow clone, a copy with no `.git`, or a blobless clone that cannot fetch
     an earlier segment the history walk needs: `catalog.incomplete` and
     `catalog.revert_resurrected` are `unverifiable` with `history_unavailable`,
     and `record.clash` reports clashes only. With no `.git`, `build.uncommitted`
-    fails with `no_commit`, and files git would ignore are read.
+    fails with `no_commit`, and `project.binary` also reports binary files that
+    git would ignore. In a blobless clone that can fetch, git itself may fetch
+    earlier segments from the remote while Stemma reads the history.
   - A new repository holding one commit of the files: the catalog checks cover
     that commit only, so a line lost earlier in the real history is not found,
     and `record.clash` passes records that get no passing result in the

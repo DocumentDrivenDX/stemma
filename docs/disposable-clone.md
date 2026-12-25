@@ -18,7 +18,7 @@ built.) A clone differs from the repository in what git answers to these:
 
 | What | How | Which results depend on it |
 |---|---|---|
-| The project's files | `git ls-files --cached --others --exclude-standard`. With no repository git can read, every file outside hidden and build folders | What every command reads |
+| The project's files | `git ls-files --cached --others --exclude-standard`. With no repository git can read, every file outside hidden and build folders | `project.binary`, and the files `restricted scan release` searches. Records, source files and chapters are read from their own folders, ignored by git or not |
 | Uncommitted changes | `git status` of the project, and the commit checked out | `build.uncommitted`, in builds only; `check` does not run it |
 | Pending saves | The branch and commit checked out, matched with `.stemma/pending-catalog.json`, where a write that adds catalog files records them, with the clone's real path, branch and commit, until git commits them | `catalog.incomplete` for catalog files not yet committed |
 | Catalog history | Every commit reachable from the checked-out commit, with the earlier catalog files they removed | `catalog.incomplete`, `catalog.revert_resurrected` and the passing results of `record.clash` |
@@ -51,7 +51,15 @@ storage format asks for more, the branch among it (see "Before you start" below)
 ## What differs
 
 Each row is compared with `check` run on the repository itself at the same
-commit. Checks not named here give the same results in every row.
+commit, for a project in the current storage format, which keeps its records in
+`catalog/`. A project still in the older format, with no catalog in its history,
+gets no result from the `catalog` checks or `record.clash` in any copy.
+
+Checks not named here give the same results in every row, with one exception.
+Where files are left uncommitted and records are not read, no check gives a
+result for those records, and a check on something that refers to one treats it as
+missing: `cite.key` fails with `key_unknown` for a citation of such a source.
+
 `catalog.revert_resurrected` never passes: it gives no result when it finds
 nothing.
 
@@ -61,7 +69,7 @@ nothing.
 | The same, with the files under review written in and **not committed** | A catalog file Stemma did not write in this clone fails `catalog.incomplete` (the path is outside HEAD and the pending saves), and the records in it are not read. Files Stemma itself wrote there are pending saves and pass | With such a catalog file there, only clashes among the records read are reported; no passing result for any record | Fails with `uncommitted_changes` and lists the files |
 | Shallow clone (`--depth`) | `unverifiable`, `history_unavailable` | Only clashes are reported; no passing result for any record | As in the first row |
 | Blobless clone whose remote cannot be reached | `unverifiable`, `history_unavailable` once the history check needs an earlier file it does not hold; otherwise as in the repository | Once the history is unverifiable, only clashes are reported; otherwise as in the repository | As in the first row |
-| No `.git` at all | `unverifiable`, `history_unavailable` | Only clashes are reported | Fails with `no_commit`. Files git would ignore are read too |
+| No `.git` at all | `unverifiable`, `history_unavailable` | Only clashes are reported | Fails with `no_commit`. `project.binary` also reports binary files that git would ignore |
 | **A new repository with one commit of the files** | **`catalog.incomplete` passes, but only over that one commit**: a catalog line lost earlier in the real history is not found, and `catalog.revert_resurrected` sees that commit only | **Records pass that would not in the repository**, which gives no passing result after such a loss | As in the first row |
 
 The last row is the one to avoid: its passes look like the repository's, but

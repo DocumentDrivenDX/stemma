@@ -93,7 +93,7 @@ describe("a disposable clone (FR-112)", () => {
     const local = commit(at, "the proposal");
     const state = treeState(at);
     expect(state).toEqual({ available: true, commit: local, changed: [] });
-    expect(uncommittedResults(state)[0]!.outcome).toBe("pass");
+    expect(uncommittedResults(state)[0]).toMatchObject({ outcome: "pass", evidence: [{ name: "commit", value: local }] });
     git(root, "fetch", "-q", at, "HEAD");
     git(root, "checkout", "-q", "--detach", local);
     expect(results(at)).toEqual(results(root));
