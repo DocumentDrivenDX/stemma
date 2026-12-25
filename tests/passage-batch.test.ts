@@ -64,6 +64,25 @@ describe("a table row by its label", () => {
   }, 60_000);
 });
 
+describe("words that are cells of one table row", () => {
+  test("are answered with the row form to use", () => {
+    const { book, source } = project();
+    const row = '--row "Toy Store" --table "Databases in use"';
+    const apart = book.run("passage", "find", "--source", source, "Toy Store 12.4%");
+    expect(apart.code).toBe(1);
+    expect(apart.out).toContain(row);
+    expect(book.run("passage", "find", "--source", source, "310").out).toContain(`in one cell of a table row. To capture the whole row: ${row}`);
+    expect(book.run("passage", "find", "--source", source, "Toy Store 310 12.4%").out).not.toContain("--row");
+    expect(book.run("passage", "find", "--source", source, "Respondents named").out).not.toContain("--row");
+
+    const input = book.file("cells.jsonl", [JSON.stringify({ source: "survey", words: "Toy Store 12.4%" }), JSON.stringify({ source, words: "310" })].join("\n"));
+    const lines = book.json("passage", "capture", "--input", input).json.lines;
+    expect(lines.map((l: { outcome: string }) => l.outcome)).toEqual(["none", "would_capture"]);
+    expect(lines[0].hint).toContain('{"source":"survey","row":"Toy Store","table":"Databases in use"}');
+    expect(lines[1].hint).toContain(row);
+  }, 60_000);
+});
+
 describe("many passages in one run", () => {
   test("reads JSON lines and says which lines it cannot read", () => {
     expect(readBatch('# a comment\n\n{"source":"survey","words":"x"}\n{"source":"survey","row":"r","table":"t"}\nnot json\n{"source":"s"}\n{"source":"s","words":"w","row":"r"}\n{"source":"s","words":"w","extra":1}'))

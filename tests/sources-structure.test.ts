@@ -109,6 +109,23 @@ describe("structure checks (FR-87)", () => {
     expect(verdicts(book.check(), "source.footnotes")).toEqual(["fail marker_without_note", "fail note_without_marker", "pass"]);
   });
 
+  test("a web page with only markers or only notes is not paired, and the report says so", () => {
+    const book = new Book();
+    const pages = { notes: '<div class="footnote">1 A disclaimer.</div>', markers: '<p>Fast<a class="noteref" href="#x">1</a>.</p>' };
+    for (const [key, body] of Object.entries(pages)) {
+      const source = book.source(key);
+      const file = book.file(`${key}.html`, `<!doctype html><html><head><title>Invented</title></head><body><main><h1>Invented</h1><p>Words.</p>${body}</main></body></html>`);
+      book.run("source", "capture", file, "--source", source, ...AUTHOR, ...ACQUIRED);
+      expect(book.convert(file, source).code).toBeLessThan(2);
+    }
+    const found = of(book.check(), "source.footnotes");
+    expect(found.map((r) => r.outcome)).toEqual(["pass", "pass"]);
+    expect(found.flatMap((r) => evidence(r, "coverage")).sort()).toEqual([
+      "note pairing not checked for a web page whose markup gave note markers and no notes",
+      "note pairing not checked for a web page whose markup gave notes and no note markers",
+    ]);
+  }, 60_000);
+
   test("coordinates in a source file are one finding for that source file, with every position and no value", () => {
     const book = new Book();
     const source = book.source("atlas");

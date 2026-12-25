@@ -4,7 +4,7 @@ import { result } from "../findings.ts";
 import { active } from "./bibliography.ts";
 import type { Evidence, Result } from "../report.ts";
 import { numberOf } from "./locators.ts";
-import { foldName } from "./metadata.ts";
+import { foldName, isWebManifest } from "./metadata.ts";
 import { itemOf, subjectOf } from "./records.ts";
 
 const at = (name: string, value: string): Evidence => ({ name, class: "location", value });
@@ -124,7 +124,14 @@ export function footnoteResults(corpus: Corpus): Result[] {
     const groups = text.manifest.data!.paged === true
       ? text.parts.map((p) => ({ name: `index ${p.index}`, path: p.path, ...noteMarks(p.blocks) }))
       : [{ name: "the text", path: text.manifest.path, ...noteMarks(text.parts.flatMap((p) => p.blocks)) }];
-    if (!groups.some((g) => g.markers.length > 0 || g.notes.length > 0)) return [];
+    const marked = groups.some((g) => g.markers.length > 0);
+    const noted = groups.some((g) => g.notes.length > 0);
+    if (!marked && !noted) return [];
+    if (marked !== noted && isWebManifest(text.manifest.data!)) {
+      const seen = marked ? "note markers and no notes" : "notes and no note markers";
+      return [result({ ...common(check, text), outcome: "pass", locus: id, evidence: [at("source_text", text.manifest.path),
+        meta("coverage", `note pairing not checked for a web page whose markup gave ${seen}`)] })];
+    }
     const paired = groups.map((group) => ({ ...group, notes: group.notes.map((n) => ({ ...n, used: false })), left: [] as string[] }));
     for (const group of paired) {
       for (const label of group.markers) {

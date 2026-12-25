@@ -154,7 +154,7 @@ function titlePages(view: TextView, title: string): { indexes: number[]; text: s
 
 const WEB_TYPES = ["text/html", "application/xhtml+xml"];
 
-const isWebManifest = (data: JsonObject): boolean => isObject(data.conversion) && data.conversion.method === "markup"
+export const isWebManifest = (data: JsonObject): boolean => isObject(data.conversion) && data.conversion.method === "markup"
   && isObject(data.original) && list(data.original.files).some((f) => WEB_TYPES.includes(String(f.media_type)));
 export const isWebPage = (view: TextView): boolean => isWebManifest(view.loaded.manifest.data!);
 

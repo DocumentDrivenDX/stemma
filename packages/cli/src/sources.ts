@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  activeTexts, type FreshComparison, partDigest, reconversions, applyPageMap, findSource, sourceIdOf, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, chapterListAddress, coverageOf, currentReview, searchPassages, InvalidInput, LIMITS, lookupAddress,
+  activeTexts, type FreshComparison, partDigest, reconversions, applyPageMap, findSource, sourceIdOf, holdersOf, type SourceTextPlan, upstreamOf, asConverted, capturePassage, chapterListAddress, coverageOf, currentReview, rowHint, searchPassages, InvalidInput, LIMITS, lookupAddress,
   type OriginalTie, parsePageMap, planComparison, planLabel, planResolution, planReview, planSeal, planSourceText, printable,
   PROPOSAL, type Proposal, readChapterList, readLookup, renderCoverage, type Resolver, RESOLVERS, resolverFor, type ReviewRequest, normalizeText, SourceTexts,
   blobWords, checkRepositoryName, repositoryFile, type RepositoryName, sameRepositoryFile, outermostNumbers,
@@ -543,6 +543,7 @@ export function passageFind(options: Options, words: string | undefined): number
   const { found, total } = searchPassages(corpus, source, words);
   const texts = new SourceTexts(corpus);
   const unusable = texts.of(source).unusable;
+  const hint = rowHint(texts, source, options.source, words, found.filter((f) => f.match !== "loose"));
   const lines = found.length === 0 ? ["The words were not found in this source's text."] : found.flatMap((f) => [
     `${f.address}`,
     `  ${printable(f.places.join("; "))}; ${f.match === "loose" ? "loose match (another case, or part of a word)" : `${f.match} match`}${f.locator ? `; ${f.locator.label} ${printable(f.locator.value)}` : "; no locator can be copied here"}`,
@@ -550,11 +551,12 @@ export function passageFind(options: Options, words: string | undefined): number
     `  quoted data: ${printable(f.quotation)}`,
     ...(f.columns ? [`  its table's header rows (not quoted): ${printable(f.columns.split("\n").filter((l) => !/^\|(?: --- \|)+$/.test(l)).join(" "))}`] : [])]);
   if (total > found.length) lines.push(`${total - found.length} further place(s) are not listed. Give more of the words to narrow the search.`);
+  if (hint) lines.push(printable(hint));
   if (unusable > 0) {
     const absent = texts.idsOf(source).filter((id) => texts.notHeld([id])).length;
     lines.push(`${unusable} source file(s) of this source ${absent === unusable ? "have no text here" : "are damaged or have no text here"} and were not searched.`);
   }
-  emit(options, { found, total, unusable }, `${lines.join("\n")}\n`);
+  emit(options, { found, total, unusable, ...(hint ? { hint } : {}) }, `${lines.join("\n")}\n`);
   return found.length === 0 ? 1 : 0;
 }
 

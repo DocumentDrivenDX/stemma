@@ -34,6 +34,8 @@ export function passageRow(options: Options): number {
   return reportRecords(options, written(root, [record.path]), `${head}\n`, result);
 }
 
+const hintLines = (line: BatchLine): string[] => (line.hint ? [`  ${printable(line.hint)}`] : []);
+
 const entryWords = (line: BatchLine): string => {
   const entry = line.entry;
   if (!entry) return "";
@@ -47,7 +49,7 @@ function lineText(line: BatchLine): string[] {
     case "captured":
     case "would_capture":
       return [`${at}: ${line.outcome === "captured" ? `captured ${line.passage}` : "would capture"} ${entryWords(line)}`,
-        `  ${line.address}; ${line.locator!.label} ${printable(line.locator!.value)}`, `  as a quotation: ${printable(line.quotation!)}`, ...columnLines(line.columns)];
+        `  ${line.address}; ${line.locator!.label} ${printable(line.locator!.value)}`, `  as a quotation: ${printable(line.quotation!)}`, ...columnLines(line.columns), ...hintLines(line)];
     case "already":
       return [`${at}: ${entryWords(line)} is already captured as ${line.passage}`];
     case "repeated":
@@ -56,7 +58,7 @@ function lineText(line: BatchLine): string[] {
       return [`${at}: not read: ${printable(line.reason!)}`];
     default:
       return [`${at}: not captured, ${entryWords(line)}: ${printable(line.reason!)}${line.total !== undefined && line.total > 0 ? ` (${line.total} found)` : ""}`,
-        ...(line.candidates ?? []).map((c) => `  ${printable(c)}`)];
+        ...(line.candidates ?? []).map((c) => `  ${printable(c)}`), ...hintLines(line)];
   }
 }
 
