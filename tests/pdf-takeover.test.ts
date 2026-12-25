@@ -82,6 +82,18 @@ describe("takeover of a PDF chapter through the command", () => {
     expect(JSON.parse(command(root, "doctor", "--format", "json").out).pdf_manuscript_limits).toEqual(PDF_MANUSCRIPT_LIMITS);
     expect(command(root, "doctor").out).toContain(`Limits on a PDF manuscript: 200 MiB a file, ${PDF_MANUSCRIPT_LIMITS.pages} pages`);
   });
+
+  test("doctor publishes the fetch, archive and library limits", () => {
+    const { root } = project();
+    const info = JSON.parse(command(root, "doctor", "--format", "json").out);
+    expect(info.fetch_limits).toEqual({ bytes: 209_715_200, milliseconds: 300_000, redirects: 5 });
+    expect(info.archive_limits).toEqual({ entries: 20_000, entry_bytes: 104_857_600, total_bytes: 419_430_400 });
+    expect(info.library_limits).toEqual({ file_bytes: 104_857_600, entries: 100_000, depth: 64, field_bytes: 1_048_576, expanded_utf16_units: 104_857_600, faults: 100 });
+    const text = command(root, "doctor").out;
+    expect(text).toContain("Limits on a fetch: 200 MiB, 300 seconds and 5 redirects.");
+    expect(text).toContain("Limits on an archive that a converter opens: 20,000 entries, 100 MiB an entry and 400 MiB expanded.");
+    expect(text).toContain("Limits on a reference library file: 100 MiB a file, 100,000 entries, 64 levels of nesting, 1 MiB a field, 104,857,600 UTF-16 code units of expanded text and 100 faults.");
+  });
 });
 
 describe("US-117-AC16: a quotation with a hyphen that a PDF kept at a line end", () => {

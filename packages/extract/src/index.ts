@@ -102,6 +102,7 @@ export async function readPdfPages(
 }
 
 export { openPdf } from "./pdf-open.ts";
+export { ZIP_LIMITS } from "./zip.ts";
 export * from "./convert.ts";
 export * from "./stamps.ts";
 export * from "./model.ts";

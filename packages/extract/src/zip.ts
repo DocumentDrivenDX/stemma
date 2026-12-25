@@ -1,7 +1,7 @@
 import { inflateRawSync } from "node:zlib";
 import { Unconvertible } from "./model.ts";
 
-export const ZIP_LIMITS = { entries: 20_000, entry_bytes: 100 * 1024 * 1024, total_bytes: 400 * 1024 * 1024 };
+export const ZIP_LIMITS = { entries: 20_000, entry_bytes: 100 * 1024 * 1024, total_bytes: 400 * 1024 * 1024 } as const;
 
 export interface Zip {
   names: string[];
