@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 import * as dns from "node:dns/promises";
 import { canonical, type Corpus, loadCorpus } from "@stemma/records";
 import { SourceTexts, runChecks } from "@stemma/core";
-import { fetchBytes, FetchRefused } from "@stemma/workspace";
+import { FETCH_LIMITS, fetchBytes, FetchRefused } from "@stemma/workspace";
 import { occurrences } from "../packages/core/src/checks/quotes.ts";
 import { content, project, type Page, VOLUME } from "./source-view-fixture.ts";
 
@@ -165,5 +165,70 @@ describe("a fetch connects to an address that was checked (SEC-013)", () => {
       { url: "https://203.0.113.8:8443/a", host: "reef.example:8443", serverName: "reef.example" },
     ]);
     expect(new TextDecoder().decode(got.bytes)).toBe("reef");
+  });
+});
+
+describe("a fetch keeps within its limits (SD-002 hostile input limits, SEC-013)", () => {
+  const realFetch = globalThis.fetch;
+  const realTimeout = AbortSignal.timeout;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    AbortSignal.timeout = realTimeout;
+  });
+
+  function answerRequests(answer: (url: string, init: RequestInit) => Response): { url: string; signal: AbortSignal | null | undefined }[] {
+    const asked: { url: string; signal: AbortSignal | null | undefined }[] = [];
+    globalThis.fetch = (async (input: string | URL, init: RequestInit) => {
+      asked.push({ url: String(input), signal: init.signal });
+      return answer(String(input), init);
+    }) as unknown as typeof fetch;
+    return asked;
+  }
+  const redirect = (to: string) => new Response(null, { status: 302, headers: { location: to } });
+  const hop = (url: string) => Number(new URL(url).pathname.slice(1));
+
+  test(`${FETCH_LIMITS.redirects} redirects are followed, and one more is refused`, async () => {
+    const asked = answerRequests((url) => hop(url) < FETCH_LIMITS.redirects ? redirect(`/${hop(url) + 1}`) : new Response("reef"));
+    const got = await fetchBytes("https://203.0.113.7/0", "stemma/test");
+    expect([got.url, asked.length]).toEqual([`https://203.0.113.7/${FETCH_LIMITS.redirects}`, FETCH_LIMITS.redirects + 1]);
+
+    const looping = answerRequests((url) => redirect(`/${hop(url) + 1}`));
+    await expect(fetchBytes("https://203.0.113.7/0", "stemma/test")).rejects.toThrow(new FetchRefused("Too many redirects."));
+    expect(looping).toHaveLength(FETCH_LIMITS.redirects + 1);
+  });
+
+  test("a redirect to a plain http address is refused, and that address is not asked", async () => {
+    const asked = answerRequests(() => redirect("http://203.0.113.8/reef"));
+    await expect(fetchBytes("https://203.0.113.7/reef", "stemma/test")).rejects.toThrow(new FetchRefused("Only https addresses are fetched, not http://."));
+    expect(asked.map((a) => a.url)).toEqual(["https://203.0.113.7/reef"]);
+  });
+
+  test("a body past the size limit is refused, and no more of it is read", async () => {
+    let pulled = 0;
+    answerRequests(() => new Response(new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (++pulled > 4) controller.error(new Error("the body was read past the limit"));
+        else controller.enqueue(new Uint8Array(512 * 1024));
+      },
+    })));
+    await expect(fetchBytes("https://203.0.113.7/reef", "stemma/test", 1024 * 1024)).rejects.toThrow(new FetchRefused("The response passed the limit of 1 MiB."));
+    expect(pulled).toBeLessThanOrEqual(4);
+  });
+
+  test("one time limit covers the whole fetch, redirects included, and ends it with a refusal", async () => {
+    const limits: number[] = [];
+    const controller = new AbortController();
+    AbortSignal.timeout = (ms: number) => {
+      limits.push(ms);
+      return controller.signal;
+    };
+    const asked = answerRequests((url, init) => {
+      if (hop(url) === 0) return redirect("/1");
+      controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
+      throw init.signal!.reason;
+    });
+    await expect(fetchBytes("https://203.0.113.7/0", "stemma/test")).rejects.toThrow(FetchRefused);
+    expect(limits).toEqual([FETCH_LIMITS.milliseconds]);
+    expect(asked.map((a) => a.signal)).toEqual([controller.signal, controller.signal]);
   });
 });
