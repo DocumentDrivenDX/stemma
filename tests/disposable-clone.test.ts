@@ -1,7 +1,3 @@
-// Stemma run in a disposable clone (PRD FR-112; CONTRACT-002 A, "A disposable
-// clone"): a repository cloned at a base commit, the files under review
-// committed locally and never pushed. Each way of making the copy is compared
-// with the repository it came from, check by check. Every source is invented.
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,7 +24,6 @@ function commit(root: string, message: string): string {
 
 const PAGE = "<!doctype html><html><head><title>Reef</title></head><body><main><h1>Reef</h1><p>The reef grows slowly in warm water.</p></main></body></html>\n";
 
-/** Each check's outcomes, as `check outcome reason` with a count. */
 function outcomes(project: string): Record<string, number> {
   const done = run(["check", "--project", project, "--format", "json"]);
   expect([0, 1]).toContain(done.code);
@@ -51,10 +46,6 @@ function capture(project: string, words: string) {
   expect(made.code, made.err).toBe(0);
 }
 
-/**
- * A repository holding one project in the catalog format: a web page converted, the project converted on the next write,
- * a passage captured, and a second source added. Returns the repository and its commits, oldest first.
- */
 function repository() {
   const book = new Book();
   const root = book.project;
@@ -119,8 +110,6 @@ describe("a disposable clone (FR-112)", () => {
     const state = treeState(fresh);
     expect(state.changed).toEqual([`catalog/${added[0]}`]);
     expect(uncommittedResults(state)[0]!.reason_code).toBe("uncommitted_changes");
-
-    // Committed, the same file passes.
     commit(fresh, "the proposal");
     expect(outcomes(fresh)["catalog.incomplete pass"]).toBe(1);
   }, LONG);
@@ -139,7 +128,6 @@ describe("a disposable clone (FR-112)", () => {
     expect(catalogOnly(outcomes(bare))).toEqual(unverifiable);
     expect(withoutCatalog(outcomes(bare))).toEqual(withoutCatalog(full));
     expect(uncommittedResults(treeState(bare))[0]!.reason_code).toBe("no_commit");
-
   }, LONG);
 
   test("a new one-commit repository of the files passes the catalog checks on its own history only, so a loss before it is not found", () => {

@@ -1,5 +1,3 @@
-// `sourceView` (CONTRACT-005 K; US-116): what is highlighted, and above all
-// what is not.
 import { describe, expect, test } from "bun:test";
 import { comparedDigest, sourceView, SourceViews, type SourceView, type SourceViewState } from "@stemma/core";
 import { isLocalPath, showControls, splitControls, textDigest } from "@stemma/records";
@@ -10,7 +8,6 @@ import {
 const { one, two, note } = standard();
 const get = (change: Parameters<typeof corpusOf>[0], kind: "passage" | "citation", id: string, paged = true): SourceView =>
   sourceView(corpusOf(change, paged), { kind, id });
-/** The standard project with one passage record replaced. */
 const withPassage = (changed: Rec, more: Rec[] = []) => ({ records: [changed, citation("cit-onepage00001", one), ...more] });
 const noText = (view: SourceView, state: SourceViewState) => {
   expect([view.state, view.segments]).toEqual([state, []]);
@@ -25,7 +22,6 @@ describe("a highlighted passage", () => {
     expect(view.state).toBe("highlighted");
     expect(view.segments).toHaveLength(1);
     const [s] = view.segments;
-    // Characters outside the basic plane stand before the quotation: offsets count code points.
     expect([s!.before, s!.quoted, s!.after]).toEqual(["\u{1D49C}\u{1F600}goon was deep, and ", "nothing more is known", " of it."]);
     expect([s!.printed_label, s!.label_status, s!.label_basis, s!.stream, s!.index]).toEqual(["2", "labelled", "printed_sequence", "main", 1]);
     expect([s!.trimmed_before, s!.trimmed_after]).toEqual([undefined, undefined]);
@@ -39,7 +35,6 @@ describe("a highlighted passage", () => {
     expect(view.state).toBe("highlighted");
     expect(view.segments.map((s) => [s.printed_label, s.quoted])).toEqual([["1", "We saw the la-"], ["2", "\u{1D49C}\u{1F600}goon was deep"]]);
     expect(view.segments.map((s) => s.quoted).join("\n")).toBe(two.quote.exact);
-    // The running head is no part of the page's text.
     expect(view.segments[0]!.before).toBe("The reef was old. ");
     expect(view.segments[1]!.after).toBe(", and nothing more is known of it.");
   });
@@ -66,7 +61,6 @@ describe("US-116-AC2 nothing is highlighted when anything is in doubt", () => {
   test("a page changed and sealed after capture", () => {
     const pages = structuredClone(PAGES);
     pages[1]!.blocks[0]!.content = pages[1]!.blocks[0]!.content.replace("of it.", "of them.");
-    // The passages keep the anchors they were captured with.
     const view = get({ pages, records: [one, two] }, "passage", one.id);
     noText(view, "changed");
     noText(get({ pages, records: [one, two] }, "passage", two.id), "changed");
@@ -74,7 +68,6 @@ describe("US-116-AC2 nothing is highlighted when anything is in doubt", () => {
 
   test("a record whose words are not what the address gives, even by one character", () => {
     noText(get(withPassage({ ...one, quote: { exact: "nothing more is knowm" } }), "passage", one.id), "changed");
-    // The same words stand elsewhere: an address that names other words is never moved to them.
     noText(get(withPassage({ ...one, anchor: [{ ...one.anchor[0], start: one.anchor[0].start - 1, end: one.anchor[0].end - 1 }] }), "passage", one.id), "changed");
   });
 
@@ -181,7 +174,6 @@ describe("a citation", () => {
   });
 
   test("a citation of the volume with a passage of the letter's own text is not turned around", () => {
-    // The passage's source is a part; citing the whole work it is part of is not "that source or the work it is part of".
     const inLetter = { ...one, source: LETTER };
     const view = get({ records: [inLetter, citation("cit-onepage00001", inLetter)], manifest: { source: LETTER } }, "citation", "cit-onepage00001");
     expect(view.state).toBe("citation_differs");

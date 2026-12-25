@@ -1,6 +1,3 @@
-// claim.inactive, cite.unlinked, draft.marked, quote.self and the .not-quote
-// listing (CONTRACT-002 C). Each check has a seeded error and a clean input.
-// All text here is invented.
 import { describe, expect, test } from "bun:test";
 import { label, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus } from "@stemma/records";
@@ -18,7 +15,6 @@ const claim = (id: string, more: Rec = {}): Rec => ({
   review: { state: "unreviewed" }, ...more,
 });
 const retired = { retired: { stamp: { at: AT, by: { kind: "person", name: "Author" } }, reason: "no longer held", replaced_by: SECOND } };
-/** Eleven invented words, offered as the book's own argument. */
 const OWN = "The invented reef grew only while the sea around it fell.";
 const own = (more: Rec = {}): Rec => claim(CLAIM, { text: OWN, own: true, ...more });
 
@@ -37,7 +33,6 @@ const verdicts = (c: Corpus, check: string) => of(c, check).map((r) => [r.outcom
 const value = (result: Result, name: string) => result.evidence.find((e) => e.name === name)?.value;
 const PASS = ["pass", undefined, false];
 
-/** A person dismisses the one open finding; says whether it stays dismissed in each corpus. */
 function dismissal(check: string, make: (records: Rec[]) => Corpus, changed: (records: Rec[]) => Corpus): [boolean, boolean] {
   const before = make([]);
   const found = of(before, check).find((r) => r.open)!;
@@ -65,7 +60,6 @@ describe("claim.inactive", () => {
     expect([value(found!, "manuscript_position"), value(found!, "marked_text"), value(found!, "points_at"), value(found!, "retired_because"), value(found!, "replaced_by")])
       .toEqual([`${PATH}, line 3, column 1`, "The reef was old.", CLAIM, "no longer held", SECOND]);
     expect(renderReport(body)).toContain("has been retired");
-    // A span whose claim is retired still encloses its citation, so one cause is reported once.
     expect(body.results.filter((r) => r.check === "cite.unlinked").map((r) => r.outcome)).toEqual(["pass"]);
   });
 
@@ -96,7 +90,6 @@ describe("cite.unlinked", () => {
       expect([found!.outcome, found!.reason_code, found!.coverage_only, found!.open, value(found!, "key")])
         .toEqual(["unverifiable", "no_claim", true, false, "volume1850"]);
       expect(value(found!, "manuscript_position")).toContain("line 3");
-      // It never affects the label.
       expect(label([found!], [])).toBe("checked_clean");
     }
   });
@@ -123,9 +116,7 @@ describe("cite.unlinked", () => {
     expect(body.results.filter((r) => r.check === "cite.unlinked").map((r) => [r.subject, r.outcome, r.reason_code, r.open]).sort())
       .toEqual([["cit-onepage00001", "unverifiable", "no_claim", false], ["cit-onepage00002", "pass", undefined, false]]);
     expect(renderReport(body)).toContain("names the claims it is cited for in `claims`");
-    // The other two read only a manuscript.
     expect(body.results.filter((r) => ["claim.inactive", "draft.marked"].includes(r.check))).toEqual([]);
-    // support.current runs, over the claim the record names, which reaches no passage.
     expect(body.not_run).toEqual([]);
     expect(body.results.filter((r) => r.check === "support.current").map((r) => r.reason_code)).toEqual(["no_source_passage"]);
   });
@@ -154,7 +145,6 @@ describe("draft.marked", () => {
     for (const written of ["[Trade fell]{.needs-source} that year.[^1]", "[Trade fell]{.needs-source}[^1] that year.", "[Trade fell.[^1]]{.needs-source}"]) {
       expect([written, ...verdicts(corpus(text(written, note)), "draft.marked")]).toEqual([written, PASS]);
     }
-    // A note on another sentence does not.
     expect(verdicts(corpus(text("[Trade fell]{.needs-source} that year. It rose later.[^1]", note)), "draft.marked"))
       .toEqual([["fail", "no_key_and_locator", true]]);
   });
@@ -219,7 +209,6 @@ describe("quote.self", () => {
     for (const marks of [[`"`, `"`], ["“", "”"]]) {
       const thesis = claim(CLAIM, { role: "thesis", text: `The survey's line, ${marks[0]}${quoted}${marks[1]}, is the key to all that this invented book argues.` });
       expect(verdicts(corpus(quoting(quoted), [thesis]), "quote.self")).toEqual([PASS]);
-      // Its own words around the quotation are still compared, and no match runs across what it quotes.
       expect(verdicts(corpus(quoting("is the key to all that this invented book argues"), [thesis]), "quote.self").map((r) => r[0])).toEqual(["fail"]);
       expect(verdicts(corpus(quoting("The survey's line, , is the key to all that this"), [thesis]), "quote.self")).toEqual([PASS]);
     }
@@ -268,7 +257,6 @@ describe("quote.self", () => {
     const shown = renderReport(body);
     expect(shown).toContain("1 passage(s) marked .not-quote");
     expect(shown).toContain(`${PATH}, line 3, column 9`);
-    // Places only: the marked words are not repeated.
     expect(canonical({ listed: body.not_quotes! })).not.toContain("reef");
   });
 

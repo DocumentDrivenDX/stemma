@@ -1,8 +1,3 @@
-// `research record`, `research corpus` and `research coverage` (FR-16 to FR-19;
-// CONTRACT-002 B8). `research admit` and `reject` are in edit.ts, beside
-// `source admit` and `reject`. None of these calls a search service, a model or
-// the network. What a search returned is data: it is printed as such and never
-// read as an instruction.
 import {
   type CorpusReport, type CoverageReport, type LimitReport, planCorpusSearchRecord, planResearchRecord, printable, researchCoverage, searchCorpus,
 } from "@stemma/core";

@@ -1,18 +1,12 @@
-// The check report and the disclosure as a reviewer package holds them
-// (CONTRACT-002 E1 and B14; FR-45, FR-46). Both are made field by field from
-// what may leave the project, so a field added to a report is not in a package
-// until it is added here.
 import { type Disclosure, renderDisclosure } from "./disclosure.ts";
 import { excerptOf, type Redacted, type ReviewerScrub, stringsOf, WORDS_WITHHELD } from "./reviewer-scrub.ts";
 import type { BuildFacts, Outcome, ReportBody, Result, Summary } from "./report.ts";
 import { type Coverage, coverageWords } from "./verification.ts";
 import { printable } from "./render.ts";
 
-/** A finding that could point a reader to a restricted site keeps only its check, its outcome and a count. */
 const POINTING = new Set(["restricted.leak", "coordinate.stray"]);
 const pointing = (r: Result): boolean => POINTING.has(r.check) || r.withheld === true;
 
-/** What the packaged report and the package say of themselves. */
 export const PACKAGE_STATEMENTS = [
   "A reviewer cannot rerun these checks from this package: it does not hold the project's source files or records in full.",
   "Source text is not in this package's report, explorer file or disclosure, not even short excerpts. Where the report quoted it, or quoted the manuscript, or showed a sentence, it says the value is redacted. A missing quotation is withheld material, not missing evidence.",
@@ -54,7 +48,6 @@ export interface PackagedReport {
     inputs: { corpus_sha256: string };
     tools: Record<string, string>;
     results: PackagedResult[];
-    /** Findings that keep only their check, outcome and count. */
     withheld_results: { check: string; outcome: Outcome; open: boolean; count: number }[];
     not_run: ReportBody["not_run"];
     verification: { text: string; method: string; coverage: string }[];
@@ -68,33 +61,20 @@ export interface PackagedReport {
   };
 }
 
-/** A name that says who did something is cut to what kind of actor it was: a person, a model or software. */
 export function actorKindOnly(by: string): string {
   const kind = /^\s*(person|model|software)\b/.exec(by)?.[1];
   return kind ?? "someone";
 }
 
-/** The files whose names Stemma gives. */
 const NAMED_BY_STEMMA = /^(records\/[a-z-]+\/[a-z]{3}-[0-9a-z]{8,40}\.json|manuscript\/chp-[0-9a-z]{8,40}\.md|sources\/[a-z0-9-]+(\/(source\.md|(pages|sections)\/[ps]\d+\.md))?|stemma\.json|rules\.md|report\/(report\.json|template\.md)|book\.pdf)$/;
-/** A value that is, as a whole or at its start, a file or folder of the project. */
 const A_FILE = /^(records|sources|manuscript|research|report|build)\/|^[^\n]*\/[^\n/]*\.[A-Za-z0-9]{1,8}$|^\S+\.[A-Za-z][A-Za-z0-9]{0,7}$/;
 
-/**
- * Where a finding is. Any other file has a name its author gave it, which can
- * say anything, and the file is not in the package: only that is said.
- */
 function place(value: string, scrub: ReviewerScrub): string {
   if (value.startsWith("research/")) return "a research note (not in this package)";
   if (A_FILE.test(value) && !NAMED_BY_STEMMA.test(value)) return "a file of the project (name withheld)";
   return scrub.meta(value);
 }
 
-/**
- * The evidence whose value a packaged report shows, by class. Each is an ID, a
- * file of the project, a count, a code or a catalogue fact. Every other value is
- * redacted, one a check adds later too: some are sentences that name who wrote a
- * record, quote a note, or give a file's own name.
- */
 const SHOWN_EVIDENCE: Record<string, ReadonlySet<string>> = {
   location: new Set([
     "block", "changed_record", "chapter_file", "chapter_record", "citation_file", "claim_file", "claims", "comparison_file", "construct",
@@ -125,7 +105,6 @@ function packagedResult(r: Result, scrub: ReviewerScrub): PackagedResult {
     ...(r.sentence === undefined ? {} : { sentence: { redacted: true } as const }),
     evidence: r.evidence.map((e) => packagedEvidence(e, scrub)),
     fixes: [...r.fixes], rules: r.rules.map((rule) => scrub.meta(rule)),
-    // Fixed template words, which hold no source or manuscript text.
     message: r.message, why: r.why, suggestions: [...r.suggestions],
     annotations: r.annotations.map((a) => ({ id: scrub.meta(a.id), effect: a.effect, by: actorKindOnly(a.by), reason: { redacted: true } })),
     ...(r.coverage_only ? { coverage_only: true } : {}),
@@ -138,7 +117,6 @@ function coverage(c: Coverage, scrub: ReviewerScrub): PackagedReport["body"]["ve
   return { text: scrub.meta(c.text), method: scrub.meta(c.method), coverage: scrub.meta(coverageWords(c)) };
 }
 
-/** Reads source text once for every string the report and disclosure hold. */
 export function prepareScrub(scrub: ReviewerScrub, ...values: unknown[]): void {
   scrub.guard.prepare(stringsOf(values));
 }
@@ -173,7 +151,6 @@ export function packagedReport(body: ReportBody, scrub: ReviewerScrub, warnings:
 
 const shownValue = (value: string | Redacted): string => (typeof value === "string" ? printable(value) : "(redacted)");
 
-/** The packaged report in words, made only from the packaged report. */
 export function renderPackagedReport({ body }: PackagedReport): string {
   const open = body.results.filter((r) => r.open);
   const lines = [
@@ -209,7 +186,6 @@ export function renderPackagedReport({ body }: PackagedReport): string {
 
 const UNREADABLE_PREFIX = "These record files cannot be read";
 
-/** The disclosure with every recorded word withheld, names of people cut to their kind, and the rest scrubbed. */
 export function packagedDisclosure(d: Disclosure, scrub: ReviewerScrub): Disclosure {
   const one = (value: string): string => scrub.meta(value);
   const maybe = (value: string | null): string | null => (value === null ? null : one(value));
@@ -230,14 +206,12 @@ export function packagedDisclosure(d: Disclosure, scrub: ReviewerScrub): Disclos
     })),
     records_by_models: d.records_by_models,
     support_judgments: d.support_judgments,
-    // A file that cannot be read has whatever name someone gave it, so only how many there are is said.
     audit: { ...d.audit, not_counted: d.audit.not_counted.map(() => "a record file (name withheld)"), unexamined_sources: d.audit.unexamined_sources.map((s) => scrub.prose(s)) },
     authorship_marks: d.authorship_marks.map((m) => ({ version: scrub.prose(m.version), authorship: one(m.authorship), declared_by: actorKindOnly(m.declared_by), marks: m.marks })),
     authorship_marks_not_applying: d.authorship_marks_not_applying,
     review: d.review,
     findings: d.findings,
     annotations: {
-      // A note on a finding that points at a coordinate would point there too.
       applying: d.annotations.applying.filter((a) => !POINTING.has(a.check)).map(shownNote),
       on_build_checks: d.annotations.on_build_checks.filter((a) => !POINTING.has(a.check)).map(shownNote),
       not_listed: d.annotations.not_listed.map(() => "an annotation file (name withheld)"),

@@ -1,9 +1,3 @@
-// The page facts of a PDF manuscript (CONTRACT-003 I): each page's lines and
-// places, its state, and what the file holds besides page text. This is the work
-// done in the reading process; the command line starts that process, under a
-// bound on its memory, and gives what it returns to the manuscript reader as the
-// port of `core`. It recognizes and draws nothing, runs no document script,
-// follows no link, opens no attachment, and makes no network request.
 import type { PdfAnnotationFacts, PdfFacts, PdfFactsLine, PdfFactsPage, PdfPageState, PdfPiece, PdfRect } from "../../core/src/pdf-manuscript.ts";
 import { assetDirectory, PdfUnreadable, type PdfProblem } from "./index.ts";
 import { type RawItem, readPageItems } from "./pdf-lines.ts";
@@ -19,24 +13,17 @@ export class PdfFactsRefused extends Error {
   }
 }
 
-/** Characters that are not white space. */
 const marks = (text: string): number => [...text.replace(/\s/gu, "")].length;
 
-/**
- * A character that cannot stand in saved text is kept as the replacement
- * character, which the reader counts and reports, and never dropped.
- */
 const readable = (text: string): string => text.replace(/[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/g, "�");
 
 interface TextItem extends RawItem { str: string }
 
-/** Whether a piece does not run left to right along the page's own lines: turned, mirrored, or vertical. */
 function turned(item: TextItem): boolean {
   const [a, b, , d] = item.transform as number[];
   return item.dir === "ttb" || a! <= 0 || d! <= 0 || Math.abs(b!) > Math.abs(a!) * 0.01;
 }
 
-/** The lines that hold ink, after download stamps are removed, with the characters returned and those the stamps removed. */
 function linesOf(content: RawItem[]): { lines: PdfFactsLine[]; returned: number; stamped: number; stamps: string[] } {
   const read = readPageItems(content);
   const lines: PdfFactsLine[] = [{ items: [], text: "" }];
@@ -65,7 +52,6 @@ const IMAGES = new Set([
   "paintImageMaskXObject", "paintImageMaskXObjectGroup", "paintImageMaskXObjectRepeat", "paintSolidColorImageMask",
 ]);
 
-/** What a page's drawing operators say: text drawn invisibly, and whether an image or a shape is painted. */
 function drawn(pdfjs: any, list: { fnArray: number[]; argsArray: any[] }): { invisible: number; images: number; paints: boolean } {
   const name = new Map(Object.entries(pdfjs.OPS as Record<string, number>).map(([key, value]) => [value, key]));
   let mode = 0;
@@ -97,7 +83,6 @@ const rectOf = (rect: number[] | null | undefined): PdfRect => {
 
 const stringOf = (value: unknown): string => (Array.isArray(value) ? value.map(stringOf).filter(Boolean).join(", ") : typeof value === "string" ? value : "");
 
-/** The text an annotation holds, in whichever of the ways the file gives it. */
 function annotationText(note: any): string {
   const plain = stringOf(note.contentsObj?.str);
   if (plain.trim() !== "") return plain;
@@ -123,7 +108,6 @@ function sortAnnotations(page: number, notes: any[]): Sorted {
       if (value !== "" && value !== "Off") sorted.forms.push({ page, rect, name: stringOf(note.fieldName), value });
       continue;
     }
-    // A popup is the window of the annotation it belongs to, which holds its text.
     if (subtype === "Popup") continue;
     if (subtype === "FileAttachment") sorted.attachments.push({ page, name: stringOf(note.file?.filename) });
     const author = stringOf(note.titleObj?.str);
@@ -148,14 +132,12 @@ export async function readPdfFacts(bytes: Uint8Array, limits: PdfFactsLimits, as
     for (let number = 1; number <= document.numPages; number++) {
       if (Date.now() - started > limits.milliseconds) throw new PdfFactsRefused("too_slow");
       const page = await document.getPage(number);
-      // Characters are kept as the file maps them: no compatibility folding.
       const content = (await page.getTextContent({ disableNormalization: true })).items as RawItem[];
       pieces += content.filter((i) => typeof i.str === "string").length;
       if (pieces > limits.pieces) throw new PdfFactsRefused("too_many_pieces");
       const read = linesOf(content);
       size += read.lines.reduce((n, l) => n + Buffer.byteLength(l.text) + 1, 0);
       if (size > limits.text_bytes) throw new PdfFactsRefused("too_much_text");
-      // Annotations are read apart from the page's own drawing, hidden ones too.
       const notes = (await page.getAnnotations({ intent: "any" })) as unknown[];
       annotations += notes.length;
       if (annotations > limits.annotations) throw new PdfFactsRefused("too_many_annotations");

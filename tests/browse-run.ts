@@ -1,6 +1,3 @@
-// Starts the built command's `browse` for a test and talks to it as its page
-// does. Nothing here opens a browser: every run is started with --no-open. Each
-// run is ended by the test that started it, and by `endRuns` if one is left.
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
@@ -8,7 +5,6 @@ import { newNonce, requestMac, responseProof } from "./browse-http.ts";
 import { builtCli, temporary, WINDOWS, within } from "./helpers.ts";
 
 let built: Promise<string> | undefined;
-/** The command line as it is shipped, built once for the test file. */
 export const shipped = (): Promise<string> => (built ??= builtCli());
 
 const live = new Set<Run>();
@@ -30,7 +26,6 @@ export class Run {
   stderr = "";
   private constructor(
     readonly child: ReturnType<typeof Bun.spawn<"ignore", "pipe", "pipe">>,
-    /** The directories the run was given for temporary and home files. */
     readonly tmp: string, readonly home: string,
   ) {
     const drain = async (stream: ReadableStream<Uint8Array>, add: (text: string) => void) => {
@@ -87,7 +82,6 @@ export interface Answered {
   proved: boolean;
 }
 
-/** A served run with its page's access: the code read from the launch file and traded for the secret. */
 export class Browsing {
   private constructor(readonly run: Run, readonly info: Ran, readonly code: string, readonly secret: string) {}
 
@@ -109,7 +103,6 @@ export class Browsing {
     return this.call("/api/query", { module: "stemma", query, ...(variables ? { variables } : {}) });
   }
 
-  /** Waits until the server says the data is current, and gives its identity. */
   async current(ms = 30_000): Promise<string> {
     const end = Date.now() + ms;
     for (;;) {
@@ -127,10 +120,6 @@ export class Browsing {
 
 export const codeIn = (launchFile: string): string => /#code=([A-Za-z0-9_-]+)/.exec(readFileSync(launchFile, "utf8"))![1]!;
 
-/**
- * A POST as the page makes it. With a key, it is signed with it, and the answer
- * must either prove that it holds the key, or be a refusal.
- */
 export async function post(info: { address: string }, path: string, body: unknown, key?: string): Promise<Answered> {
   const origin = info.address.replace(/\/$/, "");
   const text = JSON.stringify(body);
@@ -147,11 +136,8 @@ export async function post(info: { address: string }, path: string, body: unknow
   return { status: response.status, json: JSON.parse(new TextDecoder().decode(bytes)) as Record<string, any>, proved };
 }
 
-/** Trades the one-time code, which signs and is not sent, for the secret. */
 export const redeem = (info: { address: string }, code: string): Promise<Answered> => post(info, "/api/session", {}, code);
 
-/** The processes whose parent is this one, with their command lines. */
-/** Windows has no `ps`. The system's process table is asked through PowerShell, leaving out the console host it gives a process. */
 function processes(where: string): { pid: number; command: string }[] {
   const done = Bun.spawnSync(["powershell", "-NoProfile", "-Command", `Get-CimInstance Win32_Process -Filter "${where}" | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }`]);
   if (done.exitCode !== 0) throw new Error(`the process table could not be read: ${done.stderr.toString()}`);

@@ -1,5 +1,3 @@
-// The plain-language text form of a report. One cause is shown once with the
-// items it affects (CONTRACT-002 C).
 import { compareCodePoints } from "@stemma/records";
 import { CHECK_DESCRIPTIONS } from "./checks/not-run.ts";
 import { RETIRED_VERDICT } from "./checks/support.ts";
@@ -12,19 +10,15 @@ export { renderTakeover, renderTakeoverAgain } from "./render-takeover.ts";
 export function groupResults(results: Result[]): Result[][] {
   const groups = new Map<string, Result[]>();
   for (const result of results) {
-    // Entries listed and never cited share one cause, whichever works they are, apart from those with other advice.
     const advice = result.check === "bib.uncited" ? result.suggestions.join(" ") : "";
     const key = result.check === "bib.uncited" ? undefined : result.evidence.find((e) => e.name === "key" || e.name === "points_at");
-    // Findings share a cause when the same check fails for the same reason on the same thing.
     const cause = [result.check, result.reason_code ?? "", key?.value ?? "", advice].join("\u0000");
     groups.set(cause, [...(groups.get(cause) ?? []), result]);
   }
   return [...groups.values()];
 }
 
-/** Keeps untrusted text on one line and free of terminal control characters. */
 export const printable = (text: string): string =>
-  // A line or page break inside quoted text is shown as a mark, and a soft hyphen as one too.
   text.replace(/\r?\n|\f/g, " \u23ce ").replace(/\u00ad/g, "\u00ac").replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, "?");
 
 const noteLines = (result: Result): string[] => result.annotations.map((note) =>
@@ -41,14 +35,12 @@ export function renderFindings(results: Result[]): string[] {
     for (const item of group) {
       lines.push(`   - ${printable(item.subject)}`);
       for (const e of item.evidence) lines.push(`       ${e.name.replaceAll("_", " ")}: ${printable(e.value)}`);
-      // A note explains a finding and leaves it open.
       if (item.annotations.length > 0) lines.push(`       finding key: ${item.finding_key}`, ...noteLines(item));
     }
   });
   return lines;
 }
 
-/** What a passing quotation check cannot show: a word joined at a line end can hide a hyphen that belongs to it. */
 function quotationNotes(results: Result[]): string[] {
   const joined = results.filter((r) => r.check === "quote.present" && r.outcome === "pass")
     .flatMap((r) => r.evidence.filter((e) => e.name === "joined_at_line_end").map((e) => `   - ${printable(r.subject)}: ${printable(e.value)}`));
@@ -57,7 +49,6 @@ function quotationNotes(results: Result[]): string[] {
     "If the hyphen belongs to the word, the quotation should keep it: look at the page.", ...joined];
 }
 
-/** Review coverage and what comparisons found, with both readings. These are figures, not findings. */
 export function renderCoverage(body: { verification: Coverage[] }, most = 3): string[] {
   const lines: string[] = [];
   for (const c of body.verification) {
@@ -73,10 +64,6 @@ export function renderCoverage(body: { verification: Coverage[] }, most = 3): st
   return lines;
 }
 
-/**
- * What was corroborated by other means, what was not covered, and what was seen
- * in an original, each line with the sources it is about. None of it is a finding.
- */
 function coverageSummary(results: Result[]): string[] {
   const lines = new Map<string, Set<string>>();
   for (const result of results.filter((r) => !r.open && r.confirmed_by === undefined)) {
@@ -90,11 +77,6 @@ function coverageSummary(results: Result[]): string[] {
     ...[...lines].sort(([a], [b]) => compareCodePoints(a, b)).map(([line, about]) => `   - ${printable(line)}: ${[...about].sort().map(printable).join(", ")}`)];
 }
 
-/**
- * A verdict against a claim that was retired while the claim and passage it
- * judged are unchanged. It no longer counts, so it is said wherever the result
- * came out, a pass included: running a judge again is not a way to hide one.
- */
 function retiredVerdicts(results: Result[]): string[] {
   const lines = results.flatMap((r) => r.evidence.filter((e) => e.name === RETIRED_VERDICT).map((e) => `   - ${printable(r.subject)}: ${printable(e.value)}`));
   return lines.length === 0 ? [] : [
@@ -102,10 +84,6 @@ function retiredVerdicts(results: Result[]): string[] {
     ...lines];
 }
 
-/**
- * What a clean label says nothing about, as far as claim support goes: claims
- * whose support was not looked for, and passes that rest on a model's judgment.
- */
 function supportLimits(results: Result[]): string[] {
   const support = results.filter((r) => r.check === "support.current");
   const uncited = support.filter((r) => r.reason_code === "not_cited").length;
@@ -120,7 +98,6 @@ function supportLimits(results: Result[]): string[] {
   ];
 }
 
-/** Which manuscript files no check read, said before the findings so that it cannot be missed among them. */
 function notRead(results: Result[]): string[] {
   const files = new Map<string, string>();
   for (const r of results) {
@@ -135,18 +112,12 @@ function notRead(results: Result[]): string[] {
     ...(instead ? [`   Instead: ${instead}. These files stop no other check.`] : [])];
 }
 
-/** How many works or places a line of the summary names. */
 const EXAMPLES = 5;
 
-/**
- * Each check with what is open under it: one entry for each reason, however many
- * works it touches, with the first finding's words as the example.
- */
 export function renderByCheck(results: Result[]): string[] {
   const checks = new Map<string, Map<string, Result[]>>();
   for (const result of results.filter((r) => r.open)) {
     const reasons = checks.get(result.check) ?? new Map<string, Result[]>();
-    // Listed and never cited takes other advice where takeover left a mention as text, as in `groupResults`.
     const advice = result.check === "bib.uncited" ? result.suggestions.join(" ") : "";
     const reason = `${result.outcome}\u0000${result.reason_code ?? ""}\u0000${advice}`;
     const held = reasons.get(reason);
@@ -172,9 +143,7 @@ export function renderByCheck(results: Result[]): string[] {
 }
 
 export interface ReportView {
-  /** Counts and one entry for each check and reason, in place of every finding and the informational lists. */
   summary?: boolean;
-  /** One check's findings alone, each with its evidence. */
   only?: string;
 }
 
@@ -187,7 +156,6 @@ export function renderReport(body: ReportBody, view: ReportView = {}): string {
       "This does not mean that the book is correct. It covers only what is in these project files.",
       ...supportLimits(body.results));
   } else {
-    // The headline counts what is open; a confirmed result is listed apart.
     const open = (outcome: string) => body.results.filter((r) => r.open && r.outcome === outcome).length;
     const parts = [
       `${open("fail")} problem(s)`,
@@ -205,7 +173,6 @@ export function renderReport(body: ReportBody, view: ReportView = {}): string {
   if (view.only !== undefined) {
     const chosen = body.results.filter((r) => r.check === view.only);
     const found = renderFindings(chosen);
-    // A mistyped name must not read as a check with nothing open.
     const ran = [...new Set(body.results.map((r) => r.check))].sort(compareCodePoints);
     if (!ran.includes(view.only)) {
       lines.push("", `NO CHECK NAMED ${printable(view.only)} HAS A RESULT HERE, so this says nothing about it. Checks with results: ${ran.join(", ")}.`);
@@ -217,7 +184,6 @@ export function renderReport(body: ReportBody, view: ReportView = {}): string {
   }
   if (view.summary) {
     lines.push(...renderByCheck(body.results), ...retiredVerdicts(body.results));
-    // What takeover could not read is in no finding, and some of its advice depends on it.
     if (body.takeover) lines.push(...renderOpenTakeover(body.takeover));
     if (body.not_run.length > 0) {
       lines.push("", `NOT CHECKED: this version does not run these, so the project is not called checked clean: ${body.not_run.map((e) => e.check).join(", ")}.`);
@@ -225,7 +191,6 @@ export function renderReport(body: ReportBody, view: ReportView = {}): string {
     lines.push("", "This is the summary. `check --full` prints every finding with its evidence, with what is given for information: coverage, reviews, and what was left out.");
     return `${lines.join("\n")}\n`;
   }
-  // A taken-over project starts with many findings, so its causes are listed first.
   if (body.takeover) lines.push(...whereToStart(body));
   lines.push(...renderFindings(body.results));
   lines.push(...coverageSummary(body.results));

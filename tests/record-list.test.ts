@@ -1,4 +1,3 @@
-// `record add` with a JSON array: every record or none, from one reading of the project.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

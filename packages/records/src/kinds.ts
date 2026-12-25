@@ -1,4 +1,3 @@
-// Record kinds, ID prefixes, and directories (CONTRACT-001 C).
 export const KINDS: Record<string, { prefix: string; directory: string }> = Object.fromEntries(
   (
     [
@@ -28,10 +27,8 @@ export const KINDS: Record<string, { prefix: string; directory: string }> = Obje
 export const RECORD_SCHEMA = "stemma.record/0";
 export const PROJECT_SCHEMA = "stemma.project/0";
 export const PROJECT_FORMAT = 0;
-/** Project format after catalog + marked-text conversion; older Stemma (<= 0.0.29) exits version_unsupported. */
 export const CATALOG_PROJECT_FORMAT = 1;
 
-/** A source text's record is its manifest, whose directory name carries no meaning (CONTRACT-007 A). */
 export function recordPath(kind: string, id: string): string {
   if (kind === "source_text") throw new Error("a source text is a manifest, not a file under records/");
   return `records/${KINDS[kind]!.directory}/${id}.json`;
@@ -42,7 +39,6 @@ export function isRecordId(kind: string, id: string): boolean {
   return prefix !== undefined && id.startsWith(prefix) && /^[0-9a-z]{8,40}$/.test(id.slice(prefix.length));
 }
 
-/** Kinds for which this version checks every CONTRACT-001 rule it knows to apply. */
 export const FULLY_CHECKED_KINDS = new Set([
   "source", "citation", "agent", "source_text", "upstream", "text_review", "comparison_run", "passage", "resolution", "annotation",
   "note", "claim", "attestation", "authorship_mark", "chapter", "import_batch", "intake_item", "decision", "support_record",
@@ -52,7 +48,6 @@ export const FULLY_CHECKED_KINDS = new Set([
   "place", "place_name", "place_location", "place_assertion", "image", "review_comment",
 ]);
 
-/** The source fields that `SourceBinding.record_sha256` covers (CONTRACT-001 E). */
 export const SOURCE_BINDING_FIELDS = [
   "type", "subtype", "title", "contributions", "issued", "dates", "bib", "identifiers", "relations", "extents", "locator_label",
 ] as const;

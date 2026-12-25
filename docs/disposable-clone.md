@@ -27,8 +27,9 @@ the checkout is committed and clean (see "Before you start" below).
 
 ## Set up the clone
 
-1. **Clone with full history.** Do not use `--depth`. Do not copy the files into a
-   new repository with one commit (see the table below). A blobless partial clone
+1. **Clone with full history, always** (decided 2026-12-25). Do not use `--depth`.
+   Do not copy the files into a new repository with one commit (see the table
+   below). A blobless partial clone
    (`--filter=blob:none`) works while git can still fetch from its remote.
 2. **Check out the base commit.** A detached HEAD is fine; no branch name, remote,
    or upstream is needed.
@@ -60,7 +61,8 @@ commit. Checks not named here give the same results in every row.
 
 The last row is the one to avoid: its passes look like the repository's, but
 they cover none of its history. Stemma cannot tell such a copy from a new
-project that has one commit.
+project that has one commit, and does not try to detect it (decided
+2026-12-25): the service clones with full history instead.
 
 A blobless clone that fetches earlier files from its remote is using the
 network, even when the command itself is one that works offline. Clone with the
@@ -71,10 +73,18 @@ blobs where the service cannot reach the remote.
 A project still in the older storage format (`"format": 0` in `stemma.json`) is
 converted on the first write in a clean, committed checkout, and a disposable
 clone is one. The conversion rewrites most of the project's records and source
-files, so those changes would land in the files under review. Convert such a
-project once, as its own reviewed change, with `stemma migrate --list` and
-`stemma migrate --apply <digest>`. A command's standard error says so when it
-converts.
+files, so those changes would land in the files under review. Each such project
+is therefore converted once, as its own reviewed change, before the worker
+writes to it (decided 2026-12-25): run `stemma migrate --list`, then
+`stemma migrate --apply <digest>`. No switch turns conversion off. A command's
+standard error says so when it converts.
+
+## Which copy of Stemma to run
+
+A worker that runs `passage find`, `passage capture` or `source convert` runs
+them from the plugin tree, `dist/stemma.js` with the files beside it (decided
+2026-12-25). The single file attached to each release supports only `check`,
+`doctor` and `version` ([release-file.md](release-file.md)).
 
 ## Naming a source
 

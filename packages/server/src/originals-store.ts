@@ -1,8 +1,3 @@
-// Machine-local originals places saved for a project on this computer
-// (CONTRACT-005 M, "Originals"; CONTRACT-005 N, "Originals"; SEC-038).
-// Kept outside the repository, under the plugin's data directory keyed by the
-// SHA-256 of the project's native real path, so no local path enters git and no
-// cloned repository can name a place on the author's computer.
 import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync, closeSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
@@ -30,15 +25,10 @@ function storePath(directory: string, real: string): string {
   return join(directory, "originals", `${createHash("sha256").update(real).digest("hex")}.json`);
 }
 
-/** The native-key store file. Writes and the lock use this path. */
 export function savedOriginalsPath(directory: string, project: string): string {
   return storePath(directory, realpathSync.native(project));
 }
 
-/**
- * The file named by `legacy` (the real path version 0.0.29 hashed), when that
- * name differs from the native-key file and the file is present.
- */
 function olderStorePath(directory: string, native: string, legacy: string): string | undefined {
   const current = storePath(directory, native);
   const older = storePath(directory, legacy);
@@ -89,11 +79,6 @@ function readStore(path: string): SavedOriginalsInspection {
   return { state: "ok", path, places: out };
 }
 
-/**
- * Inspects the list named by `native` (realpathSync.native). That file is the
- * list whenever it exists. Only when it does not, the one older name is read.
- * Tests pass both resolved paths when this computer's two realpath results match.
- */
 export function inspectSavedOriginalsResolved(directory: string, native: string, legacy: string): SavedOriginalsInspection {
   const path = storePath(directory, native);
   if (lstatSync(path, { throwIfNoEntry: false })) return readStore(path);
@@ -102,10 +87,6 @@ export function inspectSavedOriginalsResolved(directory: string, native: string,
   return { state: "absent", path, places: [] };
 }
 
-/**
- * Inspects the saved originals store for this project, distinguishing absent
- * from damaged, oversized, symlinked, or another schema version.
- */
 export function inspectSavedOriginals(directory: string, project: string): SavedOriginalsInspection {
   try {
     return inspectSavedOriginalsResolved(directory, realpathSync.native(project), realpathSync(project));
@@ -114,7 +95,6 @@ export function inspectSavedOriginals(directory: string, project: string): Saved
   }
 }
 
-/** Saved places for this project on this computer. Returns [] when absent or unusable. */
 export function readSavedOriginals(directory: string, project: string): string[] {
   return inspectSavedOriginals(directory, project).places;
 }
@@ -129,10 +109,6 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-/**
- * Serializes read-modify-write operations on the project's machine-local
- * originals file using an exclusive lock beside it (never inside the project).
- */
 export async function withSavedOriginalsLock<T>(directory: string, project: string, work: () => T | Promise<T>): Promise<T> {
   const dir = join(directory, "originals");
   try {
@@ -158,7 +134,6 @@ export async function withSavedOriginalsLock<T>(directory: string, project: stri
       if (code !== "EEXIST") {
         throw new OriginalsStoreError("io_error", `Cannot lock the originals store in ${dir}: ${error instanceof Error ? error.message : String(error)}.`, lockPath);
       }
-      // Reclaim abandoned locks whose owner process has exited.
       try {
         const holder = Number(readFileSync(lockPath, "utf8").trim());
         if (holder > 0 && !pidAlive(holder)) {
@@ -166,7 +141,6 @@ export async function withSavedOriginalsLock<T>(directory: string, project: stri
           continue;
         }
       } catch {
-        // Lock disappeared or is being written; retry below.
       }
       if (Date.now() >= deadline) {
         throw new OriginalsStoreError("busy", `Another Stemma command is updating the saved originals list (${lockPath}). Try again in a moment.`, lockPath);
@@ -209,11 +183,6 @@ function writeStore(directory: string, path: string, project: string, places: st
   }
 }
 
-/**
- * Writes the native-key file and records `native`. The older file is left as it
- * is. An empty list leaves an empty native-key file when that older file exists,
- * so a later read does not return it, and removes the native-key file otherwise.
- */
 export function writeSavedOriginalsResolved(directory: string, native: string, legacy: string, places: string[]): void {
   const path = storePath(directory, native);
   const unique = [...new Set(places.filter((p) => p.length > 0 && isAbsolute(p)))];
@@ -232,20 +201,14 @@ export function writeSavedOriginalsResolved(directory: string, native: string, l
   writeStore(directory, path, native, unique);
 }
 
-/** Saves the places for this project on this computer, or removes the file when none remain. */
 export function writeSavedOriginals(directory: string, project: string, places: string[]): void {
   writeSavedOriginalsResolved(directory, realpathSync.native(project), realpathSync(project), places);
 }
 
-/** Merges explicit places with saved ones, deduplicated in order. */
 export function mergeOriginalPlaces(explicit: string[], saved: string[]): string[] {
   return [...new Set([...explicit, ...saved])];
 }
 
-/**
- * Resolves explicit (`--originals`) and saved machine-local places together,
- * reporting any unusable store or missing/invalid places as warnings without stopping.
- */
 export async function resolveProjectOriginals(
   dataDirectory: string | undefined,
   project: string,

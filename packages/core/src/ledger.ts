@@ -1,7 +1,3 @@
-// Citation-checking ledger projection and `docsync.sheet/1` export/refresh
-// (CONTRACT-002 B; ADR-011). Pure read projection over the corpus: computes
-// nothing that contradicts `check`, never invents extracts, and separates
-// recorded model judgments (`model_verdict`) from human sheet answers (`verdict`).
 import { type Corpus, idOf, isObject, isRetired, type JsonObject, type LoadedFile, showControls } from "@stemma/records";
 import { activeRecords } from "./corpus-index.ts";
 import { cited, liveRecord, manuscriptOf, unreadManuscript, type Use } from "./checks/cited.ts";
@@ -112,7 +108,6 @@ const XML_ILLEGAL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g;
 const DOCSYNC_COL_ID = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
 const DOCSYNC_STATUSES = new Set(["", "not_checked", "current", "stale", "retired"]);
 
-/** Makes text safe for XML-backed spreadsheets (`.xlsx`, Google Sheets, O365) without hiding characters. */
 export function sheetSafeText(value: string): string {
   return showControls(value).replace(XML_ILLEGAL, (ch) => `[U+${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}]`);
 }
@@ -159,7 +154,6 @@ function chapterOfUse(use: Use, chapters: ReturnType<typeof chapterMeta>): { id:
   return { id: "", title: "" };
 }
 
-/** Names a source plainly for a finding message: its key, and its title where it has one. */
 function sourceName(corpus: Corpus, sourceId: string): string {
   const data = corpus.byId.get(sourceId)?.data;
   const key = typeof data?.citation_key === "string" ? data.citation_key : sourceId;
@@ -168,7 +162,6 @@ function sourceName(corpus: Corpus, sourceId: string): string {
   return title ? `${key} — ${title}` : key;
 }
 
-/** Where an occurrence lies, as labels the held text carries. */
 function placesOf(o: Occurrence): string {
   return o.view.partsOf(o.stream, o.start, o.end)
     .map((i) => o.view.part(i)?.label ?? "an unlabelled part")
@@ -178,20 +171,11 @@ function placesOf(o: Occurrence): string {
 interface PassageCandidate { id: string; extract: string; data: JsonObject }
 
 interface Attribution {
-  /** The one passage this citation may rest on, or null when none can be taken. */
   passage: { id: string; extract: string } | null;
   findings: LedgerFinding[];
 }
 
-/**
- * How the passages offered to a citation stand against it (CONTRACT-002 B, the
- * ledger row). One passage is attached only when its source, the text it holds,
- * and its place in the cited source all agree with the citation. Anything else
- * is reported, never guessed: a source or text mismatch, several candidates, or
- * a place that cannot be compared. Findings stay advisory; no record is retired.
- */
 function attributionForUse(corpus: Corpus, texts: SourceTexts, use: Use, sourceId: string | null): Attribution {
-  // Never attach a passage when the cited source itself is unresolved.
   if (sourceId === null) return { passage: null, findings: [] };
   const read = (id: unknown): PassageCandidate | null => {
     if (typeof id !== "string") return null;
@@ -200,8 +184,6 @@ function attributionForUse(corpus: Corpus, texts: SourceTexts, use: Use, sourceI
     const extract = isObject(record.data.quote) && typeof record.data.quote.exact === "string" ? record.data.quote.exact : "";
     return { id, extract, data: record.data };
   };
-  // Offered in a fixed order — the record's own passage first, then claim
-  // passages by id — so the order records were written never decides.
   const seen = new Set<string>();
   const candidates: PassageCandidate[] = [];
   const offer = (found: PassageCandidate | null) => {
@@ -216,8 +198,6 @@ function attributionForUse(corpus: Corpus, texts: SourceTexts, use: Use, sourceI
   if (candidates.length === 0) return { passage: null, findings: [] };
   const mine = candidates.filter((c) => c.data.source === sourceId);
   const others = candidates.filter((c) => c.data.source !== sourceId);
-  // The record's own passage stands alone while it belongs to the cited source;
-  // otherwise one passage offered by the claims is taken, and anything else is reported.
   const chosen: PassageCandidate | null = live && live.data.source === sourceId ? live : mine.length === 1 ? mine[0]! : null;
   if (chosen === null) {
     if (mine.length > 1) {
@@ -233,7 +213,6 @@ function attributionForUse(corpus: Corpus, texts: SourceTexts, use: Use, sourceI
       finding_key: `support.passage_source:${use.locus}`,
     }] };
   }
-  // The words the passage copied must still be the words the source holds.
   const state = passageState(corpus, texts, chosen.id);
   if (state.state === "changed") {
     return { passage: null, findings: [{
@@ -242,7 +221,6 @@ function attributionForUse(corpus: Corpus, texts: SourceTexts, use: Use, sourceI
       finding_key: `support.passage_version:${use.locus}`,
     }] };
   }
-  // A mismatch of the record's own passage stands whatever happens to the place comparison below.
   const recordFindings: LedgerFinding[] = [];
   if (live && live.data.source !== sourceId) {
     recordFindings.push({
@@ -255,7 +233,6 @@ function attributionForUse(corpus: Corpus, texts: SourceTexts, use: Use, sourceI
   return { passage: placeFindings.attach ? chosen : null, findings: [...recordFindings, ...placeFindings.findings] };
 }
 
-/** Where a chosen passage lies against the citation's locator; anchors are judged before text search. */
 function passagePlaceFindings(
   corpus: Corpus, texts: SourceTexts, chosen: PassageCandidate, use: Use, sourceId: string,
 ): { findings: LedgerFinding[]; attach: boolean } {
@@ -313,7 +290,6 @@ function citedPageHints(texts: SourceTexts, sourceId: string | null, locator: Js
   if (!sourceId) return [];
   const wanted = citedPages(locator);
   if (!wanted || wanted.length === 0) return [];
-  // Page labels match case-insensitively, so a cited `iv` finds a printed `IV`.
   const wantedSet = new Set(wanted.map((w) => w.toLowerCase()));
   const hints: CitedPageHint[] = [];
   for (const view of texts.of(sourceId).views) {
@@ -362,7 +338,6 @@ function openFindingsForUse(results: Result[], use: Use, sourceId: string | null
     const atQuotePos = quotePositions.size > 0 && r.evidence.some((e) => e.name === "manuscript_position" && quotePositions.has(e.value));
     const keyEv = r.evidence.find((e) => e.name === "key")?.value;
     if (r.check === "cite.key" && keyEv !== undefined && keyEv !== use.key) continue;
-    // Sentence-level fallback applies only to findings without a citation- or quotation-specific position.
     const sameSentence = !hasPos
       && !r.check.startsWith("quote.")
       && r.check !== "cite.key"
@@ -462,29 +437,18 @@ export interface LedgerOptions {
   store?: RestrictedRead;
 }
 
-/** Where one citation's passage stands against its cited place (SD-016 section 2): the row's own
- * `support.passage_place` reason code when the comparison raised one, and `ok` when it raised none. */
 export type PassagePlace = "ok" | "wrong_place" | "partly_on_page" | "place_unknown";
 
 const PASSAGE_PLACE_REASONS = new Set(["wrong_place", "partly_on_page", "place_unknown"]);
 
-/** The ledger facts about one citation that reach the judge (SD-016 slice 2): the row's status, its open
- * findings as codes and ids only, and where its chosen passage lies against the cited place. Codes and ids
- * are structural strings and no message travels, so no extract, no foreign passage id and no restricted
- * value can ride along (SD-016 section 2 rule 4). */
 export interface LedgerFacts {
   status: LedgerStatus;
   findings: { code: string; id: string }[];
   passage_place: PassagePlace;
 }
 
-/** A finding's code as the bundle shows it: check, outcome, and reason code when there is one. */
 const factCode = (f: LedgerFinding): string => (f.reason_code ? `${f.check}:${f.outcome}:${f.reason_code}` : `${f.check}:${f.outcome}`);
 
-/** Reduces one citation's ledger row to the facts the judge sees, running the full ledger over the corpus.
- * Deterministic: the same corpus always gives the same facts. Rows are numbered from the citation record's
- * id or the use's locus, so the rows sharing that base belong to this use; when several do, the one holding
- * this use's sentence wins, else the first. Null when the corpus holds no row for the use. */
 export function ledgerFactsForUse(corpus: Corpus, use: Use, stemmaVersion: string, store?: RestrictedRead): LedgerFacts | null {
   const report = buildLedger(corpus, { stemmaVersion, ...(store ? { store } : {}) });
   const baseId = (use.record ? idOf(use.record) : undefined) ?? use.locus;
@@ -498,7 +462,6 @@ export function ledgerFactsForUse(corpus: Corpus, use: Use, stemmaVersion: strin
   return { status: row.status, findings: row.findings.map((f) => ({ code: factCode(f), id: f.finding_key })), passage_place: passagePlace };
 }
 
-/** Projects the project's citations into a numbered checking ledger without writing anything. */
 export function buildLedger(corpus: Corpus, options: LedgerOptions): LedgerReport {
   const chapters = chapterMeta(corpus);
   if (options.chapter !== undefined && !chapters.byId.has(options.chapter)) {
@@ -512,7 +475,6 @@ export function buildLedger(corpus: Corpus, options: LedgerOptions): LedgerRepor
   const supportByClaim = new Map(claimSupport(corpus, texts).map((s) => [s.id, s]));
   const audits = activeRecords(corpus, "audit_finding").sort((a, b) => ((idOf(a) ?? "") < (idOf(b) ?? "") ? -1 : 1));
 
-  // Quoted text and quotation positions per citation locus.
   const quotesByLocus = new Map<string, string[]>();
   const quotePositionsByLocus = new Map<string, Set<string>>();
   for (const q of allCited.quoted) {
@@ -521,11 +483,8 @@ export function buildLedger(corpus: Corpus, options: LedgerOptions): LedgerRepor
     quotesByLocus.set(q.use.locus, list);
     const pos = quotePositionsByLocus.get(q.use.locus) ?? new Set<string>();
     for (const ev of q.use.where) if (ev.name === "manuscript_position") pos.add(ev.value);
-    // Quotation findings carry their own locus/position; also capture quotation-specific positions from checked results via q.locus if present.
     quotePositionsByLocus.set(q.use.locus, pos);
   }
-  // Map quotation findings by matching `q.text` / `q.use.path` / `q.use.sentence`? Wait: `quote.present` / `quote.page` use `subject: use.subject` and `evidence` with quotation's `manuscript_position`.
-  // Check exact `quote.*` evidence: `use.where` already has citation position; collect any `quote.*` findings whose `locus` starts with `q.locus`.
   const quoteResultsByUseLocus = new Map<string, Set<string>>();
   for (const q of allCited.quoted) {
     const set = quoteResultsByUseLocus.get(q.use.locus) ?? new Set<string>();
@@ -561,7 +520,6 @@ export function buildLedger(corpus: Corpus, options: LedgerOptions): LedgerRepor
     const citedPagesList = passage ? [] : citedPageHints(texts, sourceId, use.locator);
     const qPositions = quotePositionsByLocus.get(use.locus) ?? new Set<string>();
     const qLoci = quoteResultsByUseLocus.get(use.locus);
-    // Include any open finding whose locus belongs to one of this citation's quotations.
     const findings = openFindingsForUse(checked.body.results, use, sourceId, qPositions);
     findings.push(...attribution.findings);
     const judgedClaim = use.claims.map((id) => supportByClaim.get(id)?.claim).find(Boolean);
@@ -636,7 +594,6 @@ export function buildLedger(corpus: Corpus, options: LedgerOptions): LedgerRepor
   };
 }
 
-/** Filters an already-computed full ledger report by chapter and/or actionable without re-running checks. */
 export function filterLedgerReport(full: LedgerReport, corpus: Corpus, filter: { chapter?: string; actionable?: boolean }): LedgerReport {
   if (filter.chapter !== undefined && !chapterMeta(corpus).byId.has(filter.chapter)) {
     throw new InvalidInput(`No chapter ${JSON.stringify(filter.chapter)} exists in this project.`);
@@ -654,7 +611,6 @@ export function filterLedgerReport(full: LedgerReport, corpus: Corpus, filter: {
   };
 }
 
-/** Parses and validates an existing `docsync.sheet/1` JSON file using docsync's own rules. */
 export function parseDocsyncLedger(text: string): DocsyncLedger {
   let data: unknown;
   try {
@@ -760,14 +716,6 @@ export interface SheetSyncSummary {
   unchanged: number;
 }
 
-/**
- * Builds or refreshes a `docsync.sheet/1` JSON ledger from `report`.
- * `allActive` holds every active row in the project (even when `report` is
- * filtered by `--chapter` or `--actionable`), so refreshing an existing sheet
- * never falsely marks a fixed or other-chapter citation as `retired`.
- * When `unreadFiles` is non-empty, rows absent from `allActive` are NOT retired
- * because their chapter could not be read.
- */
 export function buildDocsyncSheet(
   report: LedgerReport,
   allActive: LedgerRow[],
@@ -835,7 +783,6 @@ export function buildDocsyncSheet(
   };
 }
 
-/** Formats a `docsync.sheet/1` ledger identically to docsync's own writer. */
 export function formatDocsyncLedger(ledger: DocsyncLedger): string {
   const rows = ledger.rows.map((row) => {
     const out: Record<string, string> = {};
@@ -846,7 +793,6 @@ export function formatDocsyncLedger(ledger: DocsyncLedger): string {
   return `${JSON.stringify({ schema: DOCSYNC_SHEET_SCHEMA, columns: ledger.columns, rows }, null, 2)}\n`;
 }
 
-/** Human-readable numbered ledger output for terminal and chat checking batches. */
 export function renderLedger(report: LedgerReport): string {
   const scope = report.chapter ? ` for chapter ${printable(report.chapter)}` : "";
   const header = report.actionable_only

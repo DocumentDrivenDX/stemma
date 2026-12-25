@@ -1,5 +1,3 @@
-// The built command line, run as CONTRACT-002 A documents it: working directory
-// is the plugin root, paths are absolute.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -140,7 +138,7 @@ describe("building a project from the command line", () => {
     expect(JSON.parse(text)).toMatchObject({ admission: "candidate", intake: "parsed", created: { by: { kind: "person", name: "author" } } });
 
     const cite = add(project, "citation", { key: "hartwell1999", sentence: { text: "  An invented\n sentence. " } });
-    expect(cite.code).toBe(0); // an unknown key is a finding of check, not a refusal
+    expect(cite.code).toBe(0);
     expect(check(project).report.body.results.find((r) => r.check === "cite.key")!.outcome).toBe("fail");
     writeFileSync(join(project, path), text.replace("hartwell1998", "hartwell1999"));
     expect(check(project).report.body.results.find((r) => r.check === "cite.key")!.outcome).toBe("pass");

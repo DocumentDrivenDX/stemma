@@ -84,7 +84,9 @@ Bun 1.4.5 works too, if you pin the action to a commit.
 
 Other commands, such as those that read a PDF, serve or export the explorer, or
 typeset, need files the plugin keeps beside its own copy of the command line.
-They are not supported from this file: use the plugin for them.
+They are not supported from this file: use the plugin for them. The same holds
+for a worker that runs `passage find`, `passage capture` or `source convert` in
+a [disposable clone](disposable-clone.md) (decided 2026-12-25).
 
 ## Exit codes
 

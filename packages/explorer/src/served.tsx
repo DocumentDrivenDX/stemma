@@ -1,7 +1,3 @@
-// The explorer as Stemma serves it on the author's computer (CONTRACT-005 M):
-// the same record browser, source panel and manuscript as the offline page,
-// reading from the server. What is on the screen is taken down as soon as it can
-// no longer be said to be current.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { ManuscriptView } from "../../core/src/manuscript-view.ts";
@@ -23,10 +19,8 @@ import { CallFailed, isSearch, noSchemaApi, type Read, readsOf, type Redemption,
 import type { ManuscriptRoute, MapRoute, SearchRoute } from "./route.ts";
 import { type GetSourceView, Served, ShowOriginal, Text, useLoaded } from "./SourcePanel.tsx";
 
-/** How often the page asks whether its data is still current, shown or hidden. */
 const POLL_MS = 2000;
 const HIDDEN_POLL_MS = 30_000;
-/** Longer than this without a confirmation, and the data is covered until one comes. */
 const CONFIRMED_MS = 8000;
 
 interface Loaded {
@@ -115,7 +109,6 @@ function ServedMap({ read, route }: { read: Read; route: MapRoute }) {
   return <main className="st:p-4">{found?.failed === undefined ? <p role="status">Loading the map.</p> : <p role="alert">The map could not be read: <Text value={found.failed} /></p>}</main>;
 }
 
-/** One snapshot's pages. Give it a key of its number, so that nothing of another stays. */
 function Ready({ server, loaded, lost, pdf }: { server: Server; loaded: Loaded; lost(error: CallFailed): void; pdf: PdfEngine }) {
   const lostNow = useRef(lost);
   lostNow.current = lost;
@@ -123,7 +116,6 @@ function Ready({ server, loaded, lost, pdf }: { server: Server; loaded: Loaded; 
     const read = readsOf(server, loaded.identity, (error) => lostNow.current(error));
     const getView: GetSourceView = async (id) => (await read<SourceView | null>("/api/source-view", { id })) ?? undefined;
     const folding = foldingClient(remoteClient(read));
-    // What was last typed in the record browser's search box, for the Search view to start with.
     let typed = "";
     const client: typeof folding = {
       ...folding,
@@ -140,7 +132,6 @@ function Ready({ server, loaded, lost, pdf }: { server: Server; loaded: Loaded; 
       showOriginal: (passage: string, text: string, segment: PageSegment) => <Original source={originals} passage={passage} text={text} segment={segment} />,
     };
   }, []);
-  // What was held of this data's originals is let go with it.
   useEffect(() => () => {
     made.originals.close();
     made.pages.close();
@@ -169,7 +160,6 @@ function App({ server, code, pdf }: { server: Server; code: Promise<Redemption |
     let running = false;
     let again = false;
     let loaded: Loaded | undefined;
-    /** Counts every time what was loaded is given up, so that nothing begun before is put back. */
     let era = 0;
     let number = 0;
     let confirmed = Date.now();
@@ -180,7 +170,6 @@ function App({ server, code, pdf }: { server: Server; code: Promise<Redemption |
       setPhase(next);
     };
     const finish = (kind: "locked" | "stopped" | "code_used" | "code_expired") => {
-      // The first reason stands: a later call's does not replace it.
       if (over) return;
       over = true;
       clearTimeout(timer);
@@ -242,7 +231,6 @@ function App({ server, code, pdf }: { server: Server; code: Promise<Redemption |
       drop({ kind: "waiting" });
       void tick();
     };
-    // A page coming back into view may have gone long without asking.
     const watch = () => {
       if (document.visibilityState === "visible" && Date.now() - confirmed > CONFIRMED_MS) setCovered(true);
     };
@@ -288,11 +276,9 @@ function App({ server, code, pdf }: { server: Server; code: Promise<Redemption |
   );
 }
 
-// The code leaves the address before arras reads it, and before anything else happens.
 const given = takeCode();
 const server = new Server();
 const exchanged = given === undefined ? Promise.resolve(undefined) : server.exchange(given);
-// Started now, so that all of its code is loaded with the page's own (CONTRACT-005 M, "Originals").
 const pdf = startPdfEngine();
 
 createRoot(document.getElementById("root")!).render(<Served value={true}><App server={server} code={exchanged} pdf={pdf} /></Served>);

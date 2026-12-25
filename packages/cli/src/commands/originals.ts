@@ -1,4 +1,3 @@
-// `originals add`, `originals remove`, and `originals list`.
 import { originalsAdd, originalsList, originalsRemove } from "../originals.ts";
 import type { CommandGroup } from "./command.ts";
 

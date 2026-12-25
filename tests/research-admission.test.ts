@@ -1,8 +1,3 @@
-// Research and admission (FR-16 to FR-19; CONTRACT-001 G, "Searches";
-// CONTRACT-002 B8): recording a search that was run elsewhere, searching the
-// project's own sources, the author's decision, and the coverage review. Every
-// record, result and address is invented. Nothing here uses the network, and a
-// request would fail.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -33,7 +28,6 @@ const loadRecords = (records: Value[]): Corpus => loadCorpus({
   settings: { path: "stemma.json", bytes: settings },
   records: records.map((r) => ({ path: recordPath(r.kind, r.id), bytes: bytes(canonical(r)) })), sources: [], manuscript: [], research: [],
 });
-/** The records with these files written over or added. */
 const after = (base: ProjectContent, files: { path: string; text: string }[]): ProjectContent => ({
   ...base,
   records: [...base.records.filter((f) => !files.some((w) => w.path === f.path)), ...files.map((f) => ({ path: f.path, bytes: bytes(f.text) }))],
@@ -114,7 +108,6 @@ describe("research record (FR-16, FR-17)", () => {
   });
 
   test("a match no more than possible, or a shared address with another title or version, makes a new candidate and names the near one", () => {
-    // The same DOI on another type with another title may be a chapter of the book, which carries the book's DOI.
     const chapter = record(loadRecords([known]), {
       query: "q", candidates: [{ location: "https://example.org/chapter", record: { type: "chapter", title: { value: "One Invented Chapter" }, identifiers: [{ scheme: "doi", value: "10.5555/invented.1" }] } }],
     });
@@ -152,11 +145,9 @@ describe("research record (FR-16, FR-17)", () => {
     for (const input of bad) {
       let said = "";
       expect(() => { try { record(corpus, input); } catch (error) { said = (error as Error).message; throw error; } }).toThrow(InvalidInput);
-      // The refusal never repeats the secret or the path.
       expect(said).not.toContain("NOTAREALKEY");
       expect(said).not.toContain("someone");
     }
-    // Words about a system path, and addresses whose parameters hold no secret, are recorded.
     expect(() => record(corpus, { query: "where is /etc/hosts documented", gaps: "https://example.org/home/page?q=a&page=2 and /users/:id" })).not.toThrow();
     const codes = validateRecord(parseJson(JSON.stringify({
       schema: "stemma.record/0", id: "sch-aaaaaaaaaaaa", kind: "search", created: { at: "2026-01-01T00:00:00Z", by: person }, scope: "external",
@@ -306,7 +297,6 @@ describe("research coverage (FR-18)", () => {
     expect(report.decisions).toMatchObject([{ decision: admitted.decision, outcome: "admitted", search: one.search }]);
     expect(report.searches[0]!.standing).toEqual({ admitted: 1, rejected: 0, undecided: 4 });
     expect(report.by.language).toEqual({ values: [{ value: "en", searches: [one.search] }, { value: "fr", searches: [one.search] }], unknown: [] });
-    // The search whose only location failed covers nothing.
     expect(report.by.region).toEqual({ values: [], unknown: [one.search] });
     expect(report.nowhere).toEqual([two.search]);
     expect(report.candidates_by_language.map((v) => [v.value, v.sources])).toEqual([["en", 2], ["fr", 1]]);

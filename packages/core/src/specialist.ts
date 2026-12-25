@@ -1,7 +1,3 @@
-// Targeted specialist question batches (`specialist export` and `specialist import`;
-// CONTRACT-002 B18). Exports deferred questions for one specialist across one or
-// more chapters as Markdown, structured JSON (`stemma.specialist-batch/0`), and a
-// `docsync.sheet/1` ledger, and imports answers back as untrusted outside data.
 import {
   canonical, COMMENT_LIMITS, commentTextProblem, commentUnsafe, compareCodePoints, type Corpus, idOf, isObject, isRetired, type JsonObject,
   JsonUnreadable, KINDS, parseJson, RECORD_SCHEMA, recordPath, reviewerProblem, sha256, showControls,
@@ -28,7 +24,6 @@ const DOCSYNC_VERDICTS = new Set(["", "supported", "partly_supported", "unsuppor
 const SPECIALIST_REQUIRED_COLUMNS = ["citation_id", "question", "ruling_id", "answer"] as const;
 const SHEET_OWNED_COLUMNS = new Set(["answer", "verdict", "fix", "reviewer", "note"]);
 
-// Strict ID shapes for untrusted reply files (prevents prompt/terminal injection & secret smuggling).
 const SAFE_ITEM_ID = /^[A-Za-z0-9][A-Za-z0-9._:#-]{0,120}$/;
 const SAFE_CITATION_ID = /^cit-[0-9a-z]{4,40}(?:#\d+)?$/;
 const SAFE_RULING_ID = /^gve-[0-9a-z]{4,40}$/;
@@ -117,9 +112,7 @@ export interface SpecialistExportResult {
   slug: string;
   batch: SpecialistBatchDocument;
   markdown: string;
-  /** Live sheet (preserving untouched sheet-owned cells for `--sheet <file>`). */
   sheet: SpecialistSheetDocument;
-  /** Outgoing packet copy of `sheet.json` with preserved cells scrubbed for paths/emails/restricted values. */
   packet_sheet: SpecialistSheetDocument;
   coordinates: CoordinateWarning[];
   withheld: Withheld;
@@ -127,7 +120,6 @@ export interface SpecialistExportResult {
   has_warnings: boolean;
 }
 
-/** Deterministic folder slug; appends a short hash when non-ASCII characters are present so names never collide. */
 export function specialistSlug(name: string): string {
   const trimmed = name.trim();
   const base = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -317,7 +309,6 @@ function stableSheetRowKey(item: { citation_id?: string | undefined; item_id: st
   return item.citation_id ? `${item.citation_id}#${item.item_id}` : item.item_id;
 }
 
-/** Collects deferred questions for one specialist and renders Markdown, JSON, and a `docsync.sheet/1` ledger. */
 export function buildSpecialistExport(request: SpecialistExportRequest): SpecialistExportResult {
   const specialistRaw = statedText(request.specialist, "specialist");
   refuseUnsafe({ specialist: specialistRaw }, "specialist");
@@ -372,7 +363,6 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
       .flatMap((f) => idOf(f) ?? []),
   );
 
-  // Determine the LATEST ruling per target so questions settled with A/M/K later are NOT exported as still deferred.
   const allRulingEntries = activeRecords(request.corpus, "governing_entry")
     .filter((e) => typeof e.data!.record === "string" && decisionLogs.has(e.data!.record) && rulingMetaOf(e.data!) !== undefined)
     .map((e) => {
@@ -390,7 +380,6 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
     })
     .sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at) || a.sequence - b.sequence || compareCodePoints(a.id, b.id));
 
-  // Keep every active `defer` ruling unless it was explicitly superseded or later settled by accept/modify/keep on the same target.
   const targetKeyOf = (entry: (typeof allRulingEntries)[number]): string | undefined => {
     const rawCit = typeof entry.meta.citation === "string" ? stripOccurrence(entry.meta.citation) : undefined;
     const occ = typeof entry.meta.occurrence === "number" ? entry.meta.occurrence : 1;
@@ -448,7 +437,6 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
     };
   };
 
-  // 1. Collect currently deferred rulings from active `decision_log` entries.
   for (const entry of currentRulingEntries) {
     const d = entry.data;
     const ruling = entry.meta;
@@ -492,7 +480,6 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
     });
   }
 
-  // 2. Collect deferred rows from `--from-sheet` (`docsync.sheet/1`), if given.
   if (request.fromSheet !== undefined) {
     const parsed = parseDocsyncSheet(request.fromSheet, "--from-sheet", { maxRows: AUTHOR_LEDGER_MAX_ROWS });
     for (let i = 0; i < parsed.rows.length; i++) {
@@ -526,7 +513,6 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
       }
 
       const explicitQuestion = (row.question ?? "").trim() || (row.note ?? "").trim();
-      // I8: If an active deferred ruling already exists for the same citation + specialist and the sheet has no distinct question, skip duplicate.
       if (citationId && rulingCitationsForSpecialist.has(citationId.toLowerCase()) && !explicitQuestion) continue;
 
       const question = explicitQuestion || (row.proposed_fix ?? "").trim() || `Specialist review requested for ${citationId ?? `row ${i + 1}`}.`;
@@ -545,7 +531,6 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
         ? `sp-${sha256(`${specialistFold}|${citationId}|${question}`).slice(0, 12)}`
         : `sp-${sha256(`${specialistFold}|row:${i + 1}|${question}`).slice(0, 12)}`;
 
-      // I6: Flag exported sheet rows that cannot be imported back because no active citation or claim exists in the project.
       if (!cited.claim && (!citationId || !citationsById.has(citationId))) {
         unimportableItems.push(itemId);
       }
@@ -575,7 +560,6 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
     || compareCodePoints(a.citation_id ?? a.item_id, b.citation_id ?? b.item_id)
     || compareCodePoints(a.item_id, b.item_id));
 
-  // Scrub every exported string through ReviewerScrub.
   const { scrub } = request;
   prepareScrub(scrub, rawItems);
   const specialistScrubbed = scrub.meta(specialistRaw.trim());
@@ -600,7 +584,6 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
     };
   });
 
-  // Refresh existing `--sheet` preserving ALL existing rows, answers, custom columns, and unknown columns (B2, B3).
   const existing = request.existingSheet !== undefined
     ? parseDocsyncSheet(request.existingSheet, "--sheet", { requireSpecialistColumns: true, maxRows: AUTHOR_LEDGER_MAX_ROWS })
     : undefined;
@@ -644,7 +627,6 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
           if (fileOwned.has(col.id) && col.id in computed) next[col.id] = computed[col.id]!;
         }
       } else {
-        // Keep existing row and all its sheet-owned answers; mark retired instead of deleting!
         if (fileOwned.has("status")) next.status = "retired";
       }
       liveRows.push(next);
@@ -665,7 +647,6 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
 
   const sheet: SpecialistSheetDocument = { schema: SPECIALIST_SHEET_SCHEMA, columns, rows: liveRows };
 
-  // Scrub preserved sheet-owned cells in the outgoing packet copy (`<out>/sheet.json`) so paths/emails never leak (M5).
   const packetRows = liveRows.map((row) => {
     const copy: Record<string, string> = { ...row };
     for (const col of columns) {
@@ -722,7 +703,6 @@ export function buildSpecialistExport(request: SpecialistExportRequest): Special
   };
 }
 
-/** Formats a `docsync.sheet/1` ledger matching docsync's own writer. */
 export function formatSpecialistSheet(sheet: SpecialistSheetDocument): string {
   const rows = sheet.rows.map((row) => {
     const out: Record<string, string> = {};
@@ -753,7 +733,6 @@ export interface ParsedSpecialistReply {
   unanswered: number;
 }
 
-/** Reads a specialist reply file (`stemma.specialist-batch/0` or `docsync.sheet/1`) without repeating untrusted text in errors. */
 export function readSpecialistReplyFile(bytes: Uint8Array): ParsedSpecialistReply {
   if (bytes.length > COMMENT_LIMITS.bytes) {
     throw new InvalidInput(`The specialist reply file is over ${COMMENT_LIMITS.bytes} bytes, so it is not read.`);
@@ -829,7 +808,6 @@ export function readSpecialistReplyFile(bytes: Uint8Array): ParsedSpecialistRepl
     };
   }
 
-  // `docsync.sheet/1`: strictly require specialist ledger columns so PR #9's author ledger is never mis-imported (I7).
   const sheet = parseDocsyncSheet(new TextDecoder("utf-8", { fatal: true }).decode(bytes), "The specialist reply sheet", {
     requireSpecialistColumns: true,
     maxRows: COMMENT_LIMITS.comments,
@@ -868,7 +846,6 @@ export function readSpecialistReplyFile(bytes: Uint8Array): ParsedSpecialistRepl
     const problem = commentTextProblem(combined);
     if (problem) throw new InvalidInput(`Row ${i + 1}: its answer cannot be used (${problem}).`);
 
-    // Split stable key `<cit-...>#<gve-... | sp-...>` or bare `gve-...` / `cit-...`
     const parts = rawKey.split("#");
     const first = parts[0]!;
     const second = parts[1];
@@ -940,7 +917,6 @@ function specialistReplyMetaOf(data: JsonObject): JsonObject | undefined {
   return isObject(meta) ? meta : undefined;
 }
 
-/** Plans idempotent import of specialist answers as `review_comment` or `decision_log` `governing_entry` records. */
 export function planSpecialistImport(request: SpecialistImportRequest): SpecialistImportPlan {
   const { corpus, parsed, fileSha256, shown, now, token } = request;
   const out: SpecialistImportPlan = {
@@ -970,7 +946,6 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
     out.reviewer_left_out = parsed.reviewer_left_out;
   }
 
-  // Index existing review_comments and specialist replies for format-independent idempotency (I3).
   const heldComments = new Set<string>();
   const heldReplies = new Set<string>();
   for (const rec of corpus.records) {
@@ -1043,7 +1018,6 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
 
     const claimRec = claimId ? corpus.byId.get(claimId) : undefined;
     if (claimId !== undefined && claimRec?.data?.kind === "claim" && idOf(claimRec) === claimId) {
-      // Format-independent fingerprint using resolved target + text so importing both questions.json and sheet.json is idempotent (I3).
       const targetAnchor = rulingId ?? citationId ?? claimId;
       const commentId = sha256(canonical(["specialist", targetAnchor, claimId, words.text])).slice(0, 24);
       if (heldComments.has(commentId)) {
@@ -1130,7 +1104,6 @@ export function planSpecialistImport(request: SpecialistImportRequest): Speciali
       id,
       kind: "governing_entry",
       record: ensureDecisionLog(),
-      // Prefix clearly marks outside words so no decision_log reader mistakes a specialist reply for an author decision (I5).
       text: `${OUTSIDE_REPLY_PREFIX}${words.text}`,
       date: todayUtc(now),
       ...(chapter !== undefined ? { chapter } : {}),

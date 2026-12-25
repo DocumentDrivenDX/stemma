@@ -1,4 +1,3 @@
-// The graph projection (CONTRACT-005 B, E for the author, F and J).
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -43,7 +42,6 @@ describe("the export of the worked example", () => {
     for (const name of names) expect(out.manifest.files[name]).toBe(new Bun.CryptoHasher("sha256").update(file(out, name)).digest("hex"));
     expect(out.manifest.arras).toBe(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).devDependencies["@documentdrivendx/arras-ui"]);
     expect(out.manifest.arras).toBe(ARRAS_VERSION);
-    // The parts none of whose text is in the export: all but those cited pages the source views hold (CONTRACT-005 E).
     const shown = new Set(Object.values(out.sourceViews).flatMap((v) => v.segments.map((s) => `${v.source_text!.id}/${s.index}`)));
     expect(shown.size).toBe(50);
     expect(counted(out, "SourceText", "page_text")).toBe(corpus.partFiles.length - shown.size);
@@ -67,7 +65,6 @@ describe("a project with every kind, field and link the schema allows", () => {
     expect(exportBlockers(corpus)).toEqual([]);
     const store = await load(out);
     expect(store.module.entityTypes.length).toBe(Object.keys(KIND_TYPES).length + 3);
-    // Searched types come first: arras searches the first 20 that declare a search.
     expect(store.module.entityTypes.slice(0, 20).map((t) => t.local)).toEqual(SEARCHED_TYPES);
     expect(store.module.entityTypes.filter((t) => (store.resolved.types.get(t.local)!.search.length > 0)).map((t) => t.local)).toEqual(SEARCHED_TYPES);
     for (const view of store.resolved.types.values()) {
@@ -79,7 +76,6 @@ describe("a project with every kind, field and link the schema allows", () => {
     const relationships = new Set(out.projection.relationships.map((r) => `${r.sourceType} ${r.path.join(".")} ${r.targetType}`));
     for (const [path, allowed] of Object.entries(REFERENCES)) {
       const [kind, ...fields] = path.split(".");
-      // Legacy values and a retired record's replacement are in no export.
       if (kind === "project" || fields[0] === "legacy" || fields[0] === "retired") continue;
       const entry = fields[0] === "contributions" ? "Contribution" : kind === "source" && fields[0] === "relations" ? "SourceRelation" : kind === "construct" && fields[0] === "relations" ? "ConstructRelation" : undefined;
       for (const target of allowed) {
@@ -162,7 +158,6 @@ describe("restricted places (CONTRACT-001 H)", () => {
   const leak = location("loc-restrictpoint01", { release: "area" }, point);
   const ring = (value: string) => ({ type: "Polygon", positions: [at(value), { lon: value, lat: "1" }, { lon: "1", lat: value }, at(value)] });
   const withheld = location("loc-restrictpoint02", { release: "withhold" }, ring("22.222222"));
-  // A point offered as an area: only a polygon is one.
   const exact = location("loc-restrictpoint03", { release: "area" }, { type: "Point", positions: [at("33.333333")] });
   const area = location("loc-restrictpoint04", { release: "area" }, ring("44"));
   const open = { ...location("loc-restrictpoint05", {}, { type: "Point", positions: [at("55.5")] }), sensitivity: { class: "public", release: "exact", decided: { at: AT, by } } };
@@ -247,7 +242,6 @@ describe("the page holds what it was given and the explorer, and nothing else", 
     const { out, text: made } = page([kept]);
     expect(made).toContain("KEPT-WORDS");
     for (const value of ["FILTERED-WORDS", filtered.id]) expect(made).not.toContain(value);
-    // Take the five exported files out of the page: the banner and the template are all that is left.
     const rest = made.replace(file(out, "stemma.umf.json"), () => "__STEMMA_MODULE_JSON__").replace(file(out, "stemma.graph.json"), () => "__STEMMA_GRAPH_JSON__")
       .replace(file(out, "stemma.sourceviews.json"), () => "__STEMMA_SOURCEVIEWS_JSON__").replace(file(out, "stemma.manuscript.json"), () => "__STEMMA_MANUSCRIPT_JSON__")
       .replace(file(out, "stemma.maps.json"), () => "__STEMMA_MAPS_JSON__");
@@ -292,7 +286,6 @@ describe("records that cannot be read or break a rule (no finding blocks a build
       ...base("src-invalidsource1", "source"), citation_key: "i", type: "book", intake: "raw", admission: "nonsense",
       title: { value: `${SECRET}-title` }, x: { "a.b": `${SECRET}-extension` }, legacy: `${SECRET}-legacy`,
     };
-    // Shapes that would slip past the rules about paths and legacy values.
     const batch = { ...base("imp-invalidimport1", "import_batch"), blocks: `${SECRET}-block`, original_name: [`${SECRET}-name`] };
     const agent = { ...base("agt-invalidagent01", "agent"), name: { literal: `${SECRET}-agent` }, variants: `${SECRET}-variants` };
     const book = { ...base("src-validsource001", "source"), citation_key: "v", type: "book", intake: "raw", admission: "candidate", contributions: [{ lid: "a", role: "author", agent: agent.id }] };
@@ -408,14 +401,12 @@ describe("local paths", () => {
 
 describe("record states", () => {
   const claim = (id: string, review: object) => ({ ...base(id, "claim"), text: `Claim ${id}`, role: "claim", confidence: "low", reason: "Because.", review });
-  /** A note behind each claim, so that claim.complete has nothing to report. */
   const noted = (ids: string[]) => [
     { ...base("src-statesource01", "source"), citation_key: "states", type: "book", intake: "raw", admission: "candidate", title: { value: "A book" } },
     { ...base("nte-statenote0001", "note"), type: "comment", source: "src-statesource01", body: "A remark", review: { state: "unreviewed" } },
     ...ids.map((id) => ({ ...base(id.replace("clm-", "att-"), "attestation"), claim: id, evidence: "nte-statenote0001", stance: "supports", review: { state: "unreviewed" } })),
   ];
 
-  /** CONTRACT-001 E: `content_sha256`, over the record without its review and bookkeeping. */
   const reviewed = (record: object) => {
     const { review: _r, created: _c, ...content } = record as Record<string, unknown>;
     return digest(content);
@@ -459,11 +450,9 @@ describe("data identity and staleness", () => {
     expect(dataIdentity(loadCorpus(manuscript("two"))).data_identity).not.toBe(one.data_identity);
     expect(dataIdentity(loadCorpus(manuscript("two"))).corpus_digest).toBe(one.corpus_digest);
     const noted = (words: string) => loadCorpus({ ...manuscript("one"), research: [{ path: "research/a.md", bytes: text(words) }] });
-    // An export counts research notes among what it leaves out, so adding one changes its bytes.
     expect(dataIdentity(noted("# A")).data_identity).not.toBe(one.data_identity);
     expect(dataIdentity(noted("# A")).corpus_digest).toBe(one.corpus_digest);
     expect(make(noted("# A")).manifest.omissions).toContainEqual({ type: "ResearchNote", reason: "not_exported", count: 1 });
-    // Nothing a note says is exported, so editing one changes neither.
     expect(dataIdentity(noted("# Something else"))).toEqual(dataIdentity(noted("# A")));
     expect(make(noted("# Something else")).files).toEqual(make(noted("# A")).files);
   });
@@ -475,11 +464,8 @@ describe("data identity and staleness", () => {
     })));
     expect(named({ [b]: "one" }).data_identity).not.toBe(named({ [a]: "one" }).data_identity);
     expect(named({ [b]: "one" }).corpus_digest).toBe(named({ [a]: "one" }).corpus_digest);
-    // The same contents under each other's names: which file comes first in path order has changed.
     expect(named({ [a]: "two", [b]: "one" })).not.toEqual(named({ [a]: "one", [b]: "two" }));
-    // The order the files are listed in does not count.
     expect(named({ [b]: "two", [a]: "one" })).toEqual(named({ [a]: "one", [b]: "two" }));
-    // A name that holds what separates lines cannot stand for two files.
     const digest = sha256(text("one"));
     expect(named({ [`a"\n${digest}\t"b`]: "one" })).not.toEqual(named({ a: "one", b: "one" }));
   });

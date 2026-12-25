@@ -1,7 +1,3 @@
-// Record states for the graph export (CONTRACT-005 J, `stemma.states/0`). Only
-// states that can be computed from the files the data identity covers (record
-// files, stemma.json, rules.md, source files and manuscript files) are given.
-// A record with no state has not been shown to be clear of anything.
 import { compareCodePoints, type Corpus, idOf, isObject, isRetired, type LoadedFile } from "@stemma/records";
 import { annotate } from "./annotations.ts";
 import { sortResults } from "./findings.ts";
@@ -17,22 +13,11 @@ export const COMPUTED_STATES: RecordState[] = [
 ];
 export const NOT_COMPUTED_STATES: RecordState[] = [];
 
-/**
- * The state a `support.current` result gives its claim, whether or not a note
- * dismisses it. A verdict of partly supported has no state of its own: calling
- * it unsupported would misreport it, so it shows as an open finding and in the
- * claim's support record.
- */
 const SUPPORT_STATES: Record<string, RecordState> = {
   missing: "support_missing", passage_changed: "support_missing", stale: "support_stale",
   unsupported: "support_unsupported", no_source_passage: "support_unsupported",
 };
 
-/**
- * The checks behind `open_finding` and `annotated`: each reads nothing but what
- * the data identity covers, and not the tools on this machine or a saved
- * catalogue lookup.
- */
 export const STATE_CHECKS = [
   "record.valid", "source.held", "source.pages", "source.labels", "source.footnotes", "source.changed",
   "cite.key", "bib.uncited", "quote.present", "quote.page", "locator.extent", "number.present", "claim.complete",
@@ -40,7 +25,6 @@ export const STATE_CHECKS = [
   "construct.complete", "construct.credit",
 ];
 
-/** The other checks this version runs, with why their findings give no state. */
 export const CHECKS_WITHOUT_STATE: Record<string, string> = {
   "project.binary": "reads which files git holds",
   "source.original": "depends on the versions of the conversion tools",
@@ -55,23 +39,15 @@ export const CHECKS_WITHOUT_STATE: Record<string, string> = {
 };
 
 export interface RecordStates {
-  /** States by record ID, for records that are not retired; each list is sorted. */
   records: Map<string, RecordState[]>;
   computed: RecordState[];
   not_computed: RecordState[];
   checks: string[];
-  /** Checks whose findings give no state: left out by design, or failed in this run. */
   checks_left_out: { check: string; why: string }[];
 }
 
-/** A chapter file is named by its record's ID (CONTRACT-006 A). */
 const CHAPTER_FILE = /^manuscript\/(chp-[0-9a-z]+)\.md(?=$|, line )/;
 
-/**
- * The chapter a finding is in, for one about a place in a chapter file that no
- * record in effect stands for: its subject is the file, or a citation ID with no
- * record, and its evidence says where in the file it is.
- */
 function chapterOf(corpus: Corpus, found: Result, live: (file: LoadedFile) => boolean): string | undefined {
   const places = [found.subject, ...found.evidence.filter((e) => e.name === "manuscript_position").map((e) => e.value)];
   const id = places.map((place) => CHAPTER_FILE.exec(place)?.[1]).find((named) => named !== undefined);
@@ -79,10 +55,6 @@ function chapterOf(corpus: Corpus, found: Result, live: (file: LoadedFile) => bo
   return file && live(file) && file.data!.kind === "chapter" ? id : undefined;
 }
 
-/**
- * The record a finding is about: its subject or bound record, or the source file
- * a part belongs to; and failing those, the record of the chapter it is in.
- */
 function recordOf(corpus: Corpus, found: Result, byPath: Map<string, string>, live: (file: LoadedFile) => boolean): string | undefined {
   const named = [found.subject, found.item?.record].find((id) => {
     const file = id === undefined ? undefined : corpus.byId.get(id);

@@ -1,9 +1,3 @@
-// The original page beside the highlighted text, in headless Chromium (US-121;
-// CONTRACT-005 M, "Originals"; SEC-038, SEC-039): from every place a source view
-// appears, with the reason when it cannot be shown, inert for a PDF that tries
-// everything, and nothing used before its proof. Everything is invented. Fetch
-// the browser with ./scripts/dev.sh browsers; without it these tests are
-// skipped, and say so.
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,7 +24,6 @@ afterAll(async () => {
 
 interface Seen { requests: string[]; errors: string[]; dialogs: string[]; popups: number; downloads: number; violations: string[]; notFound: string[] }
 
-/** A served run, opened in a page of its own that records everything it should never do. */
 async function opened(dir: string, places: string[] = [], viewport = { width: 1500, height: 950 }) {
   const run = await Run.command(["browse", "--no-open", "--format", "json", "--project", dir, ...places.flatMap((p) => ["--originals", p])]);
   await run.until(() => run.stdout.includes("\n"));
@@ -50,7 +43,6 @@ async function opened(dir: string, places: string[] = [], viewport = { width: 15
     seen.dialogs.push(dialog.message());
     void dialog.dismiss();
   });
-  // Windows the page itself opens; the accessibility checker opens one of its own in the context.
   page.on("popup", () => seen.popups++);
   page.on("download", () => seen.downloads++);
   await page.goto(pathToFileURL(info.launch_file).href);
@@ -59,7 +51,6 @@ async function opened(dir: string, places: string[] = [], viewport = { width: 15
   const go = (hash: string) => page.evaluate((to) => { window.location.hash = to; }, hash);
   return {
     run, info, code, context, page, seen, origin, go,
-    /** Nothing but the server was asked, and nothing ran, opened, downloaded or broke the policy. */
     quiet: () => {
       expect(seen.requests.filter((r) => !r.includes(` ${origin}/`) && !r.startsWith("GET file:") && !r.includes(" data:"))).toEqual([]);
       expect({ errors: seen.errors, dialogs: seen.dialogs, popups: seen.popups, downloads: seen.downloads, violations: seen.violations })
@@ -81,11 +72,9 @@ const reasonOf = async (page: Page) => {
   return [await note.getAttribute("data-original"), await note.innerText()] as const;
 };
 
-/** The colour of a drawn canvas at a place given as parts of its width and height. */
 const colourAt = (canvas: Locator, x: number, y: number) => canvas.evaluate((element: HTMLCanvasElement, [px, py]) => (
   [...element.getContext("2d")!.getImageData(Math.floor(element.width * px!), Math.floor(element.height * py!), 1, 1).data.slice(0, 3)]
 ), [x, y]);
-/** How many pixels of a part of the canvas are not white. */
 const inked = (canvas: Locator, [x, y, w, h]: [number, number, number, number]) => canvas.evaluate((element: HTMLCanvasElement, box) => {
   const [left, top, width, height] = box.map((part, i) => Math.floor(part * (i % 2 === 0 ? element.width : element.height))) as [number, number, number, number];
   const data = element.getContext("2d")!.getImageData(left, top, width, height).data;
@@ -96,7 +85,6 @@ const inked = (canvas: Locator, [x, y, w, h]: [number, number, number, number]) 
 
 describe.skipIf(!browser)("US-121 the original page beside the highlighted text", () => {
   test("US-121-AC1 and AC6: from every place a source view appears, with a PDF that tries scripts, links, forms and an attachment", async () => {
-    // Anything the file reaches for would be asked of this.
     const asked: string[] = [];
     const trap = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => (asked.push(request.url), new Response("")) });
     const pdf = originalPdf({ hostile: { address: `http://127.0.0.1:${trap.port}` } });
@@ -108,17 +96,14 @@ describe.skipIf(!browser)("US-121 the original page beside the highlighted text"
         await drawn(page).nth(pages.length - 1).waitFor({ timeout: 20_000 });
         expect([where, await drawn(page).count()]).toEqual([where, pages.length]);
         expect(await drawn(page).locator("figcaption").allInnerTexts()).toEqual(pages.map((n) => expect.stringContaining(`Original: Page ${n} of 3 of the PDF.`)));
-        // These pages' words are not all the source text's, and one quotation splits a word, so nothing is marked (US-123).
         await page.locator('.stemma-original figure[data-highlight="asking"]').first().waitFor({ state: "detached", timeout: 30_000 });
         for (const caption of await drawn(page).locator("figcaption").allInnerTexts()) {
           expect(caption).toContain("The original is not highlighted.");
           expect(caption).toContain("The highlighted words are in the converted text.");
         }
         expect(await page.locator(".stemma-box").count()).toBe(0);
-        // Beside each: the page's text with the highlight, to its left.
         const pair = page.locator(".stemma-pair").first();
         expect(await pair.locator("mark").count()).toBe(1);
-        // UX-07: side by side where both have room to be read, otherwise the original under the text, at the pair's full width.
         const [text, original, whole] = [await pair.locator("> div").first().boundingBox(), await pair.locator(".stemma-original").boundingBox(), await pair.boundingBox()];
         const beside = original!.x >= text!.x + text!.width - 1;
         const under = original!.y >= text!.y + text!.height - 1 && original!.width >= whole!.width - 1;
@@ -132,13 +117,10 @@ describe.skipIf(!browser)("US-121 the original page beside the highlighted text"
       await shows("the record panel of a citation", [2]);
       await go("#/manuscript");
       await page.locator("a.stemma-quotation[data-quotation=two]").first().click();
-      // Two pages of one passage, and the first is the page the file's annotations cover.
       await shows("a manuscript quotation", [1, 2]);
       const first = drawn(page).first().locator("canvas");
       expect(await inked(first, [0, 0, 1, 0.2])).toBeGreaterThan(50);
-      // The form field's box, with its value, lies low on the page, which has no words there: it is not drawn.
       expect(await inked(first, [0.03, 0.76, 0.94, 0.2])).toBe(0);
-      // Clicking where the links lie does nothing, and nothing of a link, field or attachment is in the page.
       const address = page.url();
       for (const at of [{ x: 20, y: 20 }, { x: 100, y: 200 }]) await first.click({ position: at });
       await Bun.sleep(1000);
@@ -154,7 +136,6 @@ describe.skipIf(!browser)("US-121 the original page beside the highlighted text"
       const large = drawn(page).first().getByRole("button", { name: "Larger" });
       await large.click();
       expect(await large.getAttribute("aria-pressed")).toBe("true");
-      // One PDF, asked for once, however many of its pages were shown.
       expect(it.seen.requests.filter((r) => r.endsWith("/original")).length).toBe(1);
       expect(asked).toEqual([]);
       it.quiet();
@@ -174,7 +155,6 @@ describe.skipIf(!browser)("US-121 the original page beside the highlighted text"
     });
     const it = await opened(writeOriginalsProject(pdfTie(pdf)), [folderOf({ "book.pdf": pdf })]);
     try {
-      // The worker has all of its code before any original is asked for; from now on no script can be had.
       await Bun.sleep(1500);
       const scripts = it.seen.requests.filter((r) => r.startsWith("GET ") && /\.js$/.test(r)).map((r) => r.slice(`GET ${it.origin}`.length)).sort();
       expect(scripts).toEqual(["/app.js", "/pdf-worker.js", "/pdfjs/jbig2_nowasm_fallback.js", "/pdfjs/openjpeg_nowasm_fallback.js", "/pdfjs/pdf.worker.min.js"]);
@@ -183,7 +163,6 @@ describe.skipIf(!browser)("US-121 the original page beside the highlighted text"
       await it.go(passageRoute(PASSAGES.one.id));
       await drawn(it.page).first().waitFor({ timeout: 20_000 });
       const canvas = drawn(it.page).first().locator("canvas");
-      // The images are 200 units square on a page 600 by 800, their lower left corners at 300 units up.
       const [red, black] = [await colourAt(canvas, 140 / 600, 400 / 800), await colourAt(canvas, 440 / 600, 400 / 800)];
       expect(red[0]! > 180 && red[1]! < 80 && red[2]! < 80).toBe(true);
       expect(black.every((v) => v < 60)).toBe(true);
@@ -218,7 +197,6 @@ describe.skipIf(!browser)("US-121 the original page beside the highlighted text"
       await it.go(passageRoute(PASSAGES.one.id));
       await drawn(it.page).first().waitFor({ timeout: 20_000 });
       expect(await drawn(it.page).locator("figcaption").innerText()).toContain("Original: Page image of page index 1.");
-      // The second page's band is green.
       expect(await colourAt(drawn(it.page).locator("canvas"), 0.5, 0.25)).toEqual([0, 140, 0]);
       expect(await it.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
       expect(await originals(it.page).locator("img").count()).toBe(0);
@@ -232,7 +210,6 @@ describe.skipIf(!browser)("US-121 the original page beside the highlighted text"
   const pdf = originalPdf();
   const text = new TextEncoder().encode("%PDF-1.7 but nothing a reader can take");
   const vast = makePng(2, 2, () => [0, 0, 0]);
-  // A PNG whose header states 20,000 pixels each way.
   new DataView(vast.buffer).setUint32(16, 20_000);
   new DataView(vast.buffer).setUint32(20, 20_000);
   const fake = new TextEncoder().encode("<svg onload=alert(1)>");
@@ -264,7 +241,6 @@ describe.skipIf(!browser)("US-121 the original page beside the highlighted text"
         expect(await it.page.locator(".stemma-source mark").innerText()).toBe("nothing more is known");
         expect(await drawn(it.page).count()).toBe(0);
         if (reason === "not_held" || reason === "changed") expect(said).toContain("--originals");
-        // The browser logs a refusal's status, and the library says that it looked through a broken file; nothing else is said.
         expect(it.seen.errors.filter((e) => !/Failed to load resource.*\b(404|409|415|422)\b|^Warning: Indexing all PDF objects$/.test(e))).toEqual([]);
         expect([it.seen.violations, it.seen.dialogs]).toEqual([[], []]);
       } finally {
@@ -279,7 +255,6 @@ describe.skipIf(!browser)("US-121 the original page beside the highlighted text"
       await it.page.route("**/original", async (route) => {
         const response = await route.fetch();
         const body = Buffer.from(await response.body());
-        // The real status and proof, with one byte of the file changed.
         body[body.length - 3] = body[body.length - 3]! ^ 1;
         await route.fulfill({ response, body });
       });

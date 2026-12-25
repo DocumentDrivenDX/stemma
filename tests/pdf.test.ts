@@ -1,6 +1,3 @@
-// Converting PDFs, page maps, quotation, page and locator checks, passages,
-// source.changed, retire and excerpt, through the built command line. Every PDF is invented.
-// What the PDF library prints is left on standard error and asserted, not hidden.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { cpSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -22,7 +19,6 @@ function run(args: string[], bin = cli) {
   return { code: done.exitCode, out: done.stdout.toString(), err: done.stderr.toString() };
 }
 
-/** Five numbered pages after a roman one, with a page that has no number and one with no text. */
 const HARBOUR: PdfOptions = {
   pages: [
     ["ix", "An invented preface to the harbour book."],
@@ -47,7 +43,6 @@ class Book {
   }
   json(...args: string[]) {
     const done = this.run(...args, "--format", "json");
-    // Standard output holds exactly one document, whatever the library prints.
     return { ...done, json: JSON.parse(done.out) };
   }
   file(name: string, content: string | Uint8Array): string {
@@ -60,7 +55,6 @@ class Book {
     expect(made.err).toBe("");
     return made.json.added.id;
   }
-  /** A source with a key, and its PDF as a file outside the project. */
   pdf(options: PdfOptions = HARBOUR, key = "harbour1911"): { source: string; file: string } {
     const source = this.add("source", { citation_key: key, title: { value: "An invented harbour book" } });
     return { source, file: this.file(`${key}.pdf`, makePdf(options)) };
@@ -68,7 +62,6 @@ class Book {
   convert(source: string, file: string, ...more: string[]) {
     return this.run("source", "convert", file, "--source", source, "--actor", "person:author", "--acquired-at", "2026-01-05T09:00:00Z", ...more);
   }
-  /** A PDF converted with the proposed page map. */
   mapped(options: PdfOptions = HARBOUR, key = "harbour1911") {
     const made = this.pdf(options, key);
     const done = this.json("source", "convert", made.file, "--source", made.source, "--auto-pages", "--actor", "person:author", "--acquired-at", "2026-01-05T09:00:00Z");
@@ -91,7 +84,6 @@ class Book {
   record(directory: string, id: string) {
     return JSON.parse(readFileSync(join(this.project, "records", directory, `${id}.json`), "utf8"));
   }
-  /** One part file of a source directory. */
   page(directory: string, index: number) {
     const path = join(this.project, directory, "pages", `p${String(index).padStart(4, "0")}.md`);
     const raw = readFileSync(path, "utf8");
@@ -121,10 +113,8 @@ describe("converting a PDF", () => {
     const manifest = (splitFrontMatter(readFileSync(join(book.project, "sources/harbour1911/source.md"), "utf8")) as { front: any }).front;
     expect(manifest.conversion.tools.map((t: { name: string }) => t.name)).toEqual(["pdfjs-dist", "stemma-convert"]);
     expect([manifest.original.page_count, manifest.pages.length, manifest.coverage]).toEqual([7, 7, "all"]);
-    // A line that recurs at the head of three pages is kept, marked as a running head.
     expect(book.page("sources/harbour1911", 2).streams).toEqual({ main: "Some fields were abandoned by their holders.", notes: "", furniture: "THE HARBOUR 2" });
     expect(book.page("sources/harbour1911", 6).streams).toEqual({ main: "", notes: "", furniture: "" });
-    // The original is tied by digest and is not in the project.
     const files = [...new Bun.Glob("**/*").scanSync({ cwd: book.project, dot: true })];
     expect(files.filter((f) => !/\.(md|json)$|^\.git(attributes|ignore)$/.test(f))).toEqual([]);
   });
@@ -143,9 +133,7 @@ describe("converting a PDF", () => {
     const done = book.convert(source, file);
     expect(done.err).toContain('Cannot load "@napi-rs/canvas" package');
     expect(done.err).toContain("Cannot polyfill `DOMMatrix`");
-    // The font data shipped beside the command line answers the library's request for it.
     expect(done.err).not.toContain("standardFontDataUrl");
-    // Only reading a PDF loads the library.
     expect(book.run("check").err).toBe("");
     expect(book.run("version").err).toBe("");
   });
@@ -157,7 +145,6 @@ describe("converting a PDF", () => {
     expect(done.code).toBe(0);
     expect(done.err).not.toContain("cMapUrl");
     expect(book.page("sources/harbour1911", 0).streams.main).toBe("港の通行税");
-    // The packaged data is found by a path relative to the command line; take it away and nothing is written.
     const copy = join(temporary(), "dist");
     cpSync(dirname(cli), copy, { recursive: true });
     renameSync(join(copy, "pdfjs"), join(copy, "elsewhere"));
@@ -187,7 +174,6 @@ describe("source pages", () => {
     const out = join(book.base, "map.json");
     const done = book.json("source", "pages", file, "--out", out);
     expect(done.code).toBe(0);
-    // Pages 1 to 5, with the plate inside the run; the single roman page and the blank last page stay unlabelled.
     expect(JSON.parse(readFileSync(out, "utf8"))).toEqual(
       [{ evidence: "printed_sequence", first_index: 1, first_label: "1", last_index: 5, style: "arabic" }]);
     expect(done.json.proposal.runs[0]).toMatchObject({ pages: 5, seen: 4, unseen: [3] });
@@ -285,7 +271,6 @@ describe("quote.present", () => {
     expect([verdict(found), evidence(found, "joined_at_line_end")]).toEqual(["pass", ["agri-|culture"]]);
     expect(evidence(found, "found_on")).toEqual(["printed page 1 (index 0); printed page 2 (index 1)"]);
     expect([both, half, wrong].map((id) => verdict(one(report, "quote.page", id)))).toEqual(["pass", "fail partly_on_page", "fail wrong_page"]);
-    // The running head between the two halves is not part of the text a quotation is compared with.
     const withHead = book.cite("harbour1911", "agri- THE HARBOUR BOOK culture");
     expect(verdict(one(book.check(), "quote.present", withHead))).not.toBe("pass");
   });
@@ -305,12 +290,10 @@ describe("quote.present", () => {
     expect(book.record("citations", cited)).toMatchObject({ key: "harbour1911", quotation: made.json.quotation, locator: { label: "page", value: "1" } });
     let report = book.check();
     expect(["quote.present", "quote.page", "locator.extent", "source.changed"].map((c) => verdict(one(report, c, cited)))).toEqual(Array(4).fill("pass"));
-    // A quotation changed after the passage was cited is reported.
     const path = join(book.project, "records/citations", `${cited}.json`);
     writeFileSync(path, readFileSync(path, "utf8").replace("paid in salt, and", "paid in gold, and"));
     report = book.check();
     expect(verdict(one(report, "quote.present", cited))).toBe("fail citation_differs");
-    // So is a passage whose recorded words were edited.
     const passage = join(book.project, "records/passages", `${made.json.passage}.json`);
     writeFileSync(passage, readFileSync(passage, "utf8").replace("paid in salt", "paid in gold"));
     expect(verdict(one(book.check(), "quote.present", made.json.passage))).toBe("fail passage_differs");
@@ -322,7 +305,6 @@ describe("quote.present", () => {
     const address = book.json("passage", "find", "--source", source, "Some fields were abandoned by their holders.").json.found[0].address;
     const passage = book.capture(address).json.passage;
     const good = book.add("note", { type: "extract", source, passages: [passage], body: "fields were abandoned", review: { state: "unreviewed" } });
-    // These words are in the source, but not in the passage the note is anchored to.
     const outside = book.add("note", { type: "extract", source, passages: [passage], body: "The last ship sailed in spring.", review: { state: "unreviewed" } });
     const report = book.check();
     expect(verdict(one(report, "quote.present", passage))).toBe("pass");
@@ -389,7 +371,6 @@ describe("source.changed and retire", () => {
     expect(of(report, "source.changed").filter((r) => r.open).map((r) => [r.subject, verdict(r)]).sort())
       .toEqual(dependants.map((id) => [id, "fail depends_on_retired"]).sort());
     expect(evidence(one(report, "source.changed", claim), "change")[0]).toContain("a better scan");
-    // Retiring rewrites only the manifest.
     expect(readFileSync(join(book.project, "sources/harbour1911/pages/p0005.md"), "utf8")).toBe(before);
     expect(readFileSync(join(book.project, "sources/harbour1911/source.md"), "utf8")).toContain("a better scan");
     expect(book.record("notes", note).retired).toBeUndefined();
@@ -404,7 +385,6 @@ describe("source.changed and retire", () => {
     writeFileSync(other.path, other.raw.replace("abandoned", '<!--stemma:corrected was="abandoned" by="person:author" basis="page-image"-->abandonned<!--/stemma:corrected-->'));
     let report = book.check();
     expect(verdict(one(report, "source.pages", text))).toBe("fail part_edited");
-    // A damaged source file is not used, so nothing passes on it meanwhile.
     expect(of(report, "quote.present").map(verdict)).toContain("unverifiable text_unavailable");
     const refused = book.run("source", "seal", text, "--actor", "model:some-model");
     expect([refused.code, refused.err.includes("does not correct source text")]).toEqual([5, true]);
@@ -412,7 +392,6 @@ describe("source.changed and retire", () => {
     report = book.check();
     expect(verdict(one(report, "source.pages", text))).toBe("pass");
     expect(of(report, "source.changed").map(verdict)).toEqual(Array(4).fill("pass"));
-    // Editing the page the passage lies on flags the whole chain.
     const quoted = book.page(directory, 5);
     writeFileSync(quoted.path, quoted.raw.replace("in spring", "in autumn"));
     const sealed = book.run("source", "seal", text, "--actor", "person:author");

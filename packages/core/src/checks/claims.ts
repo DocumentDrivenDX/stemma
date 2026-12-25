@@ -1,6 +1,3 @@
-// claim.complete (CONTRACT-002 C; SD-005 BR-508): each claim in effect has a
-// note behind it, a confidence level and a reason. It reads records only, and
-// review plays no part.
 import { type Corpus, idOf, isRetired, type LoadedFile, TYPES } from "@stemma/records";
 import { grouped, once } from "../corpus-index.ts";
 import { result } from "../findings.ts";
@@ -9,7 +6,6 @@ import type { Evidence, Result } from "../report.ts";
 import { active } from "./bibliography.ts";
 import { itemOf, subjectOf } from "./records.ts";
 
-/** Record files that cannot be read, with the ID each file name gives. */
 const unread = (corpus: Corpus) => once(corpus, "unread attestations and notes", () => {
   const files = corpus.records.filter((f) => f.state === "unreadable" || f.state === "version_unsupported");
   return {
@@ -21,7 +17,6 @@ const unread = (corpus: Corpus) => once(corpus, "unread attestations and notes",
 const retiredLinks = (corpus: Corpus) => once(corpus, "retired attestations by claim", () => grouped<unknown, LoadedFile>(
   corpus.records.filter((f) => f.state === "ok" && f.data?.kind === "attestation" && isRetired(f.data)), (f) => [f.data!.claim]));
 
-/** Why one attestation of a claim brings no note with it. */
 function whyNot(corpus: Corpus, evidence: unknown): string {
   const target: LoadedFile | undefined = corpus.byId.get(String(evidence));
   if (!target?.data) return "its evidence is not a record that can be read";
@@ -36,8 +31,6 @@ export function claimResults(corpus: Corpus): Result[] {
     const data = claim.data!;
     const links = claimLinks(corpus, idOf(claim) ?? "");
     const noted = links.some((l) => l.note);
-    // An unreadable attestation could be any claim's; an unreadable note matters only to a claim that an
-    // attestation taking part points at it from.
     const hidden = noted ? [] : [...new Set([
       ...unread(corpus).attestations,
       ...links.flatMap((l) => unread(corpus).notes.get(String(l.attestation.data!.evidence)) ?? []),

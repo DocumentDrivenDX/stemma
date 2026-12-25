@@ -1,24 +1,18 @@
-// The worked examples as the site reads them: their records, and for the Darwin
-// book the manifest and pages of its source files. Nothing about an example is
-// typed into the site twice.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const EXAMPLES_ROOT = join(import.meta.dir, "../../examples");
 
-/** The folder of a worked example, by its name under examples/. */
 export const exampleDir = (name: string): string => join(EXAMPLES_ROOT, name);
 
 export const EXAMPLE = exampleDir("coral-reefs");
 
-/** The records of one kind (a folder under records/) in an example, in file order. A kind with none has no folder. */
 export const readRecords = (example: string, kind: string): any[] => {
   const folder = join(example, "records", kind);
   return existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith(".json")).sort()
     .map((f) => JSON.parse(readFileSync(join(folder, f), "utf8"))) : [];
 };
 
-/** The Darwin example's records of one kind. */
 export const records = (kind: string): any[] => readRecords(EXAMPLE, kind);
 
 export const frontMatter = (path: string, example = EXAMPLE): any => {
@@ -28,7 +22,6 @@ export const frontMatter = (path: string, example = EXAMPLE): any => {
   return JSON.parse(text.slice(4, end));
 };
 
-/** What an example holds, counted from its records: works (a part of another work is not counted), citations, claims and notes. */
 export function exampleCounts(example: string) {
   const works = readRecords(example, "sources").filter((s) => !(s.relations ?? []).some((r: any) => r.type === "part_of"));
   const citations = readRecords(example, "citations");
@@ -41,7 +34,6 @@ export function exampleCounts(example: string) {
   };
 }
 
-/** The Darwin book: its record, where its original came from, and its source files. */
 export function darwinBook() {
   const source = records("sources").find((s) => s.id === "src-darwinreefs1842");
   const upstream = records("upstreams").filter((u) => u.source === source?.id);
@@ -59,7 +51,6 @@ export function darwinBook() {
   return { source, upstream: upstream[0]!, manifest, pages, citations, passages };
 }
 
-/** Runs of pages with and without a printed label, in order. */
 export function labelRuns(pages: { index: number; label_status: string; label?: string }[]) {
   const runs: { from: number; to: number; first?: string; last?: string }[] = [];
   for (const page of pages) {

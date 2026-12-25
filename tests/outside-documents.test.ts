@@ -1,8 +1,3 @@
-// Documents outside the manuscript (ADR-013, CONTRACT-001 G, CONTRACT-002 C
-// `document.sentence`, FR-111). A project kept in a subfolder of a host
-// repository names the host's own Markdown documents; Stemma reads them only,
-// checks the sentences recorded for them, and reports one that changed as
-// stale. All text is invented.
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -37,7 +32,6 @@ deep.
 | ten | The table row holds a sentence. |
 `;
 
-/** A host folder holding `docs/` and the Stemma project in `evidence/`, written to disk. */
 function host(): { root: string; document: string } {
   const top = temporary();
   const root = join(top, "evidence");
@@ -53,7 +47,6 @@ function host(): { root: string; document: string } {
   return { root, document };
 }
 
-/** Records the sentences as `report record` does, and writes them. */
 let made = 0;
 function record(root: string, sentences: unknown[]): string[] {
   const plan = planReportRecords({
@@ -104,7 +97,6 @@ describe("a project names documents outside it, and reads them only", () => {
   });
 
   test("a sentence the document no longer holds is reported stale, and a trace shows the broken link", () => {
-    // Another tool edits the document; Stemma never does.
     writeFileSync(document, GUIDE.replace("was\ndeep.", "was\nshallow."));
     const after = checked(root);
     expect(outcomes(after)).toContain(`${lagoon} fail sentence_stale`);

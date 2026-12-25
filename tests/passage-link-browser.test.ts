@@ -1,7 +1,3 @@
-// From an invented Word chapter to a highlight in headless Chromium: takeover,
-// the sources' text converted, `passage link`, and the built page opened from a
-// local file. Fetch the browser with ./scripts/dev.sh browsers; without it these
-// tests are skipped, and say so.
 import { afterAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -77,7 +73,6 @@ describe.skipIf(!browser)("a taken-over chapter after passage link", () => {
       await page.keyboard.press("Escape");
       await pane.waitFor({ state: "detached" });
     }
-    // The words as each source has them, a page range, a footnote and a `.quote cite=` span among them.
     expect([...marked].sort()).toEqual([
       "never rebuilt after the flood", "paid in salt at the old landing", "paid in salt at the old landing",
       "The lock books were kept by one family for three genera-\ntions.", "the miller’s share", "three iron paddles",

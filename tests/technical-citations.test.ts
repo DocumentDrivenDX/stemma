@@ -1,8 +1,3 @@
-// The citation forms of technical sources with the version that was read
-// (FR-99, FR-106; CONTRACT-006 G, "Technical citation forms"). The strings are
-// what citeproc-js gives with the pinned style. Nobody has compared them with a
-// style manual: they pin the behaviour, and say nothing about whether a form is
-// right. Every source here is invented.
 import { describe, expect, test } from "bun:test";
 import { type Captured, formatCitations, versionOfText } from "@stemma/cite";
 import { sourceBinding } from "@stemma/core";
@@ -21,7 +16,6 @@ const corpusOf = (records: Rec[]) => ({
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const URL = "https://example.org/x";
 
-/** Each form: its record, the version that was read, the form's name, and the first note, the next note, and the entry. */
 const FORMS: [string, Rec, Captured | undefined, string, string, string, string][] = [
   ["software", record("quarry", "software", "Quarry", { contributions: [person("Adair", "Jo")], issued: { edtf: "2025-03-04" }, bib: bib({ publisher: "Example Labs", version: "3.2.1", URL }) }),
     undefined, "software",
@@ -79,7 +73,6 @@ describe("the technical citation forms", () => {
     ], ["src-docs"]);
     expect(made.citations[1]).toContain("version 18");
     expect(made.citations[2]).toContain("version 17");
-    // Listed in `bibliography_include` too, it is not listed again without a version.
     expect(made.bibliography).toHaveLength(2);
     expect(made.bibliographyIds).toEqual([["src-docs"], ["src-docs"]]);
     expect(Object.keys(made.items)).toEqual(["src-docs"]);
@@ -146,7 +139,6 @@ describe("the version of the text quoted, in a built report", () => {
     expect(built.files["verification.md"]).toContain("| volume1850 | documentation for a release | 17 (stated by the author) |  |");
     expect(built.technical).toBe(1);
     expect(built.problems).toEqual([]);
-    // The manuscript view is made from the same assembly, so its citation says the same.
     const view = manuscriptView(corpus_with_report(corpus, spec, template), [], () => true);
     expect(view.quotations.one!.view).toMatchObject({ state: "highlighted" });
     expect(JSON.stringify(view.notes)).toContain("version 17");
@@ -165,7 +157,6 @@ describe("the version of the text quoted, in a built report", () => {
   });
 });
 
-/** The corpus with the report in it, as an export reads one. */
 function corpus_with_report(corpus: Corpus, spec: object, template: string): Corpus {
   const bytes = (text: string) => new TextEncoder().encode(text);
   return { ...corpus, report: { spec: { path: "report/report.json", bytes: bytes(JSON.stringify(spec)) }, template: { path: "report/r.src", bytes: bytes(template) } } };

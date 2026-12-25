@@ -1,8 +1,3 @@
-// Many passages in one run (FR-90; CONTRACT-002 B): a list of sources with the
-// words to find, or with a table row's label. An entry is captured only where
-// its words stand in exactly one place as given, or exactly one row fits; every
-// other entry is listed with what was found, and nothing is chosen for the
-// author. The words and locators are copied as `passage capture` copies them.
 import { type Corpus, idOf, isObject, isRetired } from "@stemma/records";
 import { findSource } from "./enrich.ts";
 import { type Actor, InvalidInput } from "./operations.ts";
@@ -12,27 +7,20 @@ import { rowLine, rowsNamed } from "./table-rows.ts";
 
 export type BatchEntry = { source: string; words: string } | { source: string; row: string; table?: string };
 
-/** How many candidates an entry lists. */
 const MOST = 20;
 
 export interface BatchLine {
-  /** The entry's line in the input. */
   line: number;
   entry?: BatchEntry;
   outcome: "captured" | "would_capture" | "already" | "repeated" | "none" | "several" | "refused" | "unreadable";
-  /** Why an entry was not read or not captured. */
   reason?: string;
   passage?: string;
-  /** The line of the entry this one repeats. */
   repeats?: number;
   address?: string;
   locator?: { label: string; value: string };
   quotation?: string;
-  /** The header rows of the table the row is in, where the passage holds body rows only. */
   columns?: string;
-  /** Places or rows found, where there were none as given, or several. */
   candidates?: string[];
-  /** How many places were found, of any kind, or how many rows fit. */
   total?: number;
 }
 
@@ -43,7 +31,6 @@ export interface BatchPlan {
 
 const KEYS = new Set(["source", "words", "row", "table"]);
 
-/** The entries of a JSON-lines file, each with its line number, or why a line cannot be read. */
 export type BatchItem = { line: number; entry: BatchEntry } | { line: number; reason: string };
 
 export function readBatch(text: string): BatchItem[] {
@@ -77,7 +64,6 @@ const foundLine = (f: FoundPassage): string =>
 
 export interface BatchRequest { actor: Actor; now: Date; token: () => string; save: boolean }
 
-/** What a run would capture from these entries, and the records it writes when saved. */
 export function planBatch(corpus: Corpus, entries: BatchItem[], request: BatchRequest): BatchPlan {
   const texts = new SourceTexts(corpus);
   const held = new Map<string, string>();
@@ -143,5 +129,4 @@ export function planBatch(corpus: Corpus, entries: BatchItem[], request: BatchRe
   return { lines, records };
 }
 
-/** Whether any entry was left uncaptured. */
 export const batchOpen = (plan: BatchPlan): boolean => plan.lines.some((l) => !["captured", "would_capture", "already", "repeated"].includes(l.outcome));

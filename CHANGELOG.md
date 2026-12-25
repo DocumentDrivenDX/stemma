@@ -10,9 +10,20 @@ notes GitHub writes from its pull requests.
   under review committed locally checks as the repository does, and
   [docs/disposable-clone.md](docs/disposable-clone.md) says which checks differ
   with files left uncommitted, in a shallow or blobless clone, with no git, and
-  in a one-commit snapshot, whose catalog checks cover that commit only. The
-  CI example in `docs/release-file.md` now fetches the whole history, since a
-  shallow checkout leaves the catalog checks unverifiable.
+  in a one-commit snapshot, whose catalog checks cover that commit only. Such a
+  service clones with full history, has each project in the older format
+  converted once as its own reviewed change before its worker writes, and runs
+  passage and conversion commands from the plugin tree. The CI example in
+  `docs/release-file.md` now fetches the whole history, since a shallow checkout
+  leaves the catalog checks unverifiable.
+- `stemma init` now changes only the project's own `.gitignore` and
+  `.gitattributes`: it adds its lines to a copy and renames that into place, so
+  another hard link to either file keeps its exact bytes. Existing content and
+  the file mode are kept.
+- A fetch looks each host up once and connects only to an address it has checked,
+  on the first request and after every redirect. When a name has several
+  addresses, the next is asked if one cannot be reached. The certificate is still
+  checked against the name.
 - A `reference.implicit` finding's evidence now carries the match, `exact` or
   `near`, beside the locus of the allusive sentence: CONTRACT-002 C asks the
   finding to name the sentence, the kind and the match, and until now the

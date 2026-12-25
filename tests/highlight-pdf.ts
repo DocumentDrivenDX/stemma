@@ -1,5 +1,3 @@
-// One-page PDFs given as drawing operators, for the tests of highlights on
-// originals. Every word in them is invented.
 import { readPdf } from "../packages/extract/src/index.ts";
 import { locateOnPage } from "../packages/extract/src/pdf-highlight.ts";
 import { cleanText } from "../packages/extract/src/model.ts";
@@ -7,16 +5,11 @@ import type { Highlight, HighlightTarget } from "../packages/core/src/highlight.
 import { sha256 } from "@stemma/records";
 
 export interface Raw {
-  /** The page's content stream. /F1 is Helvetica, not embedded. */
   content: string;
-  /** The whole content stream object instead, such as a compressed one. */
   contents?: string;
-  /** More entries of the page, such as /Rotate. */
   page?: string;
-  /** More entries of the page's resources. `FONT` in it is replaced by more fonts. */
   resources?: string;
   fonts?: string;
-  /** More objects, numbered from 6. */
   objects?: string[];
 }
 
@@ -43,16 +36,13 @@ export function rawPdf(raw: Raw): Uint8Array {
   return new Uint8Array(Buffer.from(out, "latin1"));
 }
 
-/** One line of text at a place, in black unless the operators before it say otherwise. */
 export const line = (text: string, y = 700, size = 24, x = 40): string => `BT /F1 ${size} Tf ${x} ${y} Td (${text}) Tj ET`;
 
-/** The page's text as a converted source file holds it. */
 export async function pageText(bytes: Uint8Array): Promise<string> {
   const read = await readPdf(bytes, { pages: 5, text_bytes: 1e6, milliseconds: 20_000 });
   return read.lines[0]!.map((l) => cleanText(l.text).replace(/\n/g, " ")).join("\n");
 }
 
-/** The target for the first place `quote` is in `text`; white space at its ends or inside it is as it is there. */
 export function targetFor(bytes: Uint8Array, text: string, quote: string, more: Partial<HighlightTarget> = {}): HighlightTarget {
   const at = text.indexOf(quote);
   if (at < 0) throw new Error(`no ${quote} in ${JSON.stringify(text)}`);

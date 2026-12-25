@@ -1,14 +1,3 @@
-// `audit record` (FR-43; SD-009 BR-901 to BR-903; CONTRACT-002 B14). A model
-// audits a chapter: rival readings first, then citation repair, each stage saved
-// by its own run. This code saves what the model found. It changes no
-// manuscript, claim, result or note, and nothing waits for an audit.
-//
-// A finding is confirmed only where it names a failing result of a scripted
-// check that is about the audited chapter, and about its claim where it names
-// one, worked out here and never taken from the input. What is confirmed is the
-// script's result, not the finding's words. A passage the model chose that it
-// says shows the problem is still the model's judgment, so that finding is
-// suspected, with evidence.
 import { canonical, type Corpus, idOf, isObject, isRetired, type JsonObject, KINDS, RECORD_SCHEMA, recordPath } from "@stemma/records";
 import { assertValid, type FileWrite } from "./capture.ts";
 import { cited, manuscriptOf } from "./checks/cited.ts";
@@ -27,10 +16,8 @@ const ENTRY_FIELDS: Record<AuditStage, string[]> = {
   citation_repair: ["text", "claim", "finding_key", "passages"],
 };
 
-/** What stands behind a finding. Only the first confirms anything, and only the check's own result. */
 export type AuditBasis = "failed_check" | "evidence" | "none";
 
-/** What a `confirmed` finding has confirmed, in the words every output of it uses. */
 export const CONFIRMED_WHAT = "the script's result, not the finding's words";
 
 export interface AuditEntry {
@@ -38,16 +25,11 @@ export interface AuditEntry {
   stage: AuditStage;
   status: "confirmed" | "suspected";
   basis: AuditBasis;
-  /** The result it names, as the script gave it in this run. */
   result?: { check: string; finding_key: string; outcome: string; reason_code?: string; message: string; open: boolean };
-  /** What is confirmed, where the status is `confirmed`. */
   confirms?: typeof CONFIRMED_WHAT;
-  /** Why a failing result it names confirms nothing: it is not about this chapter, or not about this claim. */
   unrelated?: "chapter" | "claim";
   passages: string[];
-  /** The claim it is raised about: for a rival reading, the claim it answers. */
   claim?: string;
-  /** The rival reading, as the new claim and its relation to the claim it answers. */
   rival?: string;
   relation?: string;
 }
@@ -64,7 +46,6 @@ export interface AuditRequest {
   corpus: Corpus;
   input: string;
   actor: Actor;
-  /** One run of the checks over the project as it is, which a finding's `finding_key` names a result of. */
   results: () => Result[];
   now: Date;
   token: () => string;
@@ -77,7 +58,6 @@ const onlyFields = (value: JsonObject, allowed: string[], what: string): void =>
   }
 };
 
-/** The record of this kind that is in effect and breaks no rule, under this ID. */
 function held(corpus: Corpus, kind: string, value: unknown, what: string): string {
   const id = statedText(value, what);
   const file = corpus.byId.get(id);
@@ -93,13 +73,6 @@ function heldList(corpus: Corpus, kind: string, value: unknown, what: string): s
   return [...new Set(value.map((one) => held(corpus, kind, one, what)))];
 }
 
-/**
- * Whether a result is about this chapter, and about the claim where one is
- * named. A result is about the chapter when its subject is the chapter file, or
- * one of the chapter's citations or claims, by ID or by record file. It is
- * about a claim when its subject is that claim, or a citation of the chapter
- * linked to it. Otherwise this says which of the two it misses.
- */
 function unrelatedTo(corpus: Corpus, chapter: string, claim: string | undefined, result: Result): AuditEntry["unrelated"] {
   const path = String(corpus.byId.get(chapter)!.data!.manuscript_path ?? "");
   const named = (id: string): string[] => {
@@ -126,7 +99,6 @@ function unrelatedTo(corpus: Corpus, chapter: string, claim: string | undefined,
   return ofClaim.has(result.subject) ? undefined : "claim";
 }
 
-/** Whether the rival stage of this chapter's audit has been saved. */
 export const rivalStageSaved = (corpus: Corpus, chapter: string): boolean => activeRecords(corpus, "audit_finding")
   .some((f) => takesPart(f) && f.data!.chapter === chapter && f.data!.stage === "rival_reading");
 
@@ -184,7 +156,6 @@ export function planAuditRecord(request: AuditRequest): AuditPlan {
         }
       } else {
         claim = held(corpus, "claim", raw.answers, `${what}.answers`);
-        // Only what is stated: a confidence or reason left out is left out, and `check` says so.
         rival = make("claim", {
           text: statedText(raw.reading, `${what}.reading`), role: "rival_reading", chapters: [chapter],
           ...(raw.confidence === undefined ? {} : { confidence: raw.confidence }), ...(raw.reason === undefined ? {} : { reason: raw.reason }),

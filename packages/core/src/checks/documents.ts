@@ -1,8 +1,3 @@
-// `document.sentence` (CONTRACT-002 C, ADR-013): citation records that bind a
-// sentence of a document outside the manuscript. The document is only read:
-// whether it still holds the sentence, and whether words the sentence quotes
-// are in a passage it cites. The citations themselves are checked as recorded
-// by the other checks (cited.ts).
 import { compareCodePoints, type Corpus, decodeUtf8, idOf, isObject, type LoadedFile, normalizeSentence, patternMatches } from "@stemma/records";
 import { doubleQuotes } from "@stemma/manuscript";
 import { result } from "../findings.ts";
@@ -14,13 +9,10 @@ import { findQuotation, fold } from "../matching/quote-fold.ts";
 
 const CHECK = "document.sentence";
 
-/** One block of a document's text, with the line it begins on. */
 export interface DocumentBlock { line: number; text: string }
 
-/** Curly quotation marks read as straight ones, so that a sentence typed either way is found. */
 const plainQuotes = (text: string): string => text.replace(/[‘’‚‛]/g, "'").replace(/[“”„‟]/g, '"');
 
-/** One line of Markdown without its inline marks (CONTRACT-001 G, "Documents outside the manuscript"). */
 function inlineText(line: string): string {
   return line
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
@@ -35,12 +27,6 @@ function inlineText(line: string): string {
     .replace(/\\([\\`*_{}[\]()#+\-.!|"'<>~])/g, "$1");
 }
 
-/**
- * The blocks of a Markdown document's text, as a sentence is looked for in it:
- * front matter, HTML comments, code blocks, and reference definitions left out,
- * and the marks of headings, lists, block quotes, tables, and emphasis removed.
- * Each paragraph, heading, list item, and table row is one block.
- */
 export function documentBlocks(source: string): DocumentBlock[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   let start = 0;
@@ -83,13 +69,11 @@ export function documentBlocks(source: string): DocumentBlock[] {
       fence = fenced[1]!;
       continue;
     }
-    // Block quote marks, then what they hold.
     let body = line.replace(/^\s*(?:>\s?)+/, "");
     if (body.trim() === "" || /^\s*\[[^\]]+\]:\s/.test(body)) {
       close();
       continue;
     }
-    // A table's delimiter row holds no text; each other row is a block.
     if (/^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(body)) {
       close();
       continue;
@@ -114,26 +98,22 @@ export function documentBlocks(source: string): DocumentBlock[] {
   return blocks;
 }
 
-/** The citation records in effect that name a document. */
 export const documentCitations = (corpus: Corpus): LoadedFile[] =>
   active(corpus, "citation").filter((c) => typeof c.data!.document === "string");
 
 const at = (name: string, value: string): Evidence => ({ name, class: "location", value });
 const meta = (name: string, value: string): Evidence => ({ name, class: "metadata", value });
 
-/** The double-quoted stretches of a sentence, without their marks; a stretch inside another is part of it. */
 function quotedIn(sentence: string): string[] {
   const { pairs } = doubleQuotes(sentence);
   const outer = pairs.filter((p) => !pairs.some((q) => q !== p && q.start <= p.start && q.end >= p.end));
   return outer.map((p) => sentence.slice(p.start + 1, p.end - 1).trim()).filter((q) => q !== "");
 }
 
-/** Where a citation record's sentence is in its document, or why it is not found. */
 export type Placement =
   | { state: "found"; path: string; line: number }
   | { state: "stale" | "document_unread" | "document_not_in_roots"; path: string };
 
-/** Each citation record in effect that names a document, by ID, with where its sentence is. */
 export const documentPlacements = (corpus: Corpus): Map<string, Placement> => once(corpus, "document placements", () => {
   const out = new Map<string, Placement>();
   const citations = documentCitations(corpus);
@@ -182,7 +162,6 @@ export function documentResults(corpus: Corpus): Result[] {
     evidence: [at("pattern", r.pattern), meta("relative_to", "the folder that holds stemma.json")],
   }));
   const placements = documentPlacements(corpus);
-  // The citations of one sentence of one document are checked together for what it quotes.
   const together = new Map<string, { path: string; sentence: string; line: number; citations: LoadedFile[] }>();
   for (const citation of documentCitations(corpus)) {
     const id = idOf(citation)!;

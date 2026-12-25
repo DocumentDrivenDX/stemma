@@ -1,6 +1,3 @@
-// What the explorer relies on in the pinned arras (CONTRACT-005 F and G), on
-// small hand-written modules. An arras upgrade reruns this. The build spike also
-// drove these in a browser from a local file.
 import { describe, expect, test } from "bun:test";
 import { createStaticClient, loadStore } from "@documentdrivendx/arras-ui/static";
 

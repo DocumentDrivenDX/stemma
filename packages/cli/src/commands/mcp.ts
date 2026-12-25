@@ -1,4 +1,3 @@
-// `mcp`.
 import { mcp } from "../mcp.ts";
 import { type CommandGroup, STRING } from "./command.ts";
 

@@ -1,7 +1,3 @@
-// An invented chapter in an invented Word file, taken over through the built
-// command line, with invented page-numbered text for two of the three works it
-// cites. Used by passage-link.test.ts and passage-link-browser.test.ts, each of
-// which calls `bundleCli` first.
 import { expect } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -64,11 +60,8 @@ export interface Citing { id: string; record: Record<string, any> }
 export interface TakenOver {
   book: Book;
   chapter: string;
-  /** The chapter file, by its path in the project. */
   path: string;
-  /** The source takeover made for a key. */
   source: (key: string) => string;
-  /** Converts the invented text of a work into the project, as an author does after takeover. */
   hold: (key: string) => void;
 }
 
@@ -84,7 +77,6 @@ export function takenOverChapter(converted = false): TakenOver {
   expect(taken.code, taken.out + taken.err).toBe(1);
   const corpus = corpusOf(book);
   const path = corpus.manuscript[0]!.path;
-  // A quotation in a sentence with two citations is tied to neither until the author says which.
   const text = book.read(path);
   const tied = text.replace('"three iron paddles"', '[three iron paddles]{.quote cite="1"}');
   expect(tied).not.toBe(text);

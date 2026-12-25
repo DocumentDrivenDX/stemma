@@ -1,14 +1,9 @@
-// A table row named by its label (FR-102; CONTRACT-002 B): the words of its
-// first cell, optionally with words of its table's caption or of the heading it
-// lies under. Finding one is a lookup, not a choice: where several rows fit,
-// all are listed and none is taken.
 import { blockText, tableRows } from "@stemma/records";
 import { addressText } from "./passages.ts";
 import { blockSpans, type SourceTexts, type TextView } from "./matching/texts.ts";
 
 export interface NamedRow {
   view: TextView;
-  /** Where the row's words lie in the joined main stream, first cell to last. */
   start: number;
   end: number;
   address: string;
@@ -17,10 +12,8 @@ export interface NamedRow {
   heading?: string;
 }
 
-/** Words compared on one line, whatever their case. */
 export const sameWords = (text: string): string => text.normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
 
-/** Every body row of the source's tables whose first cell holds the label, in reading order. */
 export function rowsNamed(texts: SourceTexts, source: string, label: string, table?: string): NamedRow[] {
   const wanted = sameWords(label);
   const within = table === undefined ? undefined : sameWords(table);
@@ -59,6 +52,5 @@ export function rowsNamed(texts: SourceTexts, source: string, label: string, tab
   return found;
 }
 
-/** One line for a row in a list of candidates: its address, where it stands, and its cells. */
 export const rowLine = (row: NamedRow): string =>
   `${row.address} (${row.caption !== undefined ? `table “${row.caption}”` : "a table with no caption"}${row.heading !== undefined ? ` under “${row.heading}”` : ""}): ${row.cells.join(" | ")}`;

@@ -1,6 +1,3 @@
-// The local server's rules, one by one (CONTRACT-005 M; SEC-034 to SEC-036;
-// US-119-AC5 to AC7), against the server itself with a stand-in snapshot that
-// records what reaches it. A refused request must reach nothing.
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync, statSync, existsSync } from "node:fs";
 import { networkInterfaces, platform } from "node:os";
@@ -28,7 +25,6 @@ const verdict: Verdict = {
   },
 };
 
-/** Redeems a session's code as the page would, and gives the secret, or nothing. */
 function secretOf(of: Session): string | undefined {
   const nonce = newNonce();
   const got = of.redeem({ method: "POST", path: "/api/session", body: Buffer.from("{}"), nonce, mac: requestMac(of.code, "/api/session", "{}", nonce) });
@@ -64,7 +60,6 @@ interface Signing {
   body?: string;
   use?: Use;
 }
-/** The headers of a right call, signed over its path and body, with some changed or left out. */
 function headers(change: Record<string, string | undefined> = {}, { to = server, key = secret, path = "/api/query", body = "{}", use }: Signing = {}): Header[] {
   const nonce = newNonce();
   const right: Record<string, string> = {
@@ -240,13 +235,11 @@ describe("rule 6: signed with the secret, which is never sent", () => {
     const key = secretOf(bounded)!;
     const signed = (nonce: string, with_ = key) => ({ method: "POST", path: "/api/status", body: Buffer.from("{}"), nonce, mac: requestMac(with_, "/api/status", "{}", nonce) });
     const verdict = (nonce: string) => bounded.admit(signed(nonce))?.verdict;
-    // Nothing unsigned is remembered, so only a holder of the secret can fill the memory.
     for (let i = 0; i < 20; i++) expect(bounded.admit(signed(newNonce(now), "wrong"))).toBeUndefined();
     const first = newNonce(now);
     expect([first, newNonce(now + 1), newNonce(now + 2)].map(verdict)).toEqual(["accepted", "accepted", "accepted"]);
     expect([verdict(newNonce(now + 3)), verdict(first)]).toEqual(["too_many", "replayed"]);
     now += 1002;
-    // The first two are too old and gone; there is room again, and they stay refused.
     expect([verdict(newNonce(now)), verdict(newNonce(now)), verdict(first)]).toEqual(["accepted", "accepted", "replayed"]);
     now -= 1002;
     expect(verdict(first)).toBe("replayed");
@@ -275,7 +268,6 @@ describe("rule 7: the one-time code", () => {
       status: got.status,
       body: JSON.parse(got.body) as { secret?: string; error?: { code: string } },
       proof: got.headers["x-stemma-proof"],
-      /** Whether the answer proves that it holds the code. */
       proved: got.headers["x-stemma-proof"] === responseProof(key, "/api/session", got.status, got.body, nonce),
     };
   };
@@ -289,7 +281,6 @@ describe("rule 7: the one-time code", () => {
         const got = await exchange(to, wrong);
         expect([got.status, got.body.error?.code, got.body.secret, got.proof]).toEqual([401, "code_refused", undefined, undefined]);
       }
-      // The code itself, sent as the old exchange sent it, is worth nothing.
       const sent = await raw(to.port, [request("POST", "/api/session", [...headers({ "X-Stemma-Nonce": undefined, "X-Stemma-Mac": undefined }, { to })], JSON.stringify({ code: fresh.code }))]);
       expect([sent.status, sent.body.includes('secret":')]).toEqual([401, false]);
       expect([ends, uses]).toEqual([[], 0]);
@@ -427,7 +418,6 @@ describe("rule 10: bounds on size, time and connections", () => {
         expect(got.body).not.toContain("PRIVATE");
       }
       nothingReached();
-      // The limit is on the request arriving, not on the time the answer takes.
       delayMs = 2200;
       const late = await raw(to.port, [request("POST", "/api/query", headers({}, { to, key }), "{}")], { waitMs: 8000 });
       expect([late.status, late.body.includes("PRIVATE TEXT")]).toEqual([200, true]);
@@ -446,7 +436,6 @@ describe("rule 10: bounds on size, time and connections", () => {
   test("no more connections are open at once than the limit", async () => {
     const to = await start({ connections: 4, requestMs: 3000 });
     try {
-      // Each sends the start of a request: Linux may hand a server no connection before its first bytes.
       const held = Array.from({ length: 10 }, () => raw(to.port, ["GET / HTTP/1.1\r\n"], { waitMs: 1000 }));
       const ended = (await Promise.all(held)).filter((reply) => reply.endedMs < 1000);
       expect(ended.length).toBe(6);

@@ -1,6 +1,3 @@
-// A served explorer in headless Chromium is given real answers with their bodies
-// changed (US-119-AC10). Without the browser (./scripts/dev.sh browsers) these
-// tests are skipped, and say so.
 import { afterAll, describe, expect, test } from "bun:test";
 import { pathToFileURL } from "node:url";
 import { type Page } from "@playwright/test";
@@ -35,13 +32,11 @@ describe.skipIf(!browser)("US-119-AC10 another program that takes the port", () 
       let changed = 0;
       await page.route(`**${path}`, async (route) => {
         const response = await route.fetch();
-        // The real status and proof, and a body that differs by one added space.
         const body = `${await response.text()} `;
         changed++;
         await route.fulfill({ response, body, headers: { ...response.headers(), "content-length": String(Buffer.byteLength(body)) } });
       });
       await page.goto(pathToFileURL(info.launch_file).href);
-      // The page opens on the documents view, whose list is the first data it asks for after the boot.
       if (path !== "/api/boot" && path !== "/api/documents") {
         await opening(page).waitFor();
         await reach(page);

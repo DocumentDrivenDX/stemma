@@ -1,4 +1,3 @@
-// `key rename`.
 import { keyRename } from "../edit.ts";
 import { type CommandGroup, STRING } from "./command.ts";
 

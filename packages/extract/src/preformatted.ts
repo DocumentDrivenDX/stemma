@@ -1,10 +1,7 @@
-// Text whose layout counts, in HTML: preformatted text and tables, kept as the
-// page shows them under rules version 3 (CONTRACT-007 I; FR-102).
 import { encodeText, escapeCell, inline, trimLines } from "@stemma/records";
 import { type Element, elements, textOf } from "./markup.ts";
 import { cleanText } from "./model.ts";
 
-/** What a conversion could not keep as the page shows it, each said once. */
 export const LOST = {
   control: "control characters in preformatted text, other than tabs and line ends, are written as spaces",
   image: "an image inside preformatted text is described after the block, not in its place",
@@ -17,7 +14,6 @@ export const LOST = {
   layout: "a one-row table without header cells that holds preformatted text was read as its cells, one after another",
 };
 
-/** Elements a browser starts on a new line. */
 export const LINE_ELEMENTS = new Set([
   "address", "article", "aside", "blockquote", "caption", "dd", "div", "dl", "dt", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6",
   "header", "li", "main", "nav", "ol", "p", "pre", "section", "table", "tr", "ul",
@@ -25,20 +21,13 @@ export const LINE_ELEMENTS = new Set([
 
 export const holds = (node: Element, ...names: string[]): boolean => [...elements(node)].some((e) => names.includes(e.name));
 
-/** How the converter reads the elements that mean the same everywhere in a page. */
 export interface Reading {
   skipped: (e: Element) => boolean;
-  /** Reports the page a page marker starts, and says whether the element is one. */
   pageMarker: (e: Element) => boolean;
-  /** The label of a note marker; undefined when the element is not one. */
   noteLabel: (e: Element) => string | undefined;
   image: (e: Element) => void;
 }
 
-/**
- * The text of preformatted content with every line, indent and space. A line
- * break element, and an element a browser starts on a new line, end a line.
- */
 export function preText(node: Element, reading: Reading, lost: Set<string>): string {
   let out = "";
   let ended = false;
@@ -51,7 +40,6 @@ export function preText(node: Element, reading: Reading, lost: Set<string>): str
   const walk = (parent: Element) => {
     for (const child of parent.children) {
       if (typeof child === "string") {
-        // The characters `cleanText` writes as spaces.
         if (/[\u0000-\u0008\u000b\u000e-\u001f\u007f]/.test(child.replace(/\r\n?/g, "\n"))) lost.add(LOST.control);
         add(encodeText(cleanText(child)));
         continue;
@@ -71,13 +59,11 @@ export function preText(node: Element, reading: Reading, lost: Set<string>): str
     }
   };
   walk(node);
-  // Blank lines at a block's edges are no part of it (CONTRACT-007 E).
   return trimLines(out);
 }
 
 const cellsOf = (row: Element): Element[] => row.children.filter((c): c is Element => typeof c !== "string" && (c.name === "td" || c.name === "th"));
 
-/** A table's own rows in order, leaving out the rows of a table inside it. */
 export function rowsOf(table: Element, inHead = false): { cells: Element[]; head: boolean }[] {
   return table.children.flatMap((child) => {
     if (typeof child === "string" || child.name === "table") return [];
@@ -87,19 +73,11 @@ export function rowsOf(table: Element, inHead = false): { cells: Element[]; head
   });
 }
 
-/**
- * Whether a table only lays out preformatted text, as where line numbers stand
- * beside code: one row, no header cell, and preformatted text in a cell.
- */
 export function laysOutCode(table: Element): boolean {
   const rows = rowsOf(table);
   return rows.length === 1 && !rows[0]!.head && rows[0]!.cells.every((c) => c.name === "td") && rows[0]!.cells.some((c) => holds(c, "pre"));
 }
 
-/**
- * Pipe rows (CONTRACT-007 E). Where the page's first rows are header rows, in
- * `thead` or made of header cells alone, a delimiter row follows them.
- */
 export function pipeRows(table: Element, cellText: (cell: Element) => string, lost: Set<string>): string {
   const rows = rowsOf(table);
   let heading = 0;

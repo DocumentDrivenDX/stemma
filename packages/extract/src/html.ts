@@ -1,5 +1,3 @@
-// HTML and XHTML: roles come from elements, which state them (basis "markup").
-// Page markers the source carries make pages; otherwise there are no pages.
 import { type Block, encodeText, inline, pairedCells, SITE_FURNITURE } from "@stemma/records";
 import { headingAnchors } from "./anchors.ts";
 import { type Furniture, furnitureText, type PageRules, siteFurniture } from "./furniture.ts";
@@ -20,15 +18,11 @@ const has = (e: Element, attr: string, ...values: string[]) => tokensOf(e.attrs[
 const isBoilerplate = (e: Element) => /^pg-(header|footer|machine-header)$/.test(e.attrs.id ?? "") || has(e, "class", "pg-boilerplate", "pgheader", "pgfooter");
 const isPageMarker = (e: Element) =>
   has(e, "epub:type", "pagebreak") || e.attrs.role === "doc-pagebreak" || has(e, "class", "pagenum", "pageno", "page-number");
-// DocBook gives a note and the link to it the class "footnote", as do other
-// generators. A link of that class to a place in the page points at a note.
 const isFootnoteLink = (e: Element) => e.name === "a" && has(e, "class", "footnote") && (e.attrs.href ?? "").startsWith("#");
-/** DocBook's marker: such a link around a superscript of the same class. */
 const isDocBookNoteRef = (e: Element) => isFootnoteLink(e) && [...elements(e)].some((c) => c.name === "sup" && has(c, "class", "footnote"));
 const isNoteBody = (e: Element) => !isFootnoteLink(e) &&
   (has(e, "epub:type", "footnote", "endnote", "rearnote") || e.attrs.role === "doc-footnote" || e.attrs.role === "doc-endnote" ||
     has(e, "class", "footnote", "footnote-item"));
-/** kramdown's marker: the superscript has the role, and holds the link. */
 const isKramdownNoteRef = (e: Element) => e.name === "sup" && e.attrs.role === "doc-noteref" && find(e, "a").length > 0;
 const isNoteRef = (e: Element) => isDocBookNoteRef(e) || isKramdownNoteRef(e) ||
   (e.name === "a" && (has(e, "epub:type", "noteref") || e.attrs.role === "doc-noteref" || has(e, "class", "footnote-ref", "fnanchor", "noteref")));
@@ -39,13 +33,11 @@ const markerLabel = (e: Element): string => {
 };
 
 const squeeze = (text: string) => text.replace(/[ \t\n\r\f]+/g, " ");
-/** A marker as printed, and its label without the brackets around it. */
 const marker = (e: Element) => {
   const text = squeeze(textOf(e)).trim();
   return { text, label: text.replace(/^\[|\]$/g, "") };
 };
 
-/** For each place in the document that markers link to, the first such marker's label. */
 function markedPlaces(document: Element): Map<string, string> {
   const places = new Map<string, string>();
   for (const e of elements(document)) {
@@ -57,21 +49,12 @@ function markedPlaces(document: Element): Map<string, string> {
   return places;
 }
 
-/** What rules version 3 does that the rules before it do not. Absent, a page is read as before. */
 export interface Exact {
-  /** What could not be kept as the page shows it. */
   lost: Set<string>;
-  /** The rest of the site around the page's content. */
   furniture: Furniture;
-  /** Furniture met inside a block, to be written after it. */
   held: Element[];
 }
 
-/**
- * The text of an element with note markers marked, and page markers reported as
- * they pass. In a table cell, an element that starts a line is on its own line,
- * so that what joins them can be reported.
- */
 function phrase(node: Element, onPage: (label: string) => void, figures: Block[], exact?: Exact, cell = false): string {
   let out = "";
   for (const child of node.children) {
@@ -101,7 +84,6 @@ const figureOf = (image: Element): Block => {
 
 const tidy = (content: string) => content.split("\n").map((l) => l.trim()).join("\n").trim();
 
-/** Walks one document into the builder. */
 export function walkHtml(document: Element, builder: PartBuilder, exact?: Exact): void {
   let loose: string[] = [];
   let figures: Block[] = [];
@@ -129,11 +111,9 @@ export function walkHtml(document: Element, builder: PartBuilder, exact?: Exact)
   };
   const emitNote = (note: Element) => {
     const text = tidy(phrase(note, onPage, figures, exact));
-    // The number the note prints, else its marker's, else the text of a link in it.
     const first = /^\[?([0-9]{1,4}|[*†‡§])\]?[.:)]?\s/.exec(text)?.[1] ?? marked.get(note.attrs.id ?? "") ?? find(note, "a").map((a) => squeeze(textOf(a)).trim().replace(/^\[|\]$/g, "")).find(Boolean);
     emit(block("footnote", text, { ...(first ? { label: first } : {}), basis: "markup" }));
   };
-  /** Keeps one piece of site furniture, marked, and reads any note of the content that stands in it. */
   const keep = (node: Element) => {
     const furniture = exact!.furniture;
     if (furniture.notes.has(node)) return emitNote(node);
@@ -158,7 +138,6 @@ export function walkHtml(document: Element, builder: PartBuilder, exact?: Exact)
   const emitCaptions = (table: Element) => {
     for (const caption of find(table, "caption")) emit(block("caption", tidy(phrase(caption, onPage, figures, exact)), { basis: "markup" }));
   };
-  /** The elements whose layout must not be run into the text around them. */
   const hasLayout = (e: Element) => exact !== undefined && holds(e, "pre", "table");
   const walk = (node: Element, role: string) => {
     const around = exact?.furniture.outside.has(node) === true;
@@ -173,7 +152,6 @@ export function walkHtml(document: Element, builder: PartBuilder, exact?: Exact)
         flush(role);
         keep(child);
       } else if (exact?.furniture.outside.has(child)) {
-        // Whatever it is, an element around the content only holds it.
         flush(role);
         walk(child, role);
         flush(role);
@@ -219,7 +197,6 @@ export function walkHtml(document: Element, builder: PartBuilder, exact?: Exact)
       } else if (Object.hasOwn(BLOCKS, child.name)) {
         flush(role);
         const mine = BLOCKS[child.name]!;
-        // A quotation or list item that holds paragraphs keeps its own role.
         if ([...elements(child)].some((e) => Object.hasOwn(BLOCKS, e.name)) || hasLayout(child)) {
           walk(child, mine);
           flush(mine);
@@ -243,11 +220,9 @@ export function walkHtml(document: Element, builder: PartBuilder, exact?: Exact)
   for (const figure of figures.splice(0)) builder.add(figure);
 }
 
-/** An element's text without the site furniture inside it. */
 const ownText = (node: Element, exact?: Exact): string =>
   node.children.map((c) => (typeof c === "string" ? c : exact?.furniture.elements.has(c) ? "" : ownText(c, exact))).join("");
 
-/** Whether any page marker the converter reads names a page. One inside site furniture is not read. */
 const marksPages = (node: Element, furniture?: Furniture): boolean => node.children.some((c) =>
   typeof c !== "string" && !furniture?.elements.has(c) && ((isPageMarker(c) && markerLabel(c) !== "") || marksPages(c, furniture)));
 
@@ -264,7 +239,6 @@ const pageRules: PageRules = {
   },
 };
 
-/** What the conversion says about the rest of the site. */
 function furnitureNote(furniture: Furniture): string {
   if (furniture.content) {
     return `Everything outside the page's one \`${furniture.content}\` element, and its menus, sidebars, banners and footers, is kept and marked as site furniture, which never matches a quotation. Check that nothing of the page's own is marked.`;
@@ -292,7 +266,6 @@ function htmlIdentity(document: Element): Identity {
   return Object.keys(found).length > 0 ? { ...found, basis: "the document's title and meta elements" } : {};
 }
 
-/** `version` is the recorded one, for text being made again; new text gets the current rules. */
 export function convertHtml(source: string, version?: string): Converted {
   const rules = chosenRules(version);
   const document = tree(source, true);

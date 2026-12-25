@@ -34,7 +34,6 @@ export function readBlobs(root: string, shas: string[]): Map<string, Buffer> | u
   return found;
 }
 
-/** Git reports paths relative to the project when ls-tree runs from its directory. */
 export function catalogEntries(root: string, commit: string): Map<string, string> | undefined {
   const listed = catalogGit(root, ["ls-tree", "-z", commit, "--", "-r", "catalog/"]);
   if (listed.status !== 0) return undefined;
@@ -46,7 +45,6 @@ export function catalogEntries(root: string, commit: string): Map<string, string
   return files;
 }
 
-/** Match Git's effective ignore rules, including rules affecting tracked paths. */
 export function gitIgnored(root: string, paths: string[], includeTracked = true): { path: string; rule: string }[] | undefined {
   if (paths.length === 0) return [];
   const listed = catalogGit(root, ["check-ignore", ...(includeTracked ? ["--no-index"] : []), "-v", "-z", "--stdin"], `${paths.join("\0")}\0`);
@@ -83,7 +81,6 @@ export class MigrationRefused extends Error {
   }
 }
 
-/** Refuse while a Git merge, rebase, cherry-pick, revert, or bisect is in progress in this worktree. */
 export function checkMigrationGitOperation(root: string): void {
   const markers: readonly [string, MigrationRefusalCode, string][] = [
     ["MERGE_HEAD", "merge_in_progress", "A Git merge is in progress. Finish or abort the merge before migrating."],
@@ -116,7 +113,6 @@ export function checkMigrationIgnores(root: string, additions: string[]): void {
   );
 }
 
-/** Ask Git about the paths before publishing them, even if they do not exist yet. */
 export function checkMigrationSparseOutputs(root: string, additions: string[]): void {
   if (additions.length === 0) return;
   const sparse = catalogGit(root, ["config", "--bool", "--get", "core.sparseCheckout"]);
@@ -138,16 +134,6 @@ export function checkMigrationSparseOutputs(root: string, additions: string[]): 
   );
 }
 
-/**
- * Refuse automatic conversion when converting this branch separately from a peer
- * branch would create merge clashes or modify/delete conflicts that did not
- * exist in the legacy layout:
- * - Against upstream (`@{upstream}`) or the default branch (`main`/`master`/
- *   `origin/HEAD`), check both directions for commits touching this project's
- *   records, sources, or catalog.
- * - Against any other local branch, check whether that branch has commits
- *   touching this project's records, sources, or catalog that HEAD lacks.
- */
 export function checkAutoConvertDivergence(root: string, currentBranch: string, currentHead: string): void {
   const refs = catalogGit(root, ["for-each-ref", "--format=%(refname)\t%(objectname)", "refs/heads", "refs/remotes"]);
   if (refs.status !== 0) return;

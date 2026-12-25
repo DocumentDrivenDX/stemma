@@ -75,7 +75,6 @@ describe("record rules", () => {
     const kept = file(source("src-cccccccc", "doe-1990"));
     expect(codes(load([gone("src-aaaaaaaa", "src-cccccccc"), kept]))).toEqual([]);
     expect(codes(load([gone("src-aaaaaaaa", "src-bbbbbbbb"), gone("src-bbbbbbbb", "src-cccccccc"), kept]))).toEqual([]);
-    // Retired with no replacement, or replaced by something else, it still holds its key.
     expect(codes(load([gone("src-aaaaaaaa"), kept]))).toEqual(["duplicate_citation_key", "duplicate_citation_key"]);
     expect(codes(load([gone("src-aaaaaaaa", "src-dddddddd"), file(source("src-dddddddd", "roe-1991")), kept]))).toEqual(["duplicate_citation_key", "duplicate_citation_key"]);
   });

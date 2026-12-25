@@ -1,7 +1,3 @@
-// The website's generated diagrams: what the SVG treatment refuses, what the
-// committed drawings hold, and that only the docs run loads the renderer. That
-// the committed files match a fresh drawing is in website.test.ts. Nothing here
-// loads umf-visual.
 import { describe, expect, test } from "bun:test";
 import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +9,6 @@ import { ROOT, temporary } from "./helpers.ts";
 
 const DRAWN = join(ROOT, "website/generated/diagrams");
 
-/** A drawing in the shape Lini writes: two boxes and a line between them. */
 const raw = (extra = "", nodeStyle = ' style="stroke-width: 2; font-family: Arial"') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -100 400 200" width="400" height="200" class="lini lini-scope-0a1b2c3d">
   <style>@layer lini.defaults { :root { --lini-fill: #ffffff; } }</style>
   <defs/>
@@ -127,7 +122,6 @@ describe("the committed diagrams", () => {
       }
       const label = new Map(d.nodes.map((n) => [n.id, n.label]));
       for (const edge of d.edges) {
-        // A chain's lines are the order of its numbered list; the report build's inputs meet in one box.
         if (!d.text.ordered) expect(text, `${d.name}: ${edge.from} to ${edge.to}`).toContain(`${label.get(edge.from)} →`.toLowerCase());
       }
       if (d.text.ordered) expect(d.edges.map((e) => [e.from, e.to])).toEqual(d.nodes.slice(1).map((n, i) => [d.nodes[i]!.id, n.id]));

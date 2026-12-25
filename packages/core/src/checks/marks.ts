@@ -1,7 +1,3 @@
-// claim.inactive, cite.unlinked and draft.marked (CONTRACT-002 C; CONTRACT-006
-// C and D): which citations are linked to claims, and what the claim spans and
-// needs-a-source marks of a manuscript show. None reads what a sentence says.
-// Without a manuscript, only cite.unlinked has something to read: the records.
 import { type Corpus, idOf, isObject, isRetired, type LoadedFile, sha256 } from "@stemma/records";
 import type { Chapter, Position } from "@stemma/manuscript";
 import { result } from "../findings.ts";
@@ -12,10 +8,6 @@ import { itemOf } from "./records.ts";
 
 const chaptersOf = (corpus: Corpus): Chapter[] => (hasManuscript(corpus) ? manuscriptOf(corpus).chapters : []);
 
-/**
- * A marked passage's own place: its words, and its position among equal ones in
- * its chapter, so that edits elsewhere keep it and changed words do not.
- */
 function placed<T extends Position & { text: string }>(chapter: Chapter, marks: T[], name: string): { mark: T; locus: string }[] {
   const seen = new Map<string, number>();
   return marks.map((mark) => {
@@ -26,7 +18,6 @@ function placed<T extends Position & { text: string }>(chapter: Chapter, marks: 
   });
 }
 
-/** The sentence a mark begins in, which a note on its finding binds to. */
 function sentenceOf(chapter: Chapter, index: number | undefined): { text: string; sha256: string } | undefined {
   const sentence = index === undefined ? undefined : chapter.sentences[index];
   return sentence && sentence.text !== "" ? { text: sentence.text, sha256: sentence.sha256 } : undefined;
@@ -35,7 +26,6 @@ function sentenceOf(chapter: Chapter, index: number | undefined): { text: string
 const markedAt = (chapter: Chapter, mark: Position & { text: string }): Evidence[] =>
   [positionOf(chapter.path, mark), { name: "marked_text", class: "manuscript", value: mark.text }];
 
-/** Text linked to a retired claim. A claim ID that names no claim is record.valid's finding. */
 export function inactiveClaimResults(corpus: Corpus): Result[] {
   const live = new Set(active(corpus, "claim").map(idOf));
   return chaptersOf(corpus).flatMap((chapter) => placed(chapter, chapter.claims, "claim").flatMap(({ mark, locus }) => {
@@ -61,17 +51,9 @@ export function inactiveClaimResults(corpus: Corpus): Result[] {
   }));
 }
 
-/** The one line a report's coverage summary gives all unlinked citations, in each way a project holds them. */
 const UNLINKED_IN_CHAPTERS = "citations linked to no recorded claim, listed for information (to link one, put its words and the citation in a claim mark naming the claim, as in [words [@key]]{.claim ids=\"clm-…\"})";
 const UNLINKED_IN_RECORDS = "citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`)";
 
-/**
- * Citations linked to no claim (FR-53): in a manuscript, those no claim span
- * encloses, and without one, citation records naming no claim. They are listed
- * as coverage, never as something wrong: a citation need not bear on a recorded
- * claim. A span whose claims are retired still encloses its citations, and
- * claim.inactive reports it. A key of `?` is cite.key's alone.
- */
 export function unlinkedCitationResults(corpus: Corpus): Result[] {
   return cited(corpus).uses.filter((use) => use.key !== "?").map((use) => {
     const linked = use.claims.length > 0;
@@ -90,7 +72,6 @@ export function unlinkedCitationResults(corpus: Corpus): Result[] {
   });
 }
 
-/** Passages marked as needing a source: each needs a citation with a key and a locator in the span itself, or in a note whose marker lies in it or in a sentence it overlaps (SD-016 slice 8). */
 export function markedPassageResults(corpus: Corpus): Result[] {
   return chaptersOf(corpus).flatMap((chapter) => placed(chapter, chapter.needsSource, "needs-source").map(({ mark, locus }) => {
     const sentence = sentenceOf(chapter, mark.sentence);

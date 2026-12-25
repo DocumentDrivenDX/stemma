@@ -1,4 +1,3 @@
-// `annotate` and `annotate list`.
 import { annotationListing, boundaryFor, BUILD_CHECKS, type ListedAnnotation, planAnnotation, type Result, type RestrictedRead, ReviewerScrub, runChecks, validateFiles, withholdValues } from "@stemma/core";
 import type { Corpus } from "@stemma/records";
 import { withBuildResults } from "../chapter-build.ts";
@@ -22,7 +21,6 @@ async function annotateCommand(options: Options): Promise<number> {
   const unfound = (found: { finding_key: string }[]) => !found.some((r) => r.finding_key === finding);
   const store = storeForChecks(options, root, corpus);
   const results = await withBuildResults(corpus, root, store, runChecks(corpus, tools(), store).body.results, unfound, unfound,
-    // A finding of a package's PDF is looked for only where the last reviewer build reported this key.
     ofPackage(corpus, store, (found) => unfound(found) && reviewerBuildKeys(root).has(finding)));
   const made = planAnnotation(corpus, results, { finding, effect, reason, actor, now: new Date(), token: randomToken });
   writeProjectFile(root, made.path, made.text);
@@ -57,7 +55,6 @@ function listedLines(mark: string, item: ListedAnnotation): string[] {
   ];
 }
 
-/** Which notes still apply is worked out by running every check now. Nothing is written. */
 async function annotateList(options: Options): Promise<number> {
   const root = requireProject(options);
   const corpus = openCorpus(root);
@@ -66,7 +63,6 @@ async function annotateList(options: Options): Promise<number> {
   const found = await withBuildResults(corpus, root, store, runChecks(corpus, tools(), store).body.results, noteOn(...BUILD_CHECKS), noteOn("build.missing_character", "image.placement", "build.archival_pdf"),
     ofPackage(corpus, store, noteOn("package.leak")));
   const listing = annotationListing(corpus, found);
-  // A note written before a value was stored can hold it in its reason.
   const { items, not_listed } = withholdValues(listing, corpus, store);
   const boundary = boundaryFor(JSON.stringify(items));
   const head = items.length === 0

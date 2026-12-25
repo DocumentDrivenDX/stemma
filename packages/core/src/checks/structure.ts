@@ -1,6 +1,3 @@
-// The structure checks (CONTRACT-002 C, FR-87). They read only the repository:
-// that every part is present, in sequence and unchanged; that printed page
-// labels run as a book's would; and that note markers and notes pair.
 import { blockText, type Corpus, idOf, isRetired, type LoadedText, noteMarks, streamsOf } from "@stemma/records";
 import { activeWhere } from "../corpus-index.ts";
 import { result } from "../findings.ts";
@@ -25,7 +22,6 @@ export function pageResults(corpus: Corpus): Result[] {
   return activeTexts(corpus).flatMap(([id, text]) => {
     const parts = meta("parts", `${text.parts.length} ${text.manifest.data!.paged === true ? "page files" : "section files"} present`);
     if (text.notHeld) {
-      // Said here once, with how much rests on it.
       const passages = new Set(activeWhere(corpus, "passage", "text", id).map(idOf));
       const citations = active(corpus, "citation").filter((c) => passages.has(String(c.data!.passage))).length;
       return [result({
@@ -50,13 +46,6 @@ export function pageResults(corpus: Corpus): Result[] {
 
 const bare = (value: string) => value.trim().replace(/^[[(—–\s.-]+|[\])—–\s.-]+$/g, "");
 
-/**
- * What shows that the text runs on from one scan page to the next, although the
- * printed numbers jump. Two signs are read, each unlikely where leaves are lost:
- * a word split across the two pages that the source writes whole elsewhere, and
- * a run-in heading opening the second page whose words the first page announces.
- * A sentence merely left unfinished is not enough.
- */
 function runsOn(text: LoadedText, earlier: number, later: number): string | undefined {
   const mainOf = (index: number) => streamsOf(text.parts.find((p) => p.index === index)!.blocks).main.trim();
   const [before, after] = [mainOf(earlier), mainOf(later)];
@@ -74,11 +63,6 @@ function runsOn(text: LoadedText, earlier: number, later: number): string | unde
   return undefined;
 }
 
-/**
- * Whether a jump in the printed numbers is a matter of the numbering alone: every
- * page of the original is held, the two pages are neighbours in it, the numbers
- * run in step on both sides of the jump, and the text runs on across it.
- */
 function numberingOnly(text: LoadedText, earlier: number, later: number): string | undefined {
   if (!text.usable || text.damage.length > 0 || text.manifest.data!.coverage !== "all" || later - earlier !== 1) return undefined;
   const at = (index: number) => {
@@ -137,7 +121,6 @@ export function labelResults(corpus: Corpus): Result[] {
 export function footnoteResults(corpus: Corpus): Result[] {
   const check = "source.footnotes";
   return activeTexts(corpus).flatMap(([id, text]) => {
-    // On paged sources a note stands on its marker's page; without pages, anywhere in the text.
     const groups = text.manifest.data!.paged === true
       ? text.parts.map((p) => ({ name: `index ${p.index}`, path: p.path, ...noteMarks(p.blocks) }))
       : [{ name: "the text", path: text.manifest.path, ...noteMarks(text.parts.flatMap((p) => p.blocks)) }];
@@ -150,7 +133,6 @@ export function footnoteResults(corpus: Corpus): Result[] {
         else group.left.push(label);
       }
     }
-    // A note of a numbered notes section stands apart from its marker, on any page.
     const endnotes = paired.flatMap((g) => g.notes.filter((n) => n.endnote && !n.continued));
     for (const group of paired) {
       group.left = group.left.filter((label) => {

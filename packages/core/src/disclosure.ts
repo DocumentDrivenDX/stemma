@@ -1,11 +1,3 @@
-// The AI-use disclosure (FR-45; SD-009 BR-905 to BR-907; CONTRACT-002 B14),
-// made by script from the project's records and one run of the checks. It calls
-// no model and writes nothing, and holds no time and nothing of the computer, so
-// that unchanged records give the same statement.
-//
-// It states only what is recorded and says what is not. A record that is absent
-// shows nothing: not that no AI was used, and not that a person wrote or
-// reviewed anything. A recorded mark, note or name is what someone declared.
 import {
   checkRuleHeadings, compareCodePoints, type Corpus, idOf, isObject, isRetired, type Json, type JsonObject, type LoadedFile, normalizeSentence,
   sha256, showControls,
@@ -21,7 +13,6 @@ import { takeoverOf } from "./suggestions.ts";
 
 export const DISCLOSURE_SCHEMA = "stemma.disclosure/0";
 
-/** What every disclosure says, whatever the project holds (REL-02, REL-03). */
 export const DISCLOSURE_LIMITS = [
   "This statement is made by script from the project's records. It states what they record and no more. Work done outside Stemma, and AI work that nobody recorded, is not in it. A record of AI work exists only where someone ran the command that makes it.",
   "Where nothing is recorded, nothing is shown either way: it does not show that no AI was used, that a person wrote any text, or that anyone read or reviewed it.",
@@ -33,13 +24,10 @@ export const DISCLOSURE_LIMITS = [
 export const NO_AI_RECORDED = "No AI use is recorded in this project's records. This does not show that none occurred.";
 
 export interface DisclosedModel {
-  /** As the records write it. Nothing checks that this is the model that ran. */
   name: string;
   versions: string[];
   prompt_versions: string[];
-  /** Records naming this model, retired ones included. */
   records: number;
-  /** Of those, how many give no version of it. */
   records_without_version: number;
 }
 
@@ -56,37 +44,29 @@ export interface Disclosure {
   limits: string[];
   inputs: { corpus_sha256: string; stemma: string };
   ai_use_recorded: boolean;
-  /** Present only where nothing records any AI use. */
   no_ai_use?: string;
   models: DisclosedModel[];
   rules: { file: boolean; standing_rules: { id: string; title: string }[]; limit: string };
   activities: DisclosedActivity[];
-  /** Records by who their stamps name. Retired records are counted. */
   records_by_models: { created: KindCount[]; changed: KindCount[] };
   support_judgments: { supported: number; partly_supported: number; unsupported: number; retired: number };
   audit: {
     rival_readings: number;
     rival_stage_notes: number;
     confirmed: number;
-    /** What each of those has confirmed. */
     confirmed_means: typeof CONFIRMED_WHAT;
-    /** Of the confirmed, those whose named result the checks still report as a failure. */
     confirmed_still_reported: number;
     suspected_with_evidence: number;
     suspected: number;
     retired: number;
-    /** Records that break a record rule, which are counted nowhere above. */
     not_counted: string[];
     unexamined_sources: string[];
   };
   authorship_marks: { version: string; authorship: string; declared_by: string; marks: number }[];
-  /** Marks that apply to nothing: they break a record rule or no longer hold the text they name. */
   authorship_marks_not_applying: number;
   review: {
     unreviewed: KindCount[];
-    /** Records whose review mark applies. A mark records what was said. */
     marked_reviewed: KindCount[];
-    /** What the cited claims, citations and plans reach that is unreviewed or not admitted. */
     reached_unreviewed: number;
     sources_not_admitted_cited: number;
   };
@@ -96,7 +76,6 @@ export interface Disclosure {
   };
   annotations: {
     applying: { id: string; effect: string; check: string; by: string; reason: string; finding_open: boolean }[];
-    /** Notes on checks that only a build works out. Whether they apply is not worked out here. */
     on_build_checks: { id: string; effect: string; check: string; by: string; reason: string }[];
     not_listed: string[];
   };
@@ -105,7 +84,6 @@ export interface Disclosure {
 
 export interface DisclosureRequest {
   corpus: Corpus;
-  /** One run of every check over the project as it is. */
   checks: ReportBody;
   annotations: AnnotationListing;
   stemma: string;
@@ -125,7 +103,6 @@ const actorKind = (stamp: unknown): string => (isObject(stamp) && isObject(stamp
 
 interface Named { versions: Set<string>; prompts: Set<string> }
 
-/** Every model one record names: in a stamp, or in the `model` field of a record of a model's work. */
 function modelsNamed(data: JsonObject): Map<string, Named> {
   const found = new Map<string, Named>();
   const add = (name: unknown, version: unknown, prompt: unknown) => {
@@ -140,7 +117,6 @@ function modelsNamed(data: JsonObject): Map<string, Named> {
     if (!isObject(value)) return;
     if (isObject(value.by) && value.by.kind === "model") add(value.by.name, value.by.version, value.by.prompt_version);
     for (const [name, one] of Object.entries(value)) {
-      // Extensions and values kept from another format are not Stemma's statements of who did what.
       if (name !== "x" && name !== "legacy") walk(one as Json);
     }
   };
@@ -169,7 +145,6 @@ function modelsOf(records: JsonObject[]): DisclosedModel[] {
   }));
 }
 
-/** The standing rules of `rules.md` (CONTRACT-001 J), by their headings. */
 function standingRules(corpus: Corpus): { id: string; title: string }[] {
   if (!corpus.rules?.bytes) return [];
   const content = new TextDecoder().decode(corpus.rules.bytes);
@@ -234,7 +209,6 @@ function marksOf(files: LoadedFile[]): Pick<Disclosure, "authorship_marks" | "au
   };
 }
 
-/** What the records do not say, each only where it bears on this project. */
 function gaps(request: DisclosureRequest, files: LoadedFile[], activities: DisclosedActivity[], models: DisclosedModel[]): string[] {
   const { corpus } = request;
   const out: string[] = [];
@@ -268,12 +242,10 @@ function gaps(request: DisclosureRequest, files: LoadedFile[], activities: Discl
 }
 
 const line = (value: string): string => showControls(value).replace(/[\n\t]+/g, " ");
-/** Words someone recorded, set off as theirs. */
 const quoted = (value: string): string => `"${line(value)}"`;
 const known = (value: string | null): string => (value === null ? "unknown" : line(value));
 const list = (rows: KindCount[]): string => rows.map((r) => `${line(r.kind)} ${r.count}`).join(", ") || "none";
 
-/** The statement in words. Everything in quotation marks is what a record says. */
 export function renderDisclosure(d: Disclosure): string {
   const section = (title: string, rows: string[]) => ["", `## ${title}`, "", ...rows];
   const { audit, support_judgments: support, review, findings, annotations } = d;
@@ -351,7 +323,6 @@ export function disclosureOf(request: DisclosureRequest): Disclosure {
   const reviewable = files.filter((f) => !isRetired(f.data!) && carriesReview(String(f.data!.kind)));
   const openByCheck = counted(checks.results.filter((r) => r.open).map((r) => r.check));
   const note = (a: ListedAnnotation) => ({ id: a.id, effect: a.effect, check: a.check, by: a.by, reason: a.reason });
-  // An ended note is history: only one this run finds applying is said to apply to the text as it is.
   const applying = annotations.items.filter((a) => a.applies).map((a) => ({ ...note(a), finding_open: a.finding_open === true }));
   const onBuild = annotations.items
     .filter((a) => !a.applies && a.not_applying !== "retired" && (BUILD_CHECKS as readonly string[]).includes(a.check)).map(note);

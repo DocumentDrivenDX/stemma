@@ -1,4 +1,3 @@
-// `excerpt`.
 import { excerpt } from "../excerpt.ts";
 import { type CommandGroup, STRING } from "./command.ts";
 

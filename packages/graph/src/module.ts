@@ -1,5 +1,3 @@
-// The generated arras module and graph file (CONTRACT-005 B, F). Both come from
-// one projection, so every name the graph uses is one the module declares.
 import { canonical } from "@stemma/records";
 import {
   checkName, compareOrder, ExportMappingError, type Projection, type Property, SEARCHED_TYPES, typeWords,
@@ -9,7 +7,6 @@ export const MODULE_NAME = "stemma";
 export const UMF_VERSION = "0.10.0";
 export const VIEW_VERSION = "0.1.0";
 
-/** Long text, shown as plain paragraphs. Every other field is plain text or a list: never a link and never Markdown. */
 const PROSE = new Set([
   "text", "body", "quoteExact", "statement", "definition", "explanation", "note", "quoted", "passageText", "claimText",
   "response", "reason", "quotation", "sentenceText", "warrant", "summary", "stemmaNotice", "searchText",
@@ -33,10 +30,8 @@ const short = (text: string) => (text.length <= 60 ? text : `${text.slice(0, 59)
 
 const plural = (label: string) => /(s|x|ch|sh)$/.test(label) ? `${label}es` : /[^aeiou]y$/.test(label) ? `${label.slice(0, -1)}ies` : `${label}s`;
 
-/** Text safe to put in a script element: `<` only occurs inside JSON strings, where this is the same character. */
 export const jsonText = (value: unknown): string => canonical(value).replaceAll("<", "\\u003c");
 
-/** What a type is called in the module, and in the served search. */
 export const typeLabel = (type: string): string => (TYPE_LABELS[type] ?? [typeWords(type)])[0]!;
 
 export function moduleDocument(projection: Projection, served = false): object {
@@ -51,7 +46,6 @@ export function moduleDocument(projection: Projection, served = false): object {
     checkName(type);
     const properties = [...projection.properties.get(type)!].sort(([, a], [, b]) => compareOrder(a.order, b.order));
     const field = (name: string) => `${type}.${name}`;
-    // At most eight sections of 24 properties; what is left over arras shows under "More".
     const shown = properties.map(([name]) => name).filter((name) => name !== "heading" && name !== "searchText");
     const sections: { label: string; properties: string[]; collapsed?: boolean }[] = [];
     for (let at = 0; at < shown.length && sections.length < 7; at += 24) {
@@ -72,7 +66,6 @@ export function moduleDocument(projection: Projection, served = false): object {
         },
         "arras.view": {
           label, pluralLabel, title: "{heading}", sections,
-          // Declared for every type: without this, arras would search any type it can title.
           search: SEARCHED_TYPES.includes(type) ? ["searchText"] : [],
         },
       },
@@ -84,9 +77,7 @@ export function moduleDocument(projection: Projection, served = false): object {
         cardinality: p.many ? "many" : "one", scalarType: p.type,
         extensions: {
           "arras.view": {
-            // arras caps all view terms in a document at 128 KiB, so what it would do anyway is not repeated.
             ...(LABELS[name] ? { label: LABELS[name] } : {}),
-            // Said for every single string: left alone, arras shows some as links, badges or dates by their names.
             ...(p.type === "string" && !p.many ? { format: PROSE.has(name) ? "prose" : "text" } : {}),
             hideWhenEmpty: true,
           },

@@ -1,12 +1,9 @@
-// `record edit`, `source admit` and `reject`, and `key rename` (CONTRACT-002 B).
-// Each writes under the project's write lock, and only over the bytes it read.
 import { type Actor, type EditPlan, InvalidInput, MARK_LIMITS, planAdmission, planEdit, planKeep, planKeyRename, printable, PUBLIC_NOTICE, renderFindings, searchesListing, SourceTexts, stampTime } from "@stemma/core";
 import { checksOf } from "./restricted-store.ts";
 import { canonical, type CatalogLine, type Corpus, headPath, isObject, isRetired, loadCorpus, loadFile } from "@stemma/records";
 import { catalogSaveFiles, historicalVersions, randomToken, readProject, withWriteLock, writeStaged } from "@stemma/workspace";
 import { emit, openCorpus, type Options, readInput, reportRecords, requireActor, requireProject, underWriteLock, usageError, written } from "./context.ts";
 
-/** Writes the files together: those the corpus was read from must still be as they were read, and the rest must be new. Call it only while holding the lock. */
 export function stage(root: string, corpus: Corpus, files: { path: string; text: string }[]): void {
   const held = new Map(corpus.records.flatMap((f) => (f.bytes ? [[f.path, f.bytes] as const] : [])));
   writeStaged(root, files, new Map(files.flatMap((f) => (held.has(f.path) ? [[f.path, held.get(f.path)!] as const] : []))));
@@ -14,7 +11,6 @@ export function stage(root: string, corpus: Corpus, files: { path: string; text:
 
 const put = (root: string, corpus: Corpus, files: { path: string; text: string }[]): void => withWriteLock(root, () => stage(root, corpus, files));
 
-/** What became of the review mark. `by` is the actor as given, which nothing here can establish. */
 const reviewWords = (review: Exclude<EditPlan["review"], "none">, by: string): string => ({
   kept: `It stays reviewed, because the edit is recorded as made by ${by}, a person. That is the actor the command was given: Stemma cannot tell who ran it. A mark records what was said and proves nothing.`,
   ended: `Its review mark no longer applies, because the edit is recorded as made by ${by}. It reads as unreviewed until a person marks it again; nothing waits for that.`,
@@ -45,7 +41,6 @@ export function acknowledgements(options: Options, corpus: Corpus, versions: Map
   return after;
 }
 
-/** An unambiguous withheld head remains available when an author corrects or retires it. */
 export function editableCatalogHeads(corpus: Corpus, ids: string[]): Corpus {
   if (!corpus.catalog) return corpus;
   const byId = new Map(corpus.byId);
@@ -117,13 +112,11 @@ function applyEdit(options: Options, root: string, id: string, input: string | u
     `Changed ${id} (${result.kind}): ${result.fields.map(printable).join(", ")}`,
     `  ${next.path}`,
     ...(result.review === "none" ? [] : [reviewWords(result.review, printable(`${actor.kind}:${actor.name}`))]),
-    // Said wherever a position is recorded (FR-81).
     ...(result.kind === "place_location" && result.fields.includes("geometry") && corpus.byId.get(id)?.data?.sensitivity === undefined ? [PUBLIC_NOTICE, MARK_LIMITS] : []),
   ].join("\n");
   return reportRecords(options, written(root, [next.path]), `${head}\n`, { ...result, by: actor, path: next.path });
 }
 
-/** Writes the author's decision, and says what was written. */
 function decide(options: Options, name: string | undefined, outcome: "admitted" | "rejected", command: string) {
   if (!name) throw usageError(`${command} needs a source ID or citation key.`);
   const actor = requireActor(options, `${command} records the author's decision and who made it`);
@@ -149,7 +142,6 @@ export function sourceAdmission(options: Options, name: string | undefined, outc
   return reportRecords(options, written(root, result.paths), `${head}\n`, result);
 }
 
-/** What the project holds of a source's original and text. Nothing is fetched. */
 function holdings(corpus: Corpus, source: string) {
   const of = (kind: string) => corpus.records.filter((f) => f.state === "ok" && f.data?.kind === kind && !isRetired(f.data) && f.data.source === source);
   const originals = of("upstream").map((f) => ({
@@ -164,12 +156,6 @@ function holdings(corpus: Corpus, source: string) {
   return { originals, texts: held, found_at };
 }
 
-/**
- * `research admit` and `reject` (FR-17): the same decision as `source admit` or
- * `reject` records, followed by what the project holds of the source and what
- * the corpus checks find about it. Nothing is fetched, and nothing found here
- * changes or withholds the decision.
- */
 export function researchAdmission(options: Options, name: string | undefined, outcome: "admitted" | "rejected"): number {
   const { root, head, result } = decide(options, name, outcome, outcome === "admitted" ? "research admit" : "research reject");
   const corpus = openCorpus(root);
@@ -209,8 +195,6 @@ export function keyRename(options: Options, name: string | undefined, key: strin
   const actor = requireActor(options, "key rename records who renamed the key");
   const root = requireProject(options);
   openCorpus(root);
-  // The sources are read, the key looked for among them, and the record written under one hold of
-  // the lock, so that no other command can give a source the same key in between.
   const { record, ...result } = withWriteLock(root, () => {
     const corpus = loadCorpus(readProject(root));
     const plan = planKeyRename(corpus, { source: name, key, actor, now: new Date() });

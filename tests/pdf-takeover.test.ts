@@ -1,6 +1,3 @@
-// US-117 through takeover and `check`: PDF manuscripts built here from invented
-// text. No PDF that a real program saved is tested. What needs many runs of the
-// command is in pdf-takeover-cli.test.ts.
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -13,7 +10,6 @@ import { heading, indented, placed, run, small, spaced, type Spec, up } from "./
 import { CHAPTER, command, type Pages, pdf, project, tree } from "./pdf-takeover-fixture.ts";
 import type { PdfOptions } from "./pdf.ts";
 
-/** The coordinator over a PDF's reading, without the command line, written into a new project. */
 async function takeOver(pages: Pages, more: Partial<PdfOptions> = {}, library?: string) {
   const made = project();
   const bytes = pdf(pages, more);
@@ -55,7 +51,6 @@ describe("takeover of a PDF chapter through the command", () => {
       expect.stringMatching(/^page 1, line 3, paragraph 2, characters \d+-\d+$/),
       expect.stringMatching(/^page 1, line 4, footnote 1, paragraph 3, characters \d+-\d+$/),
     ]);
-    // A claim's origin names the lines of its own sentence, not its whole paragraph.
     expect(records("claims").map((c) => c.origins[0].document_position).sort()).toEqual([
       "page 1, line 3, paragraph 2", "page 1, line 4, footnote 1, paragraph 3", "page 1, lines 2-3, paragraph 2",
     ]);
@@ -91,7 +86,6 @@ describe("takeover of a PDF chapter through the command", () => {
 
 describe("US-117-AC16: a quotation with a hyphen that a PDF kept at a line end", () => {
   const entries = ["Adair, Mary. 2017. Rivers.", "Brel, K. 2001. Weirs.", "Corso, L. 1999. Locks.", "Dune, P. 2002. Reefs."];
-  /** Each quotation is broken after the first hyphen of one of its words. */
   const quoted = (before: string, after: string, who: string): (string | Spec)[] =>
     [spaced(`One survey calls the work "${before}`), `${after}" and says no more (${who}).`];
 
@@ -108,7 +102,6 @@ describe("US-117-AC16: a quotation with a hyphen that a PDF kept at a line end",
     expect(command(root, "takeover", path).code).toBe(1);
     expect(records("imports")[0]!.kept_hyphen_words).toEqual(["mont-|rose", "mud-|and-straw", "reef-|building"]);
 
-    // The sources print: the word with no hyphen, with it, another word altogether, and a word with real hyphens.
     const texts: Record<string, string> = {
       Adair: "It was a patched montrose wall.",
       Brel: "It was a reef-building trade.",
@@ -135,7 +128,6 @@ describe("US-117-AC16: a quotation with a hyphen that a PDF kept at a line end",
     expect(value(removed, "match")).toEqual(["normalized"]);
     expect(value(removed, "differences_allowed")[0]).toContain("kept at a line end");
 
-    // The same chapter without the batch's list, as a Word chapter is, gets no such allowance.
     const [batchPath, batch] = Object.entries(tree(root)).find(([p]) => p.startsWith("records/imports/"))!;
     const { kept_hyphen_words: _, ...plain } = JSON.parse(batch);
     writeFileSync(join(root, batchPath), `${JSON.stringify(plain)}\n`);
@@ -177,7 +169,6 @@ describe("US-117-AC17: endnotes", () => {
   }
 
   test("US-117-AC19: an endnote that nothing refers to is kept as text and listed, and nothing is lost", async () => {
-    // The third note's number is missing from the text, and the fourth stands there twice.
     const pages: Pages = [body(["1", "2", "4", "4"]), [spaced("Notes"), ...notes.map((n, i) => `${i + 1}. ${n}`)]];
     const { chapter, items, problems, report } = await takeOver(pages, {}, NOTE_LIBRARY);
     expect(report.counts.endnotes).toBe(4);
@@ -190,7 +181,6 @@ describe("US-117-AC17: endnotes", () => {
 });
 
 describe("doubt only withholds (BR-1529 and BR-1530)", () => {
-  /** A page with one line of text that cites a footnote, and the footnote at its foot. */
   const noted = (text: string, mark: string, ...foot: string[]): (string | Spec)[] => [
     "The lower reach had three locks.", "Each lock had its own keeper.",
     { text: [run(text), up(mark)] },
@@ -203,13 +193,11 @@ describe("doubt only withholds (BR-1529 and BR-1530)", () => {
     const sure = await takeOver([noted("Salt was paid.", "1", FULL_NOTE), noted("So were reeds.", "2", "Ibid., 9.")], {}, NOTE_LIBRARY);
     expect(rules(sure.report)).toEqual(["full_reference", "ibid"]);
 
-    // A number is missing between them, so another note may stand between.
     const gap = await takeOver([noted("Salt was paid.", "1", FULL_NOTE), noted("So were reeds.", "3", "Ibid., 9.")], {}, NOTE_LIBRARY);
     expect(rules(gap.report)).toEqual(["full_reference"]);
     expect(gap.chapter()).toContain("Ibid., 9.");
     expect(gap.items().filter(([reason]) => reason === "note_ibid")).toHaveLength(1);
 
-    // The foot of the later page holds text that may be the rest of the note before.
     const carried = await takeOver([
       noted("Salt was paid.", "1", FULL_NOTE),
       ["The lower reach had three locks.", { text: [run("So were reeds."), up("2")] }, small("and see the keeper's other book.", { y: 90 }), small([up("2"), run(" Ibid., 9.")], { y: 80 })],
@@ -219,7 +207,6 @@ describe("doubt only withholds (BR-1529 and BR-1530)", () => {
   });
 
   test("a note with a line-end hyphen is rewritten only where both readings agree", async () => {
-    // With the hyphen kept the title is not the record's; without it, it is.
     const { chapter, items, report } = await takeOver([noted("Salt was paid.", "1", "Mary Adair, Rivers of Sa-", "lt, 2017, 7.")], {}, NOTE_LIBRARY);
     expect(rules(report)).toEqual([]);
     expect(chapter()).toContain("Rivers of Sa-lt, 2017, 7.");

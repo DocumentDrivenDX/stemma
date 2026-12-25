@@ -1,5 +1,3 @@
-// The command groups that main.ts puts together (packages/cli/src/commands/).
-// main.ts merges them, so a clash between two groups would be silently lost.
 import { describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";

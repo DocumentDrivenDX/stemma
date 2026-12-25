@@ -1,5 +1,3 @@
-// `review add`, `review list` and `coverage`, and a reviewer's comments:
-// `review comment …` and `review import`.
 import { reviewComment, reviewImport } from "../review-comments.ts";
 import { coverage, reviewAdd, reviewList } from "../sources.ts";
 import { type CommandGroup, LIST, STRING } from "./command.ts";
@@ -23,7 +21,6 @@ export const group: CommandGroup = {
     "  review import <comment file>",
   ],
   commands: {
-    // They need no project and write only the reviewer's own file, so no project lock is taken.
     "review comment": { options: ["export", "claim", "input", "file", "reviewer"], run: (options, rest) => reviewComment(options, rest) },
     "review import": { options: [], args: 1, writes: true, run: (options, rest) => reviewImport(options, rest) },
     "review add": { options: ["actor", "scope", "pages", "passage", "fields", "against", "outcome", "flag", "original-sha256", "note"], args: 1, writes: true, run: (options, rest) => reviewAdd(options, rest[0]) },

@@ -1,8 +1,3 @@
-// Resolution rounds (CONTRACT-002 B, "Rounds"; SD-015 BR-1514 to BR-1518,
-// BR-1525 and BR-1526). A choice is the author's: this applies the one named,
-// to the records and the Stemma copy, rechecks the result as one graph, and
-// returns every file to write together. It chooses nothing, picks no
-// candidate, and writes no original. Nothing here is required before other work.
 import { type Chapter, type CitationItem, LOCATOR_TERMS } from "@stemma/manuscript";
 import {
   canonical, citationKeys, type Corpus, idOf, isObject, isRetired, type JsonObject, KINDS, loadCorpus, type LoadedFile,
@@ -25,15 +20,11 @@ export interface ChoiceRequest {
   action: RoundAction;
   citation?: string;
   item?: string;
-  /** A finding's key, as `rounds status` and `check` give it: it names the citation or listed source the choice is about. */
   finding?: string;
-  /** A source's ID or citation key. */
   source?: string;
-  /** `<term>=<value>`, such as `page=41`, or `none`. */
   locator?: string;
   prefix?: string;
   suffix?: string;
-  /** Which of several places holding the same typed words, from 1 in reading order. */
   occurrence?: number;
   repeats?: boolean;
   actor: Actor;
@@ -43,7 +34,6 @@ export interface ChoiceRequest {
 
 export interface Recheck { finding_key: string; check: string; outcome: Result["outcome"] }
 
-/** One saved choice. */
 export interface ChoiceMade {
   id: string;
   action: RoundAction;
@@ -58,26 +48,18 @@ export interface ChoiceMade {
 
 export interface ChoicePlan {
   choices: ChoiceMade[];
-  /** Every file to write, together. */
   files: FileWrite[];
-  /** The bytes each file that exists held when the plan was made. */
   replacing: Map<string, Uint8Array>;
-  /** The lines of the Stemma copy that differ, before and after. */
   copy: { path: string; before: string[]; after: string[] }[];
-  /** Citations whose marker now names another source. */
   moved: string[];
-  /** Records retired by this choice. */
   retired: string[];
-  /** The results of the recheck, in full, for the text report. */
   results: Result[];
-  /** Claims a removal has left with no citation, whichever choice removed it. */
   left_uncited: string[];
 }
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
 const text = (data: JsonObject, name: string): string | undefined => (typeof data[name] === "string" ? data[name] : undefined);
 
-/** The project with the files this choice has planned so far laid over it. */
 class Draft {
   private readonly planned = new Map<string, string>();
   private held: Corpus | undefined;
@@ -104,7 +86,6 @@ class Draft {
     this.put(recordPath(String(record.kind), String(record.id)), canonical(record));
   }
 
-  /** A chapter file's text as it now stands. */
   chapterText(path: string): string {
     const planned = this.planned.get(path);
     if (planned !== undefined) return planned;
@@ -124,7 +105,6 @@ class Draft {
     }));
   }
 
-  /** The lines of each changed chapter file that differ. */
   get copy(): ChoicePlan["copy"] {
     return [...this.planned].filter(([path]) => path.startsWith("manuscript/")).map(([path, after]) => {
       const before = new TextDecoder().decode(this.original(path));
@@ -144,13 +124,10 @@ interface Step {
   choices: ChoiceMade[];
   moved: Set<string>;
   retired: Set<string>;
-  /** Sentences the edits touched, so that findings bound to them are rechecked. */
   sentences: Set<string>;
 }
 
-// ---------- looking things up ----------
 
-/** A source in effect, by its ID or a citation key that only it holds. */
 function sourceNamed(corpus: Corpus, named: string): LoadedFile {
   const byId = corpus.byId.get(named);
   if (byId?.data?.kind === "source") {
@@ -165,14 +142,12 @@ function sourceNamed(corpus: Corpus, named: string): LoadedFile {
   return held[0]!;
 }
 
-/** The key a marker writes for a source. */
 function keyOf(source: LoadedFile): string {
   const key = source.data!.citation_key;
   if (typeof key !== "string") throw new InvalidInput(`${idOf(source)} has no citation key, so no marker can name it. Give it one with \`key rename\`.`);
   return key;
 }
 
-/** The one source a marker's key names. */
 function sourceOfKey(corpus: Corpus, key: string): string | undefined {
   const held = sourcesByKey(corpus).get(key) ?? [];
   return held.length === 1 ? idOf(held[0]!) : undefined;
@@ -182,7 +157,6 @@ function chapterHolding(corpus: Corpus, citation: string): Chapter | undefined {
   return manuscriptOf(corpus).chapters.find((c) => c.citations.some((x) => x.id === citation));
 }
 
-/** The claims of the claim spans around a citation, those in effect. */
 function claimsAround(corpus: Corpus, chapter: Chapter, citation: string): string[] {
   const live = new Set(active(corpus, "claim").map(idOf));
   return [...new Set(chapter.claims.filter((span) => span.citations.some((c) => c.id === citation)).flatMap((s) => s.ids))].filter((id) => live.has(id));
@@ -204,7 +178,6 @@ function openItem(corpus: Corpus, id: string): LoadedFile {
   return file;
 }
 
-/** Open items that name a citation, which a choice on it settles. */
 function itemsOn(corpus: Corpus, citation: string): string[] {
   const done = settled(corpus);
   return active(corpus, "intake_item").filter((i) => i.data!.citation === citation && !done.has(idOf(i))).map((i) => idOf(i)!);
@@ -219,9 +192,7 @@ function locatorOf(value: string): CitationItem["locator"] {
   return { label: parts[1]!, value: parts[2]! };
 }
 
-// ---------- saving ----------
 
-/** Adds one choice on a citation or an item. Its recheck is filled once every step has been applied. */
 function save(step: Step, made: Omit<ChoiceMade, "id" | "recheck" | "claims" | "action"> & { claims?: string[]; action?: RoundAction }): void {
   const finding = step.request.finding;
   const choice: ChoiceMade = {
@@ -229,11 +200,9 @@ function save(step: Step, made: Omit<ChoiceMade, "id" | "recheck" | "claims" | "
     ...(finding !== undefined && step.choices.length === 0 ? { finding_key: finding } : {}), ...made,
   };
   step.choices.push(choice);
-  // Drafted at once, so that a later step sees the item it settled.
   step.draft.record(choiceRecord(step, choice));
 }
 
-/** A choice on a citation, which also settles each open item that names it. */
 function saveOnCitation(step: Step, open: string[], made: { citation: string; previous_source?: string; new_source?: string; claims: string[] }): void {
   const [first, ...others] = open;
   save(step, { ...made, ...(first === undefined ? {} : { item: first }) });
@@ -246,14 +215,12 @@ function retire(step: Step, id: string, reason: string, replacedBy?: string): vo
   step.retired.add(id);
 }
 
-/** Applies a change to one citation's marker, and notes the sentence it stands in. */
 function editMarker(step: Step, chapter: Chapter, citation: string, change: (item: CitationItem) => CitationItem): void {
   const out = withItem(chapter.path, step.draft.chapterText(chapter.path), citation, change);
   step.sentences.add(chapter.sentences[chapter.citations.find((c) => c.id === citation)!.sentence]!.sha256);
   step.draft.put(chapter.path, out);
 }
 
-// ---------- actions on a citation ----------
 
 function onCitation(step: Step, id: string): void {
   const { request, draft } = step;
@@ -295,7 +262,6 @@ function onCitation(step: Step, id: string): void {
     }
     step.sentences.add(chapter.sentences[citation.sentence]!.sha256);
     draft.put(chapter.path, restored(chapter.path, draft.chapterText(chapter.path), id, asFound));
-    // The whole marker goes, so each of its citations is put back by this one choice, each with a record of it.
     for (const one of records.map((r) => idOf(r)!)) {
       const live = draft.corpus;
       const about = chapter.citations.find((c) => c.id === one)!;
@@ -307,7 +273,6 @@ function onCitation(step: Step, id: string): void {
     return;
   }
 
-  // repoint and replace
   const target = request.source === undefined ? undefined : sourceNamed(corpus, request.source);
   if (action === "replace") {
     if (!target) throw new InvalidInput("replace needs --source <id or key>: the source you supply in place of the one cited.");
@@ -330,7 +295,6 @@ function onCitation(step: Step, id: string): void {
   saveOnCitation(step, open, { ...named, new_source: target ? idOf(target)! : previous! });
 }
 
-// ---------- removing a listed source ----------
 
 function listed(corpus: Corpus): string[] {
   return strings(corpus.settings.data?.bibliography_include);
@@ -349,11 +313,9 @@ function unlist(step: Step, named: string): void {
   save(step, { previous_source: source });
 }
 
-// ---------- bind and close ----------
 
 const LIST_REASONS = new Set(["list_entry", "list_entry_unread", "list_entry_several", "again_list_entry"]);
 
-/** What `bind` can do with an item, or nothing where the item names no reference to bind. */
 export function bindKind(item: JsonObject): "citation" | "list" | "bracket" | "typed" | undefined {
   const reason = String(item.reason);
   if (typeof item.citation === "string") return "citation";
@@ -363,7 +325,6 @@ export function bindKind(item: JsonObject): "citation" | "list" | "bracket" | "t
   return reason.startsWith("note_") || reason.startsWith("again_") || (reason.startsWith("field_") && reason !== "field_data_differs") ? "typed" : undefined;
 }
 
-/** An author-date item takes a source the author names; any other takes one of its candidates (CONTRACT-002 B). */
 const authorDate = (item: JsonObject): boolean => LIST_REASONS.has(String(item.reason)) || item.category === "year_parenthesis" || String(item.reason).startsWith("citation_");
 
 const WORDS_OF_CITING = new Set(["p", "pp", "page", "pages", "and", "et", "al", "ibid", "ibidem", "n", "d"]);
@@ -373,7 +334,6 @@ const wordsIn = (value: string): string[] => value.normalize("NFD").replace(/\p{
 const valuesOf = (value: unknown): string[] => typeof value === "string" ? [value]
   : typeof value === "object" && value !== null ? Object.values(value).flatMap(valuesOf) : [];
 
-/** The words of the typed text that the source's record and the marker do not account for (BR-1538). */
 function unaccounted(typed: string, source: JsonObject, marker: CitationItem): string[] {
   const known = new Set([
     ...Object.entries(source).filter(([name]) => !NOT_THE_WORK.has(name)).flatMap(([, v]) => valuesOf(v)),
@@ -385,20 +345,17 @@ function unaccounted(typed: string, source: JsonObject, marker: CitationItem): s
 const authorWords = (source: JsonObject): string[] => (Array.isArray(source.contributions) ? source.contributions : []).filter(isObject)
   .flatMap((c) => (isObject(c.as_printed) ? [c.as_printed.family, c.as_printed.literal] : [])).filter((v): v is string => typeof v === "string").flatMap(wordsIn);
 
-/** The words a bracket, note or field item stands for in the chapter. */
 export function typedWords(item: JsonObject): string | undefined {
   const found = text(item, "as_found");
   if (found === undefined || !String(item.reason).startsWith("field_")) return found;
   return /^In the text: ([\s\S]*?)\nIn the field's data: /.exec(found)?.[1];
 }
 
-/** The chapters made by the import that left an item. */
 function chaptersOf(corpus: Corpus, batch: unknown): Chapter[] {
   const made = new Set(active(corpus, "chapter").filter((c) => isObject(c.data!.created) && c.data!.created.import === batch).map((c) => idOf(c)!));
   return manuscriptOf(corpus).chapters.filter((c) => made.has(c.id));
 }
 
-/** Writes a marker, and the citation record behind it, where an item's words stand as text. */
 function writeCitation(step: Step, item: LoadedFile, target: LoadedFile, kind: "bracket" | "typed"): void {
   const { request, draft } = step;
   const data = item.data!;
@@ -414,7 +371,6 @@ function writeCitation(step: Step, item: LoadedFile, target: LoadedFile, kind: "
   const marker: CitationItem = {
     key: keyOf(target), id, ...(locator ? { locator } : {}),
     ...(request.prefix !== undefined ? { prefix: request.prefix } : {}), ...(request.suffix !== undefined ? { suffix: request.suffix } : {}),
-    // Brackets that name no author follow the name in the sentence, which stays there.
     ...(narrative && !authorWords(target.data!).some((w) => named.has(w)) ? { mode: "suppress-author" as const } : {}),
   };
   const lost = unaccounted(words, target.data!, marker);
@@ -444,7 +400,6 @@ function writeCitation(step: Step, item: LoadedFile, target: LoadedFile, kind: "
   save(step, { item: idOf(item)!, citation: id, new_source: idOf(target)!, claims });
 }
 
-/** The source a reference-list entry was first given, where it was given one. */
 function entrySource(corpus: Corpus, item: JsonObject): string | undefined {
   const first = (one: JsonObject) => strings(one.candidates)[0];
   if (item.reason === "list_entry" || item.reason === "list_entry_unread") return first(item);
@@ -453,7 +408,6 @@ function entrySource(corpus: Corpus, item: JsonObject): string | undefined {
   const earlier = corpus.records.flatMap((f) => (f.data?.kind === "intake_item" && same(f.data) ? [f.data] : []));
   const made = earlier.find((i) => i.reason === "list_entry" || i.reason === "list_entry_unread");
   if (made) return first(made);
-  // The first reading bound the entry by a rule; its import record says to which source.
   const paragraph = /paragraph (\d+)/.exec(String(item.document_position))?.[1];
   const losses = corpus.byId.get(String(item.import))?.data?.losses;
   return (Array.isArray(losses) ? losses.filter(isObject) : [])
@@ -462,7 +416,6 @@ function entrySource(corpus: Corpus, item: JsonObject): string | undefined {
 
 const sameSet = (a: string[], b: string[]): boolean => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 
-/** Open unresolved citations that takeover tied to the same entry: it had no one source or no key to give them. */
 function unresolvedOf(corpus: Corpus, item: JsonObject, own: string | undefined): LoadedFile[] {
   const done = settled(corpus);
   return active(corpus, "intake_item").filter((f) => {
@@ -473,12 +426,10 @@ function unresolvedOf(corpus: Corpus, item: JsonObject, own: string | undefined)
   });
 }
 
-/** Whether takeover made the source from this entry's text, so that nothing but the entry gave rise to it. */
 function provisional(source: JsonObject, item: JsonObject): boolean {
   return isObject(source.created) && source.created.import === item.import && source.as_found !== undefined && source.as_found === item.as_found;
 }
 
-/** Whether anything but intake items, choices, imports and the citations of the chapter still rests on a source. */
 function usedElsewhere(corpus: Corpus, source: LoadedFile): boolean {
   const id = idOf(source)!;
   const keys = new Set(citationKeys(source.data!));
@@ -488,7 +439,6 @@ function usedElsewhere(corpus: Corpus, source: LoadedFile): boolean {
     !history.has(String(f.data.kind)) && f.references.some((r) => r.id === id));
 }
 
-/** Binds a reference-list entry: its linked citations move with it, in the same write (BR-1525). */
 function bindEntry(step: Step, item: LoadedFile, target: LoadedFile): void {
   const { draft } = step;
   const data = item.data!;
@@ -513,7 +463,6 @@ function bindEntry(step: Step, item: LoadedFile, target: LoadedFile): void {
   }
   const list = listed(draft.corpus);
   const retiring = linked !== undefined && provisional(linked.data!, data) && !usedElsewhere(draft.corpus, draft.corpus.byId.get(own!)!);
-  // The chosen source takes the entry's place on the list; the entry's own source leaves it only when it is retired.
   const swapped = list.flatMap((id) => (id === own ? (retiring ? [to] : [id, to]) : [id]));
   const next = [...new Set(swapped.includes(to) ? swapped : [...swapped, to])];
   if (JSON.stringify(next) !== JSON.stringify(list)) setListed(draft, next);
@@ -565,9 +514,7 @@ function closeItem(step: Step, id: string): void {
   save(step, { item: id });
 }
 
-// ---------- one choice ----------
 
-/** What a finding key names: a citation, or a listed source that is never cited. */
 function targetOfFinding(corpus: Corpus, request: ChoiceRequest, results: Result[]): ChoiceRequest {
   const found = results.find((r) => r.finding_key === request.finding && r.outcome !== "pass");
   if (!found) throw new InvalidInput("No finding of this project has that finding key now. Take it from `rounds status`.");
@@ -582,7 +529,6 @@ function targetOfFinding(corpus: Corpus, request: ChoiceRequest, results: Result
   return { ...request, citation: subject };
 }
 
-/** Refuses options that the action would pass over: nothing the author asked for is dropped without a word. */
 function checkOptions(request: ChoiceRequest): void {
   const { action } = request;
   const given = (names: (keyof ChoiceRequest)[]) => names.find((name) => request[name] !== undefined);
@@ -634,7 +580,6 @@ function applyChoice(step: Step): void {
   onCitation(step, citation);
 }
 
-/** The results that bear on what a choice changed, and on the records that depend on it (RND-04). */
 function rechecked(step: Step, choice: ChoiceMade, results: Result[]): Recheck[] {
   const subjects = new Set<string>([
     ...(choice.citation ? [choice.citation] : []), ...(choice.item ? [choice.item] : []), ...choice.claims, ...step.moved, ...step.retired,
@@ -652,25 +597,17 @@ function choiceRecord(step: Step, choice: ChoiceMade): JsonObject {
   const { claims, recheck, ...named } = choice;
   return {
     schema: RECORD_SCHEMA, kind: "round_choice", ...named, created: stamp,
-    // To the millisecond, so that of two choices made one after the other the later one is the latest.
     chosen: { at: request.now.toISOString(), by: { ...request.actor } },
     ...(claims.length > 0 ? { claims, claim_sha256: digests } : {}),
     ...(recheck.length > 0 ? { recheck: recheck.map((r) => ({ ...r })) } : {}),
   };
 }
 
-/** Problems with the files a choice wrote that the project did not have before. */
 function brokenBy(before: Corpus, after: Corpus, paths: Set<string>): Result[] {
   const had = new Set([...validateFiles(before, paths), ...manuscriptFileResults(before)].filter((r) => r.open).map((r) => r.finding_key));
   return [...validateFiles(after, paths), ...manuscriptFileResults(after).filter((r) => paths.has(r.subject))].filter((r) => r.open && !had.has(r.finding_key));
 }
 
-/**
- * Plans one choice (and, with `repeats`, one for each item of its group). The
- * effect is applied to a copy of the project, checked there with `check`, and
- * returned as one set of files with each choice and its recheck (BR-1515).
- * Nothing is returned where any part cannot be applied.
- */
 export function planChoice(content: ProjectContent, given: ChoiceRequest, check: (corpus: Corpus) => Result[]): ChoicePlan {
   if (!ROUND_ACTIONS.includes(given.action)) throw new InvalidInput(`--action is one of ${ROUND_ACTIONS.join(", ")}.`);
   if (given.actor.kind !== "person") {
@@ -691,7 +628,6 @@ export function planChoice(content: ProjectContent, given: ChoiceRequest, check:
   const step: Step = { draft, request, choices: [], moved: new Set(), retired: new Set(), sentences: new Set() };
   applyChoice(step);
 
-  // The recheck runs over the project as it will be, the choices included, since takeover.removal reads them.
   const results = check(draft.corpus);
   for (const choice of step.choices) {
     choice.recheck = rechecked(step, choice, results);

@@ -1,7 +1,3 @@
-// Planning source files and what happens to them (CONTRACT-002 B; SD-002 BR-201
-// to BR-212): a new source file from a converted original, new page labels,
-// sealing a person's edits, comparison runs, and reviews. Nothing here touches a
-// file; the caller writes what these functions return.
 import {
   type Block, canonical, type Corpus, fileDigest, idOf, isObject, isRecordId, isRetired, type Json, type JsonObject, JsonUnreadable, type LoadedPart,
   KINDS, assembleMarkedText, checkPageSegments, pageLabels, type PageSegment, parseBlocks, parseJson, partFile, readBlocks, readMarkedSlices, RECORD_SCHEMA, recordPath, serializeManifest,
@@ -17,16 +13,10 @@ import { SourceTexts } from "./matching/texts.ts";
 export interface FileWrite { path: string; text: string }
 export interface RecordWrite extends FileWrite { id: string }
 
-/** Hostile-input caps (SD-002, "Hostile input limits"); design assumptions. */
 export const LIMITS = {
   input_bytes: 500 * 1024 * 1024, parts: 5000, text_bytes: 100 * 1024 * 1024, page_map_bytes: 5 * 1024 * 1024,
   conversion_seconds: 300,
-  // The resident memory a command that reads an original PDF keeps within: the
-  // reading process ends itself past it, less what the command itself holds.
   pdf_memory_bytes: 4 * 1024 * 1024 * 1024,
-  // The pieces of text one original PDF may give, so that what the command holds
-  // and makes of them stays within that too; and what the command takes to hold
-  // each piece while the reading goes on.
   pdf_pieces: 7_000_000,
   pdf_piece_held_bytes: 160,
 };
@@ -39,7 +29,6 @@ const fresh = (kind: string, token: () => string, actor: Actor, now: Date) =>
 const record = (kind: string, value: Record<string, unknown>): RecordWrite =>
   ({ id: String(value.id), path: recordPath(kind, String(value.id)), text: canonical(value) });
 
-/** A command never writes a record that its own options made invalid. */
 export function assertValid(type: string, kind: string, text: string): void {
   const problems: Problem[] = [];
   checkShape(type, parseJson(text).value, "", kind, problems, []);
@@ -56,7 +45,6 @@ export function sourceRecord(corpus: Corpus, id: string): JsonObject {
   return file.data;
 }
 
-/** What a converter returns (`@stemma/extract`), as this module reads it. */
 export interface ConvertedInput {
   paged: boolean;
   coverage: "all" | "partial";
@@ -74,7 +62,6 @@ export interface ConvertedInput {
   notes: string[];
 }
 
-/** Sets each page's label from a page map; a page the map does not cover is undetermined. */
 export function applyPageMap<T extends { index: number; label: { status: string; label?: string; basis?: string } }>(parts: T[], segments: PageSegment[]): T[] {
   const labels = pageLabels(segments);
   return parts.map((part) => {
@@ -113,13 +100,11 @@ export interface OriginalTie {
   acquired_at: string;
   version?: string;
   version_basis?: VersionBasis;
-  /** For a file from a code repository: which repository, commit and path it is, and its blob id. */
   repository_file?: RepositoryFile;
 }
 
 export interface NewSourceText {
   converted: ConvertedInput;
-  /** The source the author names; absent means a new candidate source. */
   source?: string;
   original: OriginalTie;
   identity?: object;
@@ -142,7 +127,6 @@ export interface SourceTextPlan {
   new_source: boolean;
   text: string;
   directory: string;
-  /** Part files and the manifest, to be written as one new directory. */
   files: FileWrite[];
   records: RecordWrite[];
   parts: number;
@@ -178,7 +162,6 @@ function directoryFor(corpus: Corpus, wanted: string | undefined, key: unknown, 
   return `sources/${id}`;
 }
 
-/** The part files a conversion gives, each with its place under the source file's directory and its digest. */
 export function partTexts(converted: ConvertedInput): { index: number; file: string; sha256: string; text: string }[] {
   return converted.parts.map((part) => {
     const front = partFront(part, converted.paged, converted.method);
@@ -200,7 +183,6 @@ export function planSourceText(corpus: Corpus, request: NewSourceText): SourceTe
     const files = isObject(data.original) && Array.isArray(data.original.files) ? data.original.files.filter(isObject) : [];
     return !isRetired(data) && files.some((f) => original.files.some((o) => o.sha256 === f.sha256)) ? [{ source: String(data.source), text: id }] : [];
   });
-  // Nothing is merged, and no second source takes an original without the author naming it (BR-202).
   if (!named && holders.length > 0) throw new DuplicateOriginal(holders);
 
   const records: RecordWrite[] = [];
@@ -231,8 +213,6 @@ export function planSourceText(corpus: Corpus, request: NewSourceText): SourceTe
       ...(original.description !== undefined ? { description: original.description } : {}),
       ...(original.held_at !== undefined ? { held_at: original.held_at } : {}),
       obtained_from: original.obtained_from ?? "unknown", acquired_at: original.acquired_at,
-      // Which version, and how it was learned. A converter states a version only
-      // where the content does, in a Project Gutenberg header (FR-99).
       ...(original.version !== undefined
         ? { version: original.version, ...(original.version_basis !== undefined ? { version_basis: original.version_basis } : {}) }
         : converted.version ? { version: converted.version, version_basis: "gutenberg_header" } : {}),
@@ -270,7 +250,6 @@ const fileText = (corpus: Corpus, path: string): string | undefined => {
   return bytes && new TextDecoder().decode(bytes);
 };
 
-/** `source label`: new page labels from a page map. The words are unchanged. */
 export function planLabel(corpus: Corpus, id: string, segments: PageSegment[], actor: Actor, now: Date): { files: FileWrite[]; changed: number } {
   const text = loadedText(corpus, id);
   if (!text.usable) throw new InvalidInput("That source file is damaged. `check` explains why; repair it or seal your edit first.");
@@ -316,7 +295,6 @@ export interface Seal {
   changed_passages: string[];
 }
 
-/** The unique valid split preserving the most recorded part digests. */
 function markedPartSlices(raw: string, entries: JsonObject[], paged: boolean, path: string) {
   const text = raw.replace(/\r\n/g, "\n");
   const points = new Map<number, { from: number; start: number }[]>();
@@ -364,7 +342,6 @@ function markedPartSlices(raw: string, entries: JsonObject[], paged: boolean, pa
   return { parts, slices };
 }
 
-/** `source seal`: records a person's edits to part files. */
 export function planSeal(corpus: Corpus, id: string, actor: Actor, now: Date, tools: Record<string, string>, note?: string): Seal {
   if (actor.kind !== "person") {
     throw new InvalidInput("Edits to source text are sealed by the person who made them: a language model or script does not correct source text. Record a suspected error with `review add --outcome flagged`.");
@@ -417,9 +394,7 @@ export function planSeal(corpus: Corpus, id: string, actor: Actor, now: Date, to
 export interface ComparisonRequest {
   text: string;
   method: "reconversion" | "supplied_text";
-  /** For each part index, the other reading, with all its streams joined as `asConverted` joins them. */
   other: Map<number, string>;
-  /** For supplied text only the main stream is compared. */
   against: string;
   independent: boolean;
   tools: { name: string; version: string }[];
@@ -451,7 +426,6 @@ export function planComparison(corpus: Corpus, request: ComparisonRequest) {
     tools: request.tools, against: request.against,
     ...(request.other_sha256 ? { other_sha256: request.other_sha256 } : {}),
     ...(request.original_sha256 ? { original_sha256: request.original_sha256 } : {}),
-    // Runs keep the full time, so that the newest of several is never a guess.
     run: { at: request.now.toISOString(), by: { ...request.actor } }, pages,
   };
   const written = record("comparison_run", value);
@@ -491,7 +465,6 @@ export function planReview(corpus: Corpus, request: ReviewRequest): RecordWrite 
   }
   if (request.scope === "passage" && request.passage === undefined) throw new InvalidInput("A passage review names its passage with --passage.");
   if (indexes.length === 0) throw new InvalidInput("Say which pages or sections were reviewed with --pages <indexes>.");
-  // A flag on a page the review does not cover would bind to nothing it describes.
   const outside = request.flags.find((f) => !indexes.includes(f.index));
   if (outside) throw new InvalidInput(`A flag names index ${outside.index}, which is not among the reviewed pages (--pages).`);
   const pages = indexes.map((index) => {

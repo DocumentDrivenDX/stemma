@@ -1,7 +1,3 @@
-// Files from a code repository (FR-100; CONTRACT-001 G, "Repository files";
-// CONTRACT-007 H and I). Every file and repository is invented, and nothing is
-// run from one. Nothing uses the network: where a request would be made, `fetch`
-// is replaced and the address is written as numbers so that no name is looked up.
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readdirSync, rmSync } from "node:fs";
@@ -24,7 +20,6 @@ const RAW = `https://203.0.113.1/invented/reef/-/raw/${COMMIT}/${PATH}`;
 const NAMED = ["--repository", REPOSITORY, "--commit", COMMIT, "--path", PATH];
 const FILE = { repository: REPOSITORY, commit: COMMIT, path: PATH };
 
-/** Two blank lines, then code whose layout counts, a line that looks like markup, and blank lines at the end. */
 const CODE = "\n\n#!/usr/bin/env python3\n# Counts <b>islets</b> &amp; reefs.\ndef count(rim):\n\ttotal = 0\n\n    # [^1] **not** a note\n    return   total\n\n\n";
 const KEPT = "#!/usr/bin/env python3\n# Counts <b>islets</b> &amp; reefs.\ndef count(rim):\n\ttotal = 0\n\n    # [^1] **not** a note\n    return   total";
 
@@ -48,7 +43,6 @@ function fakeFetch(answers: Record<string, { body?: string; to?: string }>): str
 
 async function runIngest(book: Book, captures: object[] | undefined, more: Partial<Options> = {}) {
   const options: Options = {
-    // With --full, which prints each step that these tests read.
     project: book.project, format: "text", actor: "person:author", full: true, ...(captures ? { plan: book.file("plan.json", JSON.stringify({ captures })) } : {}), ...more,
   };
   const write = process.stdout.write;
@@ -73,7 +67,6 @@ const records = (book: Book, folder: string): any[] => {
 };
 const manifest = (book: Book, directory: string) => JSON.parse(book.read(`${directory}/source.md`).split("---\n")[1]!);
 
-/** The invented file converted for a source with the key `reefcode`. */
 function captured(content = CODE) {
   const book = new Book();
   const source = book.source("reefcode", { type: "software", title: { value: "Invented Reef Counter" } });
@@ -112,7 +105,6 @@ describe("a file from a code repository (FR-100)", () => {
     const record = JSON.parse(book.read(`records/passages/${made.passage}.json`));
     expect(record.quote.exact).toBe(made.exact);
     expect(book.json("passage", "capture", "--address", `${text}/lines:3`, ...AUTHOR).json.exact).toBe("#!/usr/bin/env python3");
-    // Blank lines at the edges of a range hold nothing to copy.
     expect(book.json("passage", "capture", "--address", `${text}/lines:7-8`, ...AUTHOR).json.locator).toEqual({ label: "line", value: "8" });
     for (const wrong of ["lines:1-4", "lines:9-12", "lines:6-5", "lines:7"]) {
       expect(book.run("passage", "capture", "--address", `${text}/${wrong}`, ...AUTHOR).code).toBe(5);
@@ -175,7 +167,6 @@ describe("a file from a code repository (FR-100)", () => {
   test("source capture first, then convert: the repository is carried, and the same bytes at another commit add nothing", () => {
     const book = new Book();
     const source = book.source("reefcode", { type: "software", title: { value: "Invented Reef Counter" } });
-    // An escape character would stop an ordinary file from being read as text.
     const file = book.file("count.py", "print('\u001b[1mreef')\n");
     const capture = (...more: string[]) => book.run("source", "capture", file, "--source", source, ...ACQUIRED, ...AUTHOR, ...more);
     expect(capture("--repository", REPOSITORY).code).toBe(2);
@@ -229,7 +220,6 @@ describe("a file from a code repository (FR-100)", () => {
     expect(at(github, `https://github.com/invented/reef/raw/${COMMIT}/${PATH}`)).toBeUndefined();
     expect(at(github, `https://github.com/invented/reef/blob/${COMMIT}/${PATH}`)).toContain("web page about the file");
     expect(at("https://gist.github.com/invented/abc", `https://gist.githubusercontent.com/invented/abc/raw/${COMMIT}/${PATH}`)).toBeUndefined();
-    // A raw host serves the one site it is listed for, and no host is taken for being named like another.
     for (const [repository, address] of [
       [REPOSITORY, raw], ["https://gist.github.com/invented/abc", raw], [github, `https://mirror.example.net/invented/reef/${COMMIT}/${PATH}`],
       [github, `https://raw.githubusercontent.com.example.net/invented/reef/${COMMIT}/${PATH}`],
@@ -250,7 +240,6 @@ describe("a file from a code repository (FR-100)", () => {
     const book = new Book();
     const source = book.source("reefcode", { type: "software", title: { value: "Invented Reef Counter" } });
     const capture = [{ source, url: RAW, repository_file: FILE }];
-    // The same path and commit on another party's host.
     const elsewhere = `https://198.51.100.7/invented/reef/-/raw/${COMMIT}/${PATH}`;
     const queried = `https://203.0.113.1/invented/reef/-/raw/main/${PATH}?id=${COMMIT}`;
     for (const [to, why] of [[elsewhere, "not on the recorded repository's host"], [queried, "as a step of its path"]] as const) {
@@ -260,7 +249,6 @@ describe("a file from a code repository (FR-100)", () => {
       expect(done.out).toContain("The address led to");
       expect(done.out).toContain(why);
     }
-    // Asked for in the plan itself, such an address is not even requested.
     const quiet = fakeFetch({ [elsewhere]: { body: CODE } });
     const done = await runIngest(book, [{ source, url: elsewhere, repository_file: FILE }], { fetch: true });
     expect(done.out).toContain("Nothing was asked and nothing was captured.");
@@ -292,7 +280,6 @@ describe("a file from a code repository (FR-100)", () => {
     expect(passage.locator).toEqual({ label: "line", value: "6" });
     const record = book.read(`records/passages/${passage.passage}.json`);
 
-    // Unchanged bytes at another commit are said, not added.
     expect((await runIngest(book, [entry("same.py", CODE, NEWER)])).out).toContain("A file that is the same at two commits is one original. Nothing was added.");
     await runIngest(book, [entry("two.py", CODE.replace("total = 0", "total = 1"), NEWER, { version: "2.0" })]);
     expect(records(book, "upstreams").map((u) => [u.repository_file.commit, u.version]).sort()).toEqual([[COMMIT, COMMIT], [NEWER, "2.0"]]);
@@ -314,7 +301,6 @@ describe("a file from a code repository (FR-100)", () => {
     expect(refused.out).toContain("does not name the full commit");
     expect(quiet).toEqual([]);
 
-    // Led to a branch, or given a web page about the file: neither is taken for the file.
     const led = fakeFetch({ [RAW]: { to: branch }, [branch]: { body: CODE } });
     expect((await runIngest(book, capture, { fetch: true })).out).toContain("The address led to");
     expect(led).toEqual([RAW, branch]);

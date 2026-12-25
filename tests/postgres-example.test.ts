@@ -1,8 +1,3 @@
-// The PostgreSQL worked example, which does not commit the text of some of the
-// works it cites. Most of this runs on a copy holding only what is committed,
-// made the same way as the site's recorded runs (website/lib/held.ts), so it
-// gives the same result whatever else this tree holds. What needs all the text
-// is skipped where it is missing, and scripts/browser-note.ts says so.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -15,7 +10,6 @@ import { ROOT, temporary, slashed } from "./helpers.ts";
 const NAME = "examples/postgres-web-apps";
 const EXAMPLE = join(ROOT, NAME);
 const ALL_TEXT_HERE = textMissingHere(EXAMPLE).length === 0;
-// A source archive has no Git repository to compare with.
 const IN_GIT = existsSync(join(ROOT, ".git"));
 
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true })
@@ -48,7 +42,6 @@ describe("a copy of the PostgreSQL example as it is published", () => {
   });
 
   test("leaves out text that a tree holds, and nothing else that is ignored comes with the text", () => {
-    // A tree holding every kind of thing that must stay behind, whatever this one holds.
     const tree = join(temporary(), "tree");
     copyExample(EXAMPLE, tree);
     const add = (path: string) => { mkdirSync(dirname(join(tree, path)), { recursive: true }); writeFileSync(join(tree, path), "x\n"); };
@@ -94,7 +87,6 @@ describe("a copy of the PostgreSQL example as it is published", () => {
     const open = report.body.results.filter((r) => r.open);
     expect(open.filter((r) => r.outcome === "fail").map((r) => r.check).sort()).toEqual([]);
     expect(open.filter((r) => r.outcome === "unverifiable").length).toBe(155);
-    // Nothing is called damaged: each of the works left out is reported once as not held.
     const notHeld = open.filter((r) => r.check === "source.pages");
     expect(notHeld.map((r) => r.outcome)).toEqual(keysNotCommitted(published).map(() => "unverifiable"));
     expect(new Set(notHeld.map((r) => r.reason_code))).toEqual(new Set(["not_held"]));
@@ -129,7 +121,6 @@ describe("a copy of the PostgreSQL example as it is published", () => {
     const project = join(temporary(), "postgres-web-apps");
     copyExample(EXAMPLE, project, { withText: false });
     const key = keysNotCommitted(project)[0]!;
-    // One part present and wrong, the others absent: damage, not text left out.
     const part = join(project, "sources", key, manifest(project, key).pages[0].file);
     mkdirSync(dirname(part), { recursive: true });
     writeFileSync(part, "not the text\n");

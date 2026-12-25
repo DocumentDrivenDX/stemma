@@ -1,5 +1,3 @@
-// Deterministic spot-check working PDF (`spot-check`; CONTRACT-002 B;
-// CONTRACT-005 M, "Highlighting on originals"; SEC-005, SEC-010, SEC-015).
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +18,6 @@ async function runCli(args: string[], env: Record<string, string> = {}): Promise
   return { exit: done.exitCode, stdout: done.stdout.toString(), stderr: done.stderr.toString() };
 }
 
-/** Builds a minimal single-page PDF of custom width/height (in points) for layout/aspect-ratio tests. */
 function sizedPdf(width: number, height: number): Uint8Array {
   const objects = [
     "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
@@ -47,7 +44,6 @@ describe("spot-check Typst generation & SEC-010 compilation", () => {
     const multilineNote = "First line\nSecond line with $5 and *stars*";
     const workDir = mkdtempSync(join(tmpdir(), "stemma-spot-typst-"));
     try {
-      // Embed letter, landscape, and tall PDFs to verify measured container scaling compiles cleanly with zero cropping.
       writeFileSync(join(workDir, "letter.pdf"), sizedPdf(612, 792));
       writeFileSync(join(workDir, "landscape.pdf"), sizedPdf(792, 400));
       writeFileSync(join(workDir, "tall.pdf"), sizedPdf(400, 1000));
@@ -123,7 +119,7 @@ describe("spot-check Typst generation & SEC-010 compilation", () => {
       expect(extracted).toContain("First line");
       expect(extracted).toContain("Second line");
       expect(extracted).not.toContain("First linenSecond line");
-      expect(extracted).not.toContain("#set page("); // #read(`spot-check.typ`) did NOT execute
+      expect(extracted).not.toContain("#set page(");
       expect(extracted).toContain("citation_differs");
     } finally {
       rmSync(workDir, { recursive: true, force: true });
@@ -137,7 +133,6 @@ describe("spot-check CLI with pinned Typst (CONTRACT-002 B)", () => {
     const root = writeOriginalsProject(pdfTie(pdfBytes));
     const pdfFolder = folderOf({ "book.pdf": pdfBytes });
 
-    // With --originals: embeds the SHA-256-verified PDF page into the spot-check PDF with exact highlight boxes.
     const outFile = "build/spot-check/check.pdf";
     const ok = await runCli(["spot-check", PASSAGES.islets.id, CITATION, "--originals", pdfFolder, "--out", outFile, "--note", "Confirm $5 & C# phrasing on p. 3", "--project", root, "--format", "json"]);
     expect([ok.exit, ok.stderr]).toEqual([0, ""]);
@@ -155,10 +150,8 @@ describe("spot-check CLI with pinned Typst (CONTRACT-002 B)", () => {
     expect(existsSync(pdfOut)).toBe(true);
     expect(readFileSync(pdfOut).subarray(0, 5).toString("latin1")).toBe("%PDF-");
 
-    // Explicit --out refuses to overwrite an existing file (SEC-005).
     expect((await runCli(["spot-check", PASSAGES.islets.id, "--out", outFile, "--project", root])).exit).toBe(5);
 
-    // Without --originals or saved places: still compiles a valid PDF using converted text fallback and reports not_held.
     const fallbackOut = "build/spot-check/fallback.pdf";
     const missing = await runCli(["spot-check", PASSAGES.islets.id, "--out", fallbackOut, "--project", root, "--format", "json"]);
     expect(missing.exit).toBe(0);
@@ -167,7 +160,6 @@ describe("spot-check CLI with pinned Typst (CONTRACT-002 B)", () => {
     expect(existsSync(join(root, fallbackOut))).toBe(true);
     expect(readFileSync(join(root, fallbackOut)).subarray(0, 5).toString("latin1")).toBe("%PDF-");
 
-    // With a saved originals place (`originals add`), spot-check finds the PDF without --originals.
     const added = await runCli(["originals", "add", pdfFolder, "--project", root]);
     expect([added.exit, added.stderr]).toEqual([0, ""]);
     try {
@@ -181,7 +173,6 @@ describe("spot-check CLI with pinned Typst (CONTRACT-002 B)", () => {
       await runCli(["originals", "remove", pdfFolder, "--project", root]);
     }
 
-    // Refuses unknown IDs (listing all of them), bad extensions, case variants, research/, and symlinked .tmp.
     const badIds = await runCli(["spot-check", "cit-bad1", "cit-bad2", "--project", root]);
     expect(badIds.exit).toBe(5);
     expect(badIds.stderr).toContain("cit-bad1");

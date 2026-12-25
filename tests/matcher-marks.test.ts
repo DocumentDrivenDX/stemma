@@ -1,13 +1,6 @@
-// What a reader's marks do to the reference lists and the author-date matcher
-// (CONTRACT-003 I; SD-015 BR-1529 to BR-1532), over hand-made documents. All
-// names, titles, and sentences are invented.
 import { describe, expect, test } from "bun:test";
 import { type AuthorDateResult, type Bracket, type Document, matchAuthorDate, type Paragraph } from "../packages/intake/src/index.ts";
 
-/**
- * A paragraph with its marks typed in: `|` is a seam, and `~` is a line-end
- * hyphen, written as the hyphen kept there.
- */
 function marked(typed: string, more: Partial<Paragraph> = {}): Paragraph {
   let text = "";
   const seams: number[] = [];
@@ -88,12 +81,10 @@ describe("citations (CONTRACT-003 I, Citations)", () => {
   });
 
   test("a hyphen that would change the names, year, or locator withholds the brackets", () => {
-    // Both names are listed, so the text as kept would link the hyphenated one.
     const both = (text: string) => outcomes(doc([text], [CORSO, "Cor-so, L. 2001. Weirs."]));
     expect(both("As Cor~so (2001) said.")).toEqual(withheld("(2001)"));
     expect(both("So (Cor~so 2001).")).toEqual(withheld("(Cor-so 2001)"));
     expect(run("So (Corso 2001, 12~13).")).toEqual(withheld("(Corso 2001, 12-13)"));
-    // Only removing the hyphen would give a link, and the text as kept makes none: it keeps its own reason.
     expect(run("As Cor~so (2001) said.")).toEqual(["(2001) => unlinked no_author_form"]);
     expect(run("So (Cor~so 2001).")).toEqual(withheld("(Cor-so 2001)"));
   });
@@ -154,7 +145,6 @@ describe("a document without marks (BR-1529)", () => {
 });
 
 describe("a mark never adds a link (BR-1529)", () => {
-  /** A small generator that gives the same numbers on every run. */
   const random = (seed: number) => () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
 
   const TEXT = [

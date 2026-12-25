@@ -1,7 +1,3 @@
-// The argument map and the places map as data (CONTRACT-005 J, `stemma.maps/0`;
-// FR-66, FR-67; SD-013 BR-1301 to BR-1308). Both are made only from records the
-// graph projection holds, so what the export leaves out they leave out too, and
-// neither reads the restricted store. A map draws only what records state.
 import { hasManuscript, InvalidInput, isReviewed, manuscriptOf, pairOf, type PairStatus, readPassageStates, type RecordStates, SourceTexts, supportingPassages } from "@stemma/core";
 import {
   compareCodePoints, type Corpus, idOf, isObject, isRetired, type Json, type JsonObject, KIND_TYPES, type LoadedFile, maybeRestricted, releasedArea, TYPES,
@@ -25,9 +21,7 @@ const SUPPORT_REASONS: Record<Exclude<PairStatus, "supported">, Reason> = {
 export interface MapNode {
   id: string;
   kind: "claim" | "note" | "passage" | "inference" | "construct";
-  /** A claim's recorded role: thesis, claim, rival_reading or objection. */
   role?: string;
-  /** An inference's recorded relation. */
   relation?: string;
   label: string;
   states: string[];
@@ -36,14 +30,10 @@ export interface MapNode {
 export interface MapLink {
   from: string;
   to: string;
-  /** The record that states the link. */
   record: string;
-  /** For evidence, the attestation's stance. */
   stance?: string;
-  /** `premise`, an inference's relation, `uses`, or a relation between constructs. */
   relation?: string;
   states: string[];
-  /** Why the link is marked unverified; empty when it is not. */
   unverified: Reason[];
 }
 
@@ -51,13 +41,10 @@ export interface NotDrawn { record: string; reason: string }
 
 export interface ArgumentMap {
   scope: { chapter?: string; branch?: string };
-  /** Why the map holds no claim. */
   empty?: string;
   nodes: MapNode[];
   links: MapLink[];
-  /** Thesis claims that no link in this map reaches. */
   unconnected_thesis: { id: string; label: string }[];
-  /** What a record of this scope names and the map cannot show. */
   not_drawn: NotDrawn[];
 }
 
@@ -65,7 +52,6 @@ export interface MapScope { chapter?: string; branch?: string }
 
 const strings = (value: Json | undefined): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
 
-/** The records the projection holds, by ID. */
 function shownRecords(corpus: Corpus, projection: Projection) {
   const entities = new Map(projection.entities.map((e) => [`${e.type}\0${e.key}`, e]));
   const types = new Set(Object.values(KIND_TYPES));
@@ -94,7 +80,6 @@ export function argumentMap(corpus: Corpus, projection: Projection, states: Reco
   return argumentMapper(corpus, shownRecords(corpus, projection), states)(scope);
 }
 
-/** The argument maps of one project, whose indexes and support judgments every scope shares. */
 function argumentMapper(corpus: Corpus, shown: ReturnType<typeof shownRecords>, states: RecordStates): (scope: MapScope) => ArgumentMap {
   const of = (id: string, kind: string) => {
     const found = shown.get(id);
@@ -108,10 +93,8 @@ function argumentMapper(corpus: Corpus, shown: ReturnType<typeof shownRecords>, 
   const using = grouped(inferences.flatMap((id) => strings(shown.get(id)!.data.premises).map((p): [string, string] => [p, id])));
   const isRival = (id: string) => of(id, "claim")?.data.role === "rival_reading";
   const texts = new SourceTexts(corpus);
-  // The passages that may be judged below are read first, those of one source together.
   readPassageStates(corpus, texts, claims.flatMap((id) => [...supportingPassages(corpus, id).passages.keys()]));
 
-  /** Why an evidence link has no current supporting support record, if it has none. */
   const judged = new Map<string, Reason[]>();
   const unsupported = (attestation: string): Reason[] => {
     let found = judged.get(attestation);
@@ -135,7 +118,6 @@ function argumentMapper(corpus: Corpus, shown: ReturnType<typeof shownRecords>, 
   return (scope) => {
   const claimsIn = new Set<string>();
   const inferencesIn = new Set<string>();
-  /** Attestations that are premises, whose evidence comes with them. */
   const premiseEvidence = new Map<string, Set<string>>();
   const notDrawn = new Map<string, string>();
   const missing = (id: string) => {
@@ -143,7 +125,6 @@ function argumentMapper(corpus: Corpus, shown: ReturnType<typeof shownRecords>, 
     notDrawn.set(id, !file ? "no_record" : file.data && isRetired(file.data) ? "retired" : "record_left_out");
   };
 
-  /** Brings an inference and its premises, and what undercuts it. Gives the premise claims it brought. */
   const bring = (id: string): string[] => {
     if (inferencesIn.has(id)) return [];
     inferencesIn.add(id);
@@ -164,7 +145,6 @@ function argumentMapper(corpus: Corpus, shown: ReturnType<typeof shownRecords>, 
   if (scope.branch !== undefined) {
     if (!of(scope.branch, "claim")) throw new InvalidInput(`No claim in effect that the map can show has the ID ${scope.branch}.`);
     seeds = [scope.branch];
-    // A branch is a claim and the premises that reach it, however many steps away.
     const walked = new Set<string>();
     for (let queue = [scope.branch]; queue.length > 0;) {
       const claim = queue.pop()!;
@@ -181,7 +161,6 @@ function argumentMapper(corpus: Corpus, shown: ReturnType<typeof shownRecords>, 
     for (const claim of seeds) claimsIn.add(claim);
     for (const claim of seeds) {
       for (const inference of concluding.get(claim) ?? []) bring(inference);
-      // A rival reading comes with the claim it bears on, whichever way the relation runs.
       for (const inference of using.get(claim) ?? []) {
         const conclusion = String(shown.get(inference)!.data.conclusion);
         if (isRival(conclusion)) {
@@ -245,7 +224,6 @@ function argumentMapper(corpus: Corpus, shown: ReturnType<typeof shownRecords>, 
       link(id, construct, id, { relation: "uses" });
     }
   }
-  // Relations between the constructs the map already shows; none brings another in.
   for (const id of [...constructs].sort(compareCodePoints)) {
     const relations = shown.get(id)!.data.relations;
     for (const entry of (Array.isArray(relations) ? relations : []).filter(isObject)) {
@@ -268,25 +246,19 @@ function argumentMapper(corpus: Corpus, shown: ReturnType<typeof shownRecords>, 
   };
 }
 
-/** One chapter's map, by reference into the map of the whole project. */
 export interface ChapterScope {
   chapter: string;
   label: string;
   empty?: string;
-  /** IDs of nodes of the whole map. */
   nodes: string[];
-  /** Positions in the whole map's links. */
   links: number[];
-  /** Thesis claims no link of this chapter's map reaches. */
   unconnected_thesis: { id: string; label: string }[];
   not_drawn: NotDrawn[];
 }
 
-/** What `stemma.maps.json` holds, and what both explorer pages draw from. */
 export interface MapsData {
   schema: typeof MAPS_SCHEMA;
   argument: ArgumentMap;
-  /** In chapter order, so that a page shows a chapter's map without working out its scope. */
   chapter_maps: ChapterScope[];
   places: PlacesMap;
 }
@@ -316,13 +288,7 @@ export function mapsData(corpus: Corpus, projection: Projection, states: RecordS
   };
 }
 
-// ---------- places ----------
 
-/**
- * Only what the record format defines, however deep. A record can hold a field
- * of its own beside these, which the graph leaves out and a map must too: beside
- * a released area's corners it could hold the exact position.
- */
 function known(typeName: string, value: Json): Json {
   if (!isObject(value)) return value;
   return Object.fromEntries(Object.entries(TYPES[typeName]!).flatMap(([name, spec]): [string, Json][] => {
@@ -341,11 +307,9 @@ export interface LocationAssertion {
   place_label: string;
   location: string;
   geometry: Json;
-  /** Set where the geometry is the broad area a person chose to show for a restricted site. */
   restricted?: "broad_area";
   certainty: string;
   method: string;
-  /** Absent where no distance is stated, which is not zero. */
   uncertainty_m?: number;
   period?: Json;
   sources: MapSource[];
@@ -356,7 +320,6 @@ export interface LocationAssertion {
 export type PlaceReason = "restricted_not_shown" | "restricted_no_area" | "untraced" | "no_geometry" | "no_location" | "record_left_out";
 
 export interface PlaceRow {
-  /** The location, or the place where it has none. */
   record: string;
   place?: string;
   place_label?: string;
@@ -367,7 +330,6 @@ export interface PlaceRow {
 export interface PlacesMap {
   assertions: LocationAssertion[];
   not_drawn: PlaceRow[];
-  /** Places that show a public location beside a restricted one, which can give the restricted site away. */
   public_beside_restricted: string[];
 }
 
@@ -391,11 +353,9 @@ export function placesMap(corpus: Corpus, projection: Projection, states: Record
     const id = idOf(file);
     if (!data || data.kind !== "place_location" || id === undefined || isRetired(data)) continue;
     const named = typeof data.place === "string" ? data.place : undefined;
-    // A restriction counts for the place even where the record is left out.
     if (maybeRestricted(data) && named !== undefined) restrictedAt.add(named);
     const record = shown.get(id);
     if (record?.file !== file) {
-      // Nothing of a record the export leaves out is copied, not even which place it names.
       notDrawn.push({ record: file.path, reason: "record_left_out", sources: [] });
       continue;
     }
@@ -405,7 +365,6 @@ export function placesMap(corpus: Corpus, projection: Projection, states: Record
     const sources = strings(data.evidence).flatMap(sourceOf);
     const row = (reason: PlaceReason) => notDrawn.push({ record: id, ...at, reason, sources });
     const restricted = maybeRestricted(data);
-    // The one place a map takes geometry from: public, or a released broad area, and nothing else.
     const geometry = !restricted || releasedArea(data) ? data.geometry : undefined;
     if (restricted && geometry === undefined) {
       row(isObject(data.sensitivity) && data.sensitivity.release === "area" ? "restricted_no_area" : "restricted_not_shown");

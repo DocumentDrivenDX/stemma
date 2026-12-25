@@ -1,9 +1,3 @@
-// quote.present and quote.page (CONTRACT-002 D; SD-007 BR-705 to BR-715).
-// quote.present: a quotation is in the cited source's text, apart from the
-// owner-approved differences; a passage's words are the words at its address;
-// and a citation made from a passage still says what the passage says.
-// quote.page: the words are on the cited pages, or in the cited chapter,
-// section or paragraph. A match against recognized text shows agreement with that text only.
 import { canonical, copied, type Corpus, groupedByKey, idOf, isObject, type Json, type JsonObject,type LoadedFile, type Place, sha256 } from "@stemma/records";
 import { citedPlaces, sectionedViews, spanAmongSections } from "../sections.ts";
 import { result } from "../findings.ts";
@@ -25,11 +19,9 @@ const HYPHEN_REMOVED = "a hyphen that the chapter's PDF kept at a line end, remo
 
 const at = (name: string, value: string): Evidence => ({ name, class: "location", value });
 const meta = (name: string, value: string): Evidence => ({ name, class: "metadata", value });
-// A copy: a finding outlasts the reading of the text its words were cut from.
 const sourceText = (name: string, value: string): Evidence => ({ name, class: "source_text", value: copied(value) });
 
-/** Where to look for a quotation in one stream of one source file. */
-interface Search { view: TextView; stream: StreamName; within?: Within; /** The stretch `within` holds a span to. */ region?: Span }
+interface Search { view: TextView; stream: StreamName; within?: Within; region?: Span }
 
 type Verdict =
   | { outcome: "pass"; evidence: Evidence[] }
@@ -47,14 +39,9 @@ function place(search: Search, start: number, end: number): Evidence[] {
   ];
 }
 
-/**
- * One quotation against the streams that may hold it. A pass names how it was
- * compared; anything else shows the closest source text where one is close.
- */
 export function compareQuotation(quotation: string, searches: Search[], skipped: number, keptHyphens: string[] = []): Verdict {
   const profile = meta("profile", QUOTE_PROFILE);
   const kept = (search: Search) => (search.stream === "main" ? preformatted(search.view) : []);
-  /** The profile a comparison with this stretch went by. */
   const profileAt = (search: Search, span: Span) => (
     kept(search).some((r) => r.start < span.end && r.end > span.start) ? meta("profile", PREFORMATTED_PROFILE) : profile);
   let found: { search: Search; match: Found; removed: string[] } | undefined;
@@ -62,7 +49,6 @@ export function compareQuotation(quotation: string, searches: Search[], skipped:
     const match = findQuotation(search.view.folded(search.stream), quotation, search.within, kept(search));
     if (match && (!found || (found.match.match === "normalized" && match.match === "exact"))) found = { search, match, removed: [] };
   }
-  // Only where the words are nowhere as printed is a PDF's line-end hyphen read as no part of its word (BR-1535).
   const hyphens = found || keptHyphens.length === 0 ? [] : keptHyphensIn(quotation, keptHyphens);
   for (const search of hyphens.length > 0 ? searches : []) {
     const stored = search.view.folded(search.stream);
@@ -87,7 +73,6 @@ export function compareQuotation(quotation: string, searches: Search[], skipped:
     };
   }
   if (searches.length === 0) return { outcome: "unverifiable", reason: "text_unavailable", evidence: [profile] };
-  // The same words in preformatted text, laid out otherwise, are a difference of their own.
   for (const search of searches) {
     if (kept(search).length === 0) continue;
     const words = findQuotation(search.view.folded(search.stream), quotation, search.within);
@@ -109,7 +94,6 @@ export function compareQuotation(quotation: string, searches: Search[], skipped:
   ] : [meta("closest", "no passage of the source text is close enough to show")];
   const evidence = [meta("match", closest?.span.near ? "near" : "none"), profile, ...shown,
     ...(skipped > 0 ? [meta("not_searched", `${skipped} other source file(s) of this source could not be used`)] : [])];
-  // A text that could not be searched, or only poor text, cannot show that the words are absent.
   if (searches.every((s) => s.view.level === "poor")) return { outcome: "unverifiable", reason: "poor_quality", evidence };
   if (closest?.span.near) return { outcome: "fail", reason: "near_match", evidence };
   if (skipped > 0) return { outcome: "unverifiable", reason: "text_unavailable", evidence };
@@ -119,7 +103,6 @@ export function compareQuotation(quotation: string, searches: Search[], skipped:
 const searchesOf = (views: TextView[]): Search[] =>
   views.flatMap((view) => (["main", "notes"] as const).filter((s) => view.streams[s].text !== "").map((stream) => ({ view, stream })));
 
-/** The passage's words are the words at its address, copied unchanged. */
 function passageVerdict(texts: SourceTexts, passage: JsonObject): Verdict {
   const quote = isObject(passage.quote) && typeof passage.quote.exact === "string" ? passage.quote.exact : "";
   const now = textAt(texts, passage);
@@ -133,7 +116,6 @@ function passageVerdict(texts: SourceTexts, passage: JsonObject): Verdict {
       evidence: [meta("problem", "the words recorded are not the words at the passage's address"), sourceText("source_passage", now.text)],
     };
   }
-  // A record made before layout was kept has none. One that has it must say what the text says.
   if (passage.layout !== undefined && canonical(passage.layout as Json) !== canonical(asRecorded(layoutAt(now.view, passage), passage.layout) as unknown as Json)) {
     return {
       outcome: "fail", reason: "passage_differs",
@@ -147,7 +129,6 @@ function passageVerdict(texts: SourceTexts, passage: JsonObject): Verdict {
   };
 }
 
-/** How a citation made from a passage departs from it, if it does. */
 function departures(corpus: Corpus, texts: SourceTexts, citation: JsonObject): Extract<Verdict, { outcome: "fail" }> | undefined {
   if (citation.passage === undefined) return undefined;
   const passage = corpus.byId.get(String(citation.passage))?.data;
@@ -160,7 +141,6 @@ function departures(corpus: Corpus, texts: SourceTexts, citation: JsonObject): E
     out.push(meta("passage_locator", isObject(passage.locator) ? `${String(passage.locator.label)} ${String(passage.locator.value)}` : "none"));
   }
   if (out.length === 0) return undefined;
-  // The passage's words with its lines run together: the layout of preformatted text is what differs.
   const joined = !moved && citation.quotation === renderQuotation(String(passage.quote.exact));
   return joined
     ? { outcome: "fail", reason: "layout_differs", evidence: [meta("profile", PREFORMATTED_PROFILE), ...out] }
@@ -176,7 +156,6 @@ function usedPassages(corpus: Corpus): LoadedFile[] {
   return active(corpus, "passage").filter((p) => used.has(idOf(p)!));
 }
 
-/** A quoted-looking span whose citation cannot be told (CONTRACT-006 D). */
 const unattributed = (found: Unattributed): Result => result({
   check: CHECK, outcome: "unverifiable", reason: "unattributed_quotation", subject: found.subject, locus: `${found.locus}#quotation`,
   keyedFrom: [found.text],
@@ -184,7 +163,6 @@ const unattributed = (found: Unattributed): Result => result({
   ...(found.sentence ? { sentence: found.sentence } : {}),
 });
 
-/** A mark with no partner hides what it quotes. One result for each line that holds one. */
 function unpairedResults(corpus: Corpus): Result[] {
   if (!hasManuscript(corpus)) return [];
   const files = new Map(corpus.manuscript.map((f) => [f.path, f]));
@@ -195,7 +173,6 @@ function unpairedResults(corpus: Corpus): Result[] {
     for (const mark of chapter.unpairedQuoteMarks) if (!byLine.has(mark.line)) byLine.set(mark.line, mark.column);
     const seen = new Map<string, number>();
     return [...byLine].sort(([a], [b]) => a - b).map(([line, column]) => {
-      // The line's own digest, so that a note on this finding does not outlast its words.
       const digest = sha256(lines[line - 1] ?? "");
       const n = seen.get(digest) ?? 0;
       seen.set(digest, n + 1);
@@ -208,13 +185,11 @@ function unpairedResults(corpus: Corpus): Result[] {
 }
 
 export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
-  // A key that names no single source is cite.key's finding.
   const quoted = cited(corpus).quoted.filter(({ use }) => use.matches.length === 1);
   const results: Result[] = groupedByKey(quoted, ({ use }) => idOf(use.matches[0]!)!, ({ use, text: quotation, locus, keptHyphens }) => {
     const { key, matches } = use;
     const source = idOf(matches[0]!)!;
     const { views, unusable } = texts.of(source);
-    // A record's quotation and locator are history once the manuscript says what is quoted.
     const departed = use.written ? undefined : departures(corpus, texts, use.record!.data!);
     const verdict: Verdict = departed ?? compareQuotation(quotation, searchesOf(views), unusable, keptHyphens);
     return result({
@@ -238,7 +213,6 @@ export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): R
   results.push(...groupedByKey(usedPassages(corpus), ofSource, (passage) =>
     record(passage, passageVerdict(texts, passage.data!), isObject(passage.data!.quote) ? String(passage.data!.quote.exact) : "", "passage")));
 
-  // A note extract is searched only in the passages it is anchored to.
   results.push(...groupedByKey(active(corpus, "note").filter((n) => n.data!.type === "extract"), ofSource, (note) => {
     const body = String(note.data!.body);
     const searches = [note.data!.passages ?? []].flat().flatMap((id): Search[] => {
@@ -257,14 +231,6 @@ export function quoteResults(corpus: Corpus, texts = new SourceTexts(corpus)): R
 
 export interface Occurrence { view: TextView; stream: StreamName; start: number; end: number }
 
-/**
- * Every occurrence of a quotation in these views, in reading order: `quote.page`
- * judges them all (CONTRACT-002 D), by one pass over the text's places, as
- * `placeLink` makes them. A PDF's line-end hyphen is read as no part of its word
- * only where the words stand nowhere as printed with the preformatted layout
- * kept (BR-1535, as `compareQuotation` compares), so a hyphen-stripped hit is
- * counted only when no printed occurrence is.
- */
 export function occurrences(views: TextView[], quotation: string, keptHyphens: string[] = []): Occurrence[] {
   const out: Occurrence[] = [];
   const collect = (view: TextView, stream: StreamName, words: string) => {
@@ -289,10 +255,8 @@ const sameNumber = (a: string, b: string) => {
   return x && y ? x.value === y.value : a.toLowerCase() === b.toLowerCase();
 };
 
-/** Printed page and folio labels are the same place only when they read the same, whatever the numbering style: `4` is not `iv`. */
 const sameLabel = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/** Where one occurrence lies against what a locator cites. */
 function whereIs(o: Occurrence, term: string, cited: string[], places: Place[]): Where {
   if (term === "section") return o.stream === "main" ? spanAmongSections(o.view, o.start, o.end, places) : "unknown";
   const parts = o.view.partsOf(o.stream, o.start, o.end).map((i) => o.view.part(i)!);
@@ -321,17 +285,14 @@ function whereIs(o: Occurrence, term: string, cited: string[], places: Place[]):
   return "unknown";
 }
 
-/** The labels a locator cites, for the terms this check reads. Undefined when a locator does not parse into numbers — a chapter as roman or arabic numerals, a paragraph or a line as plain integers — so its place stays uncomparable rather than wrong. */
 function citedLabels(locator: JsonObject): string[] | undefined {
   const term = String(locator.label);
   if (term === "page" || term === "folio") return citedPages(locator);
   if (term !== "chapter" && term !== "paragraph" && term !== "line") return undefined;
-  // A cited range of lines can run far longer than one of chapters or paragraphs.
   const longest = term === "line" ? 10_000 : 100;
   const out: string[] = [];
   for (const part of locatorParts(String(locator.value), locator.end)) {
     if (term === "chapter") {
-      // Chapters print as roman or arabic numerals, and matching reads either style by value.
       const [first, last] = [numberOf(part.first), numberOf(part.last)];
       if (!first || !last || last.value < first.value || last.value - first.value >= longest) return undefined;
       if (part.first === part.last) out.push(part.first);
@@ -353,7 +314,6 @@ function citedLabels(locator: JsonObject): string[] | undefined {
 const PAGE_TERMS = ["page", "folio", "chapter", "paragraph", "section", "line"];
 const UNEXPRESSIBLE_PLACE_TERMS = new Set(["figure", "verse", "table", "col"]);
 
-/** Whether a page or folio locator names places Stemma can compare: numbers and ranges that parse, or single labels the held text itself carries, such as a folio `12r`. */
 function pagesListable(value: string, end: unknown, held: Set<string>): boolean {
   for (const part of locatorParts(value, end)) {
     const [first, last] = [numberOf(part.first), numberOf(part.last)];
@@ -364,7 +324,6 @@ function pagesListable(value: string, end: unknown, held: Set<string>): boolean 
   return true;
 }
 
-/** Whether a locator names a place Stemma can express in these source files (page, folio, chapter, paragraph, section, line), plainly enough to compare with them. */
 export function locatorPlaceComparable(views: TextView[], locator: JsonObject): boolean {
   const term = String(locator.label);
   if (UNEXPRESSIBLE_PLACE_TERMS.has(term)) return false;
@@ -377,7 +336,6 @@ export function locatorPlaceComparable(views: TextView[], locator: JsonObject): 
   return citedLabels(locator) !== undefined;
 }
 
-/** Occurrences at a passage record's own anchors (index and stream), not from searching its words. One stretch per stream, from the first anchor's start to the last anchor's end, so a passage crossing two pages is judged against both together. */
 export function occurrencesFromAnchors(texts: SourceTexts, passage: JsonObject): Occurrence[] {
   const now = textAt(texts, passage);
   if (now.state !== "ok") return [];
@@ -397,15 +355,9 @@ export function occurrencesFromAnchors(texts: SourceTexts, passage: JsonObject):
   return [...spans].map(([stream, { start, end }]) => ({ view, stream, start, end }));
 }
 
-/**
- * How a place in the text of these source files stands against a cited place, by
- * the rules of `quote.page`. Undefined for a locator whose form cannot be
- * compared with source text.
- */
 export function placeJudge(views: TextView[], locator: JsonObject): ((o: Occurrence) => Where) | undefined {
   const term = String(locator.label);
   if (!PAGE_TERMS.includes(term)) return undefined;
-  // A section of a work with pages, or with no headings here, cannot be placed in its text.
   const places = term === "section" && sectionedViews(views).length > 0 ? citedPlaces(locator) : undefined;
   const named = term === "section" ? places && [] : citedLabels(locator);
   return named ? (o) => whereIs(o, term, named, places ?? []) : undefined;
@@ -423,9 +375,7 @@ export function quotePageResults(corpus: Corpus, texts = new SourceTexts(corpus)
     const { views } = texts.of(source);
     const judge = placeJudge(views, locator);
     const found = occurrences(views, text, keptHyphens);
-    // Lines are judged only for a source with text kept line for line; a line of a poem or a play is not numbered by Stemma.
     if (locator.label === "line" && !texts.of(source).views.some((v) => v.firstLine !== undefined)) return [];
-    // Words that are not found are quote.present's finding; an unreadable locator is locator.extent's.
     if (!judge || found.length === 0) return [];
     const judged = found.map((o) => ({ o, where: judge(o) }));
     const best = (["covered", "partly", "elsewhere", "unknown"] as const).find((w) => judged.some((j) => j.where === w))!;
@@ -436,7 +386,6 @@ export function quotePageResults(corpus: Corpus, texts = new SourceTexts(corpus)
       check: "quote.page", outcome, ...(reason ? { reason } : {}), subject: use.subject, locus: `${locus}#page`, keyedFrom: [text], source,
       evidence: [
         ...use.where, meta("key", key ?? String(matches[0]!.data!.citation_key ?? source)),
-        // A chapter can hold several quotations under one citation, so each is shown.
         ...(use.written ? [{ name: "cited_text", class: "manuscript" as const, value: text }] : []),
         { name: "locator", class: "manuscript", value: `${String(locator.label)} ${String(locator.value)}` },
         ...shown.flatMap((j) => place(j.o, j.o.start, j.o.end).slice(0, 3)),

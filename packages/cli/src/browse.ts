@@ -1,6 +1,3 @@
-// `browse` (CONTRACT-002 B; CONTRACT-005 M): serves the explorer to a browser
-// on this computer. Neither the secret nor the one-time code is ever written to
-// standard output or standard error; that the code was used, and when, is.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inputsChanged, mayShowTheSame, scanInputs } from "@stemma/workspace";
@@ -15,16 +12,13 @@ import { ISOLATION_FLAGS } from "./runtime.ts";
 const ASSET_FILES = { html: "index.html", js: "app.js", css: "app.css" };
 const IDLE_MINUTES = 60;
 
-/** A run from this repository's source, which has no built files beside it. */
 const fromSource = () => /[\\/]packages[\\/]cli[\\/]src[\\/]browse\.ts$/.test(import.meta.path);
 
-/** The pdf.js worker and decoders beside the served page, and the character maps and fonts the PDF reader ships with. */
 function shippedPdf(directory: string): PdfAssets {
   const scripts = Object.fromEntries(Object.entries(PDF_SCRIPTS).map(([path, file]) => [path, readFileSync(join(directory, "explorer-served", file), "utf8")]));
   return { scripts, data: pdfData(join(directory, "pdfjs")) };
 }
 
-/** The served page ships beside the built command line, and is read once, whole. */
 export async function pageAssets(): Promise<Assets> {
   const shipped = join(import.meta.dir, "explorer-served");
   if (existsSync(shipped)) {
@@ -32,18 +26,12 @@ export async function pageAssets(): Promise<Assets> {
     return { ...files, pdf: shippedPdf(import.meta.dir) };
   }
   if (fromSource()) {
-    // Not a literal, so that the built command line holds no bundler and nothing of the explorer's sources.
     const builder = join(import.meta.dir, "../../explorer/build.ts");
     return ((await import(builder)) as { buildServed: () => Promise<Assets> }).buildServed();
   }
   throw new CommandError(70, "page_template_missing", "This copy of Stemma lacks its served explorer page, so nothing was served. Install Stemma again.", [shipped]);
 }
 
-/**
- * The typeset pages the served explorer shows: a preview, typeset when the page
- * asks for it, and the pages of the project's builds. The pinned Typst is looked
- * for in the plugin's data directory and never fetched here.
- */
 export function typesetPagesOf(root: string): TypesetPages {
   const previewer = createPreviewer(workerCommand("preview-worker"), { root, data: process.env.STEMMA_DATA || undefined });
   return {
@@ -69,7 +57,6 @@ function idleMinutes(options: Options): number {
   return minutes;
 }
 
-/** Said when the code is redeemed, so that the author can tell their own browser from anything else's. */
 const openedLine = (at: number) =>
   `The one-time link was opened at ${new Date(at).toLocaleTimeString("en-GB")} (this computer's time). That should be your browser showing the explorer. If your page says that another page or program opened the link first, or you saw no page open then, stop this command and run it again.`;
 
@@ -87,20 +74,16 @@ function eventLine(event: SnapshotEvent): string {
 }
 
 export interface BrowseDependencies {
-  /** Opens the launch file; true when the system took it. */
   open?: (path: string) => Promise<boolean>;
-  /** Ends the run, as a signal does. */
   stop?: AbortSignal;
 }
 
 export async function browse(options: Options, dependencies: BrowseDependencies = {}): Promise<number> {
   const root = requireProject(options);
   const idle = idleMinutes(options) * 60_000;
-  // Relative names are relative to the project, as for `ingest`. Saved places are machine-local (when STEMMA_DATA is set).
   const originals = await resolveProjectOriginals(process.env.STEMMA_DATA || undefined, root, options.originals ?? []);
   const json = options.format === "json";
   const say = (line: string) => process.stdout.write(`${line}\n`);
-  // With --format json, standard output is the one object; everything else is said on standard error.
   const tell = json ? (line: string) => process.stderr.write(`${line}\n`) : say;
   const assets = await pageAssets();
   const command = workerCommand();
@@ -125,7 +108,6 @@ export async function browse(options: Options, dependencies: BrowseDependencies 
     tell("Reading the project. The browser opens when it is ready.");
     const began = Date.now();
     const starting = snapshots.start();
-    // A signal during a long first read ends it: the child is ended below.
     const built = await Promise.race([starting, ended]);
     if (typeof built === "string") {
       starting.catch(() => {});
@@ -138,7 +120,6 @@ export async function browse(options: Options, dependencies: BrowseDependencies 
       launch?.remove();
       if (how === "used") tell(openedLine(at));
     });
-    // One server for a project on this computer, whether this command's or the MCP server's (CONTRACT-005 N).
     lock = takeLock(lockDirectory(), root);
     if (!lock.held) {
       const by = lock.by;

@@ -1,6 +1,3 @@
-// `import` and `export` (CONTRACT-002 B; CONTRACT-003 B to E). The imported file
-// is only read. An import is written whole or not at all, and an export writes
-// one new file beside a report of everything that file could not hold.
 import { statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { type Actor, renderFindings } from "@stemma/core";
@@ -12,7 +9,6 @@ import { actorOf, CommandError, emit, namedFile, openCorpus, type Options, requi
 const SOFTWARE: Actor = { kind: "software", name: "stemma import" };
 const FORMATS: Record<string, LegacyFormat> = { "csl-json": "csl_json", biblatex: "biblatex", ris: "ris" };
 const NAMES: Record<LegacyFormat, string> = { csl_json: "CSL-JSON", biblatex: "BibLaTeX", ris: "RIS" };
-/** No file saved by a real reference tool has been tested (CONTRACT-003 A). */
 const SUPPORT = "untested";
 const untested = (format: LegacyFormat) => `${NAMES[format]} support is untested: no file saved by a real reference tool has been tried with Stemma.`;
 const LISTED = 10;
@@ -23,7 +19,6 @@ function formatOf(options: Options): LegacyFormat {
   return format;
 }
 
-/** The first of a list, and how many more the full report holds. */
 const some = (lines: string[]): string[] => [...lines.slice(0, LISTED), ...(lines.length > LISTED ? [`  and ${lines.length - LISTED} more`] : [])];
 
 function refused(options: Options, code: string, message: string, extra: object): number {
@@ -82,7 +77,6 @@ export function importCommand(options: Options, named: string[]): number {
     const stat = statSync(path);
     if (stat.isFile()) size = stat.size;
   } catch {
-    // Reported by the read below.
   }
   if (size > LEGACY_LIMITS.fileBytes) {
     throw new CommandError(5, "input_limit", `The file is over the size limit of ${LEGACY_LIMITS.fileBytes / 1048576} MiB. Nothing was written.`, [file]);
@@ -133,12 +127,10 @@ export function importCommand(options: Options, named: string[]): number {
 
 const CLASSES: Record<string, string> = { unrepresented: "left out", approximated: "approximated", representation_change: "written another way" };
 
-/** The loss report's items, with repeats grouped: what, how many, and one record that has it. */
 function lossText(loss: LossReport): string[] {
   const groups = new Map<string, { head: string; note: string; count: number; first: string }>();
   for (const { record, items } of loss.records) {
     for (const item of items) {
-      // Linked records, other imports, and unread files group by kind, not by name.
       const path = item.path.replace(/\b([a-z]{3})-[0-9a-z]{8,40}\b/g, "$1-...") || "(the whole record)";
       const head = `${CLASSES[item.class]}: ${path}`;
       const key = `${head}\n${item.note ?? ""}`;
@@ -170,7 +162,6 @@ export function exportCommand(options: Options, rest: string[]): number {
     throw new CommandError(5, "export_mismatch", "The file made did not read back as what was to be written, so nothing was written. This is a Stemma defect.");
   }
 
-  // Where --out leads is looked at before anything is written, so that a refusal leaves the last export's report as it is.
   const out = resolve(root, options.out);
   const orRefuse = (write: () => void): void => {
     try {

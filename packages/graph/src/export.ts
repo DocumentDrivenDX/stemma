@@ -1,6 +1,3 @@
-// `graph export` and `graph status` as pure functions (CONTRACT-005 B, C, J).
-// The same record and manuscript bytes and the same exporter version give the
-// same bytes: no export holds a time, a user, a machine path or a git revision.
 import { highlightTargets, type HighlightTargets, type ManuscriptView, type RecordStates, recordStates, type ReviewerScrub, type TextOriginal, textOriginals } from "@stemma/core";
 import { compareCodePoints, type Corpus, corpusDigest, decodeUtf8, isObject, type LoadedFile, SEARCH_FOLD_VERSION, sha256, type SourceFile } from "@stemma/records";
 import { searchData } from "./inspect.ts";
@@ -23,12 +20,10 @@ export const FILES = {
   sourceviews: "stemma.sourceviews.json", manuscript: "stemma.manuscript.json", maps: "stemma.maps.json",
   sentences: "stemma.sentences.json",
 } as const;
-/** The largest graph arras states support for. Beyond it an export is written with a warning. */
 export const MEASURED = { entities: 1024, bytes: 7_900_000 };
 
 export interface DataIdentity { corpus_digest: string; data_identity: string }
 
-/** Whether a source file's bytes are UTF-8 with no byte-order mark, so that its text in the corpus digest is all of it. */
 function plainText(bytes: Uint8Array): boolean {
   try {
     return !decodeUtf8(bytes).startsWith("﻿");
@@ -37,29 +32,12 @@ function plainText(bytes: Uint8Array): boolean {
   }
 }
 
-/**
- * The files whose bytes can change what an export shows with the corpus digest
- * the same. It digests a record's values, so not how a file that is not in
- * canonical form is written, which `record.valid` reports. It digests a source
- * file's decoded text, which drops a byte-order mark and replaces bytes that are
- * not UTF-8, either of which can keep the file from being read.
- */
 function unpinned(corpus: Corpus): SourceFile[] {
   const records = [corpus.settings, ...corpus.records.filter((f) => !f.path.startsWith("sources/"))]
     .filter((f) => f.data !== undefined && f.canonical === false);
   return [...records, ...corpus.sources.filter((f) => f.bytes && !plainText(f.bytes))];
 }
 
-/**
- * The identity of what an export shows (CONTRACT-005 J): SHA-256 of the corpus
- * digest, then a line for each file the corpus digest does not pin, then a line
- * for each manuscript file, each part in path order. A line ends with the path
- * as a JSON string, so that no path can be read as part of another line. Paths
- * count because results depend on them: a chapter's ID is its file's name. The
- * report's list and template are manuscript files too. Of research notes an
- * export shows only how many there are, so only that number counts; the corpus
- * digest leaves notes out altogether (CONTRACT-001 E).
- */
 export function dataIdentity(corpus: Corpus): DataIdentity {
   const corpus_digest = corpusDigest(corpus);
   const lines = (files: SourceFile[], tag: string) => [...files].sort((a, b) => compareCodePoints(a.path, b.path))
@@ -68,7 +46,6 @@ export function dataIdentity(corpus: Corpus): DataIdentity {
   const manuscript = [...corpus.manuscript, ...(report ? [report.spec, report.template ?? { path: "" }] : [])];
   const all = [
     corpus_digest, ...lines(unpinned(corpus), "bytes "), ...lines(manuscript, ""),
-    // Why the report is not read, which its view says.
     ...(report?.problem === undefined ? [] : [`problem ${JSON.stringify(report.problem)}`]),
     ...(corpus.research.length === 0 ? [] : [`research ${corpus.research.length}`]),
     ...(corpus.catalog ? [`catalog ${sha256(corpus.catalog.heads.filter((head) => corpus.byId.has(head.id))
@@ -79,18 +56,11 @@ export function dataIdentity(corpus: Corpus): DataIdentity {
 
 export interface Blocker { path: string; problems: string[] }
 
-/**
- * What keeps an export from being made (CONTRACT-005, "Error Semantics"): only
- * what would make the export wrong, which is project settings that cannot be
- * read, or a records or sources directory that cannot be listed. A record that
- * cannot be read or breaks a rule is left out, counted and warned about.
- */
 export function exportBlockers(corpus: Corpus): Blocker[] {
   const { settings } = corpus;
   const unread = settings.state !== "ok" || !settings.data;
   return [
     ...(unread ? [{ path: settings.path, problems: [settings.unreadable ?? (settings.state === "ok" ? "not_an_object" : settings.state)] }] : []),
-    // A directory that could not be listed stands in the list as one file of its own name.
     ...corpus.records.filter((f: LoadedFile) => f.path === "records" || f.path === "sources").map((f) => ({ path: f.path, problems: ["cannot_list"] })),
   ];
 }
@@ -104,7 +74,6 @@ export class UnreadableProject extends Error {
 export interface Manifest {
   schema: typeof EXPORT_SCHEMA;
   audience: "author" | "reviewer";
-  /** `all`, or the ID of the chapter a reviewer export is cut to. */
   scope: string;
   corpus_digest: string;
   data_identity: string;
@@ -120,7 +89,6 @@ export interface Manifest {
   warnings: Warning[];
 }
 
-/** What the page's banner shows. It holds no file digest of the page itself. */
 export type BannerData = Omit<Manifest, "files" | "schema" | "scope"> & { project_id: string; module_sha256: string; graph_sha256: string };
 
 export interface Export {
@@ -134,35 +102,23 @@ export interface Export {
 
 export interface ExportRequest {
   version: string;
-  /** The built page template. When given, the export holds explorer.html. */
   template?: string;
-  /** The size cap of the source views; the default is CONTRACT-005 K's. */
   sourceViewsCap?: number;
-  /** Makes the manuscript view of the project's report; `cli` takes it from `publish`. */
   manuscript?: ManuscriptPort;
-  /** The size cap of the manuscript view; the default is CONTRACT-005 L's. */
   manuscriptCap?: number;
-  /**
-   * Set for the reviewer audience (CONTRACT-005 E). Its export holds no source
-   * view, manuscript view, map or sentence file, and everything else only
-   * through the allow list and this scrub.
-   */
   reviewer?: {
     scrub: ReviewerScrub;
     chapter?: string;
-    /** Whether a check found that the files may give a restricted site away, or could not compare. */
     canDisclose: boolean;
   };
 }
 
-/** What a reviewer export says in place of a warning that names records or files. */
 const REVIEWER_WORDS: Partial<Record<Warning["code"], string>> = {
   restricted_in_project: "A restricted location holds more than its author released. Its geometry is not in this export.",
   records_left_out: "Some record files are not in this export, nor are links to them, because they could not be read, are not where they belong, or break a record rule. The graph is incomplete.",
   broken_references: "Some records name a record that is missing or of the wrong kind. They are here without those links.",
 };
 
-/** The warning that goes with a reviewer export of files a check found may give a site away. It does not say where. */
 export const CAN_DISCLOSE = "This export can disclose the position of a restricted site: a check found text that may give one away, or could not compare with the stored values. Where it is, is not said here.";
 
 function reviewerWarnings(warnings: Warning[], scrub: ReviewerScrub, canDisclose: boolean): Warning[] {
@@ -182,7 +138,6 @@ const NO_VIEWS = { views: {} };
 const NO_MANUSCRIPT = { state: "none" };
 const NO_MAPS = { argument: { nodes: [], links: [] }, places: { assertions: [], not_drawn: [] } };
 
-/** What an export is made of, before its files are written. */
 function assemble(corpus: Corpus, request: ExportRequest, served = false) {
   const blockers = exportBlockers(corpus);
   if (blockers.length > 0) throw new UnreadableProject(blockers);
@@ -224,10 +179,6 @@ function assemble(corpus: Corpus, request: ExportRequest, served = false) {
   return { states, projection, sources, manuscript, moduleContent, graphContent, shared, banner };
 }
 
-/**
- * The reviewer export. It makes no source view, manuscript view, map or sentence
- * map at all, so that none can be left in it.
- */
 function exportReviewer(corpus: Corpus, request: ExportRequest): Export {
   const blockers = exportBlockers(corpus);
   if (blockers.length > 0) throw new UnreadableProject(blockers);
@@ -291,7 +242,6 @@ export function exportGraph(corpus: Corpus, request: ExportRequest): Export {
   if (request.reviewer) return exportReviewer(corpus, request);
   const { states, projection, sources, manuscript, moduleContent, graphContent, shared, banner } = assemble(corpus, request);
   const exportedKeys = new Set(projection.entities.map((e) => e.key));
-  // Filtered before it is written, as every other file is: no page filters a map.
   const maps = jsonContent(mapsData(corpus, projection, states));
   const sourceViews = jsonContent({ schema: SOURCE_VIEWS_SCHEMA, views: sources.views });
   const manuscriptContent: Content = [bytesOfText(manuscript.text)];
@@ -317,7 +267,6 @@ export function exportGraph(corpus: Corpus, request: ExportRequest): Export {
   return { files: [...files, exportFile(MANIFEST, jsonContent(manifest))], manifest, projection, states, sourceViews: sources.views, manuscript: manuscript.view };
 }
 
-/** Warnings that tell the reader of an export what to do with its files, said of a served page instead. */
 const SERVED_WORDS: [Warning["code"], string, string][] = [
   ["records_left_out", ", then export again.", "; the page reads the files again when they change."],
   ["broken_references", ", then export again.", "; the page reads the files again when they change."],
@@ -341,22 +290,12 @@ export interface Served {
   graphText: string;
   views: SourceViewsFile["views"];
   manuscript: ManuscriptView;
-  /** The data of the two maps, as the author export writes it (J). */
   maps: MapsData;
-  /** What the server's search reads (CONTRACT-005 M, "Search"): the types in declaration order, and each entry in theirs, then by key. */
   search: { types: { type: string; label: string }[]; entries: { type: string; key: string; label: string; text: string }[] };
-  /** What each source file records of its original (CONTRACT-005 M, "Originals"). */
   originals: Record<string, TextOriginal>;
-  /** Where each passage's words lie in its parts' text, for marking an original (CONTRACT-005 M). */
   highlights: HighlightTargets;
 }
 
-/**
- * The author export as the local server holds it (CONTRACT-005 M): the same
- * data, made by the same function, with no size cap on the source views or the
- * manuscript view, and no files. The served page does not load the graph, so
- * the warning about its size is left out.
- */
 export function servedData(corpus: Corpus, request: Pick<ExportRequest, "version" | "manuscript">): Served {
   const made = assemble(corpus, { ...request, sourceViewsCap: Number.POSITIVE_INFINITY, manuscriptCap: Number.POSITIVE_INFINITY }, true);
   const banner = made.banner();
@@ -371,11 +310,6 @@ export function servedData(corpus: Corpus, request: Pick<ExportRequest, "version
   };
 }
 
-/**
- * The files in a directory that are an export's own, which another export may
- * overwrite or remove: its manifest and the export files that manifest lists.
- * None when the text is not an export manifest.
- */
 export function exportOwnFiles(manifestText: string): string[] {
   try {
     const manifest = JSON.parse(manifestText) as Manifest;
@@ -393,7 +327,6 @@ export interface Staleness {
   files: string[];
 }
 
-/** Whether an existing export still shows what the project holds. `read` gives a file of the export. */
 export function exportStaleness(manifestText: string, now: DataIdentity, version: string, read: (name: string) => Uint8Array | undefined): Staleness {
   let manifest: Manifest;
   try {
@@ -408,7 +341,6 @@ export function exportStaleness(manifestText: string, now: DataIdentity, version
   if (manifest.exporter?.version !== version) reasons.add("exporter_changed");
   const known: string[] = [...Object.values(FILES), PAGE];
   for (const [name, expected] of Object.entries(manifest.files)) {
-    // A manifest is only a file in a directory: it cannot name what is read.
     const bytes = known.includes(name) ? read(name) : undefined;
     if (bytes && sha256(bytes) === expected) continue;
     reasons.add(bytes ? "file_changed" : "file_missing");

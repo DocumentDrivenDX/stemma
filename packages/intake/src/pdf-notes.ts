@@ -1,33 +1,24 @@
-// The notes of a PDF manuscript (CONTRACT-003 I, "Footnotes" and "Endnotes").
-// The runs of endnote lines are found first. Footnotes are then paired without
-// those lines, and last the raised numbers left over are paired with the
-// endnotes. A note is assigned only by these rules.
 import { NOTE_MARKER, pairFootnotes, raisedMarkers } from "@stemma/core";
 import { isListTitle, isNotesTitle, isSizeHeading, type NumberStart, numberOf, numberStart, type Row } from "./pdf-rows.ts";
 
-/** One note's lines, and how much of its first line is its own number. */
 export interface NoteLines { rows: Row[]; numberLength: number }
 
 export interface Footnote extends NoteLines { page: number; marker: string }
 
 export interface NotesSection {
-  /** The `Notes` or `Endnotes` line, where one heads the section. It stays body text. */
   heading?: Row;
   numeral: NumberStart["numeral"];
-  /** The notes in order, numbered from 1. */
   notes: (NoteLines & { value: number })[];
 }
 
 export interface Unrecognized { heading: Row; rule: string }
 
-/** A paired note marker in a line of text: the line, and the piece. */
 export interface Marker { row: Row; piece: number; note: { kind: "footnote"; page: number; marker: string } | { kind: "endnote"; section: number; value: number } }
 
 export interface Notes {
   footnotes: Footnote[];
   sections: NotesSection[];
   markers: Marker[];
-  /** Smaller lines at the foot of their pages that no marker pairs. */
   footText: Set<Row>;
   unrecognized: Unrecognized[];
 }
@@ -37,7 +28,6 @@ const SAME_LEFT = 2;
 
 const sameSize = (a: Row, b: Row): boolean => Math.abs(a.size - b.size) <= SAME_SIZE;
 
-/** A run of lines read as one notes section, or the rule it breaks. */
 function sectionOf(run: Row[], heading: Row | undefined): NotesSection | { rule: string } {
   const first = run[0] ? numberStart(run[0]) : undefined;
   if (!first || first.value !== 1) return { rule: "its first line does not begin with note number 1" };
@@ -57,7 +47,6 @@ function sectionOf(run: Row[], heading: Row | undefined): NotesSection | { rule:
   return { ...(heading ? { heading } : {}), numeral: first.numeral, notes };
 }
 
-/** Whether a line after the section's end starts, in its form, with its next number, before another section's first note. */
 function endInDoubt(section: NotesSection, after: Row[]): boolean {
   const opening = numberStart(section.notes[0]!.rows[0]!)!;
   for (const row of after) {
@@ -69,7 +58,6 @@ function endInDoubt(section: NotesSection, after: Row[]): boolean {
   return false;
 }
 
-/** The runs of lines that can be notes sections, in order. */
 function findSections(rows: Row[], body: number): { sections: NotesSection[]; unrecognized: Unrecognized[] } {
   const sections: NotesSection[] = [];
   const unrecognized: Unrecognized[] = [];
@@ -87,8 +75,6 @@ function findSections(rows: Row[], body: number): { sections: NotesSection[]; un
       for (const row of rows.slice(i, end)) taken.add(row);
     }
   }
-  // With no heading line, as a word processor prints its endnotes: raised numbers to the end of the file.
-  // Only the lines of one size that reach the end of the file can be such a section.
   const last = rows.at(-1);
   let tail = rows.length;
   while (tail > 0 && !taken.has(rows[tail - 1]!) && sameSize(rows[tail - 1]!, last!) && !isSizeHeading(rows[tail - 1]!, body)) tail--;
@@ -105,11 +91,9 @@ function findSections(rows: Row[], body: number): { sections: NotesSection[]; un
   return { sections, unrecognized };
 }
 
-/** Whether a foot line begins with a note's marker, and not with a longer number that starts the same way. */
 const beginsWith = (row: Row, label: string): boolean =>
   row.text.startsWith(label) && !(/\d$/.test(label) && /^\d/.test(row.text.slice(label.length)));
 
-/** The footnotes of one page's lines, by the pairing of CONTRACT-007 I. */
 function pageFootnotes(rows: Row[], body: number): { notes: Footnote[]; markers: Marker[]; footText: Row[] } {
   const lines = rows.map((r) => r.line);
   const byLine = new Map(rows.map((r) => [r.line, r]));
@@ -127,7 +111,6 @@ function pageFootnotes(rows: Row[], body: number): { notes: Footnote[]; markers:
     const note = notes.at(-1)!;
     const next = numberStart(row);
     const opening = numberStart(note.rows[0]!);
-    // A line that opens as another note does is not the rest of this one.
     if (next && (next.form === "raised" || (opening && next.form === opening.form && next.value === opening.value + 1 && Math.abs(row.left - note.rows[0]!.left) <= SAME_LEFT))) cut.add(label);
     if (!cut.has(label)) note.rows.push(row);
   }
@@ -137,19 +120,16 @@ function pageFootnotes(rows: Row[], body: number): { notes: Footnote[]; markers:
     markers: found.markers.map((m) => ({
       row: rows[m.line]!, piece: m.at, note: { kind: "footnote", page: rows[m.line]!.page, marker: m.label },
     })),
-    // A page that is all smaller text has no foot to speak of.
     footText: found.foot > 0 ? rows.slice(found.foot).filter((r) => !inNotes.has(r)) : [],
   };
 }
 
-/** The raised numbers in the text that can mark a note, whether paired or not. */
 export const raisedIn = (row: Row): { piece: number; label: string }[] => {
   const markers = raisedMarkers(row.line, new RegExp(`${NOTE_MARKER.source}|^[ivxlc]+$`)).map((m) => ({ piece: m.at, label: m.label }));
   const opening = numberStart(row);
   return opening?.form === "raised" ? [{ piece: 0, label: opening.label }, ...markers] : markers;
 };
 
-/** Pairs each section's notes with raised numbers that stand after the section before and before it. */
 function pairEndnotes(rows: Row[], sections: NotesSection[], taken: Set<Row>, paired: Marker[]): Marker[] {
   const order = new Map(rows.map((row, i) => [row, i]));
   const used = new Set(paired.map((m) => `${order.get(m.row)}:${m.piece}`));
@@ -165,7 +145,6 @@ function pairEndnotes(rows: Row[], sections: NotesSection[], taken: Set<Row>, pa
       return found.length === 1 ? found : [];
     });
     const place = (m: (typeof only)[number]) => order.get(m.row)! * 10_000 + m.piece;
-    // The paired numbers rise in reading order: any that are out of it with another are not paired.
     const rising = only.filter((m) => only.every((o) => o === m || (o.value < m.value) === (place(o) < place(m))));
     markers.push(...rising.map((m): Marker => ({ row: m.row, piece: m.piece, note: { kind: "endnote", section: s, value: m.value } })));
     from = order.get(section.notes.at(-1)!.rows.at(-1)!)! + 1;
@@ -173,7 +152,6 @@ function pairEndnotes(rows: Row[], sections: NotesSection[], taken: Set<Row>, pa
   return markers;
 }
 
-/** The notes of a file whose lines are `rows`, in reading order. `body` is the size most text is set in. */
 export function readNotes(rows: Row[], body: number): Notes {
   let { sections, unrecognized } = findSections(rows, body);
   for (;;) {
@@ -189,7 +167,6 @@ export function readNotes(rows: Row[], body: number): Notes {
     if (unpaired.length === 0) {
       return { footnotes, sections, markers: [...footMarkers, ...endMarkers], footText: new Set(feet.flatMap((f) => f.footText)), unrecognized };
     }
-    // A section with no paired note is not a notes section: its lines are ordinary lines, and the pairing starts again.
     unrecognized = [...unrecognized, ...unpaired.flatMap((s) => (s.heading ? [{ heading: s.heading, rule: "no raised number in the text before it pairs with any of its notes" }] : []))];
     sections = sections.filter((s) => !unpaired.includes(s));
   }

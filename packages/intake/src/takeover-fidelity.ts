@@ -1,6 +1,3 @@
-// What the Stemma copy kept of a manuscript's layout, and what it did not
-// (CONTRACT-006 F). What was kept is counted from the written chapter as the
-// reader reads it back. Each thing not kept is named with its places.
 import type { Chapter, Node, Style, Written } from "@stemma/manuscript";
 import type { ChapterPlan, Layout } from "./takeover-chapter.ts";
 import type { Place, WordReading, WordUnkeptKind } from "./word-reading.ts";
@@ -8,7 +5,6 @@ import type { Place, WordReading, WordUnkeptKind } from "./word-reading.ts";
 export interface Carried {
   italic: number;
   bold: number;
-  /** Stretches of text marked right-to-left, with their language where the file gives it. */
   right_to_left: number;
   block_quotes: number;
   list_items: number;
@@ -50,7 +46,6 @@ const UNKEPT: Record<WordUnkeptKind, string> = {
 
 const STYLES: Record<Style, string> = { emphasis: "italic", strong: "bold", language: "right-to-left direction" };
 
-/** One line for each kind of thing not kept, with every place it was. */
 export function layoutLosses(request: {
   reading: Pick<WordReading, "document" | "unkept">;
   found: Layout;
@@ -63,7 +58,6 @@ export function layoutLosses(request: {
   const paragraphs = reading.document.paragraphs;
   const kinds = new Map<string, string[]>();
   const lose = (kind: string, at: string) => kinds.set(kind, [...kinds.get(kind) ?? [], at]);
-  // A reference list is carried as sources, whose records hold no formatting; the coverage says so.
   const listed = (paragraph: number | undefined) => paragraph !== undefined && found.listed.has(paragraph);
 
   for (const one of reading.unkept) {

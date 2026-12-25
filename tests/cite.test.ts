@@ -1,8 +1,3 @@
-// Golden tests: the citation formatter's output for each kind of source the
-// worked example holds, first and shortened notes and the bibliography, with
-// citeproc-js and the pinned Chicago 18 style. A change here is a change in what
-// authors' notes say; the strings were reviewed against Chicago practice (see
-// SD-008, where what the style does not do is listed).
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { formatCitations, STYLE } from "@stemma/cite";
@@ -13,7 +8,6 @@ import { ROOT } from "./helpers.ts";
 
 const corpus = loadCorpus(readProject(join(ROOT, "examples/coral-reefs")));
 
-/** Kind of source, key, first note, and the next note citing it at the same place. */
 const GOLDEN: [string, string, string, string][] = [
   ["book, edition", "dana1890", "James D. Dana, *Corals and Coral Islands*, 3rd ed. (Dodd, Mead, and Company, 1890), 292.", "Dana, *Corals and Coral Islands*, 292."],
   ["volume of a multivolume work", "lyell1832", "Charles Lyell, *Principles of Geology* (John Murray, 1832), 2:290.", "Lyell, *Principles of Geology*, 2:290."],

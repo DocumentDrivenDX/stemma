@@ -1,23 +1,15 @@
-// The BibLaTeX reader (CONTRACT-003 C). It expands only `@string` substitution.
-// Values stay TeX source; nothing is run and no file or address in them is opened.
 import { checkField, emptyParsed, type Issue, LEGACY_LIMITS, LimitExceeded, type Limits, lineFinder, type Parsed, type ParsedField } from "./legacy.ts";
 
 export const MONTH_MACROS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 const OPENING = /@[ \t\r\n]*([A-Za-z]+)[ \t\r\n]*([{(])/y;
 const WORD_AFTER_AT = /@[ \t]*[A-Za-z]+/y;
-/** A line that starts an entry: where reading resumes after a fault. */
 const ENTRY_LINE = /(?:^|[\r\n])[ \t]*(?=@[A-Za-z]+[ \t]*[{(])/g;
 const ENTRY_INSIDE = /[\r\n][ \t]*@[A-Za-z]+[ \t]*\{[^\r\n{}=,]*,/;
 const LEFTOVER_FIELD = /(?:^|[\r\n])[ \t]*(?:,[ \t]*)?[A-Za-z][\w-]*[ \t]*=[ \t]*[{"\d]/;
 const NAME = /[^\s=,{}()"#%@]+/y;
 const WORD = /[^\s,{}()"#%=]+/y;
 
-/**
- * `text` without the space BibTeX knows at its ends. Other characters that
- * Unicode calls space are kept. A loop, because a pattern for the end would
- * rescan long inner runs of space.
- */
 function trimBlank(text: string): string {
   const blank = (i: number) => " \t\r\n\f".includes(text[i]!);
   let from = 0;
@@ -44,11 +36,9 @@ interface Value {
 export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Parsed {
   const result = emptyParsed();
   const lineAt = lineFinder(text);
-  /** `@string` names whose value is known. */
   const macros = new Map<string, string>();
   let expanded = 0;
   let at = 0;
-  /** Where the entry being read began, for the line of a fault. */
   let opened = 0;
 
   const note = (code: string, offset: number, detail: string, entry?: string, name?: string) => {
@@ -72,7 +62,6 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
     while (i < text.length && text[i] !== "\n" && text[i] !== "\r") i++;
     return i;
   };
-  /** Skip space and `%` comments inside an entry. A comment is kept as file content. */
   const space = () => {
     for (;;) {
       while (at < text.length && " \t\r\n\f".includes(text[at]!)) at++;
@@ -84,17 +73,12 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
     }
   };
 
-  /** A group too long to keep: either it was never closed, or a real value is over the limit. */
   const overlong = (start: number): never => {
     if (ENTRY_INSIDE.test(text.slice(start, start + limits.fieldBytes))) {
       throw new Fault("unclosed_brace", start, "A brace or quotation mark opened here is not closed.");
     }
     throw new LimitExceeded("fieldBytes", lineAt(start));
   };
-  /**
-   * Read from the opening character at `at` to its partner and return what is between.
-   * Every brace counts, as BibTeX counts them. A quotation ends outside all braces.
-   */
   const group = (close: "}" | '"' | ")"): string => {
     const start = at++;
     let depth = 0;
@@ -113,7 +97,6 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
       close === '"' ? "A quotation mark opened here is not closed." : "A brace opened here is not closed.");
   };
 
-  /** A field value or `@string` value: parts joined by `#`. */
   const value = (): Value => {
     const parts: Part[] = [];
     const start = at;
@@ -130,7 +113,6 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
         const known = macros.get(word.toLowerCase());
         part = /^\d+$/.test(word) ? { literal: word } : known !== undefined ? { literal: known } : { unknown: word };
       }
-      // Summed before joining, so repeated macros cannot build a huge string.
       length += "literal" in part ? part.literal.length : part.unknown.length;
       if (length > limits.fieldBytes) throw new LimitExceeded("fieldBytes", lineAt(start));
       parts.push(part);
@@ -161,7 +143,6 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
     at++;
   };
 
-  /** Read one `@` construct whose type and opening character have been matched. */
   const construct = (start: number, type: string, open: string) => {
     const close = open === "{" ? "}" : ")";
     const lower = type.toLowerCase();
@@ -226,7 +207,6 @@ export function parseBiblatex(text: string, limits: Limits = LEGACY_LIMITS): Par
     result.entries.push({ ordinal, line: lineAt(start), key, type, text: text.slice(start, at), fields });
   };
 
-  /** Text between entries is a comment. */
   let freeStart = 0;
   const flush = (end: number) => {
     const comment = trimBlank(text.slice(freeStart, end));

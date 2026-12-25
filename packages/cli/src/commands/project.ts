@@ -1,4 +1,3 @@
-// `version`, `doctor` and `init`.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { LIMITS, PDF_MANUSCRIPT_LIMITS } from "@stemma/core";
@@ -57,7 +56,6 @@ function doctor(options: Options): number {
 }
 
 function init(options: Options): number {
-  // No default: the documented invocation's working directory is the plugin root.
   if (!options.project) throw usageError("init needs --project <dir>.");
   const root = resolve(options.project);
   const made = initProject(root);

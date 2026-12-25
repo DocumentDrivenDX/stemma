@@ -1,6 +1,3 @@
-// The project's write lock (Data Design, Consistency; CONTRACT-002 A): every
-// command that writes holds it from its first read, and a conversion is one
-// staged write. All records are invented.
 import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,18 +25,15 @@ const project = (): string => {
   return root;
 };
 const lockPath = (root: string) => join(root, ".stemma/write.lock");
-/** As another command that is still running would leave it: this test's own process. */
 const lockedByAnother = (root: string) => {
   mkdirSync(join(root, ".stemma"), { recursive: true });
   writeFileSync(lockPath(root), `${process.pid}\n`);
 };
-/** Every file of the project, hidden ones left out. */
 const files = (root: string, directory = ""): string[] => readdirSync(join(root, directory), { withFileTypes: true })
   .filter((e) => !e.name.startsWith("."))
   .flatMap((e) => (e.isDirectory() ? files(root, join(directory, e.name)) : [`${join(directory, e.name)}\n${readFileSync(join(root, directory, e.name), "utf8")}`]))
   .sort();
 
-/** The commands that write the project. `init` takes the lock itself, as there is no project before it. */
 const WRITERS = [
   "annotate", "build camera-ready", "build draft", "build report", "catalog discard-pending", "fmt", "import", "ingest", "key rename", "migrate", "passage capture", "passage link","record add", "record edit", "resolve", "retire",
   "review add", "reviewed", "build reviewer", "review import","rounds choose", "source admit", "source capture", "source compare", "source convert", "source enrich", "source label", "source locate", "source refetch",
@@ -52,7 +46,6 @@ describe("every command that writes takes the lock first", () => {
   const commands = Object.assign({}, ...GROUPS.map((g) => g.commands)) as (typeof GROUPS)[number]["commands"];
 
   test("these commands declare that they write", () => {
-    // A command added later that writes records or source files without saying so fails where it writes.
     expect(WRITERS.filter((name) => !commands[name]?.writes)).toEqual([]);
   });
 
@@ -65,7 +58,6 @@ describe("every command that writes takes the lock first", () => {
     expect(Object.keys(commands).filter((name) => commands[name]!.writes).sort()).toEqual([...WRITERS].sort());
   });
 
-  /** What each command that reads --input before it takes the lock needs, to get as far as asking for it. */
   const afterInput = (input: string): Record<string, string[]> => ({
     "record add": ["claim", "--input", input],
     "record edit": ["clm-aaaaaaaaaaaa", "--input", input, "--actor", "person:A"],
@@ -81,18 +73,15 @@ describe("every command that writes takes the lock first", () => {
     "research record": ["--input", input, "--actor", "person:A"],
     "report record": ["--input", input, "--actor", "person:A"],
   });
-  /** The options that make a command write, for one that writes only with them. */
   const toWrite: Record<string, string[]> = { "research corpus": ["--save"], migrate: ["--apply", "0".repeat(64)] };
 
   test("a command waiting for its input holds no lock", async () => {
     const root = project();
     const waiting = Object.entries(afterInput("-")).map(([name, args]) =>
       Bun.spawn(argv(root, [...name.split(" "), ...args, "--format", "json"]), { stdin: "pipe", stdout: "pipe", stderr: "ignore" }));
-    // Long enough for each to have started and to be reading.
     await Bun.sleep(750);
     expect(existsSync(lockPath(root))).toBe(false);
     expect(command(root, "fmt").code).toBe(0);
-    // Once the input ends, each asks for the lock, which another command holds by then.
     lockedByAnother(root);
     for (const child of waiting) child.stdin.end();
     for (const child of waiting) {
@@ -107,7 +96,6 @@ describe("every command that writes takes the lock first", () => {
     writeFileSync(input, "{}\n");
     lockedByAnother(root);
     const before = files(root);
-    // No arguments: the lock is asked for before anything about the request is looked at, except by those that first read --input.
     const codes = await Promise.all(WRITERS.map(async (name) => {
       const child = Bun.spawn(argv(root, [...name.split(" "), ...(afterInput(input)[name] ?? toWrite[name] ?? []), "--format", "json"]), { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
       const out = await new Response(child.stdout).text();
@@ -157,10 +145,7 @@ describe("every command that writes takes the lock first", () => {
       run("record", "add", "source", "--input", input("second.json", source("shared")), "--actor", "person:A"),
       run("key", "rename", held, "shared", "--actor", "person:A"),
     ]);
-    // The one that comes second is refused as busy (3) or sees the other's key: the
-    // rename then refuses it (5), and `record add` writes and reports it (1).
     expect([first.code, [0, 3, 5].includes(renamed), [0, 1, 3].includes(added)]).toEqual([0, true, true]);
-    // Both exiting 0 would be two sources holding one key with neither command having seen it.
     expect(added === 0 && renamed === 0).toBe(false);
     expect(existsSync(lockPath(root))).toBe(false);
   });
@@ -215,7 +200,6 @@ describe("taking over the lock of a command that has ended", () => {
     }
   };
 
-  // The one that arrives runs in this process, so a lock it makes names a running one.
   test.each<LockStep>(["guarded", "stale", "removed", "taken"])("a third command arriving at `%s` leaves one holder", (step) => {
     const path = join(temporary(), "write.lock");
     writeFileSync(path, ended());
@@ -235,7 +219,6 @@ describe("taking over the lock of a command that has ended", () => {
     writeFileSync(path, stale);
     let third: boolean | undefined;
     const kill = process.kill.bind(process);
-    // Between the read of the holder and the answer that it has ended: it releases, and a third command arrives.
     const spy = spyOn(process, "kill").mockImplementation((pid, signal) => {
       if (pid === Number(stale) && third === undefined && existsSync(`${path}.reclaim`)) {
         rmSync(path);
@@ -325,7 +308,6 @@ describe("a conversion is one staged write", () => {
   test("interrupted after its journal was saved, it is finished by the next command", () => {
     const root = project();
     const all = [RECORD, ...PARTS];
-    // One file already in place, the rest still staged.
     mkdirSync(join(root, "records/sources"), { recursive: true });
     writeFileSync(join(root, RECORD), "{}\n");
     for (const path of PARTS) {

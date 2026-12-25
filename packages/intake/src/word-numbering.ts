@@ -1,7 +1,3 @@
-// Word's list numbering (word/numbering.xml), read only as far as the Stemma
-// copy needs: whether a numbered paragraph is bulleted or numbered, and which
-// number it has. Where the file does not say, nothing is assumed, and the
-// paragraph stays an ordinary one.
 import type { ListPlace } from "./document.ts";
 import { childElements, childNamed, type XmlElement } from "./word-xml.ts";
 
@@ -9,9 +5,7 @@ interface Level {
   start: number;
   format: string;
   text: string;
-  /** The paragraph style that stands at this level. */
   style?: string;
-  /** `w:lvlRestart`: which higher level starts this one again; 0 is none. */
   restart?: number;
 }
 
@@ -29,10 +23,8 @@ const levels = (parent: XmlElement): Map<number, Level> => new Map(childElements
   }];
 }));
 
-/** Counts the numbered paragraphs of a file in the order it is given them. */
 export class Numbering {
   private readonly instances = new Map<string, Instance>();
-  /** The last number given at each level of each abstract list. */
   private readonly counts = new Map<string, (number | undefined)[]>();
   private readonly started = new Set<string>();
 
@@ -43,7 +35,6 @@ export class Numbering {
     for (const num of childElements(root).filter((e) => e.name === "w:num")) {
       let abstract = value(num, "w:abstractNumId");
       let found = abstract === undefined ? undefined : abstracts.get(abstract);
-      // A list may take its levels from the list of a numbering style.
       const linked = value(found, "w:numStyleLink");
       if (linked !== undefined) {
         const target = [...abstracts].find(([, e]) => value(e, "w:styleLink") === linked);
@@ -63,15 +54,10 @@ export class Numbering {
     }
   }
 
-  /** The level a paragraph style stands at in a list that does not say it otherwise. */
   private levelOf(instance: Instance, style: string | undefined): number {
     return [...instance.levels].find(([, l]) => style !== undefined && l.style === style)?.[0] ?? 0;
   }
 
-  /**
-   * Counts one numbered paragraph and says where it stands. Nothing when the
-   * file defines no such list or level, or gives it no mark.
-   */
   next(id: string, level: number | undefined, style: string | undefined): ListPlace | undefined {
     const instance = this.instances.get(id);
     if (!instance) return undefined;

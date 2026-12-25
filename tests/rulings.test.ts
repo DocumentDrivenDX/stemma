@@ -1,4 +1,3 @@
-// Batch editorial rulings (`ruling record` and `ruling list`; CONTRACT-002 B).
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -69,7 +68,6 @@ describe("ruling record and ruling list (CONTRACT-002 B)", () => {
       { decision: "K", chapter: "chp-00000012", text: "K — keep the introductory framing unchanged." },
     ]));
 
-    // Refuses non-person actor with exit 5.
     const modelAttempt = await runCli(["ruling", "record", "--input", input, "--actor", "model:claude", "--project", root]);
     expect(modelAttempt.exit).toBe(5);
 
@@ -82,7 +80,6 @@ describe("ruling record and ruling list (CONTRACT-002 B)", () => {
     const data = JSON.parse(res.stdout);
     expect(data.recorded).toHaveLength(4);
     expect(data.created_governing.map((g: { record_type: string }) => g.record_type).sort()).toEqual(["changelog", "decision_log", "errata"]);
-    // A (with cause) gets changelog + errata; M (no cause) gets changelog only; B and K get neither.
     expect(data.recorded[0].changelog_entry).toMatch(/^gve-/);
     expect(data.recorded[0].errata_entry).toMatch(/^gve-/);
     expect(data.recorded[1].changelog_entry).toMatch(/^gve-/);
@@ -90,7 +87,6 @@ describe("ruling record and ruling list (CONTRACT-002 B)", () => {
     expect(data.recorded[2].changelog_entry).toBeUndefined();
     expect(data.recorded[3].changelog_entry).toBeUndefined();
 
-    // Stored records use CONTRACT-001 K namespaced `x["stemma.ruling"]` and `x["stemma.ruling_entry"]`.
     const corpus = loadCorpus(readProject(root));
     const entries = corpus.records.filter((r) => r.data?.kind === "governing_entry");
     const rulingEntry = entries.find((r) => r.data?.id === data.recorded[0].id)!;
@@ -100,7 +96,6 @@ describe("ruling record and ruling list (CONTRACT-002 B)", () => {
     expect(String(changelogEntry.data!.text)).toContain("not yet applied to manuscript");
     expect((changelogEntry.data!.x as Record<string, unknown>)["stemma.ruling_entry"]).toBe(data.recorded[0].id);
 
-    // `ruling list` filters cleanly by specialist, decision, and chapter, and rejects unknown chapter.
     const bethany = await runCli(["ruling", "list", "--specialist", "bethany walker", "--decision", "B", "--chapter", "chp-00000012", "--project", root, "--format", "json"]);
     expect(bethany.exit).toBe(0);
     const bData = JSON.parse(bethany.stdout);
@@ -152,7 +147,6 @@ describe("ruling record and ruling list (CONTRACT-002 B)", () => {
     expect(d1.recorded).toHaveLength(1);
     expect(d1.spot_check).toEqual([{ citation_id: "cit-00000002", chapter: "chp-00000012", note: "Need to see Yaqut page." }]);
 
-    // Re-running on the same sheet skips the duplicate ruling.
     const second = await runCli(["ruling", "record", "--from-sheet", sheet, "--actor", "person:oystein", "--log-changes", "--project", root, "--format", "json"]);
     expect(second.exit).toBe(0);
     const d2 = JSON.parse(second.stdout);
@@ -175,7 +169,6 @@ describe("ruling record and ruling list (CONTRACT-002 B)", () => {
       { id: "note", owner: "sheet" },
     ];
 
-    // 1. Rejects file-owned ruling column (I1)
     write(root, "ledger/bad-owner.json", {
       schema: "docsync.sheet/1",
       columns: [{ id: "citation_id", owner: "file", key: true }, { id: "ruling", owner: "file" }],
@@ -183,7 +176,6 @@ describe("ruling record and ruling list (CONTRACT-002 B)", () => {
     });
     expect((await runCli(["ruling", "record", "--from-sheet", join(root, "ledger/bad-owner.json"), "--actor", "person:oystein", "--project", root])).exit).toBe(5);
 
-    // 2. Rejects unsafe local path in proposed_fix (B3)
     write(root, "ledger/unsafe-fix.json", {
       schema: "docsync.sheet/1",
       columns: cols,
@@ -191,14 +183,11 @@ describe("ruling record and ruling list (CONTRACT-002 B)", () => {
     });
     expect((await runCli(["ruling", "record", "--from-sheet", join(root, "ledger/unsafe-fix.json"), "--actor", "person:oystein", "--project", root])).exit).toBe(5);
 
-    // 3. Empty sheet with --log-changes creates zero governing records (M1)
     write(root, "ledger/empty.json", { schema: "docsync.sheet/1", columns: cols, rows: [] });
     const emptyRes = await runCli(["ruling", "record", "--from-sheet", join(root, "ledger/empty.json"), "--actor", "person:oystein", "--log-changes", "--project", root, "--format", "json"]);
     expect(emptyRes.exit).toBe(0);
     expect(JSON.parse(emptyRes.stdout).created_governing).toEqual([]);
 
-    // 4. Incomplete M skipped (not "Defer to undefined"), B without note flagged needs_question,
-    //    cit-...#2 accepted, other reviewer skipped, hostile Q ID never put in command hint (B1, B2, I1, I6, I7)
     write(root, "ledger/edge.json", {
       schema: "docsync.sheet/1",
       columns: cols,
@@ -217,12 +206,10 @@ describe("ruling record and ruling list (CONTRACT-002 B)", () => {
     expect(j1.recorded[1].needs_question).toBe(true);
     expect(j1.skipped.map((s: { reason: string }) => s.reason).sort()).toEqual(["incomplete_modify", "other_reviewer"]);
 
-    // Verify hostile Q ID is NOT interpolated into a spot-check command in text output
     const r1Text = await runCli(["ruling", "record", "--from-sheet", sheet, "--actor", "person:oystein", "--project", root]);
     expect(r1Text.exit).toBe(0);
     expect(r1Text.stdout).not.toContain("spot-check cit-1;");
 
-    // 5. Refreshing proposed_fix on unchanged A does NOT duplicate it, AND adding --log-changes backfills changelog (B4, I4)
     write(root, "ledger/edge.json", {
       schema: "docsync.sheet/1",
       columns: cols,
@@ -238,7 +225,6 @@ describe("ruling record and ruling list (CONTRACT-002 B)", () => {
     expect(jBackfill.backfilled).toHaveLength(1);
     expect(jBackfill.backfilled[0].changelog_entry).toMatch(/^gve-/);
 
-    // 6. Changing A -> K -> A records both K and the return to A (B4)
     write(root, "ledger/edge.json", {
       schema: "docsync.sheet/1",
       columns: cols,
@@ -255,7 +241,6 @@ describe("ruling record and ruling list (CONTRACT-002 B)", () => {
     const rBackToA = await runCli(["ruling", "record", "--from-sheet", sheet, "--actor", "person:oystein", "--project", root, "--format", "json"]);
     expect(JSON.parse(rBackToA.stdout).recorded).toHaveLength(1);
 
-    // 7. Retiring cit-00000001 does NOT break importing a new ruling for cit-00000003 on the same sheet (B2)
     expect((await runCli(["retire", "cit-00000001", "--reason", "Superseded", "--actor", "person:oystein", "--project", root])).exit).toBe(0);
     write(root, "ledger/edge.json", {
       schema: "docsync.sheet/1",
@@ -277,7 +262,6 @@ describe("ruling record and ruling list (CONTRACT-002 B)", () => {
     const root = makeProject();
     const sameMoment = new Date("2026-04-19T12:00:00.000Z");
     const actor = { kind: "person" as const, name: "oystein" };
-    // Adversarial tokens sorted backwards alphabetically (z > m > a) for the 3 rulings.
     const tokens = ["gvr00001", "zzzz0001", "mmmm0002", "aaaa0003"];
     let cursor = 0;
     const nextToken = () => tokens[cursor++]!;

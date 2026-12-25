@@ -1,7 +1,3 @@
-// source.held (CONTRACT-002 C; SD-002 BR-205 and BR-206): a cited source has an
-// intact source file with text. It says nothing about whether the text is a
-// faithful reading of the original, or whether the source supports the sentence
-// that cites it.
 import { type Corpus, groupedByKey, idOf } from "@stemma/records";
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
@@ -18,19 +14,16 @@ const meta = (name: string, value: string): Evidence => ({ name, class: "metadat
 export const manifestsUnread = (corpus: Corpus): boolean => once(corpus, "manifests unread", () =>
   corpus.records.some((f) => f.state !== "ok" && f.state !== "stray" && f.path.startsWith("sources/")));
 
-/** A source file's coverage in words, made once however often it is cited. */
 const coverageSaid = new WeakMap<TextView, string>();
 const coverageOnce = (corpus: Corpus, view: TextView): string =>
   coverageSaid.get(view) ?? coverageSaid.set(view, coverageWords(coverageOf(corpus, view.loaded))).get(view)!;
 
-/** The state of one source's source files. */
 export function holding(texts: SourceTexts, source: string): { outcome: "pass" | "fail" | "unverifiable"; reason?: Reason; evidence: Evidence[] } {
   const corpus = texts.corpus;
   const ids = texts.idsOf(source);
   if (ids.length === 0) {
     return manifestsUnread(corpus) ? { outcome: "unverifiable", reason: "record_unreadable", evidence: [] } : { outcome: "fail", reason: "no_source_file", evidence: [] };
   }
-  // Every source file is looked at: a good one does not hide a damaged one.
   const damaged = ids.filter((id) => !texts.usable(id));
   if (damaged.length > 0) {
     return { outcome: "unverifiable", reason: texts.notHeld(damaged) ? "text_not_held" : "source_damaged", evidence: damaged.map((id) => at("source_text", corpus.texts.get(id)!.manifest.path)) };
@@ -49,7 +42,6 @@ export function holding(texts: SourceTexts, source: string): { outcome: "pass" |
   return held ? { outcome: "pass", evidence } : { outcome: "fail", reason: "no_text", evidence: ids.map((id) => at("source_text", corpus.texts.get(id)!.manifest.path)) };
 }
 
-/** One result for each citation that names exactly one source (a key that names none is cite.key's finding). */
 export function heldResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
   return groupedByKey(cited(corpus).uses.filter((use) => use.matches.length === 1), (use) => idOf(use.matches[0]!)!, (use) => {
     const { key, matches } = use;

@@ -1,6 +1,3 @@
-// `plan record`, `plan bundle` and `activity record` (FR-24, FR-25;
-// CONTRACT-002 B9), their record rules, and the reach of an unreviewed plan.
-// Every project, claim and chapter here is invented.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -41,7 +38,6 @@ const LEDGER: Rec[] = [
   reviewable("method", METHOD, { statement: "An invented comparison of cases." }),
 ];
 
-/** A project on disk holding the fixture's source and passages and these records. */
 function onDisk(records: Rec[] = LEDGER): string {
   const root = join(temporary(), "plans");
   initProject(root);
@@ -130,7 +126,6 @@ describe("plan record", () => {
     const old = read(root, first.plans[0]!.record);
     expect([old.body, old.retired.replaced_by]).toEqual(["Two chapters.", moved.plans[0]!.record]);
     expect(outlineCoverage(load(root)).chapters.map((c) => c.chapter)).toEqual([two!, one!]);
-    // The specifications stayed as they were.
     expect(bundle(root, one).specification!.map((s) => s.record)).toEqual([first.plans[1]!.record]);
     const again = record(root, { plan_type: "outline", body: "Two chapters, the second first.", chapters: [{ chapter: two }, { chapter: one }] });
     expect([again.files, again.plans[0]!.state]).toEqual([[], "unchanged"]);
@@ -185,15 +180,12 @@ describe("plan bundle", () => {
     expect(inputs.unreviewed).toEqual(expect.arrayContaining([HELD, "att-held00000001", CONSTRUCT, METHOD, done.plans[0]!.record, done.plans[1]!.record]));
     const [passage] = inputs.passages!;
     expect(passage).toMatchObject({ record: PASSAGE, state: "ok", citation_key: expect.any(String), locator: expect.anything() });
-    // Only the passages behind the chapter's claims are given.
     expect(ids(inputs.passages)).toEqual([PASSAGE]);
-    // A claim retired after the specification named it has no further effect, and is said to be left out.
     for (const write of planRetire(load(root), { ids: [HELD], reason: "withdrawn", actor: AUTHOR, now: new Date() })) put(root, write.path, write.text);
     const after = bundle(root, one);
     expect(ids(after.claims)).not.toContain(HELD);
     expect(after.passages).toEqual([]);
     expect(after.left_out).toEqual([{ record: HELD, why: "it is retired" }]);
-    // A chapter with no specification is said to have none, and drafting still has the ledger to choose from.
     const bare = record(root, { plan_type: "outline", body: "Three.", chapters: [{ chapter: one }, { chapter: two }, { title: "A third reef" }] });
     const third = bundle(root, bare.chapter_records[0]!.chapter);
     expect([third.specification, ids(third.ledger).includes(BARE)]).toEqual([[], true]);
@@ -208,7 +200,6 @@ describe("plan bundle", () => {
     put(root, `manuscript/${chapter}.md`, "# The first reef\n\n[An assertion that needs a source.]{.needs-source}\n");
     const { body } = runChecks(load(root), {});
     expect(body.unreviewed.filter((u) => u.kind === "plan").map((u) => u.record).sort()).toEqual([done.plans[0]!.record, done.plans[1]!.record].sort());
-    // DRFT-03: the marked assertion with no key and locator is reported.
     expect(body.results.filter((r) => r.check === "draft.marked" && r.open).length).toBe(1);
     expect(bundle(root, chapter).chapter!.manuscript).toBe(`manuscript/${chapter}.md`);
   });
@@ -224,7 +215,6 @@ describe("activity record and the command line", () => {
     expect(openRecordProblems(root)).toEqual([]);
     expect(() => planActivity({ corpus: load(root), input: '{"mode":"draft","model":"m"}', now: new Date(), token: randomToken })).toThrow("summary");
 
-    // The input says when, never that someone else did the model's work.
     const activity = (performed: unknown) => planActivity({ corpus: load(root), input: JSON.stringify({ mode: "draft", model: "m", summary: "s", performed }), now: new Date("2026-03-01T10:00:00Z"), token: randomToken });
     expect(JSON.parse(activity({ at: "2026-02-01T09:00:00Z" }).text).performed).toEqual({ at: "2026-02-01T09:00:00Z", by: { kind: "model", name: "m" } });
     expect(JSON.parse(activity({ by: { kind: "model", name: "m" } }).text).performed.by).toEqual({ kind: "model", name: "m" });

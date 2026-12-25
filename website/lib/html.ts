@@ -1,7 +1,6 @@
 export const escape = (text: string): string =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
-/** Marks the report's own words. The color only repeats the word. */
 export function highlight(text: string): string {
   return escape(text)
     .replace(/^(\d+\. )(PROBLEM)/gm, '$1<span class="v-bad">$2</span>')
@@ -12,6 +11,5 @@ export function highlight(text: string): string {
     .replace(/^\[exit \d+\]$/gm, '<span class="dim">$&</span>');
 }
 
-/** A text excerpt of real command output. `caption` is trusted HTML. */
 export const excerpt = (caption: string, text: string): string =>
   `<figure class="excerpt"><figcaption>${caption}</figcaption><pre tabindex="0">${highlight(text.replace(/\n+$/, ""))}</pre></figure>`;
