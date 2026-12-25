@@ -459,16 +459,51 @@ function withBlocksApart(parts: Part[]): Part[] {
 const TYPST_SPECIAL = /([\\#$*_`<>@[\]~=/+-])/g;
 const escapeTypst = (s: string): string => s.replace(TYPST_SPECIAL, "\\$1");
 
+const typstString = (s: string): string => `"${s.replace(/["\\]/g, "\\$&")}"`;
+
 export function typstText(s: string): string {
   const out: string[] = [];
   let pos = 0;
-  for (const m of s.matchAll(/\*([^*]+)\*|https?:\/\/\S+?(?=[.,;)]?(?:\s|$))/g)) {
+  for (const m of s.matchAll(/(`+)(.+?)\1(?!`)|\*\*(?=\S)(.+?)(?<=\S)\*\*|\*(?=[^\s*])([^*]+?)(?<=[^\s*])\*|https?:\/\/\S+?(?=[.,;)]?(?:\s|$))/g)) {
     out.push(escapeTypst(s.slice(pos, m.index)));
-    out.push(m[1] !== undefined ? `_${escapeTypst(m[1])}_` : `#link("${m[0].replace(/["\\]/g, "\\$&")}")`);
+    if (m[2] !== undefined) out.push(`#raw(${typstString(m[2].trim() === "" ? m[2] : m[2].replace(/^ (.*) $/, "$1"))})`);
+    else if (m[3] !== undefined) out.push(`#strong[${typstText(m[3])}]`);
+    else if (m[4] !== undefined) out.push(`_${escapeTypst(m[4])}_`);
+    else out.push(`#link(${typstString(m[0])})`);
     pos = m.index! + m[0].length;
   }
   out.push(escapeTypst(s.slice(pos)));
   return out.join("");
+}
+
+const LIST_ITEM = /^(?:[-*+]|\d{1,9}[.)])[ \t]+/;
+const tableCells = (line: string): string[] => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+const DELIMITER_ROW = /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/;
+
+export function typstParagraph(para: string, inline: (text: string) => string): string {
+  const rows = para.split("\n");
+  if (rows.length >= 2 && rows[0]!.includes("|") && DELIMITER_ROW.test(rows[1]!.trim())) {
+    const head = tableCells(rows[0]!);
+    const body = rows.slice(2).map(tableCells);
+    const cell = (c: string) => `[${inline(c)}]`;
+    const fill = (r: string[]) => head.map((_, i) => cell(r[i] ?? ""));
+    return [
+      `#table(columns: ${head.length}, align: left, stroke: 0.4pt,`,
+      `  table.header(${head.map((c) => `[#strong[${inline(c)}]]`).join(", ")}),`,
+      ...body.map((r) => `  ${fill(r).join(", ")},`),
+      ")",
+    ].join("\n");
+  }
+  if (LIST_ITEM.test(rows[0]!)) {
+    const items: { ordered: boolean; text: string }[] = [];
+    for (const row of rows) {
+      const marker = LIST_ITEM.exec(row);
+      if (marker) items.push({ ordered: /\d/.test(marker[0]), text: row.slice(marker[0].length) });
+      else items.at(-1)!.text += ` ${row.trim()}`;
+    }
+    return items.map((item) => `${item.ordered ? "+" : "-"} ${inline(item.text)}`).join("\n");
+  }
+  return inline(para);
 }
 
 function toTypst(body: Part[], notes: Map<number, Part[]>): string {
@@ -520,15 +555,18 @@ function toTypst(body: Part[], notes: Map<number, Part[]>): string {
       lines.push(`#par(first-line-indent: 0em, hanging-indent: 1.5em)[${typstText(para)}]`);
       continue;
     }
-    const pieces: string[] = [];
-    let pos = 0;
-    for (const m of para.matchAll(/\[\^(\d+)\]/g)) {
-      pieces.push(typstText(para.slice(pos, m.index)));
-      pieces.push(`#footnote[${note(notes.get(Number(m[1]))!)}]`);
-      pos = m.index! + m[0].length;
-    }
-    pieces.push(typstText(para.slice(pos)));
-    lines.push(pieces.join(""));
+    const withNotes = (text: string) => {
+      const pieces: string[] = [];
+      let pos = 0;
+      for (const m of text.matchAll(/\[\^(\d+)\]/g)) {
+        pieces.push(typstText(text.slice(pos, m.index)));
+        pieces.push(`#footnote[${note(notes.get(Number(m[1]))!)}]`);
+        pos = m.index! + m[0].length;
+      }
+      pieces.push(typstText(text.slice(pos)));
+      return pieces.join("");
+    };
+    lines.push(typstParagraph(para, withNotes));
     lines.push("");
   }
   return `${lines.join("\n")}\n`;

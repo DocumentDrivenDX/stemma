@@ -30,6 +30,11 @@ notes GitHub writes from its pull requests.
   of the files it writes (`report.md`, `report.typ`, `verification.md`,
   `evidence.json`, `build/notes.json`, `report.pdf`), and writes nothing. Until
   now the build overwrote it. (#30)
+- `report.typ`, and so `report.pdf`, now sets a report template's `**bold**`,
+  code spans, bulleted and numbered lists and pipe tables as `report.md` shows
+  them. Until now they were printed as escaped Markdown, and neighbouring bold
+  spans were set as one run of italics. An asterisk with a space on either side,
+  as in `2 * 3`, is no longer read as italics. (#33)
 - `stemma init` now changes only the project's own `.gitignore` and
   `.gitattributes`: it adds its lines to a copy and renames that into place, so
   another hard link to either file keeps its exact bytes. Existing content and

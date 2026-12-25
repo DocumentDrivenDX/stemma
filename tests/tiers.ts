@@ -126,6 +126,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
     "graph-cli": "`graph export` and its page",
     "highlight-browser": "marks on originals against drawn pixels",
     "images-cli": "figures' images typeset by the pinned Typst, and `scan release` over picture files",
+    "report-typst-markup": "the report's Markdown lists, tables, bold and code spans, compiled by the pinned Typst",
     ledger: "citation ledger projection and `docsync.sheet/1` export/refresh",
     "catalog-reader": "reading converted projects and preserving legacy catalogs",
     "auto-convert": "automatic storage conversion, safety refusals, worktrees, concurrency, full disk and undo",
