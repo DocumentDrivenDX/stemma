@@ -16,7 +16,7 @@ import { CommandError, emit, openCorpus, type Options, requireProject, tools, VE
 import { imageNotes, imageRecords, planImages } from "./figure-images.ts";
 import { pageTemplate } from "./graph.ts";
 import { storeForChecks } from "./restricted-store.ts";
-import { pdfText } from "./scan.ts";
+import { pdfTexts } from "./scan.ts";
 
 const REL = "build/reviewer";
 const RECORD_SCHEMA = "stemma.build-record/0";
@@ -74,11 +74,8 @@ export function reviewerBuildKeys(root: string): Set<string> {
 }
 
 export async function pagesOfPdf(bytes: Uint8Array): Promise<PdfPageTexts> {
-  try {
-    return (await pdfText(bytes)).map((t) => ({ page: t.page ?? 0, text: t.text }));
-  } catch {
-    return undefined;
-  }
+  const read = await pdfTexts(bytes);
+  return "texts" in read ? read.texts : undefined;
 }
 
 export const packagePdfResults = async (corpus: Corpus, scrub: ReviewerScrub, pdf: Uint8Array): Promise<Result[]> =>

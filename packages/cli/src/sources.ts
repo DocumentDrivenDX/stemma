@@ -365,15 +365,17 @@ export function canConvertAgain(conversion: JsonObject, media: string): boolean 
   return media === "application/pdf" ? used.includes("pdfjs-dist") : !IMAGE_TYPES.includes(media) && ["born_text", "markup"].includes(String(conversion.method));
 }
 
-async function compareAgain(corpus: Corpus, id: string, original: Original & { name: string }, actor: ConvertRequest["actor"]) {
+async function compareAgain(corpus: Corpus, id: string, given: Original & { name: string }, actor: ConvertRequest["actor"]) {
   const text = corpus.texts.get(id);
   if (!text) throw new InvalidInput(`No readable source file has the ID ${id}.`);
   const data = text.manifest.data!;
   const tie = data.original as JsonObject;
   const files = (Array.isArray(tie.files) ? tie.files : []).filter(isObject);
-  if (!files.some((f) => f.sha256 === original.sha256)) {
-    throw new InvalidInput(`That file's digest, ${original.sha256}, is not the original this source file was converted from.`);
+  const held = files.find((f) => f.sha256 === given.sha256);
+  if (!held) {
+    throw new InvalidInput(`That file's digest, ${given.sha256}, is not the original this source file was converted from.`);
   }
+  const original = { ...given, media_type: String(held.media_type) };
   const conversion = data.conversion as JsonObject;
   if (!canConvertAgain(conversion, original.media_type)) return undefined;
   const labels = new Map(text.parts.map((p) => [p.index, {

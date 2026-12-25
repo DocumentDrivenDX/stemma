@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { renderReport } from "@stemma/core";
 import { canonical } from "@stemma/records";
 import { makePdf } from "./pdf.ts";
-import { AUTHOR, Book, bundleCli, of, reef, verdicts } from "./sources-book.ts";
+import { ACQUIRED, AUTHOR, Book, bundleCli, of, reef, verdicts } from "./sources-book.ts";
 
 bundleCli();
 
@@ -25,6 +25,14 @@ describe("comparisons and reviews (FR-85, FR-88, FR-89)", () => {
     book.run("source", "seal", text, ...AUTHOR);
     book.run("source", "verify", text, "--original", original, ...AUTHOR);
     expect(verdicts(book.check(), "source.original")).toEqual(["pass"]);
+  });
+
+  test("an original is converted again as the kind of file its source file records, whatever the copy is named", () => {
+    const { book, source } = reef();
+    const page = "<title>Reefs</title><p>The reef grows slowly.</p>\n";
+    const made = book.json("source", "convert", book.file("reefs.txt", page), "--source", source, ...AUTHOR, ...ACQUIRED);
+    const done = book.json("source", "verify", made.json.text, "--original", book.file("reefs.html", page), ...AUTHOR);
+    expect([done.code, done.json.differing]).toEqual([0, []]);
   });
 
   test("a second text records per-page agreement with both readings, shown and never a finding", () => {
