@@ -298,6 +298,17 @@ describe("text-native converters (FR-84)", () => {
     expect(mediaType(bytes("<!-- never closed <html>"), "notes.txt")).toBe("text/plain");
   });
 
+  test("an EPUB's chapter addresses are decoded, and one that cannot be is refused", () => {
+    const book = (href: string) => zip({
+      mimetype: "application/epub+zip",
+      "META-INF/container.xml": '<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>',
+      "OPS/book.opf": `<package><manifest><item id="a" href="${href}"/></manifest><spine><itemref idref="a"/></spine></package>`,
+      "OPS/chapter one.xhtml": "<html><body><p>First.</p></body></html>",
+    });
+    expect(mainOf(convertEpub(book("chapter%20one.xhtml")))).toBe("First.");
+    expect(() => convertEpub(book("chapter%ZZ.xhtml"))).toThrow(Unconvertible);
+  });
+
   test("empty text is refused rather than captured", () => {
     for (const make of [() => convertText("  \n"), () => convertHtml("<html><body></body></html>"), () => convertMarkdown("")]) {
       expect(make).toThrow(Unconvertible);
