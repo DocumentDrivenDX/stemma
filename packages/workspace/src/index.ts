@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
-  appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync,
+  appendFileSync, closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync,
   renameSync, rmSync, writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -254,7 +254,14 @@ function addLines(root: string, path: string, lines: string[]): boolean {
   const have = new Set(present.split(/\r?\n/));
   const missing = lines.filter((line) => !have.has(line));
   if (missing.length === 0) return false;
-  appendFileSync(full, `${present && !present.endsWith("\n") ? "\n" : ""}${missing.join("\n")}\n`);
+  const temporary = `${full}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    if (existsSync(full)) copyFileSync(full, temporary, constants.COPYFILE_EXCL);
+    appendFileSync(temporary, `${present && !present.endsWith("\n") ? "\n" : ""}${missing.join("\n")}\n`);
+    renameSync(temporary, full);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
   return true;
 }
 
