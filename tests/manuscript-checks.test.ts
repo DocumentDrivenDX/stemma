@@ -217,16 +217,20 @@ describe("citations in a chapter file", () => {
     expect(figures(absent, pages)).toEqual([["cit-samesentenc1", "pass", undefined, "99", false]]);
   });
 
-  test("citation records of one sentence that name two sources are several, and the same sentence in two documents is not", () => {
+  test("citation records of one sentence that name two sources are several, and the same sentence in two documents or chapters is not", () => {
     const text = "The rim held 99 islets.";
     const several = (first: Rec, second: Rec) => figures(twice(text, first, second)).map((r) => [r[0], r[2], r[4]]).sort();
     expect(several({ key: "volume1850" }, { key: "other1850" })).toEqual([
       ["cit-samesentenc1", "several_citations", false], ["cit-samesentenc2", "several_citations", false],
     ]);
     expect(several({ key: "volume1850" }, { source: "src-missing00001" })).toEqual([["cit-samesentenc1", "several_citations", false]]);
-    expect(several({ key: "volume1850", document: "docs/one.md" }, { key: "other1850", document: "docs/two.md" })).toEqual([
-      ["cit-samesentenc1", "figure_absent", true], ["cit-samesentenc2", "text_unavailable", true],
-    ]);
+    for (const [first, second] of [
+      [{ document: "docs/one.md" }, { document: "docs/two.md" }], [{ chapter: CHAPTER }, { chapter: "chp-bbbbbbbbbbbb" }],
+    ] as const) {
+      expect(several({ key: "volume1850", ...first }, { key: "other1850", ...second })).toEqual([
+        ["cit-samesentenc1", "figure_absent", true], ["cit-samesentenc2", "text_unavailable", true],
+      ]);
+    }
   });
 
   test("the quotations of every record of a sentence are left out of its figures", () => {

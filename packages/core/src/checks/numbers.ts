@@ -45,10 +45,14 @@ const MONTH = "(?:January|February|March|April|May|June|July|August|September|Oc
 const DAY = "(?:0?[1-9]|[12]\\d|3[01])";
 const MONTH_NUMBER = "(?:0?[1-9]|1[0-2])";
 const MONTH_AFTER = new RegExp(`^\\s?${MONTH}\\b`);
+const ISO_DATE = "\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])";
+const SLASH_DATE = `(?:${MONTH_NUMBER}/${DAY}|${DAY}/${MONTH_NUMBER})/\\d{4}`;
+const wholeDate = (date: string) =>
+  new RegExp(`(?<![\\d/-]|\\d[.,]|(?<!${date})(?<=\\d)–)${date}(?![\\d/-]|[.,]\\d|–(?!${date})\\d)`, "gu");
 const DATES = [
   new RegExp(`(?<![\\p{L}\\p{N}.,/–-])${DAY}\\s*[-–]\\s*${DAY}\\s?${MONTH}\\b`, "gu"),
-  new RegExp(`(?<![\\d/-]|\\d[.,])\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?![\\d/-]|[.,]\\d)`, "gu"),
-  new RegExp(`(?<![\\d/-]|\\d[.,])(?:${MONTH_NUMBER}/${DAY}|${DAY}/${MONTH_NUMBER})/\\d{4}(?![\\d/-]|[.,]\\d)`, "gu"),
+  wholeDate(ISO_DATE),
+  wholeDate(SLASH_DATE),
 ];
 const MONTH_DAY = new RegExp(`(?<![\\p{L}\\p{N}])([Oo][Nn]\\s+)?${MONTH}\\s+${DAY}(?:\\s*[-–]\\s*${DAY})?(?![\\d/]|[.,:]\\d|\\s?%|\\s*[-–]\\s*\\d)`, "gu");
 const ARTICLE = /^\s+(?:the|an?)\b/i;

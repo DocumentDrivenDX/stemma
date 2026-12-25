@@ -260,6 +260,9 @@ describe("metadata and identifiers (FR-86)", () => {
       ["On 03/05/1850 it began.", []], ["On 25/12/1850 it began.", []], ["On 1850-05-03 it began.", []], ["On 1850-05-03, 12 sank.", ["12"]],
       ["Part 13/14/1850 failed.", ["13", "14"]], ["Part 1850-13-03 failed.", ["13", "03"]], ["Part 1850-05-03-07 failed.", ["05", "03", "07"]],
       ["Part 7/03/05/1850 failed.", ["7", "03", "05"]],
+      ["Part 1850-05-03\u201307 failed.", ["05", "03", "07"]], ["Part 7\u20131850-05-03 failed.", ["7", "05", "03"]],
+      ["Part 03/05/1850\u201307 failed.", ["03", "05", "07"]], ["Part 7\u201303/05/1850 failed.", ["7", "03", "05"]],
+      ["From 1850-05-03\u20131850-05-07.", []], ["From 03/05/1850\u201307/05/1850.", []],
     ] as const) expect([sentence, figuresIn(sentence)]).toEqual([sentence, [...figures]]);
   });
 
@@ -271,6 +274,7 @@ describe("metadata and identifiers (FR-86)", () => {
     expect(figuresIn("Walker gives the chapter (Walker 2013, 143-75).", undefined, "143-175")).toEqual([]);
     expect(figuresIn("Ray puts the town at its peak (Ray 2001, 213–89 [VERIFY]).", undefined, "213-289")).toEqual([]);
     expect(figuresIn("See p. 12.", undefined, "12")).toEqual([]);
+    expect(figuresIn("It held 99 islets on page 12.", undefined, "1")).toEqual(["99", "12"]);
     expect(figuresIn("See pp. 18–25.", undefined, "18-25")).toEqual([]);
     expect(figuresIn("In 1850, 37 houses stood (Author 2024, 12).", undefined, "12")).toEqual(["37"]);
 
