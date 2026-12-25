@@ -263,6 +263,26 @@ describe("text-native converters (FR-84)", () => {
     expect(() => convertDocx(twice)).toThrow(Unconvertible);
   });
 
+  test("SEC-007 the directory is the one whose end record ends the file", () => {
+    const archive = Buffer.from(zip({ "word/document.xml": "The reef grows." }));
+    const commented = (comment: Buffer) => {
+      const out = Buffer.concat([archive, comment]);
+      out.writeUInt16LE(comment.length, archive.length - 2);
+      return new Uint8Array(out);
+    };
+    const another = Buffer.alloc(40);
+    another.writeUInt32LE(0x06054b50, 0);
+    for (const held of [commented(Buffer.from("An invented comment.")), commented(another)]) {
+      const read = readZip(held);
+      expect(read.names).toEqual(["word/document.xml"]);
+      expect(read.text("word/document.xml")).toBe("The reef grows.");
+    }
+    const apart = Buffer.from(archive);
+    apart.writeUInt32LE(apart.readUInt32LE(apart.length - 10) - 1, apart.length - 10);
+    expect(() => readZip(new Uint8Array(apart))).toThrow(Unconvertible);
+    expect(() => readZip(new Uint8Array(Buffer.concat([archive, Buffer.from("more")])))).toThrow(Unconvertible);
+  });
+
   test("empty text is refused rather than captured", () => {
     for (const make of [() => convertText("  \n"), () => convertHtml("<html><body></body></html>"), () => convertMarkdown("")]) {
       expect(make).toThrow(Unconvertible);

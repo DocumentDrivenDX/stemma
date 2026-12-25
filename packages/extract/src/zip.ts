@@ -15,7 +15,7 @@ export function readZip(bytes: Uint8Array, limits = ZIP_LIMITS): Zip {
   };
   let end = -1;
   for (let i = data.length - 22; i >= Math.max(0, data.length - 65_557); i--) {
-    if (data.readUInt32LE(i) === 0x06054b50) {
+    if (data.readUInt32LE(i) === 0x06054b50 && i + 22 + data.readUInt16LE(i + 20) === data.length) {
       end = i;
       break;
     }
@@ -24,6 +24,7 @@ export function readZip(bytes: Uint8Array, limits = ZIP_LIMITS): Zip {
   const count = data.readUInt16LE(end + 10);
   if (count > limits.entries) bad("too many entries");
   let at = data.readUInt32LE(end + 16);
+  if (at + data.readUInt32LE(end + 12) !== end) bad("its directory does not meet its end record");
   const entries = new Map<string, { method: number; size: number; start: number; packed: number; encrypted: boolean }>();
   for (let i = 0; i < count; i++) {
     if (at + 46 > data.length || data.readUInt32LE(at) !== 0x02014b50) bad("a broken directory entry");
