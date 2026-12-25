@@ -49,7 +49,7 @@ describe("the worked example's research report", () => {
 });
 
 describe("a manuscript named like a build output", () => {
-  for (const name of ["report.md", "./report.md", "build/notes.json"]) {
+  for (const name of ["report.md", "./report.md", "Report.MD", "build/notes.json"]) {
     for (const check of [false, true]) {
       test(`${name}${check ? " with --check" : ""} is refused and nothing is written`, () => {
         const folder = join(copy, `refused-${name.replace(/\W/g, "-")}${check ? "-check" : ""}`);
