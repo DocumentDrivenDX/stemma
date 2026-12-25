@@ -893,7 +893,8 @@ within a block, and no line is rejoined, wrapped, or retyped on purpose.
   A table is a Typst table.
 
 **What an output cannot keep** is named by quotation ID, in what `build report`
-prints (`quotation layout: …`, exit 1) and in the changes column of
+prints (`quotation layout: …`; a build then exits 1, and `--check` still exits 0
+where the files are current) and in the changes column of
 `verification.md`, and the files are still written: a line too long to stay one
 line in `report.pdf`; part of a row, printed as lines with its cells not marked;
 rows with different numbers of cells; East Asian characters in a block, which

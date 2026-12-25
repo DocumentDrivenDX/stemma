@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { builtCli, temporary, WINDOWS } from "./helpers.ts";
 import { smallProject } from "./small-project.ts";
+import { VOLUME } from "./source-view-fixture.ts";
 
 let cli = "";
 const run = (project: string, ...args: string[]) => Bun.spawnSync([process.execPath, ...ISOLATION_FLAGS, cli, ...args, "--project", project],
@@ -112,5 +113,27 @@ describe("where the template comes from", () => {
     expect(done.stderr.toString()).toContain("report/evidence.json, which the build writes");
     expect(done.exitCode).toBe(5);
     expect(existsSync(join(copy, "report/report.md"))).toBe(false);
+  }, 120_000);
+});
+
+describe("what --check exits with", () => {
+  test("0 where the files are current, with the build's warnings still printed, and 1 where one is stale", () => {
+    const copy = smallProject(join(temporary(), "small"));
+    const source = join(copy, "records/sources", `${VOLUME}.json`);
+    writeFileSync(source, readFileSync(source, "utf8").replace("The volume1850 book", "The volume1850 book \ue010"));
+    const warning = "cite.format: note 1: the record of volume1850 holds characters the formatter reserves";
+    const built = run(copy, "build", "report", "report");
+    expect(built.stdout.toString()).toContain(warning);
+    expect(built.exitCode).toBe(1);
+
+    const current = run(copy, "build", "report", "report", "--check");
+    expect(current.stdout.toString()).toContain("are current: 3 notes");
+    expect(current.stdout.toString()).toContain(warning);
+    expect(current.exitCode).toBe(0);
+
+    writeFileSync(join(copy, "report/report.md"), "changed\n");
+    const stale = run(copy, "build", "report", "report", "--check");
+    expect(stale.stdout.toString()).toContain("Out of date: report/report.md.");
+    expect(stale.exitCode).toBe(1);
   }, 120_000);
 });
