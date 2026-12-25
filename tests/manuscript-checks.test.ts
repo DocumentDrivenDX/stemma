@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CURRENCY_TOKENS, dependants, KEYED_FROM, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
+import { buildLedger, CURRENCY_TOKENS, dependants, KEYED_FROM, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
 import { canonical, type Corpus, loadCorpus, sha256 } from "@stemma/records";
 import { dataIdentity } from "@stemma/graph";
 import { AT, citation, content, OTHER, project, type Page, type Rec, standard, VOLUME } from "./source-view-fixture.ts";
@@ -195,6 +195,72 @@ describe("citations in a chapter file", () => {
       ["several_citations", "81", false],
       ["several_citations", "81", false],
     ]);
+  });
+
+  const recorded = (id: string, text: string, more: Rec): Rec => ({
+    schema: "stemma.record/0", id, kind: "citation", created: { at: AT, by: { kind: "person", name: "Author" } }, intake: "parsed",
+    sentence: { text, sha256: sha256(text) }, ...more,
+  });
+  const page = (value: string) => ({ locator: { label: "page", value } });
+  const twice = (text: string, first: Rec, second: Rec) => [recorded("cit-samesentenc1", text, first), recorded("cit-samesentenc2", text, second)];
+  const figures = (records: Rec[], pages?: Page[]) => of(run(corpus(undefined, { records, ...(pages ? { pages } : {}) })).results, "number.present")
+    .map((r) => [r.subject, r.outcome, r.reason_code, value(r, "figures"), r.open]);
+
+  test("citation records of one sentence that name one source count once", () => {
+    const text = "The rim held 99 islets.";
+    const absent = twice(text, { key: "volume1850", ...page("1") }, { key: "volume1850", ...page("2") });
+    expect(figures(absent)).toEqual([["cit-samesentenc1", "fail", "figure_absent", "99", true]]);
+    const pages: Page[] = [
+      { label: "1", blocks: [{ role: "paragraph", content: "The reef was old." }] },
+      { label: "2", blocks: [{ role: "paragraph", content: "It held 99 islets." }] },
+    ];
+    expect(figures(absent, pages)).toEqual([["cit-samesentenc1", "pass", undefined, "99", false]]);
+  });
+
+  test("citation records of one sentence that name two sources are several, and the same sentence in two documents or chapters is not", () => {
+    const text = "The rim held 99 islets.";
+    const several = (first: Rec, second: Rec) => figures(twice(text, first, second)).map((r) => [r[0], r[2], r[4]]).sort();
+    expect(several({ key: "volume1850" }, { key: "other1850" })).toEqual([
+      ["cit-samesentenc1", "several_citations", false], ["cit-samesentenc2", "several_citations", false],
+    ]);
+    expect(several({ key: "volume1850" }, { source: "src-missing00001" })).toEqual([["cit-samesentenc1", "several_citations", false]]);
+    for (const [first, second] of [
+      [{ document: "docs/one.md" }, { document: "docs/two.md" }], [{ chapter: CHAPTER }, { chapter: "chp-bbbbbbbbbbbb" }],
+    ] as const) {
+      expect(several({ key: "volume1850", ...first }, { key: "other1850", ...second })).toEqual([
+        ["cit-samesentenc1", "figure_absent", true], ["cit-samesentenc2", "text_unavailable", true],
+      ]);
+    }
+  });
+
+  test("the quotations of every record of a sentence are left out of its figures", () => {
+    const text = "It held 12 islets in 40 bays, with 99 reefs and 7 wrecks.";
+    expect(figures(twice(text, { key: "volume1850", quotation: "12 islets" }, { key: "volume1850", quotation: "held 12 islets in 40 bays" })))
+      .toEqual([["cit-samesentenc1", "fail", "figure_absent", "99, 7", true]]);
+    expect(figures(twice(text, { key: "volume1850", quotation: "12 islets in 40 bays" }, { key: "volume1850", quotation: "40 bays, with 99 reefs" })))
+      .toEqual([["cit-samesentenc1", "fail", "figure_absent", "7", true]]);
+  });
+
+  test("every record's page is left out of the figures whole, whatever the others begin with", () => {
+    for (const [text, first, second] of [
+      ["It held 99 islets (page 1; page 12).", "1", "12"], ["It held 99 islets (page 1; pages 1-5).", "1", "1-5"],
+    ] as const) {
+      expect(figures(twice(text, { key: "volume1850", ...page(first) }, { key: "volume1850", ...page(second) })).map((r) => r[3])).toEqual(["99"]);
+    }
+  });
+
+  test("a figure finding is in the ledger row of every citation it rests on, and of no other", () => {
+    const rows = (c: Corpus) => buildLedger(c, { stemmaVersion: "0" }).rows
+      .map((r) => [r.status, r.findings.filter((f) => f.check === "number.present").map((f) => f.finding_key)]);
+    const chapter = corpus(`# A chapter\n\nIt lists 63[@volume1850 page="1"] and 64.[@volume1850 page="2"] The reef was old.[@volume1850 page="1"]\n`);
+    const [found, ...more] = of(run(chapter).results, "number.present");
+    expect(more).toEqual([]);
+    expect(found!.evidence.filter((e) => e.name === "manuscript_position").map((e) => e.value)).toEqual([`${PATH}, line 3, column 12`, `${PATH}, line 3, column 42`]);
+    expect(rows(chapter)).toEqual([["stale", [found!.finding_key]], ["stale", [found!.finding_key]], ["not_checked", []]]);
+
+    const records = corpus(undefined, { records: twice("The rim held 99 islets.", { key: "volume1850", ...page("1") }, { key: "volume1850", ...page("2") }) });
+    const [recordedOnce] = of(run(records).results, "number.present");
+    expect(rows(records)).toEqual([["stale", [recordedOnce!.finding_key]], ["stale", [recordedOnce!.finding_key]]]);
   });
 
   test("a figure counts in the source unless a letter stands against it, save a whole currency code or abbreviation", () => {

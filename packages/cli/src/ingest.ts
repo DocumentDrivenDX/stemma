@@ -241,7 +241,9 @@ export async function ingest(options: Options, check: (options: Options) => numb
       }
       let restored = false;
       for (const other of others) {
-        if (!fromRepository && mediaType(other.bytes, new URL(other.url).pathname) !== data.media_type) continue;
+        const type = mediaType(other.bytes, new URL(other.url).pathname);
+        const asRecorded = type === data.media_type || (data.media_type === "text/plain" && type === "text/html");
+        if (!fromRepository && !asRecorded) continue;
         const done = await restoreText(root, loaded, { ...other, size: other.bytes.length, media_type: String(data.media_type), name: other.url }, entry, base, markedLayout, other.url);
         about(label, done.said);
         if ((restored = done.restored)) break;

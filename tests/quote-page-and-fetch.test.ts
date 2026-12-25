@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:
 import * as dns from "node:dns/promises";
 import { canonical, type Corpus, loadCorpus } from "@stemma/records";
 import { SourceTexts, runChecks } from "@stemma/core";
-import { fetchBytes, FetchRefused } from "@stemma/workspace";
+import { FETCH_LIMITS, fetchBytes, FetchRefused } from "@stemma/workspace";
 import { occurrences } from "../packages/core/src/checks/quotes.ts";
 import { content, project, type Page, VOLUME } from "./source-view-fixture.ts";
 
@@ -203,10 +203,10 @@ describe("a transient failure is asked again", () => {
     }
   });
 
-  test("after a reset while the body is read, whether the status is kept or not", async () => {
-    for (const code of [200, 404]) {
+  test("after a reset while the body is read, whether the status is kept, a success or a server error", async () => {
+    for (const [code, then] of [[200, 200], [404, 404], [503, 200]] as const) {
       const cut = () => new Response(new ReadableStream({ start: (body) => body.error(reset) }), { status: code });
-      const seen = answers(cut, new Response("reef", { status: code }));
+      const seen = answers(cut, new Response("reef", { status: then }));
       expect(new TextDecoder().decode((await get()).bytes)).toBe("reef");
       expect(seen()).toEqual({ asked: 2, waits: [1000] });
       slept.mockClear();
@@ -257,5 +257,106 @@ describe("a transient failure is asked again", () => {
     const seen = answers(new Response(null, { status: 302, headers: { location: "https://127.0.0.1/" } }));
     await expect(get()).rejects.toThrow("local or private address");
     expect(seen()).toEqual({ asked: 1, waits: [] });
+  });
+});
+
+describe("a fetch keeps within its limits (SD-002 hostile input limits, SEC-013)", () => {
+  const realFetch = globalThis.fetch;
+  const realTimeout = AbortSignal.timeout;
+  let slept: ReturnType<typeof spyOn<typeof Bun, "sleep">>;
+  beforeEach(() => {
+    slept = spyOn(Bun, "sleep").mockImplementation(async () => {});
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    AbortSignal.timeout = realTimeout;
+    slept.mockRestore();
+  });
+
+  function answerRequests(answer: (url: string, init: RequestInit) => Response): { url: string; signal: AbortSignal | null | undefined }[] {
+    const asked: { url: string; signal: AbortSignal | null | undefined }[] = [];
+    globalThis.fetch = (async (input: string | URL, init: RequestInit) => {
+      asked.push({ url: String(input), signal: init.signal });
+      return answer(String(input), init);
+    }) as unknown as typeof fetch;
+    return asked;
+  }
+  const redirect = (to: string) => new Response(null, { status: 302, headers: { location: to } });
+  const hop = (url: string) => Number(new URL(url).pathname.slice(1));
+
+  test("the limits are the ones SD-002 sets: 200 MiB, 300 seconds and 5 redirects, with 3 attempts and waits of 60 seconds at most", () => {
+    expect(FETCH_LIMITS).toEqual({ bytes: 200 * 1024 * 1024, milliseconds: 300_000, redirects: 5, attempts: 3, wait: 60_000 });
+  });
+
+  test(`${FETCH_LIMITS.redirects} redirects are followed, and one more is refused`, async () => {
+    const asked = answerRequests((url) => hop(url) < FETCH_LIMITS.redirects ? redirect(`/${hop(url) + 1}`) : new Response("reef"));
+    const got = await fetchBytes("https://203.0.113.7/0", "stemma/test");
+    expect([got.url, asked.length]).toEqual([`https://203.0.113.7/${FETCH_LIMITS.redirects}`, FETCH_LIMITS.redirects + 1]);
+
+    const looping = answerRequests((url) => redirect(`/${hop(url) + 1}`));
+    await expect(fetchBytes("https://203.0.113.7/0", "stemma/test")).rejects.toThrow(new FetchRefused("Too many redirects."));
+    expect(looping).toHaveLength(FETCH_LIMITS.redirects + 1);
+  });
+
+  test("a redirect to a plain http address is refused, and that address is not asked", async () => {
+    const asked = answerRequests(() => redirect("http://203.0.113.8/reef"));
+    await expect(fetchBytes("https://203.0.113.7/reef", "stemma/test")).rejects.toThrow(new FetchRefused("Only https addresses are fetched, not http://."));
+    expect(asked.map((a) => a.url)).toEqual(["https://203.0.113.7/reef"]);
+  });
+
+  test("a body past the size limit is refused, and no more of it is read", async () => {
+    let pulled = 0;
+    answerRequests(() => new Response(new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (++pulled > 4) controller.error(new Error("the body was read past the limit"));
+        else controller.enqueue(new Uint8Array(512 * 1024));
+      },
+    })));
+    await expect(fetchBytes("https://203.0.113.7/reef", "stemma/test", 1024 * 1024)).rejects.toThrow(new FetchRefused("The response passed the limit of 1 MiB."));
+    expect(pulled).toBeLessThanOrEqual(4);
+
+    answerRequests(() => new Response(new Uint8Array(1024 * 1024)));
+    expect((await fetchBytes("https://203.0.113.7/reef", "stemma/test", 1024 * 1024)).bytes).toHaveLength(1024 * 1024);
+  });
+
+  test("without a limit of its own, a fetch stops past 200 MiB", async () => {
+    const piece = new Uint8Array(16 * 1024 * 1024);
+    let sent = 0;
+    answerRequests(() => new Response(new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (++sent > 14) controller.error(new Error("the body was read past the limit"));
+        else controller.enqueue(piece);
+      },
+    })));
+    await expect(fetchBytes("https://203.0.113.7/reef", "stemma/test")).rejects.toThrow(new FetchRefused("The response passed the limit of 200 MiB."));
+  });
+
+  test("one time limit covers each attempt, redirects included, and ends it with a refusal", async () => {
+    const limits: number[] = [];
+    const controller = new AbortController();
+    AbortSignal.timeout = (ms: number) => {
+      limits.push(ms);
+      return controller.signal;
+    };
+    const asked = answerRequests((url, init) => {
+      if (hop(url) === 0) return redirect("/1");
+      controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
+      throw init.signal!.reason;
+    });
+    await expect(fetchBytes("https://203.0.113.7/0", "stemma/test")).rejects.toThrow(new FetchRefused("The request to 203.0.113.7 ran past the limit of 300 seconds. It was asked 3 times."));
+    expect(limits).toEqual(Array(FETCH_LIMITS.attempts).fill(FETCH_LIMITS.milliseconds));
+    expect(asked.map((a) => a.signal)).toEqual(Array(2 * FETCH_LIMITS.attempts).fill(controller.signal));
+  });
+
+  test("the time limit also ends a body that is still arriving, and names the limit", async () => {
+    const controller = new AbortController();
+    AbortSignal.timeout = () => controller.signal;
+    answerRequests(() => new Response(new ReadableStream<Uint8Array>({
+      pull(stream) {
+        controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
+        stream.error(controller.signal.reason);
+      },
+    })));
+    await expect(fetchBytes("https://203.0.113.7/reef", "stemma/test")).rejects.toThrow(new FetchRefused("The request to 203.0.113.7 ran past the limit of 300 seconds. It was asked 3 times."));
   });
 });

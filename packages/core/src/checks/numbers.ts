@@ -5,7 +5,7 @@ import type { Evidence, LeftOutNumber, Result } from "../report.ts";
 import { activeWhere, once } from "../corpus-index.ts";
 import { cited, type CitingSentence, type Use } from "./cited.ts";
 import { citedPages, citesUnlisted } from "./locators.ts";
-import { type LeftOut, LEFT_OUT_WORDS, leftOutOf, type Occurrence, type SourceNames } from "./identifier-numbers.ts";
+import { AFTER_LIST_NUMBER, type LeftOut, LEFT_OUT_WORDS, leftOutOf, type Occurrence, type SourceNames } from "./identifier-numbers.ts";
 
 const FIGURE = /(?<![\p{L}\p{N}.,])\d+(?:[.,]\d+)*(?:\s?%)?/gu;
 
@@ -41,25 +41,65 @@ function stripLocatorPins(text: string, locators: string[]): string {
   });
 }
 
+const MONTH = "(?:January|February|March|April|May|June|July|August|September|October|November|December)";
+const DAY = "(?:0?[1-9]|[12]\\d|3[01])";
+const MONTH_NUMBER = "(?:0?[1-9]|1[0-2])";
+const MONTH_AFTER = new RegExp(`^\\s?${MONTH}\\b`);
+const ISO_DATE = "\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])";
+const SLASH_DATE = `(?:${MONTH_NUMBER}/${DAY}|${DAY}/${MONTH_NUMBER})/\\d{4}`;
+const NUMERIC_DATE = `(?:${ISO_DATE}|${SLASH_DATE})`;
+const DATES = [
+  new RegExp(`(?<![\\p{L}\\p{N}.,/–-])${DAY}\\s*[-–]\\s*${DAY}\\s?${MONTH}\\b`, "gu"),
+  new RegExp(`(?<![\\d/-]|\\d[.,]|\\d[/–-]+)${NUMERIC_DATE}(?:–${NUMERIC_DATE})?(?![\\d/-]|[.,]\\d|[/–-]+\\d)`, "gu"),
+];
+const MONTH_DAYS = ["", `\\s*[-–]\\s*${DAY}`].map((rangeEnd) =>
+  new RegExp(`(?<![\\p{L}\\p{N}])([Oo][Nn]\\s+)?${MONTH}\\s+${DAY}${rangeEnd}(?![\\d/]|[.,:]\\d|\\s?%|[-–]+\\d)`, "gu"));
+const PUNCTUATION_OR_ARTICLE = /^(?:\s*[.,;:!?)\]»…](?!\d)|\s+-+\s|\s*-+\s*$|\s+(?:the|an?)\b)/i;
+const DATE_GOES_ON = new RegExp(`^(?:\\s*-\\s*${MONTH}\\b|\\s+(?:1[5-9]|20)\\d\\d\\b(?![.,]\\d))`);
+
+interface Span { start: number; end: number }
+
+function datesIn(text: string): Span[] {
+  const monthFirst = MONTH_DAYS.flatMap((days) => [...text.matchAll(days)]).filter((m) => {
+    const after = text.slice(m.index + m[0].length);
+    return m[1] !== undefined || AFTER_LIST_NUMBER.test(after) || PUNCTUATION_OR_ARTICLE.test(after) || DATE_GOES_ON.test(after);
+  });
+  return [...DATES.flatMap((date) => [...text.matchAll(date)]), ...monthFirst].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+}
+
+function withoutQuoted(sentence: string, quotations: string[]): string {
+  const spans: Span[] = [...sentence.matchAll(/“[^”]*”|"[^"]*"/g)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+  for (const quotation of quotations.filter((q) => q !== "")) {
+    for (let at = sentence.indexOf(quotation); at >= 0; at = sentence.indexOf(quotation, at + 1)) spans.push({ start: at, end: at + quotation.length });
+  }
+  let text = "", end = 0;
+  for (const span of spans.sort((a, b) => a.start - b.start)) {
+    if (span.start >= end) text += `${sentence.slice(end, span.start)} _ `;
+    end = Math.max(end, span.end);
+  }
+  return text + sentence.slice(end);
+}
+
 export interface SentenceNumbers {
   figures: string[];
   leftOut: LeftOut[];
 }
 
-export function readNumbers(sentence: string, quotation?: string, locators: string[] = [], sources: SourceNames[] = []): SentenceNumbers {
-  let text = sentence.replace(/“[^”]*”|"[^"]*"/g, " _ ");
-  if (quotation) text = text.split(quotation).join(" _ ");
-  for (const locator of locators) {
+export function readNumbers(sentence: string, quotations: string[] = [], locators: string[] = [], sources: SourceNames[] = []): SentenceNumbers {
+  let text = withoutQuoted(sentence, quotations);
+  for (const locator of [...locators].sort((a, b) => b.length - a.length)) {
     const body = locator.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[\u2013\u2014-]/g, "[-\\u2013\\u2014]");
-    text = text.replace(new RegExp(`\\b(?:pp?\\.|pages?|chapters?|ch\\.|paragraphs?)\\s*${body}`, "gi"), " _ ");
+    text = text.replace(new RegExp(`\\b(?:pp?\\.|pages?|chapters?|ch\\.|paragraphs?)\\s*${body}(?!\\d)`, "gi"), " _ ");
   }
   text = stripLocatorPins(text, locators);
+  const dates = datesIn(text);
   const found: Occurrence[] = [...text.matchAll(FIGURE)].flatMap((m) => {
     const after = text.slice(m.index + m[0].length);
     const figure = m[0].replace(/\s/g, "");
     if (/^(st|nd|rd|th)\b/i.test(after) || /^(1[5-9]|20)\d\d$/.test(figure)) return [];
-    if (/^\s?(January|February|March|April|May|June|July|August|September|October|November|December)\b/.test(after)) return [];
-    return [{ figure, start: m.index, end: m.index + m[0].length }];
+    const start = m.index, end = start + m[0].length;
+    if (MONTH_AFTER.test(after) || dates.some((date) => date.start <= start && end <= date.end)) return [];
+    return [{ figure, start, end }];
   });
   const marked = leftOutOf(text, found, sources);
   const figures = [...new Set(found.flatMap((o, i) => (marked.has(i) ? [] : [o.figure])))];
@@ -71,8 +111,8 @@ export function readNumbers(sentence: string, quotation?: string, locators: stri
   return { figures, leftOut: [...leftOut.values()] };
 }
 
-export const figuresIn = (sentence: string, quotation?: string, locator?: string): string[] =>
-  readNumbers(sentence, quotation, locator === undefined ? [] : [locator]).figures;
+export const figuresIn = (sentence: string, quotations?: string[], locator?: string): string[] =>
+  readNumbers(sentence, quotations, locator === undefined ? [] : [locator]).figures;
 
 const figurePattern = (figure: string): string => {
   const bare = figure.replace(/%$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -158,11 +198,11 @@ function sentenceNumbers(corpus: Corpus, texts: SourceTexts): { sentence: Citing
     const named = sentence.uses.flatMap((u) => (u.matches.length === 1 ? [u.matches[0]!] : []));
     if (named.length === 0 || !/\d/.test(sentence.text)) return [];
     const sources = named.map((source) => namesOf(corpus, texts, source));
-    return [{ sentence, numbers: readNumbers(sentence.text, sentence.quotation, sentence.locators, sources) }];
+    return [{ sentence, numbers: readNumbers(sentence.text, sentence.quotations, sentence.locators, sources) }];
   }));
 }
 
-interface Cite { use: Use; locators: (JsonObject | undefined)[]; figures: string[]; leftOut: LeftOut[]; several: boolean }
+interface Cite { uses: Use[]; figures: string[]; leftOut: LeftOut[]; several: boolean }
 
 function figureCitations(corpus: Corpus, texts: SourceTexts): Cite[] {
   return sentenceNumbers(corpus, texts).flatMap(({ sentence, numbers: { figures, leftOut } }) => {
@@ -172,8 +212,8 @@ function figureCitations(corpus: Corpus, texts: SourceTexts): Cite[] {
       if (use.matches.length !== 1) return [];
       const id = idOf(use.matches[0]!);
       const existing = seen.get(id);
-      if (existing) { existing.locators.push(use.locator); return []; }
-      const cite = { use, locators: [use.locator], figures, leftOut, several: sentence.several };
+      if (existing) { existing.uses.push(use); return []; }
+      const cite = { uses: [use], figures, leftOut, several: sentence.several };
       seen.set(id, cite);
       return [cite];
     });
@@ -189,17 +229,20 @@ export function numbersLeftOut(corpus: Corpus, texts = new SourceTexts(corpus)):
 }
 
 export function numberResults(corpus: Corpus, texts = new SourceTexts(corpus)): Result[] {
-  return groupedByKey(figureCitations(corpus, texts), ({ use }) => idOf(use.matches[0]!)!, ({ use, locators, figures, leftOut, several }) => {
+  return groupedByKey(figureCitations(corpus, texts), ({ uses }) => idOf(uses[0]!.matches[0]!)!, ({ uses, figures, leftOut, several }) => {
+    const use = uses[0]!;
+    const places = new Map(uses.map(({ where }) => [where[0]!.value, where[0]!]));
+    places.delete(use.where[0]!.value);
     const source = idOf(use.matches[0]!)!;
     const { views, unusable } = texts.of(source);
     const missing = figures.filter((f) => !views.some((v) => present(v.streams.main.text, f) || present(v.streams.notes.text, f)));
-    const misplaced = missing.length === 0 ? figures.flatMap((f) => { const reading = pageReading(views, locators, f); return reading?.verdict === "off_page" ? [{ figure: f, places: reading.places }] : []; }) : [];
+    const misplaced = missing.length === 0 ? figures.flatMap((f) => { const reading = pageReading(views, uses.map((u) => u.locator), f); return reading?.verdict === "off_page" ? [{ figure: f, places: reading.places }] : []; }) : [];
     const outcome = several || views.length === 0 || (missing.length > 0 && unusable > 0) ? "unverifiable"
       : missing.length > 0 || misplaced.length > 0 ? "fail" : "pass";
     const reason = several ? "several_citations" : outcome === "unverifiable" ? "text_unavailable"
       : outcome === "fail" ? (missing.length > 0 ? "figure_absent" : "figure_on_wrong_page") : undefined;
     const evidence: Evidence[] = [
-      ...use.where,
+      ...use.where, ...places.values(),
       { name: "key", class: "metadata", value: use.key ?? String(use.matches[0]!.data!.citation_key ?? source) },
       { name: "figures", class: "manuscript", value: figures.join(", ") },
       ...(outcome === "fail" && missing.length > 0 ? [{ name: "not_found", class: "manuscript" as const, value: missing.join(", ") }] : []),
