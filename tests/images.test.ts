@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync,symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
-  blankEmbeddedMetadata, embeddedPictureMetadata, figureImages, imageFacts, METADATA_KINDS, placedCopy, placedSize, renderReport, runChecks,
+  blankEmbeddedMetadata, embeddedPictureMetadata, figureImages, imageFacts, LIMITS, METADATA_KINDS, placedCopy, placedSize, renderReport, runChecks,
 } from "@stemma/core";
 import { bleedOf, buildBook, converterArguments, findConverter } from "@stemma/publish";
 import { type Corpus, isImagePath, loadCorpus, sha256 } from "@stemma/records";
@@ -10,6 +10,7 @@ import { readAsset, readProject } from "@stemma/workspace";
 import { planImages } from "../packages/cli/src/figure-images.ts";
 import { bookFiles, FIRST } from "./chapter-book.ts";
 import { temporary } from "./helpers.ts";
+import { unpacksLarge } from "./highlight-pdf.ts";
 import { exifBlock, makeEps, makeJpeg, makeSvg, makeTiff, OWNER, pngWith, POSITION, SERIAL, textChunk } from "./image-fixtures.ts";
 import { makePdf } from "./pdf.ts";
 import { AT, type Rec } from "./source-view-fixture.ts";
@@ -315,6 +316,26 @@ describe("what a build places", () => {
     expect(plan.placed[0]!.size.height).toBeGreaterThan(0);
     expect(plan.notes.join()).toContain("only the first is placed");
   });
+
+  test("a PDF figure that passes a reading limit is not placed and says which, one that is damaged says so, and the others are placed", async () => {
+    const made = pictured([
+      { id: "fig-heavy", file: unpacksLarge(512), media: "application/pdf" }, { id: "fig-cut", file: makePdf({ pages: [["x"]] }).slice(0, 200), media: "application/pdf" },
+      { id: "fig-plain", file: pngWith(8, 8) },
+    ]);
+    const shipped = LIMITS.pdf_memory_bytes;
+    let plan;
+    try {
+      LIMITS.pdf_memory_bytes = process.memoryUsage.rss() + 512 * 1048576;
+      plan = await planImages(made.corpus(), made.root);
+    } finally {
+      LIMITS.pdf_memory_bytes = shipped;
+    }
+    expect(plan.placed.map((p) => p.figure.id)).toEqual(["fig-plain"]);
+    expect(plan.unplaced.map((u) => [u.figure.id, u.reason, u.why])).toEqual([
+      ["fig-heavy", "format_not_placed", expect.stringMatching(/^reading the PDF needed more than the limit of [\d.]+ GiB of memory/)],
+      ["fig-cut", "format_not_placed", "the PDF cannot be read: it may be damaged or protected by a password"],
+    ]);
+  }, 60_000);
 
   test("a TIFF or EPS is not converted unless the command names a converter, and the project's settings cannot", async () => {
     const made = pictured([{ id: "fig-tiff", file: makeTiff(8, 8), media: "image/tiff" }, { id: "fig-eps", file: makeEps(), media: "application/postscript" }],

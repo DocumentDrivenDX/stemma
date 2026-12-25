@@ -1,6 +1,7 @@
 import { LIMITS, type Metadata, PDF_MANUSCRIPT_LIMITS, type PdfFacts, type PdfFactsPort, PdfRefused } from "@stemma/core";
 import { addPage, emptyPages, type PdfLimits, type PdfPageRead, type PdfPageText, type PdfProblem, type PdfRest, type PdfText } from "@stemma/extract";
 import type { PdfFactsLimits, PdfFactsProblem } from "../../extract/src/pdf-facts.ts";
+import type { PdfFigure } from "../../extract/src/pdf-figure.ts";
 import { endedForMemory } from "../../core/src/memory-end.ts";
 
 export interface ReadWork {
@@ -21,8 +22,12 @@ export interface TextsWork { job: "texts"; bytes: Uint8Array; limits: PdfLimits;
 
 export type TextsReply = ({ texts: PdfPageText[] } | { problem: PdfProblem | "too_much_memory" }) & { metadata?: Metadata } | { failed: string };
 
-type Work = ReadWork | FactsWork | TextsWork;
-type Reply = ReadReply | FactsReply | TextsReply;
+export interface FigureWork { job: "figure"; bytes: Uint8Array; limits: { milliseconds: number }; memory: number; loadedBefore?: boolean }
+
+export type FigureReply = { figure: PdfFigure } | { problem: PdfProblem | "too_much_memory" } | { failed: string };
+
+type Work = ReadWork | FactsWork | TextsWork | FigureWork;
+type Reply = ReadReply | FactsReply | TextsReply | FigureReply;
 
 export const memoryShare = (): number => Math.max(1, LIMITS.pdf_memory_bytes - process.memoryUsage.rss());
 
@@ -33,6 +38,7 @@ let readBefore = false;
 export function readInOwnProcess(command: string[], given: ReadWork): Promise<ReadReply>;
 export function readInOwnProcess(command: string[], given: FactsWork): Promise<FactsReply>;
 export function readInOwnProcess(command: string[], given: TextsWork): Promise<TextsReply>;
+export function readInOwnProcess(command: string[], given: FigureWork): Promise<FigureReply>;
 export function readInOwnProcess(command: string[], given: Work): Promise<Reply> {
   const work: Work = { loadedBefore: readBefore, ...given };
   readBefore = true;
@@ -47,7 +53,7 @@ export function readInOwnProcess(command: string[], given: Work): Promise<Reply>
     };
     const child = Bun.spawn(command, {
       stdin: "ignore", stdout: "inherit", stderr: "inherit", serialization: "advanced",
-      ipc(message: ReadPages | ReadEnd | FactsReply | TextsReply) {
+      ipc(message: ReadPages | ReadEnd | FactsReply | TextsReply | FigureReply) {
         if ("pages" in message) {
           for (const page of message.pages) addPage(held, page);
           return;
