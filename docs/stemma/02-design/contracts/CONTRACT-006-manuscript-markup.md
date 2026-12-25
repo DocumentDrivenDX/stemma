@@ -912,7 +912,15 @@ by the same rules, sized for its page (G).
 `verification.md` lists, for each note, each passage's address, record, printed
 page, how it was checked, and every change from the source text; and, for each
 cited work, where its details were read, from the source record's change log. It
-is not part of the publication. `report.typ` escapes all text (G5).
+is not part of the publication.
+
+**Markdown the template may hold.** `report.typ` typesets these in the author's
+own text, in the body and in a note's comment: `#`, `##`, and `###` headings,
+pipe tables with a heading row, bullet lists (nested by indent), `**bold**`,
+`*italic*`, code spans, bare links, and a backslash before a punctuation mark
+that is to be printed. All other text is escaped (G5), so any other Markdown is
+printed as typed. A table's column alignment is not kept. A quotation's words are
+never read as a table, a list, bold, or code.
 
 **Places by section.** A `section` locator in the form of CONTRACT-001 G that
 names headings, or a number with paragraphs, is printed as the place itself, with

@@ -1,7 +1,7 @@
 import { type Captured, type Cluster, containerOf, formatCitations, type Formatted, problemWords, sourceByKey, type TextVersion, versionOfText } from "@stemma/cite";
 import { keepsLayout, layoutAt, type LayoutPiece, placeLink, preformatted, recordedLayout, runInQuotation, SourceTexts, textAt, type TextView, unitAt } from "@stemma/core";
 import { type Corpus, isLocalPath, isObject, isRetired, joinPlaces, type JsonObject, versionWords } from "@stemma/records";
-import { blockPlain, mapBlock, markdownBlock, markdownLimits, type QuoteBlock, quoteBlocks, type Segment as QuotedSegment, typstBlock, typstLimits } from "./blocks.ts";
+import { blockPlain, literal, mapBlock, markdownBlock, markdownLimits, type QuoteBlock, quoteBlocks, type Segment as QuotedSegment, typstBlock, typstLimits, typstTable } from "./blocks.ts";
 
 export class ReportError extends Error {}
 
@@ -355,7 +355,9 @@ export function buildReport(corpus: Corpus, spec: ReportSpec, manuscript: string
     return p;
   };
   const assembly = assemble(manuscript, get);
-  const quotationAsWritten = (id: string) => (passages.get(id)!.blocks ? `\u0000${id}\u0000` : quoted(passages.get(id)!.text));
+  const quotationAsWritten = (id: string) => (passages.get(id)!.blocks ? `\u0000${id}\u0000` : `\u0001${id}\u0001`);
+  const quotation = (id: string) => quoted(passages.get(id)!.text);
+  const asMarkdown = (part: Part) => (typeof part === "string" ? part.replace(QUOTED, (_, id: string) => quotation(id)) : markdownOf(part));
   const written = (segments: Segment[]) => segments.map((s) => (
     s.kind === "text" ? s.text : s.kind === "note" ? `[^${s.number}]` : quotationAsWritten(s.id))).join("");
   const notes: Note[] = assembly.notes.map((n) => {
@@ -372,7 +374,7 @@ export function buildReport(corpus: Corpus, spec: ReportSpec, manuscript: string
     places.set(piece, (places.get(piece) ?? new Set()).add(place));
     return [passages.get(piece)!];
   });
-  const noteParts = new Map<number, Part[]>();
+  const noteParts = new Map<number, NoteParts>();
   const problems = [
     ...new Set(formatted.problems.map((p) => (p.problem === "version_differs" || p.problem === "number_differs"
       ? problemWords(p) : `note ${p.note}: ${problemWords(p)}`))),
@@ -400,11 +402,11 @@ export function buildReport(corpus: Corpus, spec: ReportSpec, manuscript: string
       running = [running, cited].filter(Boolean).join(" ");
     }
     close();
-    if (n.comment) parts.push(...partsOf(n.comment, "note"));
-    noteParts.set(n.number, parts);
-    const first = parts[0];
-    n.text = `${typeof first === "object" ? "\n\n    " : ""}${parts.map((p) => (typeof p === "string" ? p.trim() : markdownOf(p).replaceAll("\n", "\n    "))).join("\n\n    ")}`;
-    if (n.comment) n.comment = partsOf(n.comment, "note").map((p) => (typeof p === "string" ? p : markdownOf(p))).join("\n\n");
+    const comment = n.comment ? partsOf(n.comment, "note") : [];
+    noteParts.set(n.number, { cited: parts, comment });
+    const all = [...parts, ...comment];
+    n.text = `${typeof all[0] === "object" ? "\n\n    " : ""}${all.map((p) => (typeof p === "string" ? asMarkdown(p).trim() : markdownOf(p).replaceAll("\n", "\n    "))).join("\n\n    ")}`;
+    if (n.comment) n.comment = comment.map(asMarkdown).join("\n\n");
   }
   const body: Part[] = paragraphs.flatMap((p): Part[] => (
     p === "{{bibliography}}" ? ["## Bibliography", ...formatted.bibliography] : withBlocksApart(partsOf(p, "body"))));
@@ -415,19 +417,21 @@ export function buildReport(corpus: Corpus, spec: ReportSpec, manuscript: string
     if (limits.length > 0) quotation.layoutLost = [...new Set([...quotation.layoutLost ?? [], ...limits])];
   }
   for (const quotation of passages.values()) layout.push(...(quotation.layoutLost ?? []).map((lost) => `the quotation ${quotation.id}: ${lost}`));
-  const printed = body.map((p) => (typeof p === "string" ? p : markdownOf(p)));
-  const md = `${printed.join("\n\n")}\n\n${notes.map((n) => `[^${n.number}]:${n.text.startsWith("\n") ? "" : " "}${n.text}`).join("\n")}\n`;
-  const prose = body.filter((p) => typeof p === "string").join("\n\n").split("## Bibliography")[0]!.replace(/\[\^\d+\]/g, "");
+  const md = `${body.map(asMarkdown).join("\n\n")}\n\n${notes.map((n) => `[^${n.number}]:${n.text.startsWith("\n") ? "" : " "}${n.text}`).join("\n")}\n`;
+  const prose = body.filter((p) => typeof p === "string").map(asMarkdown).join("\n\n").split("## Bibliography")[0]!.replace(/\[\^\d+\]/g, "");
   const words = (prose.match(/[A-Za-z’'-]+/g) ?? []).length;
   return {
-    files: { "report.md": md, "report.typ": toTypst(body, noteParts), "verification.md": verification(corpus, spec, notes, passages, formatted) },
+    files: { "report.md": md, "report.typ": toTypst(body, noteParts, quotation), "verification.md": verification(corpus, spec, notes, passages, formatted) },
     notes, words, problems, layout, assembly, quotations: passages, technical: Object.keys(formatted.technical).length,
   };
 }
 
 type Part = string | Rendered;
 
+interface NoteParts { cited: Part[]; comment: Part[] }
+
 const BLOCK_MARK = /\u0000([A-Za-z0-9-]+)\u0000/;
+const QUOTED = /\u0001([A-Za-z0-9-]+)\u0001/g;
 
 const markdownOf = (quotation: Rendered): string => quotation.blocks!.map(markdownBlock).join("\n\n");
 
@@ -459,20 +463,89 @@ function withBlocksApart(parts: Part[]): Part[] {
 const TYPST_SPECIAL = /([\\#$*_`<>@[\]~=/+-])/g;
 const escapeTypst = (s: string): string => s.replace(TYPST_SPECIAL, "\\$1");
 
+const typstLink = (url: string): string => `#link("${url.replace(/["\\]/g, "\\$&")}")`;
+
 export function typstText(s: string): string {
   const out: string[] = [];
   let pos = 0;
-  for (const m of s.matchAll(/\*([^*]+)\*|https?:\/\/\S+?(?=[.,;)]?(?:\s|$))/g)) {
+  for (const m of s.matchAll(/(?<!\*)\*(?![\s*])([^*]+)(?<!\s)\*(?!\*)|https?:\/\/\S+?(?=[.,;)]?(?:\s|$))/g)) {
     out.push(escapeTypst(s.slice(pos, m.index)));
-    out.push(m[1] !== undefined ? `_${escapeTypst(m[1])}_` : `#link("${m[0].replace(/["\\]/g, "\\$&")}")`);
+    out.push(m[1] !== undefined ? `_${escapeTypst(m[1])}_` : typstLink(m[0]));
     pos = m.index! + m[0].length;
   }
   out.push(escapeTypst(s.slice(pos)));
   return out.join("");
 }
 
-function toTypst(body: Part[], notes: Map<number, Part[]>): string {
-  const title = body.find((p): p is string => typeof p === "string" && p.startsWith("# "))?.slice(2) ?? "";
+const INLINE = new RegExp([
+  /\\(?<escaped>[!-/:-@[-`{-~])/,
+  /(?<!`)(?<ticks>`+)(?!`)(?<code>(?:(?!\[\^\d+\]).)+?)(?<!`)\k<ticks>(?!`)/,
+  /\*\*(?!\s)(?<bold>.+?)(?<!\s)\*\*(?!\*)/,
+  /(?<!\*)\*(?![\s*])(?<italic>(?:\\.|[^*\\]|\*\*[^*]+\*\*)+)(?<!\s)\*(?!\*)/,
+  /(?<url>https?:\/\/\S+?)(?=[.,;)]?(?:\s|$|\[\^\d+\]|\u0001))/,
+  /\[\^(?<note>\d+)\]/,
+  /\u0001(?<quotation>[A-Za-z0-9-]+)\u0001/,
+].map((r) => r.source).join("|"), "gs");
+
+interface Placed { note: (number: number) => string; quotation: (id: string) => string }
+
+function typstInline(text: string, placed: Placed): string {
+  const out: string[] = [];
+  let pos = 0;
+  for (const m of text.matchAll(INLINE)) {
+    const { escaped, code, bold, italic, url, note, quotation } = m.groups!;
+    out.push(escapeTypst(text.slice(pos, m.index)));
+    if (escaped !== undefined) out.push(escapeTypst(escaped));
+    else if (code !== undefined) out.push(`#raw(${literal(code.replace(QUOTED, (_, id: string) => placed.quotation(id)))});`);
+    else if (bold !== undefined) out.push(`#strong[${typstInline(bold, placed)}];`);
+    else if (italic !== undefined) out.push(`#emph[${typstInline(italic, placed)}];`);
+    else if (url !== undefined) out.push(typstLink(url));
+    else if (note !== undefined) out.push(placed.note(Number(note)));
+    else out.push(typstText(placed.quotation(quotation!)));
+    pos = m.index + m[0].length;
+  }
+  out.push(escapeTypst(text.slice(pos)));
+  return out.join("");
+}
+
+const BULLET = /^(\s*)[-*+]\s+(?=\S)/;
+const NUMBERED = /^\s*\d+[.)]\s/;
+const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+
+const rowCells = (line: string): string[] => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll("\\|", "|"));
+
+function typstMarkdown(text: string, placed: Placed): string {
+  const lines = text.split("\n");
+  const out: string[] = [];
+  const opensTable = (i: number) => lines[i]!.includes("|") && lines[i + 1]?.includes("|") === true
+    && TABLE_RULE.test(lines[i + 1]!) && rowCells(lines[i]!).length === rowCells(lines[i + 1]!).length;
+  const take = (from: number, goesOn: (i: number) => boolean): string[] => {
+    let end = from;
+    while (end < lines.length && goesOn(end)) end++;
+    return lines.slice(from, end);
+  };
+  for (let i = 0; i < lines.length;) {
+    if (opensTable(i)) {
+      const rows = take(i + 2, (n) => lines[n]!.includes("|") && !BULLET.test(lines[n]!));
+      const cells = [lines[i]!, ...rows].map(rowCells);
+      const width = Math.max(...cells.map((row) => row.length));
+      const [head, ...body] = cells.map((row) => Array.from({ length: width }, (_, n) => `[${typstInline(row[n] ?? "", placed)}]`));
+      out.push(typstTable([head!], body));
+      i += 2 + rows.length;
+      continue;
+    }
+    const bullet = BULLET.exec(lines[i]!);
+    const more = take(i + 1, (n) => !BULLET.test(lines[n]!) && !opensTable(n) && !(bullet && NUMBERED.test(lines[n]!)));
+    const own = [lines[i]!, ...more];
+    out.push(bullet ? `${bullet[1]}- ${typstInline(own.map((line) => line.trim()).join(" ").replace(BULLET, ""), placed)}` : typstInline(own.join("\n"), placed));
+    i += own.length;
+  }
+  return out.join("\n");
+}
+
+function toTypst(body: Part[], notes: Map<number, NoteParts>, quotation: (id: string) => string): string {
+  const plain = (text: string) => text.replace(QUOTED, (_, id: string) => quotation(id));
+  const title = plain(body.find((p): p is string => typeof p === "string" && p.startsWith("# "))?.slice(2) ?? "");
   const lines = [
     `#set document(title: "${title.replace(/["\\]/g, "\\$&")}", date: none)`,
     '#set page(paper: "a4", margin: (x: 2.6cm, y: 2.8cm), numbering: "1")',
@@ -487,7 +560,14 @@ function toTypst(body: Part[], notes: Map<number, Part[]>): string {
     "",
   ];
   const blocks = (quotation: Rendered, place: "body" | "note") => quotation.blocks!.map((block) => typstBlock(block, place, typstText)).join("\n");
-  const note = (parts: Part[]) => parts.map((p) => (typeof p === "string" ? p.trim().split("\n\n    ").map(typstText).join("\n\n") : blocks(p, "note"))).join("\n\n");
+  const placed: Placed = {
+    quotation,
+    note: (number) => {
+      const { cited, comment } = notes.get(number)!;
+      const set = (parts: Part[], text: (words: string) => string) => parts.map((p) => (typeof p === "string" ? text(p.trim()) : blocks(p, "note")));
+      return `#footnote[${[...set(cited, typstText), ...set(comment, (words) => typstMarkdown(words, placed))].join("\n\n")}]`;
+    },
+  };
   let inBibliography = false;
   let previous = "";
   for (const para of body) {
@@ -499,36 +579,28 @@ function toTypst(body: Part[], notes: Map<number, Part[]>): string {
     }
     previous = para;
     if (para.startsWith("# ")) {
-      lines.push(`#align(center, text(size: 20pt, weight: "bold")[${typstText(para.slice(2))}])`);
+      lines.push(`#align(center, text(size: 20pt, weight: "bold")[${typstInline(para.slice(2), placed)}])`);
       continue;
     }
     if (para.startsWith("## ") && after.startsWith("# ")) {
-      lines.push(`#align(center, text(size: 13pt, style: "italic")[${typstText(para.slice(3))}])\n#v(1.2em)`);
+      lines.push(`#align(center, text(size: 13pt, style: "italic")[${typstInline(para.slice(3), placed)}])\n#v(1.2em)`);
       continue;
     }
     if (para.startsWith("### ")) {
-      lines.push(`#align(center)[#text(weight: "bold")[${typstText(para.slice(4))}]]`);
+      lines.push(`#align(center)[#text(weight: "bold")[${typstInline(para.slice(4), placed)}]]`);
       continue;
     }
     if (para.startsWith("## ")) {
       inBibliography = para.slice(3) === "Bibliography";
       if (inBibliography) lines.push("#pagebreak(weak: true)");
-      lines.push(`== ${typstText(para.slice(3))}`);
+      lines.push(`== ${typstMarkdown(para.slice(3), placed)}`);
       continue;
     }
     if (inBibliography) {
-      lines.push(`#par(first-line-indent: 0em, hanging-indent: 1.5em)[${typstText(para)}]`);
+      lines.push(`#par(first-line-indent: 0em, hanging-indent: 1.5em)[${typstText(plain(para))}]`);
       continue;
     }
-    const pieces: string[] = [];
-    let pos = 0;
-    for (const m of para.matchAll(/\[\^(\d+)\]/g)) {
-      pieces.push(typstText(para.slice(pos, m.index)));
-      pieces.push(`#footnote[${note(notes.get(Number(m[1]))!)}]`);
-      pos = m.index! + m[0].length;
-    }
-    pieces.push(typstText(para.slice(pos)));
-    lines.push(pieces.join(""));
+    lines.push(typstMarkdown(para, placed));
     lines.push("");
   }
   return `${lines.join("\n")}\n`;

@@ -144,6 +144,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
     refetch: "fetching captured web pages again and comparing the versions",
     "release-file": "the command line as one release file, built twice and run alone with `check`",
     report: "the coral report's committed output and stale findings",
+    "report-markup": "the Markdown of a report's manuscript, typeset by the pinned Typst",
     "report-view": "the manuscript view of a report",
     "report-view-browser": "the manuscript view in a browser",
     scale: "run time growing in proportion to a project",
