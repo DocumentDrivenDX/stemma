@@ -191,17 +191,20 @@ with. Ready means no owner decision and no collision with an open PR.
 | 24 | Citation-style wording | B12 | Doc review | S | Sonnet | Owner Q3 | FEAT-003, US-016, SD-003 | Owner |
 | 25 | `--check` exit code on layout warnings | #31 | Test | S | Sonnet | Owner Q2, #46 | `packages/cli/src/publish.ts`, CONTRACT-002 | Owner |
 | 26 | One hosted `tests` run on `main`, started by hand as ADR-007 allows, once PRs 79, 82, 83 and 86 are merged | D1 | The run's Linux and Windows jobs | S | — | PRs 79, 82, 83, 86 merged; the owner says when (Q1) | none | Owner Q1 (when) |
-| 27 | A manuscript name with a trailing dot or space, such as `report.md.`, which Windows opens as `report.md` | A2 follow-up | Test on Windows that the manuscript is refused and unchanged | S | Sonnet | PR 79 merged; slice 26 shows how Windows behaves | `packages/cli/src/publish.ts`, `tests/report.test.ts` | After 79 and 26 |
+| 27 | A manuscript name with a trailing dot or space, such as `report.md.`, which Windows opens as `report.md`; CONTRACT-006 I's sentence extended to "or a name the file system opens as one" | A2 follow-up | Test on Windows that the manuscript is refused and unchanged | S | Sonnet | PR 79 merged; slice 26 shows how Windows behaves | `packages/cli/src/publish.ts`, `tests/report.test.ts`, CONTRACT-006 | After 79 and 26 |
 | 28 | Cost on Windows (NTFS) of the capture-limit tests' large files, which are sparse on APFS and ext4 but may be written in full on NTFS | C1 follow-up | Duration and disk use of `tests/sources-capture.test.ts` in the slice 26 run | S | Sonnet | PR 82 merged; slice 26 | `tests/sources-capture.test.ts`, `tests/tiers.ts` if moved | After 82 and 26 |
 
 Slices 1 to 5, 7, 9, 12, 14 and 16 are merged or up as pull requests.
 
 Slices 26 to 28 record what review left unproven in PRs 79 and 82: nothing in
 them has run on Linux or Windows. Slice 27 needs no owner decision if Windows
-does open `report.md.` as `report.md`: CONTRACT-006 already says the manuscript
-may not be the name of a file the build writes. Slice 28 decides only where
-the tests run (fast tier, full tier, or skipped on Windows), which is a
-maintainer's choice.
+does open `report.md.` as `report.md`: CONTRACT-006 I, as PR 79 amends it,
+says the manuscript may not be, in any letter case, the name of a file the
+build writes, and slice 27 only extends that to a name the file system opens
+as one. Slice 28 decides only how the tests keep running on Windows: in the
+fast tier or `FULL_ONLY`, with large files made a Windows-specific way, or
+with a smaller limit injected into the same assertion. That is a maintainer's
+choice; skipping the tests on Windows is not an option (`AGENTS.md:11`).
 
 Building the queue changed three slices:
 
