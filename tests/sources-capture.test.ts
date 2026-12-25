@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { cpSync, existsSync, readdirSync, readFileSync, symlinkSync, truncateSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LIMITS, parsePageMap, planSourceText } from "@stemma/core";
 import { convertHtml } from "@stemma/extract";
 import { canonical, loadCorpus, sha256 } from "@stemma/records";
+import { readOriginal } from "@stemma/workspace";
 import { catalogFixture } from "./small-project.ts";
 import { temporary, WINDOWS } from "./helpers.ts";
 import { ACQUIRED, AUTHOR, Book, bundleCli, of, reef, verdicts } from "./sources-book.ts";
@@ -144,26 +145,55 @@ describe("capture limits (SD-002 hostile input limits, BR-213)", () => {
     });
   };
 
-  test("an original over 500 MiB is refused by name of the cap, and nothing is written", () => {
+  test("the caps are the ones SD-002 sets", () => {
+    expect(LIMITS).toMatchObject({ input_bytes: 500 * 1024 * 1024, parts: 5000, text_bytes: 100 * 1024 * 1024, page_map_bytes: 5 * 1024 * 1024 });
+  });
+
+  test("source convert refuses an original over 500 MiB with exit 5, names the cap, and writes nothing", () => {
     const book = new Book();
     const source = book.source("big");
     const file = book.file("big.txt", "x");
     truncateSync(file, LIMITS.input_bytes + 1);
     const before = book.files().map((f) => [f, book.read(f)]);
     const refused = book.run("source", "convert", file, "--source", source, ...AUTHOR, ...ACQUIRED);
-    expect(refused.code).not.toBe(0);
+    expect(refused.code).toBe(5);
     expect(refused.err).toContain("larger than the limit of 500 MiB");
     expect(book.files().map((f) => [f, book.read(f)])).toEqual(before);
   });
 
-  test("more than 5000 pages or sections, or more than 100 MiB of text, plans no write", () => {
-    expect(plan(LIMITS.parts)().files.length).toBeGreaterThan(0);
-    expect(plan(LIMITS.parts + 1)).toThrow(`more than the limit of ${LIMITS.parts} pages or sections`);
-    expect(plan(1, "x".repeat(LIMITS.text_bytes + 1))).toThrow("larger than the limit of 100 MiB");
+  test("an original of exactly the limit is read, and one byte more is not", () => {
+    const dir = temporary();
+    const file = join(dir, "edge.txt");
+    writeFileSync(file, "x".repeat(1024));
+    expect(readOriginal(file, 1024).bytes).toHaveLength(1024);
+    writeFileSync(file, "x".repeat(1025));
+    expect(() => readOriginal(file, 1024)).toThrow("larger than the limit of");
   });
 
-  test("a page map over 5 MiB is refused before it is read", () => {
+  test("source convert refuses a page map over 5 MiB with exit 5, names the cap, and writes nothing", () => {
+    const book = new Book();
+    const source = book.source("mapped");
+    const file = book.file("mapped.txt", "An invented line.\n");
+    const map = book.file("map.json", "");
+    truncateSync(map, LIMITS.page_map_bytes + 1);
+    const before = book.files().map((f) => [f, book.read(f)]);
+    const refused = book.run("source", "convert", file, "--source", source, "--page-map", map, ...AUTHOR, ...ACQUIRED);
+    expect(refused.code).toBe(5);
+    expect(refused.err).toContain("is larger than the limit of 5 MiB");
+    expect(book.files().map((f) => [f, book.read(f)])).toEqual(before);
+  });
+
+  test("the planner's guard: 5000 pages or sections, and part files of 100 MiB in all, plan; one more of either does not", () => {
+    expect(plan(LIMITS.parts)().files.length).toBeGreaterThan(0);
+    expect(plan(LIMITS.parts + 1)).toThrow(`more than the limit of ${LIMITS.parts} pages or sections`);
+    const partFile = (text: string) => plan(1, text)().files.find((f) => f.path.includes("/sections/"))!.text;
+    const around = Buffer.byteLength(partFile("x")) - 1;
+    expect(Buffer.byteLength(partFile("x".repeat(LIMITS.text_bytes - around)))).toBe(LIMITS.text_bytes);
+    expect(plan(1, "x".repeat(LIMITS.text_bytes - around + 1))).toThrow("larger than the limit of 100 MiB");
+  });
+
+  test("the page-map reader's guard: a map of exactly 5 MiB is parsed, and one byte more is refused", () => {
+    expect(parsePageMap(new TextEncoder().encode("[]".padEnd(LIMITS.page_map_bytes, " ")))).toEqual([]);
     expect(() => parsePageMap(new Uint8Array(LIMITS.page_map_bytes + 1))).toThrow("larger than the limit of 5 MiB");
-    expect(() => parsePageMap(new TextEncoder().encode("[]"))).not.toThrow();
   });
 });

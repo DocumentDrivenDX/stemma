@@ -30,6 +30,9 @@ notes GitHub writes from its pull requests.
   of the files it writes (`report.md`, `report.typ`, `verification.md`,
   `evidence.json`, `build/notes.json`, `report.pdf`), and writes nothing. Until
   now the build overwrote it. (#30)
+- A named input file that is refused, such as a page map, text layer or plan,
+  now says which of the three reasons applies, and names the limit when it is
+  too large, as SD-002 says a refusal does.
 - `stemma init` now changes only the project's own `.gitignore` and
   `.gitattributes`: it adds its lines to a copy and renames that into place, so
   another hard link to either file keeps its exact bytes. Existing content and

@@ -193,12 +193,22 @@ export function requireActor(options: Options, why: string): Actor {
 export function namedFile(base: string, file: string | undefined, limit: number): Uint8Array | undefined {
   if (file === undefined) return undefined;
   const path = resolve(base, file);
+  let stat;
   try {
-    const stat = statSync(path);
-    if (stat.isFile() && stat.size <= limit) return new Uint8Array(readFileSync(path));
+    stat = statSync(path);
   } catch {
+    throw new InvalidInput(`${file} cannot be read.`);
   }
-  throw new InvalidInput(`${file} cannot be read, is not a regular file, or is over the size limit.`);
+  if (!stat.isFile()) throw new InvalidInput(`${file} is not a regular file.`);
+  if (stat.size > limit) {
+    const cap = limit % 1048576 === 0 ? `${limit / 1048576} MiB` : `${limit.toLocaleString("en-US")} bytes`;
+    throw new InvalidInput(`${file} is larger than the limit of ${cap}, so it is not read.`);
+  }
+  try {
+    return new Uint8Array(readFileSync(path));
+  } catch {
+    throw new InvalidInput(`${file} cannot be read.`);
+  }
 }
 
 export function reportRecords(options: Options, results: Result[], head: string, extra: object): number {
