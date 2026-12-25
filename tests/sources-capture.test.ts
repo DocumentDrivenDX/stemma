@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { cpSync, existsSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, symlinkSync, truncateSync } from "node:fs";
 import { join } from "node:path";
-import { canonical, sha256 } from "@stemma/records";
+import { LIMITS, parsePageMap, planSourceText } from "@stemma/core";
+import { convertHtml } from "@stemma/extract";
+import { canonical, loadCorpus, sha256 } from "@stemma/records";
 import { catalogFixture } from "./small-project.ts";
 import { temporary, WINDOWS } from "./helpers.ts";
 import { ACQUIRED, AUTHOR, Book, bundleCli, of, reef, verdicts } from "./sources-book.ts";
@@ -126,5 +128,42 @@ describe("paper and recognized text (FR-9)", () => {
     const report = book.check();
     expect(report.body.verification[0]).toMatchObject({ method: "ocr", parts: 1, reviewed_by_person: 0 });
     expect(report.body.results.filter((r) => r.open).map((r) => r.check)).not.toContain("source.original");
+  });
+});
+
+describe("capture limits (SD-002 hostile input limits, BR-213)", () => {
+  const plan = (parts: number, text = "one") => {
+    const one = convertHtml("<p>one</p>");
+    const block = { ...one.parts[0]!.blocks[0]!, content: text };
+    const converted = { ...one, parts: Array.from({ length: parts }, (_, index) => ({ ...one.parts[0]!, index, blocks: [block] })) };
+    const empty = loadCorpus({ settings: { path: "stemma.json", bytes: new TextEncoder().encode(canonical({ schema: "stemma.project/0", project_id: "limits", format: 0 })) }, records: [], sources: [], manuscript: [], research: [] });
+    let n = 0;
+    return () => planSourceText(empty, {
+      converted, original: { form: "file", files: [{ sha256: sha256("x"), size: 1, media_type: "text/html" }], acquired_at: "2026-01-05T09:00:00Z" },
+      actor: { kind: "person", name: "author" }, now: new Date("2026-01-05T09:00:00Z"), token: () => `limits${String(++n).padStart(8, "0")}`,
+    });
+  };
+
+  test("an original over 500 MiB is refused by name of the cap, and nothing is written", () => {
+    const book = new Book();
+    const source = book.source("big");
+    const file = book.file("big.txt", "x");
+    truncateSync(file, LIMITS.input_bytes + 1);
+    const before = book.files().map((f) => [f, book.read(f)]);
+    const refused = book.run("source", "convert", file, "--source", source, ...AUTHOR, ...ACQUIRED);
+    expect(refused.code).not.toBe(0);
+    expect(refused.err).toContain("larger than the limit of 500 MiB");
+    expect(book.files().map((f) => [f, book.read(f)])).toEqual(before);
+  });
+
+  test("more than 5000 pages or sections, or more than 100 MiB of text, plans no write", () => {
+    expect(plan(LIMITS.parts)().files.length).toBeGreaterThan(0);
+    expect(plan(LIMITS.parts + 1)).toThrow(`more than the limit of ${LIMITS.parts} pages or sections`);
+    expect(plan(1, "x".repeat(LIMITS.text_bytes + 1))).toThrow("larger than the limit of 100 MiB");
+  });
+
+  test("a page map over 5 MiB is refused before it is read", () => {
+    expect(() => parsePageMap(new Uint8Array(LIMITS.page_map_bytes + 1))).toThrow("larger than the limit of 5 MiB");
+    expect(() => parsePageMap(new TextEncoder().encode("[]"))).not.toThrow();
   });
 });
