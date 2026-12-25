@@ -158,17 +158,17 @@ with. Ready means no owner decision and no collision with an open PR.
 | 3 | `build report` refuses a manuscript named like one of its outputs | A2 (#30) | Test: the manuscript is unchanged, exit 5, nothing written | S | Sonnet | — | `packages/cli/src/publish.ts`, a test, CONTRACT-006 I line | Now (rebase on #46 if it merges first) |
 | 4 | Test that instruction-bearing source text changes no record | C3 | New test | S | Sonnet | — | a test, `tests/tiers.ts` | Now |
 | 5 | Capture-limit tests | C1 | New tests with small limits | S | Sonnet | — | tests, `tests/tiers.ts` | Now |
-| 6 | Takeover `rules.md` test | C4 | New test | S | Sonnet | — | `tests/takeover.test.ts` | Now |
+| 6 | Takeover `rules.md` test | C4 | New test | S | Sonnet | — | `tests/takeover.test.ts` | Owner Q11 |
 | 7 | Record-loader duplicate-key and case-collision tests | C5 | New tests | S | Sonnet | — | `tests/records.test.ts` | Now |
 | 8 | CONTRACT-002 not-built marks for `catalog compact`/`repair-merge`; skill lists `discard-pending`; UF-007, architecture and SD-007 say `--changed` widens | B4, B5 | Docs test that every `notYet` command is named not built | S | Sonnet | #46, #59 merged | CONTRACT-002, `SKILL.md`, UF-007, `architecture.md`, SD-007 | After #46, #59 |
 | 9 | CONTRACT-001 proof status names the 0.10.19 pin and the generated validator table | B6 | Read against `package.json`, `tests/records.test.ts` | S | Sonnet | — | CONTRACT-001 | Now |
 | 10 | Report files section in the skill, with the coral-reefs example | A6 (#36) | `dev.sh check`; example builds | S | Sonnet | #46 merged | `skills/stemma/SKILL.md` or a new mode file | After #46 |
 | 11 | Table-row hint when a word capture fails | A5 (#34) | Test of the message | S | Sonnet | #46 merged (`sources.ts`) | `packages/core/src/passage-batch.ts`, `packages/cli/src/sources.ts`, a test | After #46 |
 | 12 | Report Typst: bold, code spans, bullet lists, then tables | A3 (#33) | Typst-compile tests; `dev.sh report-check` regenerated with `dev.sh report` | M | Opus | — | `packages/publish/src/report.ts`, tests, examples' report files (regenerated) | Now |
-| 13 | Bounded retry of transient fetch failures | A4 (#35) | Local-server tests for 429/503/timeout | M | Sonnet | #72 merged | `packages/workspace/src/fetch.ts`, a test | After #72 |
+| 13 | Bounded retry of transient fetch failures | A4 (#35) | Local-server tests for 429/503/timeout | M | Sonnet | #72 merged | `packages/workspace/src/fetch.ts`, a test | Owner Q12 |
 | 14 | Fetch redirect, size and timeout tests | C2 | New tests | S | Sonnet | #72 merged | a test | After #72 |
-| 15 | Bump `@umf/core` to 0.10.24; record digests in ADR-004 | D2 | `dev.sh docs-check`, `dev.sh all` | S | Sonnet | — | `package.json`, `bun.lock` (by `bun install`), ADR-004, DESIGN.md | Now |
-| 16 | Bump `umf-visual` to 0.12.x; regenerate diagrams with `dev.sh docs` | D2 | `dev.sh docs-check`, e2e | M | Sonnet | 15 | `package.json`, `bun.lock`, `website/generated/` | After 15 |
+| 15 | Replaced by 16: umf-visual 0.12.1 names umf-core 0.10.19 | D2 | — | — | — | — | — | — |
+| 16 | Bump `umf-visual` to 0.12.1 and drop the `@umf/core` override | D2 | `dev.sh docs-check`, `tests/diagrams.test.ts` | S | Sonnet | — | `package.json`, `bun.lock`, ADR-004, DESIGN.md | Now |
 | 17 | Tag tests with the AC and SEC IDs they exercise; a docs check lists untraced IDs | C7 | The check, run in `dev.sh check` | M | Sonnet | comment PRs #60–#63 merged | `tests/*.test.ts`, a script, `security-architecture.md` | After #60–#63 |
 | 18 | Explorer narrow-width, short-height and focus-return browser tests | C6 | Playwright in the full tier | M | Sonnet | — | `tests/explorer-appearance.test.ts` | Now |
 | 19 | Show source rights flags with the source, or "unstated" | A8 | Source-view test | M | Sonnet | — | core source view, explorer, a test | Now |
@@ -180,6 +180,21 @@ with. Ready means no owner decision and no collision with an open PR.
 | 25 | `--check` exit code on layout warnings | #31 | Test | S | Sonnet | Owner Q2, #46 | `packages/cli/src/publish.ts`, CONTRACT-002 | Owner |
 
 Slices 1 to 4 are built first, as draft pull requests.
+
+Building the queue changed three slices:
+
+- Slice 6 is not a missing test. `init` writes a `rules.md` with instructions
+  and no rule (`packages/workspace/src/index.ts:240`), so a project taken over
+  has no identified rule, while RUL-03, US-003-AC4 and SD-001 BR-105 say it has
+  starter rules that restate the skill's obligations. DIVERGENT; owner question
+  11.
+- Slice 13 changes a public contract. CONTRACT-002 B says a refused or failed
+  fetch is reported and nothing is retried another way, and
+  `tests/upstream-locations.test.ts` pins each address being asked once. A
+  bounded retry is held as an unpushed branch until owner question 12 is
+  answered.
+- Slice 15 is replaced by 16. umf-visual 0.12.1 names umf-core 0.10.19 itself,
+  so 0.10.19 stays; moving umf-visual to 0.12.1 drops the override.
 
 A downstream request that `passage find --source` refuse a citation key it
 cannot resolve needs no slice: `main` refuses it with exit 5 and names the key
@@ -216,3 +231,13 @@ error a script reads.
 10. Issue #37 asks for source tiers, price observations and estimates as new
     record kinds. Recommendation: park in `parking-lot.md` until a pilot needs
     them.
+11. `init` writes a `rules.md` with no rule, but RUL-03 and BR-105 say every
+    project, a taken-over one included, starts with identified rules that
+    restate the skill's obligations. Write starter rules, or amend RUL-03,
+    US-003-AC4 and BR-105 to say the starter holds none until the author writes
+    one? Recommendation: amend; restated obligations add nothing the skill does
+    not already hold, and `disclosure` already says when no rule has an ID.
+12. Issue #35: may a fetch ask the same address again, unchanged, after no
+    answer or a 429, 502, 503 or 504, at most three times within its 300 s and
+    honouring `Retry-After` up to a minute? CONTRACT-002 B now says nothing is
+    retried. Recommendation: yes, and say so in CONTRACT-002 B and SD-002.
