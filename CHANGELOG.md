@@ -5,6 +5,9 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- `number.present` reads the citation records of one sentence together, as it
+  reads a chapter's citations: two records that name one source give one result,
+  so a figure the source lacks is reported.
 - A `reference.implicit` finding's evidence now carries the match, `exact` or
   `near`, beside the locus of the allusive sentence: CONTRACT-002 C asks the
   finding to name the sentence, the kind and the match, and until now the

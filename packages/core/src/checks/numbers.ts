@@ -46,9 +46,9 @@ export interface SentenceNumbers {
   leftOut: LeftOut[];
 }
 
-export function readNumbers(sentence: string, quotation?: string, locators: string[] = [], sources: SourceNames[] = []): SentenceNumbers {
+export function readNumbers(sentence: string, quotations: string[] = [], locators: string[] = [], sources: SourceNames[] = []): SentenceNumbers {
   let text = sentence.replace(/“[^”]*”|"[^"]*"/g, " _ ");
-  if (quotation) text = text.split(quotation).join(" _ ");
+  for (const quotation of quotations.filter((q) => q !== "").sort((a, b) => b.length - a.length)) text = text.split(quotation).join(" _ ");
   for (const locator of locators) {
     const body = locator.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[\u2013\u2014-]/g, "[-\\u2013\\u2014]");
     text = text.replace(new RegExp(`\\b(?:pp?\\.|pages?|chapters?|ch\\.|paragraphs?)\\s*${body}`, "gi"), " _ ");
@@ -71,8 +71,8 @@ export function readNumbers(sentence: string, quotation?: string, locators: stri
   return { figures, leftOut: [...leftOut.values()] };
 }
 
-export const figuresIn = (sentence: string, quotation?: string, locator?: string): string[] =>
-  readNumbers(sentence, quotation, locator === undefined ? [] : [locator]).figures;
+export const figuresIn = (sentence: string, quotations?: string[], locator?: string): string[] =>
+  readNumbers(sentence, quotations, locator === undefined ? [] : [locator]).figures;
 
 const figurePattern = (figure: string): string => {
   const bare = figure.replace(/%$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -158,7 +158,7 @@ function sentenceNumbers(corpus: Corpus, texts: SourceTexts): { sentence: Citing
     const named = sentence.uses.flatMap((u) => (u.matches.length === 1 ? [u.matches[0]!] : []));
     if (named.length === 0 || !/\d/.test(sentence.text)) return [];
     const sources = named.map((source) => namesOf(corpus, texts, source));
-    return [{ sentence, numbers: readNumbers(sentence.text, sentence.quotation, sentence.locators, sources) }];
+    return [{ sentence, numbers: readNumbers(sentence.text, sentence.quotations, sentence.locators, sources) }];
   }));
 }
 

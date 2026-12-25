@@ -2366,7 +2366,8 @@ The rules below fill what CONTRACT-006 leaves open (assumptions).
   not bar it, as in `約37人`, and letters after the figure keep today's behavior,
   so `37km`, `37th`, and `37a` still count as the figure 37. Citations that name
   one source count once. A sentence that cites more than one source is `several_citations` for
-  each source.
+  each source. Citation records of one sentence in one document and chapter are
+  read together, as the citations of a chapter's sentence are.
 - **Numbers left out** (FR-107; TCH-01; assumptions). A number marked as a
   version, a section or standard number, or another identifier is not a figure
   to find in the source. This applies with or without a manuscript. A number is

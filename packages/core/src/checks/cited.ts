@@ -1,7 +1,7 @@
 import { type Corpus, idOf, isObject, isRetired, type JsonObject, type LoadedFile, sha256 } from "@stemma/records";
 import { type Chapter, type Citation, type Position, type Quotation } from "@stemma/manuscript";
 import type { Evidence, Result } from "../report.ts";
-import { once } from "../corpus-index.ts";
+import { grouped, once } from "../corpus-index.ts";
 import { manuscriptOf } from "../manuscript-reader.ts";
 import { active, hasManuscript, resolveCitations, sourcesByKey } from "./bibliography.ts";
 import { itemOf, subjectOf } from "./records.ts";
@@ -63,7 +63,7 @@ export interface Unattributed {
 export interface CitingSentence {
   uses: Use[];
   text: string;
-  quotation?: string;
+  quotations: string[];
   locators: string[];
   several: boolean;
 }
@@ -83,6 +83,11 @@ export const positionOf = (path: string, place: Position): Evidence =>
 const sentenceIn = (data: JsonObject) => isObject(data.sentence) && typeof data.sentence.text === "string" && typeof data.sentence.sha256 === "string"
   ? { text: data.sentence.text, sha256: data.sentence.sha256 } : undefined;
 
+function citingSentence(uses: Use[], text: string, quotations: string[]): CitingSentence {
+  const named = new Set(uses.map((u) => (u.matches.length === 1 ? idOf(u.matches[0]!)! : `key ${u.key}`)));
+  return { uses, text, quotations, several: named.size > 1, locators: uses.flatMap((u) => (u.locator ? [String(u.locator.value)] : [])) };
+}
+
 function fromRecords(corpus: Corpus, out: Cited, skip: (citation: LoadedFile) => boolean = () => false): Cited {
   const uses: Use[] = [];
   for (const { citation, key, matches } of resolveCitations(corpus)) {
@@ -100,18 +105,18 @@ function fromRecords(corpus: Corpus, out: Cited, skip: (citation: LoadedFile) =>
     out.uses.push(use);
     if (typeof data.quotation === "string") out.quoted.push({ use, text: data.quotation, locus: use.locus });
   }
-  const sharing = new Map<unknown, number>();
-  for (const use of uses) {
-    const { sentence } = use.record!.data!;
-    if (isObject(sentence)) sharing.set(sentence.sha256, (sharing.get(sentence.sha256) ?? 0) + 1);
-  }
-  for (const use of uses) {
-    const { sentence, quotation } = use.record!.data!;
-    if (!isObject(sentence) || typeof sentence.text !== "string") continue;
-    out.sentences.push({
-      uses: [use], text: sentence.text, several: sharing.get(sentence.sha256)! > 1,
-      locators: use.locator ? [String(use.locator.value)] : [], ...(typeof quotation === "string" ? { quotation } : {}),
-    });
+  const together = grouped(uses, (use) => {
+    const data = use.record!.data!;
+    const { sentence } = data;
+    return isObject(sentence) && typeof sentence.text === "string"
+      ? [JSON.stringify([data.document ?? null, chapterOf(data) ?? null, sentence.text])] : [];
+  });
+  for (const group of together.values()) {
+    const { text } = group[0]!.record!.data!.sentence as { text: string };
+    out.sentences.push(citingSentence(group, text, group.flatMap((use) => {
+      const { quotation } = use.record!.data!;
+      return typeof quotation === "string" ? [quotation] : [];
+    })));
   }
   return out;
 }
@@ -196,8 +201,7 @@ function fromChapter(corpus: Corpus, chapter: Chapter, sources: (key: string) =>
     if (chapter.blocks[sentence.block]!.quoted && blocks.some((b) => b.includes(sentence.text.replace(/^["“]|["”]$/g, "")))) continue;
     let text = sentence.text;
     for (const quotation of words.get(index) ?? []) text = text.split(quotation.text).join(" ");
-    const named = new Set(uses.map((u) => (u.matches.length === 1 ? idOf(u.matches[0]!)! : `key ${u.key}`)));
-    out.sentences.push({ uses, text, several: named.size > 1, locators: uses.flatMap((u) => (u.locator ? [String(u.locator.value)] : [])) });
+    out.sentences.push(citingSentence(uses, text, []));
   }
 }
 
