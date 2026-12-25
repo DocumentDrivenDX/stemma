@@ -255,6 +255,14 @@ describe("text-native converters (FR-84)", () => {
     expect(readZip(honest, limits).text("mimetype")).toBe("application/epub+zip");
   });
 
+  test("SEC-007 a container that lists one name twice is refused", () => {
+    const part = (text: string) => `<w:document><w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`;
+    const two = zip({ "word/document.xml": part("The reef grows."), "word/documenu.xml": part("The reef shrinks.") });
+    const twice = new Uint8Array(Buffer.from(Buffer.from(two).toString("latin1").replaceAll("word/documenu.xml", "word/document.xml"), "latin1"));
+    expect(mainOf(convertDocx(two))).toBe("The reef grows.");
+    expect(() => convertDocx(twice)).toThrow(Unconvertible);
+  });
+
   test("empty text is refused rather than captured", () => {
     for (const make of [() => convertText("  \n"), () => convertHtml("<html><body></body></html>"), () => convertMarkdown("")]) {
       expect(make).toThrow(Unconvertible);

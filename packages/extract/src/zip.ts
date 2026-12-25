@@ -30,6 +30,7 @@ export function readZip(bytes: Uint8Array, limits = ZIP_LIMITS): Zip {
     const [flags, method, packed, size] = [data.readUInt16LE(at + 8), data.readUInt16LE(at + 10), data.readUInt32LE(at + 20), data.readUInt32LE(at + 24)];
     const [nameLength, extra, comment, local] = [data.readUInt16LE(at + 28), data.readUInt16LE(at + 30), data.readUInt16LE(at + 32), data.readUInt32LE(at + 42)];
     const name = data.toString("utf8", at + 46, at + 46 + nameLength);
+    if (entries.has(name)) bad("two entries have one name");
     if (local + 30 > data.length || data.readUInt32LE(local) !== 0x04034b50) bad("a broken entry");
     const start = local + 30 + data.readUInt16LE(local + 26) + data.readUInt16LE(local + 28);
     entries.set(name, { method, size, start, packed, encrypted: (flags & 1) === 1 });
