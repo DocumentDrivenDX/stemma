@@ -813,7 +813,8 @@ project's records by `build report` (CONTRACT-002 B). Its directory holds:
   the quotation in curly double quotation marks; `[^<id>,<id>…]` is a note citing
   those quotations; `[^<ids>|<comment>]` adds the author's comment, which may hold
   `{{q:<id>}}`; `{{bibliography}}` is replaced by the bibliography. In a code
-  span or a fenced block, `{{q:<id>}}` and `[^<id>]` stay as typed.
+  span or a fenced block, or after a backslash, `{{q:<id>}}` and `[^<id>]` stay
+  as typed.
 
 Neither input may be a file the build writes: `report.md`, `report.typ`,
 `verification.md`, `evidence.json`, `report.pdf`, or `build/notes.json` in the
@@ -916,12 +917,15 @@ cited work, where its details were read, from the source record's change log. It
 is not part of the publication.
 
 **Markdown the template may hold.** `report.typ` typesets these in the author's
-own text, in the body and in a note's comment: `#`, `##`, and `###` headings,
-pipe tables with a heading row, bullet lists (nested by indent), `**bold**`,
-`*italic*`, code spans, bare links, and a backslash before a punctuation mark
-that is to be printed. All other text is escaped (G5), so any other Markdown is
-printed as typed; a fenced block is too, unless a blank line divides it, since
-the template's paragraphs end there. A table's column alignment is not kept. A
+own text, in the body and in a note's comment: `#`, `##`, and `###` headings
+(in a comment, a line in bold), pipe tables with a heading row, bullet lists
+(nested by indent), `**bold**`, `*italic*`, code spans, bare links, and a
+backslash before a punctuation mark that is to be printed. As in CommonMark, a
+code span cannot run into a line that starts a list item, a heading, or a table
+row. A fenced block is given as preformatted text, its fence lines included; one
+that holds a blank line is ordinary text, since the template's paragraphs end
+there. All other text is escaped (G5), so any other Markdown is
+printed as typed. A table's column alignment is not kept. A
 quotation's words are never read as a table, a list, bold, italic, or code: only
 the words its `italic` lists are set in italic.
 

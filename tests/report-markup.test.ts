@@ -108,11 +108,59 @@ test("a code span is one unit in the author's text, and its contents are never m
     'Files named \\*.ts and #raw("src-*.ts"); here.\n\nUse 5\\*3 and #raw("a*b"); now. #strong[#raw("**kwargs");]; is it. Call #strong[#raw("src-**");]; now. #emph[See #raw("a*b"); too];.',
     'A span #raw("one two"); wrapped.#footnote[See #raw("list[0]"); and #raw("{{q:q}}");.]',
     "\n- one\n\\* \\* \\*\n",
-    "Run this.\n\\`\\`\\`sh\nls \\-l\n\\- x {{q:q}}\n\\`\\`\\`\nThen #strong[stop];.",
+    '#raw(block: true, "```sh\\nls -l\\n- x {{q:q}}\\n```")\n]\nThen #strong[stop];.',
     'Text #strong[after]; and #raw("code");\n\n- last\n',
   ]) expect(typ).toContain(set);
   expect(files["report.md"]).toContain("\`{{q:q}}\` and \`[^q]\`");
   expect(await printedOf(typ)).toContain("Files named *.ts and src-*.ts here. Use 5*3 and a*b now. **kwargs is it.");
+}, 120_000);
+
+test("a marker after a backslash, or in code that runs over lines, stays as typed", () => {
+  const typed = [
+    "Escaped \\[^q] and \\{{q:q}}.",
+    "A span `one\n2. {{q:q}}\n| [^q] |\nend` here.",
+    "~~~sh\n# {{q:q}} [^q]\n```js\n~~~",
+  ];
+  const files = build(`${typed.join("\n\n")}\n\nLast.[^|Run \\{{q:q}}:\n\`\`\`sh\nls list[0] {{q:q}} [^q]\n\`\`\`]\n\nNext.[^|~~~\n- [^q] {{q:q}}\n~~~]\n`);
+  for (const text of typed) expect(files["report.md"]).toContain(text);
+  expect(files["report.md"]).not.toContain(QUOTED);
+  const typ = files["report.typ"]!;
+  for (const set of [
+    "Escaped \\[^q\\] and {{q:q}}.",
+    'A span #raw("one 2. {{q:q}} | [^q] | end"); here.',
+    '#raw(block: true, "~~~sh\\n# {{q:q}} [^q]\\n```js\\n~~~")',
+    '#raw(block: true, "```sh\\nls list[0] {{q:q}} [^q]\\n```")',
+    '#raw(block: true, "~~~\\n- [^q] {{q:q}}\\n~~~")',
+  ]) expect(typ).toContain(set);
+});
+
+test("a line that starts a list item, a heading or a table row ends a code span, so a marker there is read", () => {
+  for (const line of ["- {{q:q}}`", "1. {{q:q}}`", "## {{q:q}}`", "| {{q:q}}` |\n|---|"]) {
+    expect(build(`A stray \` mark\n${line}\n`)["report.md"], line).toContain(QUOTED);
+  }
+});
+
+test("headings after other lines and in a comment, and fenced text, are typeset", async () => {
+  const typ = build(`Prose first.
+## A later heading
+More prose.
+
+### Steps
+\`\`\`sh
+# a shell comment
+1. *one*
+7. two  apart
+\`\`\`
+
+A call f(*a, **k) g(**a, **b) here.[^q|### In a note
+Its words.]
+`)["report.typ"]!;
+  expect(typ).toContain("Prose first.\n\n== A later heading\nMore prose.\n");
+  expect(typ).toContain('#raw(block: true, "```sh\\n# a shell comment\\n1. *one*\\n7. two  apart\\n```")');
+  expect(typ).toContain("f(\\*a, \\*\\*k) g(\\*\\*a, \\*\\*b) here.");
+  expect(typ).toContain("\n#strong[In a note]\n\nIts words.]");
+  const printed = await printedOf(typ);
+  for (const shown of ["Prose first. A later heading More prose.", "# a shell comment 1. *one* 7. two", "In a note Its words."]) expect(printed).toContain(shown);
 }, 120_000);
 
 test("only the words a quotation's list names are set in italic, in the body and in a note", async () => {

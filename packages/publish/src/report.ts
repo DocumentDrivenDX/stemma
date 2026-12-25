@@ -52,16 +52,55 @@ function indentLeftOut(view: TextView, passage: JsonObject, layout: LayoutPiece[
 }
 export interface Note { number: number; clusters: Cluster[]; passages: string[]; inline: string[]; comment?: string; text: string }
 
-const LINE_OPENS = /\n\s*(?:[-*+]\s|\d+[.)]\s|\|)/.source;
 const codeSpan = (ticks: string): string => {
   const close = `(?<!\`)\\k<${ticks}>(?!\`)`;
-  return `(?<!\`)(?<${ticks}>\`+)(?!\`)(?:(?!${close}|${LINE_OPENS}).)+${close}`;
+  return `(?<!\`)(?<${ticks}>\`+)(?!\`)(?:(?!${close})[^\\u0002])+${close}`;
 };
-const FENCE = /^ {0,3}(?<fence>`{3,}|~{3,})[^`\n]*\n(?:(?! {0,3}\k<fence>)[^\n]*\n)* {0,3}\k<fence>[`~]*[ \t]*$/m;
-const MARKERS = new RegExp([
-  /\\[\\`]/.source, FENCE.source, codeSpan("ticks"), /\{\{q:(?<quotation>[A-Za-z0-9-]+)\}\}/.source,
-  String.raw`\[\^(?<ids>[A-Za-z0-9,-]*)(?:\|(?<comment>(?:\\[\\\`]|${codeSpan("inner")}|(?!${codeSpan("opens")})[^\]{]|\{\{q:[A-Za-z0-9-]+\}\})*))?\]`,
-].join("|"), "gms");
+const ESCAPED = /\\(?<escaped>[!-/:-@[-`{-~])/.source;
+const CODE_OR_ESCAPED = new RegExp(`${ESCAPED}|${codeSpan("ticks")}`, "g");
+const FENCE = /(?:^|(?<=\[\^[A-Za-z0-9,-]*\|)) {0,3}(?<fence>`{3,}|~{3,})(?![`~])[^`\n]*\n(?:[^\n]*\n)*? {0,3}\k<fence>[`~]*[ \t]*(?:$|(?=\]))/gm;
+const MARKERS = /\{\{q:(?<quotation>[A-Za-z0-9-]+)\}\}|\[\^(?<ids>[A-Za-z0-9,-]*)(?:\|(?<comment>(?:[^\]{]|\{\{q:[A-Za-z0-9-]+\}\})*))?\]/g;
+
+const HEADING = /^#{1,3} /;
+const BULLET = /^(\s*)[-*+]\s+(?=\S)/;
+const BREAK = /^\s*([-*+])(?:\s*\1)+\s*$/;
+const NUMBERED = /^\s*(\d+)[.)]\s/;
+const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+
+const isBullet = (line: string): boolean => BULLET.test(line) && !BREAK.test(line);
+const rowCells = (line: string): string[] => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll("\\|", "|"));
+
+interface MarkdownBlock { kind: "heading" | "table" | "bullet" | "numbered" | "text"; lines: string[] }
+
+function markdownBlocks(text: string): MarkdownBlock[] {
+  const lines = text.split("\n");
+  const blocks: MarkdownBlock[] = [];
+  const opensTable = (i: number) => lines[i]!.includes("|") && lines[i + 1]?.includes("|") === true
+    && TABLE_RULE.test(lines[i + 1]!) && rowCells(lines[i]!).length === rowCells(lines[i + 1]!).length;
+  const opens = (i: number, last?: MarkdownBlock): MarkdownBlock["kind"] | undefined => {
+    const line = lines[i]!;
+    if (last?.kind === "table" && last.lines.length === 1) return undefined;
+    if (HEADING.test(line)) return "heading";
+    if (last?.kind === "table" && line.includes("|") && !isBullet(line)) return undefined;
+    if (opensTable(i)) return "table";
+    if (isBullet(line)) return "bullet";
+    const number = NUMBERED.exec(line)?.[1];
+    if (number !== undefined && (last?.kind !== "text" || number === "1")) return "numbered";
+    return !last || last.kind === "heading" || last.kind === "table" || (last.kind === "bullet" && BREAK.test(line)) ? "text" : undefined;
+  };
+  lines.forEach((line, i) => {
+    const kind = opens(i, blocks.at(-1));
+    if (kind) blocks.push({ kind, lines: [line] });
+    else blocks.at(-1)!.lines.push(line);
+  });
+  return blocks;
+}
+
+const hide = (text: string): string => text.replace(/[^\n]/g, "\u0002");
+const hideFences = (text: string): string => text.replace(FENCE, hide);
+const hideCode = (text: string): string => markdownBlocks(hideFences(text))
+  .flatMap(({ kind, lines }) => (kind === "table" ? lines : [lines.join("\n")]))
+  .map((run) => run.replace(CODE_OR_ESCAPED, hide)).join("\n");
 const WORD = "[\\p{L}\\p{N}\\p{M}_]";
 
 export function pageRange(a: string, b: string): string {
@@ -279,7 +318,7 @@ export function assemble(manuscript: string, resolve: Resolve): Assembly {
       return { kind: "quotation", id };
     };
     let pos = 0;
-    for (const m of para.matchAll(MARKERS)) {
+    for (const m of hideCode(para).matchAll(MARKERS)) {
       const { quotation: quotedId, ids: listed, comment: remark } = m.groups!;
       if (quotedId === undefined && listed === undefined) continue;
       text(para.slice(pos, m.index));
@@ -292,15 +331,16 @@ export function assemble(manuscript: string, resolve: Resolve): Assembly {
       let comment: Segment[] | undefined;
       if (remark) {
         comment = [];
+        const written = para.slice(pos - 1 - remark.length, pos - 1);
         let at = 0;
         for (const q of remark.matchAll(MARKERS)) {
           const id = q.groups!.quotation;
           if (id === undefined) continue;
-          if (q.index > at) comment.push({ kind: "text", text: remark.slice(at, q.index) });
+          if (q.index > at) comment.push({ kind: "text", text: written.slice(at, q.index) });
           comment.push(quotation(id, "a note"));
           at = q.index + q[0].length;
         }
-        if (at < remark.length) comment.push({ kind: "text", text: remark.slice(at) });
+        if (at < remark.length) comment.push({ kind: "text", text: written.slice(at) });
       }
       const number = notes.length + 1;
       const citations: AssembledNote["citations"] = [];
@@ -490,11 +530,12 @@ const typstQuoted = (text: string, italic: string[] = []): string => quotationRu
     : run.text.split(/(https?:\/\/\S+?(?=[.,;)]?(?:\s|$)))/).map((piece, i) => (i % 2 === 1 ? typstLink(piece) : escapeTypst(piece))).join(""))).join("");
 
 const unit = (name: string, other: string): string => `${codeSpan(`${name}Span`)}|\\\\.|(?!${codeSpan(`${name}Opens`)})${other}`;
+const CLOSES = String.raw`(?<!\s|[!-/:-@[-\`{-~](?=\*+\w))`;
 const INLINE = new RegExp([
-  /\\(?<escaped>[!-/:-@[-`{-~])/,
+  ESCAPED,
   codeSpan("ticks"),
-  String.raw`\*\*(?!\s)(?<bold>(?:${unit("bold", String.raw`[^\\]`)})+?)(?<!\s)\*\*(?!\*)`,
-  String.raw`(?<!\*)\*(?![\s*])(?<italic>(?:${unit("italic", String.raw`[^*\\]`)}|\*\*(?:${unit("within", String.raw`[^*\\]`)})+\*\*)+)(?<!\s)\*(?!\*)`,
+  String.raw`\*\*(?!\s)(?<bold>(?:${unit("bold", String.raw`[^\\]`)})+?)${CLOSES}\*\*(?!\*)`,
+  String.raw`(?<!\*)\*(?![\s*])(?<italic>(?:${unit("italic", String.raw`[^*\\]`)}|\*\*(?:${unit("within", String.raw`[^*\\]`)})+\*\*)+)${CLOSES}\*(?!\*)`,
   /(?<url>https?:\/\/[^\s`]+?)(?=[.,;)]?(?:\s|$|`|\[\^\d+\]|\u0001))/,
   /\[\^(?<note>\d+)\]/,
   /\u0001(?<quotation>[A-Za-z0-9-]+)\u0001/,
@@ -521,52 +562,42 @@ function typstInline(text: string, placed: Placed): string {
   return out.join("");
 }
 
-const BULLET = /^(\s*)[-*+]\s+(?=\S)/;
-const BREAK = /^\s*([-*+])(?:\s*\1)+\s*$/;
-const isBullet = (line: string): boolean => BULLET.test(line) && !BREAK.test(line);
-const NUMBERED = /^\s*\d+[.)]\s/;
-const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
-
-const rowCells = (line: string): string[] => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll("\\|", "|"));
-
-function typstMarkdown(text: string, placed: Placed): string {
-  const fence = FENCE.exec(text);
-  if (fence) {
-    const [before, after] = [text.slice(0, fence.index), text.slice(fence.index + fence[0].length)]
-      .map((part) => (part === "" ? "" : typstMarkdown(part.replace(/^\n|\n$/g, ""), placed)));
-    return [before, escapeTypst(fence[0]), after].filter(Boolean).join("\n");
-  }
-  const lines = text.split("\n");
+function typstMarkdown(text: string, place: "body" | "note", placed: Placed): string {
   const out: string[] = [];
-  const opensTable = (i: number) => lines[i]!.includes("|") && lines[i + 1]?.includes("|") === true
-    && TABLE_RULE.test(lines[i + 1]!) && rowCells(lines[i]!).length === rowCells(lines[i + 1]!).length;
-  const take = (from: number, goesOn: (i: number) => boolean): string[] => {
-    let end = from;
-    while (end < lines.length && goesOn(end)) end++;
-    return lines.slice(from, end);
+  const set = (part: string) => {
+    const words = part.replace(/^\n|\n$/g, "");
+    if (words !== "") out.push(...markdownBlocks(words).map((block) => typstOf(block, placed)));
   };
-  for (let i = 0; i < lines.length;) {
-    if (opensTable(i)) {
-      const rows = take(i + 2, (n) => lines[n]!.includes("|") && !isBullet(lines[n]!));
-      const cells = [lines[i]!, ...rows].map(rowCells);
-      const width = Math.max(...cells.map((row) => row.length));
-      const [head, ...body] = cells.map((row) => Array.from({ length: width }, (_, n) => `[${typstInline(row[n] ?? "", placed)}]`));
-      out.push(typstTable([head!], body));
-      i += 2 + rows.length;
-      continue;
-    }
-    const bullet = isBullet(lines[i]!) ? BULLET.exec(lines[i]!) : null;
-    const more = take(i + 1, (n) => !isBullet(lines[n]!) && !opensTable(n) && !(bullet && (NUMBERED.test(lines[n]!) || BREAK.test(lines[n]!))));
-    const own = [lines[i]!, ...more];
-    out.push(bullet ? `${bullet[1]}- ${typstInline(own.map((line) => line.trim()).join(" ").replace(BULLET, ""), placed)}` : typstInline(own.join("\n"), placed));
-    i += own.length;
+  let pos = 0;
+  for (const fence of text.matchAll(FENCE)) {
+    set(text.slice(pos, fence.index));
+    out.push(typstBlock({ kind: "code", text: fence[0] }, place, escapeTypst));
+    pos = fence.index + fence[0].length;
   }
+  set(text.slice(pos));
   return out.join("\n");
 }
 
+function typstOf({ kind, lines }: MarkdownBlock, placed: Placed): string {
+  if (kind === "heading") return `\n#strong[${typstInline(lines[0]!.replace(HEADING, ""), placed)}]\n`;
+  if (kind === "table") {
+    const cells = lines.filter((_, i) => i !== 1).map(rowCells);
+    const width = Math.max(...cells.map((row) => row.length));
+    const [head, ...body] = cells.map((row) => Array.from({ length: width }, (_, n) => `[${typstInline(row[n] ?? "", placed)}]`));
+    return typstTable([head!], body);
+  }
+  if (kind === "bullet") return `${BULLET.exec(lines[0]!)![1]}- ${typstInline(lines.map((line) => line.trim()).join(" ").replace(BULLET, ""), placed)}`;
+  return typstInline(lines.join("\n"), placed);
+}
+
 function headingsApart(text: string): string[] {
-  const end = text.indexOf("\n");
-  return end < 0 || !/^#{1,3} /.test(text) ? [text] : [text.slice(0, end), ...headingsApart(text.slice(end + 1))];
+  const out: string[] = [];
+  let pos = 0;
+  for (const m of hideFences(text).matchAll(/^#{1,3} [^\n]*/gm)) {
+    out.push(text.slice(pos, m.index), m[0]);
+    pos = m.index + m[0].length;
+  }
+  return [...out, text.slice(pos)].map((part) => part.replace(/^\n|\n$/g, "")).filter((part) => part !== "");
 }
 
 function toTypst(body: Part[], notes: Map<number, NoteParts>, quotations: Map<string, Rendered>, bibliography: Set<string>): string {
@@ -597,7 +628,7 @@ function toTypst(body: Part[], notes: Map<number, NoteParts>, quotations: Map<st
     note: (number) => {
       const { cited, comment } = notes.get(number)!;
       const set = (parts: Part[], text: (words: string) => string) => parts.map((p) => (typeof p === "string" ? text(p.trim()) : blocks(p, "note")));
-      return `#footnote[${[...set(cited, citation), ...set(comment, (words) => typstMarkdown(words, placed))].join("\n\n")}]`;
+      return `#footnote[${[...set(cited, citation), ...set(comment, (words) => typstMarkdown(words, "note", placed))].join("\n\n")}]`;
     },
   };
   let previous = "";
@@ -630,7 +661,7 @@ function toTypst(body: Part[], notes: Map<number, NoteParts>, quotations: Map<st
       lines.push(`== ${typstInline(para.slice(3), placed)}`);
       continue;
     }
-    lines.push(typstMarkdown(para, placed));
+    lines.push(typstMarkdown(para, "body", placed));
     lines.push("");
   }
   return `${lines.join("\n")}\n`;
