@@ -34,6 +34,15 @@ export interface Original { bytes: Uint8Array; sha256: string; size: number; med
 
 const starts = (bytes: Uint8Array, ...values: number[]) => values.every((v, i) => bytes[i] === v);
 
+function openingOf(text: string): string {
+  for (let at = 0; ; ) {
+    at += text.slice(at).search(/\S|$/);
+    const end = text.startsWith("<!--", at) ? text.indexOf("-->", at) : -1;
+    if (end < 0) return text.slice(at, at + 1000).toLowerCase();
+    at = end + 3;
+  }
+}
+
 export function mediaType(bytes: Uint8Array, name: string): string | undefined {
   const head = new TextDecoder("latin1").decode(bytes.subarray(0, 4096));
   if (head.startsWith("%PDF-")) return "application/pdf";
@@ -52,9 +61,10 @@ export function mediaType(bytes: Uint8Array, name: string): string | undefined {
     return undefined;
   }
   if (/[\u0000-\u0008\u000b\u000e-\u001f]/.test(text) || text.startsWith("{\\rtf")) return undefined;
-  const opening = text.slice(0, 1000).trimStart().toLowerCase();
+  const opening = openingOf(text);
   if (opening.startsWith("<!doctype html") || opening.startsWith("<html")) return "text/html";
   if (opening.startsWith("<?xml") && /<html[\s>]/.test(opening)) return "application/xhtml+xml";
+  if (/^\.html?$/i.test(extname(name))) return "text/html";
   return /^\.(md|markdown)$/i.test(extname(name)) ? "text/markdown" : "text/plain";
 }
 

@@ -345,6 +345,20 @@ describe("text that is not held (FR-104)", () => {
     expect(book.check().body.label).toBe("checked_clean");
   });
 
+  test("a page recorded as plain text is restored as plain text from what its address gives", async () => {
+    const book = new Book();
+    const source = book.source("reefpage");
+    const content = "<title>Reefs</title>\n\nThe reef was old.\n";
+    book.file("reef.txt", content);
+    const plan = book.file("plan.json", JSON.stringify({ captures: [{ source, file: "reef.txt", url: LIVE, retrieved_at: "2026-01-05T09:00:00Z" }] }));
+    expect(book.run("ingest", "--plan", plan, ...AUTHOR).code).toBe(0);
+    const text = dropText(book);
+    forget(book);
+    fakeFetch({ [LIVE]: { body: `${content}\n` } });
+    await runIngest(book, { fetch: true });
+    for (const [name, held] of Object.entries(text)) expect(book.read(`sources/reefpage/sections/${name}`)).toBe(held);
+  });
+
   test("when no address gives the original or its text, nothing is written", async () => {
     const { book } = cited();
     dropText(book);
