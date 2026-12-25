@@ -800,7 +800,10 @@ with links to its sources (CONTRACT-005 L), from the same assembly that writes
 Before the manuscript reader exists, a report is built from a template and the
 project's records by `build report` (CONTRACT-002 B). Its directory holds:
 
-- `report.json`: `manuscript` (the template's file name), `quotations` (each with
+- `report.json`: `manuscript` (the template's file name, which may not be the
+  name of a file the build writes: `report.md`, `report.typ`, `verification.md`,
+  `evidence.json`, `build/notes.json` or `report.pdf`; the build refuses it and
+  writes nothing), `quotations` (each with
   an `id`, `cites` (a citation key), `passages` (passage IDs in order, with an
   optional `join` string and `join_note`), and optional `note` (the passage is a
   note on its page: the locator gains `n`), `corrections` (`was`, `now`, `by`,

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { CITEPROC_VERSION, type CiteItem, formatCitations, LOCALE, problemWords, STYLE, technicalWords } from "@stemma/cite";
 import { InvalidInput, runChecks } from "@stemma/core";
 import { storeForChecks } from "./restricted-store.ts";
@@ -78,6 +78,10 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   const include = Array.isArray(settings.bibliography_include) ? settings.bibliography_include.map(String) : [];
   const name = spec.manuscript;
   const segments = name.split("/");
+  const outputNames = ["report.md", "report.typ", "verification.md", "evidence.json", "build/notes.json", "report.pdf"];
+  if (outputNames.includes(posix.normalize(name))) {
+    throw new InvalidInput(`The template that ${rel}/report.json names, "${name}", has the same name as a file the build writes, so the build would overwrite it. Rename the template (for example manuscript.md), update "manuscript" in ${rel}/report.json, and run the build again. Nothing was written.`);
+  }
   const templatePath = join(base, ...segments);
   const confined = !name.includes("\\") && !name.includes("\0") && !/^[A-Za-z]:/.test(name)
     && !segments.some((segment) => segment === "" || segment === "." || segment === "..");

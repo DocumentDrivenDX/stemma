@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { builtCli, copyExample, ROOT, temporary } from "./helpers.ts";
 
@@ -46,4 +46,26 @@ describe("the worked example's research report", () => {
     expect(notes.length).toBe(75);
     for (const note of notes) expect(note, note.slice(0, 40)).toMatch(/^\[\^\d+\]: “/);
   });
+});
+
+describe("a manuscript named like a build output", () => {
+  for (const name of ["report.md", "./report.md", "build/notes.json"]) {
+    for (const check of [false, true]) {
+      test(`${name}${check ? " with --check" : ""} is refused and nothing is written`, () => {
+        const folder = join(copy, `refused-${name.replace(/\W/g, "-")}${check ? "-check" : ""}`);
+        mkdirSync(folder, { recursive: true });
+        const target = join(folder, name.replace("./", ""));
+        mkdirSync(dirname(target), { recursive: true });
+        const body = "# Mine\n\n{{bibliography}}\n";
+        writeFileSync(target, body);
+        writeFileSync(join(folder, "report.json"), JSON.stringify({ manuscript: name, quotations: [] }));
+        const before = readdirSync(folder, { recursive: true }).map(String).sort();
+        const done = run("build", "report", basename(folder), ...(check ? ["--check"] : []));
+        expect(done.exitCode).toBe(5);
+        expect(done.stderr.toString() + done.stdout.toString()).toContain("would overwrite it");
+        expect(readFileSync(target, "utf8")).toBe(body);
+        expect(readdirSync(folder, { recursive: true }).map(String).sort()).toEqual(before);
+      }, 60_000);
+    }
+  }
 });
