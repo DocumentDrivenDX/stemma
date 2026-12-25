@@ -49,12 +49,12 @@ describe("the worked example's research report", () => {
 });
 
 describe("a manuscript named like a build output", () => {
-  for (const name of ["report.md", "./report.md", "Report.MD", "build/notes.json"]) {
+  for (const [index, name] of ["report.md", "Report.MD", "BUILD/Notes.JSON", "evidence.jſon"].entries()) {
     for (const check of [false, true]) {
       test(`${name}${check ? " with --check" : ""} is refused and nothing is written`, () => {
-        const folder = join(copy, `refused-${name.replace(/\W/g, "-")}${check ? "-check" : ""}`);
+        const folder = join(copy, `refused-${index}${check ? "-check" : ""}`);
         mkdirSync(folder, { recursive: true });
-        const target = join(folder, name.replace("./", ""));
+        const target = join(folder, name);
         mkdirSync(dirname(target), { recursive: true });
         const body = "# Mine\n\n{{bibliography}}\n";
         writeFileSync(target, body);
@@ -62,7 +62,9 @@ describe("a manuscript named like a build output", () => {
         const before = readdirSync(folder, { recursive: true }).map(String).sort();
         const done = run("build", "report", basename(folder), ...(check ? ["--check"] : []));
         expect(done.exitCode).toBe(5);
-        expect(done.stderr.toString() + done.stdout.toString()).toContain("would overwrite it");
+        const said = done.stderr.toString() + done.stdout.toString();
+        expect(said).toContain("would overwrite it");
+        expect(said.match(/Nothing was written/g)).toHaveLength(1);
         expect(readFileSync(target, "utf8")).toBe(body);
         expect(readdirSync(folder, { recursive: true }).map(String).sort()).toEqual(before);
       }, 60_000);

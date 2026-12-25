@@ -79,8 +79,8 @@ export async function buildReportCommand(options: Options, dir: string | undefin
   const name = spec.manuscript;
   const segments = name.split("/");
   const outputNames = ["report.md", "report.typ", "verification.md", "evidence.json", "build/notes.json", "report.pdf"];
-  if (outputNames.includes(posix.normalize(name).toLowerCase())) {
-    throw new InvalidInput(`The template that ${rel}/report.json names, "${name}", has the same name as a file the build writes, so the build would overwrite it. Rename the template (for example manuscript.md), update "manuscript" in ${rel}/report.json, and run the build again. Nothing was written.`);
+  if (outputNames.includes(posix.normalize(name).normalize("NFKC").toUpperCase().toLowerCase())) {
+    throw new InvalidInput(`The template that ${rel}/report.json names, "${name}", has the same name as a file the build writes, so the build would overwrite it. Rename the template (for example manuscript.md), update "manuscript" in ${rel}/report.json, and run the build again.`);
   }
   const templatePath = join(base, ...segments);
   const confined = !name.includes("\\") && !name.includes("\0") && !/^[A-Za-z]:/.test(name)
