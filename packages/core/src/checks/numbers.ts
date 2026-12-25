@@ -50,16 +50,17 @@ const SLASH_DATE = `(?:${MONTH_NUMBER}/${DAY}|${DAY}/${MONTH_NUMBER})/\\d{4}`;
 const NUMERIC_DATE = `(?:${ISO_DATE}|${SLASH_DATE})`;
 const DATES = [
   new RegExp(`(?<![\\p{L}\\p{N}.,/–-])${DAY}\\s*[-–]\\s*${DAY}\\s?${MONTH}\\b`, "gu"),
-  new RegExp(`(?<![\\d/-]|\\d[.,–])${NUMERIC_DATE}(?:–${NUMERIC_DATE})?(?![\\d/-]|[.,–]\\d)`, "gu"),
+  new RegExp(`(?<![\\d/-]|\\d[.,]|\\d[/–-]+)${NUMERIC_DATE}(?:–${NUMERIC_DATE})?(?![\\d/-]|[.,]\\d|[/–-]+\\d)`, "gu"),
 ];
-const MONTH_DAY = new RegExp(`(?<![\\p{L}\\p{N}])([Oo][Nn]\\s+)?${MONTH}\\s+${DAY}(?:\\s*[-–]\\s*${DAY})?(?![\\d/]|[.,:]\\d|\\s?%|\\s*[-–]\\s*\\d)`, "gu");
-const PUNCTUATION_OR_ARTICLE = /^(?:\s*[.,;:!?)\]»…](?!\d)|\s+(?:the|an?)\b)/i;
+const MONTH_DAYS = ["", `\\s*[-–]\\s*${DAY}`].map((rangeEnd) =>
+  new RegExp(`(?<![\\p{L}\\p{N}])([Oo][Nn]\\s+)?${MONTH}\\s+${DAY}${rangeEnd}(?![\\d/]|[.,:]\\d|\\s?%|[-–]+\\d)`, "gu"));
+const PUNCTUATION_OR_ARTICLE = /^(?:\s*[.,;:!?)\]»…](?!\d)|\s+-+\s|\s*-+\s*$|\s+(?:the|an?)\b)/i;
 const DATE_GOES_ON = new RegExp(`^(?:\\s*-\\s*${MONTH}\\b|\\s+(?:1[5-9]|20)\\d\\d\\b(?![.,]\\d))`);
 
 interface Span { start: number; end: number }
 
 function datesIn(text: string): Span[] {
-  const monthFirst = [...text.matchAll(MONTH_DAY)].filter((m) => {
+  const monthFirst = MONTH_DAYS.flatMap((days) => [...text.matchAll(days)]).filter((m) => {
     const after = text.slice(m.index + m[0].length);
     return m[1] !== undefined || AFTER_LIST_NUMBER.test(after) || PUNCTUATION_OR_ARTICLE.test(after) || DATE_GOES_ON.test(after);
   });

@@ -266,6 +266,10 @@ describe("metadata and identifiers (FR-86)", () => {
       ["Part 1850-05-03\u20131850-05-07-09 failed.", ["05", "03", "07", "09"]], ["Part 09-1850-05-03\u20131850-05-07 failed.", ["09", "05", "03", "07"]],
       ["Part 03/05/1850\u201307/05/1850/9 failed.", ["03", "05", "07", "9"]], ["Part 7/03/05/1850\u201307/05/1850 failed.", ["7", "03", "05", "07"]],
       ["It began May 3 ; then stopped.", []], ["It began May 3 - then stopped.", []], ["It began May 3\u2026", []], ["In May 3 'tall' boats sank.", ["3"]],
+      ["On May 3 \u2013 40 boats sank.", ["40"]], ["On May 3 - 40 boats sank.", ["40"]], ["It began May 3 \u2013 12 boats sank.", ["12"]],
+      ["From May 3 \u2013 5, it rained.", []], ["On May 3 \u2013 5% sank.", ["5%"]], ["In May 3\u2013\u20135 boats sank.", ["3", "5"]],
+      ["It began May 3 -", []], ["It began May 3 -- 40 boats sank.", ["40"]], ["In May 3- and 5-foot boats sank.", ["3", "5"]],
+      ["Part 1850-05-03\u2013\u20131850-05-07 failed.", ["05", "03", "07"]], ["Part 03/05/1850\u2013-07/05/1850 failed.", ["03", "05", "07"]],
     ] as const) expect([sentence, figuresIn(sentence)]).toEqual([sentence, [...figures]]);
   });
 
