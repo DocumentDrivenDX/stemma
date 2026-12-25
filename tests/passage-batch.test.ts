@@ -90,6 +90,15 @@ describe("words that are cells of one table row", () => {
     expect(book.run("passage", "find", "--source", source, "Bob's 12.4%").out).toContain("--row 'Bob'\\''s $HOME `plan`' --table 'Databases in use'");
     expect(book.run("passage", "find", "--source", source, "pad 48.2%").out).toContain("--row='-5 dB pad' --table 'Databases in use'");
   }, 60_000);
+
+  test("are matched with quotation marks folded, and give an address where the label cannot be typed", () => {
+    const { book, source } = project(SURVEY.replace("Toy Store", "A \u201cboxed\u201d store").replace(">Invented SQL<", ">zero\u200bwidth<"));
+    expect(book.run("passage", "find", "--source", source, 'A "boxed" store 12.4%').out).toContain("--row 'A \u201cboxed\u201d store'");
+    const hidden = book.run("passage", "find", "--source", source, "48.2%").out;
+    expect(hidden).not.toContain("--row");
+    const address = /--address (\S+) \(its label/.exec(hidden)![1]!;
+    expect(book.run("passage", "capture", "--address", address, ...AUTHOR).code).toBe(0);
+  }, 60_000);
 });
 
 describe("many passages in one run", () => {

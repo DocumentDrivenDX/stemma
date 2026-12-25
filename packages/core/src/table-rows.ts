@@ -1,7 +1,9 @@
 import { blockText, tableRows } from "@stemma/records";
 import { once } from "./corpus-index.ts";
+import { foldQuotation } from "./matching/quote-fold.ts";
 import { addressText, type FoundPassage, parseAddress, resolveSpan } from "./passages.ts";
 import { blockSpans, type SourceTexts, type TextView } from "./matching/texts.ts";
+import { printable } from "./render.ts";
 
 export interface NamedRow {
   view: TextView;
@@ -14,6 +16,8 @@ export interface NamedRow {
 }
 
 export const sameWords = (text: string): string => text.normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
+
+const searchedWords = (text: string): string => sameWords(foldQuotation(text).text);
 
 const inTable = (row: NamedRow, table: string | undefined): boolean =>
   table === undefined || [row.caption, row.heading].some((words) => words !== undefined && sameWords(words).includes(sameWords(table)));
@@ -74,7 +78,7 @@ const option = (name: string, value: string): string => `${name}${value.startsWi
 export function rowHint(texts: SourceTexts, source: string, named: string, words: string, given: FoundPassage[]): string | undefined {
   if (given.length > 1) return undefined;
   const { rows } = bodyRows(texts, source);
-  const wanted = sameWords(words);
+  const wanted = searchedWords(words);
   let fit: NamedRow[];
   let said = "These words are of a table row.";
   if (given[0]) {
@@ -83,14 +87,14 @@ export function rowHint(texts: SourceTexts, source: string, named: string, words
     if (address.stream !== "main") return undefined;
     const { start, end } = resolveSpan(texts.view(text)!, address);
     fit = rows.filter((row) => row.view.id === text && row.start <= start && end <= row.end
-      && row.cells.some((cell) => sameWords(cell).includes(sameWords(exact))));
+      && row.cells.some((cell) => searchedWords(cell).includes(searchedWords(exact))));
     said = "These words are in one cell of a table row.";
   } else {
     const holds = (row: NamedRow): boolean => {
-      const held = new Set(sameWords(row.cells.join(" ")).split(" "));
+      const held = new Set(searchedWords(row.cells.join(" ")).split(" "));
       return wanted.split(" ").every((word) => held.has(word));
     };
-    const labelled = rows.filter((row) => `${wanted} `.startsWith(`${sameWords(row.cells[0] ?? "")} `));
+    const labelled = rows.filter((row) => `${wanted} `.startsWith(`${searchedWords(row.cells[0] ?? "")} `));
     fit = labelled.filter(holds);
     if (fit.length === 0) fit = rows.filter(holds);
     if (fit.length === 0) {
@@ -107,8 +111,12 @@ export function rowHint(texts: SourceTexts, source: string, named: string, words
     if (tried.has(key)) continue;
     tried.add(key);
     if (rowsNamed(texts, source, label, table).length !== 1) continue;
-    const flags = [option("--row", label), ...(table !== undefined ? [option("--table", table)] : [])].join(" ");
-    forms.push(`${flags} (in --input: ${JSON.stringify({ source: named, row: label, table })})`);
+    if ([label, table ?? ""].some((name) => printable(name) !== name)) {
+      forms.push(`--address ${row.address} (its label or table name cannot be typed as printed)`);
+    } else {
+      const flags = [option("--row", label), ...(table !== undefined ? [option("--table", table)] : [])].join(" ");
+      forms.push(`${flags} (in --input: ${JSON.stringify({ source: named, row: label, table })})`);
+    }
     if (forms.length === 3) break;
   }
   if (forms.length === 0) return undefined;
