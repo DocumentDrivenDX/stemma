@@ -6,7 +6,7 @@ import { type Browser, chromium } from "@playwright/test";
 import { canonical } from "@stemma/records";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { toRecords } from "./explorer-views.ts";
-import { builtCli, copyExample, ROOT, temporary } from "./helpers.ts";
+import { builtCli, copyExample, ROOT, slashed, temporary } from "./helpers.ts";
 
 let built = "";
 beforeAll(async () => {
@@ -44,7 +44,7 @@ function project(repository = true): string {
 }
 
 const exportTo = (dir: string, ...more: string[]) => cli(["graph", "export", "--audience", "author", "--project", dir, ...more]);
-const everyFile = (dir: string): string[] => readdirSync(dir, { recursive: true }).map(String).filter((f) => !f.startsWith(".git/")).sort();
+const everyFile = (dir: string): string[] => readdirSync(dir, { recursive: true }).map(String).map(slashed).filter((f) => !f.startsWith(".git/")).sort();
 
 describe("graph export", () => {
   test("what is not built is refused, and nothing is written", () => {

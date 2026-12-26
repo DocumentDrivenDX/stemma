@@ -414,7 +414,7 @@ describe("graph export for a reviewer, review comment, and review import, throug
     return { code: done.exitCode, out: done.stdout.toString(), err: done.stderr.toString() };
   };
   const everyFile = (root: string): Map<string, string> => new Map(readdirSync(root, { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
-    .map((f) => join(f.parentPath, f.name).slice(root.length + 1)).filter((f) => !f.startsWith("build/") && !f.startsWith(".stemma/") && !f.startsWith(".git/"))
+    .map((f) => slashed(join(f.parentPath, f.name).slice(root.length + 1))).filter((f) => !f.startsWith("build/") && !f.startsWith(".stemma/") && !f.startsWith(".git/"))
     .sort().map((f) => [f, readFileSync(join(root, f), "utf8")]));
 
   test("a reviewer comments with no project, and the author imports: only review_comment records are added", async () => {
