@@ -5,6 +5,9 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- `build report --check` exits 0 when every file it compares is current, even
+  when the build prints `cite.format` or `quotation layout` warnings; it still
+  prints them, and exits 1 only when a file is stale or missing. (#31)
 - `number.present` reads the citation records of one sentence together, as it
   reads a chapter's citations: two records that name one source give one result,
   so a figure the source lacks is reported. The result names the place of every
