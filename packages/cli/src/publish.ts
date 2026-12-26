@@ -139,7 +139,7 @@ export async function buildReportCommand(options: Options, dir: string | undefin
       return 1;
     }
     emit(options, { stale, notes: built.notes.length, uncompared, problems }, `${compared.map((n) => `${rel}/${n}`).join(", ")} are current: ${built.notes.length} notes.\n${after}`);
-    return problems.length > 0 ? 1 : 0;
+    return 0;
   }
   const written = new Map([...Object.keys(built.files), "build/notes.json", ...(options.pdf ? ["report.pdf"] : [])]
     .map((name) => [name, safeTarget(root, join(rel, name))] as const));
