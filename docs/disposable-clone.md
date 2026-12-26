@@ -7,7 +7,7 @@ the files they changed, and deletes the copy. Nothing is pushed.
 
 Stemma supports this, under the conditions below. The contract is CONTRACT-002 A,
 "A disposable clone"; `tests/disposable-clone.test.ts` shows each row of the
-table under "What differs".
+table under "What differs", apart from what `project.binary` reports with no git.
 
 A clone holds what git holds, and no more. Its checks give the repository's
 results only as far as they rest on files git holds and on the ignore rules the
