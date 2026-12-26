@@ -71,7 +71,7 @@ RUL-01 (FR-2, P0, M1). Standing rules must be plain text that the assistant read
 
 RUL-02 (FR-2, P0, M1). Each rule must have a unique identifier that checks and reports can cite.
 
-RUL-03 (FR-2, P0, M1). Every project must have the standing rules from M1, including one begun by takeover.
+RUL-03 (FR-2, P0, M1). Every project must have a standing rules file from M1, including one begun by takeover. The file explains how to write a rule and holds no rule until the author writes one.
 
 #### Document consistency
 
@@ -113,7 +113,7 @@ ROL-02 (FR-5, P1). Wherever the role record is explained or reported, it must be
 
 - Record structure and storage belong to FEAT-011 (ADR-002); this feature owns what the governing records mean.
 - Standing rules and roles guide a model. Stemma cannot guarantee that a model follows them (ADR-003, `honest-assurance`).
-- Standing rules (RUL-01 to RUL-03) are M1 and project setup is M2, so M1 takeover has standing rules and none of the other governing records.
+- Standing rules (RUL-01 to RUL-03) are M1 and project setup is M2, so M1 takeover has a standing rules file and none of the other governing records.
 - Assumption: a rule identifier is not reassigned to a different rule after removal.
 - The registers are the claim register and the construct register. Each is a view of its records, so setup creates no register file or register record.
 - Open: how will persona defaults vary the registers once FR-51 (P1) arrives?
