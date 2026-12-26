@@ -5,6 +5,9 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- A fetch whose site does not answer, or answers 429, 502, 503 or 504, asks the
+  same address once more (after its `Retry-After`, up to 60 seconds, else 2
+  seconds) within the same 300-second limit. Nothing else is retried.
 - `number.present` reads the citation records of one sentence together, as it
   reads a chapter's citations: two records that name one source give one result,
   so a figure the source lacks is reported. The result names the place of every
