@@ -786,8 +786,8 @@ CONTRACT-006 G; it is stored in `stemma.json` with the style file's digest and
 its locale. Any other is refused with the reason.
 
 - Each governing record of type `changelog`, `errata`, and `decision_log` with
-  none in effect is created, and `rules.md` is created when absent (the starter
-  of `init`). An existing one is left as it is. No register record is created:
+  none in effect is created, and `rules.md` is created when absent (the file `init`
+  writes). An existing one is left as it is. No register record is created:
   the claim and construct registers are views of those records.
 - The thesis is a `claim` with role `thesis`; the methodology a `method`; each
   construct a `construct`, matched by its exact label. New ones start

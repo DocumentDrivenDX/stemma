@@ -170,7 +170,7 @@ with. Ready means no owner decision and no collision with an open PR.
 | 3 | `build report` refuses a manuscript named like one of its outputs | A2 (#30) | Test: the manuscript is unchanged, exit 5, nothing written | S | Sonnet | — | `packages/cli/src/publish.ts`, a test, CONTRACT-006 I line | PR 79 |
 | 4 | Test that instruction-bearing source text changes no record, beside the MCP output test at `tests/mcp.test.ts:91-99` | C3 | New test | S | Sonnet | — | a test, `tests/tiers.ts` | Merged (#78) |
 | 5 | Capture-limit tests | C1 | New tests with small limits | S | Sonnet | — | tests, `tests/tiers.ts` | PR 82 |
-| 6 | Takeover `rules.md` test | C4 | New test | S | Sonnet | — | `tests/takeover.test.ts` | Owner Q11 |
+| 6 | Takeover `rules.md` test | C4 | New test | S | Sonnet | — | `tests/takeover.test.ts` | Owner chose to amend the specification; this change does it |
 | 7 | Record-loader refusal of duplicate keys, and REC-05 file-name tests | C5 | New tests | S | Sonnet | — | `tests/records.test.ts` | PR 81 |
 | 8 | CONTRACT-002 not-built marks for `catalog compact`/`repair-merge`; skill lists `discard-pending`; UF-007, architecture and SD-007 say `--changed` widens | B4, B5 | Docs test that every `notYet` command is named not built | S | Sonnet | #46, #59 merged | CONTRACT-002, `SKILL.md`, UF-007, `architecture.md`, SD-007 | After #46, #59 |
 | 9 | CONTRACT-001 proof status names the 0.10.19 pin and the generated validator table | B6 | Read against `package.json`, `tests/records.test.ts` | S | Sonnet | — | CONTRACT-001 | PR 80 |
@@ -210,9 +210,10 @@ Building the queue changed three slices:
 
 - Slice 6 is not a missing test. `init` writes a `rules.md` with instructions
   and no rule (`packages/workspace/src/index.ts:240`), so a project taken over
-  has no identified rule, while RUL-03, US-003-AC4 and SD-001 BR-105 say it has
-  starter rules that restate the skill's obligations. DIVERGENT; owner question
-  11.
+  has no identified rule, while RUL-03, US-003-AC4 and SD-001 BR-105 said it
+  has starter rules that restate the skill's obligations. The owner chose to
+  amend the specification, and this change does it: the file holds no rule
+  until the author writes one. No test is added.
 - Slice 13 may change a public contract. CONTRACT-002 B (the `ingest` row and
   the `not_fetched` row) says a refused or failed fetch is reported and
   "nothing is retried another way". That can be read as "not through another
