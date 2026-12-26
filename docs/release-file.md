@@ -73,14 +73,24 @@ Bun 1.4.5 works too, if you pin the action to a commit.
 - **No network.** `check` works offline.
 - **git, where it can use it.** Like every command, `check` lists the project's
   files with `git` when the project is in a repository git can read, and
-  otherwise looks at every file outside hidden and build folders. GitHub's
-  runners have git, and `actions/checkout` makes such a repository.
+  otherwise looks at every file that is not hidden, outside hidden, `build` and
+  `node_modules` folders. GitHub's runners have git, and `actions/checkout`
+  makes such a repository. It fetches
+  one commit unless told otherwise, and in such a shallow clone of a project that
+  holds catalog files the catalog checks (`catalog.incomplete`,
+  `catalog.revert_resurrected`) say `unverifiable`. Where that
+  commit holds none and earlier ones did, they give no result. Give it
+  `fetch-depth: 0` for them to read the history.
+  [disposable-clone.md](disposable-clone.md) says what else was seen to differ in
+  a copy, and what a clone lacks.
 - **It writes one file:** the full report, at `.stemma/reports/check.json`
   inside the project.
 
 Other commands, such as those that read a PDF, serve or export the explorer, or
 typeset, need files the plugin keeps beside its own copy of the command line.
-They are not supported from this file: use the plugin for them.
+They are not supported from this file: use the plugin for them. The same holds
+for a worker that runs `passage find`, `passage capture` or `source convert` in
+a [disposable clone](disposable-clone.md) (decided 2026-12-25).
 
 ## Exit codes
 
@@ -106,6 +116,8 @@ x64 runner.
 
 ```yaml
       - uses: actions/checkout@<pinned commit>
+        with:
+          fetch-depth: 0
       - name: Stemma check
         env:
           STEMMA_VERSION: "<a release version later than 0.0.26>"
