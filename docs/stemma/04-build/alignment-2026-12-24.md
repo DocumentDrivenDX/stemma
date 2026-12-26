@@ -169,30 +169,33 @@ with. Ready means no owner decision and no collision with an open PR.
 | 2 | `doctor` publishes fetch, archive and legacy-library limits; SD-003 names the expanded-text unit | A1 | CLI test of text and JSON | S | Sonnet | — | `packages/cli/src/commands/project.ts`, SD-003, a test | PR 77 |
 | 3 | `build report` refuses a manuscript named like one of its outputs | A2 (#30) | Test: the manuscript is unchanged, exit 5, nothing written | S | Sonnet | — | `packages/cli/src/publish.ts`, a test, CONTRACT-006 I line | PR 79 |
 | 4 | Test that instruction-bearing source text changes no record, beside the MCP output test at `tests/mcp.test.ts:91-99` | C3 | New test | S | Sonnet | — | a test, `tests/tiers.ts` | Merged (#78) |
-| 5 | Capture-limit tests | C1 | New tests with small limits | S | Sonnet | — | tests, `tests/tiers.ts` | PR 82 |
-| 6 | Takeover `rules.md` test | C4 | New test | S | Sonnet | — | `tests/takeover.test.ts` | Owner chose to amend the specification; this change does it |
+| 5 | Capture-limit tests | C1 | New tests with small limits | S | Sonnet | — | tests, `tests/tiers.ts` | Merged (#82) |
+| 6 | Takeover `rules.md` test | C4 | New test | S | Sonnet | — | `tests/takeover.test.ts` | Owner chose to amend the specification; merged (#94) |
 | 7 | Record-loader refusal of duplicate keys, and REC-05 file-name tests | C5 | New tests | S | Sonnet | — | `tests/records.test.ts` | PR 81 |
 | 8 | CONTRACT-002 not-built marks for `catalog compact`/`repair-merge`; skill lists `discard-pending`; UF-007, architecture and SD-007 say `--changed` widens | B4, B5 | Docs test that every `notYet` command is named not built | S | Sonnet | #46, #59 merged | CONTRACT-002, `SKILL.md`, UF-007, `architecture.md`, SD-007 | After #46, #59 |
 | 9 | CONTRACT-001 proof status names the 0.10.19 pin and the generated validator table | B6 | Read against `package.json`, `tests/records.test.ts` | S | Sonnet | — | CONTRACT-001 | PR 80 |
 | 10 | Report files section in the skill, with the coral-reefs example | A6 (#36) | `dev.sh check`; example builds | S | Sonnet | #46 merged | `skills/stemma/SKILL.md` or a new mode file | After #46 |
 | 11 | Table-row hint when a word capture fails | A5 (#34) | Test of the message | S | Sonnet | #46 merged (`sources.ts`) | `packages/core/src/passage-batch.ts`, `packages/cli/src/sources.ts`, a test | After #46 |
 | 12 | Report Typst: bold, code spans, bullet lists, then tables | A3 (#33) | Typst-compile tests; `dev.sh report-check` regenerated with `dev.sh report` | M | Opus | — | `packages/publish/src/report.ts`, tests, examples' report files (regenerated) | PR 86 |
-| 13 | Bounded retry of transient fetch failures | A4 (#35) | Local-server tests for 429/503/timeout | M | Sonnet | — | `packages/workspace/src/fetch.ts`, a test | Owner Q12 |
+| 13 | Bounded retry of transient fetch failures | A4 (#35) | Local-server tests for 429/503/timeout | M | Sonnet | — | `packages/workspace/src/fetch.ts`, a test | PR 97 |
 | 14 | Fetch redirect-count, scheme, size and timeout tests | C2 | New tests | S | Sonnet | — | a test | PR 83 |
 | 15 | Replaced by 16: umf-visual 0.12.1 names umf-core 0.10.19 | D2 | — | — | — | — | — | — |
 | 16 | Bump `umf-visual` to 0.12.1 and drop the `@umf/core` override | D2 | `dev.sh docs-check`, `tests/diagrams.test.ts` | S | Sonnet | — | `package.json`, `bun.lock`, ADR-004, DESIGN.md | PR 84 |
 | 17 | Tag tests with the AC and SEC IDs they exercise; a docs check lists untraced IDs | C7 | The check, run in `dev.sh check` | M | Sonnet | comment PRs #60–#63 merged | `tests/*.test.ts`, a script, `security-architecture.md` | After #60–#63 |
 | 18 | Explorer narrow-width, short-height and focus-return browser tests | C6 | Playwright in the full tier | M | Sonnet | — | `tests/explorer-appearance.test.ts` | Now |
 | 19 | Show source rights flags with the source, or "unstated" | A8 | Source-view test | M | Sonnet | — | core source view, explorer, a test | Now |
-| 20 | Short `comparison_run` per ADR-014 | A7 | Second verify writes nothing; legacy runs read | L | Opus | Owner Q5 | `packages/core/src/capture.ts`, `packages/cli/src/sources.ts`, schema (regenerated) | Owner |
+| 20 | Short `comparison_run` per ADR-014 | A7 | Second verify writes nothing; legacy runs read | L | Opus | Owner Q5 | `packages/core/src/capture.ts`, `packages/cli/src/sources.ts`, schema (regenerated) | PR 95 |
 | 21 | Amend ADR-008 / FEAT-012 PRV-01 to the built preview | B8 | Doc review | S | Sonnet | Owner Q4 | ADR-008, FEAT-012, SD-012 | Owner |
-| 22 | FEAT-011 as-built notes for the index and engine | B9 | Doc review | S | Sonnet | Owner Q6 | FEAT-011, US-088, US-089 | Owner |
+| 22 | FEAT-011 as-built notes for the index and engine | B9 | Doc review | S | Sonnet | Owner Q6 | FEAT-011, US-088, US-089 | Owner: Stemma builds no graph engine of its own; waits on the owner for FEAT-011 |
 | 23 | CONTRACT-004: guarded `mcp_config.json`; renumber C | B7, B11 | Doc review | S | Sonnet | Owner Q7 | CONTRACT-004 | Owner |
 | 24 | Citation-style wording | B12 | Doc review | S | Sonnet | Owner Q3 | FEAT-003, US-016, SD-003 | Owner |
-| 25 | `--check` exit code on layout warnings | #31 | Test | S | Sonnet | Owner Q2, #46 | `packages/cli/src/publish.ts`, CONTRACT-002 | Owner |
-| 26 | One hosted `tests` run on `main`, started by hand as ADR-007 allows, once PRs 79, 82, 83 and 86 are merged | D1 | The run's Linux and Windows jobs | S | — | PRs 79, 82, 83, 86 merged; the owner says when (Q1) | none | Owner Q1 (when) |
+| 25 | `--check` exit code on layout warnings | #31 | Test | S | Sonnet | Owner Q2, #46 | `packages/cli/src/publish.ts`, CONTRACT-002 | PR 96 |
+| 26 | One hosted `tests` run on `main`, started by hand as ADR-007 allows, once PRs 79, 82, 83 and 86 are merged | D1 | The run's Linux and Windows jobs | S | — | PRs 79, 82, 83, 86 merged; the owner says when (Q1) | none | Done: run 51834697715 on `main` e8e9bd1d; Linux and macOS pass, Windows fails one test (slice 29) |
 | 27 | A manuscript name with a trailing dot or space, such as `report.md.`, which Windows opens as `report.md`; CONTRACT-006 I's sentence extended to "or a name the file system opens as one" | A2 follow-up | Test on Windows that the manuscript is refused and unchanged | S | Sonnet | PR 79 merged; slice 26 shows how Windows behaves | `packages/cli/src/publish.ts`, `tests/report.test.ts`, CONTRACT-006 | After 79 and 26 |
 | 28 | Cost on Windows (NTFS) of the capture-limit tests' large files, which are sparse on APFS and ext4 but may be written in full on NTFS | C1 follow-up | Duration and disk use of `tests/sources-capture.test.ts` in the slice 26 run | S | Sonnet | PR 82 merged; slice 26 | `tests/sources-capture.test.ts`, `tests/tiers.ts` if moved | After 82 and 26 |
+| 29 | The FEAT-005 instruction test compares file trees with `/` paths, so on Windows it counts `.stemma\\reports\\check.json` as a change and its `book/records/` filters match nothing | D1 follow-up | The slice 26 Windows failure; the pull request's hosted run | S | Sonnet | — | `tests/notes-claims.test.ts` | Merged (#92) |
+| 30 | Validate record shapes with the UMF WebAssembly validator instead of the generated table, after comparing both on every fixture and example | Owner Q9 (answered: move now) | Both validators agree on every record; load time within the command budget | L | Opus | UMF answers (request to UMF: artifact, batch validation, structured results, refusal of broken definitions, size) | `packages/records/src/validate.ts`, `package.json`, `architecture.md`, a new ADR | Waits on UMF |
+| 31 | Four more tests (`research-admission`, `reviewer`, `stamps`, `graph-cli`) filter unnormalised paths, so on Windows they check nothing or include too much | D1 follow-up | Each file run; a hosted Windows run | S | Sonnet | — | those four test files | PR 93 |
 
 Slices 1 to 5, 7, 9, 12, 14 and 16 are merged or up as pull requests.
 
@@ -212,7 +215,7 @@ Building the queue changed three slices:
   and no rule (`packages/workspace/src/index.ts:240`), so a project taken over
   has no identified rule, while RUL-03, US-003-AC4 and SD-001 BR-105 said it
   has starter rules that restate the skill's obligations. The owner chose to
-  amend the specification, and this change does it: the file holds no rule
+  amend the specification, and PR 94 does it: the file holds no rule
   until the author writes one. No test is added.
 - Slice 13 may change a public contract. CONTRACT-002 B (the `ingest` row and
   the `not_fetched` row) says a refused or failed fetch is reported and
@@ -230,6 +233,14 @@ cannot resolve needs no slice: `main` refuses it with exit 5 and names the key
 error a script reads.
 
 ## Questions for the owner
+
+Answered on 2026-12-25: question 1 (the run was started; slice 26), 2 (yes:
+`--check` fails only when a file is stale or missing; slice 25), 5 (yes; slice
+20), 6 (Stemma builds no graph engine of its own; FEAT-011's index and engine
+requirements wait on the owner), 9 (move to the UMF WebAssembly validator now;
+slice 30), 11 (a new project starts with no rule; the specifications change,
+slice 6) and 12 (one retry of a transient failure; slice 13). Still open: 3, 4,
+7, 8 and 10.
 
 1. Action, not a question: ADR-007 already allows a hand-started run, and
    `tests.yml` has `workflow_dispatch`. Hosted tests have not run on `main`
