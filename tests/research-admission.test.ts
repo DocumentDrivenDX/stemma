@@ -7,7 +7,7 @@ import {
 import { compareWorks, describe as describeWork } from "@stemma/intake";
 import { canonical, type Corpus, loadCorpus, parseJson, type ProjectContent, recordPath, validateRecord } from "@stemma/records";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
-import { builtCli, temporary } from "./helpers.ts";
+import { builtCli, slashed, temporary } from "./helpers.ts";
 import { content, LETTER, OTHER, project, source, sources, VOLUME } from "./source-view-fixture.ts";
 
 type Value = Record<string, any>;
@@ -315,7 +315,7 @@ describe("the commands", () => {
       const done = Bun.spawnSync([process.execPath, ...ISOLATION_FLAGS, cli, ...args, "--project", root]);
       return { code: done.exitCode, out: done.stdout.toString(), err: done.stderr.toString() };
     };
-    const files = () => (readdirSync(root, { recursive: true }) as string[]).filter((f) => f.startsWith("records/") && f.endsWith(".json")).sort();
+    const files = () => (readdirSync(root, { recursive: true }) as string[]).map(slashed).filter((f) => f.startsWith("records/") && f.endsWith(".json")).sort();
     expect(run("init").code).toBe(0);
     const input = join(temporary(), "search.json");
     writeFileSync(input, JSON.stringify({ query: "invented locks", candidates: [{ location: "https://docs.example.org/locks", record: result("Locks\u001b[2J") }] }));
