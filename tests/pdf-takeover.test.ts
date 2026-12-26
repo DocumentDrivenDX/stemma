@@ -86,7 +86,7 @@ describe("takeover of a PDF chapter through the command", () => {
   test("doctor publishes the fetch, archive and library limits", () => {
     const { root } = project();
     const info = JSON.parse(command(root, "doctor", "--format", "json").out);
-    expect(info.fetch_limits).toEqual({ bytes: 209_715_200, milliseconds: 300_000, redirects: 5 });
+    expect(info.fetch_limits).toEqual({ bytes: 209_715_200, milliseconds: 300_000, redirects: 5, attempts: 3, wait: 60_000 });
     expect(info.archive_limits).toEqual({ entries: 20_000, entry_bytes: 104_857_600, total_bytes: 419_430_400 });
     expect(info.library_limits).toEqual({ file_bytes: 104_857_600, entries: 100_000, depth: 64, field_bytes: 1_048_576, expanded_utf16_units: 104_857_600, faults: 100 });
     const text = command(root, "doctor").out;

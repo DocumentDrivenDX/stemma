@@ -1,11 +1,43 @@
 import { lookup } from "node:dns/promises";
 import { isIP, isIPv6 } from "node:net";
 
-export const FETCH_LIMITS = { bytes: 200 * 1024 * 1024, milliseconds: 300_000, redirects: 5 };
+export const FETCH_LIMITS = { bytes: 200 * 1024 * 1024, milliseconds: 300_000, redirects: 5, attempts: 3, wait: 60_000 };
 
 const KEPT_START = 4096;
 
 export class FetchRefused extends Error {}
+
+class Transient extends FetchRefused {
+  constructor(message: string, readonly after?: number) {
+    super(message);
+  }
+}
+
+const TRANSIENT_ERRORS = ["ECONNRESET", "ETIMEDOUT"];
+
+const CERTIFICATE_ERROR = /CERT|TLS|SSL|SIGNATURE/;
+
+const transient = (error: unknown): boolean => {
+  const { name, code } = error as { name?: string; code?: string };
+  return name === "TimeoutError" || TRANSIENT_ERRORS.includes(code ?? "");
+};
+
+const weight = (error: unknown): number =>
+  CERTIFICATE_ERROR.test((error as { code?: string }).code ?? "") ? 2 : transient(error) ? 1 : 0;
+
+const failed = (url: URL, error: unknown, signal: AbortSignal, said: string): FetchRefused => {
+  if (signal.aborted && weight(error) < 2) return new Transient(`The request to ${url.host} ran past the limit of ${FETCH_LIMITS.milliseconds / 1000} seconds.`);
+  const { message } = error as { message?: string };
+  const Kind = transient(error) ? Transient : FetchRefused;
+  return new Kind(`${said}: ${message ?? "no reason given"}.`);
+};
+
+const retryAfter = (value: string | null): number | undefined => {
+  if (value === null) return undefined;
+  const wait = /^\d+$/.test(value) ? Number(value) * 1000
+    : /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)/.test(value) ? Date.parse(value) - Date.now() : NaN;
+  return Number.isNaN(wait) ? undefined : Math.max(wait, 0);
+};
 
 export const privateAddress = (address: string): boolean => {
   const embedded = /^(?:::(?:ffff:(?:0:)?)?|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(address);
@@ -46,14 +78,12 @@ async function fetchChecked(url: URL, addresses: string[], userAgent: string, si
     try {
       return await fetch(target, { ...options, headers: { "user-agent": userAgent, host: url.host }, tls: { serverName: url.hostname } });
     } catch (error) {
-      failure = error;
+      if (failure === undefined || weight(error) >= weight(failure)) failure = error;
       if (signal.aborted) break;
     }
   }
   throw failure;
 }
-
-const timedOut = (url: URL) => new FetchRefused(`The request to ${url.host} ran past the limit of ${FETCH_LIMITS.milliseconds / 1000} seconds.`);
 
 async function readBody(response: Response, kept: boolean, limit: number): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
@@ -80,6 +110,21 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
   } catch {
     throw new FetchRefused("That is not a web address.");
   }
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetchOnce(url, userAgent, limit, kept);
+    } catch (error) {
+      if (error instanceof Transient && attempt < FETCH_LIMITS.attempts) {
+        await Bun.sleep(Math.min(error.after ?? 1000 * 2 ** (attempt - 1), FETCH_LIMITS.wait));
+        continue;
+      }
+      if (error instanceof FetchRefused && attempt > 1) throw new FetchRefused(`${error.message} It was asked ${attempt} times.`);
+      throw error;
+    }
+  }
+}
+
+async function fetchOnce(url: URL, userAgent: string, limit: number, kept: readonly number[]): Promise<{ bytes: Uint8Array; status: number; url: string }> {
   const signal = AbortSignal.timeout(FETCH_LIMITS.milliseconds);
   for (let hop = 0; hop <= FETCH_LIMITS.redirects; hop++) {
     const addresses = await checkAddress(url);
@@ -87,21 +132,25 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
     try {
       response = await fetchChecked(url, addresses, userAgent, signal);
     } catch (error) {
-      if (signal.aborted) throw timedOut(url);
-      throw new FetchRefused(`The request to ${url.host} failed: ${error instanceof Error ? error.message : "no response"}.`);
+      throw failed(url, error, signal, `The request to ${url.host} failed`);
     }
     const next = response.headers.get("location");
     if (response.status >= 300 && response.status < 400 && next) {
       url = new URL(next, url);
       continue;
     }
-    if (!kept.includes(response.status) && !response.ok) throw new FetchRefused(`${url.host} answered ${response.status}, so nothing was fetched.`);
+    const keep = kept.includes(response.status);
+    if (!keep && !response.ok) {
+      const message = `${url.host} answered ${response.status}, so nothing was fetched.`;
+      if (response.status !== 429 && response.status < 500) throw new FetchRefused(message);
+      await response.body?.cancel().catch(() => {});
+      throw new Transient(message, retryAfter(response.headers.get("retry-after")));
+    }
     try {
-      return { bytes: await readBody(response, kept.includes(response.status), limit), status: response.status, url: url.href };
+      return { bytes: await readBody(response, keep, limit), status: response.status, url: url.href };
     } catch (error) {
       if (error instanceof FetchRefused) throw error;
-      if (signal.aborted) throw timedOut(url);
-      throw new FetchRefused(`The response from ${url.host} broke off: ${error instanceof Error ? error.message : "no reason given"}.`);
+      throw failed(url, error, signal, `The response from ${url.host} broke off`);
     }
   }
   throw new FetchRefused("Too many redirects.");

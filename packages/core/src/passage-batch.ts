@@ -3,7 +3,7 @@ import { findSource } from "./enrich.ts";
 import { type Actor, InvalidInput } from "./operations.ts";
 import { addressText, anchorsOf, capturePassage, type FoundPassage, searchPassages } from "./passages.ts";
 import { SourceTexts } from "./matching/texts.ts";
-import { rowLine, rowsNamed } from "./table-rows.ts";
+import { rowHint, rowLine, rowsNamed } from "./table-rows.ts";
 
 export type BatchEntry = { source: string; words: string } | { source: string; row: string; table?: string };
 
@@ -22,6 +22,7 @@ export interface BatchLine {
   columns?: string;
   candidates?: string[];
   total?: number;
+  hint?: string;
 }
 
 export interface BatchPlan {
@@ -85,12 +86,15 @@ export function planBatch(corpus: Corpus, entries: BatchItem[], request: BatchRe
       throw error;
     }
     let address: string;
+    let hint: { hint?: string } = {};
     if ("words" in entry) {
       const { found, total } = searchPassages(corpus, source, entry.words, MOST, texts);
       const given = found.filter((f) => f.match !== "loose");
+      const row = rowHint(texts, source, entry.source, entry.words, given);
+      if (row) hint = { hint: row };
       if (given.length !== 1) {
         return {
-          line, entry, outcome: given.length === 0 ? "none" : "several", total,
+          line, entry, outcome: given.length === 0 ? "none" : "several", total, ...hint,
           ...(found.length > 0 ? { candidates: (given.length === 0 ? found : given).map(foundLine) } : {}),
           reason: given.length === 0 ? (found.length === 0 ? "the words are not in this source's text" : "the words stand nowhere as given; the places listed differ in case or are part of longer words")
             : "the words stand in more than one place; give more of them to name one",
@@ -118,7 +122,7 @@ export function planBatch(corpus: Corpus, entries: BatchItem[], request: BatchRe
       taken.set(address, line);
       if (request.save) records.push(made.record);
       return {
-        line, entry, outcome: request.save ? "captured" : "would_capture", ...(request.save ? { passage: made.passage } : {}),
+        line, entry, outcome: request.save ? "captured" : "would_capture", ...(request.save ? { passage: made.passage } : {}), ...hint,
         address: made.address, locator: made.locator, quotation: made.quotation, ...(made.columns ? { columns: made.columns } : {}),
       };
     } catch (error) {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import * as dns from "node:dns/promises";
 import { canonical, type Corpus, loadCorpus } from "@stemma/records";
 import { SourceTexts, runChecks } from "@stemma/core";
@@ -109,23 +109,24 @@ describe("a kept HTTP status keeps only the start of its body (SEC-013)", () => 
     }
   });
 });
+const realDns = { ...dns };
+
+function answerLookups(answer: (host: string, call: number) => string[]): string[] {
+  const looked: string[] = [];
+  const lookup = async (host: string) => {
+    looked.push(host);
+    return answer(host, looked.length).map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
+  };
+  mock.module("node:dns/promises", () => ({ ...realDns, lookup, default: { ...realDns, lookup } }));
+  return looked;
+}
+
 describe("a fetch connects to an address that was checked (SEC-013)", () => {
   const realFetch = globalThis.fetch;
-  const realDns = { ...dns };
   afterEach(() => {
     globalThis.fetch = realFetch;
     mock.module("node:dns/promises", () => realDns);
   });
-
-  function answerLookups(answer: (host: string, call: number) => string[]): string[] {
-    const looked: string[] = [];
-    const lookup = async (host: string) => {
-      looked.push(host);
-      return answer(host, looked.length).map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
-    };
-    mock.module("node:dns/promises", () => ({ ...realDns, lookup, default: { ...realDns, lookup } }));
-    return looked;
-  }
 
   function answerRequests(answer: (url: string) => Response) {
     const asked: { url: string; host: string | null; serverName: string | undefined }[] = [];
@@ -168,12 +169,108 @@ describe("a fetch connects to an address that was checked (SEC-013)", () => {
   });
 });
 
+describe("a transient failure is asked again", () => {
+  const realFetch = globalThis.fetch;
+  let slept: ReturnType<typeof spyOn<typeof Bun, "sleep">>;
+  beforeEach(() => {
+    slept = spyOn(Bun, "sleep").mockImplementation(async () => {});
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    mock.module("node:dns/promises", () => realDns);
+    slept.mockRestore();
+  });
+
+  function answers(...list: (Response | Error | (() => Response))[]) {
+    let asked = 0;
+    globalThis.fetch = (async () => {
+      const answer = list[Math.min(asked++, list.length - 1)]!;
+      if (answer instanceof Error) throw answer;
+      return typeof answer === "function" ? answer() : answer.clone();
+    }) as unknown as typeof fetch;
+    return () => ({ asked, waits: slept.mock.calls.map(([wait]) => wait) });
+  }
+  const get = () => fetchBytes("https://203.0.113.7/reef.html", "stemma/test");
+  const status = (code: number, after?: string) => new Response("no", { status: code, ...(after ? { headers: { "retry-after": after } } : {}) });
+  const reset = Object.assign(new Error("socket closed"), { code: "ECONNRESET" });
+
+  test("after a reset, a timeout, 429 or 5xx, waiting longer each time", async () => {
+    for (const failure of [reset, new DOMException("timed out", "TimeoutError"), status(429), status(503)]) {
+      const seen = answers(failure, failure, new Response("reef"));
+      expect(new TextDecoder().decode((await get()).bytes)).toBe("reef");
+      expect(seen()).toEqual({ asked: 3, waits: [1000, 2000] });
+      slept.mockClear();
+    }
+  });
+
+  test("after a reset while the body is read, whether the status is kept, a success or a server error", async () => {
+    for (const [code, then] of [[200, 200], [404, 404], [503, 200]] as const) {
+      const cut = () => new Response(new ReadableStream({ start: (body) => body.error(reset) }), { status: code });
+      const seen = answers(cut, new Response("reef", { status: then }));
+      expect(new TextDecoder().decode((await get()).bytes)).toBe("reef");
+      expect(seen()).toEqual({ asked: 2, waits: [1000] });
+      slept.mockClear();
+    }
+  });
+
+  test("with the usual wait where Retry-After is neither seconds nor a date", async () => {
+    const seen = answers(status(503, "-1"), status(503, "1.5"), new Response("reef"));
+    await get();
+    expect(seen().waits).toEqual([1000, 2000]);
+  });
+
+  test("with the address checked again on each attempt", async () => {
+    const looked = answerLookups((_, call) => [call === 1 ? "203.0.113.7" : "10.0.0.8"]);
+    const seen = answers(status(503));
+    await expect(fetchBytes("https://reef.example/a", "stemma/test")).rejects.toThrow("local or private address");
+    expect(looked).toHaveLength(2);
+    expect(seen().asked).toBe(1);
+  });
+
+  test("when one of several addresses reset and another cannot be reached, but not after a certificate failure", async () => {
+    answerLookups(() => ["203.0.113.7", "2001:db8::7"]);
+    const unreachable = Object.assign(new Error("connection refused"), { code: "ConnectionRefused" });
+    const seen = answers(reset, unreachable, new Response("reef"));
+    expect(new TextDecoder().decode((await fetchBytes("https://reef.example/a", "stemma/test")).bytes)).toBe("reef");
+    expect(seen()).toEqual({ asked: 3, waits: [1000] });
+    const mismatch = Object.assign(new Error("certificate does not match"), { code: "ERR_TLS_CERT_ALTNAME_INVALID" });
+    for (const list of [[mismatch, reset], [reset, mismatch]]) {
+      slept.mockClear();
+      const after = answers(...list);
+      await expect(fetchBytes("https://reef.example/a", "stemma/test")).rejects.toThrow("certificate does not match");
+      expect(after()).toEqual({ asked: 2, waits: [] });
+    }
+  });
+
+  test("three times at most, honouring Retry-After up to the cap, and says how often", async () => {
+    const seen = answers(status(429, "7"), status(429, "3600"), status(502));
+    await expect(get()).rejects.toThrow("answered 502, so nothing was fetched. It was asked 3 times.");
+    expect(seen()).toEqual({ asked: 3, waits: [7000, 60_000] });
+  });
+
+  test("never after a refusal", async () => {
+    for (const failure of [status(403), Object.assign(new Error("certificate does not match"), { code: "ERR_TLS_CERT_ALTNAME_INVALID" })]) {
+      const seen = answers(failure);
+      await expect(get()).rejects.toThrow(FetchRefused);
+      expect(seen()).toEqual({ asked: 1, waits: [] });
+    }
+    const seen = answers(new Response(null, { status: 302, headers: { location: "https://127.0.0.1/" } }));
+    await expect(get()).rejects.toThrow("local or private address");
+    expect(seen()).toEqual({ asked: 1, waits: [] });
+  });
+});
+
 describe("a fetch keeps within its limits (SD-002 hostile input limits, SEC-013)", () => {
   const realFetch = globalThis.fetch;
   const realTimeout = AbortSignal.timeout;
+  let slept: ReturnType<typeof spyOn<typeof Bun, "sleep">>;
+  beforeEach(() => {
+    slept = spyOn(Bun, "sleep").mockImplementation(async () => {});
+  });
   afterEach(() => {
     globalThis.fetch = realFetch;
     AbortSignal.timeout = realTimeout;
+    slept.mockRestore();
   });
 
   function answerRequests(answer: (url: string, init: RequestInit) => Response): { url: string; signal: AbortSignal | null | undefined }[] {
@@ -187,8 +284,8 @@ describe("a fetch keeps within its limits (SD-002 hostile input limits, SEC-013)
   const redirect = (to: string) => new Response(null, { status: 302, headers: { location: to } });
   const hop = (url: string) => Number(new URL(url).pathname.slice(1));
 
-  test("the limits are the ones SD-002 sets: 200 MiB, 300 seconds and 5 redirects", () => {
-    expect(FETCH_LIMITS).toEqual({ bytes: 200 * 1024 * 1024, milliseconds: 300_000, redirects: 5 });
+  test("the limits are the ones SD-002 sets: 200 MiB, 300 seconds and 5 redirects, with 3 attempts and waits of 60 seconds at most", () => {
+    expect(FETCH_LIMITS).toEqual({ bytes: 200 * 1024 * 1024, milliseconds: 300_000, redirects: 5, attempts: 3, wait: 60_000 });
   });
 
   test(`${FETCH_LIMITS.redirects} redirects are followed, and one more is refused`, async () => {
@@ -234,7 +331,7 @@ describe("a fetch keeps within its limits (SD-002 hostile input limits, SEC-013)
     await expect(fetchBytes("https://203.0.113.7/reef", "stemma/test")).rejects.toThrow(new FetchRefused("The response passed the limit of 200 MiB."));
   });
 
-  test("one time limit covers the whole fetch, redirects included, and ends it with a refusal", async () => {
+  test("one time limit covers each attempt, redirects included, and ends it with a refusal", async () => {
     const limits: number[] = [];
     const controller = new AbortController();
     AbortSignal.timeout = (ms: number) => {
@@ -246,9 +343,9 @@ describe("a fetch keeps within its limits (SD-002 hostile input limits, SEC-013)
       controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
       throw init.signal!.reason;
     });
-    await expect(fetchBytes("https://203.0.113.7/0", "stemma/test")).rejects.toThrow(new FetchRefused("The request to 203.0.113.7 ran past the limit of 300 seconds."));
-    expect(limits).toEqual([FETCH_LIMITS.milliseconds]);
-    expect(asked.map((a) => a.signal)).toEqual([controller.signal, controller.signal]);
+    await expect(fetchBytes("https://203.0.113.7/0", "stemma/test")).rejects.toThrow(new FetchRefused("The request to 203.0.113.7 ran past the limit of 300 seconds. It was asked 3 times."));
+    expect(limits).toEqual(Array(FETCH_LIMITS.attempts).fill(FETCH_LIMITS.milliseconds));
+    expect(asked.map((a) => a.signal)).toEqual(Array(2 * FETCH_LIMITS.attempts).fill(controller.signal));
   });
 
   test("the time limit also ends a body that is still arriving, and names the limit", async () => {
@@ -260,6 +357,6 @@ describe("a fetch keeps within its limits (SD-002 hostile input limits, SEC-013)
         stream.error(controller.signal.reason);
       },
     })));
-    await expect(fetchBytes("https://203.0.113.7/reef", "stemma/test")).rejects.toThrow(new FetchRefused("The request to 203.0.113.7 ran past the limit of 300 seconds."));
+    await expect(fetchBytes("https://203.0.113.7/reef", "stemma/test")).rejects.toThrow(new FetchRefused("The request to 203.0.113.7 ran past the limit of 300 seconds. It was asked 3 times."));
   });
 });

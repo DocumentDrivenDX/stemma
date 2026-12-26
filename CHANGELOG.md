@@ -5,6 +5,14 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- `passage find` and `passage capture --input` name the `--row` form that
+  captures a table row when words are cells of one row, stand inside one of its
+  cells, or begin with its label.
+- `source.footnotes` no longer pairs a web page whose markup gave note markers
+  and no notes, or notes and no markers: it passes, and the report says under
+  coverage that pairing was not checked.
+- A fetch that fails with a reset connection, a timeout, or HTTP 429 or 5xx is
+  tried up to three times, with backoff and honouring `Retry-After`.
 - `number.present` reads the citation records of one sentence together, as it
   reads a chapter's citations: two records that name one source give one result,
   so a figure the source lacks is reported. The result names the place of every

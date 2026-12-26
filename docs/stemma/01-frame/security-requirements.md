@@ -222,7 +222,10 @@ controls cover only its instructions and its own commands.
   and time, refuses loopback, link-local, and private addresses after each
   redirect, sends only the address and a user-agent naming Stemma and its
   version, and never renders or executes what it receives. A refusal is
-  reported and not worked around.
+  reported and not worked around. A reset connection, a timeout, or an HTTP 429
+  or 5xx answer is asked again at most twice, after a wait of at most 60 s
+  (`Retry-After` is honoured up to that), with every limit above applied to each
+  attempt.
 - **SEC-014**: Seeded `bunfig.toml` and `.env` files in a project and in the
   calling directory run no code and change no Stemma setting or store location,
   using the CONTRACT-002 A invocation. The test passes before the pilot.
