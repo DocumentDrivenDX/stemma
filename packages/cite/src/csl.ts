@@ -7,12 +7,10 @@ import { type Corpus, isObject, isRetired, type Json, type JsonObject } from "@s
 
 export type CslItem = Record<string, unknown> & { id: string; type: string };
 
-/** Stemma contribution roles that CSL names directly. */
 const NAME_ROLES = new Set([
   "author", "editor", "translator", "recipient", "container-author", "collection-editor", "editorial-director",
   "interviewer", "illustrator", "composer", "director", "original-author", "reviewed-author",
 ]);
-/** What a part takes from its container when it does not state it. */
 const INHERITED = [
   "publisher", "publisher-place", "volume", "edition", "collection-title", "collection-number", "number-of-volumes",
 ];
@@ -45,7 +43,6 @@ function names(record: JsonObject): Record<string, JsonObject[]> {
   return out;
 }
 
-/** The record's own CSL variables: type, title, names, dates, bib fields, identifiers, extents. */
 function own(record: JsonObject): Record<string, unknown> {
   const item: Record<string, unknown> = {};
   if (typeof record.type === "string") item.type = record.type;
@@ -105,8 +102,6 @@ export function cslItem(corpus: Corpus, record: JsonObject): CslItem {
     for (const name of INHERITED) if (theirs[name] !== undefined) item[name] ??= theirs[name];
     if (theirs.issued !== undefined) item.issued ??= theirs.issued;
   }
-  // With no shortened title recorded, the short form uses the main title: the
-  // title before a subtitle that a colon, semicolon or full stop introduces.
   if (item["title-short"] === undefined && typeof item.title === "string") {
     const main = /^(.*?\p{L}{3,})[:;.]\s+\p{Lu}/u.exec(item.title)?.[1];
     if (main) item["title-short"] = main;

@@ -25,7 +25,6 @@ export interface TextVersion {
 
 const words = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
 
-/** The upstream records of the text's own original, in effect. */
 const upstreamsOf = (corpus: Corpus, source: unknown, original: JsonObject): JsonObject[] => {
   const hashes = new Set((Array.isArray(original.files) ? original.files.filter(isObject) : []).map((f) => f.sha256));
   return corpus.records.flatMap(({ data }) => (
@@ -71,14 +70,12 @@ export interface Applied {
   differences: Difference[];
 }
 
-/** Whether `part` stands in `whole` with no letter or digit against it. */
 const holds = (whole: string, part: string): boolean => {
   for (let at = whole.indexOf(part); at >= 0; at = whole.indexOf(part, at + 1)) {
     if (!/[\p{L}\p{N}]/u.test(whole[at - 1] ?? "") && !/[\p{L}\p{N}]/u.test(whole[at + part.length] ?? "")) return true;
   }
   return false;
 };
-/** "v3", "version 3" and "3" name one version. Nothing else is taken to. */
 const bare = (version: string): string => version.trim().toLowerCase().replace(/^(?:version|v\.?)\s*(?=\d)/, "");
 
 /**
@@ -120,7 +117,6 @@ export function withCaptured(base: CslItem, captured: Captured): Applied {
       const held = `version ${version}`;
       const stated = own("version");
       if (stated !== undefined && bare(stated) === bare(version)) shown.push({ variable: "version", held });
-      // An arXiv identifier with its version, as an item's number, already says it.
       else if (stated === undefined && basis === "arxiv_address" && (own("number") ?? "").endsWith(version)) shown.push({ variable: "number", held });
       else {
         if (stated !== undefined) differences.push({ variable: "version", record: stated, read: version });
@@ -129,7 +125,6 @@ export function withCaptured(base: CslItem, captured: Captured): Applied {
       }
     }
   }
-  // A file's name is a name: the style does not give it capital letters.
   const title = typeof item.title === "string" ? item.title : undefined;
   if (title !== undefined && captured.path !== undefined && (title === captured.path || title === captured.path.split("/").at(-1))) {
     item.title = `<span class="nocase">${title}</span>`;
