@@ -4731,11 +4731,36 @@ export const TYPES: Record<string, Record<string, FieldSpec>> = {
    },
    "required": true
   },
+  "scope": {
+   "type": {
+    "value": "PartRange"
+   },
+   "many": true
+  },
+  "part_set_sha256": {
+   "type": "string"
+  },
+  "words": {
+   "type": "integer"
+  },
+  "agreed_words": {
+   "type": "integer"
+  },
   "pages": {
    "type": {
     "value": "PageAgreement"
    },
    "many": true
+  }
+ },
+ "PartRange": {
+  "from": {
+   "type": "integer",
+   "required": true
+  },
+  "through": {
+   "type": "integer",
+   "required": true
   }
  }
 };

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { canonical, checkRuleHeadings, JsonUnreadable, loadCorpus, parseJson, type SourceFile, sha256 } from "@stemma/records";
+import { canonical, checkRuleHeadings, JsonUnreadable, loadCorpus, parseJson, type SourceFile, sha256, validateRecord } from "@stemma/records";
 import { generate, OUTPUT_PATH } from "../scripts/generate-schema.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -50,6 +50,27 @@ describe("canonical form", () => {
 describe("record rules", () => {
   test("the schema table matches the UMF schema", () => {
     expect(readFileSync(OUTPUT_PATH, "utf8")).toBe(generate());
+  });
+
+  test("CONTRACT-001 G a short comparison run's scope is sorted, joined and non-overlapping, and lists only parts inside it", () => {
+    const run = (more: Record<string, unknown>) => ({
+      schema: "stemma.record/0", id: "run-aaaaaaaa", kind: "comparison_run", created: at,
+      source: "src-aaaaaaaa", text: "txt-aaaaaaaa", method: "reconversion", independent: false, tools: [], against: "a fresh conversion",
+      run: at, scope: [{ from: 0, through: 4 }, { from: 7, through: 9 }],
+      part_set_sha256: "a".repeat(64), words: 10, agreed_words: 8, pages: [{ index: 8, sha256: "b".repeat(64), agreement_permille: 800, words: 10, differing_words: 2 }], ...more,
+    });
+    const problems = (more: Record<string, unknown>) => validateRecord(JSON.parse(JSON.stringify(run(more))), "records/comparison-runs/run-aaaaaaaa.json").problems.map((p) => `${p.code} ${p.field}`);
+    expect(problems({})).toEqual([]);
+    expect(problems({ scope: [] })).toEqual(["bad_scope /scope", "bad_scope /pages/0/index"]);
+    expect(problems({ scope: [{ from: 0, through: 4 }, { from: 5, through: 9 }] })).toEqual(["bad_scope /scope/1"]);
+    expect(problems({ scope: [{ from: 7, through: 9 }, { from: 0, through: 4 }] })).toEqual(["bad_scope /scope/1"]);
+    expect(problems({ scope: [{ from: 0, through: 8 }, { from: 7, through: 9 }] })).toEqual(["bad_scope /scope/1"]);
+    expect(problems({ scope: [{ from: 4, through: 0 }, { from: 7, through: 9 }] })).toEqual(["bad_scope /scope/0"]);
+    expect(problems({ scope: [{ from: 0, through: 4 }] })).toEqual(["bad_scope /pages/0/index"]);
+    expect(problems({ agreed_words: 11 })).toEqual(["bad_scope /agreed_words"]);
+    expect(problems({ part_set_sha256: undefined, words: undefined })).toEqual(["missing_field /part_set_sha256", "missing_field /words"]);
+    expect(problems({ scope: undefined, part_set_sha256: undefined, words: undefined, agreed_words: undefined })).toEqual([]);
+    expect(problems({ scope: undefined })).toEqual(["bad_scope /part_set_sha256", "bad_scope /words", "bad_scope /agreed_words"]);
   });
 
   test("a canonical source has no problems", () => {
