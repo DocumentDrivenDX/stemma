@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { currentRun, partTexts, SourceTexts } from "@stemma/core";
+import { currentRun, partSetDigest, partTexts, SourceTexts } from "@stemma/core";
 import { type Converted, convertEpub, convertHtml, convertMarkdown, convertMarkupOrText } from "@stemma/extract";
 import { type Block, type JsonObject, type LoadedText, parseBlocks, serializePart, streamsOf } from "@stemma/records";
 import { holdWriteLock } from "@stemma/workspace";
@@ -105,6 +105,12 @@ describe("text recorded under an earlier version is made again as it was", () =>
     const now = { "stemma-convert": "3" };
     expect([["1", "2"], ["2", "2"], ["3", "3"]].map(([recorded, used]) => currentRun(run(used!), text(recorded!), now))).toEqual([true, true, true]);
     expect([["1", "1"], ["2", "3"], ["3", "2"]].map(([recorded, used]) => currentRun(run(used!), text(recorded!), now))).toEqual([false, false, false]);
+    const held = (recorded: string) => ({ ...text(recorded), parts: [{ index: 0, blocks: [] }] }) as unknown as LoadedText;
+    const short = (used: string): JsonObject => ({ ...run(used), scope: [{ from: 0, through: 0 }], part_set_sha256: partSetDigest("reconversion", held(used), [0])! });
+    expect([["1", "2"], ["2", "2"], ["3", "3"]].map(([recorded, used]) => currentRun(short(used!), held(recorded!), now))).toEqual([true, true, true]);
+    expect([["1", "1"], ["2", "3"], ["3", "2"]].map(([recorded, used]) => currentRun(short(used!), held(recorded!), now))).toEqual([false, false, false]);
+    expect(currentRun({ ...short("3"), part_set_sha256: "0".repeat(64) }, held("3"), now)).toBe(false);
+    expect(currentRun({ ...short("3"), scope: [{ from: 0, through: 1 }] }, held("3"), now)).toBe(false);
   });
 });
 

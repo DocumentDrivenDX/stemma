@@ -1,7 +1,7 @@
 import { type Corpus, isObject } from "@stemma/records";
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
-import { currentRun, reconversions } from "../verification.ts";
+import { currentRun, fullRun, reconversions, scopeIndexes } from "../verification.ts";
 import { activeWhere } from "../corpus-index.ts";
 import { itemOf, subjectOf } from "./records.ts";
 import { activeTexts } from "./structure.ts";
@@ -54,11 +54,12 @@ export function originalResults(corpus: Corpus, tools: Record<string, string>, f
     if (runs.length === 0) {
       return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, meta("fresh_conversion", "none recorded, and the original was not here to convert again (`ingest` records a comparison only when it finds a difference): this says nothing about the text against the original")] })];
     }
-    const run = runs.find((r) => currentRun(r.data!, text, tools));
+    const run = runs.find((r) => currentRun(r.data!, text, tools) && fullRun(r.data!, text));
     if (!run) {
       return [result({ ...shared, outcome: "unverifiable", reason: "comparison_stale", locus: id, evidence: [...evidence, at("comparison_file", runs[0]!.path)] })];
     }
     const pages = (Array.isArray(run.data!.pages) ? run.data!.pages : []).filter(isObject);
+    const parts = scopeIndexes(run.data!).length;
     const differing = pages.filter((p) => Number(p.differing_words) > 0);
     if (differing.length > 0) {
       const shown: Evidence[] = differing.slice(0, 5).flatMap((p) => (Array.isArray(p.differences) ? p.differences : []).filter(isObject).slice(0, 2).flatMap((d): Evidence[] => [
@@ -67,9 +68,9 @@ export function originalResults(corpus: Corpus, tools: Record<string, string>, f
       ]));
       return [result({
         ...shared, outcome: "fail", reason: "conversion_differs", locus: `${id}#conversion`,
-        evidence: [...evidence, at("comparison_file", run.path), meta("differing", `${differing.length} of ${pages.length} parts differ, at index ${differing.slice(0, 20).map((p) => String(p.index)).join(", ")}`), ...shown],
+        evidence: [...evidence, at("comparison_file", run.path), meta("differing", `${differing.length} of ${parts} parts differ, at index ${differing.slice(0, 20).map((p) => String(p.index)).join(", ")}`), ...shown],
       })];
     }
-    return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, at("comparison_file", run.path), meta("fresh_conversion", `all ${pages.length} parts agree with a fresh conversion of the original`)] })];
+    return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, at("comparison_file", run.path), meta("fresh_conversion", `all ${parts} parts agree with a fresh conversion of the original`)] })];
   });
 }

@@ -81,7 +81,9 @@ passage quotation FR-90 already requires.
 **Evidence**: On 2026-12-11 the worked example's 28 runs held 2,258,914 bytes
 and 10,044 page rows, every row at agreement 1000 with an empty difference list.
 Slimming each run to its part-set digest and an empty page list measures 12,842
-bytes. The writer still stores a row per part.
+bytes. The writer stores the short form, and a repeated comparison writes
+nothing (`tests/sources-review.test.ts`, "ADR-014"); the worked example's runs
+have not been measured again.
 
 ## Concern Impact
 

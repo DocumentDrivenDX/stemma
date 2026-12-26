@@ -24,14 +24,81 @@ export function partDigest(method: string, part: LoadedPart): string {
   return digest;
 }
 
+export type PartRange = { from: number; through: number };
+
+export const isShortRun = (run: JsonObject): boolean => Array.isArray(run.scope);
+
+export function scopeOf(indexes: Iterable<number>): PartRange[] {
+  const ranges: PartRange[] = [];
+  for (const index of [...new Set(indexes)].sort((a, b) => a - b)) {
+    const last = ranges.at(-1);
+    if (last && index === last.through + 1) last.through = index;
+    else ranges.push({ from: index, through: index });
+  }
+  return ranges;
+}
+
+export function scopeIndexes(run: JsonObject): number[] {
+  if (!isShortRun(run)) return list(run.pages).map((p) => Number(p.index));
+  return list(run.scope).flatMap((r) => {
+    const [from, through] = [Number(r.from), Number(r.through)];
+    return Number.isInteger(from) && Number.isInteger(through) && through - from < 1_000_000 ? Array.from({ length: Math.max(0, through - from + 1) }, (_, i) => from + i) : [];
+  });
+}
+
+export const partSetDigestOf = (rows: Iterable<{ index: number; digest: string }>): string =>
+  sha256([...rows].sort((a, b) => a.index - b.index).map((r) => `${r.index}:${r.digest}\n`).join(""));
+
+export function partSetDigest(method: string, text: LoadedText, indexes: number[]): string | undefined {
+  const parts = new Map(text.parts.map((p) => [p.index, p]));
+  const rows: { index: number; digest: string }[] = [];
+  for (const index of indexes) {
+    const part = parts.get(index);
+    if (!part) return undefined;
+    rows.push({ index, digest: partDigest(method, part) });
+  }
+  return partSetDigestOf(rows);
+}
+
+function storedPartSet(run: JsonObject): string {
+  if (isShortRun(run)) return String(run.part_set_sha256);
+  return partSetDigestOf(list(run.pages).map((p) => ({ index: Number(p.index), digest: String(p.sha256) })));
+}
+
+export function comparisonKey(run: JsonObject): string {
+  const tools = list(run.tools).map((t) => `${String(t.name)}@${String(t.version)}`).sort();
+  return JSON.stringify([
+    run.text, run.method, scopeOf(scopeIndexes(run)), storedPartSet(run), tools,
+    run.original_sha256 ?? null, run.other_sha256 ?? null, run.against, run.independent === true,
+  ]);
+}
+
+export const sameComparison = (corpus: Corpus, run: JsonObject): LoadedFile | undefined => {
+  const key = comparisonKey(run);
+  return activeWhere(corpus, "comparison_run", "text", String(run.text)).find((r) => comparisonKey(r.data!) === key);
+};
+
 export function currentRun(run: JsonObject, text: LoadedText, tools: Record<string, string>): boolean {
   const now = new Map(text.parts.map((p) => [p.index, partDigest(String(run.method), p)]));
   const pages = list(run.pages);
   if (pages.some((p) => now.get(Number(p.index)) !== p.sha256)) return false;
-  if (run.method !== "reconversion") return true;
   const rules = rulesFor(recordedConverter(text.manifest.data!) ?? "");
   const used = (name: string) => (name === "stemma-convert" && rules !== undefined ? rules : tools[name]);
-  return pages.length === now.size && list(run.tools).every((t) => used(String(t.name)) === undefined || used(String(t.name)) === t.version);
+  const versions = () => list(run.tools).every((t) => used(String(t.name)) === undefined || used(String(t.name)) === t.version);
+  if (isShortRun(run)) {
+    const scope = new Set(scopeIndexes(run));
+    if (scope.size === 0 || pages.some((p) => !scope.has(Number(p.index)))) return false;
+    if (partSetDigest(String(run.method), text, [...scope].sort((a, b) => a - b)) !== run.part_set_sha256) return false;
+    return run.method !== "reconversion" || versions();
+  }
+  if (run.method !== "reconversion") return true;
+  return pages.length === now.size && versions();
+}
+
+export function fullRun(run: JsonObject, text: LoadedText): boolean {
+  if (!isShortRun(run)) return true;
+  const scope = new Set(scopeIndexes(run));
+  return scope.size === text.parts.length && text.parts.every((p) => scope.has(p.index));
 }
 
 export function reviewDigest(text: LoadedText, scope: string, index: number): string | undefined {
@@ -86,11 +153,12 @@ export function coverageOf(corpus: Corpus, text: LoadedText, tools: Record<strin
     .map((file): RunCoverage => {
       const run = file.data!;
       const pages = list(run.pages);
-      const words = pages.reduce((n, p) => n + Number(p.words), 0);
-      const differing = pages.reduce((n, p) => n + Number(p.differing_words), 0);
+      const short = isShortRun(run);
+      const words = short ? Number(run.words) : pages.reduce((n, p) => n + Number(p.words), 0);
+      const differing = short ? Number(run.words) - Number(run.agreed_words) : pages.reduce((n, p) => n + Number(p.differing_words), 0);
       return {
         run: idOf(file)!, method: String(run.method), against: String(run.against), independent: run.independent === true,
-        current: currentRun(run, text, tools), parts: pages.length, differing_parts: pages.filter((p) => Number(p.differing_words) > 0).length,
+        current: currentRun(run, text, tools), parts: scopeIndexes(run).length, differing_parts: pages.filter((p) => Number(p.differing_words) > 0).length,
         agreement_permille: words === 0 ? 1000 : Math.max(0, Math.floor((1000 * (words - differing)) / words)),
         disagreements: pages.flatMap((p) => list(p.differences).map((d) => ({ index: Number(p.index), reading: String(d.reading), other: String(d.other) }))),
       };
