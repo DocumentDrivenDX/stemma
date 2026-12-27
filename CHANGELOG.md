@@ -5,6 +5,14 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- `build report` also refuses a `report.json` that links to one of the files the
+  build writes, and writes nothing. (#30)
+- `build report --check` exits 0 when the report's files are current, even where
+  the build has warnings, which it still prints. (#31)
+- `report.typ`, and so `report.pdf`, typesets the tables, bullet lists, bold,
+  code spans and fenced blocks of a report's manuscript instead of printing their
+  marks. A marker in code or after a backslash stays as typed. (#33)
+
 - A comparison of a source file with its original or a second text now stores
   the range of parts it compared, one digest of those parts, word totals, and a
   row only for each part that differs (ADR-014). `source verify` or `source

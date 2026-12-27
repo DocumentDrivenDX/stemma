@@ -139,23 +139,29 @@ export function typstLimits(block: QuoteBlock, place: "body" | "note", widths: W
 export const literal = (text: string): string => `"${text.replace(/\\/g, "\\\\").replace(/"/g, "\\\"").replace(/\n/g, "\\n").replace(/\t/g, "\\t").replace(/\r/g, "\\r")
   .replace(/[\u0000-\u001f\u007f]/g, (c) => `\\u{${c.charCodeAt(0).toString(16)}}`)}"`;
 
+const OPEN = "#block(width: 100%, above: 0.8em, below: 0.8em)[\n#set par(justify: false, first-line-indent: 0pt, leading: 0.5em, spacing: 0.5em)";
+
+export function typstTable(head: string[][], rows: string[][], after: string[] = []): string {
+  const width = Math.max(...[...head, ...rows].map((row) => row.length));
+  const header = head.length > 0 ? [`table.header(${head.map((row) => row.join(", ")).join(", ")}),`] : [];
+  return [OPEN, `#table(columns: ${width},`, ...header, ...rows.map((row) => `${row.join(", ")},`), ")", ...after, "]"].join("\n");
+}
+
 export function typstBlock(
   block: QuoteBlock, place: "body" | "note", text: (markdown: string) => string, widths: Widths = TEXT_WIDTH,
   fixed = '"DejaVu Sans Mono"',
 ): string {
-  const open = "#block(width: 100%, above: 0.8em, below: 0.8em)[\n#set par(justify: false, first-line-indent: 0pt, leading: 0.5em, spacing: 0.5em)";
-  if (block.kind === "prose") return `${open}\n#pad(x: 1.5em)[${text(block.text)}]\n]`;
+  if (block.kind === "prose") return `${OPEN}\n#pad(x: 1.5em)[${text(block.text)}]\n]`;
   if (block.kind === "code") {
     const fits = widths[place] / (ADVANCE * Math.max(1, columnsOf(block.text)));
     const size = Math.max(SMALLEST, Math.floor(Math.min(SIZE[place], fits) * 10) / 10);
     const shown = block.text.split("\n").map((line) => atTabStops(line).shown).join("\n");
-    return `${open}\n#show raw: set text(font: ${fixed}, size: ${size}pt)\n#raw(block: true, ${literal(shown)})\n]`;
+    return `${OPEN}\n#show raw: set text(font: ${fixed}, size: ${size}pt)\n#raw(block: true, ${literal(shown)})\n]`;
   }
   const shown = block.head.length === 0 && block.context ? block.context : undefined;
   const top = shown ?? block.head;
   const width = Math.max(...[...top, ...block.rows].map((row) => row.length));
-  const cells = (row: string[], context = false) => Array.from({ length: width }, (_, i) => (context ? `[#emph[#${literal(row[i] ?? "")}]]` : `[#${literal(row[i] ?? "")}]`)).join(", ");
-  const head = top.length > 0 ? [`table.header(${top.map((row) => cells(row, shown !== undefined)).join(", ")}),`] : [];
+  const cells = (row: string[], context = false) => Array.from({ length: width }, (_, i) => (context ? `[#emph[#${literal(row[i] ?? "")}]]` : `[#${literal(row[i] ?? "")}]`));
   const note = shown ? [`#text(size: 0.85em, style: "italic")[#${literal(COLUMNS_SHOWN)}]`] : [];
-  return [open, `#table(columns: ${width},`, ...head, ...block.rows.map((row) => `${cells(row)},`), ")", ...note, "]"].join("\n");
+  return typstTable(top.map((row) => cells(row, shown !== undefined)), block.rows.map((row) => cells(row)), note);
 }
