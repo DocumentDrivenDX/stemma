@@ -5,6 +5,20 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- Running Stemma in a disposable clone is now specified and tested
+  (CONTRACT-002 A, PRD FR-112): a full clone at a base commit with the files
+  under review committed locally checks as the repository does, as far as the
+  checks rest on files git holds and on the ignore rules the project commits.
+  [docs/disposable-clone.md](docs/disposable-clone.md) says what a clone lacks,
+  such as originals and source text kept out of git, and which checks were seen
+  to differ then. It also says which checks differ with files left uncommitted,
+  in a shallow or blobless clone, with no git, and in a one-commit snapshot, whose
+  catalog checks cover that commit only. Such a service clones with full
+  history, has each project in the older format converted once as its own
+  reviewed change before its worker writes, and runs passage and conversion
+  commands from the plugin tree. The CI example in
+  `docs/release-file.md` now fetches the whole history, since a shallow checkout
+  leaves the catalog checks of a project that holds catalog files unverifiable.
 - A comparison of a source file with its original or a second text now stores
   the range of parts it compared, one digest of those parts, word totals, and a
   row only for each part that differs (ADR-014). `source verify` or `source

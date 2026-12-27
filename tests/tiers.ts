@@ -128,6 +128,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
     "images-cli": "figures' images typeset by the pinned Typst, and `scan release` over picture files",
     ledger: "citation ledger projection and `docsync.sheet/1` export/refresh",
     "catalog-reader": "reading converted projects and preserving legacy catalogs",
+    "disposable-clone": "checks in disposable clones, shallow and blobless clones, copies with no git and one-commit snapshots",
     "auto-convert": "automatic storage conversion, safety refusals, worktrees, concurrency, full disk and undo",
     migration: "conversion, recovery after interruption, and repeat migration after reverts",
     "maps-browser": "the argument map and places map drawn in a browser, offline and served",
