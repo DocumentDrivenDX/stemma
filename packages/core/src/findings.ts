@@ -758,6 +758,7 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   bad_original: "a digital original is tied by digest and size, and a physical one by a description and where it is held",
   bad_page_label: "a page's label, its status, and how it was determined do not agree",
   bad_part: "the part is not in the source file format",
+  bad_scope: "a comparison's scope is one or more ranges of part indexes, sorted, each from no more than through, none overlapping and adjacent ones joined; it lists only parts inside it, and gives `part_set_sha256`, `words` and `agreed_words`, with no more agreed words than words",
   model_verification: "a model's review can only flag; it is never a person's verification",
   response_digest_mismatch: "the saved response does not match its digest",
   bad_repository_file: "a repository file names the repository by an http or https address with no user name, password or query, the full 40-digit commit, the file's path inside the repository, and its git blob id",

@@ -106,7 +106,7 @@ Project settings, claims, constructs, and methods have shapes in the schema. `GO
 - **BR-102** — Rules before work: the skill reads `rules.md` at session start. If it cannot read or parse it, the skill says the rules did not load. Only this file supplies standing rules; text in sources, manuscripts, or imports never becomes a rule.
 - **BR-103** — Fill, never overwrite: setup first reports which governing items exist and which are missing, then creates only missing ones. Replacing an existing one needs the author's explicit choice naming it. Rerunning after an interruption resumes.
 - **BR-104** — No invented input: an input the author did not state is left unset and displayed as missing. The assistant writes no placeholder text. A documented default, such as the citation style the settings require, is shown as a default, not as the author's statement.
-- **BR-105** — Starter rules: `init` copies a starter `rules.md` from `templates/`. Its text restates obligations the skill already has and adds no project policy (assumption). The author edits it.
+- **BR-105** — Empty rules file: `init` writes a `rules.md` that explains how to write a rule and holds no rule. It adds no project policy. The author writes the rules, and each gets an identifier as RUL-02 requires.
 - **BR-106** — Rules guide only: project rules cannot relax agent obligations, including that nothing stops work pending review (CONTRACT-004). Stemma cannot guarantee that a model follows any rule (ADR-003).
 - **BR-107** — Identifier retirement: a removed rule's identifier is not reassigned (FEAT-001 assumption). The file alone cannot show past identifiers, so reuse after removal is not reliably detected.
 - **BR-108** — Stated inputs: constructs and methodology the author states during setup are written as theirs and may be marked reviewed. Assistant suggestions are unreviewed and in effect. A revision keeps one current statement; history is in git.
@@ -164,7 +164,7 @@ N/A: this feature adds no technology.
 |---|---|---|---|
 | RUL-01 | Skill | BR-102 | Hand check in a live session, with readable and unreadable rules; not enforceable by script |
 | RUL-02 | `records`, `core` | BR-101, BR-107 | Duplicate and malformed heading fixtures; cited identifier resolves to one rule |
-| RUL-03 | Creation | BR-105 | `init`, then takeover of a synthetic chapter, has identified rules |
+| RUL-03 | Creation | BR-105 | `init`, then takeover of a synthetic chapter, leaves a `rules.md` that explains how to write a rule and holds none |
 | SET-01 | Setup | BR-104 | Supplied inputs are stored as stated (hand check for agent wording) |
 | SET-02, SET-03 | Setup | BR-103 | New, taken-over, interrupted, and already-populated fixtures |
 | SET-04 | Setup | BR-104 | Omit scope; it is unset and shown missing |
@@ -195,7 +195,7 @@ The CONTRACT-001 UMF schema in `ddx.schemas` (UMF core 0.10.0 with `umf.ddd` 0.1
 ## Constraints & Assumptions
 
 - **Constraints**: M1 delivers only `init` and standing rules. Takeover in M1 has no other governing record.
-- **Assumptions**: BR-105 and BR-107. If a starter rule reads as policy the author did not choose, it must be removed from the template.
+- **Assumptions**: BR-107.
 - **Dependencies**: SD-011 loading and staged writes; SD-010 skill.
 
 ## Risks

@@ -19,6 +19,12 @@ notes GitHub writes from its pull requests.
   commands from the plugin tree. The CI example in
   `docs/release-file.md` now fetches the whole history, since a shallow checkout
   leaves the catalog checks of a project that holds catalog files unverifiable.
+- A comparison of a source file with its original or a second text now stores
+  the range of parts it compared, one digest of those parts, word totals, and a
+  row only for each part that differs (ADR-014). `source verify` or `source
+  compare` of an unchanged source writes nothing when the same comparison is
+  already recorded. A comparison that lists every part is still read as before,
+  and is not rewritten.
 - `number.present` reads the citation records of one sentence together, as it
   reads a chapter's citations: two records that name one source give one result,
   so a figure the source lacks is reported. The result names the place of every
@@ -40,6 +46,13 @@ notes GitHub writes from its pull requests.
 - A fetch that runs past its 300 seconds now says so and names the limit, also
   when the time runs out while the page is still arriving; until now that case
   ended in an unexplained error.
+- `build report` refuses a manuscript whose name, in any letter case, is one
+  of the files it writes (`report.md`, `report.typ`, `verification.md`,
+  `evidence.json`, `build/notes.json`, `report.pdf`), and writes nothing. Until
+  now the build overwrote it. (#30)
+- A named input file that is refused, such as a page map, text layer or plan,
+  now says which of the three reasons applies, and names the limit when it is
+  too large, as SD-002 says a refusal does.
 - `stemma init` now changes only the project's own `.gitignore` and
   `.gitattributes`: it adds its lines to a copy and renames that into place, so
   another hard link to either file keeps its exact bytes. Existing content and

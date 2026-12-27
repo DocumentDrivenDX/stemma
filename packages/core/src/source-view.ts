@@ -9,7 +9,7 @@ import { placeJudge } from "./checks/quotes.ts";
 import { InvalidInput } from "./operations.ts";
 import { grouped } from "./corpus-index.ts";
 import { anchorsOf, passageQuotation, textAt } from "./passages.ts";
-import { currentReview, partDigest } from "./verification.ts";
+import { asConverted, currentReview, isShortRun, partDigest, partSetDigest, scopeIndexes } from "./verification.ts";
 
 export const SOURCE_VIEW_SCHEMA = "stemma.sourceview/0";
 
@@ -192,6 +192,7 @@ export class SourceViews {
   private readonly quotations: unknown[];
   private readonly states = new Map<string, { state: SourceViewState; why: string }>();
   private readonly runPages = new Map<JsonObject, Map<number, JsonObject[]>>();
+  private readonly runParts = new Map<JsonObject, boolean>();
   private readonly currency = new Map<JsonObject, boolean>();
   private readonly runs = new Map<string, JsonObject[]>();
   private readonly reviews = new Map<string, JsonObject[]>();
@@ -354,13 +355,24 @@ export class SourceViews {
   }
 
   private comparisons(view: TextView, index: number): ViewComparison[] {
-    const { part } = view.part(index)!;
-    return (this.runs.get(view.id) ?? []).flatMap((run) => this.pagesOf(run, index)
-      .filter((p) => p.sha256 === partDigest(String(run.method), part))
-      .map((p) => ({
+    const { part, streams } = view.part(index)!;
+    return (this.runs.get(view.id) ?? []).flatMap((run) => {
+      const shown = (p: JsonObject | undefined): ViewComparison => ({
         run: String(run.id), method: String(run.method), ...optional("against", releasable(run.against)), independent: run.independent === true,
-        agreement_permille: Number(p.agreement_permille), words: Number(p.words), differing_words: Number(p.differing_words),
-      })));
+        agreement_permille: p ? Number(p.agreement_permille) : 1000,
+        words: p ? Number(p.words) : (run.method === "reconversion" ? asConverted(part.blocks) : streams.main).split(/\s+/).filter(Boolean).length,
+        differing_words: p ? Number(p.differing_words) : 0,
+      });
+      const listed = this.pagesOf(run, index);
+      if (isShortRun(run) && listed.length === 0) return this.agreesWhole(run, view) && scopeIndexes(run).includes(index) ? [shown(undefined)] : [];
+      return listed.filter((p) => p.sha256 === partDigest(String(run.method), part)).map(shown);
+    });
+  }
+
+  private agreesWhole(run: JsonObject, view: TextView): boolean {
+    let same = this.runParts.get(run);
+    if (same === undefined) this.runParts.set(run, same = partSetDigest(String(run.method), view.loaded, scopeIndexes(run)) === run.part_set_sha256);
+    return same;
   }
 
   private pagesOf(run: JsonObject, index: number): JsonObject[] {

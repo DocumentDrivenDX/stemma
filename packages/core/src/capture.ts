@@ -5,7 +5,7 @@ import {
 } from "@stemma/records";
 import { type Actor, InvalidInput } from "./operations.ts";
 import { viewOf } from "./matching/texts.ts";
-import { asConverted, comparedDigest, diffWords, reviewDigest, currentReview, currentRun } from "./verification.ts";
+import { asConverted, comparedDigest, diffWords, partSetDigestOf, reviewDigest, currentReview, currentRun, sameComparison, scopeOf } from "./verification.ts";
 import { sourceBinding } from "./checks/changed.ts";
 import { textAt } from "./passages.ts";
 import { SourceTexts } from "./matching/texts.ts";
@@ -411,7 +411,7 @@ export function planComparison(corpus: Corpus, request: ComparisonRequest) {
   const view = viewOf(text);
   const wanted = view.parts.filter((p) => request.method === "reconversion" || request.other.has(p.index));
   if (wanted.length === 0) throw new InvalidInput("The other text has no part in common with this source file.");
-  const pages = wanted.map((part) => {
+  const compared = wanted.map((part) => {
     const reading = request.method === "reconversion" ? asConverted(part.part.blocks) : part.streams.main;
     const diff = diffWords(reading, request.other.get(part.index) ?? "");
     return {
@@ -420,18 +420,27 @@ export function planComparison(corpus: Corpus, request: ComparisonRequest) {
       words: diff.words, differing_words: diff.differing, differences: diff.differences,
     };
   });
+  const differing = compared.filter((p) => p.differing_words > 0);
   const value = {
     ...fresh("comparison_run", request.token, request.actor, request.now),
     source: String(text.manifest.data!.source), text: request.text, method: request.method, independent: request.independent,
     tools: request.tools, against: request.against,
     ...(request.other_sha256 ? { other_sha256: request.other_sha256 } : {}),
     ...(request.original_sha256 ? { original_sha256: request.original_sha256 } : {}),
-    run: { at: request.now.toISOString(), by: { ...request.actor } }, pages,
+    run: { at: request.now.toISOString(), by: { ...request.actor } },
+    scope: scopeOf(compared.map((p) => p.index)),
+    part_set_sha256: partSetDigestOf(compared.map((p) => ({ index: p.index, digest: p.sha256 }))),
+    words: compared.reduce((n, p) => n + p.words, 0),
+    agreed_words: compared.reduce((n, p) => n + p.words - p.differing_words, 0),
+    pages: differing,
   };
   const written = record("comparison_run", value);
   assertValid("ComparisonRun", "comparison_run", written.text);
-  const differing = pages.filter((p) => p.differing_words > 0);
-  return { record: written, parts: pages.length, differing: differing.map((p) => ({ index: p.index, differences: p.differences, differing_words: p.differing_words })) };
+  const same = sameComparison(corpus, value);
+  return {
+    record: written, parts: compared.length, ...(same ? { same: idOf(same)! } : {}),
+    differing: differing.map((p) => ({ index: p.index, differences: p.differences, differing_words: p.differing_words })),
+  };
 }
 
 export interface ReviewRequest {
