@@ -102,6 +102,7 @@ export interface CheckContext {
   tools: Record<string, string>;
   restricted?: RestrictedRead;
   fresh?: ReadonlyMap<string, FreshComparison>;
+  unheld?: ReadonlySet<string>;
 }
 
 function guardedRestricted(corpus: Corpus, store: RestrictedRead): Result[] {
@@ -119,7 +120,7 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "source.pages": pageResults,
   "source.labels": labelResults,
   "source.footnotes": footnoteResults,
-  "source.original": (c, x) => originalResults(c, x.tools, x.fresh),
+  "source.original": (c, x) => originalResults(c, x.tools, x.fresh, x.unheld),
   "source.changed": (c, x) => changedResults(c, x.texts),
   "cite.key": citeKeyResults,
   "bib.uncited": uncitedResults,
@@ -154,9 +155,9 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "image.resolution": resolutionResults,
 };
 
-export function runChecks(corpus: Corpus, tools: Record<string, string>, restricted: RestrictedRead = NO_STORE, fresh?: ReadonlyMap<string, FreshComparison>): { body: ReportBody; errors: string[] } {
+export function runChecks(corpus: Corpus, tools: Record<string, string>, restricted: RestrictedRead = NO_STORE, fresh?: ReadonlyMap<string, FreshComparison>, unheld?: ReadonlySet<string>): { body: ReportBody; errors: string[] } {
   const errors: string[] = [];
-  const context: CheckContext = { texts: new SourceTexts(corpus), tools, restricted, ...(fresh ? { fresh } : {}) };
+  const context: CheckContext = { texts: new SourceTexts(corpus), tools, restricted, ...(fresh ? { fresh } : {}), ...(unheld ? { unheld } : {}) };
   const results = annotate(corpus, sortResults(Object.entries(IMPLEMENTED_CHECKS)
     .flatMap(([check, run]) => guarded(check, corpus, (c) => run(c, context), errors))));
   const skipped = notRun(corpus);

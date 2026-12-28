@@ -395,6 +395,9 @@ export const TEMPLATES = {
   "source.original:text_not_held": explain(
     "A source file's text is not here, so it was not compared with its original.", ORIGINAL_WHY,
     ["See the source.pages finding for this source file."]),
+  "source.original:original_not_held": explain(
+    "No copy of a source file's original is held on this computer, and no comparison of it is recorded, so the text was not compared with its original.", ORIGINAL_WHY,
+    ["Supply the original and check again: `ingest` with the source's address fetches it and keeps a copy in .stemma/originals/, or give a folder holding it with `ingest --originals <dir>` or `source verify <text id> --original <file>`, or save such a folder with `originals add`."], ["verify_original"]),
   "source.original:check_error": CHECK_FAILED,
   "claim.complete:claim_incomplete": explain(
     "A claim in the ledger is incomplete: the evidence names what is missing of a note behind it, a confidence level and a reason.", CLAIM_WHY,

@@ -98,6 +98,14 @@ function supportLimits(results: Result[]): string[] {
   ];
 }
 
+function uncoveredOriginals(results: Result[]): string[] {
+  const n = results.filter((r) => r.check === "source.original" && r.reason_code === "original_not_held").length;
+  if (n === 0) return [];
+  return [n === 1
+    ? "1 source file is not compared with its original: no copy of it is held on this computer, and no comparison is recorded."
+    : `${n} source files are not compared with their originals: no copy of any is held on this computer, and no comparison is recorded.`];
+}
+
 function notRead(results: Result[]): string[] {
   const files = new Map<string, string>();
   for (const r of results) {
@@ -165,6 +173,7 @@ export function renderReport(body: ReportBody, view: ReportView = {}): string {
     lines.push(`OPEN FINDINGS: ${parts.join(", ")}. Nothing is blocked.`);
   }
   lines.push(`Checked the whole project: ${summary.pass} result(s) passed.`);
+  lines.push(...uncoveredOriginals(body.results));
   if (body.build) {
     lines.push("", "About this PDF, for information. The checked-clean label covers the checks only, not how the pages look.");
     for (const note of body.build.notes) lines.push(`   - ${printable(note)}`);

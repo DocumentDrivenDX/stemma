@@ -131,7 +131,7 @@ describe("a disposable clone (FR-112)", () => {
     expect(cites(fresh)).toEqual(["cite.key pass"]);
   }, LONG);
 
-  test("a source.original failure found through an original held in the repository is not reported in a full clone, which holds no original", () => {
+  test("a source.original failure found through an original held in the repository is not reported in a full clone, which holds no original and says so as coverage", () => {
     const { book, root } = repository();
     const source = book.source("author1850");
     const plan = { captures: [{ source, file: book.file("reef.pdf", reefPdf()), url: "https://library.invalid/reef.pdf", retrieved_at: "2026-01-05T09:00:00Z" }] };
@@ -143,7 +143,16 @@ describe("a disposable clone (FR-112)", () => {
     commit(root, "the text edited");
     const original = (project: string) => Object.keys(outcomes(project)).filter((k) => k.startsWith("source.original"));
     expect(original(root)).toEqual(["source.original fail conversion_differs"]);
-    expect(original(clone(root))).toEqual(["source.original pass"]);
+    const at = clone(root);
+    const done = run(["check", "--project", at, "--format", "json"]);
+    expect(done.code, done.err).toBe(0);
+    const body = JSON.parse(done.out).body as { label: string; results: { check: string; outcome: string; reason_code?: string; open: boolean; evidence: { name: string; value: string }[] }[] };
+    expect(body.label).toBe("checked_clean");
+    const shown = body.results.filter((r) => r.check === "source.original");
+    expect(shown.map((r) => `${r.outcome}${r.reason_code ? ` ${r.reason_code}` : ""}`)).toEqual(["unverifiable original_not_held"]);
+    expect(shown[0]!.open).toBe(false);
+    expect(shown[0]!.evidence.some((e) => e.name === "coverage" && e.value.includes("not compared with its original"))).toBe(true);
+    expect(shown[0]!.evidence.some((e) => e.value.includes("ingest"))).toBe(true);
   }, LONG);
 
   test("a shallow clone and a copy with no git say the catalog history is unverifiable, still report a clash, and check the rest as the repository does", () => {

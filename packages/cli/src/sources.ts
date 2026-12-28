@@ -694,8 +694,9 @@ const CHECKING: ConvertRequest["actor"] = { kind: "software", name: "stemma chec
 
 interface Remembered { original_sha256: string; rules: string; pages: Record<string, string> }
 
-export async function freshComparisons(root: string, corpus: Corpus): Promise<Map<string, FreshComparison>> {
+export async function freshComparisons(root: string, corpus: Corpus): Promise<{ comparisons: Map<string, FreshComparison>; unheld: Set<string> }> {
   const out = new Map<string, FreshComparison>();
+  const unheld = new Set<string>();
   let memory: Record<string, Remembered> = {};
   try {
     const read = JSON.parse(readFileSync(resolve(root, REMEMBERED), "utf8")) as unknown;
@@ -716,9 +717,11 @@ export async function freshComparisons(root: string, corpus: Corpus): Promise<Ma
       next[id] = known;
       continue;
     }
+    let found = false;
     for (const file of files) {
       const path = typeof file.sha256 === "string" && typeof file.size === "number" ? findOriginal(root, { sha256: file.sha256, size: file.size }) : undefined;
       if (!path) continue;
+      found = true;
       try {
         const original = { ...readOriginal(path, LIMITS.input_bytes, isObject(tie) && isObject(tie.repository_file)), media_type: String(file.media_type), name: path };
         const made = await compareAgain(corpus, id, original, CHECKING);
@@ -729,7 +732,8 @@ export async function freshComparisons(root: string, corpus: Corpus): Promise<Ma
       } catch { /* an original that cannot be read or converted is as if it were not here */ }
       break;
     }
+    if (!out.has(id) && !found && files.length > 0) unheld.add(id);
   }
   if (canonical(next) !== canonical(memory)) writeProjectFile(root, REMEMBERED, canonical(next));
-  return out;
+  return { comparisons: out, unheld };
 }

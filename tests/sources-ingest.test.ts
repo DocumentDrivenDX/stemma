@@ -41,9 +41,11 @@ describe("ingest (FR-86)", () => {
     cpSync(book.project, clone, { recursive: true });
     rmSync(join(clone, ".stemma"), { recursive: true });
     const again = JSON.parse(run(["check", "--project", clone, "--format", "json"]).out) as CheckReport;
-    const withoutComparison = (r: CheckReport) => r.body.results.map((x) => ({ ...x, evidence: x.evidence.filter((e) => e.name !== "fresh_conversion") }));
-    expect(withoutComparison(again)).toEqual(withoutComparison(report));
-    expect(of(again, "source.original").flatMap((r) => evidence(r, "fresh_conversion"))[0]).toContain("none recorded");
+    const withoutOriginal = (r: CheckReport) => r.body.results
+      .filter((x) => x.check !== "source.original")
+      .map((x) => ({ ...x, evidence: x.evidence.filter((e) => e.name !== "fresh_conversion") }));
+    expect(withoutOriginal(again)).toEqual(withoutOriginal(report));
+    expect(verdicts(again, "source.original")).toEqual(["unverifiable original_not_held"]);
     expect(again.body.inputs).toEqual(report.body.inputs);
   });
 

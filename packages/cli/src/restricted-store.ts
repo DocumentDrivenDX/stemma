@@ -34,5 +34,5 @@ export function storeForChecks(options: Options, root: string, corpus: Corpus): 
   }
 }
 
-export const checksOf = (options: Options, root: string, corpus: Corpus, fresh?: ReadonlyMap<string, FreshComparison>): { body: CheckReport["body"]; errors: string[] } =>
-  runChecks(corpus, tools(), storeForChecks(options, root, corpus), fresh);
+export const checksOf = (options: Options, root: string, corpus: Corpus, fresh?: ReadonlyMap<string, FreshComparison>, unheld?: ReadonlySet<string>): { body: CheckReport["body"]; errors: string[] } =>
+  runChecks(corpus, tools(), storeForChecks(options, root, corpus), fresh, unheld);

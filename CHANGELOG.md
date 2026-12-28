@@ -5,6 +5,14 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- `check` no longer passes `source.original` for a source file whose original is
+  neither held on the computer running the check nor compared in a recorded
+  comparison: the result is `unverifiable`, `original_not_held`, counted as
+  coverage, and excluded from the passing results, with evidence naming the
+  commands that supply an original (`ingest`, `--originals`, `source verify`).
+  A disposable clone holding no original reports this instead of passing; its
+  exit code and the `checked_clean` label are unchanged (CONTRACT-002 A,
+  PRD FR-112, [docs/disposable-clone.md](docs/disposable-clone.md)).
 - Running Stemma in a disposable clone is now specified and tested
   (CONTRACT-002 A, PRD FR-112): a full clone at a base commit with the files
   under review committed locally checks as the repository does, as far as the
