@@ -1,5 +1,5 @@
 import { type Corpus, isObject } from "@stemma/records";
-import { result } from "../findings.ts";
+import { ORIGINAL_NOT_HELD_GUIDANCE, result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
 import { currentRun, fullRun, reconversions, scopeIndexes } from "../verification.ts";
 import { activeWhere } from "../corpus-index.ts";
@@ -57,7 +57,7 @@ export function originalResults(corpus: Corpus, tools: Record<string, string>, f
           ...shared, outcome: "unverifiable", reason: "original_not_held", locus: id, coverage: true,
           evidence: [...evidence, ...upstreamWords,
             meta("coverage", "not compared with its original: no copy of the original recorded for it is held on this computer, and no comparison is recorded"),
-            meta("supply_the_original", "`ingest` with the source's address fetches the original and keeps a copy in .stemma/originals/; a folder that already holds it can be given with `ingest --originals <dir>` or `source verify <text id> --original <file>`"),
+            meta("supply_the_original", ORIGINAL_NOT_HELD_GUIDANCE),
           ],
         })];
       }

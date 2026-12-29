@@ -17,7 +17,7 @@ describe("ingest (FR-86)", () => {
   test("US-110 one command captures, converts, compares with the original, and checks; running it again adds nothing, and a clean comparison leaves no file", () => {
     const book = new Book();
     const source = book.source("author1850", { issued: { edtf: "1850" } });
-    book.file("reef.pdf", reefPdf());
+    const original = book.file("reef.pdf", reefPdf());
     const planFile = book.file("plan.json", JSON.stringify(plan(source)));
     const first = book.run("ingest", "--plan", planFile, ...AUTHOR);
     expect(first.code).toBe(0);
@@ -40,13 +40,47 @@ describe("ingest (FR-86)", () => {
     const clone = join(book.base, "clone");
     cpSync(book.project, clone, { recursive: true });
     rmSync(join(clone, ".stemma"), { recursive: true });
-    const again = JSON.parse(run(["check", "--project", clone, "--format", "json"]).out) as CheckReport;
+    const checked = run(["check", "--project", clone, "--format", "json"]);
+    expect(checked.code, checked.err).toBe(0);
+    const again = JSON.parse(checked.out) as CheckReport;
     const withoutOriginal = (r: CheckReport) => r.body.results
       .filter((x) => x.check !== "source.original")
       .map((x) => ({ ...x, evidence: x.evidence.filter((e) => e.name !== "fresh_conversion") }));
     expect(withoutOriginal(again)).toEqual(withoutOriginal(report));
     expect(verdicts(again, "source.original")).toEqual(["unverifiable original_not_held"]);
+    expect(again.body.label).toBe("checked_clean");
+    expect(again.body.summary.pass).toBe(report.body.summary.pass - 1);
     expect(again.body.inputs).toEqual(report.body.inputs);
+
+    const guidance = [
+      "ingest --fetch --actor <kind>:<name>",
+      "source verify <text id> --original <file> --actor <kind>:<name>",
+      "Without either, obtain the original first; no other command makes `check` compare it.",
+    ];
+    for (const view of [[], ["--only", "source.original"]]) {
+      const shown = run(["check", "--project", clone, ...view]);
+      expect(shown.code, shown.err).toBe(0);
+      expect(shown.out).toContain("1 source file is not compared with its original");
+      for (const line of guidance) expect(shown.out).toContain(line);
+      expect(shown.out).not.toContain("originals add");
+      expect(shown.out).not.toContain("`ingest --originals");
+      expect(shown.out).not.toContain("`ingest` with");
+    }
+
+    const given = run(["ingest", "--originals", book.base, ...AUTHOR, "--project", clone]);
+    expect([0, 1], given.out + given.err).toContain(given.code);
+    const still = JSON.parse(run(["check", "--project", clone, "--format", "json"]).out) as CheckReport;
+    expect(verdicts(still, "source.original")).toEqual(["unverifiable original_not_held"]);
+
+    const textId = JSON.parse(book.read("sources/author1850/source.md").split("---\n")[1]!).id;
+    const verified = run(["source", "verify", textId, "--original", original, ...AUTHOR, "--project", clone]);
+    expect(verified.code, verified.out + verified.err).toBe(0);
+    const after = JSON.parse(run(["check", "--project", clone, "--format", "json"]).out) as CheckReport;
+    expect(verdicts(after, "source.original")).toEqual(["pass"]);
+    expect(after.body.label).toBe("checked_clean");
+    const afterText = run(["check", "--project", clone, "--only", "source.original"]);
+    expect(afterText.code, afterText.err).toBe(0);
+    expect(afterText.out).not.toContain("is not compared with its original");
   });
 
   test("a converted source restores exact marked bytes, labels all pages and seals a longer edited slice", () => {

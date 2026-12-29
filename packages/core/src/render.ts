@@ -99,11 +99,16 @@ function supportLimits(results: Result[]): string[] {
 }
 
 function uncoveredOriginals(results: Result[]): string[] {
-  const n = results.filter((r) => r.check === "source.original" && r.reason_code === "original_not_held").length;
+  const notHeld = results.filter((r) => r.check === "source.original" && r.reason_code === "original_not_held");
+  const n = notHeld.length;
   if (n === 0) return [];
-  return [n === 1
-    ? "1 source file is not compared with its original: no copy of it is held on this computer, and no comparison is recorded."
-    : `${n} source files are not compared with their originals: no copy of any is held on this computer, and no comparison is recorded.`];
+  const guidance = [...new Set(notHeld.flatMap((r) => r.suggestions))].map(printable);
+  return [
+    n === 1
+      ? "1 source file is not compared with its original: no copy of it is held on this computer, and no comparison is recorded."
+      : `${n} source files are not compared with their originals: no copy of any is held on this computer, and no comparison is recorded.`,
+    ...guidance.map((line) => `   ${line}`),
+  ];
 }
 
 function notRead(results: Result[]): string[] {

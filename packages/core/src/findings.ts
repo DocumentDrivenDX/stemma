@@ -34,6 +34,8 @@ const COORDINATE_WHY ="This output can disclose a restricted site's position. Th
 const RESTRICTED_WHY = "This output can disclose a restricted site's position: whoever is given the file, or a copy, build, or export of it, can read where the site is.";
 
 
+export const ORIGINAL_NOT_HELD_GUIDANCE = "If the source has a recorded address, run `ingest --fetch --actor <kind>:<name>`; it fetches the original into .stemma/originals/, so `check` converts it again. If you have a copy of the original on this computer, run `source verify <text id> --original <file> --actor <kind>:<name>`; it converts the copy again and records a comparison that `check` uses. Without either, obtain the original first; no other command makes `check` compare it.";
+
 export const TEMPLATES = {
   "record.valid:record_unreadable": explain(
     "A file cannot be read as a record, so nothing in it was checked.", RECORD_WHY,
@@ -397,7 +399,7 @@ export const TEMPLATES = {
     ["See the source.pages finding for this source file."]),
   "source.original:original_not_held": explain(
     "No copy of a source file's original is held on this computer, and no comparison of it is recorded, so the text was not compared with its original.", ORIGINAL_WHY,
-    ["Supply the original and check again: `ingest` with the source's address fetches it and keeps a copy in .stemma/originals/, or give a folder holding it with `ingest --originals <dir>` or `source verify <text id> --original <file>`, or save such a folder with `originals add`."], ["verify_original"]),
+    [ORIGINAL_NOT_HELD_GUIDANCE], ["verify_original"]),
   "source.original:check_error": CHECK_FAILED,
   "claim.complete:claim_incomplete": explain(
     "A claim in the ledger is incomplete: the evidence names what is missing of a note behind it, a confidence level and a reason.", CLAIM_WHY,
