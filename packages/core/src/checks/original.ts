@@ -1,5 +1,5 @@
 import { type Corpus, isObject } from "@stemma/records";
-import { result } from "../findings.ts";
+import { ORIGINAL_NOT_HELD_GUIDANCE, result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
 import { currentRun, fullRun, reconversions, scopeIndexes } from "../verification.ts";
 import { activeWhere } from "../corpus-index.ts";
@@ -15,7 +15,7 @@ export interface FreshComparison {
   from: "now" | "remembered";
 }
 
-export function originalResults(corpus: Corpus, tools: Record<string, string>, fresh: ReadonlyMap<string, FreshComparison> = new Map()): Result[] {
+export function originalResults(corpus: Corpus, tools: Record<string, string>, fresh: ReadonlyMap<string, FreshComparison> = new Map(), unheld: ReadonlySet<string> = new Set()): Result[] {
   const check = "source.original";
   return activeTexts(corpus).flatMap(([id, text]) => {
     const data = text.manifest.data!;
@@ -52,7 +52,16 @@ export function originalResults(corpus: Corpus, tools: Record<string, string>, f
       return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, meta("fresh_conversion", `all ${live.parts} parts agree with a conversion of the original made on this computer`)] })];
     }
     if (runs.length === 0) {
-      return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, meta("fresh_conversion", "none recorded, and the original was not here to convert again (`ingest` records a comparison only when it finds a difference): this says nothing about the text against the original")] })];
+      if (unheld.has(id)) {
+        return [result({
+          ...shared, outcome: "unverifiable", reason: "original_not_held", locus: id, coverage: true,
+          evidence: [...evidence, ...upstreamWords,
+            meta("coverage", "not compared with its original: no copy of the original recorded for it is held on this computer, and no comparison is recorded"),
+            meta("supply_the_original", ORIGINAL_NOT_HELD_GUIDANCE),
+          ],
+        })];
+      }
+      return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, meta("fresh_conversion", "none recorded, and the original could not be converted again here (`ingest` records a comparison only when it finds a difference): this says nothing about the text against the original")] })];
     }
     const run = runs.find((r) => currentRun(r.data!, text, tools) && fullRun(r.data!, text));
     if (!run) {
