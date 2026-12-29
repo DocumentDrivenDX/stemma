@@ -1,6 +1,3 @@
-// A web page whose own content converts to almost no words (a closed posting, a
-// removed page, a sign-in wall) is said in the command's output, never refused,
-// and never written into the source file. Every page here is invented.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -49,8 +46,7 @@ describe("`source convert`", () => {
     const text = run("text");
     expect(text.exitCode).toBe(0);
     expect(text.stdout.toString()).toContain("  warning: the page's content converted to only 7 word(s)");
-    // The warning is not written into the source file, so its text and digests are as any conversion makes them.
-    const directory = /to (sources\/[^/\s]+)\//.exec(text.stdout.toString())![1]!;
+    const directory = /to (sources[/][^/\s]+)[/]/.exec(text.stdout.toString())![1]!;
     expect(readFileSync(join(root, directory, "source.md"), "utf8")).not.toContain("converted to only");
   });
 

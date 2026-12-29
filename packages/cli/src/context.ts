@@ -107,17 +107,8 @@ export function readInput(root: string, input: string): string {
   }
 }
 
-/**
- * Where the command was run from. The launchers start the command line in the
- * plugin root and pass the author's own directory in STEMMA_CALLER_DIR.
- */
 export const callerDir = (): string => process.env.STEMMA_CALLER_DIR || process.cwd();
 
-/**
- * A file the author names. An absolute path is taken as it is. A relative one is
- * read from `base` (the project) where it is found there, as before, and otherwise
- * from the directory the command was run from.
- */
 export function namedPath(base: string, file: string): string {
   if (isAbsolute(file)) return file;
   const inBase = resolve(base, file);
@@ -125,7 +116,6 @@ export function namedPath(base: string, file: string): string {
   return resolve(callerDir(), file);
 }
 
-/** The places a relative path was looked for, for a message. */
 function unreadWhere(base: string, file: string): string {
   if (isAbsolute(file)) return file;
   const tried = [...new Set([resolve(base, file), resolve(callerDir(), file)])];

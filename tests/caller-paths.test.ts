@@ -1,7 +1,3 @@
-// A relative path the author gives is read from where they ran the command. The
-// launchers start the command line in the plugin root, so they pass the author's
-// own directory in STEMMA_CALLER_DIR. A path found in the project is still read
-// from there, as before. All records are invented.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,7 +11,6 @@ beforeAll(async () => {
   cli = await builtCli();
 });
 
-/** As the launcher runs it: in another directory (the plugin root), told where the author is. */
 const run = (caller: string | undefined, ...args: string[]) => {
   const env: Record<string, string> = { ...process.env } as Record<string, string>;
   delete env.STEMMA_CALLER_DIR;

@@ -162,17 +162,9 @@ function sameText(corpus: Corpus, plan: SourceTextPlan, repository?: RepositoryF
   return undefined;
 }
 
-/** Converts and writes one source file. Shared by `source convert` and `ingest`. */
 const WEB_PAGE = new Set(["text/html", "application/xhtml+xml"]);
-/** Fewer words than this in a web page's own content, its site's menus and footers left out, is said. */
 export const FEW_WORDS = 50;
 
-/**
- * A web page whose content converts to almost no words may be empty, removed (a
- * closed posting, a "not found" page served as a success) or behind a sign-in.
- * It is said in the command's output, never refused, and never written into the
- * source file, so the text and its digests are as any conversion makes them.
- */
 export function fewWords(converted: { parts: { blocks: Block[] }[] }, mediaType: string | undefined): { words: number; message: string } | undefined {
   if (mediaType === undefined || !WEB_PAGE.has(mediaType)) return undefined;
   const words = converted.parts.reduce((n, part) => n + part.blocks.filter((b) => !isSiteFurniture(b))
@@ -184,6 +176,7 @@ export function fewWords(converted: { parts: { blocks: Block[] }[] }, mediaType:
   };
 }
 
+/** Converts and writes one source file. Shared by `source convert` and `ingest`. */
 export async function convertAndWrite(request: ConvertRequest) {
   const { root, corpus, originals, options, actor } = request;
   const base = root;
