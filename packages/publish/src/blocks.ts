@@ -141,10 +141,11 @@ export const literal = (text: string): string => `"${text.replace(/\\/g, "\\\\")
 
 const OPEN = "#block(width: 100%, above: 0.8em, below: 0.8em)[\n#set par(justify: false, first-line-indent: 0pt, leading: 0.5em, spacing: 0.5em)";
 
-export function typstTable(head: string[][], rows: string[][], after: string[] = []): string {
+export function typstTable(head: string[][], rows: string[][], after: string[] = [], align: string[] = []): string {
   const width = Math.max(...[...head, ...rows].map((row) => row.length));
+  const aligned = align.some((a) => a !== "left") ? ` align: (${Array.from({ length: width }, (_, i) => align[i] ?? "left").join(", ")}),` : "";
   const header = head.length > 0 ? [`table.header(${head.map((row) => row.join(", ")).join(", ")}),`] : [];
-  return [OPEN, `#table(columns: ${width},`, ...header, ...rows.map((row) => `${row.join(", ")},`), ")", ...after, "]"].join("\n");
+  return [OPEN, `#table(columns: ${width},${aligned}`, ...header, ...rows.map((row) => `${row.join(", ")},`), ")", ...after, "]"].join("\n");
 }
 
 export function typstBlock(

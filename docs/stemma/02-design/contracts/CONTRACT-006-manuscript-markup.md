@@ -926,7 +926,7 @@ code span cannot run into a line that starts a list item, a heading, or a table
 row. A fenced block is given as preformatted text, its fence lines included; one
 that holds a blank line is ordinary text, since the template's paragraphs end
 there. All other text is escaped (G5), so any other Markdown is
-printed as typed. A table's column alignment is not kept. A
+printed as typed. A table's columns take the alignment its delimiter row gives. A
 quotation's words are never read as a table, a list, bold, italic, or code: only
 the words its `italic` lists are set in italic.
 

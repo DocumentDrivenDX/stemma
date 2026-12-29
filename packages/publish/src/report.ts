@@ -584,7 +584,8 @@ function typstOf({ kind, lines }: MarkdownBlock, placed: Placed): string {
     const cells = lines.filter((_, i) => i !== 1).map(rowCells);
     const width = Math.max(...cells.map((row) => row.length));
     const [head, ...body] = cells.map((row) => Array.from({ length: width }, (_, n) => `[${typstInline(row[n] ?? "", placed)}]`));
-    return typstTable([head!], body);
+    const align = rowCells(lines[1]!).map((rule) => (rule.startsWith(":") && rule.endsWith(":") ? "center" : rule.endsWith(":") ? "right" : "left"));
+    return typstTable([head!], body, [], align);
   }
   if (kind === "bullet") return `${BULLET.exec(lines[0]!)![1]}- ${typstInline(lines.map((line) => line.trim()).join(" ").replace(BULLET, ""), placed)}`;
   return typstInline(lines.join("\n"), placed);
