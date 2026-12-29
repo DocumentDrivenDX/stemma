@@ -92,7 +92,6 @@ export interface Formatted {
   technical: Record<string, TechnicalForm>;
 }
 
-/** What kind of technical source an item is cited as, if any. A version that was read makes any work one. */
 function technicalFormOf(item: CslItem, captured: Captured | undefined): string | undefined {
   const said = (name: string) => (typeof item[name] === "string" ? item[name] as string : "");
   if (item.type === "software") return captured?.commit !== undefined ? "source code at a commit" : "software";
@@ -246,8 +245,6 @@ export function formatCitations(corpus: Corpus, clusters: Cluster[], include: st
     }
     return id;
   };
-  // What the processor is given: each work once for each form it takes, so that
-  // two versions of one source read apart are cited, and listed, as two.
   const engineItems: Record<string, CslItem> = {};
   const variants = new Map<string, Map<string, string>>();
   const realIds = new Map<string, string>();
@@ -268,7 +265,6 @@ export function formatCitations(corpus: Corpus, clusters: Cluster[], include: st
   const side = sideEngine();
   const describeLetter = letterDescriber(corpus, side, shown);
   const printedKnown = new Map<string, boolean>();
-  /** Whether the style's full note of the item shows what the variable holds. */
   const printed = (id: string, variable: "version" | "number"): boolean => {
     let known = printedKnown.get(`${id} ${variable}`);
     if (known === undefined) {
@@ -291,7 +287,6 @@ export function formatCitations(corpus: Corpus, clusters: Cluster[], include: st
     const holds: string[] = [];
     const hold = (text: string) => `${HOLD_OPEN}${holds.push(text) - 1}${HOLD_CLOSE}`;
     const befores = new Set<number>();
-    /** The held places, which end in a heading's quotation marks when no paragraph follows. */
     const closing = new Set<number>();
     const named: Formatted["cited"][number] = [];
     const citationItems: object[] = [];
@@ -326,7 +321,6 @@ export function formatCitations(corpus: Corpus, clusters: Cluster[], include: st
         const said = { note: cluster.note, key: item.key, record: d.record, read: d.read };
         problems.push(d.variable === "version" ? { ...said, problem: "version_differs" } : { ...said, problem: "number_differs" });
       }
-      // What the style prints no place for, the note says after the citation, so that it always shows what was read.
       const added = (applied?.shown ?? []).filter((s) => s.variable === undefined || !printed(engineId, s.variable)).map((s) => s.held);
       const form = technicalFormOf(engineItems[engineId]!, item.captured);
       if (form !== undefined) {
@@ -351,7 +345,6 @@ export function formatCitations(corpus: Corpus, clusters: Cluster[], include: st
       const [, changed] = engine.processCitationCluster({ citationID: id, citationItems, properties: { noteIndex: cluster.note } }, pre, []) as [unknown, [number, string, string][]];
       pre.push([id, cluster.note]);
       const made = shown(changed.find((c) => c[2] === id)?.[1] ?? "");
-      // The style's comma or full stop goes inside the marks that end a heading held here.
       const fill = (put: (i: number) => string) => made.replace(new RegExp(`${HOLD_OPEN}(\\d+)${HOLD_CLOSE}([,.]?)`, "g"), (_, i: string, stop: string) => {
         const held = put(Number(i));
         return stop !== "" && closing.has(Number(i)) && held.endsWith("”") ? `${held.slice(0, -1)}${stop}”` : `${held}${stop}`;
@@ -363,7 +356,6 @@ export function formatCitations(corpus: Corpus, clusters: Cluster[], include: st
     bare.push([without, ...missingBare].filter(Boolean).join(" "));
     cited.push(named);
   });
-  // The bibliography: a letter is listed under its collection.
   const listed = new Set<string>(usedIds);
   for (const key of include) {
     const id = idOf(key, 0);
@@ -371,7 +363,6 @@ export function formatCitations(corpus: Corpus, clusters: Cluster[], include: st
     if (!record) continue;
     const target = (record.type === "personal_communication" ? containerOf(corpus, record) : undefined) ?? record;
     const targetId = String(target.id);
-    // A work already listed as it was cited is not listed a second time without its version.
     if ([...usedIds].some((used) => realIds.get(used) === targetId)) continue;
     items[targetId] ??= cslItem(corpus, target);
     const engineId = variantOf(targetId, items[targetId]!);
