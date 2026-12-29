@@ -36,6 +36,8 @@ notes GitHub writes from its pull requests.
 - `report.typ`, and so `report.pdf`, typesets the tables, bullet lists, bold,
   code spans and fenced blocks of a report's manuscript instead of printing their
   marks. A marker in code or after a backslash stays as typed. (#33)
+- `report.typ` sets a pipe table's columns left, centred or right, as the
+  colons in its delimiter row say, as `report.md` shows them. (#33)
 
 - A comparison of a source file with its original or a second text now stores
   the range of parts it compared, one digest of those parts, word totals, and a

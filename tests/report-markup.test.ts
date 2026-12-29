@@ -56,6 +56,7 @@ test("a manuscript's tables, lists, bold and code are typeset, and a quotation's
   expect(typ).toContain(`\n- ${quotation}\n`);
   expect(typ).toContain("#strong[one];, #strong[#emph[both];]; and #emph[in #strong[two]; parts];, half#emph[way];s, 2 \\* 3 \\* 4, \\*starred\\* and \\#panic");
   expect(typ).toContain("Rates follow.\n#block(");
+  expect(typ).toContain("#table(columns: 3, align: (left, right, left),");
   expect(typ).toContain(`table.header([Part], [#strong[Rate];], [Note]),\n[A | B], [\\-], [#link("${PAGE}")#footnote[`);
   expect(typ).toContain(`An invented comment with #strong[weight]; and #raw("code");.]],\n[\\-], [\\-], [\\-],\n[\\[C\\]], [${quotation}], [],\n)`);
   expect(typ).toContain("\n1. first #strong[step];\n2. second step\n");
