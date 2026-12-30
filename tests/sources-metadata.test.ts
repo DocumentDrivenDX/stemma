@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { catalogueTitleMatches, chapterListAddress, type CheckReport, figuresIn, foldName, headingMatches, planResolution, readChapterList, readLookup, renderReport, titlesMatch } from "@stemma/core";
+import { catalogueTitleMatches, chapterListAddress, type CheckReport, figuresIn, foldName, headingMatches, planResolution, readChapterList, readLookup, renderReport, type Result, titlesMatch } from "@stemma/core";
 import { canonical, sha256 } from "@stemma/records";
 import { makePdf } from "./pdf.ts";
-import { AUTHOR, Book, bundleCli, evidence, of, reef, verdicts } from "./sources-book.ts";
+import { AUTHOR, Book, bundleCli, evidence, of, reef, reefPdf, verdicts } from "./sources-book.ts";
 
 bundleCli();
 
@@ -207,15 +207,23 @@ describe("metadata and identifiers (FR-86)", () => {
   });
 
   test("a volume of a set: the catalogue's earlier date is the set's, and a wrong year still differs", () => {
+    const book = new Book();
+    const pdf = book.file("reef.pdf", reefPdf());
+    const contributions = [{ lid: "a", role: "author", as_printed: { family: "Author", given: "A. N." } }];
+    const settled = (results: Result[]) => results.map((r) => `${r.outcome}${r.reason_code ? ` ${r.reason_code}` : ""}`).sort();
+    let step = 0;
     const against = (year: string, fields: Record<string, unknown>, resolver: "crossref" | "internet_archive" = "internet_archive") => {
-      const { book, source, text } = reef({ issued: { edtf: year } });
+      step += 1;
+      const source = book.add("source", { citation_key: `author-${step}`, title: { value: "The Invented Reef" }, contributions, issued: { edtf: year } });
+      const { text } = book.convert(pdf, source, "--auto-pages", "--origin", "my own scan");
       const body = resolver === "crossref"
         ? { message: { title: ["The Invented Reef"], author: [{ family: "Author" }], issued: { "date-parts": [[1840]] }, ...fields } }
         : { result: { title: "The Invented Reef", creator: "Author, A. N.", date: "1840", ...fields } };
       saveLookup(book, source, resolver, resolver === "crossref" ? "10.1234/set" : "invented00reef", body);
-      return { book, text, report: book.check() };
+      const results = of(book.check(), "meta.resolver").filter((r) => r.source === source);
+      return { source, text, results };
     };
-    const verdict = (year: string, fields: Record<string, unknown>, resolver?: "crossref") => verdicts(against(year, fields, resolver).report, "meta.resolver");
+    const verdict = (year: string, fields: Record<string, unknown>, resolver?: "crossref") => settled(against(year, fields, resolver).results);
     expect(verdict("1850", { volume: "v.10 (1848-1850)" })).toEqual(["pass"]);
     expect(verdict("1850", { volume: "v.2 (1843:Nov.-1850:June)" })).toEqual(["pass"]);
     expect(verdict("1850", { volume: "v.10 (1848-1849)" })).toEqual(["fail mismatch"]);
@@ -227,10 +235,10 @@ describe("metadata and identifiers (FR-86)", () => {
     expect(verdict("1850", { volume: "10" }, "crossref")).toEqual(["fail mismatch"]);
 
     const open = against("1862", { volume: "v. 2" });
-    expect(verdicts(open.report, "meta.resolver")).toEqual(["unverifiable set_date"]);
-    expect(of(open.report, "meta.resolver")[0]!.open).toBe(false);
-    expect(open.book.run("review", "add", open.text, "--scope", "source_details", "--pages", "0", "--fields", "year", "--against", "the printed title page", "--outcome", "agrees", ...AUTHOR).code).toBe(0);
-    expect(of(open.book.check(), "meta.resolver")[0]!.confirmed_by).toStartWith("rvw-");
+    expect(settled(open.results)).toEqual(["unverifiable set_date"]);
+    expect(open.results[0]!.open).toBe(false);
+    expect(book.run("review", "add", open.text, "--scope", "source_details", "--pages", "0", "--fields", "year", "--against", "the printed title page", "--outcome", "agrees", ...AUTHOR).code).toBe(0);
+    expect(of(book.check(), "meta.resolver").find((r) => r.source === open.source)!.confirmed_by).toStartWith("rvw-");
   }, 30_000);
 
   test("a review's flag lies on a page the review covers", () => {
