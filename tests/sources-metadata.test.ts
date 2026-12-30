@@ -215,7 +215,9 @@ describe("metadata and identifiers (FR-86)", () => {
     const against = (year: string, fields: Record<string, unknown>, resolver: "crossref" | "internet_archive" = "internet_archive") => {
       step += 1;
       const source = book.add("source", { citation_key: `author-${step}`, title: { value: "The Invented Reef" }, contributions, issued: { edtf: year } });
-      const { text } = book.convert(pdf, source, "--auto-pages", "--origin", "my own scan");
+      const made = book.convert(pdf, source, "--auto-pages", "--origin", "my own scan");
+      expect(made.code).toBeLessThan(2);
+      const { text } = made;
       const body = resolver === "crossref"
         ? { message: { title: ["The Invented Reef"], author: [{ family: "Author" }], issued: { "date-parts": [[1840]] }, ...fields } }
         : { result: { title: "The Invented Reef", creator: "Author, A. N.", date: "1840", ...fields } };
