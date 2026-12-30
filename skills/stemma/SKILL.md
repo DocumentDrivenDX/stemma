@@ -497,7 +497,7 @@ citation text is ever typed: quotations come from passage records captured with
 - `manuscript`: the template's file name. It may not be, in any letter case,
   the name of a file the build writes — `report.md`, `report.typ`,
   `verification.md`, `evidence.json`, `build/notes.json` or `report.pdf`; the
-  build stops with `report_input` (exit 5) and writes nothing. So never name
+  build stops with `invalid_input` (exit 5) and writes nothing. So never name
   the template `report.md` or another output name.
 - `quotations`: one entry per quotation the template uses, each with:
   - `id`: the name the template refers to;
@@ -518,11 +518,14 @@ citation text is ever typed: quotations come from passage records captured with
   Authorship marks count only for the version it names.
 
 **The template.** Markdown paragraphs separated by blank lines; headings and
-emphasis pass through to the outputs. The markers:
+emphasis pass through to the outputs. In `report.typ`, pipe tables with a
+heading row, bullet lists, which may nest by indent, code spans and bare
+links are typeset too; a code span ends at a line that starts a list item, a
+heading or a table row, and any other Markdown prints as typed. The markers:
 
 - `{{q:<id>}}`: replaced by the quotation, in curly double quotation marks.
-  Inside a code span or a fenced block, or after a backslash, the marker stays
-  as typed.
+  Inside a code span or a fenced block, or after a backslash, `{{q:<id>}}`
+  and `[^<id>]` stay as typed.
 - `[^<id>]` or `[^<id>,<id>…]`: a note giving those quotations verbatim, then
   their citation.
 - `[^<ids>|<comment>]`: the same, with the author's comment; the comment may
