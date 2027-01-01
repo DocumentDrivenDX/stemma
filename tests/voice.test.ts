@@ -1,5 +1,3 @@
-// Voice and style profiles (FR-69, FR-70; CONTRACT-002 B7; SD-014). All
-// projects, passages and preferences are invented.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +22,6 @@ describe("the shipped profiles", () => {
     const folder = join(ROOT, "skills/stemma/voices");
     const files = (readdirSync(folder, { recursive: true }) as string[]).filter((f) => f.endsWith(".md")).map((f) => f.replaceAll("\\", "/")).sort();
     expect(files).toEqual(SHIPPED_VOICES.map((p) => `${p.id}/${p.version}.md`).sort());
-    // A change to a profile is a new version: add its line, and leave these as they are.
     expect(Object.fromEntries(SHIPPED_VOICES.map((p) => [`${p.id}/${p.version}`, p.sha256]))).toEqual({
       "academic/1": "fdce5b89b3f7031c7f5da4c211fa72c97c4b1d15c8a160da4dc405495b124c31",
       "history/1": "5e8a4856979b1b2dc4f5b47e1027c112ba4d1fd223e721c08a0dbd07572b7004",
@@ -103,7 +100,6 @@ describe("a project's profile", () => {
     expect(now.notices.join(" ")).toContain("has changed since the project's profile was recorded (against version 1)");
     expect(now.left_out.map((l) => l.entry)).toEqual(["shorter"]);
     expect(files()).toEqual(before);
-    // Recording the choice again says the author has the new text.
     change(root, { base: "plain" }, updated);
     expect(effective(root, updated).notices).toEqual([]);
     expect(change(root, { base: "plain" }, updated).files).toEqual([]);

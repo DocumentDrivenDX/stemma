@@ -1,7 +1,3 @@
-// Download stamps (CONTRACT-007 I): the line a library or publisher adds to the
-// copy it serves, saying who took it, from where and when. It is data about a
-// person and no part of the work. Each rule matches a whole stamp, so that the
-// work's own words are not taken for one. What is removed is never recorded.
 export const STAMP_RULES_VERSION = "1";
 
 export type StampRule = "annual_reviews" | "jstor" | "taylor_francis" | "wiley";
@@ -22,13 +18,11 @@ const RULES: [StampRule, RegExp][] = [
 
 export interface Span { start: number; end: number; rule: StampRule }
 
-/** Where the stamps are, in order and without overlap. */
 export function stampSpans(text: string): Span[] {
   const found = RULES.flatMap(([rule, form]) => [...text.matchAll(form)].map((m) => ({ start: m.index, end: m.index + m[0].length, rule })));
   return found.sort((a, b) => a.start - b.start || b.end - a.end).filter((s, i, all) => !all.slice(0, i).some((o) => s.start < o.end));
 }
 
-/** One entry for each rule that removed something. */
 export const removals = (rules: Iterable<StampRule>): Removal[] =>
   [...new Set(rules)].sort().map((rule) => ({ kind: "download_stamp", rule, rules_version: STAMP_RULES_VERSION }));
 
@@ -43,11 +37,6 @@ export function removeStamps(text: string): { text: string; rules: StampRule[] }
   return { text: out + text.slice(at), rules: spans.map((s) => s.rule) };
 }
 
-/**
- * Takes the stamps out of pieces that make one text when joined, as a PDF page's
- * text items do: a stamp may be one piece, part of one, or run over several.
- * `after` is what joins a piece to the next, such as a line break.
- */
 export function removeFromPieces(pieces: { text: string; after: string }[]): { texts: string[]; rules: StampRule[] } {
   const spans = stampSpans(pieces.map((p) => p.text + p.after).join(""));
   let offset = 0;

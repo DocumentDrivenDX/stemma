@@ -1,6 +1,3 @@
-// US-015 and CONTRACT-003 D, E: exporting edited records, other records, and
-// other formats, with what the file cannot hold listed. Every name, title, and
-// entry here is invented.
 import { describe, expect, test } from "bun:test";
 import { exportLibrary, type LossItem } from "../packages/intake/src/legacy-export.ts";
 import { importLibrary, parseLibrary } from "../packages/intake/src/legacy-import.ts";
@@ -23,7 +20,6 @@ function load(format: LegacyFormat, text: string, keysInUse: string[] = []) {
   return { batch: batch!, sources };
 }
 
-/** Records as a project loads them. An edit must still be a valid record. */
 const files = (records: JsonObject[]) => records.map((data) => {
   const checked = validateRecord(data, recordPath(String(data.kind), String(data.id)));
   expect(checked.problems).toEqual([]);
@@ -36,7 +32,6 @@ function written(format: LegacyFormat, records: JsonObject[], batch?: JsonObject
   return result;
 }
 
-/** What a library file says, as the record fields its entries map to. */
 const mapped = (format: LegacyFormat, text: string) => parseLibrary(format, text).entries.map((e) => mapEntry(format, e.type, e.fields).record);
 const fieldsOf = (format: LegacyFormat, text: string, entry = 0) => parseLibrary(format, text).entries[entry]!.fields.map((f) => [f.name, f.value]);
 const keysOf = (format: LegacyFormat, text: string) => parseLibrary(format, text).entries.map((e) => e.key);
@@ -78,7 +73,6 @@ ER  -
 `,
 };
 
-/** A person's edit: a new title, a second author, a new page range, and a new date. */
 function edit(record: JsonObject): JsonObject {
   const bib = list(record.bib).map((b) => (b.name === "page" ? { name: "page", value: { value: "40-57" } } : b));
   return {
@@ -102,11 +96,9 @@ describe("CONTRACT-003 D: export after edits", () => {
       expect(back.issued).toEqual(edited.issued!);
       expect(list(back.bib).find((b) => b.name === "page")!.value).toEqual({ value: "40-57" });
       expect(list(back.bib).find((b) => b.name === "container-title")!.value).toEqual({ value: "Invented Journal of Water" });
-      // RIS has no tag for a name particle, so it stays in the family name and is said.
       if (format === "ris") expect(summary(itemsFor(loss, adair!.id))).toContain("approximated contributions/author");
       else expect(list(back.contributions).map((c) => c.as_printed)).toEqual(list(edited.contributions).map((c) => c.as_printed!));
 
-      // Nothing else of this entry changed, and the other entry is the same information.
       const changed = format === "biblatex" ? ["title", "author", "date", "year", "month", "pages"]
         : format === "ris" ? ["TI", "AU", "Y1", "SP", "EP"] : ["title", "author", "issued", "page"];
       const rest = (source: string) => fieldsOf(format, source).filter(([name]) => !changed.includes(name!)).sort();
@@ -130,7 +122,6 @@ describe("CONTRACT-003 D: export after edits", () => {
     const done = Bun.spawnSync([pandoc!, "-f", "biblatex", "-t", "csljson"], { stdin: new TextEncoder().encode(text) });
     expect(done.exitCode).toBe(0);
     const read = (JSON.parse(done.stdout.toString()) as JsonObject[]).find((item) => item.id === "adair2017")!;
-    // Pandoc may mark capitals it protects, so only the words are compared.
     expect(String(read.title).replace(/<[^>]*>/g, "").toLowerCase()).toBe("rivers {of} the north: 50% of a_b & c #1");
     expect(read.author).toMatchObject([{ family: "Adair", given: "John" }, { family: "Brel", given: "Karen", suffix: "Jr" }]);
     expect(read.issued).toEqual({ "date-parts": [[2019, 4, 2]] });
@@ -141,7 +132,6 @@ describe("CONTRACT-003 D: export after edits", () => {
     const { batch, sources } = load("biblatex", LIBRARIES.biblatex);
     const [adair] = sources;
     const { text, loss } = written("biblatex", [batch, edit(adair!)], batch);
-    // `journal` was not edited, so it keeps its name and its expanded macro.
     expect(fieldsOf("biblatex", text).find(([name]) => name === "journal")![1]).toBe("Invented Journal of Water");
     expect(fieldsOf("biblatex", text).map(([name]) => name)).not.toContain("month");
     expect(summary(itemsFor(loss, adair!.id))).toEqual(expect.arrayContaining([
@@ -170,7 +160,6 @@ describe("CONTRACT-003 D: export after edits", () => {
     const { text, loss } = written("biblatex", [batch, { ...sources[0]!, bib }], batch);
     expect(fieldsOf("biblatex", text)).toEqual([["journaltitle", "Edited"], ["journal", "Second"], ["series", "A Series"]]);
     expect(summary(itemsFor(loss, sources[0]!.id))).toEqual(["approximated legacy/journal", "unrepresented legacy/series"]);
-    // No note repeats a value.
     expect(JSON.stringify(loss)).not.toMatch(/Second|unknownmacro|Edited/);
   });
 
@@ -214,7 +203,6 @@ describe("CONTRACT-003 D: export after edits", () => {
       expect([parsed.faults, parsed.entries.length]).toEqual([[], 1]);
       expect(list(mapped(format, text)[0]!.contributions)).toEqual([]);
       const back = mapped(format, text)[0]!.title as JsonObject | undefined;
-      // Whatever does not read back as written is said.
       if (back?.value !== value) expect(summary(itemsFor(loss, sources[1]!.id))).toContain("approximated title");
       else expect(itemsFor(loss, sources[1]!.id)).toEqual([]);
       if (format === "csl_json") expect(back).toEqual({ value });
@@ -290,7 +278,6 @@ describe("CONTRACT-003 E: records made in Stemma, other formats, and the loss re
         expect(keysOf(to, text)).toEqual(["adair2017", "corso2001"]);
         const shelf = from === "ris" ? "Z9" : "x-shelf";
         expect(summary(itemsFor(loss, sources[0]!.id))).toContain(`unrepresented legacy/${from}/${shelf}`);
-        // No field of the other format is written into this one.
         expect(text).not.toContain(shelf);
         if (from === "biblatex") expect(summary(itemsFor(loss, batch.id))).toEqual(["unrepresented blocks"]);
       });
@@ -299,13 +286,11 @@ describe("CONTRACT-003 E: records made in Stemma, other formats, and the loss re
 
   test("keyless and colliding records get their record ID, and the key's owner keeps it", () => {
     const first = load("biblatex", "@book{same, title = {One}}\n@book{twice, title = {Two}}\n@book{twice, title = {Three}}\n");
-    // Imported again, so every key is in use.
     const second = load("biblatex", "@book{same, title = {Four}}\n", ["same", "twice"]);
     const records = [first.batch, ...first.sources, second.batch, ...second.sources, source];
     const { text, loss } = written("biblatex", records);
     expect(keysOf("biblatex", text)).toEqual(["same", "twice", "twice", String(second.sources[0]!.id), "dunmore1998"]);
     expect(summary(itemsFor(loss, second.sources[0]!.id))).toEqual(["representation_change citation_key"]);
-    // The batch alone still has the keys its file had.
     expect(keysOf("biblatex", written("biblatex", records, second.batch).text)).toEqual(["same"]);
   });
 

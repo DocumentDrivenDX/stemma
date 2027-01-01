@@ -2,7 +2,6 @@ import { isObject, type JsonObject } from "@stemma/records";
 import { type StreamName, type TextView, type SourceTexts, slicePoints } from "./matching/texts.ts";
 import type { Anchor } from "./matching/texts.ts";
 
-/** The text a passage's address names now, or why it cannot be read. */
 export function textAt(texts: SourceTexts, passage: JsonObject):
   { state: "ok"; view: TextView; stream: StreamName; text: string; indexes: number[] } | { state: "unavailable" } | { state: "changed"; index: number } {
   const view = texts.view(String(passage.text));

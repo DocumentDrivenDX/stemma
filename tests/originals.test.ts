@@ -1,6 +1,3 @@
-// Which original page a part is, where originals are looked for, and what the
-// local server gives of them (CONTRACT-007 C; CONTRACT-005 M, "Originals";
-// US-121-AC2 to AC5; SEC-038). Everything here is invented; no browser.
 import { afterAll, describe, expect, test } from "bun:test";
 import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { platform } from "node:os";
@@ -34,7 +31,6 @@ const why = (text: TextOriginal, index = 1): string => {
 describe("US-121-AC2 which page a part is, from the record alone", () => {
   test("a part of one PDF with a recorded page count is the page one past its index", () => {
     expect(originalPage(pdf(), 1)).toEqual({ state: "pdf", sha256: A, size: 10, page: 2, page_count: 3 });
-    // Some parts only, as long as each is within the count.
     expect(originalPage(pdf({ page_count: 258, parts: [88, 89] }), 89)).toMatchObject({ state: "pdf", page: 90 });
   });
 
@@ -54,7 +50,6 @@ describe("US-121-AC2 which page a part is, from the record alone", () => {
     ["a word processor file", pdf({ files: [{ ...pdfFile, media_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }] }), "unsupported_type"],
     ["a TIFF image", images([png(0, A, "image/tiff"), png(1, B, "image/tiff")]), "unsupported_type"],
     ["a TIFF image among PNG ones", images([png(0), png(1, A, "image/tiff")]), "unsupported_type"],
-    // Images numbered 0 and 1 beside text numbered 1 and 2 may be numbered by their order only.
     ["images whose numbers do not cover the text's", images([png(0), png(1)], [1, 2]), "no_page_mapping"],
     ["two images of one page", images([png(0), png(1), png(1, A)]), "no_page_mapping"],
     ["images with no numbers", images([png(undefined), png(undefined)]), "no_page_mapping"],
@@ -72,7 +67,6 @@ describe("US-121-AC2 which page a part is, from the record alone", () => {
       expect(text.parts).toEqual(Array.from({ length: text.page_count! }, (_, i) => i));
       for (const index of text.parts) expect(originalPage(text, index)).toMatchObject({ state: "pdf", page: index + 1, page_count: text.page_count });
     }
-    // So every segment of every passage of the example has a page.
     for (const passage of corpus.records.filter((r) => r.data?.kind === "passage")) {
       const data = passage.data as { text: string; anchor: { index: number }[] };
       for (const a of data.anchor) expect(originalPage(textOriginals(corpus)[data.text]!, a.index).state).toBe("pdf");
@@ -89,7 +83,6 @@ const other = (n = 0) => {
 };
 const linkable = platform() !== "win32";
 
-/** A project directory with an empty cache. */
 function projectDirectory(): string {
   const root = join(temporary(), "project");
   mkdirSync(join(root, ".stemma/originals"), { recursive: true });
@@ -118,7 +111,6 @@ describe("US-121-AC4 where originals are looked for", () => {
     expect(await read(root, [folder])).toBe("found");
     expect(await read(root, [join(folder, "deep/er/any name")])).toBe("found");
     expect(await read(root, [folderOf({ ".hidden/book.pdf": BYTES, ".book.pdf": BYTES })])).toBe("original_not_held");
-    // A folder with a dot name that is itself named is looked in.
     expect(await read(root, [join(folderOf({ ".sources/book.pdf": BYTES }), ".sources")])).toBe("found");
   });
 
@@ -126,7 +118,6 @@ describe("US-121-AC4 where originals are looked for", () => {
     const root = projectDirectory();
     writeFileSync(join(root, ".stemma/originals", DIGEST), other());
     expect(await read(root)).toBe("original_changed");
-    // A good copy elsewhere is still found.
     expect(await read(root, [folderOf({ "a.pdf": other(1), "b.pdf": BYTES })])).toBe("found");
     rmSync(join(root, ".stemma/originals", DIGEST));
     expect(await read(root, [folderOf({ "a.pdf": other() })])).toBe("original_changed");
@@ -141,9 +132,7 @@ describe("US-121-AC4 where originals are looked for", () => {
     expect("bytes" in first).toBe(true);
     writeFileSync(join(folder, "a.pdf"), other());
     expect(await originals.read(DIGEST, BYTES.length)).toEqual({ refused: "original_changed" });
-    // The bytes given before are the ones that were hashed, whatever the file holds now.
     expect("bytes" in first && sha(first.bytes)).toBe(DIGEST);
-    // Moved elsewhere inside the place, it is looked for again and found.
     mkdirSync(join(folder, "moved"));
     writeFileSync(join(folder, "moved/b.pdf"), BYTES);
     expect("bytes" in await originals.read(DIGEST, BYTES.length)).toBe(true);
@@ -175,7 +164,6 @@ describe("US-121-AC4 where originals are looked for", () => {
     symlinkSync(outside, join(inside, "linked folder"));
     expect(await read(projectDirectory(), [inside])).toBe("original_not_held");
 
-    // A named place that is a link is refused when the command starts, with why.
     const named = join(temporary(), "named");
     symlinkSync(outside, named);
     const checked = await originalPlaces(ROOT, [named, join(temporary(), "missing"), real]);
@@ -189,7 +177,6 @@ describe("US-121-AC4 where originals are looked for", () => {
     const elsewhere = folderOf({ "a.pdf": BYTES });
     const originals = createOriginals(root, [folder]);
     expect("bytes" in await originals.read(DIGEST, BYTES.length)).toBe(true);
-    // The folder it was found in becomes a link out of the place.
     renameSync(join(folder, "sub"), join(temporary(), "gone"));
     symlinkSync(elsewhere, join(folder, "sub"));
     expect(await originals.read(DIGEST, BYTES.length)).toEqual({ refused: "original_not_held" });
@@ -206,7 +193,6 @@ describe("US-121-AC4 where originals are looked for", () => {
     linkSync(join(folder, "a.pdf"), join(folder, "c"));
     expect(await read(root, [folder], { entries: 2 })).toBe("original_not_held");
     expect(await read(root, [folder], { entries: 3 })).toBe("found");
-    // The bound is on one search, however many places it runs over.
     const two = [folderOf({ "a.pdf": new Uint8Array(3) }), folderOf({ "b.pdf": BYTES })];
     expect(await read(root, two, { entries: 3 })).toBe("original_not_held");
     expect(await read(root, two, { entries: 4 })).toBe("found");
@@ -215,7 +201,6 @@ describe("US-121-AC4 where originals are looked for", () => {
   });
 });
 
-/** The real server over the real finder, with a stand-in for the snapshot's record of originals. */
 async function serving(recorded: Record<string, { size: number; media_type: string }>, more: Partial<ListenOptions>, run: (server: Listening, secret: string, asked: string[]) => Promise<void>) {
   const asked: string[] = [];
   const verdict: Verdict = {
@@ -295,7 +280,6 @@ describe("US-121-AC5 what the server gives of originals", () => {
         expect([JSON.stringify(body), got.status]).toEqual([JSON.stringify(body), 400]);
       }
       expect([asked, reads]).toEqual([[], 0]);
-      // The page cannot name the call that tells the command what is recorded.
       expect((await sender(server)("/api/original-record", { headers: {}, body: "{}" })).status).toBe(404);
       for (const path of [`/original/${DIGEST}`, `/original?sha256=${DIGEST}`, "/original"]) {
         const reply = await raw(server.port, [request("GET", path, [["Host", `127.0.0.1:${server.port}`]])]);
@@ -353,7 +337,6 @@ describe("US-121-AC5 what the server gives of originals", () => {
       const call = callOf(server, secret);
       const all = await Promise.all(Array.from({ length: 5 }, () => call("/original", { sha256: DIGEST })));
       expect([all.map((a) => a.status), most <= 2]).toEqual([[200, 200, 200, 200, 200], true]);
-      // Two that ask and never read their answers hold both places only until the send limit.
       const { connect } = await import("node:net");
       const body = JSON.stringify({ sha256: DIGEST });
       const stalled = [0, 1].map(() => {
@@ -398,7 +381,6 @@ describe("US-121-AC5 what the server gives of originals", () => {
 
 describe("US-121-AC3 the size an image states is read before it is decoded", () => {
   const png = originalPng(0);
-  // A JPEG's start, one segment to pass over, and a progressive frame 700 wide and 900 high.
   const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc2, 0, 11, 8, 0x03, 0x84, 0x02, 0xbc, 1, 1, 0x11, 0]);
 
   test("from a PNG's header and a JPEG's frame, and from nothing else", () => {
@@ -431,9 +413,7 @@ describe("US-121 the built command", () => {
     const call = callOf({ address: one.info.address } as Listening, one.secret);
     const got = await call("/original", { sha256: sha(bytes) });
     expect([got.status, sha(got.bytes)]).toEqual([200, sha(bytes)]);
-    // A file in a named folder that no source file records is not given.
     expect(codeOf((await call("/original", { sha256: sha(png) })).bytes)).toBe("unknown_original");
-    // A change of the record changes what is given, without a new start.
     writeOriginalsProject(imageTie([originalPng(0), originalPng(1), originalPng(2)]), {}, dir);
     await one.call("/api/status");
     await one.current();

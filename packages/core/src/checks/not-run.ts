@@ -1,10 +1,6 @@
-// The checks that apply to what the project holds but that this version cannot
-// run (CONTRACT-002 C, "Applicability"). They count as open. A check that does
-// not apply to the project is not listed at all. When in doubt it applies.
 import { type Corpus, FULLY_CHECKED_KINDS } from "@stemma/records";
 import type { NotRun } from "../report.ts";
 
-/** What each check would tell the author, in plain words. */
 export const CHECK_DESCRIPTIONS: Record<string, string> = {
   "record.valid": "the extra rules for some record kinds in this project",
   "project.binary": "binary files kept in the repository",

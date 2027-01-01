@@ -1,8 +1,3 @@
-// `plan record`, `plan bundle` and `activity record` (FR-24, FR-25; SD-006
-// BR-601 to BR-609; CONTRACT-002 B9). A model writes the outline and the prose.
-// This code stores the plan it was given and says what in the ledger is in effect
-// and whether each item is reviewed. It writes no claim and judges no argument,
-// and nothing waits for a plan, a review, or an activity record.
 import {
   canonical, type Corpus, idOf, isObject, isRetired, type Json, type JsonObject, KINDS, type LoadedFile, RECORD_SCHEMA, recordPath,
 } from "@stemma/records";
@@ -18,7 +13,6 @@ import { passageState, supportingPassages } from "./support.ts";
 import { type EffectiveVoice, resolveVoice, type ShippedProfile, VOICE_PRECEDENCE } from "./voice.ts";
 
 export const PLAN_BUNDLE_SCHEMA = "stemma.plan-bundle/0";
-/** How much of one passage or note a bundle holds (an assumption). */
 export const BUNDLE_TEXT_LIMIT = 2_000;
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
@@ -27,7 +21,6 @@ const markOf = (file: LoadedFile): "reviewed" | "unreviewed" => (isReviewed(file
 
 const inEffect = (corpus: Corpus, kind: string): LoadedFile[] => activeRecords(corpus, kind).filter((f) => takesPart(f) && idOf(f) !== undefined);
 
-/** The record of this kind that is in effect under this ID, or why none counts. */
 function named(corpus: Corpus, id: string, kind: string): { file: LoadedFile } | { why: string } {
   const file = corpus.byId.get(id);
   if (!file?.data) return { why: "no record with this ID can be read" };
@@ -39,11 +32,9 @@ function named(corpus: Corpus, id: string, kind: string): { file: LoadedFile } |
 const chapterOrder = (a: LoadedFile, b: LoadedFile): number =>
   (Number(a.data!.order) || 0) - (Number(b.data!.order) || 0) || String(idOf(a)).localeCompare(String(idOf(b)));
 
-/** The plans in effect of one type, and for a chapter specification of one chapter. */
 export const plansInEffect = (corpus: Corpus, type: "outline" | "chapter_spec", chapter?: string): LoadedFile[] =>
   inEffect(corpus, "plan").filter((p) => p.data!.plan_type === type && (type === "outline" || p.data!.chapter === chapter));
 
-// ---------- plan record ----------
 
 const LISTS = [["claims", "claim"], ["constructs", "construct"], ["methods", "method"]] as const;
 
@@ -55,7 +46,6 @@ function onlyFields(value: JsonObject, allowed: string[]): void {
   if (Object.keys(value).some((key) => !allowed.includes(key))) throw new InvalidInput(PLAN_SHAPE);
 }
 
-/** A plan's text and the records it names, each of which is in effect now: a plan invents none. */
 function planBody(corpus: Corpus, value: JsonObject): PlanBody {
   const out: PlanBody = { body: statedText(value.body, "A plan's body"), claims: [], constructs: [], methods: [] };
   for (const [field, kind] of LISTS) {
@@ -77,7 +67,6 @@ export interface PlanWritten {
   chapter?: string;
   record: string;
   state: "added" | "revised" | "unchanged";
-  /** The earlier versions this one retired. */
   replaced: string[];
   review: "reviewed" | "unreviewed";
 }
@@ -85,9 +74,7 @@ export interface PlanWritten {
 export interface ChapterSupport {
   chapter: string;
   title: string;
-  /** The specification in effect, where there is one. */
   specification?: string;
-  /** Claims the specification names that reach a passage offered as support, and those that do not. */
   supported: string[];
   without_passage: string[];
 }
@@ -95,7 +82,6 @@ export interface ChapterSupport {
 export interface PlanRecordPlan {
   files: FileWrite[];
   plans: PlanWritten[];
-  /** Chapter records made or changed by an outline. */
   chapter_records: { chapter: string; title: string; state: "created" | "changed" }[];
 }
 
@@ -110,7 +96,6 @@ export function planPlanRecord(request: PlanRecordRequest): PlanRecordPlan {
   if (type !== "outline" && type !== "chapter_spec") throw new InvalidInput(PLAN_SHAPE);
   const out: PlanRecordPlan = { files: [], plans: [], chapter_records: [] };
 
-  /** A new version where the plan differs from the one in effect; the earlier ones are retired and stay. */
   const version = (planType: "outline" | "chapter_spec", chapter: string | undefined, next: PlanBody): void => {
     const current = plansInEffect(corpus, planType, chapter);
     const same = (file: LoadedFile) => file.data!.body === next.body && LISTS.every(([field]) => canonical(strings(file.data![field])) === canonical(next[field]));
@@ -128,7 +113,6 @@ export function planPlanRecord(request: PlanRecordRequest): PlanRecordPlan {
       ...Object.fromEntries(LISTS.flatMap(([field]) => (next[field].length > 0 ? [[field, next[field]]] : []))),
       review: { state: "unreviewed" },
     };
-    // The author's own edit keeps a reviewed plan reviewed; any other writer's new version is unreviewed (BR-604).
     const keeps = actor.kind === "person" && current.length === 1 && isReviewed(current[0]!);
     if (keeps) {
       const digest = itemOf({ ...current[0]!, data: record })!.content_sha256;
@@ -189,7 +173,6 @@ export function planPlanRecord(request: PlanRecordRequest): PlanRecordPlan {
     } else {
       if (title === undefined) throw new InvalidInput("A new chapter needs a title, and one that exists is named by its `chapter` ID.");
       const held = chapters.find((c) => c.data!.title === title);
-      // Without this, recording an outline again would make every chapter a second time.
       if (held) throw new InvalidInput(`The project already has a chapter titled that way: name it as "chapter": "${idOf(held)}".`);
       if (titles.has(title)) throw new InvalidInput("Two new chapters of the outline have the same title.");
       titles.add(title);
@@ -200,7 +183,6 @@ export function planPlanRecord(request: PlanRecordRequest): PlanRecordPlan {
     if (entry.body !== undefined) specs.push([id, planBody(corpus, entry)]);
     else if (hasPlanFields(entry)) throw new InvalidInput("A chapter's specification needs a body beside the records it names.");
   });
-  // Chapters the outline leaves out keep their records and their order among themselves, after those it lists.
   chapters.filter((c) => !listed.has(idOf(c)!)).forEach((chapter, i) => {
     const order = listed.size + i + 1;
     if (Number(chapter.data!.order) === order) return;
@@ -211,7 +193,6 @@ export function planPlanRecord(request: PlanRecordRequest): PlanRecordPlan {
   return out;
 }
 
-/** Of the claims a specification names, those that reach a passage record in effect offered as support. */
 function supportOf(corpus: Corpus, claims: string[]): { supported: string[]; without_passage: string[] } {
   const reaches = (claim: string) => [...supportingPassages(corpus, claim).passages.keys()].some((id) => "file" in named(corpus, id, "passage"));
   const inForce = claims.filter((id) => "file" in named(corpus, id, "claim"));
@@ -219,13 +200,10 @@ function supportOf(corpus: Corpus, claims: string[]): { supported: string[]; wit
 }
 
 export interface OutlineCoverage {
-  /** Each chapter in order, with what its specification rests on. */
   chapters: ChapterSupport[];
-  /** Constructs and methods in effect that no plan in effect names. */
   not_named: { record: string; kind: "construct" | "method" }[];
 }
 
-/** What the plans in effect rest on and leave out. It is no finding: a chapter with no entry is shown, and no claim is made for it. */
 export function outlineCoverage(corpus: Corpus): OutlineCoverage {
   const plans = inEffect(corpus, "plan");
   const used = new Set(plans.flatMap((p) => [...strings(p.data!.constructs), ...strings(p.data!.methods)]));
@@ -243,7 +221,6 @@ export function outlineCoverage(corpus: Corpus): OutlineCoverage {
   };
 }
 
-// ---------- plan bundle ----------
 
 const cut = (text: string): { text: string; text_trimmed?: true } => {
   const points = Array.from(text);
@@ -264,7 +241,6 @@ const SHOWN_FIELDS: Record<string, string[]> = {
 
 const shown = (file: LoadedFile): JsonObject => ({ record: idOf(file)!, review: markOf(file), ...pick(file.data!, SHOWN_FIELDS[String(file.data!.kind)] ?? []) });
 
-/** One line of the ledger: what a claim says and how much evidence is linked, with no source text. */
 function ledgerLine(corpus: Corpus, claim: LoadedFile): JsonObject {
   const id = idOf(claim)!;
   const stances: Record<string, number> = {};
@@ -275,7 +251,6 @@ function ledgerLine(corpus: Corpus, claim: LoadedFile): JsonObject {
   return { ...shown(claim), evidence: stances, supporting_passages: supportingPassages(corpus, id).passages.size };
 }
 
-/** A passage as the drafting inputs give it: its bounded words, where it is, and the key to cite it by. */
 function shownPassage(corpus: Corpus, texts: SourceTexts, id: string): JsonObject {
   const state = passageState(corpus, texts, id);
   const data = state.record?.data;
@@ -296,31 +271,23 @@ export interface BundleRequest { corpus: Corpus; shipped: ShippedProfile[]; chap
 
 export interface PlanBundle {
   schema: typeof PLAN_BUNDLE_SCHEMA;
-  /** `planning`, with no chapter: what an outline is derived from. `drafting`: one chapter's inputs. */
   purpose: "planning" | "drafting";
   inputs: { thesis: JsonObject[]; audience?: Json; scope?: Json; citation_style?: Json };
   standing_rules?: string;
   voice: { in_effect?: EffectiveVoice; precedence: string };
   outline: JsonObject[];
-  /** For planning: each chapter in order with what its specification rests on. */
   chapters?: (ChapterSupport & { specifications: JsonObject[] })[];
   chapter?: { record: string; title: string; order: number; manuscript?: string };
-  /** The chapter's specification in effect. Empty when it has none, which stops nothing. */
   specification?: JsonObject[];
-  /** For drafting: the claims the chapter is to rest on, each with its evidence. */
   claims?: JsonObject[];
-  /** The ledger without source text: for planning, and for drafting where no claim but the thesis is named for the chapter. */
   ledger?: JsonObject[];
   passages?: JsonObject[];
   relations?: JsonObject[];
   premises?: JsonObject[];
   constructs: JsonObject[];
-  /** For drafting: constructs in effect that belong to other chapters. */
   other_constructs?: JsonObject[];
   methods: JsonObject[];
-  /** Records named for the chapter that have no effect, and why. */
   left_out: { record: string; why: string }[];
-  /** Every record the bundle gives that has no review mark that applies. */
   unreviewed: string[];
   notes_on_use: string[];
 }
@@ -409,7 +376,6 @@ export function planBundle(request: BundleRequest): PlanBundle {
       const note = corpus.byId.get(target);
       const held = note?.data?.kind === "note" && !isRetired(note.data) && takesPart(note) ? note : undefined;
       const ids = held ? strings(held.data!.passages) : target.startsWith(KINDS.passage!.prefix) ? [target] : [];
-      // A retired passage has no effect, so its words are not given to draft from.
       const live = ids.filter((p) => "file" in named(corpus, p, "passage"));
       for (const passage of ids.filter((p) => !live.includes(p))) {
         if (!bundle.left_out.some((l) => l.record === passage)) bundle.left_out.push({ record: passage, why: (named(corpus, passage, "passage") as { why: string }).why });
@@ -449,21 +415,18 @@ export function planBundle(request: BundleRequest): PlanBundle {
   bundle.relations = [...relations.values()];
   bundle.premises = [...premises.values()];
   const constructs = inEffect(corpus, "construct");
-  // A construct belongs to the chapter when something names it for the chapter, or when it names no chapter at all.
   const here = (c: LoadedFile) => reachedConstructs.has(idOf(c)!) || strings(c.data!.chapters).includes(id) || strings(c.data!.chapters).length === 0;
   bundle.constructs = constructs.filter(here).map((c) => seen(shown(c)));
   bundle.other_constructs = constructs.filter((c) => !here(c)).map((c) => ({ record: idOf(c)!, ...pick(c.data!, ["label"]) }));
   return done();
 }
 
-// ---------- activity record ----------
 
 export interface ActivityRequest { corpus: Corpus; input: string; actor?: Actor; now: Date; token: () => string }
 
 const ACTIVITY_SHAPE = 'The input is {"mode", "model", "summary"} with any of "model_version", "prompt_version", "role", "chapter", "records" (record IDs), "voice_profile" (a record ID) and "performed" ({"at"}).';
 const ACTIVITY_FIELDS = ["mode", "model", "summary", "model_version", "prompt_version", "role", "chapter", "records", "voice_profile", "performed"];
 
-/** An `ai_activity` record of work a record's stamp cannot show, such as drafting prose. Only what is stated is stored. */
 export function planActivity(request: ActivityRequest): { id: string; path: string; text: string } {
   const value = inputObject(request.input, ACTIVITY_SHAPE);
   if (Object.keys(value).some((key) => !ACTIVITY_FIELDS.includes(key))) throw new InvalidInput(ACTIVITY_SHAPE);
@@ -471,7 +434,6 @@ export function planActivity(request: ActivityRequest): { id: string; path: stri
   for (const name of ["mode", "model", "summary"]) statedText(value[name], name);
   const model: Actor = { kind: "model", name: String(value.model), ...(typeof value.model_version === "string" ? { version: value.model_version } : {}) };
   const created = { at: stampTime(request.now), by: { ...(request.actor ?? model) } as unknown as JsonObject };
-  // Who did the work is the model the record names, so the input says only when (BR-606).
   const stated = value.performed ?? {};
   if (!isObject(stated) || Object.keys(stated).some((key) => key !== "at" && key !== "by")) throw new InvalidInput(ACTIVITY_SHAPE);
   if (stated.by !== undefined && !(isObject(stated.by) && stated.by.kind === "model" && stated.by.name === value.model)) {

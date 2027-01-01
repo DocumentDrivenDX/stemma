@@ -1,6 +1,3 @@
-// Passages (CONTRACT-007 H; FR-90). Choosing a passage is judgment, recorded as
-// who selected it. Its words, its address and its locator are copied from the
-// source file by this code; nothing here accepts typed quotation text.
 import { canonical, type Corpus, isObject, isRetired, type Json, type JsonObject, recordPath, RECORD_SCHEMA, KINDS } from "@stemma/records";
 import { cutsToken, type Folded, foldQuotation } from "./matching/quote-fold.ts";
 import { type Anchor, codePoints, paragraphNumbers, placeOf, preformatted, SourceTexts, type StreamName, type TextView, unitAt } from "./matching/texts.ts";
@@ -18,10 +15,6 @@ export interface Locator { label: string; value: string; anchor?: string }
 export const addressText = (text: string, anchor: Anchor[]): string =>
   `${text}/${anchor.map((a) => `${a.index}:${a.stream}:${a.start}-${a.end}`).join("+")}`;
 
-/**
- * `txt-…/105:main:120-240`, or a range across parts such as
- * `txt-…/105:main:900-+106:main:-80`: the start is in the first piece and the end in the last.
- */
 export function parseAddress(address: string): { text: string; from: { index: number; offset: number }; to: { index: number; offset?: number }; stream: StreamName } {
   const slash = address.indexOf("/");
   const text = address.slice(0, slash);
@@ -36,7 +29,6 @@ export function parseAddress(address: string): { text: string; from: { index: nu
   };
 }
 
-/** The span of a joined stream that an address names. */
 export function resolveSpan(view: TextView, address: ReturnType<typeof parseAddress>): { start: number; end: number } {
   const place = (index: number, offset: number | undefined) => {
     const span = view.streams[address.stream].spans.find((s) => s.index === index);
@@ -54,17 +46,10 @@ export function resolveSpan(view: TextView, address: ReturnType<typeof parseAddr
 
 const rangeOf = (labels: string[]): string => (labels.length === 1 ? labels[0]! : `${labels[0]}-${labels.at(-1)}`);
 
-/**
- * The locator of a span, from the printed labels of its pages; where there are
- * no pages, by section and paragraph within it for a web page or Markdown text
- * (`citesBySection`), else from chapter or paragraph. Undefined when the source
- * file cannot say, such as a page with no established label.
- */
 export function locatorOf(view: TextView, stream: StreamName, start: number, end: number): Locator | undefined {
   const indexes = view.partsOf(stream, start, end);
   const parts = indexes.map((i) => view.part(i)!);
   if (parts.length === 0) return undefined;
-  // Text kept line for line is cited by its lines; its notes stream is empty.
   if (view.firstLine !== undefined) {
     if (stream !== "main") return undefined;
     const { first, last } = linesOf(view, start, end);
@@ -72,7 +57,6 @@ export function locatorOf(view: TextView, stream: StreamName, start: number, end
   }
   if (view.paged) {
     if (parts.every((p) => p.label !== undefined)) return { label: "page", value: rangeOf(parts.map((p) => p.label!)) };
-    // An unnumbered title page that the source file's identity names is cited as such.
     const identity = view.loaded.manifest.data?.identity;
     const titlePages = isObject(identity) && Array.isArray(identity.title_pages) ? identity.title_pages.map(Number) : [];
     return parts.length === 1 && parts[0]!.labelStatus !== "labelled" && titlePages.includes(parts[0]!.index) ? { label: "page", value: "title page" } : undefined;
@@ -86,26 +70,18 @@ export function locatorOf(view: TextView, stream: StreamName, start: number, end
       const span = view.streams.main.spans.find((s) => s.index === p.index)!;
       return paragraphNumbers(p, start - span.start, end - span.start);
     });
-    // With chapters, the chapter is the locator; without, the paragraph is.
     if (!chapter && numbers.length > 0) return { label: "paragraph", value: rangeOf([...new Set(numbers.map(String))]) };
   }
   return chapter && (numberOf(chapter) || /^[a-z]+$/i.test(chapter)) ? { label: "chapter", value: chapter } : undefined;
 }
 
-/**
- * `exact` and `normalized` are the words as a quotation of them is compared;
- * `loose` differs in the case of a letter, or is part of a longer word.
- */
 export interface FoundPassage {
   text: string; address: string; match: "exact" | "normalized" | "loose"; places: string[]; locator?: Locator; link?: string; exact: string; quotation: string;
-  /** The header rows of the table, where the words are body rows of it (CONTRACT-001 G). */
   columns?: string;
 }
 
-/** The header rows a passage of body rows keeps with them. */
 export const headerRowsOf = (layout: LayoutPiece[]): string | undefined => layout.find((p) => p.columns !== undefined)?.columns;
 
-/** Lower case, one unit for each unit, so that an offset in it is an offset in the text. */
 const anyCase = (text: string): string => text.replace(/[\p{Lu}\p{Lt}ς]/gu, (c) => {
   const lower = c === "ς" ? "σ" : c.toLowerCase();
   return lower.length === c.length ? lower : c;
@@ -113,7 +89,6 @@ const anyCase = (text: string): string => text.replace(/[\p{Lu}\p{Lt}ς]/gu, (c)
 
 interface Hit { view: TextView; stream: StreamName; start: number; end: number; match: FoundPassage["match"] }
 
-/** The places the words stand in one stream, whatever their case, each widened to whole words. */
 function hitsIn(view: TextView, stream: StreamName, words: string, stored: Folded): Hit[] {
   const needle = foldQuotation(words).text;
   if (needle === "") return [];
@@ -135,13 +110,6 @@ function hitsIn(view: TextView, stream: StreamName, words: string, stored: Folde
   return [...hits.values()];
 }
 
-/**
- * Every place the words occur in a source's text: in headings, paragraphs,
- * lists, quotations, code, tables, captions and notes, whatever the case of
- * their letters and also inside a longer word. Places that hold the words as
- * given come first, then the others, each in reading order. Site furniture,
- * running heads and other text that is not the source's own is not searched.
- */
 export function searchPassages(corpus: Corpus, source: string, words: string, most = 20, texts = new SourceTexts(corpus)): { found: FoundPassage[]; total: number } {
   const hits = texts.of(source).views.flatMap((view) => (["main", "notes"] as const).flatMap((stream) => hitsIn(view, stream, words, view.folded(stream))));
   const ordered = [...hits.filter((h) => h.match !== "loose"), ...hits.filter((h) => h.match === "loose")];
@@ -164,14 +132,11 @@ export const findPassages = (corpus: Corpus, source: string, words: string, most
 
 export interface CaptureRequest {
   address: string;
-  /** A later address: what is copied runs from the first to the end of this one. */
   to?: string; locator?: never; note?: string; actor: Actor; now: Date; token: () => string;
-  /** The source files already read in this run, so that capturing many passages reads each once. */
   texts?: SourceTexts;
 }
 
 export function capturePassage(corpus: Corpus, request: CaptureRequest) {
-  // An address may name whole lines of a text kept line for line; the record holds the same anchor either way.
   const lines = parseLineAddress(request.address);
   const address = lines ? undefined : parseAddress(request.address);
   const named = (lines ?? address!).text;
@@ -225,15 +190,9 @@ export function capturePassage(corpus: Corpus, request: CaptureRequest) {
   };
 }
 
-/** The anchors a passage record holds, if they are well formed. */
 export const anchorsOf = (passage: JsonObject): Anchor[] =>
   (Array.isArray(passage.anchor) ? passage.anchor.filter(isObject) : []) as unknown as Anchor[];
 
-/**
- * A range of several lines that starts at the first word of a line of
- * preformatted text takes in that line's indent, which is part of what the lines
- * say.
- */
 function withFirstIndent(view: TextView, start: number, end: number): number {
   const text = view.streams.main.text;
   const holder = preformatted(view).find((r) => r.start <= start && start < r.end);
@@ -242,7 +201,6 @@ function withFirstIndent(view: TextView, start: number, end: number): number {
   return /^[ \t]*$/.test(text.slice(lineStart, start)) ? lineStart : start;
 }
 
-/** The preformatted text and tables of the words at a passage's address, which `textAt` found there. */
 export function layoutAt(view: TextView, passage: JsonObject): LayoutPiece[] {
   const anchor = anchorsOf(passage);
   const stream = anchor[0]!.stream;
@@ -252,17 +210,12 @@ export function layoutAt(view: TextView, passage: JsonObject): LayoutPiece[] {
   return layoutOf(view, stream, place(anchor[0]!.index, anchor[0]!.start), place(last.index, last.end));
 }
 
-/**
- * The quotation a passage record yields (CONTRACT-002 D): with the layout its
- * text shows, or where the text is not held, with the layout the record keeps.
- */
 export function passageQuotation(texts: SourceTexts, passage: JsonObject): string {
   const exact = isObject(passage.quote) ? String(passage.quote.exact) : "";
   const at = textAt(texts, passage);
   return quotationText(exact, at.state === "ok" && at.text === exact ? layoutAt(at.view, passage) : recordedLayout(passage) ?? []);
 }
 
-/** A passage's quotation and locator, to be copied into a record, only while its address still gives its words. */
 export function copiedFrom(texts: SourceTexts, passage: JsonObject): { quotation: string; locator: JsonObject } {
   const at = textAt(texts, passage);
   if (at.state !== "ok" || !isObject(passage.quote) || at.text !== passage.quote.exact) {
@@ -271,7 +224,6 @@ export function copiedFrom(texts: SourceTexts, passage: JsonObject): { quotation
   return { quotation: quotationText(at.text, layoutAt(at.view, passage)), locator: { ...(passage.locator as JsonObject) } };
 }
 
-/** A citation made from a passage takes its quotation and locator from it (CONTRACT-001 G). */
 export function citationFromPassage(corpus: Corpus, record: JsonObject, texts = new SourceTexts(corpus)): void {
   const passage = corpus.byId.get(String(record.passage))?.data;
   if (passage?.kind !== "passage" || isRetired(passage)) throw new InvalidInput(`No passage record in effect has the ID ${String(record.passage).replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, "?")}.`);

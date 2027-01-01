@@ -1,4 +1,3 @@
-// A small PNG of coloured blocks, for tests. It pictures nothing.
 import { crc32, deflateSync } from "node:zlib";
 
 export type Colour = [number, number, number];

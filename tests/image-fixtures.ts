@@ -1,6 +1,3 @@
-// Invented pictures for the image tests, written byte by byte so that they need
-// no library or program. Each pictures a flat grey field or coloured blocks and
-// nothing real. The metadata in them, a position included, is made up.
 import { crc32 } from "node:zlib";
 import { makePng } from "./png.ts";
 
@@ -17,7 +14,6 @@ const u32 = (n: number, little = false): Buffer => {
   return out;
 };
 
-/** The invented position the pictures say they were taken at, as degrees. */
 export const POSITION = { latitude: 12.575, longitude: 45.2625 };
 export const OWNER = "Invented Photographer";
 export const SERIAL = "SN-000-INVENTED";
@@ -31,7 +27,6 @@ const rationals = (tag: number, values: [number, number][], little: boolean): En
   tag, type: 5, count: values.length, value: Buffer.concat(values.flatMap(([a, b]) => [u32(a, little), u32(b, little)])),
 });
 
-/** One TIFF directory at `at`, with the values that do not fit in an entry after it. */
 function directory(entries: Entry[], at: number, little: boolean): Buffer {
   const sorted = [...entries].sort((a, b) => a.tag - b.tag);
   let spill = at + 2 + sorted.length * 12 + 4;
@@ -53,7 +48,6 @@ function directory(entries: Entry[], at: number, little: boolean): Buffer {
 
 export interface Told { position?: boolean; owner?: boolean; serial?: boolean; orientation?: number }
 
-/** An Exif block (the TIFF structure alone) saying what is asked. */
 export function exifBlock(told: Told, little = false): Buffer {
   const head = Buffer.concat([Buffer.from(little ? "II" : "MM"), u16(42, little), u32(8, little)]);
   const build = (gpsAt: number, subAt: number) => directory([
@@ -76,10 +70,6 @@ export function exifBlock(told: Told, little = false): Buffer {
 
 const segment = (marker: number, data: Buffer): Buffer => Buffer.concat([Buffer.from([0xff, marker]), u16(data.length + 2), data]);
 
-/**
- * A flat baseline JPEG of `width` by `height` pixels, grey unless four channels (CMYK) are asked for: every block holds
- * only a zero difference and the end mark, each coded in one bit.
- */
 export function makeJpeg(width: number, height: number, told: Told & { comment?: string; xmp?: string; channels?: 1 | 4 } = {}): Uint8Array {
   const channels = Array.from({ length: told.channels ?? 1 }, (_, i) => i + 1);
   const blocks = Math.ceil(width / 8) * Math.ceil(height / 8) * channels.length;
@@ -109,7 +99,6 @@ const pngChunk = (name: string, data: Buffer): Buffer => {
   return Buffer.concat([u32(data.length), body, u32(crc32(body) >>> 0)]);
 };
 
-/** A PNG of coloured blocks, with the extra chunks given after its header. */
 export function pngWith(width: number, height: number, chunks: [string, Buffer][] = []): Uint8Array {
   const plain = Buffer.from(makePng(width, height, (x, y) => [(x * 7) % 256, (y * 5) % 256, 128]));
   return new Uint8Array(Buffer.concat([plain.subarray(0, 33), ...chunks.map(([name, data]) => pngChunk(name, data)), plain.subarray(33)]));
@@ -117,7 +106,6 @@ export function pngWith(width: number, height: number, chunks: [string, Buffer][
 
 export const textChunk = (keyword: string, text: string): [string, Buffer] => ["tEXt", Buffer.from(`${keyword}\0${text}`, "latin1")];
 
-/** An uncompressed RGB TIFF, with a position and an owner where asked. `bits` and `photometric` state other kinds of file. */
 export function makeTiff(width: number, height: number, told: Told & { bits?: number; photometric?: number } = {}): Uint8Array {
   const little = true;
   const samples = told.photometric === 5 ? 4 : 3;
@@ -148,12 +136,10 @@ export function makeTiff(width: number, height: number, told: Told & { bits?: nu
   ]));
 }
 
-/** A small drawing of one rectangle, 200 by 100 units, with whatever else is put inside it. */
 export const makeSvg = (inside = "", attributes = 'width="200" height="100" viewBox="0 0 200 100"'): Uint8Array => new TextEncoder().encode(
   `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ${attributes}>\n<rect x="10" y="10" width="180" height="80" fill="#336699"/>\n${inside}\n</svg>\n`,
 );
 
-/** A PostScript drawing of one rectangle. Nothing in the tests runs it as PostScript. */
 export const makeEps = (comments = ""): Uint8Array => new TextEncoder().encode(
   `%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 200 100\n${comments}%%EndComments\nnewpath 10 10 moveto 190 10 lineto 190 90 lineto closepath fill\nshowpage\n%%EOF\n`,
 );

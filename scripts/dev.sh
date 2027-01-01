@@ -200,6 +200,9 @@ case "${1:-check}" in
     echo "== PostgreSQL for web applications"
     report_of postgres-web-apps --check || status=$?
     exit "$status" ;;
+  comments)
+    base=${2:-origin/main}
+    uv run --script skills/helix/scripts/check-comments.py --base "$base" ;;
   report-rebuild)
     originals=${2:-}
     [ -n "$originals" ] && [ -d "$originals" ] ||
@@ -231,5 +234,5 @@ case "${1:-check}" in
   preview) run website/build.ts && run website/preview.ts ;;
   browsers) mkdir -p .tools/tmp && TMPDIR="$root/.tools/tmp" run --bun node_modules/.bin/playwright install --only-shell chromium ;;
   e2e) run website/build.ts && run --bun node_modules/.bin/playwright test --config website/playwright.config.ts ;;
-  *) echo "usage: $0 check|all|tests|build|release-file|report|report-check|report-rebuild|demo|plugin-check|docs|docs-check|example|record-example|site|preview|browsers|e2e|publish-plugin" >&2; exit 2 ;;
+  *) echo "usage: $0 check|all|tests|build|release-file|report|report-check|comments|report-rebuild|demo|plugin-check|docs|docs-check|example|record-example|site|preview|browsers|e2e|publish-plugin" >&2; exit 2 ;;
 esac

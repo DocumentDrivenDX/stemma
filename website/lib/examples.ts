@@ -1,17 +1,11 @@
-// The worked examples, as the home page's cards show them. A new example page
-// adds its file name here (`page`) and an entry to lib/nav.ts, and its body to
-// lib/pages.ts. Counts are read from the example's records.
 import { exampleCounts, exampleDir } from "./example.ts";
 
 export interface WorkedExample {
-  /** Its folder under examples/. */
   folder: string;
-  /** Its page on this site, once it has one. Without one, its card links to the folder on GitHub. */
   page?: string;
   subject: string;
   title: string;
   question: string;
-  /** Which counts of lib/example.ts to show, with their labels. */
   figures: [keyof ReturnType<typeof exampleCounts>, string][];
 }
 
@@ -36,7 +30,6 @@ export const WORKED_EXAMPLES: WorkedExample[] = [
 
 const REPOSITORY = "https://github.com/DocumentDrivenDX/stemma";
 
-/** The cards of the worked examples. */
 export function exampleCards(): string {
   return `<ul class="cards" aria-label="Worked examples">${WORKED_EXAMPLES.map((e) => {
     const counts = exampleCounts(exampleDir(e.folder));
@@ -46,6 +39,5 @@ export function exampleCards(): string {
   }).join("")}</ul>`;
 }
 
-/** A short row of large figures, each read from records or a run, with its label. */
 export const numbers = (figures: [number, string][]): string =>
   `<dl class="numbers">${figures.map(([value, label]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl>`;

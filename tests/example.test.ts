@@ -1,6 +1,3 @@
-// The worked example, checked from the committed files alone, as in a clone with
-// no originals: what is held, that its citations are what their passages copied,
-// and that it checks clean.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -10,7 +7,6 @@ import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
 import { builtCli, copyExample, ROOT, temporary } from "./helpers.ts";
 
 const EXAMPLE = join(ROOT, "examples/coral-reefs");
-// A report written from the example is a work of its own, not part of the project.
 const OUTSIDE = new Set([".stemma", "build", "report"]);
 
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true })
@@ -119,7 +115,6 @@ describe("the worked example", () => {
     const key = new Map(records("sources").map((s) => [s.id, s.citation_key]));
     expect(report.body.summary.confirmed).toBe(0);
     expect(report.body.summary.dismissed).toBe(0);
-    // The only coverage is the listing of its four citation records, which name no claim.
     expect(report.body.results.filter((r) => r.coverage_only).map((r) => [r.check, r.reason_code, r.open]))
       .toEqual(Array.from({ length: 4 }, () => ["cite.unlinked", "no_claim", false]));
     const darwin = report.body.results.find((r) => r.check === "meta.source" && key.get(r.source!) === "darwin1842")!;

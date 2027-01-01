@@ -1,7 +1,3 @@
-// A worked example's page is listed here and in lib/examples.ts, with its body
-// in lib/pages.ts.
-// The page list, kept apart from the page bodies so that the browser tests,
-// which may run under a different loader, can read it on its own.
 export const PAGES = [
   { file: "index.html", nav: "What Stemma is", title: "Stemma", description: "Create rigorous research reports and books on technical subjects with Claude. Stemma checks citations and quotations against the sources in your project. Pre-release." },
   { file: "how.html", nav: "How it works", title: "How it works", description: "The research cycle with Stemma, step by step, and where your material lives." },

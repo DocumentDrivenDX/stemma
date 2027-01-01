@@ -1,6 +1,3 @@
-// DOCX: paragraph styles give roles, notes are kept apart with their markers,
-// and tracked deletions and field instructions are left out. A DOCX has no fixed
-// pages, so no page number is given.
 import { type Block, encodeText, escapeCell, inline, pairedCells } from "@stemma/records";
 import { type Element, find, localName, textOf, tree } from "./markup.ts";
 import { type Converted, chosenRules, type Identity, PartBuilder, block, cleanText, textBlock, Unconvertible } from "./model.ts";
@@ -11,10 +8,8 @@ const SKIPPED = new Set(["w:del", "w:deltext", "w:instrtext", "w:movefrom", "w:p
 const child = (node: Element, name: string): Element | undefined =>
   node.children.find((c): c is Element => typeof c !== "string" && c.name === name);
 
-/** `version` is the converter version a source file records, when its text is made again. */
 export function convertDocx(bytes: Uint8Array, version?: string): Converted {
   const rules = chosenRules(version);
-  /** Rules before version 3 escaped a pipe and left a backslash before it as it was. */
   const cellText = (text: string): string => (rules.exact ? escapeCell(text) : text.replace(/\|/g, "\\|"));
   const zip = readZip(bytes);
   const main = zip.text("word/document.xml");

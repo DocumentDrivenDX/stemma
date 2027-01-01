@@ -1,5 +1,3 @@
-// A web page's own content and the rest of its site (CONTRACT-007 I; FR-103).
-// Every page here is invented.
 import { describe, expect, test } from "bun:test";
 import { findPassages, partTexts, SourceTexts } from "@stemma/core";
 import { type Converted, convertHtml } from "@stemma/extract";
@@ -10,7 +8,6 @@ const shown = (made: Converted) => blocksOf(made).map((b) => [b.role, b.content]
 const furnitureOf = (made: Converted) => blocksOf(made).filter((b) => b.basis === "site-furniture").map((b) => b.content);
 const mainOf = (made: Converted) => made.parts.map((p) => streamsOf(p.blocks).main).filter(Boolean).join("\n");
 
-/** One invented article inside a site that can change around it. */
 const site = (menu: string, banner: string, related: string) => `<html><body>${banner}<nav><ul><li><a href="/">${menu}</a></li></ul></nav>
 <div class="wrap"><main><header><p>By A. N. Author</p></header><h1>Invented Locks</h1><p>A lock is held until the end.</p>
 <aside><h2>Related posts</h2><p>${related}</p></aside><h2>Waiting</h2><p>A waiter sleeps.</p></main></div>
@@ -33,7 +30,6 @@ describe("site furniture (FR-103)", () => {
     expect(places(b)).toEqual(places(a));
     expect(a.parts.map((p) => p.section)).toEqual([undefined, "Invented Locks", "Waiting"]);
     expect(a.parts.every((p) => p.undetermined.length === 0)).toBe(true);
-    // Nothing is dropped: what differs is all there, marked.
     expect(furnitureOf(b).join("\n")).toBe("Sale ends soon\nHome | Pricing | Blog\nRelated posts\nThree other posts\nand a fourth\nHome | Pricing | Blog 2026");
     expect(blocksOf(b).filter((x) => x.basis === "site-furniture").every((x) => x.role === "boilerplate")).toBe(true);
     for (const words of ["Related posts", "Sale ends soon", "Pricing", "Three other posts"]) {
@@ -41,7 +37,6 @@ describe("site furniture (FR-103)", () => {
     }
     expect(findPassages(viewOf(b).corpus, "src-1", "A waiter sleeps")).toHaveLength(1);
     expect(a.notes.join(" ")).toContain("Everything outside the page's one `main` element");
-    // Every part is a valid part file.
     expect(partTexts(b)).toHaveLength(3);
   });
 
@@ -65,13 +60,9 @@ describe("site furniture (FR-103)", () => {
     for (const [body, other] of [
       [`<div id="content">${real}</div><div class="related"><article>A teaser.</article></div>`, "A teaser."],
       [`<div class="essay">${real}</div><section id="comments"><article><p>A reader agrees.</p></article></section>`, "A reader agrees."],
-      // The teaser comes first, and does not hold most of the text.
       [`<article><h2>A teaser</h2></article><div>${real}</div>`, "A teaser"],
-      // A comment longer than the essay still follows the essay's heading and paragraph.
       [`<div><h1>Real title</h1><p>Short.</p></div><article><p>${"A very long comment. ".repeat(9)}</p></article>`, "A very long comment."],
-      // It holds most of what precedes nothing, but a paragraph stands before it.
       [`<div><p>Real title</p></div><article>${"Long words. ".repeat(9)}</article>`, "Long words."],
-      // Nothing stands before it, and it holds half of the text or less.
       ["<article>Same size</article><div>Same size</div>", "Same size"],
     ] as const) {
       const made = convertHtml(`<html><body><nav>Menu</nav>${body}<footer>End</footer></body></html>`);
@@ -93,7 +84,6 @@ describe("site furniture (FR-103)", () => {
       "<article><p>One.</p></article><article><p>Two.</p></article>",
       "<main><p>One.</p></main><main><p>Two.</p></main>",
       '<div id="content" class="main article"><p>One.</p></div><div class="nav sidebar footer menu"><p>Two.</p></div>',
-      // An empty main says nothing about where the content is.
       "<main></main><div><p>One.</p><p>Two.</p></div>",
     ]) {
       const made = convertHtml(`<html><body><header>Top</header>${body}<div role="contentinfo">End</div><div role="complementary">Side</div></body></html>`);

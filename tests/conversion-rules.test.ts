@@ -1,11 +1,8 @@
-// Versioned converter rules (CONTRACT-007 H and I; FR-102). Text recorded under
-// an earlier version is made again byte for byte, and rules version 3 keeps code
-// and tables as the source shows them. Every page here is invented.
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { currentRun, partTexts, SourceTexts } from "@stemma/core";
+import { currentRun, partSetDigest, partTexts, SourceTexts } from "@stemma/core";
 import { type Converted, convertEpub, convertHtml, convertMarkdown, convertMarkupOrText } from "@stemma/extract";
 import { type Block, type JsonObject, type LoadedText, parseBlocks, serializePart, streamsOf } from "@stemma/records";
 import { holdWriteLock } from "@stemma/workspace";
@@ -15,7 +12,6 @@ import { temporary, zip } from "./helpers.ts";
 const bytes = (text: string) => new TextEncoder().encode(text);
 const blocksOf = (made: Converted) => made.parts.flatMap((p) => p.blocks);
 const shown = (made: Converted) => blocksOf(made).map((b) => [b.role, b.content]);
-/** What is written to a part file, so that a changed byte anywhere is seen. */
 const written = (made: Converted) => partTexts(made).map((p) => p.text).join("\n");
 
 const HTML = "<html><body><h1>Invented Settings</h1><p>Set the values below.</p>"
@@ -109,6 +105,12 @@ describe("text recorded under an earlier version is made again as it was", () =>
     const now = { "stemma-convert": "3" };
     expect([["1", "2"], ["2", "2"], ["3", "3"]].map(([recorded, used]) => currentRun(run(used!), text(recorded!), now))).toEqual([true, true, true]);
     expect([["1", "1"], ["2", "3"], ["3", "2"]].map(([recorded, used]) => currentRun(run(used!), text(recorded!), now))).toEqual([false, false, false]);
+    const held = (recorded: string) => ({ ...text(recorded), parts: [{ index: 0, blocks: [] }] }) as unknown as LoadedText;
+    const short = (used: string): JsonObject => ({ ...run(used), scope: [{ from: 0, through: 0 }], part_set_sha256: partSetDigest("reconversion", held(used), [0])! });
+    expect([["1", "2"], ["2", "2"], ["3", "3"]].map(([recorded, used]) => currentRun(short(used!), held(recorded!), now))).toEqual([true, true, true]);
+    expect([["1", "1"], ["2", "3"], ["3", "2"]].map(([recorded, used]) => currentRun(short(used!), held(recorded!), now))).toEqual([false, false, false]);
+    expect(currentRun({ ...short("3"), part_set_sha256: "0".repeat(64) }, held("3"), now)).toBe(false);
+    expect(currentRun({ ...short("3"), scope: [{ from: 0, through: 1 }] }, held("3"), now)).toBe(false);
   });
 });
 
@@ -156,7 +158,6 @@ describe("rules version 3 keeps code and tables as the source shows them", () =>
   });
 
   test("a backslash before a pipe in a table cell is escaped before the pipe is, under version 3 only", () => {
-    // The cells hold `a\|b`, `c|d`, `e\\|f` and a backslash with no pipe by it.
     const cells = ["a\\|b", "c|d", "e\\\\|f", "g\\h"];
     const html = `<html><body><table><tr>${cells.map((c) => `<td>${c}</td>`).join("")}</tr></table></body></html>`;
     const docx = zip({ "word/document.xml": `<w:document><w:body><w:tbl><w:tr>${cells.map((c) => `<w:tc><w:p><w:r><w:t>${c}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr></w:tbl></w:body></w:document>` });
@@ -164,17 +165,14 @@ describe("rules version 3 keeps code and tables as the source shows them", () =>
     for (const convert of converters) {
       const [now] = blocksOf(convert()).filter((b) => b.role === "table");
       expect([now!.content, now!.cells]).toEqual(["| a\\\\\\|b | c\\|d | e\\\\\\\\\\|f | g\\h |", "paired"]);
-      // Read back from the part file, each cell is the source's own text.
       const [read] = parseBlocks(serializePart({}, [now!]).split("---\n").at(-1)!).blocks;
       expect(streamsOf([read!]).main).toBe(cells.join(" "));
       for (const version of ["1", "2"]) {
         const [old] = blocksOf(convert(version)).filter((b) => b.role === "table");
         expect([old!.content, old!.cells]).toEqual(["| a\\\\|b | c\\|d | e\\\\\\|f | g\\h |", undefined]);
-        // And text stored under them reads as it did.
         expect(streamsOf([old!]).main).toBe(cells.join(" "));
       }
     }
-    // A table with no backslash before a pipe carries no mark, so its bytes are as before.
     expect(blocksOf(convertHtml("<html><body><table><tr><td>c|d</td></tr></table></body></html>"))[0]!.cells).toBeUndefined();
   });
 

@@ -1,4 +1,3 @@
-// `import` and `export` as run (CONTRACT-002 B; US-015). The libraries are invented.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -11,7 +10,6 @@ beforeAll(async () => {
   cli = await builtCli(join(temporary(), "dist"));
 });
 
-/** One run of the built command line. */
 async function stemma(...args: string[]) {
   const done = Bun.spawnSync([process.execPath, ...ISOLATION_FLAGS, cli, ...args], { cwd: dirname(dirname(cli)) });
   return { code: done.exitCode, out: done.stdout.toString(), err: done.stderr.toString() };
@@ -48,7 +46,6 @@ describe("import", () => {
     const again = await run("import", "library.bib", "--kind", "biblatex");
     expect([again.code, again.out]).toEqual([0, expect.stringContaining("already imported")]);
     expect(records("sources")).toHaveLength(2);
-    // A second import is asked for, and the keys are then in use.
     const second = await run("import", "library.bib", "--kind", "biblatex", "--again");
     expect([second.code, second.out]).toEqual([1, expect.stringContaining("adair2001")]);
     expect(records("sources")).toHaveLength(4);
@@ -90,7 +87,6 @@ describe("export", () => {
     const { root, run } = await project();
     await run("import", "library.bib", "--kind", "biblatex");
     mkdirSync(join(root, "records/sources"), { recursive: true });
-    // A link to a directory, to a file not yet there, and to a directory not yet there, all among the records.
     symlinkSync(join(root, "records/sources"), join(root, "dirlink"));
     symlinkSync("records/sources/x.bib", join(root, "filelink.bib"));
     symlinkSync("records/nowhere", join(root, "dangling"));

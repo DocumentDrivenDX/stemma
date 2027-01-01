@@ -1,5 +1,3 @@
-// coordinate.stray: the written coordinate forms listed in CONTRACT-002 C. It
-// reads file text only, and a finding gives the position, never the value.
 import { compareCodePoints, type Corpus, type SourceFile } from "@stemma/records";
 import { result } from "../findings.ts";
 import type { Result } from "../report.ts";
@@ -8,15 +6,11 @@ const DECIMAL = String.raw`[-+−]?\d{1,3}\.\d{3,}`;
 const HEMI = (letters: string) => String.raw`\d{1,3}(?:\.\d+)?\s*°\s*(?:\d{1,2}(?:\.\d+)?\s*(?:′|’|')\s*)?(?:\d{1,2}(?:\.\d+)?\s*(?:″|”|\\"|")\s*)?[${letters}](?![A-Za-z])`;
 
 export const COORDINATE_FORMS: RegExp[] = [
-  // geo: URI
   /\bgeo:[-+]?\d+(?:\.\d+)?,[-+]?\d+(?:\.\d+)?/gi,
-  // Degrees with hemisphere letters: latitude then longitude.
   new RegExp(`${HEMI("NSns")}[\\s,;/]*${HEMI("EWew")}`, "g"),
-  // Two decimal degrees, three or more decimal places each, comma between.
   new RegExp(`(?<![\\d.])(${DECIMAL})°?\\s*,\\s*(${DECIMAL})(?![\\d]|\\.\\d)`, "g"),
 ];
 
-/** Offsets of recognized coordinates in one line, without overlaps. */
 export function findCoordinates(line: string): number[] {
   const spans: [number, number][] = [];
   for (const form of COORDINATE_FORMS) {
@@ -32,7 +26,6 @@ export function findCoordinates(line: string): number[] {
   return spans.map(([start]) => start).sort((a, b) => a - b);
 }
 
-/** Files scanned as one unit each. A source file's parts are reported together. */
 export function scannedGroups(corpus: Corpus): { subject: string; files: SourceFile[] }[] {
   const single: SourceFile[] = [corpus.settings, ...corpus.records.filter((f) => !f.path.startsWith("sources/")), ...(corpus.rules ? [corpus.rules] : []), ...corpus.manuscript, ...corpus.research];
   const grouped = new Map<string, SourceFile[]>(single.map((f) => [f.path, [f]]));
@@ -67,7 +60,6 @@ export function coordinateResults(corpus: Corpus): Result[] {
     const out: Result[] = unreadable.map((path) => result({ check, outcome: "unverifiable", reason: "file_unreadable", subject: path, locus: path, evidence: [{ name: "file", class: "location", value: path }] }));
     if (found.length === 0) return out.length > 0 ? out : [result({ check, outcome: "pass", subject, locus: subject, evidence })];
     if (grouped) {
-      // One result for a source file, with every position, so that one cause is one finding.
       return [...out, result({
         check, outcome: "fail", reason: "coordinate_text", subject, locus: subject,
         evidence: [...evidence, { name: "count", class: "metadata", value: `${found.length} position(s)` },

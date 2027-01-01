@@ -1,7 +1,3 @@
-// The plain-language takeover report, and what a check report adds for a
-// taken-over project (FR-93; SD-015). One cause is shown once, with a count, the
-// places it affects, and a next step. Text cut short here is whole in the JSON
-// report: nothing is dropped from the findings or the items.
 import { compareCodePoints } from "@stemma/records";
 import { type OpenTakeover, type TakeoverGroup, takeoverSaid } from "./intake-groups.ts";
 import { CHECK_DESCRIPTIONS } from "./checks/not-run.ts";
@@ -50,7 +46,6 @@ export function renderOpenTakeover(open: OpenTakeover): string[] {
   return lines;
 }
 
-/** Every open cause in one line, the largest first, so that the author can see where to begin. */
 export function whereToStart(body: ReportBody): string[] {
   const causes = new Map<string, { check: string; reason: string; places: number; sources: Set<string>; next: string }>();
   for (const result of body.results.filter((r) => r.open)) {
@@ -90,7 +85,6 @@ interface TakeoverSummary {
   not_converted: string[];
   revision_view: string;
   coverage: string[];
-  /** Present for a PDF: what its layout reading reports. */
   pdf?: PdfSummary;
   libraries: LibrarySummary[];
   fields: FieldSummary[];
@@ -123,7 +117,6 @@ const libraryLines = (libraries: LibrarySummary[]): string[] => libraries.flatMa
 const fieldLines = (fields: FieldSummary[]): string[] => fields.map((f) =>
   `${f.variant} (untested): ${f.fields} citation field(s) decoded, ${f.written} written as citations, ${f.left} left as typed and listed.`);
 
-/** What bindings were made, with the rule behind each, a few shown. */
 function bindingLines({ bindings }: TakeoverSummary): string[] {
   const { list_entries: list, rows } = bindings;
   const lines: string[] = [];
@@ -143,7 +136,6 @@ function bindingLines({ bindings }: TakeoverSummary): string[] {
   return lines;
 }
 
-/** What `takeover --again` added. Nothing else changed. */
 export function renderTakeoverAgain(body: {
   batch: string; original: { name: string }; libraries: LibrarySummary[]; fields: FieldSummary[];
   added: { reason: string; position: string; as_found: string; candidates?: string[] }[];
@@ -197,12 +189,10 @@ interface PdfSummary {
 
 interface DateAccount { profile?: string; unlinkedByReason?: Record<string, number>; items?: { unresolvedByReason: Record<string, number> } }
 
-/** A partial import is said before anything else, with the pages it left out. */
 const partialLines = (pdf: PdfSummary): string[] => (pdf.unread_pages.length === 0 ? [] : [
   `PARTIAL IMPORT: ${pdf.unread_pages.length} page(s) of ${pdf.pages} were not read: page ${pdf.unread_pages.map((p) => p.page).join(", ")}. Their text is not in the chapter.`,
 ]);
 
-/** What a PDF reading could not vouch for, removed, or left out. Each thing to look at is also an open item below. */
 function pdfLines(pdf: PdfSummary, dates: DateAccount): string[] {
   const unlinked = dates.unlinkedByReason?.uncertain_layout ?? 0;
   const incomplete = dates.items?.unresolvedByReason.list_incomplete ?? 0;

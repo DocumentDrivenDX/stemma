@@ -1,4 +1,3 @@
-// The `record` commands.
 import { InvalidInput, MARK_LIMITS, prepareRecord, prepareRecords, PUBLIC_NOTICE, recordList, validateFiles } from "@stemma/core";
 import { type JsonObject, KINDS, isObject, maybeRestricted, parseJson, PLACE_KINDS } from "@stemma/records";
 import { randomToken, readProject, writeProjectFile, writeStaged } from "@stemma/workspace";
@@ -31,17 +30,14 @@ function recordAdd(options: Options, kind: string | undefined): Promise<number> 
     const { id, path, text } = prepareRecord({ kind, input, corpus, ...(actor ? { actor } : {}), now: new Date(), token: randomToken });
     if (corpus.catalog?.lines.some((line) => line.id === id) || readProject(root).records.some((f) => f.path === path)) throw new InvalidInput(`${path} already exists; record add does not overwrite.`);
     writeProjectFile(root, path, text);
-    // Where places are recorded, it is said what will be shown (FR-81, LOC-08).
     const notice = PLACE_KINDS.has(kind) ? placeNotice(id, parseJson(text).value as JsonObject) : [];
     return reportRecords(options, validateFiles(openCorpus(root), new Set([path])), [`Added ${id}`, `  ${path}`, ...notice, ""].join("\n"),
       { added: { id, path }, ...(notice.length > 0 ? { notice } : {}) });
   });
 }
 
-/** How many of a list's new files the text output names. `--format json` gives them all. */
 const PATHS_SHOWN = 10;
 
-/** Adds every record a list gives, together or not at all. */
 function addList(options: Options, root: string, kind: string, entries: unknown[]): number {
   const corpus = openCorpus(root);
   const actor = actorOf(options);

@@ -340,11 +340,13 @@ Some fields were abandoned by their holders.
 Stemma holds back no source: any source in this project may be sent to a hosted model.
 [exit 0]
 
-=============== 10. A clone has everything the checks read: the originals are not needed
+=============== 10. A clone checks what git holds; a held original is not in it
 
 $ stemma check --project $DEMO/clone
 OPEN FINDINGS: 3 problem(s), 0 could not be checked, 0 kind(s) of check this version does not run. Nothing is blocked.
-Checked the whole project: 44 result(s) passed.
+Checked the whole project: 43 result(s) passed.
+1 source file is not compared with its original: no copy of it is held on this computer, and no comparison is recorded.
+   If the source has a recorded address, run `ingest --fetch --actor <kind>:<name>`; it fetches the original into .stemma/originals/, so `check` converts it again. If you have a copy of the original on this computer, run `source verify <text id> --original <file> --actor <kind>:<name>`; it converts the copy again and records a comparison that `check` uses. Without either, obtain the original first; no other command makes `check` compare it.
 
 1. PROBLEM: A cited page, chapter or paragraph is outside those in your source files.  [locator.extent]
    Why it matters: A page or other locator that is not in the work sends a reader nowhere, and is a common sign of an invented or mistyped citation.
@@ -387,6 +389,7 @@ Checked the whole project: 44 result(s) passed.
 Coverage, for information: what was covered by other means or not covered. Nothing here is a problem or needs doing.
    - citation records linked to no recorded claim, listed for information (a citation record names the claims it is cited for in `claims`): levy1911
    - not compared with a catalogue: no lookup that found the work is saved: levy1911
+   - not compared with its original: no copy of the original recorded for it is held on this computer, and no comparison is recorded: txt-random0002
    - not corroborated: neither the title page text nor a saved catalogue record shows the title or the year: levy1911
 
 For information, not a finding: these quotations matched after joining a word the source text splits at a line end.

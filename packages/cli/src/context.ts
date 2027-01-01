@@ -1,4 +1,3 @@
-// What every command shares: options, errors, output, and the tool versions.
 import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
@@ -54,7 +53,6 @@ export const sqliteVersion = (): string => {
   }
 };
 
-/** Every tool that can change a result, as reports record them. */
 export const tools = (): Record<string, string> => ({
   stemma: VERSION, bun: Bun.version, sqlite: sqliteVersion(), "stemma-convert": CONVERTER_VERSION, "pdfjs-dist": PDFJS_VERSION,
 });
@@ -66,7 +64,6 @@ export function emit(options: Options, json: unknown, text: string): void {
 export function requireProject(options: Options): string {
   const root = options.project ? resolve(callerDir(), options.project) : findProject(callerDir());
   if (!root) throw new CommandError(3, "no_project", "No stemma.json was found here or above. Pass --project <dir>, or run init.");
-  // A directory above the project, such as a repository that keeps it in a subfolder: name what is below, and pick none.
   if (options.project && !existsSync(join(root, "stemma.json"))) {
     const below = findProjectsBelow(root);
     if (below.names.length > 0) {
@@ -76,21 +73,11 @@ export function requireProject(options: Options): string {
   return root;
 }
 
-/**
- * Runs a command that writes under the write lock of its project. Where there is
- * no project, nothing is locked or created, and the command itself says what is
- * wrong with the request.
- */
 export async function underWriteLock(options: Options, work: () => number | Promise<number>): Promise<number> {
   const root = options.project ? resolve(callerDir(), options.project) : findProject(callerDir());
   return root && existsSync(join(root, "stemma.json")) ? holdWriteLock(root, work) : work();
 }
 
-/**
- * What --input names, or standard input for "-". It is read before the write
- * lock is taken: whatever writes to a pipe may be slow, or may itself be a
- * command that needs the lock. What is decided from the project is read after.
- */
 export function readInput(root: string, input: string): string {
   if (input === "-") {
     try {
@@ -184,7 +171,6 @@ function maybeAutoConvert(root: string): BeforeProjectWriteResult | undefined {
   return undefined;
 }
 
-/** Scope automatic conversion to one command invocation, running only when the command is about to write project files. */
 export async function withAutoConvertScope<T>(
   allowed: boolean,
   work: () => T | Promise<T>,
@@ -201,7 +187,6 @@ export async function withAutoConvertScope<T>(
 }
 
 export function openCorpus(root: string): Corpus {
-  // A write that was interrupted is finished before anything is read (Data Design, Consistency).
   if (writeInterrupted(root)) withWriteLock(root, () => {});
   const corpus = loadCorpus(readProject(root));
   const { state, data } = corpus.settings;
@@ -228,20 +213,27 @@ export function requireActor(options: Options, why: string): Actor {
   return actor;
 }
 
-/** A file the author names for this command; read whole, within a size limit. */
 export function namedFile(base: string, file: string | undefined, limit: number): Uint8Array | undefined {
   if (file === undefined) return undefined;
   const path = namedPath(base, file);
+  let stat;
   try {
-    const stat = statSync(path);
-    if (stat.isFile() && stat.size <= limit) return new Uint8Array(readFileSync(path));
+    stat = statSync(path);
   } catch {
-    // Reported below.
+    throw new InvalidInput(`${file} cannot be read.`);
   }
-  throw new InvalidInput(`${file} cannot be read, is not a regular file, or is over the size limit (${unreadWhere(base, file)}).`);
+  if (!stat.isFile()) throw new InvalidInput(`${file} is not a regular file.`);
+  if (stat.size > limit) {
+    const cap = limit % 1048576 === 0 ? `${limit / 1048576} MiB` : `${limit.toLocaleString("en-US")} bytes`;
+    throw new InvalidInput(`${file} is larger than the limit of ${cap}, so it is not read.`);
+  }
+  try {
+    return new Uint8Array(readFileSync(path));
+  } catch {
+    throw new InvalidInput(`${file} cannot be read.`);
+  }
 }
 
-/** Record results for chosen files, with the exit code they imply. */
 export function reportRecords(options: Options, results: Result[], head: string, extra: object): number {
   const open = results.filter((r) => r.open);
   const body = open.length === 0 ? "No record problems found.\n" : `${open.length} record problem(s). Nothing is blocked.${renderFindings(results).join("\n")}\n`;
@@ -249,5 +241,4 @@ export function reportRecords(options: Options, results: Result[], head: string,
   return open.length > 0 ? 1 : 0;
 }
 
-/** Validates what a command just wrote. */
 export const written = (root: string, paths: string[]): Result[] => validateFiles(openCorpus(root), new Set(paths));

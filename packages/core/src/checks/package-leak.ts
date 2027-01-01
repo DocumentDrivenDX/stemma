@@ -1,8 +1,3 @@
-// `package.leak` (CONTRACT-002 C and E1; FR-46) and what the same search finds
-// in the PDF of a reviewer package: a part Stemma does not change. A hit is a
-// finding, so the package is still written and is not labelled checked clean.
-// A finding in the author's report quotes the run, as source text, so that the
-// author can find it; a packaged report redacts it.
 import { sha256, unsafeText } from "@stemma/records";
 import { result, sortResults } from "../findings.ts";
 import type { Result } from "../report.ts";
@@ -14,13 +9,11 @@ const CHECK = "package.leak";
 const SHOWN = 200;
 const MOST_PAGES = 20;
 
-/** The pages of the PDF as text, or nothing where its text could not be read. */
 export type PdfPageTexts = { page: number; text: string }[] | undefined;
 
 const pagesWords = (pages: number[]): string =>
   `PDF page ${pages.slice(0, MOST_PAGES).join(", ")}${pages.length > MOST_PAGES ? ` and ${pages.length - MOST_PAGES} more` : ""}`;
 
-/** Which pages the offsets of the joined text lie on. */
 function pagesAt(pages: { page: number; text: string }[], start: number, end: number): number[] {
   const out: number[] = [];
   let at = 0;
@@ -33,13 +26,11 @@ function pagesAt(pages: { page: number; text: string }[], start: number, end: nu
 
 export interface PdfScan {
   pages: PdfPageTexts;
-  /** Words the book shows in full that sources also hold: titles and other catalogue facts. */
   own: string[];
   guard: SourceGuard;
   matcher: RestrictedMatcher;
 }
 
-/** The findings of the PDF: copied source text, local paths, stored restricted values, and written coordinates. */
 export function pdfLeakResults({ pages, own, guard, matcher }: PdfScan): Result[] {
   const subject = "book.pdf";
   const out: Result[] = [];
@@ -92,14 +83,8 @@ export function pdfLeakResults({ pages, own, guard, matcher }: PdfScan): Result[
   return sortResults(out);
 }
 
-/** A part Stemma writes, as the strings it holds. `own` are those it may show in full. */
 export interface GeneratedPart { name: string; strings: string[] }
 
-/**
- * What is still in the parts Stemma wrote, after it withheld what it found. A
- * hit here means a withholding failed, which is a Stemma defect; the part is
- * named, and the package is not checked clean.
- */
 export function generatedLeakResults(parts: GeneratedPart[], own: string[], guard: SourceGuard, matcher: RestrictedMatcher): Result[] {
   guard.prepare(parts.flatMap((p) => p.strings));
   const shown = new Set(own);

@@ -1,7 +1,3 @@
-// Iterative capture (FR-94; US-115), run through the built command line: a source
-// is usable at every stage, details and tags are added later, and none of that
-// changes a source file or a passage address. Every source is invented and
-// nothing uses the network.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -57,11 +53,9 @@ describe("a source at each stage", () => {
     expect([again.code, again.out.includes("Nothing was written")]).toEqual([0, true]);
     delete before[".stemma/reports/check.json"];
     expect(p.files()).toMatchObject(before);
-    // Converting it without naming the source would make a second source of one original.
     const unnamed = p.json("source", "convert", original, ...AUTHOR, "--acquired-at", WHEN);
     expect([unnamed.code, unnamed.json.error.code]).toEqual([5, "already_held"]);
 
-    // When it was got and from where were recorded at capture, and are not asked again.
     const converted = p.json("source", "convert", original, "--source", source, ...AUTHOR);
     expect(converted.code).toBe(0);
     const manifest = p.files("sources/**/source.md");
@@ -77,7 +71,6 @@ describe("a source at each stage", () => {
 });
 
 describe("enrichment", () => {
-  /** A source with text, one captured passage, and a citation of it. */
   function cited() {
     const p = project();
     const original = p.file("reef.md", ORIGINAL);
@@ -106,7 +99,6 @@ describe("enrichment", () => {
     expect(fixed()).toEqual(before);
     expect(p.found().map((f: any) => f.address)).toEqual(addresses);
     expect(p.open()).toEqual([]);
-    // The passage was selected before the details were added: adding contradicts nothing it rested on.
     const dependent = p.check().body.results.filter((r) => r.check === "source.changed");
     expect(dependent.length).toBeGreaterThan(0);
     expect(dependent.map((r) => r.outcome)).toEqual(dependent.map(() => "pass"));
@@ -148,7 +140,6 @@ describe("enrichment", () => {
       lookup: readLookup("crossref", 200, new TextEncoder().encode(JSON.stringify(response))), actor: { kind: "software", name: "test" },
       now: new Date(WHEN), token: () => "invented0lookup00001",
     });
-    // As `resolve` writes it, without the network.
     mkdirSync(join(p.root, dirname(saved.path)), { recursive: true });
     writeFileSync(join(p.root, saved.path), saved.text);
     const taken = p.json("source", "enrich", p.source, ...AUTHOR, "--lookup", saved.id);
@@ -182,7 +173,6 @@ describe("enrichment", () => {
     expect(events.find((e: any) => e.what === "added tags: position:subsidence").from).toBe("the introduction");
     expect(p.json("source", "history", other).json.events.length).toBe(2);
 
-    // One bad request among several writes nothing.
     const all = p.files("records/sources/*");
     for (const args of [["reef1850", "nobody", "--add", "x"], ["reef1850", "--add", "Not A Tag"], ["reef1850", "--add", "a:b:c"]]) {
       expect(p.run("source", "tag", ...args, ...AUTHOR).code).toBe(5);

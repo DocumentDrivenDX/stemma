@@ -1,5 +1,3 @@
-// `setup` and `log add` (FR-1, FR-60; CONTRACT-002 B6), and the rules for
-// governing records. All projects, statements and entries are invented.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -69,7 +67,6 @@ describe("the command line", () => {
     expect(settings(root)).toMatchObject({ audience: "historians", scope: "1180-1320", citation_style: { id: "chicago-notes-bibliography", sha256: STYLE.sha256, locale: "en-US" } });
     expect(records(root, "governing-records").map((r) => r.record_type).sort()).toEqual(["changelog", "decision_log", "errata"]);
     expect(states(done.out)).toEqual({ thesis: "added", audience: "added", scope: "added", citation_style: "added", methodology: "missing", constructs: "missing" });
-    // No check that depends on constructs runs, and none is reported as having passed.
     const { body } = runChecks(loadCorpus(readProject(root)), {});
     expect(body.results.filter((r) => r.check.startsWith("construct."))).toEqual([]);
     expect(body.not_run.filter((n) => n.check === "record.valid" || n.check.startsWith("construct."))).toEqual([]);
@@ -172,7 +169,6 @@ describe("the command line", () => {
     expect(records(root, "governing-entries").map((e) => [e.record, e.text, e.cause, e.date])).toEqual([[errata, "A date was wrong in chapter two.", "A misread note.", undefined]]);
     expect(add({ text: "x", date: "2026-13-01" }).code).toBe(5);
     expect(add({ text: "x", chapter: "chp-aaaaaaaaaaaa" }).code).toBe(5);
-    // Neither saves a path on the author's computer, or a secret in an address, into a project that may be public.
     for (const unsafe of [{ text: "x", cause: "From /Users/someone/old.md." }, { text: "See https://example.org/a?token=abc" }]) expect(add(unsafe).code).toBe(5);
     expect(setup(root, { scope: "What is in file:///Users/someone/notes." }).code).toBe(5);
     expect(setup(root, { constructs: [{ label: "x", definition: "https://u:p@example.org/" }] }).code).toBe(5);
@@ -187,7 +183,6 @@ describe("the command line", () => {
     const data = join(temporary(), "data");
     Bun.spawnSync(["mkdir", "-p", join(plugin, "scripts"), join(plugin, "dist"), join(data, "bun-1.4.5")]);
     writeFileSync(join(plugin, "scripts/stemma.sh"), sh);
-    // A stand-in for Bun that reports the pinned version, and otherwise says what it was given.
     writeFileSync(join(data, "bun-1.4.5/bun"), '#!/bin/sh\ncase "$*" in *--version) echo 1.4.5 ;; *) echo "command line: $*" ;; esac\n', { mode: 0o755 });
     writeFileSync(join(plugin, "dist/stemma.js"), "");
     const launch = (...args: string[]) => Bun.spawnSync(["/bin/sh", join(plugin, "scripts/stemma.sh"), data, ...args]).stdout.toString();

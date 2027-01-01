@@ -1,19 +1,12 @@
-// `source pages`: a page map proposed for a person or Claude to review. A page
-// is proposed only where the numbers printed in its own text bear the mapping
-// out (SD-002 BR-208). Page-number data that comes with a scan, and labels
-// stated inside a PDF, are compared with that and reported; on their own they
-// label nothing, and no label is ever worked out from a file position alone.
 import { fromRoman, isObject, type Json, JsonUnreadable, type PageSegment, parseJson, toRoman } from "@stemma/records";
 import { InvalidInput } from "./operations.ts";
 
-/** Starting values (assumptions), to be tuned on pilot sources. */
 export const PROPOSAL = { edge_lines: 3, widest_gap: 8, least_seen: 3, least_share: 0.5 };
 
 type Style = "arabic" | "roman_lower";
 
 const labelFor = (style: Style, value: number) => (style === "arabic" ? String(value) : toRoman(value));
 
-/** Numbers standing at the start or end of a line near the top or bottom of a page. */
 export function printedNumbers(page: string): { style: Style; value: number }[] {
   const lines = page.split("\n").map((l) => l.trim()).filter(Boolean);
   const edge = lines.length <= PROPOSAL.edge_lines * 2 ? lines : [...lines.slice(0, PROPOSAL.edge_lines), ...lines.slice(-PROPOSAL.edge_lines)];
@@ -30,13 +23,6 @@ export function printedNumbers(page: string): { style: Style; value: number }[] 
   return [...found.values()];
 }
 
-/**
- * For each page, the lines that are a number and nothing else and stand highest
- * or lowest on it, by where they are placed. A PDF's text comes in the order the
- * file draws it, which need not be the order on the page: a folio at the foot of
- * a paper's first page can come between its two columns, where reading only the
- * first and last lines of the text misses it.
- */
 export function outermostNumbers(lines: { text: string; items: { y: number }[] }[][]): string[][] {
   return lines.map((page) => {
     const placed = page.flatMap((line) => (line.items.length > 0 ? [{ text: line.text.trim(), y: line.items[0]!.y }] : []));
@@ -49,36 +35,28 @@ export function outermostNumbers(lines: { text: string; items: { y: number }[] }
 export interface ProposedRun {
   segment: PageSegment;
   pages: number;
-  /** Pages of the run whose text shows the proposed number near its top or bottom. */
   seen: number;
-  /** File indexes in the run where the number was not found in the text. */
   unseen: number[];
 }
 
 export interface Comparison {
   from: string;
-  /** Pages of proposed runs where this data gives the same label. */
   agree: number;
-  /** Pages of proposed runs where it gives another label. */
   differ: number[];
-  /** Pages it labels that no proposed run covers. */
   only_there: { page_index: number; label: string }[];
 }
 
 export interface Proposal {
   page_count: number;
   runs: ProposedRun[];
-  /** Labels that more than one file page would carry, as with a second numbering bound into one file. */
   repeated_labels: string[];
   unmapped: number[];
   comparisons: Comparison[];
 }
 
-/** `outermost` is what `outermostNumbers` gives for the same pages, where the places of lines are known. */
 export function proposePageMap(pages: string[], claimed: { from: string; labels: Map<number, string> }[] = [], outermost: string[][] = []): Proposal {
   const hits = new Map<string, { style: Style; offset: number; at: number[] }>();
   pages.forEach((page, index) => {
-    // A number found both ways counts once for its page.
     const numbers = new Map([...printedNumbers(page), ...(outermost[index] ?? []).flatMap(printedNumbers)].map((n) => [`${n.style} ${n.value}`, n]));
     for (const { style, value } of numbers.values()) {
       const key = `${style} ${value - index}`;
@@ -142,11 +120,6 @@ export function proposePageMap(pages: string[], claimed: { from: string; labels:
   return { page_count: pages.length, runs, repeated_labels, unmapped: pages.map((_, i) => i).filter((i) => !proposed.has(i)), comparisons };
 }
 
-/**
- * Page-number data supplied with a scan, as claims to compare. Two shapes: the
- * Internet Archive's page-number file (`pages[]` with `leafNum`, counted from 1,
- * and `pageNumber`), or a list of `{"page_index", "label"}`.
- */
 export function parsePageNumbers(bytes: Uint8Array): Map<number, string> {
   let value: Json;
   try {
@@ -169,11 +142,6 @@ export function parsePageNumbers(bytes: Uint8Array): Map<number, string> {
   return out;
 }
 
-/**
- * The runs applied without a person choosing: the longest first, leaving out any
- * run whose labels a kept run already gives. Pages of a dropped run stay without
- * a label rather than take a doubtful one.
- */
 export function autoSegments(proposal: Proposal): { segments: PageSegment[]; dropped: PageSegment[] } {
   const taken = new Set<string>();
   const kept: PageSegment[] = [];

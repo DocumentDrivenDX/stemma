@@ -1,7 +1,3 @@
-// A reviewer's comments on claims (FR-79; CONTRACT-005 E2; UF-012-05). They
-// live only in this page until saved to one file, which the reviewer sends the
-// author by their own means: nothing is sent from here, and nothing relies on
-// browser storage. Everything shown is a text node.
 import { useEffect, useState } from "react";
 import { canonical } from "../../records/src/canonical.ts";
 import {
@@ -17,14 +13,12 @@ export const UNSAVED_WARNING = "Comments live only in this page until you save t
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
 const randomId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(20)), (byte) => ALPHABET[byte % 32]).join("");
 const now = (): string => new Date().toISOString().replace(/\.\d+Z$/, "Z");
-/** Why a comment or a name would not reach the author's project: what `review import` would refuse is refused here, while it can be changed. */
 const textProblem = (text: string): string | undefined => commentTextProblem(text) ?? commentUnsafe(text);
 const nameProblem = (name: string): string | undefined => (name === "" ? undefined : reviewerProblem(name) ?? commentUnsafe(name));
 const sha256 = async (text: string): Promise<string> =>
   Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
 export interface CommentStore {
-  /** The claims this page shows, by ID, with their text as shown. */
   claims: Map<string, string>;
   comments: ReviewComment[];
   reviewer: string;
@@ -33,9 +27,7 @@ export interface CommentStore {
   change(id: string, text: string): string | undefined;
   remove(id: string): void;
   undo: (() => void) | undefined;
-  /** Whether something has changed since the file was last asked for. */
   unsaved: boolean;
-  /** The file's text as last asked for, to copy where the browser saved nothing. */
   saved: string | undefined;
   save(): string | undefined;
 }
@@ -48,7 +40,6 @@ export function useComments(claims: Map<string, string>, corpusDigest: string): 
   const [removed, setRemoved] = useState<{ comment: ReviewComment; at: number }>();
   useEffect(() => {
     if (!unsaved || comments.length === 0) return;
-    // A backup that a browser may not show: the page says in words that comments can be lost.
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
@@ -137,7 +128,6 @@ function AddComment({ store, claim }: { store: CommentStore; claim: string }) {
   );
 }
 
-/** Beside a claim's record page: the comments on it and a place to add one. */
 export function ClaimComments({ store, claim }: { store: CommentStore; claim: string }) {
   if (!store.claims.has(claim)) return null;
   const own = store.comments.filter((c) => c.claim === claim).length;
@@ -175,7 +165,6 @@ function Held({ store, comment }: { store: CommentStore; comment: ReviewComment 
   );
 }
 
-/** Every comment, the reviewer's name, and saving the one file. */
 export function CommentList({ store }: { store: CommentStore }) {
   const [said, setSaid] = useState("");
   const named = nameProblem(store.reviewer.trim());

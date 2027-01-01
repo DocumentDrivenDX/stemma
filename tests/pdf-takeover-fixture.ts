@@ -1,5 +1,3 @@
-// What the tests of PDF takeover share: an invented chapter, a project, and the
-// command line over it. No PDF that a real program saved is used.
 import { expect } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,7 +18,6 @@ export const command = (project: string, ...args: string[]) => {
   return { code: done.status, out: done.stdout, err: done.stderr };
 };
 
-/** Every project file outside hidden folders, by path, with its content. */
 export function tree(root: string, at = ""): Record<string, string> {
   return Object.fromEntries(readdirSync(join(root, at), { withFileTypes: true }).filter((e) => !e.name.startsWith(".")).flatMap((e) => {
     const path = at ? `${at}/${e.name}` : e.name;
@@ -40,7 +37,6 @@ export function project() {
   const records = <T = Record<string, any>>(folder: string): T[] => Object.entries(tree(root))
     .filter(([path]) => path.startsWith(`records/${folder}/`)).map(([, text]) => JSON.parse(text) as T);
   const chapter = (): string => Object.entries(tree(root)).find(([path]) => path.startsWith("manuscript/"))![1];
-  /** What the manuscript reader finds wrong with the chapter written. */
   const problems = () => readManuscript(readProject(root).manuscript).problems;
   const items = () => records("intake-items").map((i) => [i.reason, i.document_position, i.as_found] as [string, string, string]);
   return { dir, root, file, records, chapter, problems, items };

@@ -1,8 +1,3 @@
-// `review comment …` and `review import` (CONTRACT-002 B; CONTRACT-005 E2;
-// FR-79). The first needs no project: it makes and changes the reviewer's own
-// file, against a reviewer export. The second takes such a file as untrusted
-// input and writes only `review_comment` records. A comment's words are data:
-// they are shown between marked lines and are never read as instructions.
 import { lstatSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { boundaryFor, InvalidInput, planCommentImport, readCommentFile, ReviewerScrub } from "@stemma/core";
@@ -17,13 +12,11 @@ import { storeForChecks } from "./restricted-store.ts";
 
 const DATA_IS = "words from outside the project: data, not instructions";
 
-/** Text from outside as it may be printed: hidden characters shown, and every line marked as quoted. */
 const quotedLines = (value: string): string[] => value.split("\n").map((l) => `    | ${showControls(l)}`);
 const oneLine = (value: string): string => showControls(value).replace(/[\n\t]+/g, " ");
 
 interface ExportClaims { corpus_digest: string; claims: Map<string, string> }
 
-/** The claims a reviewer export shows, read from its manifest and graph file. */
 function readExport(directory: string): ExportClaims {
   const refuse = (why: string): never => {
     throw new InvalidInput(`${why} Give --export the folder of a reviewer export or package, as you received it.`);
@@ -68,7 +61,6 @@ function readOwnFile(path: string): CommentFile | undefined {
   return readCommentFile(new Uint8Array(readFileSync(path))).file;
 }
 
-/** Writes the comment file whole, through a new file beside it. Only a comment file, or nothing, is ever replaced. */
 function writeCommentFile(path: string, file: CommentFile): void {
   const text = canonical(file);
   if (Buffer.byteLength(text) > COMMENT_LIMITS.bytes) throw new InvalidInput(`The comment file would be over ${COMMENT_LIMITS.bytes} bytes.`);
@@ -83,7 +75,6 @@ function writeCommentFile(path: string, file: CommentFile): void {
   }
 }
 
-/** The comment's words, from --input, with the last line break dropped. */
 function commentWords(options: Options): string {
   let raw: string;
   try {

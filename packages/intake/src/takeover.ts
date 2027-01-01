@@ -1,10 +1,3 @@
-// The import coordinator and graph builder for a Word or PDF chapter
-// (CONTRACT-003 F, H, and I, CONTRACT-006 F; SD-015 BR-1501 to BR-1536). It is
-// pure: given the project's files and one original's bytes, with a PDF's reading
-// where it is one, it returns every file to write, or says why nothing is. The
-// graph it returns has been read back as one, so a plan is written whole or not
-// at all. Both formats take one path (BR-1527); what only a PDF needs is in
-// takeover-pdf.ts.
 import { type Actor, manuscriptFileResults, openTakeover, type OpenTakeover, stampTime, validateFiles } from "@stemma/core";
 import { type Chapter, readManuscript, verifyChapter, writeChapter, type CitationItem as Marked } from "@stemma/manuscript";
 import {
@@ -44,7 +37,6 @@ export const TAKEOVER_COVERAGE = [
   "Quotations are read from double quotation marks and from block quotations. A block quotation is made only from paragraphs in a quotation style, and consecutive ones make one quotation. A quotation set off only by indentation, with no marks, is not read as one.",
 ];
 
-/** `--again` on a file whose bytes were never taken over. */
 export class NotTakenOver extends Error {}
 
 export class RepeatedChapter extends Error {
@@ -53,14 +45,12 @@ export class RepeatedChapter extends Error {
   }
 }
 
-/** The project cannot be compared with or added to safely, so nothing is written. */
 export class TakeoverRefused extends Error {
   constructor(message: string, readonly paths: string[]) {
     super(message);
   }
 }
 
-/** The plan failed its own check: a Stemma defect. Nothing is written. */
 export class TakeoverDefect extends Error {}
 
 export interface PlannedFile { path: string; text: string }
@@ -87,59 +77,43 @@ export interface IntakeReport {
     counts: TakeoverCounts;
     author_date: AuthorDateResult["counts"] & { profile: string; unpaired_brackets: number };
     reference_lists: { title: string; paragraph: number; entries: number; read: number; unread: number; ended_before?: { paragraph: number; as_found: string } }[];
-    /** Present when no list was found: the titles a list may start with, and paragraphs that come near one. */
     list_titles?: { taken: string[]; near: { paragraph: number; as_found: string }[] };
-    /** The reference libraries read with this file. */
     libraries: LibraryOutcome[];
-    /** Each reference-manager field form that was decoded, with what became of its fields. */
     fields: ReturnType<typeof fieldAccount>;
-    /** What rules bound beside author-date brackets, each with its rule. A binding names a source and verifies nothing. */
     bindings: {
       profile: string;
       list_entries: { bound: number; several: number; beside_similar: number };
-      /** Sources made from embedded field data. */
       field_sources: number;
       notes_written: number;
       notes_to_check: number;
-      /** Bracketed years inside a written field or typed reference, whose author-date reading is not used. */
       brackets_within: number;
       rows: { position: string; rule: string; source: string; as_found: string }[];
     };
-    /** Linked citations to look at by hand. A link names a list entry and verifies nothing. */
     look_at: { with_working_marker: number; to_entries_with_a_bracketed_note: number; to_entries_with_a_long_surname_form: number };
     takeover: OpenTakeover;
     comments: number;
     tracked_changes: number;
-    /** Layout the chapter holds, as the reader reads it back. */
     carried: Carried;
     not_converted: string[];
     revision_view: string;
     coverage: string[];
-    /** Present for a PDF: its layout profile and everything its reading reports. */
     pdf?: PdfIntake;
   };
 }
 
 export type TakeoverPlan =
   | { status: "imported"; files: PlannedFile[]; report: IntakeReport }
-  /** These bytes were read again: only library records and intake items are added. */
   | { status: "again"; files: PlannedFile[]; batch: string; name: string; report: AgainReport }
-  /** These bytes were taken over before: nothing is written. */
   | { status: "already"; batch: string; name: string }
-  /** A changed file under an earlier name: one item, and nothing else. */
   | { status: "changed"; files: PlannedFile[]; batch: string; name: string; item: string }
   | { status: "change_already_reported"; batch: string; name: string; item: string };
 
 export interface TakeoverRequest {
   content: ProjectContent;
-  /** The original's base name, and its bytes. */
   file: { name: string; bytes: Uint8Array };
-  /** For a PDF, what `readPdfManuscript` read from these bytes. Without it, they are read as a Word file. */
   pdf?: PdfReading;
   separate?: boolean;
-  /** Read bytes that were taken over before, keeping everything the project holds. */
   again?: boolean;
-  /** Reference libraries to read first, each imported as `import` does. */
   libraries?: LibraryFile[];
   actor: Actor;
   now: Date;
@@ -153,7 +127,6 @@ const active = (corpus: Corpus, kind: string) =>
 
 const toFile = (record: JsonObject): PlannedFile => ({ path: recordPath(String(record.kind), String(record.id)), text: canonical(record) });
 
-/** What stops a project being compared with a new file. */
 function mustBeReadable(corpus: Corpus): void {
   const unread = corpus.records
     .filter((f) => f.state !== "ok" && /^records\/(?:imports|intake-items|chapters|sources|citations|round-choices)\//.test(f.path))
@@ -164,17 +137,14 @@ function mustBeReadable(corpus: Corpus): void {
   }
 }
 
-/** The batches of manuscript files taken over, of either format: each new file is compared with all of them. */
 const manuscriptBatches = (corpus: Corpus) => active(corpus, "import_batch").filter((b) => b.data!.format === "docx" || b.data!.format === "pdf")
   .sort((a, b) => String((a.data!.created as JsonObject).at).localeCompare(String((b.data!.created as JsonObject).at)));
 
 const statedBytes = (sha: string, size: number) => `sha256 ${sha}, ${size} bytes`;
 
-/** The native values a source keeps from embedded data, as text to compare. */
 const preservedData = (source: JsonObject): string[] => (Array.isArray(source.legacy) ? source.legacy.filter(isObject) : [])
   .flatMap((e) => (e.entry_text === undefined && Array.isArray(e.fields) && e.fields.length > 0 ? [JSON.stringify(e.fields)] : []));
 
-/** The staged graph, checked as one (BR-1501). Problems the project already had are not this import's. */
 function assertSound(content: ProjectContent, corpus: Corpus, files: PlannedFile[], chapter?: string): Corpus {
   const staged = loadCorpus(content, files);
   const added = new Set(files.map((f) => f.path));
@@ -189,7 +159,6 @@ function assertSound(content: ProjectContent, corpus: Corpus, files: PlannedFile
   return staged;
 }
 
-/** Where a paragraph is, in words the author can follow back to the file. */
 function positions(reading: Pick<WordReading, "document">, found: Layout): (paragraph: number, start?: number, end?: number) => string {
   const note = new Map(found.notes.flatMap((n) => n.paragraphs.map((i) => [i, `${n.kind} ${n.number}, `] as const)));
   return (paragraph, start, end) => {
@@ -199,10 +168,8 @@ function positions(reading: Pick<WordReading, "document">, found: Layout): (para
 }
 
 const keyPart = (text: string) => fold(text).replace(/[^a-z0-9]/g, "");
-/** A key's stem from a family name and a year. */
 const stemOf = (family: string, year: string) => `${keyPart(family).slice(0, 40) || "ref"}${keyPart(year)}`;
 
-/** A key made unique among every key the project holds, and those given in `more`. */
 function keys(corpus: Corpus, more: JsonObject[]): (stem: string) => string {
   const held = [...corpus.records.flatMap((f) => (f.data?.kind === "source" ? [f.data] : [])), ...more.filter((r) => r.kind === "source")];
   const taken = new Set(held.flatMap(citationKeys).map((k) => k.toLowerCase()));
@@ -226,7 +193,6 @@ function sourceFields(entry: Entry): JsonObject {
   };
 }
 
-/** The brackets as typed, with any narrative names before them (CONTRACT-006 F). */
 function asFound(text: string, bracket: Extract<Bracket, { items: CitationItem[] }>): string {
   const narrative = bracket.items.find((i) => i.narrative);
   if (!narrative) return bracket.text;
@@ -235,7 +201,6 @@ function asFound(text: string, bracket: Extract<Bracket, { items: CitationItem[]
   return from < 0 || bracket.start - from > 400 ? bracket.text : text.slice(from, bracket.end);
 }
 
-/** Reported content that holds no text, or only the file's own properties: counted as a loss. */
 const COUNTED_ONLY = new Set<WordItem["kind"]>(["metadata", "custom_data"]);
 
 export function planTakeover(request: TakeoverRequest): TakeoverPlan {
@@ -260,7 +225,6 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
 
   const now = stampTime(request.now);
   const newId = (kind: string) => `${KINDS[kind]!.prefix}${token()}`;
-  // Read again, the file belongs to the batch that took it over.
   const batchId = same ? idOf(same)! : newId("import_batch");
   const stamp = (batch: string) => ({ at: now, by: { ...actor }, import: batch });
   const record = (kind: string, fields: JsonObject, id = newId(kind), batch = batchId): JsonObject =>
@@ -269,10 +233,8 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
     record("intake_item", { import: batchId, category, reason, ...fields }, id);
 
   if (!same && !request.separate) {
-    // A changed original and repeated text are decided the same with or without `again`.
     const named = batches.filter((b) => name(b) === file.name);
     if (named.length > 0) {
-      // Of several, the one whose chapters hold the most of this file's text, and of equals the latest.
       const closest = named.reduce((best, b) =>
         shareIn(fresh, earlier.get(idOf(b)!) ?? new Set()) >= shareIn(fresh, earlier.get(idOf(best)!) ?? new Set()) ? b : best);
       const stated = statedBytes(reading.sha256, reading.size);
@@ -292,7 +254,6 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
 
   const records: JsonObject[] = [];
   const worded = pdf ? pdfPositions(reading.document, found) : positions(reading, found);
-  /** What each position written stands for, to find a claim's sentence in its paragraph. */
   const stretches = new Map<string, { paragraph: number; start?: number }>();
   const at = (paragraph: number, start?: number, end?: number): string => {
     const position = worded(paragraph, start, end);
@@ -305,13 +266,11 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
       : place.after !== undefined && place.part === "word/document.xml" ? `after paragraph ${place.after}`
       : `${place.part} ${place.path}`;
 
-  // The libraries first, so that everything after them can be bound to their entries (SD-015 BR-1505 and BR-1507).
   const libraries = readLibraries(corpus, request.libraries ?? [], { actor, now, token });
   const works: Work[] = libraries.works;
   const key = keys(corpus, libraries.records);
   const said: Said[] = [];
 
-  // Embedded reference data next, so that a list entry for the same work finds its source.
   let embedded = 0;
   const fieldSources: { id: string; position: string; as_found: string }[] = [];
   const fields = bindFieldData({
@@ -333,8 +292,6 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
     },
   });
 
-  // The whole reference list, carried forward (CONTRACT-003 F11). An entry binds to a source shown to be its work,
-  // and otherwise becomes a provisional source of its own.
   const earlierItems = same ? corpus.records.filter((f) => f.data?.kind === "intake_item" && f.data.import === batchId).map((f) => f.data!) : [];
   const entryBindings = new Map<string, EntryBinding>();
   const entryRef = (list: ReferenceList, paragraph: number) => `${list.start}:${paragraph}`;
@@ -350,7 +307,6 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
     for (const entry of list.entries) {
       const n = ++entries;
       const position = at(entry.paragraph);
-      // A printed DOI decides; otherwise the first author's family name, the year, and the whole title (BR-1507 and BR-1508).
       const fitting = (typed: string) => {
         const printed = typedDois(typed);
         const byIdentifier = works.filter((w) => w.descriptions.some((d) => d.dois.some((doi) => printed.includes(doi))));
@@ -359,8 +315,6 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
         return { identified: byIdentifier.length > 0, matches };
       };
       const fit = fitting(entry.asFound);
-      // A reader's marks only withhold: an entry whose text is in doubt is bound to nothing, and with a kept hyphen
-      // both readings must bind it alike (BR-1529 and BR-1530). What was withheld is offered to the author.
       const other = pdf ? withoutHyphens(paragraphs[entry.paragraph]!) : undefined;
       const second = other === undefined ? undefined : fitting(other).matches;
       const idsOf = (some: Work[]) => some.map((w) => w.id).join(" ");
@@ -380,14 +334,12 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
         listLosses.push([`${format}/reference-list/paragraph-${entry.paragraph + 1}/${work!.id}`,
           `A reference-list entry was bound to ${work!.id} (${rule.replaceAll("_", " ")}), so no source was made from it. As found: ${entry.asFound}`]);
       } else if (matches.length > 1) {
-        // The work is in the project more than once, and no rule picks one. No further record is made for it.
         const candidates = matches.map((w) => w.id);
         binding = { several: candidates };
         listCounts.several++;
         listDecisions.push({ position, as_found: entry.asFound, sources: candidates });
         records.push(item("ambiguous_reference", "list_entry_several", { as_found: entry.asFound, document_position: position, candidates }));
       } else {
-        // Read again, the entry keeps the source it made the first time.
         const kept = earlierItems.find((i) => (i.reason === "list_entry" || i.reason === "list_entry_unread") &&
           i.as_found === entry.asFound && i.document_position === position);
         const held = Array.isArray(kept?.candidates) ? String(kept.candidates[0]) : undefined;
@@ -417,7 +369,6 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
     return list ? entryBindings.get(entryRef(list, paragraph)) : undefined;
   };
 
-  // Reference-manager fields and typed notes, in reading order (BR-1507 and BR-1509 to BR-1511).
   const placed = placeReferences({
     reading, found, result, works, fields, ...(pdf ? { doubts: pdfNoteDoubts(pdf, found) } : {}),
     entryOf: (cited) => (cited.state === "linked" ? entryAt(cited.entry.paragraph) : undefined),
@@ -425,7 +376,6 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
   });
 
   if (same) {
-    // Data the project once made a source from, retired since, is not raised again.
     const retiredData = new Set(corpus.records.filter((f) => f.data?.kind === "source" && isRetired(f.data)).flatMap((f) => preservedData(f.data!)));
     const dataOf = new Map(records.filter((r) => r.kind === "source").map((r) => [String(r.id), preservedData(r)]));
     return planAgain({
@@ -437,16 +387,10 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
     });
   }
 
-  // Citation markers, and the record behind each.
   const marked = new Map<number, Marking[]>(placed.marked);
   const citations: { id: string; position: string; as_found: string; source?: string; unresolved?: { reason: string; candidates: string[] } }[] =
     placed.citations.map(({ id, position, as_found, source }) => ({ id, position, as_found, source }));
-  // A listed family name used as attribution is a lead for the author to confirm, not a link.
-  // Put an empty marker just after the name so the prose stays intact in the Stemma copy.
   for (const attribution of result.namedAttributions) {
-    // The bracket reader owns any attribution inside a bracket it examined. Keep
-    // its linked, kept, and unresolved decisions intact; only bare prose creates
-    // this additional candidate.
     const insideBracket = result.brackets.some((bracket) => bracket.paragraph === attribution.paragraph &&
       attribution.start < bracket.end && attribution.end > bracket.start);
     if (insideBracket) continue;
@@ -459,10 +403,8 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
       bracket: { start: attribution.end, end: attribution.end }, items: [{ id, key: "?" }],
     }]);
   }
-  // Text left unlinked that holds a listed first author's family name and the entry's year may cite that work.
   const named = result.lists.flatMap((l) => l.entries.flatMap((e) => (e.status === "read" ? byParagraph.get(e.paragraph)!.map((source) => ({ e, source })) : [])));
   const unread = result.lists.flatMap((l) => l.entries.flatMap((e) => (e.status === "unread" ? byParagraph.get(e.paragraph)!.map((source) => ({ e, source })) : [])));
-  /** `name` stands for the author where the text is years alone; an unread entry may then be the one meant too. */
   const leftAsText = (reason: string, text: string, position: string, name?: string) => {
     const years = new Set(yearForms(text).map((y) => `${y.year}${y.suffix}`));
     const candidates = [
@@ -473,12 +415,10 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
     records.push(item("year_parenthesis", reason, { as_found: text, document_position: position, ...(candidates.length > 0 ? { candidates } : {}) }));
   };
   for (const bracket of result.brackets) {
-    // Text written from a field's data or as a typed reference is that, and its brackets are not read again.
     if (placed.within.has(bracket)) continue;
     const doubted = placed.doubted.get(bracket);
     const position = at(bracket.paragraph, bracket.start, bracket.end);
     if (bracket.state === "unlinked") {
-      // A note that nothing refers to is unconverted text, which no citation is read in; it is no table.
       leftAsText(found.unreferenced.has(bracket.paragraph) ? "note_not_in_text" : bracket.reason satisfies UnlinkedReason, bracket.text, position);
       continue;
     }
@@ -490,7 +430,6 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
       const id = newId("citation");
       const entry = cited.state === "linked" ? entryAt(cited.entry.paragraph) : undefined;
       if (cited.state === "linked" && !entry) throw new TakeoverDefect("a linked entry has no source");
-      // A linked entry still gives no source where a field says otherwise, several sources fit, or the source has no key.
       const withheld = cited.state !== "linked" ? undefined
         : doubted ? { reason: "field_differs", candidates: doubted }
         : "several" in entry! ? { reason: "list_entry_several", candidates: entry.several }
@@ -503,10 +442,7 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
           ? { unresolved: { reason: cited.reason, candidates: [...new Set([...cited.candidates.flatMap((c) => byParagraph.get(c.paragraph) ?? []), ...(doubted ?? [])])] } }
           : withheld ? { unresolved: withheld } : {}),
       });
-      // A lead-in belongs to its part: of several years in one part, the first carries it.
       const prefixed = cited.prefix !== undefined && bracket.items[n - 1]?.part !== cited.part;
-      // Kept words stay in place. Between two citations they begin the later one, except that kept years,
-      // and whatever stands before them there, end the earlier one: years never come in front of another work.
       const gap = (from: number, to: number) => {
         const between = (bracket.kept ?? []).filter((k) => k.part > from && k.part < to);
         const split = to === Infinity ? between.length : between.findLastIndex((k) => k.yearsOf !== undefined) + 1;
@@ -529,7 +465,6 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
     marked.set(bracket.paragraph, [...marked.get(bracket.paragraph) ?? [], { bracket, items }]);
   }
 
-  // The Stemma copy, read back by the reader the checks use.
   const chapterId = newId("chapter");
   const path = `manuscript/${chapterId}.md`;
   const planned = planChapter(reading.document, found, marked, () => newId("intake_item"));
@@ -545,11 +480,9 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
     records.push(item("unread_content", reason, { as_found: kept.text, document_position: at(kept.paragraph) }, kept.id));
   }
 
-  // One claim for each sentence that carries a citation, unreviewed and in effect (BR-1512).
   const spans = new Map(read.claims.flatMap((span) => span.ids.map((id) => [id, span] as const)));
   const cited = new Map(citations.map((c) => [c.id, c]));
   const claimsOf = new Map<string, string[]>();
-  /** A PDF claim's origin names the lines of its sentence; where the sentence is not found, those of its paragraph. */
   const originPlace = (position: string, sentence: string): string => {
     const stretch = pdf ? stretches.get(position) : undefined;
     if (!stretch) return position;
@@ -593,7 +526,6 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
     }
   }
 
-  // A note that no rule read as a citation is not classified (CONTRACT-003 F6). A bracketed year left as text is no citation.
   const citing = new Set(result.brackets.filter((b) => b.state !== "unlinked" && !placed.within.has(b)).map((b) => b.paragraph));
   const withField = new Set(fields.flatMap((f) => (f.data.state === "citation" && f.field.from.paragraph !== undefined ? [f.field.from.paragraph] : [])));
   let unclassified = 0;
@@ -610,7 +542,6 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
     }));
   }
 
-  // Comments, reference fields that were not decoded, and reported content (INT-06, INT-10).
   for (const comment of reading.comments) {
     records.push(item("unread_content", "comment", {
       as_found: [comment.author ? `${comment.author}: ` : "", comment.text, comment.anchoredText ? `\n(on: ${comment.anchoredText})` : ""].join(""),
@@ -619,7 +550,6 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
   }
   for (const field of reading.fields.filter((f) => f.kind !== "other")) {
     const data = fields.find((f) => f.field === field)?.data;
-    // A decoded citation was written, or has its own item; the second half of a field was read with the first.
     if (data?.state === "citation" || data?.state === "part") continue;
     const why = data?.state === "undecoded" ? `: not decoded, because ${data.why}`
       : data?.state === "bibliography" ? ": the tool's own reference list, whose text is read like any other" : ": not decoded";
@@ -629,7 +559,6 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
   }
   const counted = new Map<string, number>();
   for (const reported of reading.items) {
-    // A number Word generates for a list item is the chapter's list numbering now.
     if (reported.kind === "list_number" && planned.listItems.has(reported.place.paragraph!)) continue;
     if (!/\S/.test(reported.text) || COUNTED_ONLY.has(reported.kind)) {
       counted.set(reported.kind, (counted.get(reported.kind) ?? 0) + 1);
@@ -653,7 +582,6 @@ export function planTakeover(request: TakeoverRequest): TakeoverPlan {
   const title = (pdf ? pdfTitle(reading.document)
     : paragraphs.find((p) => p.note === undefined && p.location === "body" && p.headingLevel === 1)?.text.replace(/\s+/g, " ").trim())
     || file.name.replace(/\.(?:docx|pdf)$/i, "");
-  // The words a quotation check may read with or without their line-end hyphen (BR-1535), from the text written.
   const hyphenWords = pdf ? keptHyphenWords(paragraphs.filter((_, i) => !found.listed.has(i))) : [];
   const order = Math.max(0, ...active(corpus, "chapter").map((c) => Number(c.data!.order) || 0)) + 1;
   records.push(record("chapter", { title, order, matter: "body", manuscript_path: path }, chapterId));

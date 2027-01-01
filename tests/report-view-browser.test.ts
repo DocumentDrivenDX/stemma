@@ -1,6 +1,3 @@
-// The manuscript browser in the built page, opened from a local file in headless
-// Chromium (US-118). Fetch the browser with ./scripts/dev.sh browsers; without
-// it these tests are skipped, and say so.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -41,7 +38,6 @@ function pageOf(corpus: Corpus) {
   return { out, path };
 }
 
-/** A page from a local file, offline, recording everything it should never do. */
 async function offline(path: string, viewport = { width: 1400, height: 900 }) {
   const context = await browser!.newContext({ offline: true, viewport });
   const page = await context.newPage();
@@ -66,12 +62,10 @@ async function offline(path: string, viewport = { width: 1400, height: 900 }) {
 const quiet = { requests: [], errors: [], dialogs: [] };
 const control = (page: Page, name: string) => page.getByRole("navigation", { name: "Views" }).getByRole("link", { name });
 const pane = (page: Page) => page.getByRole("region", { name: "In the source" });
-/** Goes to a route and gives the pane once every quotation in it has its view. */
 async function shown(page: Page, route: string) {
   await page.evaluate((hash) => { window.location.hash = hash; }, route);
   await page.locator(`section.stemma-source[data-route="${route}"]`).waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll(".stemma-quoted")].every((q) => q.getAttribute("data-state")));
-  // A highlighted view's marks arrive with its passages.
   await page.waitForFunction(() => [...document.querySelectorAll('.stemma-quoted[data-state="highlighted"]')].every((q) => q.querySelector("mark")));
   return pane(page);
 }
@@ -108,7 +102,6 @@ describe.skipIf(!browser)("the worked example's report in the page", () => {
     expect(await page.locator("a.stemma-entry").count()).toBe(view.bibliography.length);
     expect(await page.locator(".stemma-broken, mark").count()).toBe(0);
     expect(await pane(page).count()).toBe(0);
-    // A note's number moves to the note and back without changing the address.
     await page.getByRole("button", { name: "Go to note 1", exact: true }).click();
     expect(await page.evaluate(() => [document.activeElement!.id, window.location.hash])).toEqual(["stemma-note-1", "#/manuscript"]);
     await control(page, "Records").click();
@@ -165,7 +158,6 @@ describe.skipIf(!browser)("the worked example's report in the page", () => {
       await page.locator(`a.stemma-entry[data-entry="${entry.source}"]`).click();
       const found = page.locator(`section.stemma-source[data-route="#/manuscript/source/${entry.source}"]`);
       await found.waitFor();
-      // The first quotation of the work, by the order of its places and then of those with no citation, is shown in its source.
       const first = entry.places.flatMap((p) => view.notes.find((n) => n.number === p.note)!.citations[p.citation]!.quotations)[0] ?? entry.quoted[0]?.quotation;
       if (first === undefined) {
         expect(await found.locator("mark").count()).toBe(0);
@@ -199,7 +191,6 @@ describe.skipIf(!browser)("the worked example's report in the page", () => {
     });
     expect(places.top).toBeGreaterThan(0);
     expect(places.bottom).toBeLessThanOrEqual(places.height + 1);
-    // What was clicked is still in sight above the source.
     expect(places.clicked).toBeGreaterThanOrEqual(0);
     expect(places.clicked).toBeLessThan(places.top);
     expect(places.sideways).toBeLessThanOrEqual(0);
@@ -211,7 +202,6 @@ describe.skipIf(!browser)("the worked example's report in the page", () => {
   test("a note's quotation ends as the printed note does, and stays in sight when it is the copy clicked", async () => {
     const { page, seen } = await offline(path, { width: 390, height: 800 });
     await control(page, "Manuscript").click();
-    // The first paragraph of a note holds its cited quotations; a comment quotes as running text.
     const copies = page.locator(".stemma-notes > li > p:first-child a.stemma-quotation");
     for (const text of await copies.allInnerTexts()) expect(text).toMatch(/[.?!]”$/);
     const copy = copies.nth(40);
@@ -310,7 +300,6 @@ describe.skipIf(!browser)("hostile text and broken quotations in a synthetic rep
 describe.skipIf(!browser)("a project with no report", () => {
   test("offers no manuscript control", async () => {
     const { page, seen } = await offline(pageOf(loadCorpus(content(project()))).path);
-    // The documents view and the record browser are always there; nothing names a manuscript.
     expect(await page.getByRole("navigation", { name: "Views" }).getByRole("link").allInnerTexts()).toEqual(["Documents", "Records"]);
     expect(await page.getByRole("link", { name: "The report" }).count()).toBe(0);
     expect(seen).toEqual(quiet);

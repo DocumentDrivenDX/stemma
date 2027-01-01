@@ -1,6 +1,3 @@
-// `plan record`, `plan bundle` and `activity record` (CONTRACT-002 B9). A plan
-// is in effect as soon as it is written. Nothing here judges one, and nothing
-// waits for it or for an activity record.
 import {
   boundaryFor, InvalidInput, outlineCoverage, type OutlineCoverage, planActivity, type PlanBundle, planBundle, planPlanRecord,
   type PlanRecordPlan, printable, validateFiles,
@@ -13,7 +10,6 @@ import { type CommandGroup, LIST, STRING } from "./command.ts";
 
 const shown = (text: string): string => printable(text.replace(/\s+/g, " "));
 
-/** The files that replace one already there, each with the bytes it was read from. */
 function replacing(corpus: Corpus, files: { path: string }[]): Map<string, Uint8Array> {
   const held = new Map(corpus.records.flatMap((f) => (f.bytes ? [[f.path, f.bytes] as const] : [])));
   return new Map(files.flatMap((f) => (held.has(f.path) ? [[f.path, held.get(f.path)!] as const] : [])));

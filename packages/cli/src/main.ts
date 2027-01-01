@@ -1,5 +1,3 @@
-// The stemma command line (CONTRACT-002). Findings never stop a command: exit 1
-// only says that something is open. Each command group is a file in commands/.
 import { parseArgs } from "node:util";
 import "./collector.ts";
 import { ActorNeeded, DuplicateOriginal, InvalidInput } from "@stemma/core";
@@ -51,7 +49,6 @@ import { group as voice } from "./commands/voice.ts";
 import { CommandError, type Options, underWriteLock, usageError, VERSION, withAutoConvertScope } from "./context.ts";
 import { runtimeProblem } from "./runtime.ts";
 
-/** Every command group, in the order --help lists them. */
 export const GROUPS: CommandGroup[] = [
   project,
   setup,
@@ -116,10 +113,8 @@ const notYet = GROUPS.flatMap((group) => group.notYet ?? []);
 const NOT_YET = new Set(notYet.filter((name) => !name.includes(" ")));
 const NOT_YET_SUB = new Set(notYet.filter((name) => name.includes(" ")));
 
-/** The first words of two-word commands. */
 const TWO_WORDS = new Set([...Object.keys(COMMANDS), ...NOT_YET_SUB].filter((name) => name.includes(" ")).map((name) => name.split(" ")[0]!));
 
-/** Write-lock commands that never trigger automatic storage conversion. */
 export const NO_AUTO_CONVERT = new Set([
   "migrate",
   "catalog discard-pending",
@@ -131,7 +126,6 @@ export const NO_AUTO_CONVERT = new Set([
   "ledger sheet",
 ]);
 
-/** Commands that may fetch over the network or stream output before writing, so they re-plan in place instead of restarting. */
 const NO_RESTART_ON_CONVERT = new Set(["ingest", "source refetch", "source locate", "resolve"]);
 
 export async function main(argv: string[]): Promise<number> {
@@ -163,7 +157,6 @@ export async function main(argv: string[]): Promise<number> {
     }
     const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
     if (!command) throw usageError(`Unknown command: ${name}`);
-    // An option a command does not take is a mistake, not something to drop silently.
     const taken: string[] = ["project", "restricted-dir", ...command.options];
     const extra = Object.keys(values).find((option) => !taken.includes(option));
     if (extra) throw usageError(`--${extra} is not an option of this command.`);
@@ -186,7 +179,7 @@ export async function main(argv: string[]): Promise<number> {
       : error instanceof UnsupportedFile ? new CommandError(5, "unsupported_file", error.message)
       : error instanceof Unconvertible ? new CommandError(5, "invalid_input", `${error.message} Nothing was written.`)
       : error instanceof DuplicateOriginal ? new CommandError(5, "already_held", `A source file already holds this original: ${error.holders.map((h) => `source ${h.source} (${h.text})`).join(", ")}. Nothing was written and nothing was merged. To add another conversion or attach it to another source, name that source with --source.`, error.holders.map((h) => h.source))
-      : error instanceof ProjectBusy ? new CommandError(3, "busy", "Another Stemma command is writing in this project. Wait for it to finish. If none is running, delete .stemma/write.lock.")
+      : error instanceof ProjectBusy ? new CommandError(3, "busy", `Another Stemma command is writing in this project. Wait for it to finish. If none is running, delete .stemma/write.lock${error.guard ? ".reclaim" : ""}.`)
       : error instanceof MigrationRefused ? new CommandError(5, "migration_refused", error.message)
       : error instanceof MigrationInterrupted ? new CommandError(5, "stale_input", `Migration recovery stopped because ${error.message} changed. Inspect the working tree and restore the pre-migration files from Git if needed.`, [error.message])
       : error instanceof StaleInput ? new CommandError(5, "stale_input", "A file changed while the command ran, so nothing was written. Run it again.", [error.message])
@@ -201,12 +194,6 @@ export async function main(argv: string[]): Promise<number> {
   }
 }
 
-/**
- * A reader that stops early, as `| head` does, closes the pipe. What is left to
- * print then has nowhere to go, which is no error: it is dropped without a word.
- * The command still runs to its end, so that stopping the output never stops its
- * work halfway, and it exits with the code it would have had.
- */
 function dropClosedPipe(stream: NodeJS.WriteStream): void {
   stream.on("error", (error: NodeJS.ErrnoException) => {
     if (error.code !== "EPIPE") throw error;

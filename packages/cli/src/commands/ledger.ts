@@ -1,4 +1,3 @@
-// `ledger` and `ledger sheet`.
 import { ledgerCommand, ledgerSheetCommand } from "../ledger.ts";
 import { type CommandGroup, FLAG, STRING } from "./command.ts";
 

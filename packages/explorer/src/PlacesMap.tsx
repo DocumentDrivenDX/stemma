@@ -1,9 +1,3 @@
-// The places map (FR-67; US-096, US-097; CONTRACT-005 J, "Map views"): each
-// sourced location the data gives, drawn apart on a plain grid of longitude and
-// latitude, and all of them in words. There is no background map, and nothing is
-// fetched. The data holds no restricted position (CONTRACT-002 B12): the page
-// draws what it is given and nothing else, works out no position, centre or
-// average, and looks no name up. Everything from a record is a text node.
 import { Fragment, useState } from "react";
 import { PLACE_REASONS, PLACES_LEGEND } from "../../graph/src/map-scope.ts";
 import type { LocationAssertion, MapSource, PlaceRow, PlacesMap } from "../../graph/src/maps.ts";
@@ -41,7 +35,6 @@ function Sources({ sources }: { sources: MapSource[] }) {
   );
 }
 
-/** One source's statement of where a place is, in words: everything its mark shows, and more. */
 function Assertion({ letter, a }: { letter: string; a: LocationAssertion }) {
   const { type, positions } = geometryOf(a);
   const at = (p: { lon: string; lat: string }) => `longitude ${plain(p.lon)}, latitude ${plain(p.lat)}`;
@@ -63,7 +56,6 @@ function Row({ row }: { row: PlaceRow }) {
   return (
     <li>
       {row.place === undefined ? null : <><RecordLink id={row.place} type="Place"><Text value={row.place_label ?? row.place} /></RecordLink>, </>}
-      {/* A record left out is named by its file, and has no page. */}
       {row.record === row.place ? null : row.reason === "record_left_out" ? <code><Text value={row.record} /></code>
         : <RecordLink id={row.record} type="PlaceLocation">its location record</RecordLink>}
       {row.record === row.place ? null : ": "}
@@ -75,7 +67,6 @@ function Row({ row }: { row: PlaceRow }) {
 
 interface Held { place: string; label: string; items: { letter: string; a: LocationAssertion }[] }
 
-/** The drawn-able locations by place, lettered in the data's order, as the marks are. */
 function byPlace(places: PlacesMap): Held[] {
   const held = new Map<string, Held>();
   places.assertions.forEach((a, i) => {
@@ -86,7 +77,6 @@ function byPlace(places: PlacesMap): Held[] {
   return [...held.values()];
 }
 
-/** Said only where the records give more than one position. It names none as right. */
 const differ = (one: Held): string | undefined => (new Set(one.items.map((i) => JSON.stringify(i.a.geometry))).size > 1
   ? `${one.items.length} locations are recorded for this place, and they differ. None is merged with another or preferred.` : undefined);
 
@@ -123,7 +113,6 @@ const nameOfMark = ({ letter, assertion: a }: Shape): string =>
 function Mark({ shape, view, chosen }: { shape: Shape; view: View; chosen: boolean }) {
   const at = shape.points.map(([lon, lat]) => project(view, lon, lat));
   const a = shape.assertion;
-  // An area's letter stands at its northernmost corner: no centre is worked out.
   const corner = at.reduce((best, p) => (p[1] < best[1] ? p : best), at[0]!);
   let circle = null;
   if (circled(shape)) {
@@ -157,7 +146,6 @@ const MOVES: [Move, string][] = [
 
 function Drawing({ places, chosen }: { places: PlacesMap; chosen: string | undefined }) {
   const all = shapesOf(places.assertions);
-  // The chosen place's marks come first, so that a bounded drawing holds them.
   const shapes = [...all.filter((s) => s.assertion.place === chosen), ...all.filter((s) => s.assertion.place !== chosen)].slice(0, MOST_DRAWN_MARKS);
   const [view, setView] = useState(() => fitView(shapes));
   const grid = gridOf(view);
@@ -166,7 +154,6 @@ function Drawing({ places, chosen }: { places: PlacesMap; chosen: string | undef
     const [xs, ys] = [at.map((p) => p[0]), at.map((p) => p[1])];
     return Math.max(...xs) >= 0 && Math.min(...xs) <= SHEET.width && Math.max(...ys) >= 0 && Math.min(...ys) <= SHEET.height;
   });
-  // The chosen place's marks are drawn last, over the others.
   const ordered = [...seen].sort((a, b) => Number(a.assertion.place === chosen) - Number(b.assertion.place === chosen));
   return (
     <>

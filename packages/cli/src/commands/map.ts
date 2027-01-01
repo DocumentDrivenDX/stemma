@@ -1,4 +1,3 @@
-// `map argument` and `map places` (CONTRACT-002 B13).
 import { mapArgument, mapPlaces } from "../maps.ts";
 import { type CommandGroup, STRING } from "./command.ts";
 

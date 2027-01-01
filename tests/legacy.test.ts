@@ -1,5 +1,3 @@
-// US-015 and CONTRACT-003 B, C, G: the library codecs. Every name, title, and
-// entry here is invented.
 import { describe, expect, test } from "bun:test";
 import { exportLibrary } from "../packages/intake/src/legacy-export.ts";
 import { importLibrary, type ImportOptions, type ImportResult } from "../packages/intake/src/legacy-import.ts";
@@ -32,11 +30,9 @@ function failed(format: LegacyFormat, text: string | Uint8Array, limits?: Partia
 
 const list = (value: unknown) => (Array.isArray(value) ? value.filter(isObject) : []);
 const legacy = (source: JsonObject) => list(source.legacy)[0]!;
-/** One preserved value of one entry, by native name. */
 const kept = (source: JsonObject, name: string) =>
   list(legacy(source).fields).filter((f) => f.native_path === name).map((f) => f.value);
 
-/** The records as a project would hold them: written in canonical form and read back. */
 function stored(records: JsonObject[]): JsonObject[] {
   return records.map((record) => {
     const read = parseJson(canonical(record));
@@ -46,13 +42,11 @@ function stored(records: JsonObject[]): JsonObject[] {
   });
 }
 
-/** One batch exported into its own format, from records as a project loads them. */
 const replayBatch = (batch: JsonObject, sources: JsonObject[]) => exportLibrary({
   format: batch.format as LegacyFormat, batch: String(batch.id),
   records: [batch, ...sources].map((data) => ({ data, references: validateRecord(data, recordPath(String(data.kind), String(data.id))).references })),
 });
 
-/** Import, store, replay, and compare the information (CONTRACT-003 C). */
 function roundTrip(format: LegacyFormat, original: string) {
   const result = imported(format, original);
   const [batch, ...sources] = stored([result.batch, ...result.sources]);
@@ -169,7 +163,6 @@ describe("US-015-AC1: BibLaTeX", () => {
 
   const pandoc = Bun.which("pandoc");
   test.skipIf(!pandoc)("a second reader, Pandoc, reads the original and the replay alike", () => {
-    // Kept to what Pandoc reads: brace delimiters, defined macros, and no `@` between entries.
     const original = String.raw`% A comment.
 @string{ijw = {Invented Journal of Water}}
 @string{press = "Invented " # {Press}}
@@ -237,7 +230,6 @@ describe("US-015-AC2: CSL-JSON", () => {
     expect(list(brel!.contributions)[0]!.as_printed).toEqual({ family: "Brel", given: "Karen", particle: "van" });
     expect(fords!.issued).toBeUndefined();
     expect(legacy(fords!)).toMatchObject({ native_key: "7" });
-    // A row number or an address is not made into a citation key.
     expect(result.report.without_key).toEqual([String(fords!.id), String(odd!.id)]);
     expect(result.report.unrecognized_types).toEqual([{ record: String(odd!.id), type: "x-invented" }]);
   });
@@ -254,7 +246,6 @@ describe("US-015-AC2: CSL-JSON", () => {
   });
 });
 
-/** Spaces at the end of a line, which editors tend to strip from source. */
 const SPACES = "  ";
 const RIS = `Provider: Invented Database
 Content: text/plain
@@ -304,7 +295,6 @@ describe("US-015-AC3: RIS", () => {
       identifiers: [{ scheme: "issn", value: "1234-567X" }],
     });
     expect(list(corso!.bib)).toContainEqual({ name: "page", value: { value: "40-57" } });
-    // Two notes have no single home in the record; neither is chosen.
     expect(list(corso!.bib).map((b) => b.name)).not.toContain("note");
     expect(list(corso!.contributions).map((c) => c.as_printed)).toEqual([
       { family: "Corso", given: "Lee" }, { family: "Brel", given: "Karen" }, { literal: "Office of Invented Water" },
@@ -356,7 +346,6 @@ describe("US-015-AC5: faults name their lines and nothing is returned", () => {
   ])("RIS %j", (text, expected, read) => {
     const result = failed("ris", text);
     expect(result.faults.map((f) => [f.code, f.line])).toEqual(expected as [string, number][]);
-    // A record with a fault is never counted as read.
     expect(result.entries!.read).toBe(read as number);
     expect(result.entries!.unread).toBeGreaterThan(0);
   });
@@ -433,7 +422,6 @@ describe("US-015-AC6 and CONTRACT-003 G: hostile input", () => {
     expect(result.more).toBe(true);
   });
 
-  // Reading must stay close to linear in the file's size.
   test.each([
     ["biblatex", "@".repeat(200_000)],
     ["biblatex", `${" ".repeat(200_000)}@`],

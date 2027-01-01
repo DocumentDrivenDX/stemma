@@ -1,10 +1,6 @@
-// `findClosest` reads far less of the text than a full table would. It must give
-// exactly what the full table gives, ties included, so it is compared here with
-// that plain form on many small texts.
 import { expect, test } from "bun:test";
 import { CLOSEST_SHARE, type Closest, findClosest, type Folded, fold, foldQuotation, insideWord, NEAR_SHARE, type Within } from "../packages/core/src/matching/quote-fold.ts";
 
-/** Every cell of the table for the whole text, every candidate sorted, the first 40 distinct spans tried. */
 function plain(stored: Folded, quotation: string, within: Within): Closest | undefined {
   const needle = foldQuotation(quotation).text;
   const m = needle.length;
@@ -25,7 +21,6 @@ function plain(stored: Folded, quotation: string, within: Within): Closest | und
   for (let j = 0; j < hay.length; j++) {
     const next = [{ cost: 0, start: j + 1 }];
     for (let i = 1; i <= m; i++) {
-      // On a tie the diagonal is kept, then the cell to the left.
       let best = { cost: column[i - 1]!.cost + (needle[i - 1] === hay[j] ? 0 : 1), start: column[i - 1]!.start };
       if (column[i]!.cost + 1 < best.cost) best = { cost: column[i]!.cost + 1, start: column[i]!.start };
       if (next[i - 1]!.cost + 1 < best.cost) best = { cost: next[i - 1]!.cost + 1, start: next[i - 1]!.start };
@@ -57,7 +52,6 @@ function plain(stored: Folded, quotation: string, within: Within): Closest | und
 test("the closest text is what the full table gives, with and without a stretch to stay within", () => {
   let seed = 20260105;
   const int = (n: number) => Math.floor(((seed = (Math.imul(seed, 1103515245) + 12345) >>> 1) / 2147483648) * n);
-  // A narrow alphabet gives many ties and many candidates; the others, the folds.
   const alphabets = [["a", "a", "a", "b", " "], ["a", "b", "c", "d", "e", " ", " ", ".", "-", "\n", "'"],
     ["a", "t", "h", "e", " ", "-", "-\n", "­", "ﬁ", "é", "é", "“", '"', "\n", "  ", "𝒜", "東"]];
   const make = (a: string[], n: number) => Array.from({ length: n }, () => a[int(a.length)]!).join("");
@@ -66,7 +60,6 @@ test("the closest text is what the full table gives, with and without a stretch 
     const alphabet = alphabets[int(alphabets.length)]!;
     const text = make(alphabet, int(i % 25 === 0 ? 1500 : 200));
     const from = int(text.length + 1);
-    // Mostly a piece of the text with a few units changed; sometimes long enough for several blocks of 32.
     const piece = [...text.slice(from, from + 1 + int(i % 7 === 0 ? 150 : 40))];
     for (let k = int(1 + piece.length / (1 + int(6))); k > 0; k--) piece.splice(int(piece.length + 1), int(2), ...(int(2) ? [make(alphabet, 1)] : []));
     const quotation = int(4) === 0 ? make(alphabet, int(60)) : piece.join("");

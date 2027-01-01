@@ -35,9 +35,7 @@ describe("one pinned runtime", () => {
   test("the skill runs the launcher with the host's two plugin paths, and the launcher passes every isolation flag", () => {
     const skill = read("skills/stemma/SKILL.md");
     expect(skill).toContain('sh "${CLAUDE_PLUGIN_ROOT}/scripts/stemma.sh" "${CLAUDE_PLUGIN_DATA}" <command>');
-    // The host asks before a command runs; the skill does not approve its own.
     expect(skill).not.toContain("allowed-tools");
-    // Git Bash renames /dev/null for a Windows program; PowerShell renames nothing.
     expect(read("scripts/stemma.sh")).toContain(`exec "$bun" --no-install --no-env-file --config=/dev/null "$root/dist/stemma.js"`);
     expect(read("scripts/stemma.ps1")).toContain("$isolation = @('--no-install', '--no-env-file', '--config=NUL')");
     expect(read("scripts/stemma.ps1")).not.toContain("--config=/dev/null");
@@ -68,7 +66,6 @@ describe("no run-time packages", () => {
   test("the bundle imports only what is built into Bun", async () => {
     const dir = temporary();
     await bundle(dir);
-    // The only imports left are built into Bun or name another built file.
     const parts = readdirSync(dir).filter((f) => f.endsWith(".js"));
     const left = parts.flatMap((f) => unresolvedImports(readFileSync(join(dir, f), "utf8")));
     expect(left.filter((i) => !(i.startsWith("./") && parts.includes(i.slice(2))))).toEqual([]);
@@ -78,7 +75,6 @@ describe("no run-time packages", () => {
   test("with --no-install a missing package fails instead of being fetched", () => {
     const dir = temporary();
     writeFileSync(join(dir, "needs.js"), 'import pad from "left-pad";\nconsole.log(pad("a", 3));\n');
-    // An unreachable registry: a fetch attempt would show up as a network error.
     const run = bun(["--no-install", "needs.js"], dir, { BUN_CONFIG_REGISTRY: "http://127.0.0.1:9/", BUN_INSTALL_CACHE_DIR: join(dir, "cache") });
     expect(run.code).not.toBe(0);
     expect(run.out).toContain("Cannot find");
@@ -116,7 +112,6 @@ test("module boundaries: records, core and graph touch no filesystem, process, n
   const forbidden: Record<string, RegExp> = {
     records: /from "(node:(?!crypto)|bun:|@stemma\/)|\bBun\./,
     manuscript: /from "(node:|bun:|@stemma\/(?!records))|\bBun\./,
-    // zlib only transforms bytes in memory (compressed image metadata), as crypto does for records.
     core: /from "(node:(?!zlib")|bun:|@stemma\/(?!records|manuscript))|\bBun\./,
     workspace: /from "(bun:|@stemma\/cli)/,
     graph: /from "(node:|bun:|@stemma\/(?!records|core))|\bBun\./,

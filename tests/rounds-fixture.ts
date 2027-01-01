@@ -1,5 +1,3 @@
-// A taken-over project to work through in rounds: one invented Word chapter,
-// taken over in this process. All text and every work in it is invented.
 import { join } from "node:path";
 import { runChecks } from "../packages/core/src/index.ts";
 import { planTakeover } from "../packages/intake/src/index.ts";

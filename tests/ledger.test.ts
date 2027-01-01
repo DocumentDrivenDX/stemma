@@ -1,5 +1,3 @@
-// Citation-checking ledger projection and `docsync.sheet/1` export/refresh
-// (CONTRACT-002 B; ADR-011).
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -105,7 +103,6 @@ function makeChapterProject(): string {
     "",
   ].join("\n"));
 
-  // Record a genuine support judgment for clm-00000001 / psg-00000001.
   const preCorpus = loadCorpus(readProject(root));
   const bundleData = prepareSupport(preCorpus, new SourceTexts(preCorpus), "clm-00000001", "psg-00000001");
   const supportWrite = planSupportRecord(preCorpus, {
@@ -144,19 +141,13 @@ describe("citation ledger projection (CONTRACT-002 B)", () => {
     expect(bad!.status).toBe("stale");
     expect(bad!.actionable).toBe(true);
 
-    // --actionable returns only rows needing attention.
     const actionable = buildLedger(corpus, { chapter: "chp-00000001", actionable: true, stemmaVersion: "0.0.28" });
     expect(actionable.rows.map((r) => r.citation_id)).toEqual(["cit-00000002"]);
     expect(actionable.rows[0]!.number).toBe(1);
   });
 
   test("when no row holds the use's sentence, the facts come from the first row sharing the citation's base id (slice 2)", () => {
-    // A citation record of a sentence held outside the manuscript stands beside the place in the chapter that
-    // names it, so two rows number from its id. The places answer differently — the chapter's sentence is not
-    // the sentence the record holds, so its row carries a wording finding and goes stale while the record's own
-    // row stays current — so which row a use lands on shows.
     const root = makeChapterProject();
-    // The record's sentence stands in a document outside the manuscript, named by the project's settings.
     const settingsPath = join(root, "stemma.json");
     const settingsDoc = JSON.parse(readFileSync(settingsPath, "utf8")) as Record<string, unknown>;
     write(root, "stemma.json", `${JSON.stringify({ ...settingsDoc, documents: ["docs/*.md"] }, null, 2)}\n`);
@@ -172,8 +163,6 @@ describe("citation ledger projection (CONTRACT-002 B)", () => {
       '[Walker notes that one fragment survived the lintel [@walker2011 id="cit-00000001" page="42"]]{.claim ids="clm-00000001"}',
       "",
     ].join("\n"));
-    // The record now says its sentence stands in a document outside the manuscript, so it is checked as recorded
-    // wherever the chapter does not name it — and here the chapter does name it, at a sentence of its own.
     const recorded = JSON.parse(readFileSync(join(root, "records/citations/cit-00000001.json"), "utf8")) as object;
     write(root, "records/citations/cit-00000001.json", { ...recorded, document: "docs/field-notes.md" });
 
@@ -210,7 +199,6 @@ describe("citation ledger projection (CONTRACT-002 B)", () => {
 
   test("does not attach old source extract or verdict when a citation is re-keyed, isolates findings per citation, scopes repairs by chapter, and redacts restricted values", () => {
     const root = makeChapterProject();
-    // Add a second source + second chapter + restricted location.
     const otherSource = source("src-00000002", "other1850", { title: { value: "Another Book" }, admission: "admitted" });
     write(root, "records/sources/src-00000002.json", otherSource);
     write(root, "records/chapters/chp-00000002.json", {
@@ -218,14 +206,12 @@ describe("citation ledger projection (CONTRACT-002 B)", () => {
       title: "Chapter 2", order: 2, matter: "body",
       manuscript_path: "manuscript/chp-00000002.md", created: CREATED,
     });
-    // Passage-only repair in chapter 1 must not spread to chapter 2
     write(root, "records/audit_findings/aud-00000002.json", {
       schema: "stemma.record/0", id: "aud-00000002", kind: "audit_finding",
       chapter: "chp-00000001", stage: "citation_repair", status: "suspected",
       passages: ["psg-00000001"], text: "Chapter 1 only repair\u001b[31m.",
       created: { at: AT, by: { kind: "model", name: "test-auditor" } },
     });
-    // Re-key cit-00000001 from @walker2011 to @other1850; add a sentence with two un-ID'd citations (one valid, one unknown key)
     write(root, "manuscript/chp-00000001.md", [
       "# Chapter 12: Hesban in the Mamluk Period",
       "",
@@ -234,7 +220,6 @@ describe("citation ledger projection (CONTRACT-002 B)", () => {
       'Near Hidden Shelter Gully, Walker notes one fragment [@walker2011 page="42"] while another is missing [@nosuchkey page="3"].',
       "",
     ].join("\n"));
-    // Chapter 2 cites Walker with psg-00000001
     write(root, "records/citations/cit-00000003.json", {
       schema: "stemma.record/0", id: "cit-00000003", kind: "citation", intake: "parsed",
       key: "walker2011", passage: "psg-00000001", locator: { label: "page", value: "42" },
@@ -249,7 +234,6 @@ describe("citation ledger projection (CONTRACT-002 B)", () => {
       "",
     ].join("\n"));
 
-    // Restricted location in project + restricted store entry
     write(root, "records/locations/loc-00000001.json", {
       schema: "stemma.record/0", id: "loc-00000001", kind: "location",
       name: "Site A", mark: { class: "restricted", release: "withhold", decided: CREATED },
@@ -269,7 +253,6 @@ describe("citation ledger projection (CONTRACT-002 B)", () => {
     const corpus = loadCorpus(readProject(root));
     const report = buildLedger(corpus, { stemmaVersion: "0.0.28", store });
 
-    // B1: Re-keyed cit-00000001 must NOT inherit Walker's passage, quotation, or supported verdict
     const rekeyed = report.rows.find((r) => r.citation_id === "cit-00000001")!;
     expect(rekeyed.source_key).toBe("other1850");
     expect(rekeyed.passage_id).toBeNull();
@@ -278,20 +261,17 @@ describe("citation ledger projection (CONTRACT-002 B)", () => {
     expect(rekeyed.model_verdict).toBe("not_judged");
     expect(rekeyed.status).not.toBe("current");
 
-    // I3: Unknown-key finding applies only to @nosuchkey, NOT to @walker2011 in the same sentence
     const validSibling = report.rows.find((r) => r.chapter === "chp-00000001" && r.source_key === "walker2011")!;
     const badSibling = report.rows.find((r) => r.source_key === "nosuchkey")!;
     expect(badSibling.findings.some((f) => f.check === "cite.key")).toBe(true);
     expect(validSibling.findings.some((f) => f.check === "cite.key")).toBe(false);
 
-    // B2: Restricted string withheld from sentence and rendered output
     expect(report.restricted_withheld).toBe(true);
     expect(validSibling.sentence).toBe(WITHHELD_VALUE);
     const rendered = renderLedger(report);
     expect(rendered).not.toContain("Hidden Shelter Gully");
     expect(rendered).not.toContain("\u001b[31m");
 
-    // I7: Chapter 1 repair does NOT bleed onto Chapter 2 citation using the same passage
     const ch2Row = report.rows.find((r) => r.citation_id === "cit-00000003")!;
     expect(ch2Row.proposed_fix).toBe("");
   });
@@ -302,7 +282,6 @@ describe("citation ledger projection (CONTRACT-002 B)", () => {
     const initialReport = buildLedger(initialCorpus, { stemmaVersion: "0.0.28" });
     const initialSheet = buildDocsyncSheet(initialReport, initialReport.rows).ledger;
 
-    // Break chapter 1 so it becomes unreadable
     write(root, "manuscript/chp-00000001.md", "<div>raw html</div>\n");
     const brokenCorpus = loadCorpus(readProject(root));
     const brokenReport = buildLedger(brokenCorpus, { stemmaVersion: "0.0.28" });
@@ -336,7 +315,6 @@ describe("ledger CLI and docsync.sheet/1 export/refresh (CONTRACT-002 B; ADR-011
     const meta1 = JSON.parse(first.stdout);
     expect(meta1).toMatchObject({ path: outPath, schema: DOCSYNC_SHEET_SCHEMA, created: true, rows: 2, added: 2, updated: 0, retired: 0 });
 
-    // Must parse cleanly under docsync's rules.
     const parsed = parseDocsyncLedger(readFileSync(join(root, outPath), "utf8"));
     expect(parsed.columns[0]).toEqual({ id: "citation_id", owner: "file", key: true });
     expect(parsed.columns.find((c) => c.id === "verdict")).toEqual({ id: "verdict", owner: "sheet" });
@@ -346,7 +324,6 @@ describe("ledger CLI and docsync.sheet/1 export/refresh (CONTRACT-002 B; ADR-011
       ["cit-00000002", "stale", "", "not_judged"],
     ]);
 
-    // Simulate docsync sheet pull bringing back author rulings and a custom sheet-owned column.
     parsed.columns.push({ id: "page_checked", owner: "sheet" });
     parsed.rows[1]!.ruling = "A";
     parsed.rows[1]!.verdict = "unsupported";
@@ -357,7 +334,6 @@ describe("ledger CLI and docsync.sheet/1 export/refresh (CONTRACT-002 B; ADR-011
     parsed.rows[1]!.page_checked = "yes";
     writeFileSync(join(root, outPath), `${JSON.stringify(parsed, null, 2)}\n`);
 
-    // Remove the second citation from the chapter and refresh the sheet.
     write(root, "manuscript/chp-00000001.md", [
       "# Chapter 12: Hesban in the Mamluk Period",
       "",
@@ -373,7 +349,6 @@ describe("ledger CLI and docsync.sheet/1 export/refresh (CONTRACT-002 B; ADR-011
     expect(refreshed.columns.some((c) => c.id === "page_checked")).toBe(true);
     const retiredRow = refreshed.rows.find((r) => r.citation_id === "cit-00000002")!;
     expect(retiredRow.status).toBe("retired");
-    // Every sheet-owned answer stayed intact.
     expect(retiredRow.ruling).toBe("A");
     expect(retiredRow.verdict).toBe("unsupported");
     expect(retiredRow.fix).toBe("Change 24 to 14");
@@ -382,7 +357,6 @@ describe("ledger CLI and docsync.sheet/1 export/refresh (CONTRACT-002 B; ADR-011
     expect(retiredRow.note).toBe("Spot-checked on p. 42");
     expect(retiredRow.page_checked).toBe("yes");
 
-    // Committing ledger/citations.json causes no findings on `record.valid` or `project.binary`.
     const checked = await runCli(["check", "--project", root, "--format", "json"]);
     const report = JSON.parse(checked.stdout);
     const results = (report.results ?? report.body?.results ?? []) as { subject: string; open: boolean }[];

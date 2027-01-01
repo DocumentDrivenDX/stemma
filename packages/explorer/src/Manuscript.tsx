@@ -1,8 +1,3 @@
-// The manuscript browser (CONTRACT-005 L; US-118): the report as the export read
-// it, with each quotation, note citation and bibliography entry opening its
-// source. The page finds no link: it follows the IDs the view holds. Everything
-// shown is a text node, each piece isolated and hidden characters shown, and
-// the source is shown with the record panel's own parts and rules.
 import { Fragment, type ReactNode, useContext, useEffect, useRef } from "react";
 import {
   inlineRuns, type ManuscriptCitation, type ManuscriptEntry, type ManuscriptPart, type ManuscriptView, quotationRuns, type Run, runInQuotation,
@@ -11,7 +6,6 @@ import { PassageUses } from "./Documents.tsx";
 import { Address, Compact, type GetSourceView, load, type Loaded, Served, STATES, Text, useLoaded, ViewBody, ViewsFailed } from "./SourcePanel.tsx";
 import { manuscriptHref, type ManuscriptRoute } from "./route.ts";
 
-/** Formatted runs. Inside something that is itself a link, an address stays text. */
 const Runs = ({ runs, links }: { runs: Run[]; links: boolean }) => (
   <>
     {runs.map((run, i) => (
@@ -24,18 +18,15 @@ const Runs = ({ runs, links }: { runs: Run[]; links: boolean }) => (
 
 const quotationOf = (view: ManuscriptView, id: string) => (Object.hasOwn(view.quotations, id) ? view.quotations[id] : undefined);
 
-/** A quotation as the report gives it, or, when it is broken, a marker that says so in its place. */
 function QuotationLink({ view, id, open, inNote }: { view: ManuscriptView; id: string; open: string; inNote?: boolean }) {
   const quotation = quotationOf(view, id);
   const href = manuscriptHref({ kind: "quotation", id });
   const highlighted = quotation?.view.state === "highlighted";
-  // The printed note ends each quotation with a period unless it already ends a sentence (`quotedInNote`).
   const period = inNote && !/[.?!][”’]?$/.test(quotation?.text ?? "") ? "." : "";
   return (
     <a href={href} className={highlighted ? "stemma-quotation" : "stemma-quotation stemma-broken"} data-quotation={id} aria-current={open === href ? "true" : undefined}>
       {quotation?.text === undefined
         ? <>[Broken quotation <Text value={id} />: {quotation ? STATES[quotation.view.state] : "not in the view"}]</>
-        // Preformatted text and tables keep their lines and take no quotation marks, as the report prints them.
         : quotation.block
           ? <><span className="st:block st:whitespace-pre-wrap st:font-mono"><Runs runs={quotationRuns(quotation.text, quotation.italic)} links={false} /></span>{highlighted ? null : <> [not highlighted: {STATES[quotation.view.state]}]</>}</>
         : <>“<Runs runs={quotationRuns(runInQuotation(quotation.text), quotation.italic?.map(runInQuotation))} links={false} />{period}”{highlighted ? null : <> [not highlighted: {STATES[quotation.view.state]}]</>}</>}
@@ -60,7 +51,6 @@ function Parts({ view, parts, open, noteRef }: { view: ManuscriptView; parts: Ma
   );
 }
 
-/** Moves to a place in the page without touching the address, which names the open source. */
 export function goTo(id: string): void {
   const element = document.getElementById(id);
   element?.scrollIntoView({ block: "center" });
@@ -74,7 +64,6 @@ function Entry({ entry, open }: { entry: ManuscriptEntry; open: string }) {
   return <a href={href} className="stemma-entry" data-entry={entry.source} aria-current={open === href ? "true" : undefined}>{words}</a>;
 }
 
-/** What the reader is reading: the report as read, never the printed PDF. */
 function Statement({ view }: { view: ManuscriptView }) {
   const served = useContext(Served);
   return (
@@ -136,7 +125,6 @@ const PaneLink = ({ to, children }: { to: Exclude<ManuscriptRoute, { kind: "text
   <a className="st:underline" href={manuscriptHref(to)}>{children}</a>
 );
 
-/** One report quotation in its source. */
 function QuotationSource({ view, id, getView }: { view: ManuscriptView; id: string; getView: GetSourceView }) {
   const quotation = quotationOf(view, id);
   const found = useLoaded<Loaded>(
@@ -165,7 +153,6 @@ function QuotationSource({ view, id, getView }: { view: ManuscriptView; id: stri
   );
 }
 
-/** Under a source view in the pane: for each passage it shows, its source and every place that uses it, as the documents view lists them. */
 export function UsesOf({ found }: { found: Loaded | undefined }) {
   const passages = found?.view?.state === "highlighted" ? found.passages.flatMap((p) => (p?.state === "highlighted" ? [p.id] : [])) : [];
   return <>{[...new Set(passages)].map((id) => <PassageUses key={id} passage={id} />)}</>;
@@ -181,10 +168,8 @@ export function CitedWork({ view, id }: { view: Pick<ManuscriptView, "works">; i
   );
 }
 
-/** One bibliography entry's work: its first quotation in its source, and every place the report cites it. */
 function EntryPane({ view, entry, getView }: { view: ManuscriptView; entry: ManuscriptEntry & { source: string }; getView: GetSourceView }) {
   const citationOf = (place: { note: number; citation: number }) => view.notes.find((n) => n.number === place.note)!.citations[place.citation]!;
-  // In the order the places are listed, then of those quoted with no citation. No text is matched to choose it.
   const first = entry.places.flatMap((place) => citationOf(place).quotations)[0] ?? entry.quoted[0]?.quotation;
   return (
     <>
@@ -262,7 +247,6 @@ function PaneBody({ view, route, getView }: { view: ManuscriptView; route: Exclu
   );
 }
 
-/** The first highlight a box of the pane holds is brought into view, once its text is there. */
 export function useFirstMark(found: unknown): { current: HTMLDivElement | null } {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -273,14 +257,11 @@ export function useFirstMark(found: unknown): { current: HTMLDivElement | null }
   return box;
 }
 
-/** The open source, beside the text, or over its lower part on a narrow screen. Give it a key of its route. */
 export function Pane({ route, from, children }: { route: ManuscriptRoute; from: { current: Element | null }; children: ReactNode }) {
   const closed = manuscriptHref({ kind: "text", ...(route.chapters ? { chapters: true } : {}) });
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     box.current?.focus({ preventScroll: true });
-    // What was clicked stays in sight above a pane that lies over the text.
-    // One quotation has a copy in the text and in its note, so measure the one that was clicked.
     const used = from.current?.isConnected && from.current.getAttribute("href") === manuscriptHref(route) ? from.current : null;
     const clicked = used ?? document.querySelector(".stemma-reading [aria-current]");
     const over = box.current?.parentElement;
@@ -294,7 +275,6 @@ export function Pane({ route, from, children }: { route: ManuscriptRoute; from: 
     return () => window.removeEventListener("keydown", close);
   }, []);
   return (
-    // Laid out as the documents view's margin, with the same parts: the passage's page and original first, its records folded.
     <div className="stemma-pane stemma-doc-pane">
       <div className="stemma-pane-bar"><a className="st:underline" href={closed}>Close the source</a></div>
       <section ref={box} className="stemma-source" aria-label="In the source" tabIndex={0} data-route={manuscriptHref(route)}>

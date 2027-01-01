@@ -1,11 +1,9 @@
-// `validate`, `fmt` and `rules check`: the project's record files themselves.
 import { formatPlan, validateFiles } from "@stemma/core";
 import type { Corpus } from "@stemma/records";
 import { projectRelative, writeProjectFile } from "@stemma/workspace";
 import { CommandError, openCorpus, type Options, reportRecords, requireProject } from "../context.ts";
 import type { CommandGroup } from "./command.ts";
 
-/** The stemma.json, record, and source file paths a validate or fmt request covers. */
 function targets(root: string, corpus: Corpus, named: string[]): Set<string> {
   const all = [corpus.settings, ...corpus.records, ...corpus.partFiles].map((f) => f.path).concat(corpus.rules ? [corpus.rules.path] : []);
   if (named.length === 0) return new Set(all);

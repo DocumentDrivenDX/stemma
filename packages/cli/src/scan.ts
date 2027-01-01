@@ -1,17 +1,15 @@
-// `scan release` (CONTRACT-002 B12; FR-68): the project's files and the outputs
-// named, searched for stored restricted values and for text written as a
-// coordinate. It reads and never writes. A finding gives a file and a position
-// and never a value, and no result is proof that nothing gives a site away.
 import { lstatSync, readFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import {
-  embeddedPictureMetadata, findCoordinates, guardedEntries, imageFacts, imageFormat, InvalidInput, lineColumns, type Metadata, metadataReason,
+  findCoordinates, guardedEntries, imageFacts, imageFormat, InvalidInput, LIMITS, lineColumns, type Metadata, metadataReason,
   PDF_METADATA_COVERAGE, printable, renderFindings, type RestrictedMatcher, restrictedMatcher, restrictedResults, result, type Result, sortResults, toldKinds,
 } from "@stemma/core";
 import { digest } from "@stemma/records";
-import { assetDirectory, openPdf } from "@stemma/extract";
+import type { PdfProblem } from "@stemma/extract";
 import { projectFiles, walkFiles } from "@stemma/workspace";
+import { workerCommand } from "./browse.ts";
 import { emit, openCorpus, type Options, requireProject } from "./context.ts";
+import { memoryShare, readInOwnProcess, type TextsReply } from "./pdf-reading.ts";
 import { storeForChecks } from "./restricted-store.ts";
 
 const MOST_BYTES = 200 * 1024 * 1024;
@@ -40,24 +38,23 @@ interface Text { page?: number; text: string }
 
 const startsWith = (bytes: Uint8Array, ...head: number[]): boolean => head.every((b, i) => bytes[i] === b);
 
-export async function pdfText(bytes: Uint8Array): Promise<Text[]> {
-  const { task } = await openPdf(bytes, assetDirectory(), true);
-  try {
-    const document = await task.promise;
-    const pages: Text[] = [];
-    for (let number = 1; number <= document.numPages; number++) {
-      const page = await document.getPage(number);
-      const content = await page.getTextContent();
-      pages.push({ page: number, text: content.items.map((item) => ("str" in item ? `${item.str}${item.hasEOL ? "\n" : ""}` : "")).join("") });
-      page.cleanup();
-    }
-    return pages;
-  } finally {
-    await task.destroy();
-  }
+const PDF_LIMITS_PASSED: Partial<Record<PdfProblem | "too_much_memory", string>> = {
+  too_many_pages: `it has more than the limit of ${LIMITS.parts} pages`,
+  too_much_text: `its text is larger than the limit of ${LIMITS.text_bytes / 1048576} MiB`,
+  too_many_pieces: `it holds more than the limit of ${LIMITS.pdf_pieces.toLocaleString("en-US")} separate pieces of text`,
+  too_slow: `reading it passed the time limit of ${LIMITS.conversion_seconds} seconds`,
+  too_much_memory: `reading it needed more than the limit of ${LIMITS.pdf_memory_bytes / 1073741824} GiB of memory for the whole command`,
+};
+
+export async function pdfTexts(bytes: Uint8Array): Promise<Exclude<TextsReply, { failed: string }>> {
+  const reply = await readInOwnProcess(workerCommand("highlight-worker"), {
+    job: "texts", bytes, memory: memoryShare(),
+    limits: { pages: LIMITS.parts, text_bytes: LIMITS.text_bytes, pieces: LIMITS.pdf_pieces, milliseconds: LIMITS.conversion_seconds * 1000 },
+  });
+  if ("failed" in reply) throw new Error(reply.failed);
+  return reply;
 }
 
-/** `metadata` is what a picture file, or the pictures of a PDF, tell about themselves. `broken` says why a picture's was not read whole. */
 type Read = ({ texts: Text[]; broken?: string } | { not_read: string; failed?: true }) & { metadata?: Metadata; pdf?: true; picture?: true };
 
 async function readTexts(path: string): Promise<Read> {
@@ -72,18 +69,16 @@ async function readTexts(path: string): Promise<Read> {
     return { not_read: "it cannot be opened", failed: true };
   }
   if (startsWith(bytes, 0x25, 0x50, 0x44, 0x46)) {
-    const metadata = embeddedPictureMetadata(bytes, true);
-    try {
-      const texts = await pdfText(bytes);
-      return texts.some((t) => t.text.trim() !== "") ? { texts, metadata, pdf: true } : { not_read: "a PDF with no text layer", metadata, pdf: true };
-    } catch {
-      return { not_read: "a PDF whose text could not be extracted", failed: true, metadata, pdf: true };
-    }
+    const read = await pdfTexts(bytes);
+    const told = { ...(read.metadata ? { metadata: read.metadata } : {}), pdf: true as const };
+    if ("texts" in read) return read.texts.some((t) => t.text.trim() !== "") ? { texts: read.texts, ...told } : { not_read: "a PDF with no text layer", ...told };
+    const passed = PDF_LIMITS_PASSED[read.problem];
+    const why = `a PDF whose text could not be extracted${passed ? `: ${passed}` : ""}${read.metadata ? "" : ". What its pictures tell about themselves was not looked at either"}`;
+    return { not_read: why, failed: true, ...told };
   }
   const format = imageFormat(bytes);
   if (format !== undefined && format !== "pdf") {
     const facts = imageFacts(bytes)!;
-    // An SVG and an EPS are also text, which is read as any other.
     const texts = format === "svg" || format === "eps" ? [{ text: new TextDecoder().decode(bytes) }] : [];
     if (facts.broken !== undefined && texts.length === 0) return { not_read: "a picture that cannot be read as the format it starts as: it was not looked at whole", failed: true, metadata: facts.metadata, picture: true };
     return { texts, metadata: facts.metadata, picture: true, ...(facts.broken === undefined ? {} : { broken: facts.broken }) };
@@ -94,26 +89,19 @@ async function readTexts(path: string): Promise<Read> {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     if (!text.includes("\u0000")) return { texts: [{ text }] };
   } catch {
-    // Reported below.
   }
   return { not_read: "not UTF-8 text" };
 }
 
 const posix = (path: string): string => path.split(sep).join("/");
 
-/** A path as it may be printed: one that itself holds a coordinate or a stored value is not repeated. */
 export function shownPath(path: string, number: number, matcher: RestrictedMatcher): string {
   if (findCoordinates(path).length === 0 && !matcher.touches(path)) return path;
   const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-  // A folder with a decimal number in it could hold one half of the pair, so it is not named either.
   const clean = folder !== "" && !/\d\.\d/.test(folder) && findCoordinates(folder).length === 0 && !matcher.touches(folder);
   return `(file ${number}${clean ? ` in ${folder}` : ""}, whose name holds a coordinate or a stored value)`;
 }
 
-/**
- * Results of `restrictedResults` as they may be printed. One whose paths hold a
- * value shows them as `shownPath` does, and loses the finding key made from them.
- */
 export function shownResults(results: Result[], matcher: RestrictedMatcher): Result[] {
   return results.map((found, i) => {
     let changed = false;
@@ -125,7 +113,6 @@ export function shownResults(results: Result[], matcher: RestrictedMatcher): Res
     const subject = shown(found.subject);
     const evidence = found.evidence.map((e) => {
       if (e.name === "file") return { ...e, value: shown(e.value) };
-      // The files of one group are named beside their positions.
       if (e.name !== "positions" || (findCoordinates(e.value).length === 0 && !matcher.touches(e.value))) return e;
       changed = true;
       return { ...e, value: "(not repeated: a file's name holds a coordinate or a stored value)" };
@@ -137,7 +124,6 @@ export function shownResults(results: Result[], matcher: RestrictedMatcher): Res
 export interface ReleaseScan {
   files_read: number;
   not_read: { file: string; why: string }[];
-  /** Whether git said which files the project holds. */
   listed_by_git: boolean;
   results: Result[];
 }
@@ -162,7 +148,6 @@ export async function scanRelease(options: Options, root: string, named: string[
     notRead.push(...walked.unlisted.map((path, i) => ({ path: shownPath(posix(path), i + 1, matcher), why: "a folder that cannot be listed" })));
   }
 
-  // What the project's records say: a restricted record holding geometry, and a store that is not here or cannot be read.
   const fromRecords = restrictedResults(corpus, store).filter((r) => r.reason_code === "record_holds_value" || r.reason_code?.startsWith("store_"));
   const holding = new Set(fromRecords.filter((r) => r.reason_code === "record_holds_value").map((r) => r.subject));
   const results: Result[] = shownResults(fromRecords, matcher);
@@ -184,7 +169,6 @@ export async function scanRelease(options: Options, root: string, named: string[
         ],
       }));
     }
-    // A position or words in a picture's own data, compared as text is.
     const inMetadata = told !== undefined && !matcher.empty && !holding.has(path)
       && matcher.find([...told.positions.map(([lat, lon]) => `${lat.toFixed(6)}, ${lon.toFixed(6)}`), ...told.strings].join("\n\n")).length > 0
       ? ["in the data a picture tells about itself"] : [];

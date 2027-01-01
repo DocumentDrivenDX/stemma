@@ -1,25 +1,19 @@
-// What a reader needs to know before trusting the page: whose records it shows,
-// as of which data, what was left out, and what no state on it can tell them.
-// Everything here is a text node.
 import type { BannerData } from "../../graph/src/export.ts";
 import { namedHref } from "./named.ts";
 import { Prose } from "./SourcePanel.tsx";
 
 const total = (list: { count: number }[]) => list.reduce((n, one) => n + one.count, 0);
 const plain = (word: string) => word.replaceAll("_", " ");
-/** What a state not computed would have said, in everyday words. */
 const UNCOMPUTED: Record<string, string> = {
   support_missing: "that a claim lacks support", support_stale: "that support is out of date", support_unsupported: "that a claim is judged unsupported",
 };
 const listed = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`);
-/** Codes and check IDs, small, after the plain words they stand for. */
 const Codes = ({ of }: { of: string }) => <code className="stemma-code">{of}</code>;
 
 export function Banner({ data, served = false }: { data: BannerData; served?: boolean }) {
   const left = total(data.omissions);
   const dropped = total(data.dropped_links);
   return (
-    // One short notice, so that the view under it has the screen; the rest is a fold away. A warning is always whole.
     <section aria-label={served ? "About this data" : "About this export"} className="stemma-banner st:text-ink">
       <p className="stemma-banner-lead">
         <strong>{served ? "Stemma, served from your files on this computer." : data.audience === "reviewer" ? "Stemma reviewer export. It holds no source text, and the checks cannot be rerun from it." : "Stemma author export."}</strong>{" "}
@@ -29,7 +23,6 @@ export function Banner({ data, served = false }: { data: BannerData; served?: bo
         A record with no state has not been shown to be clear.{data.states.not_computed.length === 0 ? null : <> <Codes of={data.states.not_computed.join(", ")} /></>}
       </p>
       {data.warnings.map((warning) => (
-        // The whole message stays in view: some end in what the reader must not do.
         <div key={warning.code} role="note" className="stemma-banner-warning">
           <p><strong>Warning.</strong> <Prose value={warning.message} /> <Codes of={warning.code} /></p>
           {warning.records.length === 0 ? null : (

@@ -1,5 +1,3 @@
-// What the plugin ships, and the launcher that sets it up. Nothing here uses the
-// network; `./scripts/dev.sh plugin-check` runs a real first-time setup.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,14 +16,12 @@ beforeAll(async () => {
 });
 afterAll(endMcp);
 
-/** The server the manifest declares, as a host that fills in the two variables starts it. */
 function declared(fill: Record<string, string> = {}): string[] {
   const { command, args } = JSON.parse(readFileSync(join(ROOT, ".claude-plugin/plugin.json"), "utf8")).mcpServers.stemma as { command: string; args: string[] };
   return [command === "sh" ? "/bin/sh" : command, ...args.map((a) => (Object.hasOwn(fill, a) ? fill[a]! : a))];
 }
 const filled = (data: string) => declared({ "${CLAUDE_PLUGIN_ROOT}": plugin, "${CLAUDE_PLUGIN_DATA}": data });
 
-/** The launcher with no bun on the search path. */
 function launch(args: string[], env: Record<string, string> = {}, cwd = temporary()) {
   const done = Bun.spawnSync(["/bin/sh", join(plugin, "scripts/stemma.sh"), ...args], {
     cwd, env: { PATH: "/usr/bin:/bin", HOME: temporary(), ...env },
@@ -33,7 +29,6 @@ function launch(args: string[], env: Record<string, string> = {}, cwd = temporar
   return { code: done.exitCode, out: done.stdout.toString(), err: done.stderr.toString() };
 }
 
-/** A data directory that already holds the pinned Bun. */
 function ready(): string {
   const data = join(temporary(), "plugin data");
   mkdirSync(join(data, "bun-1.4.5"), { recursive: true });
@@ -127,7 +122,6 @@ describe.skipIf(process.platform === "win32")("the declared MCP server", () => {
       expect(done.stderr.toString()).toContain("did not fill in");
     }
     expect([existsSync(marker), existsSync(data)]).toEqual([false, false]);
-    // The planted script is what the plain form of the declaration would have run.
     Bun.spawnSync(["/bin/sh", "${CLAUDE_PLUGIN_ROOT}/scripts/stemma.sh"], { cwd: cloned });
     expect(existsSync(marker)).toBe(true);
   });
@@ -138,7 +132,6 @@ describe.skipIf(process.platform === "win32")("the declared MCP server", () => {
     const session = temporary();
     const fake = join(temporary(), "fake.tgz");
     writeFileSync(fake, "not Bun");
-    // With an archive that would fail loudly, and a curl that would leave a mark, if either were reached for.
     const tools = temporary();
     writeFileSync(join(tools, "curl"), `#!/bin/sh\n: > '${join(tools, "fetched")}'\n`);
     chmodSync(join(tools, "curl"), 0o755);
@@ -152,7 +145,6 @@ describe.skipIf(process.platform === "win32")("the declared MCP server", () => {
       const got = await host.call(name, { id: "x", text: "$(touch injected)" });
       expect([got.isError, got.text.split(":")[0]]).toEqual([true, "setup_needed"]);
     }
-    // IDs in either order, as strings or numbers; nothing else of a request is repeated.
     host.send('{"jsonrpc": "2.0", "id": "a-1", "method": "tools/call", "params": {"name": "search", "arguments": {"id": 99}}}');
     expect((await host.reply("a-1")).result.isError).toBe(true);
     host.send('{"jsonrpc":"2.0","id":41,"method":"tools/call","params":{"name":"open","arguments":{"id":"$(touch injected)"}}}');
@@ -173,7 +165,6 @@ describe.skipIf(process.platform === "win32")("the declared MCP server", () => {
 
   const oversize = (bytes: number) => `{"method":"tools/call","jsonrpc":"2.0","id":900,"params":{"x":"${"y".repeat(bytes)}"}}`;
   const tooLong = { id: null, error: { code: -32700, message: "The message is longer than this server reads." } };
-  /** A ping whose line is exactly `bytes` long, with the ID last. */
   const pingOf = (bytes: number, id: number) => {
     const [head, tail] = ['{"method":"ping","jsonrpc":"2.0","params":{"x":"', `"},"id":${id}}`];
     return `${head}${"y".repeat(bytes - head.length - tail.length)}${tail}`;
@@ -185,7 +176,6 @@ describe.skipIf(process.platform === "win32")("the declared MCP server", () => {
     const data = join(temporary(), "data");
     const host = bare(shell, data);
     await host.initialize();
-    // Each of the several-MB lines would take hours to parse as one request.
     for (const line of [pingOf(65_537, 1), oversize(131_074), oversize(1_000_000), oversize(5_000_000)]) {
       host.send(line);
       expect(await host.reply(null, 30_000)).toMatchObject(tooLong);
@@ -200,7 +190,6 @@ describe.skipIf(process.platform === "win32")("the declared MCP server", () => {
     await host.reply(null, 30_000);
     mkdirSync(join(data, "bun-1.4.5"), { recursive: true });
     symlinkSync(process.execPath, join(data, "bun-1.4.5/bun"));
-    // A long call within the limit is handed over whole.
     const got = await host.call("search", { text: "y".repeat(60_000) });
     expect([got.isError, got.text]).toEqual([true, expect.stringContaining("bad_arguments")]);
     expect((await host.call("stop")).isError).toBe(false);
@@ -226,12 +215,10 @@ describe.skipIf(process.platform === "win32")("the declared MCP server", () => {
       const host = McpHost.start(filled(data), { PATH: "/usr/bin:/bin", HOME: temporary() }, temporary());
       await host.initialize();
       host.child.stdin.write(input);
-      // On a busy machine part of the write may still be pending at the kill, and then fails; that is no part of what is tested.
       void Promise.resolve(host.child.stdin.flush()).catch(() => {});
       await Bun.sleep(400);
       expect(childrenOf(host.child.pid)).toEqual([]);
       await host.end(signal, 5_000);
-      // A subshell left behind would still show the command line it was forked with.
       expect(Bun.spawnSync(["pgrep", "-f", data]).stdout.toString()).toBe("");
     }
   }, 60_000);
@@ -259,7 +246,6 @@ describe.skipIf(process.platform === "win32")("the declared MCP server", () => {
 describe("what is released", () => {
   const manifest = JSON.parse(readFileSync(join(ROOT, ".claude-plugin/plugin.json"), "utf8"));
 
-  /** A directory laid out like the organization marketplace, with another plugin in it. */
   function marketplace(source = PLUGIN_SOURCE): string {
     const dir = temporary();
     mkdirSync(join(dir, ".claude-plugin"));
@@ -269,7 +255,6 @@ describe("what is released", () => {
     return dir;
   }
 
-  /** A release tree holding a manifest at `version` and one file. */
   function releaseTree(version: string, body: string): string {
     const dir = temporary();
     mkdirSync(join(dir, ".claude-plugin"));
@@ -321,7 +306,6 @@ describe("what is released", () => {
       "mcp-tools.json", "licenses/cite/CPAL-1.0.txt", "licenses/cite/citeproc-js-LICENSE", "licenses/cite/CC-BY-SA-3.0.txt", "licenses/cite/NOTICE.txt"]) {
       expect(files).toContain(needed);
     }
-    // The worker is built in, so no separate worker module is looked for.
     expect(files.filter((f) => f.endsWith(".mjs"))).toEqual([]);
     expect(files.filter((f) => f.endsWith(".js")).some((f) => readFileSync(join(plugin, "dist", f), "utf8").includes("WorkerMessageHandler"))).toBe(true);
   });
@@ -334,14 +318,11 @@ describe("what is released", () => {
       "arras-ui.md", "core-js.txt", "graphql.txt", "jbig2.txt", "openjpeg.txt", "pdfjs-dist.txt", "pdfjs-jbig2.txt", "pdfjs-openjpeg.txt",
       "react-dom.txt", "react.txt", "scheduler.txt", "tailwindcss.txt", "tanstack-query-core.txt", "tanstack-react-query.txt",
     ]);
-    // The offline page holds no PDF library, so none of what draws originals.
     expect(template.includes("pdfjsVersion") || template.includes("GlobalWorkerOptions")).toBe(false);
     const served = readdirSync(join(plugin, "dist/explorer-served")).sort();
     expect(served).toEqual(["app.css", "app.js", "index.html", "jbig2_nowasm_fallback.js", "openjpeg_nowasm_fallback.js", "pdf-worker.js", "pdf.worker.min.js"]);
     expect(files("dist/explorer-served/pdf-worker.js")).toBe('import "/pdfjs/jbig2_nowasm_fallback.js";\nimport "/pdfjs/openjpeg_nowasm_fallback.js";\nimport "/pdfjs/pdf.worker.min.js";\n');
-    // No WebAssembly and no scripting engine is shipped.
     expect((readdirSync(join(plugin, "dist"), { recursive: true }) as string[]).filter((f) => /\.wasm$|sandbox|quickjs/i.test(f))).toEqual([]);
-    // A page an author passes on carries the licenses with it.
     expect(template).toContain("=== graphql.txt ===");
   });
 

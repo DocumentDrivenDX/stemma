@@ -1,27 +1,13 @@
-// The evidence ledger of a report (CONTRACT-006 J): for each sentence, who is
-// recorded as writing its words and what the records tie to it. It counts what
-// is recorded. It gives no score, and nothing unrecorded counts as a person's.
 import { activeTexts, byPerson, currentReview, judgedWordings, type ReportBody, SourceTexts, type Verdict, weakestVerdict } from "@stemma/core";
 import { doubleQuotes, type Range, SENTENCE_PROFILE, splitSentences } from "@stemma/manuscript";
 import { type Corpus, isObject, isRetired, type JsonObject, type LoadedText, normalizeSentence, sha256 } from "@stemma/records";
 import { type Assembly, quoted as inMarks, type Rendered, type ReportSpec, type Segment } from "./report.ts";
 
 export const EVIDENCE_SCHEMA = "stemma.evidence/0";
-/** The tool-neutral shape of subjects, units, and totals. */
 export const EVIDENCE_LEDGER = "evidence-ledger/1";
 
-/**
- * A unit's `support` where a judgment is recorded. Each says that a model said
- * so: none is verification, and no level says that a person judged it.
- */
 export type Judged = "model_supported" | "model_partly_supported" | "model_unsupported";
 
-/**
- * What current support records say of one sentence. A record judges a claim, not
- * a sentence, so it counts only where the judged claim is worded exactly as the
- * sentence and judged a passage the sentence cites. A finding against any such
- * passage shows. Support is shown only where every passage it cites was judged.
- */
 function supportOf(verdicts: Map<string, Verdict> | undefined, passages: string[]): Judged | "not_judged" {
   const found = passages.flatMap((p) => verdicts?.get(p) ?? []);
   if (found.length === 0) return "not_judged";
@@ -30,7 +16,6 @@ function supportOf(verdicts: Map<string, Verdict> | undefined, passages: string[
   return `model_${worst}`;
 }
 
-/** Weakest first. A model can only flag source text (CONTRACT-001 G), so no level says a model agreed. */
 const COMPARED = ["flagged", "none_recorded", "person"] as const;
 export type Compared = (typeof COMPARED)[number];
 const weakest = (all: Compared[]): Compared => COMPARED.find((c) => all.includes(c)) ?? "none_recorded";
@@ -47,7 +32,6 @@ export interface Unit {
 
 export interface Totals { units: number; chars: Record<string, number>; labels: Record<string, Record<string, number>> }
 
-/** The totals of units; anyone holding the ledger can compute them again. */
 export function totalsOf(units: Unit[]): Totals {
   const chars: Record<string, number> = {};
   const labels: Record<string, Record<string, number>> = {};
@@ -69,7 +53,6 @@ interface Mark { wording: Set<string>; by: Set<string> }
 
 interface Marks { bySentence: Map<string, Mark>; applied: number; otherVersions: number }
 
-/** Authorship records of one report version, by the digest of each sentence they hold. */
 function marksOf(corpus: Corpus, version: string | undefined): Marks {
   const marks = new Map<string, Mark>();
   let applied = 0;
@@ -77,11 +60,9 @@ function marksOf(corpus: Corpus, version: string | undefined): Marks {
   for (const { data } of corpus.records) {
     if (data?.kind !== "authorship_mark" || isRetired(data)) continue;
     const { text, authorship, marked } = data;
-    // A mark applies to the exact text it holds: one edited by hand applies to nothing.
     if (typeof text !== "string" || typeof authorship !== "string" || data.text_sha256 !== digestOf(text)) continue;
     const by = isObject(marked) && isObject(marked.by) ? String(marked.by.kind) : "";
     if (!["human_written", "edited", "ai_drafted"].includes(authorship) || !["person", "model", "software"].includes(by)) continue;
-    // A mark never carries to another version, even over an unchanged sentence.
     if (version === undefined || data.version !== version) {
       otherVersions++;
       continue;
@@ -100,7 +81,6 @@ function marksOf(corpus: Corpus, version: string | undefined): Marks {
   return { bySentence: marks, applied, otherVersions };
 }
 
-/** What current text reviews record about one passage against its original. */
 function comparedOf(corpus: Corpus, texts: Map<string, LoadedText>, passage: JsonObject): Compared {
   const text = texts.get(String(passage.text));
   if (!text) return "none_recorded";
@@ -123,14 +103,11 @@ export interface LedgerInput {
   spec: ReportSpec;
   assembly: Assembly;
   quotations: Map<string, Rendered>;
-  /** The outputs a signer seals, by file name. */
   outputs: Record<string, string>;
   inputs: { spec_sha256: string; template_sha256: string };
-  /** One run of the checks over the whole project. */
   checks: ReportBody;
 }
 
-/** A paragraph or comment as the report words it, with where its quotations and note markers fall. */
 function flatten(segments: Segment[], quotations: Map<string, Rendered>) {
   let text = "";
   const quoted: (Range & { id: string })[] = [];
@@ -165,14 +142,12 @@ export function evidenceLedger(input: LedgerInput): string {
     ranges.forEach((range, n) => {
       const sentence = flat.text.slice(range.start, range.end);
       const inline = flat.quoted.filter((q) => q.start >= range.start && q.start < range.end);
-      // A note belongs to the sentence its marker follows.
       const owned = flat.notes.filter((note) => (
         ranges.findLastIndex((r) => r.start < note.at) === n || (n === 0 && note.at <= range.start)));
       const cited = owned.flatMap((o) => assembly.notes[o.number - 1]!.passages);
       const ids = [...new Set([...inline.map((q) => q.id), ...cited])];
       const basis = inline.length > 0 ? "quotation" : cited.length > 0 ? "cited" : "uncited";
 
-      // The words outside the script-copied quotations.
       let rest = "";
       let at = range.start;
       for (const q of inline) {
@@ -238,7 +213,6 @@ export function evidenceLedger(input: LedgerInput): string {
       label: input.checks.label, open: open.length, unreviewed: input.checks.summary.unreviewed,
       dismissed: input.checks.summary.dismissed, confirmed: input.checks.summary.confirmed,
       could_not_check: input.checks.summary.could_not_check, open_by_check: byCheck,
-      // As `summary.dismissed` counts them (CONTRACT-002 C). The reasons stay in the project.
       dismissals: input.checks.results.filter((r) => !r.open && r.annotations.some((a) => a.effect === "dismiss"))
         .map((r) => ({ check: r.check, annotations: r.annotations.filter((a) => a.effect === "dismiss").map((a) => a.id) })),
       not_implemented: input.checks.not_run.map((n) => n.check),
@@ -258,14 +232,12 @@ export function evidenceLedger(input: LedgerInput): string {
   return `${JSON.stringify(ledger, null, 1)}\n`;
 }
 
-/** How many sentences have a recorded model judgment of a claim worded as they are, in plain words. */
 function supportWords(n: (label: string, value: string) => number): string {
   const [yes, partly, no] = (["model_supported", "model_partly_supported", "model_unsupported"] as const).map((v) => n("support", v)) as [number, number, number];
   if (yes + partly + no === 0) return "Support is not judged for any.";
   return `A model's judgment of a claim worded as the sentence is recorded for ${yes + partly + no} (${yes} supported, ${partly} partly, ${no} unsupported); that is not verification.`;
 }
 
-/** The ledger's totals in plain words, for the build's output. */
 export function ledgerWords(ledger: string): string {
   const { totals, checks, authorship } = JSON.parse(ledger) as {
     totals: Totals;

@@ -1,4 +1,3 @@
-// `graph export`, `graph status` and `graph neighbors`.
 import { graphExport, graphStatus } from "../graph.ts";
 import { graphNeighbors } from "../inspect.ts";
 import { type CommandGroup, FLAG, STRING } from "./command.ts";

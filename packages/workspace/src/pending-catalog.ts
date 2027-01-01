@@ -1,4 +1,3 @@
-// Pending saves describe unpublished segments on one worktree and branch.
 import { lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type SourceFile, segmentHash, sha256 } from "@stemma/records";
@@ -42,7 +41,7 @@ function readPending(root: string): PendingSave[] {
     if (typeof file.worktree === "string" && realpathSync.native(file.worktree) === realpathSync.native(root) && Array.isArray(file.saves)) {
       return file.saves.filter((save) => validPending(save) && HASH.test(save.id));
     }
-  } catch { /* Missing or unreadable pending data cannot explain files in the checkout. */ }
+  } catch {}
   return [];
 }
 
@@ -52,12 +51,9 @@ function writePending(root: string, saves: PendingSave[]): void {
     rmSync(path, { force: true });
     return;
   }
-  // writeProjectFile writes through a random temp name opened with `wx`, so a
-  // link planted at any guessable temp name is never followed.
   writeProjectFile(root, PENDING, `${JSON.stringify({ worktree: realpathSync.native(root), saves })}\n`);
 }
 
-/** Settle all matching paths with one blob query, including committed saves later removed. */
 function settleSaves(root: string, saves: PendingSave[], tree: Map<string, string> | undefined) {
   if (saves.length === 0) return { active: [], inactive: [] };
   const origin = pendingOrigin(root);
@@ -79,8 +75,6 @@ function settleSaves(root: string, saves: PendingSave[], tree: Map<string, strin
   if (!origin?.head || !tree || active.length === 0) return { active, inactive };
   const wanted = new Set(active.flatMap((save) => save.add));
   const matches = new Map<string, { commit: string; blob: string }[]>();
-  // A path missing from HEAD after the branch advanced could have been committed and then reverted.
-  // Inspect changed paths only, and only if any pending file could have left the tree.
   const checkHistory = active.some((save) => save.head !== origin.head && save.add.some((path) => !tree.has(path)));
   if (checkHistory) {
     const history = catalogGit(root, ["log", "--no-show-signature", "--full-history", "-m", "--no-renames", "--raw", "--no-abbrev",
@@ -100,8 +94,6 @@ function settleSaves(root: string, saves: PendingSave[], tree: Map<string, strin
     ...(tree.has(path) ? [tree.get(path)!] : []), ...(matches.get(path) ?? []).map((match) => match.blob),
   ]));
   const hashes = new Map(blobs && [...blobs].map(([id, bytes]) => [id, sha256(bytes)]));
-  // On a linear branch an index answers reachability in constant space per save.
-  // On a merge history retain only the ancestors needed by the current save.
   const linear = [...commits.values()].every((parents) => parents.length <= 1);
   const position = linear ? new Map([...commits.keys()].map((commit, i) => [commit, i])) : undefined;
   function ancestors(head: string): Set<string> {
@@ -139,7 +131,7 @@ export function migrationReceipt(root: string): MigrationSave | undefined {
       && receipt.publish.every((file) => typeof file?.path === "string")
       && (receipt.remove === undefined || (Array.isArray(receipt.remove) && receipt.remove.every((file) => typeof file?.path === "string")))
       && validPending({ ...receipt.origin, add: [] })) return receipt;
-  } catch { /* An old pending save without a matching receipt stays pending. */ }
+  } catch {}
 }
 
 export function isMigrationSave(save: PendingSpec, migration: MigrationSave): boolean {
@@ -149,7 +141,6 @@ export function isMigrationSave(save: PendingSpec, migration: MigrationSave): bo
     && save.add.length === added.size && save.add.every((path) => added.has(path));
 }
 
-/** Keep the save receipt while Git still holds one of its segments in a stash. */
 function stashedSegments(root: string, saves: Iterable<PendingSave>): Set<string> {
   const wanted = new Set([...saves].flatMap((save) => save.add));
   const stashes = catalogGit(root, ["reflog", "show", "--format=%H %P", "refs/stash"]);
@@ -190,8 +181,6 @@ function noSegmentsOnDisk(root: string): boolean {
   } catch { return false; }
 }
 
-/** The index records which legacy files Git still expects in this checkout.
- * Edits to their contents and deletions staged with git rm are both allowed. */
 function indexedLegacyRecordsPresent(root: string): boolean {
   const listed = catalogGit(root, ["ls-files", "--cached", "-z", "--", "records/"]);
   if (listed.status !== 0) return false;
@@ -212,8 +201,6 @@ export function catalogCheckout(root: string, disk: SourceFile[], pruneUndone = 
   const tree = catalogEntries(root, "HEAD");
   const pending = readPending(root);
   const { active } = settleSaves(root, pending, tree);
-  // Git restored the legacy layout. The original legacy bytes were committed
-  // before conversion, so edits to the restored records do not keep its save alive.
   const undone = new Map<string, PendingSave>();
   if (tree?.size === 0 && disk.length === 0 && active.length > 0
     && noSegmentsOnDisk(root) && indexedLegacyRecordsPresent(root)) {
@@ -241,7 +228,6 @@ export function catalogCheckout(root: string, disk: SourceFile[], pruneUndone = 
   return { expectation, saves, tree, undone: [...undone.values()] };
 }
 
-/** Called under the write lock by the journal, and idempotent on recovery. */
 export function recordPendingSave(root: string, save: PendingSpec): void {
   const id = sha256(JSON.stringify(save));
   const saves = readPending(root);

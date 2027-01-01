@@ -1,6 +1,3 @@
-// Comparison runs, text reviews and coverage (CONTRACT-001 G, FR-88, FR-89).
-// A run or a review binds to the text digest of each page it looked at, so it
-// goes stale exactly when that text changes. None of this blocks anything.
 import {
   type Corpus, idOf, isObject, type JsonObject, type LoadedFile, type LoadedPart, type LoadedText, madeOnce, recordedConverter, rulesFor, sha256, streamsOf, textDigest,
 } from "@stemma/records";
@@ -9,26 +6,15 @@ import { activeWhere } from "./corpus-index.ts";
 const list = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isObject) : []);
 const atOf = (data: JsonObject, field: string): string => String(isObject(data[field]) ? data[field].at : "");
 
-/** The reconversion runs of a source file, newest first. */
 export const reconversions = (corpus: Corpus, text: string): LoadedFile[] =>
   activeWhere(corpus, "comparison_run", "text", text).filter((r) => r.data!.method === "reconversion")
     .sort((a, b) => atOf(b.data!, "run").localeCompare(atOf(a.data!, "run")) || (a.path < b.path ? 1 : -1));
 
-/**
- * What a run binds to on one page. A fresh conversion is compared with the
- * as-converted reading, so marking a change as a person's correction ends it even
- * though the words now read the same.
- */
 export const comparedDigest = (method: string, blocks: Parameters<typeof streamsOf>[0]): string =>
   method === "reconversion" ? madeOnce(blocks, "reconversion digest", () => sha256(`${textDigest(blocks)}\n${asConverted(blocks)}`)) : textDigest(blocks);
 
 const byPart = new WeakMap<LoadedPart, Map<string, string>>();
 
-/**
- * `comparedDigest` of a part's blocks, made once for the part, so that asking
- * again does not parse its text again once that was let go. Any method but
- * `reconversion` gives the part's text digest.
- */
 export function partDigest(method: string, part: LoadedPart): string {
   const kind = method === "reconversion" ? method : "text";
   let made = byPart.get(part);
@@ -38,22 +24,83 @@ export function partDigest(method: string, part: LoadedPart): string {
   return digest;
 }
 
-/**
- * Whether a run still describes the text, made with the tools this version has.
- * Stemma's own converter is asked for the rules this text was made with, so a
- * newer set of rules ends no run on a text made under an older one.
- */
+export type PartRange = { from: number; through: number };
+
+export const isShortRun = (run: JsonObject): boolean => Array.isArray(run.scope);
+
+export function scopeOf(indexes: Iterable<number>): PartRange[] {
+  const ranges: PartRange[] = [];
+  for (const index of [...new Set(indexes)].sort((a, b) => a - b)) {
+    const last = ranges.at(-1);
+    if (last && index === last.through + 1) last.through = index;
+    else ranges.push({ from: index, through: index });
+  }
+  return ranges;
+}
+
+export function scopeIndexes(run: JsonObject): number[] {
+  if (!isShortRun(run)) return list(run.pages).map((p) => Number(p.index));
+  return list(run.scope).flatMap((r) => {
+    const [from, through] = [Number(r.from), Number(r.through)];
+    return Number.isInteger(from) && Number.isInteger(through) && through - from < 1_000_000 ? Array.from({ length: Math.max(0, through - from + 1) }, (_, i) => from + i) : [];
+  });
+}
+
+export const partSetDigestOf = (rows: Iterable<{ index: number; digest: string }>): string =>
+  sha256([...rows].sort((a, b) => a.index - b.index).map((r) => `${r.index}:${r.digest}\n`).join(""));
+
+export function partSetDigest(method: string, text: LoadedText, indexes: number[]): string | undefined {
+  const parts = new Map(text.parts.map((p) => [p.index, p]));
+  const rows: { index: number; digest: string }[] = [];
+  for (const index of indexes) {
+    const part = parts.get(index);
+    if (!part) return undefined;
+    rows.push({ index, digest: partDigest(method, part) });
+  }
+  return partSetDigestOf(rows);
+}
+
+function storedPartSet(run: JsonObject): string {
+  if (isShortRun(run)) return String(run.part_set_sha256);
+  return partSetDigestOf(list(run.pages).map((p) => ({ index: Number(p.index), digest: String(p.sha256) })));
+}
+
+export function comparisonKey(run: JsonObject): string {
+  const tools = list(run.tools).map((t) => `${String(t.name)}@${String(t.version)}`).sort();
+  return JSON.stringify([
+    run.text, run.method, scopeOf(scopeIndexes(run)), storedPartSet(run), tools,
+    run.original_sha256 ?? null, run.other_sha256 ?? null, run.against, run.independent === true,
+  ]);
+}
+
+export const sameComparison = (corpus: Corpus, run: JsonObject): LoadedFile | undefined => {
+  const key = comparisonKey(run);
+  return activeWhere(corpus, "comparison_run", "text", String(run.text)).find((r) => comparisonKey(r.data!) === key);
+};
+
 export function currentRun(run: JsonObject, text: LoadedText, tools: Record<string, string>): boolean {
   const now = new Map(text.parts.map((p) => [p.index, partDigest(String(run.method), p)]));
   const pages = list(run.pages);
   if (pages.some((p) => now.get(Number(p.index)) !== p.sha256)) return false;
-  if (run.method !== "reconversion") return true;
   const rules = rulesFor(recordedConverter(text.manifest.data!) ?? "");
   const used = (name: string) => (name === "stemma-convert" && rules !== undefined ? rules : tools[name]);
-  return pages.length === now.size && list(run.tools).every((t) => used(String(t.name)) === undefined || used(String(t.name)) === t.version);
+  const versions = () => list(run.tools).every((t) => used(String(t.name)) === undefined || used(String(t.name)) === t.version);
+  if (isShortRun(run)) {
+    const scope = new Set(scopeIndexes(run));
+    if (scope.size === 0 || pages.some((p) => !scope.has(Number(p.index)))) return false;
+    if (partSetDigest(String(run.method), text, [...scope].sort((a, b) => a - b)) !== run.part_set_sha256) return false;
+    return run.method !== "reconversion" || versions();
+  }
+  if (run.method !== "reconversion") return true;
+  return pages.length === now.size && versions();
 }
 
-/** What a review of one scope binds to on one page. */
+export function fullRun(run: JsonObject, text: LoadedText): boolean {
+  if (!isShortRun(run)) return true;
+  const scope = new Set(scopeIndexes(run));
+  return scope.size === text.parts.length && text.parts.every((p) => scope.has(p.index));
+}
+
 export function reviewDigest(text: LoadedText, scope: string, index: number): string | undefined {
   const part = text.parts.find((p) => p.index === index);
   if (!part) return undefined;
@@ -80,12 +127,10 @@ export interface Coverage {
   directory: string;
   method: string;
   parts: number;
-  /** Parts a person has reviewed whole, with a current review. */
   reviewed_by_person: number;
   stale_reviews: number;
   flags: number;
   runs: RunCoverage[];
-  /** Present when the text is not in this copy of the project, so nothing about it could be looked at. */
   not_held?: boolean;
 }
 
@@ -108,11 +153,12 @@ export function coverageOf(corpus: Corpus, text: LoadedText, tools: Record<strin
     .map((file): RunCoverage => {
       const run = file.data!;
       const pages = list(run.pages);
-      const words = pages.reduce((n, p) => n + Number(p.words), 0);
-      const differing = pages.reduce((n, p) => n + Number(p.differing_words), 0);
+      const short = isShortRun(run);
+      const words = short ? Number(run.words) : pages.reduce((n, p) => n + Number(p.words), 0);
+      const differing = short ? Number(run.words) - Number(run.agreed_words) : pages.reduce((n, p) => n + Number(p.differing_words), 0);
       return {
         run: idOf(file)!, method: String(run.method), against: String(run.against), independent: run.independent === true,
-        current: currentRun(run, text, tools), parts: pages.length, differing_parts: pages.filter((p) => Number(p.differing_words) > 0).length,
+        current: currentRun(run, text, tools), parts: scopeIndexes(run).length, differing_parts: pages.filter((p) => Number(p.differing_words) > 0).length,
         agreement_permille: words === 0 ? 1000 : Math.max(0, Math.floor((1000 * (words - differing)) / words)),
         disagreements: pages.flatMap((p) => list(p.differences).map((d) => ({ index: Number(p.index), reading: String(d.reading), other: String(d.other) }))),
       };
@@ -136,7 +182,6 @@ export function coverageWords(c: Coverage): string {
 
 export interface WordDiff { words: number; differing: number; differences: { reading: string; other: string }[] }
 
-/** Word-by-word differences between two readings, with both readings of each stretch that differs. */
 export function diffWords(reading: string, other: string, most = 20): WordDiff {
   const a = reading.split(/\s+/).filter(Boolean);
   const b = other.split(/\s+/).filter(Boolean);
@@ -152,7 +197,6 @@ export function diffWords(reading: string, other: string, most = 20): WordDiff {
   const x = a.slice(start, endA);
   const y = b.slice(start, endB);
   if (x.length === 0 && y.length === 0) return { words, differing: 0, differences: [] };
-  // Past this size the whole differing stretch is reported as one difference.
   if (x.length * y.length > 4_000_000) {
     return { words, differing: Math.max(x.length, y.length), differences: [{ reading: x.slice(0, 40).join(" "), other: y.slice(0, 40).join(" ") }] };
   }
@@ -186,7 +230,6 @@ export function diffWords(reading: string, other: string, most = 20): WordDiff {
   return { words, differing, differences };
 }
 
-/** The committed reading of a part as it was converted: a person's corrections undone, all streams. */
 export function asConverted(blocks: Parameters<typeof streamsOf>[0]): string {
   const s = streamsOf(blocks, true);
   return [s.main, s.notes, s.furniture].join("\n");

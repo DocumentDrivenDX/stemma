@@ -1,10 +1,9 @@
-// Comparisons, reviews, and annotations, run through the built
-// command line. Every source here is invented, and nothing uses the network.
 import { describe, expect, test } from "bun:test";
-import { renderReport } from "@stemma/core";
-import { canonical } from "@stemma/records";
+import { partDigest, renderReport } from "@stemma/core";
+import { canonical, loadCorpus, sha256 } from "@stemma/records";
+import { readProject } from "@stemma/workspace";
 import { makePdf } from "./pdf.ts";
-import { AUTHOR, Book, bundleCli, of, reef, verdicts } from "./sources-book.ts";
+import { ACQUIRED, AUTHOR, Book, bundleCli, evidence, of, reef, verdicts } from "./sources-book.ts";
 
 bundleCli();
 
@@ -23,11 +22,18 @@ describe("comparisons and reviews (FR-85, FR-88, FR-89)", () => {
     const differs = book.run("source", "verify", text, "--original", original, ...AUTHOR);
     expect([differs.code, differs.out.includes('committed "73" / fresh "37"')]).toEqual([1, true]);
     expect(verdicts(book.check(), "source.original")).toEqual(["fail conversion_differs"]);
-    // Marked as a person's correction, the same change is accounted for.
     book.write(path, book.read(path).replace("73 islets", '<!--stemma:corrected was="37" by="person:author" basis="page-image"-->73<!--/stemma:corrected--> islets'));
     book.run("source", "seal", text, ...AUTHOR);
     book.run("source", "verify", text, "--original", original, ...AUTHOR);
     expect(verdicts(book.check(), "source.original")).toEqual(["pass"]);
+  });
+
+  test("an original is converted again as the kind of file its source file records, whatever the copy is named", () => {
+    const { book, source } = reef();
+    const page = "<title>Reefs</title><p>The reef grows slowly.</p>\n";
+    const made = book.json("source", "convert", book.file("reefs.txt", page), "--source", source, ...AUTHOR, ...ACQUIRED);
+    const done = book.json("source", "verify", made.json.text, "--original", book.file("reefs.html", page), ...AUTHOR);
+    expect([done.code, done.json.differing]).toEqual([0, []]);
   });
 
   test("a second text records per-page agreement with both readings, shown and never a finding", () => {
@@ -52,7 +58,6 @@ describe("comparisons and reviews (FR-85, FR-88, FR-89)", () => {
     expect(book.check().body.verification[0]).toMatchObject({ reviewed_by_person: 0, flags: 1 });
     expect(review("--scope", "whole_page", "--pages", "2,3", "--outcome", "agrees", ...AUTHOR).code).toBe(0);
     expect(book.check().body.verification[0]).toMatchObject({ reviewed_by_person: 2, stale_reviews: 0 });
-    // A change of layout alone leaves a review current; a change of words does not.
     const path = `${directory}/pages/p0003.md`;
     book.write(path, book.read(path).replace('"columns": "undetermined"', '"columns": "1"'));
     book.run("source", "seal", text, ...AUTHOR);
@@ -62,6 +67,80 @@ describe("comparisons and reviews (FR-85, FR-88, FR-89)", () => {
     expect(sealed.out).toContain("Reviews now stale");
     expect(book.run("review", "list").out).toContain("STALE");
     expect(book.check().body.verification[0]!.stale_reviews).toBeGreaterThan(0);
+  });
+});
+
+describe("ADR-014 a comparison stores its part set once, and only the parts that differ", () => {
+  const runs = (book: Book) => book.files().filter((f) => f.includes("comparison-runs/"));
+  const stored = (book: Book, path: string) => JSON.parse(book.read(path)) as Record<string, unknown> & { pages: Record<string, unknown>[] };
+  const digests = (book: Book, text: string) => loadCorpus(readProject(book.project)).texts.get(text)!.parts.map((p) => ({ index: p.index, digest: partDigest("reconversion", p) }));
+
+  test("a clean verify stores one short run; a second verify of the unchanged source writes nothing; a difference lists only its part", () => {
+    const { book, text, original, directory } = reef();
+    const first = book.json("source", "verify", text, "--original", original, ...AUTHOR);
+    expect([first.code, first.json.recorded, first.json.parts]).toEqual([0, true, 5]);
+    const [path] = runs(book);
+    const run = stored(book, path!);
+    const parts = digests(book, text);
+    expect(run.scope).toEqual([{ from: parts[0]!.index, through: parts.at(-1)!.index }]);
+    expect(run.part_set_sha256).toBe(sha256(parts.map((p) => `${p.index}:${p.digest}\n`).join("")));
+    expect(run.pages).toEqual([]);
+    expect([Number(run.words) > 0, run.agreed_words]).toEqual([true, run.words]);
+    const files = book.files().map((f) => [f, book.read(f)]);
+    const second = book.json("source", "verify", text, "--original", original, ...AUTHOR);
+    expect([second.code, second.json.recorded, second.json.run]).toEqual([0, false, first.json.run]);
+    expect(book.files().map((f) => [f, book.read(f)])).toEqual(files);
+    expect(book.run("source", "verify", text, "--original", original, ...AUTHOR).out).toContain("nothing was written");
+    expect(verdicts(book.check(), "source.original")).toEqual(["pass"]);
+    expect(book.run("coverage", text).out).toContain("fresh conversion: 5 of 5 parts agree");
+
+    const page = `${directory}/pages/p0002.md`;
+    book.write(page, book.read(page).replace("37 islets", "73 islets"));
+    book.run("source", "seal", text, ...AUTHOR);
+    expect(book.run("source", "verify", text, "--original", original, ...AUTHOR).code).toBe(1);
+    const differs = stored(book, runs(book).find((f) => f !== path)!);
+    const changed = digests(book, text).filter((p, i) => p.digest !== parts[i]!.digest).map((p) => p.index);
+    expect(changed).toHaveLength(1);
+    expect(differs.pages.map((p) => [p.index, Number(p.differing_words) > 0])).toEqual([[changed[0], true]]);
+    expect(Number(differs.words) - Number(differs.agreed_words)).toBe(Number(differs.pages[0]!.differing_words));
+    expect(differs.scope).toEqual(run.scope);
+    expect(verdicts(book.check(), "source.original")).toEqual(["fail conversion_differs"]);
+    expect(verdicts(book.check(), "record.valid").filter((v) => v !== "pass")).toEqual([]);
+  });
+
+  test("a legacy run that lists every part is read without rewriting, judged as before, and stands for source.original over a newer short run that covers less", () => {
+    const { book, text, original, directory } = reef();
+    book.json("source", "verify", text, "--original", original, ...AUTHOR);
+    const [path] = runs(book);
+    const { scope: _scope, part_set_sha256: _set, words: _words, agreed_words: _agreed, ...rest } = stored(book, path!);
+    const rows = digests(book, text).map((p) => ({ index: p.index, sha256: p.digest, agreement_permille: 1000, words: 7, differing_words: 0, differences: [] }));
+    const legacy = canonical({ ...rest, run: { ...(rest.run as object), at: "2026-01-01T00:00:00.000Z" }, pages: rows });
+    book.write(path!, legacy);
+    expect(verdicts(book.check(), "record.valid").filter((v) => v !== "pass")).toEqual([]);
+    const passed = of(book.check(), "source.original")[0]!;
+    expect([passed.outcome, evidence(passed, "comparison_file")]).toEqual(["pass", [path!]]);
+    expect(book.check().body.verification[0]!.runs[0]).toMatchObject({ current: true, parts: 5, differing_parts: 0, agreement_permille: 1000 });
+
+    const files = book.files().map((f) => [f, book.read(f)]);
+    expect(book.json("source", "verify", text, "--original", original, ...AUTHOR).json.recorded).toBe(false);
+    expect(book.files().map((f) => [f, book.read(f)])).toEqual(files);
+
+    const parts = digests(book, text).slice(0, 4);
+    const partial = {
+      ...rest, id: "run-partialscope01", scope: [{ from: parts[0]!.index, through: parts.at(-1)!.index }],
+      part_set_sha256: sha256(parts.map((p) => `${p.index}:${p.digest}\n`).join("")), words: 28, agreed_words: 28, pages: [],
+    };
+    const newer = path!.replace(String(rest.id), partial.id);
+    book.write(newer, canonical(partial));
+    expect(book.check().body.verification[0]!.runs.find((r) => r.run === partial.id)).toMatchObject({ current: true, parts: 4 });
+    const chosen = of(book.check(), "source.original")[0]!;
+    expect([chosen.outcome, evidence(chosen, "comparison_file")]).toEqual(["pass", [path!]]);
+
+    const page = `${directory}/pages/p0002.md`;
+    book.write(page, book.read(page).replace("37 islets", "73 islets"));
+    book.run("source", "seal", text, ...AUTHOR);
+    expect(verdicts(book.check(), "source.original")).toEqual(["unverifiable comparison_stale"]);
+    expect(book.read(path!)).toBe(legacy);
   });
 });
 
@@ -96,14 +175,12 @@ describe("annotations (CONTRACT-001 G)", () => {
     expect([found.outcome, found.open]).toEqual(["fail", false]);
     expect(book.check().body.summary.dismissed).toBe(1);
     expect(renderReport(book.check().body)).toContain("a person dismissed these findings");
-    // A dismissal typed as a model's has no effect.
     const path = book.files().find((f) => f.startsWith("records/annotations/"))!;
     const note = JSON.parse(book.read(path));
     book.write(path, canonical({ ...note, written: { ...note.written, by: { kind: "model", name: "some-model" } } }));
     expect(finding().open).toBe(true);
     book.write(path, canonical(note));
     expect(finding().open).toBe(false);
-    // The note was bound to the record as it was.
     const record = `records/sources/${source}.json`;
     book.write(record, canonical({ ...JSON.parse(book.read(record)), issued: { edtf: "1852" } }));
     expect([finding().open, finding().annotations]).toEqual([true, []]);

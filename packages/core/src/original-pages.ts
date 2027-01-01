@@ -1,22 +1,15 @@
-// Which page of an original a part of a source file is (CONTRACT-007 C), from
-// the record alone. Nothing is worked out from text, labels, names or order: a
-// page shown for the wrong words would mislead, so every doubt gives no page.
 import { type Corpus, isObject, isRetired } from "@stemma/records";
 
-/** The types of original the served explorer draws. TIFF is not converted, so it is not one. */
 export const DRAWN_TYPES = ["application/pdf", "image/png", "image/jpeg"];
-/** The largest original the local server gives (CONTRACT-005 M, rule 13). */
 export const MOST_ORIGINAL_BYTES = 256 * 1024 * 1024;
 
 export interface OriginalFile { sha256: string; size: number; media_type: string; index?: number }
 
-/** What the rule reads of one source file. */
 export interface TextOriginal {
   form: string;
   paged: boolean;
   page_count?: number;
   files: OriginalFile[];
-  /** The indexes of the source file's parts. */
   parts: number[];
 }
 
@@ -29,7 +22,6 @@ export type OriginalPage =
 
 const whole = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
-/** The ties of every source file in effect that can be used, by its ID. */
 export function textOriginals(corpus: Corpus): Record<string, TextOriginal> {
   const found: Record<string, TextOriginal> = {};
   for (const [id, text] of corpus.texts) {
@@ -39,7 +31,6 @@ export function textOriginals(corpus: Corpus): Record<string, TextOriginal> {
     const files = (Array.isArray(original.files) ? original.files : []).filter(isObject).flatMap((f): OriginalFile[] => (
       typeof f.sha256 === "string" && /^[0-9a-f]{64}$/.test(f.sha256) && whole(f.size) && typeof f.media_type === "string"
         ? [{ sha256: f.sha256, size: f.size, media_type: f.media_type, ...(whole(f.index) ? { index: f.index } : {}) }] : []));
-    // A file entry that cannot be read leaves the others' places in doubt.
     const entire = Array.isArray(original.files) && files.length === original.files.length;
     found[id] = {
       form: String(original.form), paged: data.paged === true,
@@ -54,7 +45,6 @@ export function textOriginals(corpus: Corpus): Record<string, TextOriginal> {
 const none = (reason: NoPage, why: string): OriginalPage => ({ state: "none", reason, why });
 const unmapped = (why: string): OriginalPage => none("no_page_mapping", why);
 
-/** The page of the original that the part with this index is, when the record establishes one. */
 export function originalPage(text: TextOriginal, index: number): OriginalPage {
   if (text.form === "physical") return none("physical", "The original is recorded as paper or another physical object, so there is no file to show.");
   if (!text.files.some((f) => DRAWN_TYPES.includes(f.media_type))) {
@@ -88,12 +78,10 @@ export function originalPage(text: TextOriginal, index: number): OriginalPage {
 
 export interface Recorded { size: number; media_type: string }
 
-/** Each digest a source file records among its originals, with what is recorded of it. */
 export function recordedOriginals(texts: Record<string, TextOriginal>): Map<string, Recorded> {
   const found = new Map<string, Recorded>();
   for (const text of Object.values(texts)) {
     for (const file of text.files) {
-      // Where two source files record one digest differently, the one that can be shown stands.
       if (!found.has(file.sha256) || DRAWN_TYPES.includes(file.media_type)) found.set(file.sha256, { size: file.size, media_type: file.media_type });
     }
   }

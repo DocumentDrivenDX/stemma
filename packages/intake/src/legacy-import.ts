@@ -1,6 +1,3 @@
-// Import of one library file (CONTRACT-003 B, SD-003): one import batch and one
-// candidate source for each entry, built in memory, or nothing. It writes no
-// file; the caller saves the whole result as one staged write.
 import { isObject, type JsonObject, KINDS, RECORD_SCHEMA, sha256 } from "@stemma/records";
 import { parseBiblatex } from "./legacy-biblatex.ts";
 import { parseCslJson } from "./legacy-csl.ts";
@@ -12,19 +9,13 @@ export interface Actor { kind: "person" | "software" | "model"; name: string; ve
 
 export interface ImportOptions {
   format: LegacyFormat;
-  /** The original's path or name. Only its file name is saved. */
   fileName: string;
-  /** The time of the import, RFC 3339. */
   at: string;
   actor: Actor;
   activity?: string;
-  /** A new record ID that starts with `prefix`. */
   newId: (prefix: string) => string;
-  /** Every citation key and alias the project holds, retired sources' included. */
   keysInUse?: Iterable<string>;
-  /** The project's earlier import batches. */
   earlier?: Iterable<{ id: string; original_sha256: string }>;
-  /** Import bytes that were imported before. */
   again?: boolean;
   limits?: Limits;
 }
@@ -35,18 +26,13 @@ export interface ImportReport {
   variant?: string;
   entry_count: number;
   notes: Issue[];
-  /** Native field names preserved with no record field, with how many entries hold each. */
   unmapped_fields: { name: string; count: number }[];
-  /** Records whose native type has no CSL counterpart. */
   unrecognized_types: { record: string; type: string }[];
   without_key: string[];
   key_collisions: { key: string; records: string[]; in_use: boolean }[];
   possible_duplicates: { reason: "same_doi" | "same_title_author_year"; records: string[] }[];
-  /** Preserved values that look like a local absolute path. The values are not repeated. */
   local_paths: { record: string; native_path: string }[];
-  /** Records whose entry names `crossref` or `xdata`. Nothing is inherited into them. */
   inherits: string[];
-  /** Records made from `@xdata` or `@set` entries. */
   not_single_works: string[];
 }
 
@@ -57,9 +43,7 @@ export type ImportResult =
     status: "failed";
     code: "import_parse_error" | "input_limit";
     faults: Issue[];
-    /** Entries accounted for, or absent where reading stopped at a limit. */
     entries?: { read: number; unread: number };
-    /** True when reading stopped at the cap on listed faults. */
     more: boolean;
   };
 
@@ -106,7 +90,6 @@ function legacyEntry(batch: string, format: LegacyFormat, entry: ParsedEntry, ma
   const total = new Map<string, number>();
   for (const f of entry.fields) total.set(nameOf(f.name), (total.get(nameOf(f.name)) ?? 0) + 1);
   const seen = new Map<string, number>();
-  // Many fields can share a path, such as one for each author, so each digest is made once.
   const digests = new Map<string, string>();
   const fields = entry.fields.map((f, i) => {
     const field: JsonObject = { native_path: f.name, value: f.value, encoding: f.encoding };
@@ -180,7 +163,6 @@ export function importLibrary(bytes: Uint8Array, options: ImportOptions): Import
 
   const losses: JsonObject[] = [];
   const unmapped = new Map<string, number>();
-  /** Proposed keys, by their form without ASCII case. */
   const proposed = new Map<string, { key: string; sources: JsonObject[] }>();
   const sources = parsed.entries.map((entry) => {
     const mapped = mapEntry(format, entry.type, entry.fields);

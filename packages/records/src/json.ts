@@ -1,4 +1,3 @@
-// Strict JSON reading and the canonical form of CONTRACT-001 D.
 import { createHash } from "node:crypto";
 import { canonical, compareCodePoints, write } from "./canonical.ts";
 
@@ -7,7 +6,6 @@ export interface JsonObject { [key: string]: Json }
 
 export interface ParseResult {
   value: Json;
-  /** Values the canonical form forbids (D4, D5). Rewriting would change them. */
   forbidden: { field: string; problem: "null_value" | "number_not_integer" }[];
 }
 
@@ -29,7 +27,6 @@ const MAX_DEPTH = 100;
 const LONE_SURROGATE = /\p{Surrogate}/u;
 
 export function emptyObject(): JsonObject {
-  // No prototype: a key such as "__proto__" stays an ordinary key.
   return Object.create(null) as JsonObject;
 }
 
@@ -117,7 +114,6 @@ function* pieces(value: unknown, indent: string, field: string, depth: number): 
     : Array.isArray(value) ? value.map((item, i): [string, string, unknown] => ["", String(i), item])
     : Object.keys(value).filter((k) => (value as Record<string, unknown>)[k] !== undefined).sort(compareCodePoints)
       .map((k): [string, string, unknown] => [`${JSON.stringify(k)}: `, k, (value as Record<string, unknown>)[k]]);
-  // A scalar, an empty one, or one deep enough to be written whole.
   if (entries.length === 0) {
     yield write(value, indent, field);
     return;
@@ -133,10 +129,6 @@ function* pieces(value: unknown, indent: string, field: string, depth: number): 
   yield `\n${indent}${close}`;
 }
 
-/**
- * `canonical(value)` in pieces, whose joining is that string, so that a large
- * document is never held as one. The outer two levels are taken apart.
- */
 export function* canonicalPieces(value: unknown): Generator<string> {
   yield* pieces(value, "", "", 2);
   yield "\n";
@@ -146,7 +138,6 @@ export function sha256(data: string | Uint8Array): string {
   return createHash("sha256").update(data).digest("hex");
 }
 
-/** The SHA-256 of bytes held in pieces, as of the pieces joined. */
 export function sha256OfPieces(pieces: Uint8Array[]): string {
   const hash = createHash("sha256");
   for (const piece of pieces) hash.update(piece);
@@ -157,7 +148,6 @@ export function digest(value: unknown): string {
   return sha256(canonical(value));
 }
 
-/** The stored sentence form of CONTRACT-001 E. */
 export function normalizeSentence(text: string): string {
   return text.replace(/\p{White_Space}+/gu, " ").replace(/^ | $/g, "");
 }

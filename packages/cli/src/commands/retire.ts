@@ -1,4 +1,3 @@
-// `retire`.
 import { dependants, planRetire, validateFiles } from "@stemma/core";
 import { writeProjectFile } from "@stemma/workspace";
 import { openCorpus, type Options, reportRecords, requireActor, requireProject, usageError } from "../context.ts";

@@ -1,6 +1,3 @@
-// The site's explanatory drawings. Each is HTML with CSS lines, so the words in
-// the drawing are its text equivalent. Counts and page ranges are read from real
-// runs and the example's files, never typed here.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { darwinBook, labelRuns } from "./example.ts";
@@ -18,7 +15,6 @@ const CYCLE: { name: string; who: Who[]; does: string }[] = [
   { name: "Decide", who: ["You"], does: "Look at the page, then fix, replace or leave it. Nothing waits for you." },
 ];
 
-/** The research cycle: five steps in order, and the way back to the start. */
 export function cycle(): string {
   return `<figure class="cycle plate">
 <ol aria-label="The research cycle">${CYCLE.map((s) => `<li><h3>${s.name}</h3><p class="who">${s.who.map((w, i) => (i > 0 && w === "Scripts" ? "scripts" : w)).join(" and ")}</p><p>${s.does}</p></li>`).join("")}</ol>
@@ -27,13 +23,11 @@ export function cycle(): string {
 </figure>`;
 }
 
-/** The demo's successive checks of one project, with the counts each run printed. */
 export function rounds(): string {
   const demo = read("website/generated/transcripts/demo.txt");
   const from = demo.indexOf("=============== 3.");
   const to = demo.indexOf("=============== 6.");
   if (from < 0 || to < 0) throw new Error("the demo's steps changed; redraw its rounds");
-  // A run that checked clean prints no counts: both are none.
   const counts = [...demo.slice(from, to).matchAll(/^(?:OPEN FINDINGS: (\d+) problem\(s\), (\d+) could not be checked|CHECKED CLEAN)/gm)]
     .map((found) => ({ problems: Number(found[1] ?? 0), unchecked: Number(found[2] ?? 0) }));
   const ROUNDS: [string, string][] = [
@@ -48,7 +42,6 @@ export function rounds(): string {
 </figure>`;
 }
 
-/** Where a project's material is kept, and what reaches the AI model. */
 export function places(): string {
   return `<figure class="places plate">
 <ul aria-label="Where things are kept">
@@ -60,7 +53,6 @@ export function places(): string {
 </figure>`;
 }
 
-/** Which pages of the Darwin PDF carry the book's printed numbers. */
 export function pageMap(): string {
   const { pages } = darwinBook();
   const runs = labelRuns(pages);

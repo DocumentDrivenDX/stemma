@@ -1,6 +1,3 @@
-// `record show`, `record search`, `record trace` and `graph neighbors`
-// (CONTRACT-002 B, "Reading records"; FR-49): the explorer's record page, search
-// and links on the command line. None writes anything or reports a finding.
 import { InvalidInput, printable } from "@stemma/core";
 import {
   type Connection, inspect, type Inspected, isSentenceLocus, type Named, neighborhood, recordPage, searchData, type Trace, trace, TRACED, typeOfKind,
@@ -28,11 +25,6 @@ function inspected(corpus: Corpus, how: { states: boolean; search?: boolean }): 
 const strings = (value: unknown): string[] => typeof value === "string" ? [value]
   : typeof value === "object" && value !== null ? Object.values(value).flatMap(strings) : [];
 
-/**
- * Prints an answer. What is quoted from the project is marked as data, and a
- * warning says so where any of it looks like a coordinate: it is shown, as the
- * explorer shows it to the author, and is not to be passed on unchecked.
- */
 function answer(options: Options, made: Inspected | undefined, json: object, lines: string[]): number {
   const warnings = [
     ...(made?.projection.warnings ?? []).filter((w) => w.code === "restricted_in_project").map((w) => w.message),
@@ -54,7 +46,6 @@ function notShownError(corpus: Corpus, id: string): InvalidInput {
     : `The explorer does not show ${printable(id)}, and neither does this command: ${printable(why.why)}. Its file is ${printable(why.path!)}.${why.replaced_by === undefined ? "" : ` It was replaced by ${printable(why.replaced_by)}.`}`);
 }
 
-/** What the states say, and what they do not, as the export states it. */
 const stateNote = (made: Inspected): string =>
   `States in brackets are those computed: ${made.states.computed.join(", ")}.${made.states.not_computed.length > 0 ? ` Not computed: ${made.states.not_computed.join(", ")}.` : ""} A record with no state has not been shown to be clear.`;
 const stateJson = (made: Inspected) => ({ states_computed: made.states.computed, states_not_computed: made.states.not_computed });
@@ -94,7 +85,6 @@ export function recordSearch(options: Options, text: string | undefined): number
   if (kind !== undefined && type === undefined) throw usageError(`--kind is a record kind: ${Object.keys(KINDS).join(", ")}.`);
   const limit = wholeNumber(options.limit, "limit", DEFAULT_RESULTS, 1, SEARCH_LIMITS.page);
   const offset = wholeNumber(options.offset, "offset", 0, 0, 999_999_999);
-  // Searching shows no states, so no check is run for them.
   const made = inspected(open(options), { states: false, search: true });
   const search = createSearch(searchData(made.projection));
   const found = search.page(query, type, offset, limit);

@@ -1,10 +1,7 @@
-// source.original (CONTRACT-002 C): a source file's original is one its upstream
-// records name, and the newest fresh conversion of that original, with a
-// person's corrections undone, gives the committed text.
 import { type Corpus, isObject } from "@stemma/records";
-import { result } from "../findings.ts";
+import { ORIGINAL_NOT_HELD_GUIDANCE, result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
-import { currentRun, reconversions } from "../verification.ts";
+import { currentRun, fullRun, reconversions, scopeIndexes } from "../verification.ts";
 import { activeWhere } from "../corpus-index.ts";
 import { itemOf, subjectOf } from "./records.ts";
 import { activeTexts } from "./structure.ts";
@@ -12,14 +9,13 @@ import { activeTexts } from "./structure.ts";
 const at = (name: string, value: string): Evidence => ({ name, class: "location", value });
 const meta = (name: string, value: string): Evidence => ({ name, class: "metadata", value });
 
-/** A comparison made while checking: the original converted again now, or remembered from an earlier time on this machine. */
 export interface FreshComparison {
   parts: number;
   differing: { index: number; differing_words: number; differences: { reading: string; other: string }[] }[];
   from: "now" | "remembered";
 }
 
-export function originalResults(corpus: Corpus, tools: Record<string, string>, fresh: ReadonlyMap<string, FreshComparison> = new Map()): Result[] {
+export function originalResults(corpus: Corpus, tools: Record<string, string>, fresh: ReadonlyMap<string, FreshComparison> = new Map(), unheld: ReadonlySet<string> = new Set()): Result[] {
   const check = "source.original";
   return activeTexts(corpus).flatMap(([id, text]) => {
     const data = text.manifest.data!;
@@ -36,13 +32,11 @@ export function originalResults(corpus: Corpus, tools: Record<string, string>, f
     }
     const upstreamWords = upstreams.length > 0 ? [meta("upstream", "the original's digest matches an upstream record")] : [];
     if (text.notHeld) {
-      // source.pages holds the open finding; this says only that nothing was compared.
       return [result({
         ...shared, outcome: "unverifiable", reason: "text_not_held", locus: id, coverage: true,
         evidence: [...evidence, ...upstreamWords, meta("coverage", "not compared with its original: its text is not here")],
       })];
     }
-    // A conversion made now, or remembered from one made here, says more than a record someone committed.
     const live = fresh.get(id);
     if (live && live.differing.length > 0) {
       const shown: Evidence[] = live.differing.slice(0, 5).flatMap((p) => p.differences.slice(0, 2).flatMap((d): Evidence[] => [
@@ -58,13 +52,23 @@ export function originalResults(corpus: Corpus, tools: Record<string, string>, f
       return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, meta("fresh_conversion", `all ${live.parts} parts agree with a conversion of the original made on this computer`)] })];
     }
     if (runs.length === 0) {
-      return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, meta("fresh_conversion", "none recorded, and the original was not here to convert again (`ingest` records a comparison only when it finds a difference): this says nothing about the text against the original")] })];
+      if (unheld.has(id)) {
+        return [result({
+          ...shared, outcome: "unverifiable", reason: "original_not_held", locus: id, coverage: true,
+          evidence: [...evidence, ...upstreamWords,
+            meta("coverage", "not compared with its original: no copy of the original recorded for it is held on this computer, and no comparison is recorded"),
+            meta("supply_the_original", ORIGINAL_NOT_HELD_GUIDANCE),
+          ],
+        })];
+      }
+      return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, meta("fresh_conversion", "none recorded, and the original could not be converted again here (`ingest` records a comparison only when it finds a difference): this says nothing about the text against the original")] })];
     }
-    const run = runs.find((r) => currentRun(r.data!, text, tools));
+    const run = runs.find((r) => currentRun(r.data!, text, tools) && fullRun(r.data!, text));
     if (!run) {
       return [result({ ...shared, outcome: "unverifiable", reason: "comparison_stale", locus: id, evidence: [...evidence, at("comparison_file", runs[0]!.path)] })];
     }
     const pages = (Array.isArray(run.data!.pages) ? run.data!.pages : []).filter(isObject);
+    const parts = scopeIndexes(run.data!).length;
     const differing = pages.filter((p) => Number(p.differing_words) > 0);
     if (differing.length > 0) {
       const shown: Evidence[] = differing.slice(0, 5).flatMap((p) => (Array.isArray(p.differences) ? p.differences : []).filter(isObject).slice(0, 2).flatMap((d): Evidence[] => [
@@ -73,9 +77,9 @@ export function originalResults(corpus: Corpus, tools: Record<string, string>, f
       ]));
       return [result({
         ...shared, outcome: "fail", reason: "conversion_differs", locus: `${id}#conversion`,
-        evidence: [...evidence, at("comparison_file", run.path), meta("differing", `${differing.length} of ${pages.length} parts differ, at index ${differing.slice(0, 20).map((p) => String(p.index)).join(", ")}`), ...shown],
+        evidence: [...evidence, at("comparison_file", run.path), meta("differing", `${differing.length} of ${parts} parts differ, at index ${differing.slice(0, 20).map((p) => String(p.index)).join(", ")}`), ...shown],
       })];
     }
-    return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, at("comparison_file", run.path), meta("fresh_conversion", `all ${pages.length} parts agree with a fresh conversion of the original`)] })];
+    return [result({ ...shared, outcome: "pass", locus: id, evidence: [...evidence, ...upstreamWords, at("comparison_file", run.path), meta("fresh_conversion", `all ${parts} parts agree with a fresh conversion of the original`)] })];
   });
 }

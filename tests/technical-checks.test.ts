@@ -1,6 +1,3 @@
-// How the scripted checks read technical writing and web pages (FR-107; TCH-01
-// and TCH-03; CONTRACT-002 C, "Numbers left out" and "Web pages"). All sources
-// and pages here are invented.
 import { describe, expect, test } from "bun:test";
 import { planSourceText, readNumbers, renderReport, type Result, runChecks } from "@stemma/core";
 import { convertHtml } from "@stemma/extract";
@@ -23,7 +20,6 @@ const project = (records: Value[]): ProjectContent => ({
   sources: [], manuscript: [], research: [],
 });
 
-/** A project holding these records and, for each page, the text converted from it for that source. */
 function corpus(records: Value[], pages: { source: string; html: string }[] = []): Corpus {
   const content = project(records);
   pages.forEach(({ source: of, html }, n) => {
@@ -57,7 +53,6 @@ describe("numbers that are not figures (TCH-01)", () => {
   test("a word in the plural governs its list, and no more than the list", () => {
     expect(read("Versions 14, 15 and 16 are affected.")[0]).toEqual([]);
     expect(read("Sections 3–5 and versions 12 to 14 say so.")[0]).toEqual([]);
-    // Commas alone do not show that a list went on, and a singular word governs one number.
     expect(read("In versions 9, 40 clients failed.")).toEqual([["40"], ["9 version_word"]]);
     expect(read("Version 3 and 40 clients failed.")[0]).toEqual(["40"]);
   });
@@ -74,7 +69,6 @@ describe("numbers that are not figures (TCH-01)", () => {
     expect(read("It was 3.5 times faster in 16 trials.")[0]).toEqual(["3.5", "16"]);
     expect(read("In release 40% of requests failed, and versions 15 and 20 percent of them.")[0]).toEqual(["40%", "20"]);
     expect(read("The log held 1.250.000 rows, an iso 9 sample.")[0]).toEqual(["1.250.000", "9"]);
-    // Written once as a version and once on its own, it is looked for, and not listed as left out.
     expect(read("Version 16 ran on 16 machines.")).toEqual([["16"], []]);
   });
 
@@ -103,7 +97,6 @@ describe("numbers that are not figures (TCH-01)", () => {
     ], [{ source: "src-engine000001", html: "<main><h1>Locks</h1><p>The test saw 38 deadlocks.</p></main>" }]);
     const body = run(made);
     const found = of(made, "number.present");
-    // The second sentence has no figure to look for, so it has no result, and what it holds is listed.
     expect(found.map((r) => [r.outcome, r.reason_code, values(r, "figures"), values(r, "not_found")])).toEqual([["fail", "figure_absent", ["37"], ["37"]]]);
     expect(values(found[0]!, "left_out")[0]).toContain("13.2: it follows a word or sign for a section or chapter");
     expect(body.numbers_left_out!.map((n) => [n.subject, n.number, n.rule])).toEqual([
@@ -141,7 +134,6 @@ describe("web pages (TCH-03)", () => {
   });
 
   test("the site's title and the navigation corroborate nothing where the page has a heading of its own", () => {
-    // The record gives the site's name, which the HTML title and the menu both hold.
     const sitewide = checked(record("Invented Project"), page(SITE, "<h1>Release 9.6</h1><p>Text.</p>", "<p>Invented Project</p>"));
     expect(verdict(sitewide)).toEqual(["unverifiable", "not_found_in_copy", false]);
     expect([values(sitewide, "page_heading"), values(sitewide, "html_title")]).toEqual([["Release 9.6"], [SITE]]);
@@ -156,7 +148,6 @@ describe("web pages (TCH-03)", () => {
 
   test("without a level-1 heading, the HTML title corroborates when it is the whole title and this page's alone", () => {
     expect(verdict(checked(record("Invented Locks"), page("Invented Locks", "<p>Text.</p>")))).toEqual(["pass", "", false]);
-    // Another title, or the part of it before a colon, contradicts nothing and settles nothing.
     expect(verdict(checked(record("Invented Locks"), page(SITE, "<p>Text.</p>")))).toEqual(["unverifiable", "not_found_in_copy", false]);
     expect(verdict(checked(record("Invented Project"), page(SITE, "<p>Text.</p>")))).toEqual(["unverifiable", "not_found_in_copy", false]);
     const shared = checked(record("Invented Docs"), page("Invented Docs", "<p>One page.</p>"),
@@ -168,7 +159,6 @@ describe("web pages (TCH-03)", () => {
   test("a year only the navigation or a line of text gives is neither found nor a contradiction", () => {
     const found = checked(record("Invented Locks", { issued: { edtf: "1999" } }), page(SITE, "<h1>Invented Locks</h1><p>First printed, 1850.</p>"));
     expect(verdict(found)).toEqual(["unverifiable", "not_found_in_copy", false]);
-    // A date the page states about itself still contradicts the record.
     const dated = page(SITE, "<h1>Invented Locks</h1><p>Text.</p>").replace("<head>", '<head><meta name="citation_publication_date" content="1850-05-03">');
     expect(verdict(checked(record("Invented Locks", { issued: { edtf: "1999" } }), dated))).toEqual(["fail", "mismatch", true]);
   });

@@ -1,6 +1,3 @@
-// Open takeover items, grouped by what causes them (FR-93; CONTRACT-003 F7;
-// SD-015 BR-1526). Groups are computed from records on each call and never
-// saved. Grouping drops no item, and merges nothing.
 import { compareCodePoints, type Corpus, idOf, type LoadedFile } from "@stemma/records";
 import { active } from "./checks/bibliography.ts";
 
@@ -10,7 +7,6 @@ export interface TakeoverGroup {
   category: string;
   reason: string;
   count: number;
-  /** What the items are, in plain words. */
   label: string;
   next_step: string;
   items: TakeoverItem[];
@@ -18,11 +14,8 @@ export interface TakeoverGroup {
 
 export interface OpenTakeover {
   groups: TakeoverGroup[];
-  /** Reference-list items, from any batch, whose text as found is identical. Nothing is merged. */
   repeats: { as_found: string; items: string[] }[];
-  /** Bracketed years left as text. They ask for nothing, so they are counted and not grouped. */
   left_unlinked: { count: number; by_reason: Record<string, number> };
-  /** Those of them that may be citations: they name a listed first author and year, or are years kept apart from an author. */
   may_cite: TakeoverItem[];
 }
 
@@ -32,7 +25,6 @@ const BIND = `Where you know the source, name it with \`rounds choose --action b
 
 const WRITE_KEY = `${BIND} Where bind would lose words, add them to the record or the marker, or edit the chapter file and close the item.`;
 
-/** Label and next step by reason. A reason not listed is shown by its code. */
 const SAID: Record<string, [string, string]> = {
   list_entry: ["reference-list entries, each now a source holding only the entry's text, its author family names and its year",
     "Add a copy of each cited work with `source capture` and `source convert --source <id>`, or record its details with `source enrich`."],
@@ -121,12 +113,10 @@ const placed = (file: LoadedFile): TakeoverItem => {
   return { id: idOf(file)!, ...(position !== undefined ? { position } : {}), ...(found !== undefined ? { as_found: found } : {}) };
 };
 
-/** The paragraph a position names, and for a PDF place without one its page, so that places are listed in reading order. */
 const order = (item: TakeoverItem): [number, number] => [
   Number(/paragraph (\d+)/.exec(item.position ?? "")?.[1] ?? 0), Number(/page (\d+)/.exec(item.position ?? "")?.[1] ?? 0),
 ];
 
-/** Items with no applicable choice. `batches` limits the groups to some imports; repeats always look at every batch. */
 export function openTakeover(corpus: Corpus, batches?: string[]): OpenTakeover {
   const chosen = new Set(active(corpus, "round_choice").map((c) => c.data!.item));
   const open = active(corpus, "intake_item").filter((f) => !chosen.has(idOf(f)));
@@ -140,8 +130,6 @@ export function openTakeover(corpus: Corpus, batches?: string[]): OpenTakeover {
     const reason = String(file.data!.reason);
     if (category === "year_parenthesis") {
       unlinked[reason] = (unlinked[reason] ?? 0) + 1;
-      // Years kept apart from their author may cite a work even where no entry is found for them.
-      // So may brackets that only a PDF's layout kept from being linked.
       if (Array.isArray(file.data!.candidates) || reason === "kept_year" || reason === "uncertain_layout") mayCite.push(placed(file));
       continue;
     }

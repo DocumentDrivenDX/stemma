@@ -1,5 +1,3 @@
-// Fixed explanation templates (CONTRACT-002 C and E). They are filled only with
-// structured values such as field names, never with source or manuscript text.
 import { compareCodePoints, digest, type Problem, type ProblemCode } from "@stemma/records";
 import { type Evidence, KEYED_FROM, type Outcome, type Result } from "./report.ts";
 
@@ -35,6 +33,8 @@ const SUPPORT_WHY = "A quotation can be exact and the claim made from it still g
 const COORDINATE_WHY ="This output can disclose a restricted site's position. The scan cannot tell whether a site is restricted, so it warns about every coordinate it recognizes.";
 const RESTRICTED_WHY = "This output can disclose a restricted site's position: whoever is given the file, or a copy, build, or export of it, can read where the site is.";
 
+
+export const ORIGINAL_NOT_HELD_GUIDANCE = "If the source has a recorded address, run `ingest --fetch --actor <kind>:<name>`; it fetches the original into .stemma/originals/, so `check` converts it again. If you have a copy of the original on this computer, run `source verify <text id> --original <file> --actor <kind>:<name>`; it converts the copy again and records a comparison that `check` uses. Without either, obtain the original first; no other command makes `check` compare it.";
 
 export const TEMPLATES = {
   "record.valid:record_unreadable": explain(
@@ -397,6 +397,9 @@ export const TEMPLATES = {
   "source.original:text_not_held": explain(
     "A source file's text is not here, so it was not compared with its original.", ORIGINAL_WHY,
     ["See the source.pages finding for this source file."]),
+  "source.original:original_not_held": explain(
+    "No copy of a source file's original is held on this computer, and no comparison of it is recorded, so the text was not compared with its original.", ORIGINAL_WHY,
+    [ORIGINAL_NOT_HELD_GUIDANCE], ["verify_original"]),
   "source.original:check_error": CHECK_FAILED,
   "claim.complete:claim_incomplete": explain(
     "A claim in the ledger is incomplete: the evidence names what is missing of a note behind it, a confidence level and a reason.", CLAIM_WHY,
@@ -736,7 +739,6 @@ export const LINK_ID_WORDS = 'each entry of this list needs its own `lid`: a sho
 export const problemWords = (code: ProblemCode, field?: string): string =>
   (code === "missing_field" || code === "bad_link_id") && field?.endsWith("/lid") ? `${PROBLEMS[code]}: ${LINK_ID_WORDS}` : PROBLEMS[code];
 
-/** One sentence per rule, added to the evidence of a record.valid finding. */
 export const PROBLEMS: Record<ProblemCode, string> = {
   not_an_object: "expected a JSON object",
   missing_field: "a required field is missing",
@@ -770,6 +772,7 @@ export const PROBLEMS: Record<ProblemCode, string> = {
   bad_original: "a digital original is tied by digest and size, and a physical one by a description and where it is held",
   bad_page_label: "a page's label, its status, and how it was determined do not agree",
   bad_part: "the part is not in the source file format",
+  bad_scope: "a comparison's scope is one or more ranges of part indexes, sorted, each from no more than through, none overlapping and adjacent ones joined; it lists only parts inside it, and gives `part_set_sha256`, `words` and `agreed_words`, with no more agreed words than words",
   model_verification: "a model's review can only flag; it is never a person's verification",
   response_digest_mismatch: "the saved response does not match its digest",
   bad_repository_file: "a repository file names the repository by an http or https address with no user name, password or query, the full 40-digit commit, the file's path inside the repository, and its git blob id",
@@ -834,9 +837,7 @@ interface FindingParts {
   sentence?: Result["sentence"];
   item?: Result["item"];
   evidence?: Evidence[];
-  /** Nothing shows anything wrong: the result says only what was not covered. */
   coverage?: boolean;
-  /** The project text whose digest `locus` holds. Where it holds a restricted value, the key is replaced. */
   keyedFrom?: string[];
 }
 

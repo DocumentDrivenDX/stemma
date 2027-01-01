@@ -1,13 +1,10 @@
-// Download stamps (CONTRACT-007 I). Every stamp here is invented; the network
-// addresses are from ranges reserved for documentation, put together at run time
-// so that no address stands in the repository.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { CheckReport } from "@stemma/core";
 import { removeFromPieces, removeStamps, stampSpans } from "@stemma/extract";
 import { ISOLATION_FLAGS } from "../packages/cli/src/runtime.ts";
-import { builtCli, temporary } from "./helpers.ts";
+import { builtCli, slashed, temporary } from "./helpers.ts";
 import { makePdf } from "./pdf.ts";
 
 const V4 = [192, 0, 2, 77].join(".");
@@ -67,8 +64,7 @@ describe("download stamps in a captured source", () => {
   };
   const AUTHOR = ["--actor", "person:author"];
   const everything = () => [...new Bun.Glob("**/*").scanSync({ cwd: project, dot: true, onlyFiles: true })]
-    // The cache of originals is ignored by git and holds the original as it was served.
-    .filter((f) => !f.startsWith(".stemma/originals/"))
+    .map(slashed).filter((f) => !f.startsWith(".stemma/originals/"))
     .map((f) => readFileSync(join(project, f), "utf8")).join("\n");
   const file = (name: string, content: string | Uint8Array) => {
     writeFileSync(join(base, name), content);

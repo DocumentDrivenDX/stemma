@@ -1,7 +1,3 @@
-// `report record` (CONTRACT-002 B11; FR-105): the records behind a report in one
-// run. Valid entries are written unreviewed with their quotations copied, each
-// other entry is said with why, and nothing is filled in with a guess. All text
-// is invented.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -70,7 +66,6 @@ describe("one run makes the records a file lists", () => {
     const after = loadCorpus({ ...from, records: [...from.records, ...result.files.map((f) => ({ path: f.path, bytes: new TextEncoder().encode(f.text) }))] });
     const { body } = runChecks(after, { stemma: "9" });
     expect(body.results.filter((r) => r.open && (r.check === "record.valid" || r.check === "quote.present"))).toEqual([]);
-    // The claim has no confidence or reason, which is a finding of its own and blocked nothing.
     expect(body.results.some((r) => r.open && r.check === "claim.complete")).toBe(true);
   });
 });

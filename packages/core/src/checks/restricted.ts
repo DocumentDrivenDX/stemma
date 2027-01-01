@@ -1,7 +1,3 @@
-// restricted.leak (CONTRACT-002 C, "Restricted values"): stored restricted
-// values written in project files, and restricted records that still hold their
-// geometry. A finding gives the file and position and nothing else. The same
-// rule takes any such value out of what the other checks report.
 import { canonical, compareCodePoints, type Corpus, digest, hidesGeometry, idOf, isObject, isRetired, maybeRestricted, type SourceFile } from "@stemma/records";
 import { result, sortResults } from "../findings.ts";
 import { HIDDEN_KEY, KEYED_FROM, type ReportBody, type Result } from "../report.ts";
@@ -12,13 +8,8 @@ const CHECK = "restricted.leak";
 
 const locations = (corpus: Corpus) => corpus.records.filter((f) => f.state === "ok" && f.data?.kind === "place_location");
 
-/** Whether any record says a site is restricted, retired ones too: retiring a record releases nothing. */
 export const needsStore = (corpus: Corpus): boolean => locations(corpus).some((f) => maybeRestricted(f.data!));
 
-/**
- * The entries whose values are to be looked for: all but those of a location a
- * person has since made public. An entry whose record is gone is still looked for.
- */
 export function guardedEntries(corpus: Corpus, store: RestrictedRead): RestrictedEntry[] {
   const open = new Set(locations(corpus).filter((f) => !isRetired(f.data!) && !maybeRestricted(f.data!)).map((f) => idOf(f)));
   return store.entries.filter((e) => !open.has(e.location_id));
@@ -93,13 +84,8 @@ export function restrictedResults(corpus: Corpus, store: RestrictedRead): Result
 
 export const WITHHELD_VALUE = "(withheld: it holds part of a restricted location's value)";
 
-/**
- * The parts of a report that quote or name what the project's files hold. A
- * build's notes name keys, terms and paths, and the inputs name files.
- */
 const QUOTING = ["results", "unreviewed", "verification", "not_quotes", "numbers_left_out", "takeover", "build", "inputs", "changed"] as const;
 
-/** Replaces each string that could hold part of a value, and says that it did. */
 function cleaner(matcher: RestrictedMatcher) {
   const state = { withheld: false };
   const clean = (value: unknown): unknown => {
@@ -114,11 +100,6 @@ function cleaner(matcher: RestrictedMatcher) {
   return { state, clean };
 }
 
-/**
- * What can be compared without reading the store: the geometry that restricted
- * records still hold, which no output may repeat. A program that may not read
- * the store guards with this. A value that only the store holds is not in it.
- */
 export const recordedRestricted = (corpus: Corpus): RestrictedRead => ({
   present: false, unreadable: [],
   entries: locations(corpus).filter((f) => hidesGeometry(f.data!)).flatMap((f) => {
@@ -127,17 +108,11 @@ export const recordedRestricted = (corpus: Corpus): RestrictedRead => ({
   }),
 });
 
-/** Any value that is about to be shown or written, with each such string replaced. */
 export function withholdValues<T>(value: T, corpus: Corpus, store: RestrictedRead): T {
   const matcher = restrictedMatcher(guardedEntries(corpus, store));
   return matcher.empty ? value : cleaner(matcher).clean(value) as T;
 }
 
-/**
- * Gives each withheld finding a key made only from its check, its subject as it
- * is now shown, and its place among the withheld findings that share both. Their
- * order comes from what is shown, never from the keys they had.
- */
 function rekey(results: Result[]): Result[] {
   const shown = (r: Result): string => {
     const { finding_key: _, ...rest } = r;
@@ -158,12 +133,10 @@ function rekey(results: Result[]): Result[] {
 function withholdResults(results: Result[], matcher: RestrictedMatcher): Result[] {
   const { state, clean } = cleaner(matcher);
   return rekey(results.map((found) => {
-    // Fixed template text is Stemma's own, and keys and digests hold no number as written.
     const { message, why, suggestions, finding_key, item, sentence, [KEYED_FROM]: keyedFrom, [HIDDEN_KEY]: hidden, ...rest } = found;
     state.withheld = false;
     const quoted = sentence === undefined ? undefined : clean(sentence);
     const cleaned = clean(rest) as typeof rest;
-    // The key may hold a digest of text that the finding itself does not quote.
     const withheld = state.withheld || rest.withheld === true || (keyedFrom ?? []).some((text) => matcher.touches(text));
     return {
       ...cleaned, message, why, suggestions, finding_key,
@@ -174,18 +147,11 @@ function withholdResults(results: Result[], matcher: RestrictedMatcher): Result[
   }));
 }
 
-/** Results made outside `runChecks`, as a report would show them. */
 export function withholdFindings(results: Result[], corpus: Corpus, store: RestrictedRead): Result[] {
   const matcher = restrictedMatcher(guardedEntries(corpus, store));
   return matcher.empty ? results : withholdResults(results, matcher);
 }
 
-/**
- * No report field holds a restricted value (CONTRACT-002 E1). Where one could,
- * the whole string is withheld, and a finding whose text was withheld loses the
- * digests made from that text, its finding key's among them, which would let a
- * guess be tested.
- */
 export function withholdRestricted(body: ReportBody, corpus: Corpus, store: RestrictedRead): ReportBody {
   const matcher = restrictedMatcher(guardedEntries(corpus, store));
   if (matcher.empty) return body;

@@ -108,8 +108,6 @@ describe("catalog reader and record commands", () => {
     const result = await run(["record", "add", "citation", "--input", "add.json", "--project", root]);
     expect(result.code, result.out + result.err).toBe(0);
     expect(readFileSync(join(root, ".gitattributes"), "utf8")).toContain("catalog/seg-*.jsonl text eol=lf");
-    // Receipts written with an older realpath spelling still belong to this
-    // worktree. This also models the short/long spelling change on Windows.
     const pendingPath = join(root, ".stemma/pending-catalog.json");
     const receipt = JSON.parse(readFileSync(pendingPath, "utf8"));
     receipt.worktree = `${root}/.`;
@@ -255,7 +253,6 @@ describe("catalog reader and record commands", () => {
     const keep = ["record", "edit", firstId, "--keep", edit, "--actor", "person:Fixture", "--project", root, "--format", "json"];
     const kept = await run(keep);
     expect(kept.code, kept.out + kept.err).toBe(0);
-    // Put the exact reverted line back on the branch and commit only that segment.
     putSegment(root, line);
     git(root, "add", segment);
     git(root, "commit", "-m", "Returned original line");

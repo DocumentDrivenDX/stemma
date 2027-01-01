@@ -1,9 +1,3 @@
-// Decodes the reference data embedded in Zotero, Mendeley, and EndNote fields
-// (CONTRACT-003 F2; SD-015, Word reader; BR-1507). The data is the tool's claim,
-// never verified. These forms come from research reading: none has been tested
-// on a file those tools saved, so each variant is `untested`. A field that does
-// not have one of these forms is returned undecoded, with why. Nothing in a
-// field is run or fetched.
 import { isObject, type Json, type JsonObject, LOCATOR_TERMS } from "@stemma/records";
 import { parseCslJson } from "./legacy-csl.ts";
 import { mapEntry } from "./legacy-map.ts";
@@ -14,11 +8,8 @@ import { overLimit, WordError, type WordLimits } from "./word-zip.ts";
 
 export type FieldTool = "zotero" | "mendeley" | "endnote";
 
-/** One work a field cites, with what the field says of this citation of it. */
 export interface FieldItem {
-  /** The values, read the way a source record holds them. */
   record: JsonObject;
-  /** The native values kept with a source made from this item. Values that look like a local path are left out. */
   preserved: { type?: string; fields: JsonObject[] };
   locator?: { label: string; value: string };
   prefix?: string;
@@ -28,9 +19,7 @@ export interface FieldItem {
 
 export type FieldData =
   | { state: "citation"; tool: FieldTool; variant: string; items: FieldItem[] }
-  /** A reference manager's own reference list. Its text is read like any other. */
   | { state: "bibliography" }
-  /** The second half of another field, which was read with it. */
   | { state: "part" }
   | { state: "undecoded"; why: string };
 
@@ -43,7 +32,6 @@ const text = (value: Json | undefined): string | undefined => {
   return out === "" ? undefined : out;
 };
 
-/** Refuses JSON nested past the cap before it is parsed. */
 function shallow(source: string): void {
   let depth = 0;
   let quoted = false;
@@ -59,7 +47,6 @@ function shallow(source: string): void {
   }
 }
 
-/** One CSL item as record fields, through the same reader and mapping as a CSL-JSON library. */
 function fromCsl(item: JsonObject): Pick<FieldItem, "record" | "preserved"> | undefined {
   let parsed;
   try {
@@ -80,7 +67,6 @@ function fromCsl(item: JsonObject): Pick<FieldItem, "record" | "preserved"> | un
   };
 }
 
-/** The citation JSON that Zotero and Mendeley both use. */
 function citationJson(source: string, tool: FieldTool, variant: string): FieldData {
   shallow(source);
   let data: Json;
@@ -111,7 +97,6 @@ function citationJson(source: string, tool: FieldTool, variant: string): FieldDa
   return items.length === 0 ? undecoded("its data names no work") : { state: "citation", tool, variant, items };
 }
 
-/** The JSON object that starts at the first brace of an instruction and ends at its last. */
 function braced(instruction: string): string | undefined {
   const from = instruction.indexOf("{");
   const to = instruction.lastIndexOf("}");
@@ -130,9 +115,6 @@ function fromBase64(source: string): string | undefined {
   }
 }
 
-// ---- EndNote ----
-
-/** All the text under an element: EndNote wraps values in `style` elements. */
 const inside = (element: XmlElement | undefined): string =>
   element ? element.children.map((c) => (isElement(c) ? inside(c) : c.text)).join("") : "";
 
@@ -147,11 +129,9 @@ const ENDNOTE_TYPES: Record<string, string> = {
 
 const person = (name: string): JsonObject => {
   const [family, given, ...rest] = name.split(",").map((p) => p.trim());
-  // EndNote ends a corporate name with a comma.
   return given && family && rest.length === 0 ? { family, given } : { literal: name.replace(/,\s*$/, "").trim() };
 };
 
-/** One `record` element as a CSL item. Only the values named here are read: others can hold paths on a computer. */
 function endnoteItem(record: XmlElement): JsonObject {
   const value = (...path: string[]) => inside(at(record, ...path)).trim();
   const type = ENDNOTE_TYPES[at(record, "ref-type")?.attrs.name ?? ""];
@@ -181,7 +161,6 @@ function endnoteItem(record: XmlElement): JsonObject {
   put("page", value("pages"));
   put("edition", value("edition"));
   put("DOI", value("electronic-resource-num"));
-  // For an article, EndNote keeps the ISSN here.
   if (book) put("ISBN", value("isbn"));
   return out;
 }
@@ -224,7 +203,6 @@ function endnote(field: WordField, fields: WordField[], limits: WordLimits): Fie
   const from = instruction.indexOf("<EndNote>");
   const to = instruction.lastIndexOf("</EndNote>");
   if (from >= 0 && to > from) return endnoteXml(instruction.slice(from, to + "</EndNote>".length), "EndNote citation field, XML in its instruction", limits);
-  // A long citation keeps its XML as field data, its own or that of the field nested in it, which closes first.
   const nested = fields[fields.indexOf(field) - 1];
   const stored = field.data ?? (nested && /^ADDIN\s+EN\.CITE\.DATA/i.test(nested.instruction.trim()) ? nested.data : undefined);
   if (stored === undefined) return undecoded("its data is not in the field");
@@ -232,7 +210,6 @@ function endnote(field: WordField, fields: WordField[], limits: WordLimits): Fie
   return xml === undefined ? undecoded("its stored data cannot be decoded") : endnoteXml(xml, "EndNote citation field, XML in its field data", limits);
 }
 
-/** What one field holds. `fields` is every field of the file, as the reader listed them. */
 export function decodeField(field: WordField, fields: WordField[], limits: WordLimits): FieldData {
   const instruction = field.instruction.trim();
   if (field.form === "bookmark") return undecoded("a citation kept as a bookmark stores its data elsewhere in the file, which is not read");

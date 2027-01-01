@@ -1,8 +1,3 @@
-// `source refetch` (FR-99; CONTRACT-002 B2, "Fetching web pages again"): ask
-// each web page's address again, keep a page that changed as a new capture
-// beside the old one, and report what changed and where each passage's words
-// stand now. It is a report: it moves, changes and blocks nothing, and the old
-// captures and their passages keep checking.
 import { createHash } from "node:crypto";
 import { assertValid, findSource, InvalidInput, printable, searchPassages, SourceTexts } from "@stemma/core";
 import { pageDatesIn, pageDateWords } from "@stemma/extract";
@@ -35,7 +30,6 @@ const captureOf = (data: JsonObject): Capture => ({
   page_dates: list(data.page_dates),
 });
 
-/** What a person recorded as the work's date on the source record, as it is written there. */
 function issuedOf(source: JsonObject | undefined): string | undefined {
   const issued = source?.issued;
   if (!isObject(issued)) return undefined;
@@ -43,7 +37,6 @@ function issuedOf(source: JsonObject | undefined): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-/** The web pages captured from an address, by source and address, each with its captures oldest first. */
 function pagesOf(corpus: Corpus, sources: Set<string> | undefined): { source: string; url: string; captures: JsonObject[] }[] {
   const groups = new Map<string, { source: string; url: string; captures: JsonObject[] }>();
   for (const file of corpus.records) {
@@ -60,7 +53,6 @@ function pagesOf(corpus: Corpus, sources: Set<string> | undefined): { source: st
   return ordered.sort((a, b) => a.source.localeCompare(b.source) || a.url.localeCompare(b.url));
 }
 
-/** Where each passage on an earlier capture's text stands in the text the page gives now. */
 function comparePassages(corpus: Corpus, source: string, captures: JsonObject[], now: string): PassageResult[] {
   const digests = new Set(captures.map((c) => String(c.sha256)));
   const earlier = new Set([...corpus.texts].filter(([, t]) => t.manifest.data!.source === source && !isRetired(t.manifest.data!)
@@ -104,7 +96,6 @@ async function refetchPage(root: string, actor: { kind: "person" | "model" | "so
   const sha256 = createHash("sha256").update(response.bytes).digest("hex");
   if (sha256 === latest.sha256) {
     cacheOriginal(root, response.bytes, sha256);
-    // The same bytes state the same dates, so they are added where the capture holds none; nothing else is changed.
     const dates = pageDatesIn(response.bytes, String(latest.media_type));
     const add = !Array.isArray(latest.page_dates) && dates.length > 0;
     if (add) {
@@ -117,7 +108,6 @@ async function refetchPage(root: string, actor: { kind: "person" | "model" | "so
   const type = mediaType(response.bytes, new URL(response.url).pathname);
   if (!type) return { ...base, status: "changed", reason: "The page now gives a kind of file Stemma does not read, so nothing was written." };
   const original = { bytes: response.bytes, sha256, size: response.bytes.length, media_type: type };
-  // Only a rule reads the new capture's version; a version a person stated for an earlier one says nothing about this one.
   const version = readVersion([page.url, response.url]);
   const dates = pageDatesIn(response.bytes, type).map((d) => ({ ...d }));
   const retrieved = stamp();

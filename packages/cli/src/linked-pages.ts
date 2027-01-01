@@ -1,7 +1,3 @@
-// The linked rendering (CONTRACT-006 H): the same book typeset again with a link
-// around each sentence's words, where those links lie on its pages, and how its
-// lines compare with the PDF made without them. The pinned pdf.js reads both
-// PDFs, which the pinned Typst has just written.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -16,9 +12,7 @@ import { quietly } from "./figure-images.ts";
 interface ReadPage {
   width: number;
   height: number;
-  /** Each line of the page's text with its height, its white space left out. */
   lines: string[];
-  /** The linked sentences' numbers, with where each piece of their links lies. */
   links: { sentence: number; region: Omit<PageRegion, "page"> }[];
 }
 
@@ -28,7 +22,6 @@ function linesOf(items: unknown[]): string[] {
   const lines = new Map<number, [number, string][]>();
   for (const item of items as { str?: string; transform?: number[] }[]) {
     if (item.str === undefined || item.str.trim() === "") continue;
-    // Heights to the half point.
     const at = Math.round(item.transform![5]! * 2) / 2;
     lines.set(at, [...lines.get(at) ?? [], [item.transform![4]!, item.str]]);
   }
@@ -50,7 +43,6 @@ async function readPages(path: string): Promise<ReadPage[]> {
           const address = annotation.unsafeUrl ?? annotation.url;
           if (!address?.startsWith(SENTENCE_LINK)) continue;
           const sentence = Number(address.slice(SENTENCE_LINK.length));
-          // A link broken over lines may be one annotation with a quadrilateral for each line.
           const quads = annotation.quadPoints && annotation.quadPoints.length >= 8 ? annotation.quadPoints : undefined;
           const boxes = quads
             ? Array.from({ length: Math.floor(quads.length / 8) }, (_, i) => {
@@ -85,11 +77,6 @@ export function comparePages(linked: string[][], print: string[][]): PageCompari
   return { state: differing.length === 0 ? "same_lines" : "differs", pages_differing: differing };
 }
 
-/**
- * Typesets the linked rendering of a book into `staging`, where the book's own
- * `book.pdf` and the copies of its images already are, and gives the map of its
- * sentences. `linked` is the same book built with links.
- */
 export async function linkedPages(
   corpus: Corpus, linked: Book, mode: PageKind, made: { dataIdentity: string; version: string }, typst: string, staging: string,
 ): Promise<SentencePages> {

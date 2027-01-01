@@ -1,6 +1,3 @@
-// Another program takes the port of a served explorer open in headless Chromium
-// (US-119-AC10). Without the browser (./scripts/dev.sh browsers) these tests are
-// skipped, and say so.
 import { afterAll, describe, expect, test } from "bun:test";
 import { pathToFileURL } from "node:url";
 import { endRuns } from "./browse-run.ts";
@@ -46,8 +43,6 @@ describe.skipIf(!browser)("US-119-AC10 another program that takes the port", () 
       });
       await page.goto(pathToFileURL(info.launch_file).href);
       await opening(page).waitFor();
-      // Past the page's next poll, on its clock; that poll is answered before the server stops,
-      // so that no call of the page's is left on its way to the stopped server.
       await page.clock.runFor(2500);
       while (genuine.length < 2) await Bun.sleep(10);
       await genuine.at(-1);
@@ -71,7 +66,6 @@ describe.skipIf(!browser)("US-119-AC10 another program that takes the port", () 
       let release!: () => void;
       const held = new Promise<void>((resolve) => (release = resolve));
       let holding = false;
-      // The shell and script come from Stemma; the named call is held until the port has changed hands.
       await page.route(`**${first}`, async (route) => {
         holding = true;
         await held;

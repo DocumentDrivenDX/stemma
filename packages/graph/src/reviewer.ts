@@ -1,14 +1,6 @@
-// The reviewer allow list and the chapter scope (CONTRACT-005 E; FR-46, FR-64).
-// A reviewer export holds only the kinds and fields named here: a new kind or
-// field is not in it until it is added. Every string kept passes through the
-// reviewer scrub. Source text has no field here at all: no passage quotation or
-// context, note text, quotation typed in a citation, citing sentence,
-// support-record text, saved lookup, manuscript origin, rights note, or the
-// words of a note on a finding.
 import { BIBLIOGRAPHY_FIELDS, type ReviewerScrub, stringsOf } from "@stemma/core";
 import { type Corpus, hidesGeometry, idOf, isObject, isRetired, type Json, type JsonObject } from "@stemma/records";
 
-/** `meta` is a name, title, locator, code or ID. `prose` is words that can copy a source. An object lists what of a value is kept. */
 export type Allow = "meta" | "prose" | { readonly [field: string]: Allow };
 
 const NAME_PARTS: Allow = { family: "meta", given: "meta", particle: "meta", suffix: "meta", literal: "meta" };
@@ -53,10 +45,8 @@ export const REVIEWER_ALLOW: Record<string, Allow> = {
   },
 };
 
-/** A note on one of these points at a coordinate, so a reviewer export holds none. */
 const POINTING_CHECKS = new Set(["restricted.leak", "coordinate.stray"]);
 
-/** The fields every record needs for the projection to read it. Neither holds a word of the project. */
 const STRUCTURAL = ["schema", "id", "kind"];
 
 function kept(value: Json, allow: Allow, scrub: ReviewerScrub): Json | undefined {
@@ -68,7 +58,6 @@ function kept(value: Json, allow: Allow, scrub: ReviewerScrub): Json | undefined
   }
   if (typeof allow === "string") {
     if (typeof value === "string") return allow === "prose" ? scrub.prose(value) : scrub.meta(value);
-    // A number or true and false, never an object: a field that holds more than it should is left out.
     return typeof value === "number" || typeof value === "boolean" ? value : undefined;
   }
   if (!isObject(value)) return undefined;
@@ -80,14 +69,12 @@ function kept(value: Json, allow: Allow, scrub: ReviewerScrub): Json | undefined
   return out;
 }
 
-/** The record as a reviewer export may hold it, or nothing where it holds none of its kind. */
 export function reviewerRecord(data: JsonObject, scrub: ReviewerScrub): JsonObject | undefined {
   const kind = String(data.kind);
   const allow = Object.hasOwn(REVIEWER_ALLOW, kind) ? REVIEWER_ALLOW[kind]! : undefined;
   if (!allow) return undefined;
   if (kind === "annotation" && POINTING_CHECKS.has(String(data.check))) return undefined;
   let input = data;
-  // Only the broad area a person chose to release, or nothing: however the mark is spelled.
   if (kind === "place_location" && hidesGeometry(data)) {
     const { geometry: _, ...rest } = data;
     input = rest;
@@ -100,13 +87,11 @@ export function reviewerRecord(data: JsonObject, scrub: ReviewerScrub): JsonObje
   return out;
 }
 
-/** How many of a record's own fields a reviewer export leaves out. Bookkeeping fields are not counted. */
 export function fieldsWithheld(data: JsonObject, out: JsonObject): number {
   const bookkeeping = new Set([...STRUCTURAL, "created", "changed", "review", "retired", "legacy", "x"]);
   return Object.keys(data).filter((name) => !bookkeeping.has(name) && out[name] === undefined).length;
 }
 
-/** The strings a reviewer export may take from the records, so that source text is read once for all of them. */
 export function reviewerStrings(corpus: Corpus): string[] {
   return corpus.records.flatMap((f) => (f.data && Object.hasOwn(REVIEWER_ALLOW, String(f.data.kind)) ? stringsOf(f.data) : []));
 }
@@ -114,11 +99,6 @@ export function reviewerStrings(corpus: Corpus): string[] {
 const list = (value: Json | undefined): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
 const one = (value: Json | undefined): string[] => (typeof value === "string" ? [value] : []);
 
-/**
- * What a chapter's export holds (CONTRACT-005 E): the chapter, its claims,
- * their attestations, inferences, evidence chains, constructs, and places. The
- * chapter's claims are those that name it and those its citations name.
- */
 export function chapterScope(corpus: Corpus, chapter: string): Set<string> {
   const live = corpus.records.flatMap((f) => (f.state === "ok" && f.data && idOf(f) !== undefined && !isRetired(f.data) ? [f.data] : []));
   const byId = new Map(live.map((d) => [String(d.id), d]));
@@ -160,7 +140,6 @@ export function chapterScope(corpus: Corpus, chapter: string): Set<string> {
       case "place_name": case "place_location": add(...list(d.evidence)); break;
       default: break;
     }
-    // What is said of an included item and where it is.
     add(...of(`about ${id}`));
   }
   for (const d of live) {

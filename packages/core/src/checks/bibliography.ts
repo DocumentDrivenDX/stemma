@@ -1,5 +1,3 @@
-// cite.key and bib.uncited over what the project cites: its manuscript files
-// when it has them, and otherwise its citation records (CONTRACT-002 C).
 import { citationKeys, type Corpus, idOf, isObject, isRetired, type JsonObject, type LoadedFile } from "@stemma/records";
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
@@ -10,7 +8,6 @@ import { subjectOf } from "./records.ts";
 
 export const hasManuscript = (corpus: Corpus): boolean => corpus.manuscript.some((f) => f.path.endsWith(".md"));
 
-/** Records of a kind that can be read and are not retired. */
 export const active = activeRecords;
 
 const unreadableIn = (corpus: Corpus, directory: string): boolean => once(corpus, `unreadable in ${directory}`, () =>
@@ -18,11 +15,9 @@ const unreadableIn = (corpus: Corpus, directory: string): boolean => once(corpus
 
 interface Resolution { citation: LoadedFile; key?: string; matches: LoadedFile[] }
 
-/** The sources in effect that hold each key, aliases included. */
 export const sourcesByKey = (corpus: Corpus): Map<string, LoadedFile[]> =>
   once(corpus, "sources by key", () => grouped(active(corpus, "source"), (s) => citationKeys(s.data!)));
 
-/** Each citation with the sources in effect that it names. The list is made once and shared. */
 export const resolveCitations = (corpus: Corpus): Resolution[] => once(corpus, "resolved citations", () => {
   const byKey = sourcesByKey(corpus);
   const byId = grouped<unknown, LoadedFile>(active(corpus, "source"), (s) => [idOf(s)]);
@@ -33,7 +28,6 @@ export const resolveCitations = (corpus: Corpus): Resolution[] => once(corpus, "
   });
 });
 
-/** A source as it stands now: a retired one that names a replacement is that replacement. */
 export function currentSource(corpus: Corpus, id: string): LoadedFile | undefined {
   const seen = new Set<string>();
   let file = corpus.byId.get(id);
@@ -53,7 +47,6 @@ const currentId = (corpus: Corpus, id: string): string => {
 export function listedSources(corpus: Corpus): LoadedFile[] {
   const list = corpus.settings.data?.bibliography_include;
   if (!Array.isArray(list)) return [];
-  // A listed ID that is not a source is record.valid's finding, not this one's.
   return [...new Set(list)].flatMap((id) => {
     const file = typeof id === "string" ? corpus.byId.get(id) : undefined;
     return file?.data?.kind === "source" ? [file] : [];
@@ -64,7 +57,6 @@ export function citeKeyResults(corpus: Corpus): Result[] {
   const allSources = corpus.records.filter((f) => f.state === "ok" && f.data?.kind === "source");
   return cited(corpus).uses.map((use) => {
     const { key, matches, sentence } = use;
-    // What a record says of itself. A chapter file's citation says it in its place there.
     const data: JsonObject = use.written ? {} : use.record!.data!;
     const evidence: Evidence[] = [...use.where];
     if (key !== undefined) evidence.push({ name: "key", class: "manuscript", value: key });
@@ -81,7 +73,6 @@ export function citeKeyResults(corpus: Corpus): Result[] {
       ...(use.item ? { item: use.item } : {}), ...(sentence ? { sentence } : {}), ...(only ? { source: only } : {}),
     };
     if (only) return result({ ...common, outcome: "pass" });
-    // `?` is a reference takeover could not tie to a source (CONTRACT-006 C).
     if (use.written && key === "?") {
       const found = use.record?.data?.as_found;
       if (typeof found === "string") evidence.push({ name: "as_found", class: "manuscript", value: found });
@@ -107,7 +98,6 @@ export function citeKeyResults(corpus: Corpus): Result[] {
   });
 }
 
-/** Said in place of the usual advice, and word for word, so that these sources form a group of their own. */
 const LEFT_AS_TEXT = "Do not remove these yet: takeover left text unlinked that names the first author and year (see \"left as text\"). If that text cites the work, cite it there.";
 
 export function uncitedResults(corpus: Corpus): Result[] {
@@ -115,7 +105,6 @@ export function uncitedResults(corpus: Corpus): Result[] {
   const gap = unreadManuscript(corpus).length > 0;
   const named = new Set(citedForCertain(corpus).flatMap((u) => (u.matches.length === 1 ? [idOf(u.matches[0]!)] : [])));
   const leftAsText = new Map<string, string[]>();
-  // A round that settles a bracket ends the hint, and one that binds its entry to another source takes the hint along.
   const settled = new Set(active(corpus, "round_choice").map((c) => c.data!.item));
   for (const file of active(corpus, "intake_item").filter((f) => f.data!.category === "year_parenthesis" && Array.isArray(f.data!.candidates) && !settled.has(idOf(f)))) {
     for (const source of new Set((file.data!.candidates as string[]).map((id) => currentId(corpus, id)))) {

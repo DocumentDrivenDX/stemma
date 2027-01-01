@@ -1,5 +1,3 @@
-// Shared by the sources-*.test.ts files: the built command line, and an invented
-// project and book to run it against.
 import { beforeAll, expect } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -9,7 +7,6 @@ import { builtCli, slashed, temporary } from "./helpers.ts";
 import { makePdf } from "./pdf.ts";
 
 let cli = "";
-/** Each test file that runs the command line calls this once, at its top level. */
 export function bundleCli(): void {
   beforeAll(async () => {
     cli = await builtCli(join(temporary(), "dist"));
@@ -83,7 +80,6 @@ export const PAGES = [
 ];
 export const reefPdf = () => makePdf({ pages: PAGES });
 
-/** A captured, labelled, five-page invented book. */
 export function reef(more: Record<string, unknown> = {}) {
   const book = new Book();
   const source = book.source("author1850", { contributions: [{ lid: "a", role: "author", as_printed: { family: "Author", given: "A. N." } }], issued: { edtf: "1850" }, ...more });

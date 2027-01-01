@@ -1,16 +1,9 @@
-// Draws the diagrams of lib/graphs.ts with umf-visual 0.7.0 and the Lini 1.1.0
-// runtime it carries. Only website/generate.ts imports this, and only when it
-// draws: loading umf-visual takes several seconds. The renderer is the
-// library's own, which checks the runtime files' hashes, fails on any Lini
-// diagnostic, a warning included, and checks the SVG. It fetches the runtime
-// over HTTP, so a server on this computer hands it the installed files.
 import { dirname, join, sep } from "node:path";
 import { createVisualDocument } from "@documentdrivendx/umf-visual";
 import { renderLiniPresentation } from "@documentdrivendx/umf-visual/renderers/lini";
 import { type Diagram, DIAGRAMS, LONGEST_LABEL } from "./graphs.ts";
 import { treat } from "./svg.ts";
 
-/** The visual model version that lays boxes on a grid. */
 const MODEL = "1.4.0";
 
 async function draw(d: Diagram, order: string[] | undefined, columns: number, key: string, runtimeBaseUrl: string): Promise<string> {
@@ -38,7 +31,6 @@ async function draw(d: Diagram, order: string[] | undefined, columns: number, ke
   });
 }
 
-/** Every drawing, by file name. */
 export async function renderDiagrams(): Promise<Map<string, string>> {
   const runtime = dirname(Bun.resolveSync("@documentdrivendx/umf-visual/renderers/lini/assets/lini_wasm.js", import.meta.dir));
   const server = Bun.serve({

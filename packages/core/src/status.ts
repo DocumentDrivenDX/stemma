@@ -1,7 +1,3 @@
-// The status of passages and sources for scripts (CONTRACT-002 B16; FR-110).
-// A report, not a gate: it reads the records and the source files held here,
-// writes nothing, and its answer never decides an exit code. Its JSON is a
-// versioned interface; within a version no field is renamed or removed.
 import { canonical, compareCodePoints, type Corpus, idOf, isObject, isRetired, type Json, type JsonObject, type LoadedFile, type LoadedText } from "@stemma/records";
 import { activeWhere } from "./corpus-index.ts";
 import { sourcesByKey } from "./checks/bibliography.ts";
@@ -90,7 +86,6 @@ const capturedAt = (loaded: LoadedText): string | null => {
   return (isObject(data.original) ? text(data.original.acquired_at) : null) ?? recordedOf(data).at;
 };
 
-/** Earlier first; a capture with no time last; then by ID. */
 const byTime = (a: { captured_at: string | null; text: string }, b: { captured_at: string | null; text: string }): number => {
   const [x, y] = [a.captured_at === null ? Infinity : Date.parse(a.captured_at), b.captured_at === null ? Infinity : Date.parse(b.captured_at)];
   return x !== y ? (x < y ? -1 : 1) : compareCodePoints(a.text, b.text);
@@ -114,20 +109,16 @@ function captureOf(corpus: Corpus, id: string): Capture {
     obtained_from: text(original.obtained_from),
     original_sha256: digests,
     upstream: upstream ? { id: idOf(upstream)!, url: text(upstream.data!.url), retrieved_at: text(upstream.data!.retrieved_at) } : null,
-    // A source file takes its original's upstream version; only where it holds none is the upstream's given.
     version: version ?? (upstream ? text(upstream.data!.version) : null),
     version_basis: version !== null ? text(original.version_basis) : upstream && text(upstream.data!.version) !== null ? text(upstream.data!.version_basis) : null,
   };
 }
 
-/** The source files in effect of a source, oldest first. */
 const capturesOf = (corpus: Corpus, texts: SourceTexts, source: string): Capture[] =>
   texts.idsOf(source).map((id) => captureOf(corpus, id)).sort(byTime);
 
-/** Outcomes of a person's review that accept the words as recorded (B16). */
 const ACCEPTING = new Set(["agrees", "corrected"]);
 
-/** A person's reviews of the source file that cover the passage (B16, "A person's review"). */
 function personReviews(corpus: Corpus, passage: JsonObject, id: string): { reviewed: boolean | null; reviews: PersonReview[] } {
   const indexes = anchorsOf(passage).map((a) => Number(a.index));
   const loaded = corpus.texts.get(String(passage.text));
@@ -149,8 +140,6 @@ function personReviews(corpus: Corpus, passage: JsonObject, id: string): { revie
       };
     })
     .sort((a, b) => compareCodePoints(a.id, b.id));
-  // Only a review that accepts the passage's words makes it reviewed (B16); one
-  // that disagrees or flags is still listed, with its outcome.
   const accepting = reviews.filter((r) => ACCEPTING.has(r.outcome));
   const reviewed = accepting.some((r) => r.current === true) ? true : accepting.some((r) => r.current === null) ? null : false;
   return { reviewed, reviews };
@@ -158,7 +147,6 @@ function personReviews(corpus: Corpus, passage: JsonObject, id: string): { revie
 
 type Checked = Pick<Extract<PassageStatus, { found: "passage" }>, "outcome" | "reason" | "checks" | "locator_now">;
 
-/** Whether the passage's words still stand at its address, and its locator with them. */
 function checkPassage(corpus: Corpus, texts: SourceTexts, passage: JsonObject): Checked {
   const checks: Checked["checks"] = { source_file_intact: null, part_unchanged: null, words_at_address: null, locator_at_address: null };
   const out = (outcome: Checked["outcome"], reason: PassageReason | null, locator_now: JsonObject | null = null): Checked => ({ outcome, reason, checks, locator_now });
@@ -181,7 +169,6 @@ function checkPassage(corpus: Corpus, texts: SourceTexts, passage: JsonObject): 
     checks.words_at_address = false;
     return out("fail", "words_differ");
   }
-  // A record made before layout was kept has none. One that has it must say what the text says.
   if (passage.layout !== undefined && canonical(passage.layout) !== canonical(layoutAt(now.view, passage) as unknown as Json)) {
     checks.words_at_address = false;
     return out("fail", "layout_differs");
@@ -254,7 +241,6 @@ function sourceStatus(corpus: Corpus, texts: SourceTexts, asked: string): Source
 
 const once = (list: string[]): string[] => [...new Set(list)];
 
-/** The status of each passage and source named, in the order first named. */
 export function statusReport(corpus: Corpus, request: { passages: string[]; sources: string[]; version: string }): StatusReport {
   const texts = new SourceTexts(corpus);
   return {

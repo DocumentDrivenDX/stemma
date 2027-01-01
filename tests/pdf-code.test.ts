@@ -1,7 +1,3 @@
-// PDF code, tagged tables and endnote sections (CONTRACT-007 I, rules version
-// 3; FR-102, FR-96). Text recorded under an earlier version is made again byte
-// for byte, and what cannot be recovered with certainty stays text and is said.
-// Every page here is invented.
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -27,7 +23,6 @@ const of = (made: Converted, role: string) => blocks(made).filter((b) => b.role 
 const said = (made: Converted) => made.notes.join("\n");
 const page = (...lines: PdfLineSpec[]): PdfOptions => ({ pages: [[...opening("cellar"), ...lines]] });
 
-/** The part digests the converter gave for `EVERYTHING` before it had rules for code, tables or endnotes. */
 const BEFORE = [
   "294ad16e59c54dd5b2e1faf81481db7e6eebfcaeef66472e8973203bdaa6311d",
   "5860c99bc9a8748a0006a2acc5a40416bbc117a169f7c46ebf25fc72ff65d04d",
@@ -88,7 +83,6 @@ describe("code in a fixed-width font", () => {
   const left = async (lines: PdfLineSpec[], why: RegExp) => {
     const made = await convert(page(...lines));
     expect(of(made, "preformatted")).toEqual([]);
-    // Left as it was read before: nothing is lost.
     expect(streamsOf(blocks(made)).main).toBe(streamsOf(blocks(await convert(page(...lines), "2"))).main);
     expect(said(made)).toMatch(why);
   };
@@ -150,7 +144,6 @@ describe("tables the file's tags state", () => {
   });
 
   test("tags that leave out text of the table's lines make none, and say why", async () => {
-    // The second cell of the first row is tagged by nothing, so its line holds text no cell does.
     const short = { role: "Table", kids: [{ role: "TR", kids: [{ role: "TH", kids: [0] }] }, ...TABLE_TAGS.kids.slice(1)] };
     const made = await convert({ pages: [TABLE_PAGE], tags: [{ page: 0, tree: short }] });
     expect(of(made, "table")).toEqual([]);
@@ -188,7 +181,6 @@ describe("endnotes of a numbered notes section", () => {
       return footnoteResults({ texts: new Map([["t", text]]) } as never).map((r) => [r.outcome, r.reason_code ?? ""]);
     };
     expect(await checked(ENDNOTE_PAGES)).toEqual([["pass", ""]]);
-    // The second raised number is gone: its note is still a note, and the check says nothing refers to it.
     expect(await checked([ENDNOTE_PAGES[0]!, opening("quarry"), ENDNOTE_PAGES[2]!])).toEqual([["fail", "note_without_marker"]]);
   });
 

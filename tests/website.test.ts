@@ -1,5 +1,3 @@
-// The committed website content must match what the current code prints, and no
-// tracked website file may hold a path from the machine that made it.
 import { describe, expect, test } from "bun:test";
 import { appendFileSync, cpSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -11,7 +9,6 @@ import { textMissingHere } from "../website/lib/held.ts";
 import { runs, works } from "../website/lib/postgres.ts";
 import { ROOT, temporary, WINDOWS } from "./helpers.ts";
 
-/** Website files git tracks or would add. */
 const websiteFiles = (): string[] => {
   const git = Bun.spawnSync(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "website"], { cwd: ROOT });
   if (git.exitCode !== 0) throw new Error(git.stderr.toString());
@@ -19,7 +16,6 @@ const websiteFiles = (): string[] => {
 };
 
 describe("generated website content", () => {
-  // Made once, from real runs of the build, for both tests that compare with it.
   let made: Promise<Map<string, string>> | undefined;
   const fresh = () => (made ??= generateText());
 
@@ -48,7 +44,6 @@ describe("generated website content", () => {
     const bad = files.filter((file) => {
       if (file.endsWith(".png")) return false;
       const text = readFileSync(join(ROOT, file), "utf8");
-      // generate.ts spells out the patterns it rejects.
       if (file === "website/generate.ts") return text.includes(homedir());
       return LOCAL_PATH.test(text) || text.includes(homedir());
     });
@@ -68,32 +63,25 @@ describe("recorded runs of the worked examples", () => {
   test.skipIf(WINDOWS)("match a fresh run, and no recorded file is without one", async () => {
     const fresh = await recordExample();
     for (const [path, text] of fresh) expect(readFileSync(join(RECORDED, path), "utf8"), path).toBe(text);
-    // The run with all the text is made, and compared, only where the text is.
     expect(fresh.has(WITH_ALL_TEXT)).toBe(allTextHere);
     expect(readdirSync(RECORDED).sort()).toEqual([...new Set([...fresh.keys(), WITH_ALL_TEXT])].sort());
   }, 60_000);
 
   test("of the PostgreSQL example show what its page says they show", () => {
-    // Throws if a run stops having what the page describes.
     const r = runs();
     const away = works().filter((w) => !w.held).length;
     expect([r.published.problems, r.published.unchecked, r.complete.problems, r.complete.unchecked]).toEqual([0, 155, 0, 0]);
     expect(r.notHeld).toContain(`[source.pages, ${away} places]`);
-    // No citation there is linked to a claim, which the page says where it says the run is checked clean.
     expect(r.unlinked).toBe(true);
-    // With text missing, and with mistakes planted, a run is never checked clean. Each says that no claim's support is looked for.
     for (const transcript of [r.published, r.trial]) {
       expect(transcript.text).not.toContain("CHECKED CLEAN:");
       expect(transcript.notRun).toBe(0);
       expect(transcript.text).toContain("claims that no citation is linked to, so no claim-support judgment of them is looked for");
     }
-    // The run with all the text is recorded only where all of it is: one made by an earlier version names what that one did not run.
     expect(r.complete.text.includes("CHECKED CLEAN:")).toBe(r.complete.notRun === 0);
     expect(r.complete.text).not.toContain("not held");
     expect(r.trial.problems).toBe(2);
-    // The page shows each run's first lines, not the rest of it, with or without a finding to stop at.
     for (const { head, line, text } of [r.published, r.complete, r.trial]) {
-      // A run that checked clean says in more lines what the label does not mean; a newer one also names its limits on claim support.
       const shown = head.split("\n");
       const after = shown.slice(shown.indexOf(line) + 1);
       expect(shown).toContain(line);
@@ -106,13 +94,11 @@ describe("recorded runs of the worked examples", () => {
   test("of the Darwin example show what the site says they show", () => {
     const checked = readFileSync(join(RECORDED, "example-check.txt"), "utf8");
     expect(checked).toContain("CHECKED CLEAN: the checks found nothing open.");
-    // Nothing is open, and what was covered by other means is said without asking for anything.
     expect(checked).not.toContain("PROBLEM:");
     expect(checked).not.toContain("COULD NOT CHECK:");
     expect(checked).toContain("Nothing here is a problem or needs doing.");
     expect(checked).toContain("deny-|ing");
     const trial = readFileSync(join(RECORDED, "example-trial.txt"), "utf8");
-    // The two planted mistakes add exactly three findings: the impossible page is reported twice.
     expect(trial).toContain("OPEN FINDINGS: 3 problem(s), 0 could not be checked");
     for (const planted of ["[locator.extent]", "[quote.page]", "[quote.present]"]) expect(trial).toContain(planted);
     expect(trial).toContain("locator: page 412");

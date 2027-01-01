@@ -1,14 +1,3 @@
-// Which test files `./scripts/dev.sh check`, the quick check, runs, and which
-// only the full tier runs (`./scripts/dev.sh all`, or `tests` for the test
-// files alone). The full tier runs everything under tests/. Every test file is
-// listed here once, in FAST or in FULL_ONLY; tests/tiers.test.ts and the quick
-// check fail while one is not.
-//
-// The quick check has to finish within 20 seconds, so a file belongs in FAST
-// when it catches likely regressions for the time it takes: every package under
-// packages/ has some of its tests there. What is left out is long because it
-// waits on real time limits, drives a browser through many pages, or runs the
-// command line very many times.
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -119,7 +108,6 @@ export const FAST: string[] = [
   "write-lock",
 ].map((name) => `tests/${name}.test.ts`);
 
-/** The rest, each with what it covers, which the quick check therefore does not. */
 export const FULL_ONLY: Record<string, string> = Object.fromEntries(
   Object.entries({
     "browse-browser": "the served explorer in a browser, from launch to a source",
@@ -142,6 +130,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
     "images-cli": "figures' images typeset by the pinned Typst, and `scan release` over picture files",
     ledger: "citation ledger projection and `docsync.sheet/1` export/refresh",
     "catalog-reader": "reading converted projects and preserving legacy catalogs",
+    "disposable-clone": "checks in disposable clones, shallow and blobless clones, copies with no git and one-commit snapshots",
     "auto-convert": "automatic storage conversion, safety refusals, worktrees, concurrency, full disk and undo",
     migration: "conversion, recovery after interruption, and repeat migration after reverts",
     "maps-browser": "the argument map and places map drawn in a browser, offline and served",
@@ -158,6 +147,7 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
     refetch: "fetching captured web pages again and comparing the versions",
     "release-file": "the command line as one release file, built twice and run alone with `check`",
     report: "the coral report's committed output and stale findings",
+    "report-markup": "the Markdown of a report's manuscript, typeset by the pinned Typst",
     "report-view": "the manuscript view of a report",
     "report-view-browser": "the manuscript view in a browser",
     scale: "run time growing in proportion to a project",
@@ -180,17 +170,14 @@ export const FULL_ONLY: Record<string, string> = Object.fromEntries(
   }).map(([name, covers]) => [`tests/${name}.test.ts`, covers]),
 );
 
-/** The names `bun test` takes as test files. */
 const TEST_FILE = /(\.test|_test|\.spec|_spec)\.[cm]?[jt]sx?$/;
 
-/** Every test file in the checkout at `root`, new and not yet committed ones too. */
 export function testFiles(root: string): string[] {
   const listed = Bun.spawnSync(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root });
   if (listed.exitCode !== 0) throw new Error(`git ls-files failed: ${listed.stderr.toString()}`);
   return listed.stdout.toString().split("\0").filter((path) => TEST_FILE.test(path) && existsSync(join(root, path))).sort();
 }
 
-/** What is wrong with the lists, given the test files there are. Nothing, when each is in exactly one tier. */
 export function tierProblems(files: string[], fast: string[] = FAST, fullOnly: string[] = Object.keys(FULL_ONLY)): string[] {
   const problems: string[] = [];
   for (const file of files) {
@@ -204,7 +191,6 @@ export function tierProblems(files: string[], fast: string[] = FAST, fullOnly: s
   return problems;
 }
 
-/** What the quick check says last, so that a pass is not read as covering everything. */
 export function leftOut(): string {
   const files = Object.entries(FULL_ONLY).map(([file, covers]) => `  ${relative("tests", file)}: ${covers}`);
   return [
@@ -215,8 +201,6 @@ export function leftOut(): string {
   ].join("\n");
 }
 
-// `files` gives the quick check its test files, one to a line, after testing the
-// lists; `left-out` prints what it did not run.
 if (import.meta.main) {
   if (process.argv[2] === "left-out") console.log(leftOut());
   else {

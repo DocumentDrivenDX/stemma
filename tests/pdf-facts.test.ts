@@ -1,5 +1,3 @@
-// The page facts of a PDF manuscript and the process that reads them
-// (CONTRACT-003 I, "Pages" and "Limits and damage"). Every PDF is invented.
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
@@ -12,7 +10,6 @@ import { makePdf, type PdfImage, type PdfOptions } from "./pdf.ts";
 const read = (options: PdfOptions, limits: Partial<typeof PDF_MANUSCRIPT_LIMITS> = {}) =>
   readPdfFacts(makePdf(options), { ...PDF_MANUSCRIPT_LIMITS, ...limits });
 
-/** A grey dot, as a raw image of one pixel. */
 const image = (page: number): PdfImage => ({ page, x: 10, y: 10, width: 1, height: 1, filter: "FlateDecode", entries: "/ColorSpace /DeviceGray /BitsPerComponent 8", data: deflateSync(new Uint8Array([128])) });
 
 describe("each page has one state", () => {
@@ -53,7 +50,6 @@ describe("what a PDF holds besides page text", () => {
     const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (request) => (asked.push(request.url), new Response("")) });
     try {
       const facts = await read({ pages: [["An invented page."]], hostile: { address: `http://127.0.0.1:${server.port}` } });
-      // Addresses are listed as the file states them, one that would launch a program too.
       expect(facts.links.map((l) => l.address).filter(Boolean)).toEqual([`http://127.0.0.1:${server.port}/link`, "calc"]);
       expect(facts.links.length).toBe(3);
       expect(facts.forms.map((f) => f.value)).toEqual(["FORM-VALUE"]);
@@ -105,7 +101,6 @@ describe("the port, which reads in a process of its own", () => {
   test("refuses a file over its size before reading it, and names a reading stopped for memory or damage", async () => {
     const bytes = makePdf({ pages: [["An invented tide table."]] });
     await expect(pdfFactsPort(worker, { ...PDF_MANUSCRIPT_LIMITS, file_bytes: 10 })(bytes)).rejects.toMatchObject({ code: "input_limit" });
-    // A bound no reading fits in: the process ends itself.
     await expect(pdfFactsPort(worker, { ...PDF_MANUSCRIPT_LIMITS, memory_bytes: 1048576 })(bytes)).rejects.toMatchObject({
       code: "input_limit", message: expect.stringContaining("memory"),
     });

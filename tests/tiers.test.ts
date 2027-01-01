@@ -1,5 +1,3 @@
-// The two test tiers (tests/tiers.ts): every test file is in exactly one, so a
-// new file cannot be left out of both without a failure.
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,7 +25,6 @@ test("a test file not yet committed is found", () => {
   expect(testFiles(dir)).toEqual(["one.test.ts", "two_spec.mjs"]);
 });
 
-// The full tier is the whole directory, not a list, so that it cannot miss one.
 test("the full tier runs everything under tests/, and `all` runs it with every other check", () => {
   const script = readFileSync(join(ROOT, "scripts/dev.sh"), "utf8");
   const full = script.slice(script.indexOf("\n  tests)"), script.indexOf("\n  all)"));

@@ -1,4 +1,3 @@
-// `browse`.
 import { browse } from "../browse.ts";
 import { type CommandGroup, FLAG, LIST, STRING } from "./command.ts";
 

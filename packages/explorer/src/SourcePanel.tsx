@@ -1,16 +1,8 @@
-// "In the source" (CONTRACT-005 K; US-116): the source view of the Citation or
-// Passage record that is open, beside the record browser. Everything shown is a
-// text node, and source and record text is untrusted: each piece is isolated and
-// hidden characters are shown. The page decides nothing about what is
-// highlighted: it marks only the `quoted` text of a view that says
-// `highlighted`, and only when every view involved says so and is the one asked
-// for.
 import { createContext, Fragment, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import type { PageSegment, SourceView, SourceViewState, ViewOriginal, WorkName } from "../../core/src/source-view.ts";
 import { splitControls } from "../../records/src/visible.ts";
 import { documentsHref } from "./route.ts";
 
-/** Where a view comes from. It is asynchronous, so that a server can answer it. */
 export type GetSourceView = (id: string) => Promise<SourceView | undefined>;
 
 export interface SourceRoute { type: "Citation" | "Passage"; id: string }
@@ -27,16 +19,10 @@ export const STATES: Record<SourceViewState, string> = {
   not_exported: "Text left out of this export",
 };
 
-/**
- * The original page beside one segment's text, which only the served page can
- * show. It is given in, so that the offline page holds none of what draws it.
- */
 export const ShowOriginal = createContext<((passage: string, text: string, segment: PageSegment) => ReactNode) | undefined>(undefined);
 
-/** True in the served page, whose data comes from the project's files as they are, not from an export. */
 export const Served = createContext(false);
 
-/** One piece of untrusted text, kept from reordering what is around it. */
 export function Text({ value }: { value: string }) {
   return (
     <span dir="auto" style={{ unicodeBidi: "isolate" }}>
@@ -47,13 +33,11 @@ export function Text({ value }: { value: string }) {
   );
 }
 
-/** A link only for a web address; anything else is text. Nothing is loaded until the reader follows it. */
 export function Address({ url }: { url: string }) {
   let web = false;
   try {
     web = ["http:", "https:"].includes(new URL(url).protocol);
   } catch {
-    // Not an address.
   }
   return web ? <a className="st:underline" href={url} rel="noreferrer noopener"><Text value={url} /></a> : <Text value={url} />;
 }
@@ -67,11 +51,6 @@ function Work({ label, work }: { label: string; work: WorkName }) {
   );
 }
 
-/**
- * One of Stemma's own messages, with a command it writes between backticks set as
- * code (DESIGN.md UX-03). Never for text from a source or a record, whose
- * backticks are its own.
- */
 export const Prose = ({ value }: { value: string }) => (
   <>{value.split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? <code key={i}><Text value={part} /></code> : <Text key={i} value={part} />))}</>
 );
@@ -83,15 +62,8 @@ const Quoted = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
-/**
- * True where a source view is shown as part of a passage's card (the documents
- * view and the manuscript's pane): the page's records of label, quality,
- * comparisons and reviews, and the original's, sit in a fold under the text, so
- * that the text and the original lead. They are the same records, a press away.
- */
 export const Compact = createContext(false);
 
-/** In a card, what is recorded sits folded under a summary; elsewhere, in the open. */
 function Folded({ summary, children }: { summary: string; children: ReactNode }) {
   return useContext(Compact)
     ? <details className="stemma-recorded"><summary>{summary}</summary>{children}</details>
@@ -101,7 +73,6 @@ function Folded({ summary, children }: { summary: string; children: ReactNode })
 function Page({ segment: s }: { segment: PageSegment }) {
   const compact = useContext(Compact);
   const unpaged = s.label_status === "unpaged";
-  // In a card the text is a short window of its own, brought to the quoted words.
   const words = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const box = words.current;
@@ -248,10 +219,8 @@ const Nothing = ({ state, why }: { state: SourceViewState; why: string }): React
 
 export interface Loaded { view: SourceView | undefined; passages: (SourceView | undefined)[]; failed?: string }
 
-/** The view asked for, with the passage views it points to. `getOwn` answers the ID itself, and `get` its passages. */
 export async function load(asked: { id: string; kind: SourceView["kind"] }, getOwn: GetSourceView, get: GetSourceView = getOwn): Promise<Loaded> {
   const view = await getOwn(asked.id);
-  // A view of anything but the record that is open is no view of it.
   if (!view || view.id !== asked.id || view.kind !== asked.kind) return { view: undefined, passages: [] };
   if (view.kind === "passage") return { view, passages: [view] };
   const passages = view.state === "highlighted"
@@ -263,7 +232,6 @@ export async function load(asked: { id: string; kind: SourceView["kind"] }, getO
   return { view, passages };
 }
 
-/** What a view says, with the text of its passages. Nothing is marked unless every view involved says `highlighted`. */
 export function ViewBody({ found }: { found: Loaded & { view: SourceView } }) {
   const view = found.view;
   const highlighted = view.state === "highlighted";
@@ -287,7 +255,6 @@ export function ViewBody({ found }: { found: Loaded & { view: SourceView } }) {
   );
 }
 
-/** What was loaded for `key`, and never what was loaded for another. */
 export function useLoaded<T>(key: string, make: () => Promise<T>, failed: (error: string) => T): T | undefined {
   const [loaded, setLoaded] = useState<{ key: string; found: T }>();
   useEffect(() => {
@@ -299,12 +266,10 @@ export function useLoaded<T>(key: string, make: () => Promise<T>, failed: (error
     return () => {
       current = false;
     };
-    // What is made depends on the key alone.
   }, [key]);
   return loaded?.key === key ? loaded.found : undefined;
 }
 
-/** The highlight is brought into the panel's view without moving what is beside it. */
 export function useShownMark(box: RefObject<HTMLElement | null>, found: unknown): void {
   useEffect(() => {
     const panel = box.current;
@@ -315,7 +280,6 @@ export function useShownMark(box: RefObject<HTMLElement | null>, found: unknown)
 
 export const ViewsFailed = ({ error }: { error: string }) => <p role="alert">The source views could not be read, which is a Stemma defect: <Text value={error} /></p>;
 
-/** Give it a key of the record's ID, so that nothing loaded for one record is ever shown for another. */
 export function SourcePanel({ route, getView }: { route: SourceRoute; getView: GetSourceView }) {
   const served = useContext(Served);
   const box = useRef<HTMLElement>(null);

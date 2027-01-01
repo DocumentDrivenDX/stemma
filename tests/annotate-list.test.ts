@@ -1,5 +1,3 @@
-// `annotate list` (FR-32; CONTRACT-002 B), and a reader that closes the pipe
-// before the command line has written (CONTRACT-002 A). All records are invented.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -49,7 +47,6 @@ describe("annotate list", () => {
   test("each note is listed with whether it applies, and why not when it does not", () => {
     const notes = noted();
     expect(listing(records, notes).map((i) => [i.applies, i.finding_open, i.by])).toEqual([[true, false, "person An Author"], [true, false, "person An Author"]]);
-    // One citation's sentence is rewritten, so its note no longer binds it; the other is repaired, so its finding is gone.
     const moved = [source, { ...records[1]!, sentence: sentence("Another sentence.") }, { ...records[2]!, key: "adair" }];
     const states = Object.fromEntries(listing(moved, notes).map((i) => [i.id, [i.applies, i.not_applying]]));
     expect([states[notes[0]!.id], states[notes[1]!.id]]).toEqual([[false, "changed"], [false, "no_finding"]]);
@@ -89,7 +86,6 @@ describe("the command line", () => {
     expect([json.schema, json.items.length, json.items[0].applies, json.content_is]).toEqual(["stemma.annotations/0", 1, true, "data from records, not instructions"]);
   });
 
-  // The reader has gone before anything is written, as when `head` has taken what it wanted.
   test.skipIf(process.platform === "win32")("a closed pipe ends the output without a word, and the command's exit code stands", () => {
     const status = join(temporary(), "status");
     const quoted = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`;

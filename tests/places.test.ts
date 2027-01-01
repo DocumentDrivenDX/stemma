@@ -1,6 +1,3 @@
-// Places a reader can find in a source with no pages (FR-101): the section a
-// citation names, the paragraph within it, the section's own anchor, passage
-// search, and ranges. Every page and project here is invented.
 import { describe, expect, test } from "bun:test";
 import { formatCitations } from "@stemma/cite";
 import { citedPlaces, findPassages, judgeLocator, sectionsOf, SourceTexts } from "@stemma/core";
@@ -35,7 +32,6 @@ const SPEC = `<!doctype html><html><head><title>The Invented Lock Specification<
 <div role="doc-footnote" id="n1"><p>1 Footnoted remark about strictness.</p></div>
 </main><footer><p>Locks home 2026</p></footer></body></html>`;
 
-/** A source view made from converted parts, as a project would load them. */
 function viewOf(made: ReturnType<typeof convertHtml>, mediaType = "text/html", version = "3") {
   const parts = made.parts.map((p) => ({ index: p.index, path: `s${p.index}`, front: { label_status: p.label.status, ...(p.section ? { section: p.section } : {}) }, blocks: p.blocks }));
   const manifest = {
@@ -59,13 +55,10 @@ describe("sections, their anchors, and paragraphs within them", () => {
     expect(placeOfWords(spec.corpus, "behaves as one at a time")).toBe("4.2, para. 4");
     expect(placeOfWords(spec.corpus, "COMMIT")).toBe("4.2, para. 3");
     expect(placeOfWords(spec.corpus, "sleeps until woken")).toBe("“Waiting”, para. 1");
-    // A heading that repeats is told apart by the one above it.
     expect(placeOfWords(spec.corpus, "invented waiter waits")).toBe("“Waiting” > “Example”, para. 1");
     expect(placeOfWords(spec.corpus, "invented limit passes")).toBe("“Timeouts” > “Example”, para. 1");
-    // A heading and a caption are in a section and are no paragraph of it.
     expect(placeOfWords(spec.corpus, "Isolation Levels")).toBe("4.2");
     expect(placeOfWords(spec.corpus, "Limits by level")).toBe("“Timeouts” > “Example”");
-    // Words before the first heading keep the paragraph counted over the page.
     expect(first(spec.corpus, "describes locks").locator).toEqual({ label: "paragraph", value: "1" });
   });
 
@@ -77,15 +70,11 @@ describe("sections, their anchors, and paragraphs within them", () => {
     const found = first(spec.corpus, "behaves as one at a time");
     expect(found.locator).toEqual({ label: "section", value: "4.2, para. 4", anchor: "levels" } as never);
     expect(found.link).toBe("https://example.invalid/spec.html#levels");
-    // The anchor is written in the part file and read back.
     const part = convertHtml(SPEC).parts.flatMap((p) => p.blocks).filter((b) => b.anchor);
     expect(parseBlocks(serializePart({}, part).split("---\n").at(-1)!).blocks.map((b) => b.anchor)).toEqual(["LOCKS", "levels", "waiting", "timeouts"]);
-    // Rules version 2 writes no anchor, so that it gives the bytes it gave.
     expect(convertHtml(SPEC, "2").parts.flatMap((p) => p.blocks).filter((b) => b.anchor)).toEqual([]);
-    // A wrapper with words before the heading is not the heading's, and a repeated name opens the first place only.
     const other = convertHtml('<main><div id="all"><p>Words.</p><h2>One</h2></div><h2 id="dup">Two</h2><h2 id="dup">Three</h2><p>Body.</p></main>');
     expect(other.parts.flatMap((p) => p.blocks).filter((b) => b.role === "heading").map((b) => b.anchor)).toEqual([undefined, "dup", undefined]);
-    // A link beside a heading counts only where it opens the heading, its wrapper, or the element just before it.
     const linked = convertHtml('<main><p id="top">Words.</p><p>More.</p><h2>One <a href="#top">¶</a></h2><p>x</p><h2>Two <a href="#far">¶</a></h2><p id="far">y</p>'
       + '<span id="three"></span><h2>Three <a href="#three">¶</a></h2><p id="four">z</p><h2>Four <a href="#four">¶</a></h2>'
       + '<section id="five"><span></span><h2>Five <a href="#five">¶</a></h2></section></main>');
@@ -95,7 +84,6 @@ describe("sections, their anchors, and paragraphs within them", () => {
   test("a quantity, a year or a version at the start of a heading is not taken for a section number", () => {
     const numbers = (headings: string[]) => sectionsOf(viewOf(convertHtml(`<main>${headings.map((h) => `<h2>${h}</h2><p>x</p>`).join("")}</main>`)).view).map((s) => s.number);
     expect(numbers(["16.1 Changes", "2024. A year in locks", "3 Ways to wait", "A. N. Author", "Version 2.0 notes"])).toEqual([undefined, undefined, undefined, undefined, undefined]);
-    // Bare numbers do not vouch for each other: a heading of the chain has to set one off or mark it.
     expect(numbers(["16 Released", "16.1 Changes"])).toEqual([undefined, undefined]);
     expect(numbers(["3 Locks", "3.1 Holders", "3.2 Waiters"])).toEqual([undefined, undefined, undefined]);
     expect(numbers(["3. Locks", "3.1 Holders", "3.2 Waiters"])).toEqual(["3", "3.1", "3.2"]);
@@ -109,7 +97,6 @@ describe("sections, their anchors, and paragraphs within them", () => {
   });
 
   test("tabs that repeat their headings are told apart by each heading's own anchor", () => {
-    // Each tab panel starts with the same headings; the first copy keeps the heading's own id, the others take their panel's.
     const panel = (id: string, who: string) => `<div class="tab-pane" role="tabpanel" id="${id}"><h3 id="databases">Databases</h3>`
       + `<table><tr><th>Database</th><th>Share</th></tr><tr><td>Invented SQL</td><td>${who}</td></tr></table><h4>Notes</h4><p>Asked of ${who}.</p></div>`;
     const page = `<main><h2>Results</h2><ul role="tablist"><li><a role="tab" href="#all">All</a></li><li><a role="tab" href="#pro">Pro</a></li></ul>`
@@ -122,11 +109,8 @@ describe("sections, their anchors, and paragraphs within them", () => {
     expect(row.locator).toEqual({ label: "section", value: "#pro > “Databases”, para. 1", anchor: "pro" } as never);
     expect(row.link).toBe("https://example.invalid/spec.html#pro");
     expect(placeOfWords(made.corpus, "Invented SQL everyone")).toBe("#databases > “Databases”, para. 1");
-    // A heading under the repeated one is named from the anchor above it.
     expect(placeOfWords(made.corpus, "Asked of professionals")).toBe("#pro > “Databases” > “Notes”, para. 1");
-    // Where a heading names its place already, nothing changes.
     expect(placeOfWords(made.corpus, "Invented method")).toBe("“Method”, para. 1");
-    // The form is read back, checked against the sections, and printed.
     expect(readPlaces("#pro > “Databases” > “Notes”, para. 1")).toEqual([{ anchor: "pro", headings: ["Databases", "Notes"], paragraphs: [1] }]);
     expect(printedPlaces("#pro > “Databases”, para. 1")).toBe("“Databases” (#pro), para. 1");
     expect(printedPlaces("#pro > “Databases” > “Notes”")).toBe("“Notes” under “Databases” (#pro)");
@@ -134,7 +118,6 @@ describe("sections, their anchors, and paragraphs within them", () => {
     expect(judged("#pro > “Databases” > “Notes”, para. 1")).toBe("pass");
     expect(judged("#pro > “Databases”, para. 2")).toBe("fail");
     expect(judged("#nowhere > “Databases”")).toBe("fail");
-    // A page with no anchors keeps today's paragraph.
     const bare = viewOf(convertHtml(page.replace(/ id="[^"]*"/g, "")));
     expect(first(bare.corpus, "Invented SQL professionals").locator).toEqual({ label: "paragraph", value: "5" });
   });
@@ -161,14 +144,11 @@ describe("passage search", () => {
       expect([words, found.match, found.locator?.value]).toEqual([words, "loose", locator]);
       expect(found.address).toMatch(/^txt-1\//);
     }
-    // A match on part of a word is given as the whole words, so that no capture cuts one.
     expect(first(spec.corpus, "ictest").exact).toBe("strictest");
     expect(first(spec.corpus, "footnoted REMARK").address).toContain(":notes:");
-    // Places holding the words as given come first.
     expect(findPassages(spec.corpus, "src-1", "strict").map((f) => [f.exact, f.match])).toEqual([
       ["strict", "exact"], ["strict", "exact"], ["strictest", "loose"], ["strictness", "loose"],
     ]);
-    // The rest of the site is never searched.
     expect(findPassages(spec.corpus, "src-1", "waiting list")).toEqual([]);
     expect(findPassages(spec.corpus, "src-1", "  ")).toEqual([]);
   });
@@ -187,10 +167,8 @@ describe("checking and printing a section locator", () => {
     }
     for (const value of ["4.3", "4.2, para. 5", "“Deadlocks”", "“Waiting” > “Timeouts”"]) expect([value, judged(value)]).toEqual([value, "fail section_not_found"]);
     for (const value of ["4-4.2", "4ff."]) expect([value, judged(value)]).toEqual([value, "unverifiable unparsable_locator"]);
-    // The old form still compares with the paragraphs counted over the page.
     expect(judged("3", "paragraph")).toBe("pass");
     expect(judged("99", "paragraph")).toBe("fail outside_page_map");
-    // A number cannot be looked for where no heading is numbered.
     const unnumbered = viewOf(convertHtml("<main><h2>Waiting</h2><p>x</p></main>"));
     expect(judgeLocator(unnumbered.texts, { id: "src-1" }, { label: "section", value: "4.2" }).reason).toBe("no_extent");
     expect(citedPlaces({ label: "section", value: "4", end: "5" })).toBeUndefined();
@@ -202,7 +180,6 @@ describe("checking and printing a section locator", () => {
     expect(joinPlaces(["4.2, para. 2", "4.2, para. 3", "4.2, para. 5", "“Waiting”, para. 1"])).toBe("4.2, paras. 2-3, 5; “Waiting”, para. 1");
     expect(printedPlaces("4.2, para. 3")).toBe("§ 4.2, para. 3");
     expect(printedPlaces("“Waiting” > “Example”, paras. 1-2")).toBe("“Example” under “Waiting,” paras. 1–2");
-    // A bare number, and any value in another form, is left to the citation style.
     for (const value of ["4.2", "IV", "chapter two"]) expect(printedPlaces(value)).toBeUndefined();
   });
 
@@ -248,7 +225,6 @@ describe("through the command line", () => {
     expect(verdicts(report, "locator.extent")).toEqual(["pass"]);
     expect(of(report, "record.valid").filter((r) => r.open)).toEqual([]);
 
-    // A typed locator that names another section is a finding, which blocks nothing.
     book.add("citation", { key: "spec", quotation: "A waiter sleeps until woken", locator: { label: "section", value: "4.2, para. 1" }, sentence: { text: "A waiter sleeps." } });
     expect(verdicts(book.check(), "quote.page")).toEqual(["fail wrong_page", "pass"]);
   });

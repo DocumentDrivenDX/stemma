@@ -1,4 +1,3 @@
-// `resolve`.
 import { resolveCommand } from "../sources.ts";
 import { type CommandGroup, FLAG, STRING } from "./command.ts";
 

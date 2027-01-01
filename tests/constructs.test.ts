@@ -1,7 +1,3 @@
-// The construct register, method records and relations between claims: their
-// record rules, construct.complete, construct.credit, what a cited claim
-// reaches, and the graph export (CONTRACT-001 F and G; CONTRACT-002 C). Each
-// check has a seeded error and a clean input. Every name and text is invented.
 import { describe, expect, test } from "bun:test";
 import { claimReach, planAnnotation, recordStates, renderReport, type Result, runChecks } from "@stemma/core";
 import { CREDIT_COVERAGE } from "../packages/core/src/checks/constructs.ts";
@@ -22,7 +18,6 @@ const MAPP = "agt-mapp00000001";
 const agent = (id: string, family: string, given: string): Rec => made("agent", id, { name: { family, given } });
 const people = [agent(ELLERY, "Ellery", "Ada"), agent(MAPP, "Mapp", "Bo")];
 const wrote = (id: string) => ({ contributions: [{ lid: "a", role: "author", agent: id }] });
-/** The volume is Ellery's and the other book is Mapp's. */
 const written = (): Rec[] => sources().map((s) => (s.id === VOLUME ? { ...s, ...wrote(ELLERY) } : s.id === OTHER ? { ...s, ...wrote(MAPP) } : s));
 
 const CONSTRUCT = "con-charter00001";
@@ -44,7 +39,6 @@ const value = (result: Result, name: string) => result.evidence.find((e) => e.na
 const verdicts = (c: Corpus, check: string) => of(c, check).map((r) => [r.outcome, r.reason_code, r.open]);
 const PASS = ["pass", undefined, false];
 const UNREAD = ["unverifiable", "attribution_not_read", false];
-/** A form that names another party: not judged, like any unread one, and told apart by its coverage line. */
 const OTHER_PARTY = [...UNREAD, "other_party"];
 const toldApart = (r: Result) => [r.outcome, r.reason_code, r.open, ...(value(r, "coverage") === CREDIT_COVERAGE.other_party ? ["other_party"] : [])];
 const credit = (text: string, records: Rec[] = [construct()], extra = [...people]) =>
@@ -171,7 +165,6 @@ describe("construct.credit", () => {
     expect(said("The charter community (Mapp et al. 1901), as it was, grew.")).toEqual([OTHER_PARTY]);
   });
 
-  // Each writes a person's own use of a concept, or cites the claim: no failure may rest on it.
   test.each([
     "Mapp's charter community met on Sundays.",
     "The charter community (Mapp 1901) shapes what a child expects.",
@@ -257,7 +250,6 @@ describe("construct.credit", () => {
   });
 
   test("a person's dismissal holds until the words change, and the finding marks the chapter", () => {
-    // The one open result of this check: an originator's record that cannot be read.
     const lost = { unreadable: `records/agents/${ELLERY}.json` };
     const before = corpus("Mapp's charter community grew.", [people[1]!, construct()], lost);
     const found = of(before, "construct.credit")[0]!;

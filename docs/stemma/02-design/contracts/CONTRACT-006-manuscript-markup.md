@@ -800,7 +800,10 @@ with links to its sources (CONTRACT-005 L), from the same assembly that writes
 Before the manuscript reader exists, a report is built from a template and the
 project's records by `build report` (CONTRACT-002 B). Its directory holds:
 
-- `report.json`: `manuscript` (the template's file name), `quotations` (each with
+- `report.json`: `manuscript` (the template's file name, which may not be, in
+  any letter case, the name of a file the build writes: `report.md`, `report.typ`, `verification.md`,
+  `evidence.json`, `build/notes.json` or `report.pdf`; the build refuses it and
+  writes nothing), `quotations` (each with
   an `id`, `cites` (a citation key), `passages` (passage IDs in order, with an
   optional `join` string and `join_note`), and optional `note` (the passage is a
   note on its page: the locator gains `n`), `corrections` (`was`, `now`, `by`,
@@ -812,7 +815,12 @@ project's records by `build report` (CONTRACT-002 B). Its directory holds:
 - The template: paragraphs separated by blank lines. `{{q:<id>}}` is replaced by
   the quotation in curly double quotation marks; `[^<id>,<id>…]` is a note citing
   those quotations; `[^<ids>|<comment>]` adds the author's comment, which may hold
-  `{{q:<id>}}`; `{{bibliography}}` is replaced by the bibliography.
+  `{{q:<id>}}`; `{{bibliography}}` is replaced by the bibliography. In a code
+  span or a fenced block, or after a backslash, `{{q:<id>}}` and `[^<id>]` stay
+  as typed.
+
+Where `report.json` resolves to one of the files the build writes, the build
+stops with `report_input` (exit 5) and writes nothing.
 
 A quotation is copied from each passage's address, which must still give the
 passage's `quote.exact`, and the passage must belong to the cited source or the
@@ -888,7 +896,8 @@ within a block, and no line is rejoined, wrapped, or retyped on purpose.
   A table is a Typst table.
 
 **What an output cannot keep** is named by quotation ID, in what `build report`
-prints (`quotation layout: …`, exit 1) and in the changes column of
+prints (`quotation layout: …`; a build then exits 1, and `--check` still exits 0
+where the files are current) and in the changes column of
 `verification.md`, and the files are still written: a line too long to stay one
 line in `report.pdf`; part of a row, printed as lines with its cells not marked;
 rows with different numbers of cells; East Asian characters in a block, which
@@ -906,7 +915,20 @@ by the same rules, sized for its page (G).
 `verification.md` lists, for each note, each passage's address, record, printed
 page, how it was checked, and every change from the source text; and, for each
 cited work, where its details were read, from the source record's change log. It
-is not part of the publication. `report.typ` escapes all text (G5).
+is not part of the publication.
+
+**Markdown the template may hold.** `report.typ` typesets these in the author's
+own text, in the body and in a note's comment: `#`, `##`, and `###` headings
+(in a comment, a line in bold), pipe tables with a heading row, bullet lists
+(nested by indent), `**bold**`, `*italic*`, code spans, bare links, and a
+backslash before a punctuation mark that is to be printed. As in CommonMark, a
+code span cannot run into a line that starts a list item, a heading, or a table
+row. A fenced block is given as preformatted text, its fence lines included; one
+that holds a blank line is ordinary text, since the template's paragraphs end
+there. All other text is escaped (G5), so any other Markdown is
+printed as typed. A table's columns take the alignment its delimiter row gives. A
+quotation's words are never read as a table, a list, bold, italic, or code: only
+the words its `italic` lists are set in italic.
 
 **Places by section.** A `section` locator in the form of CONTRACT-001 G that
 names headings, or a number with paragraphs, is printed as the place itself, with

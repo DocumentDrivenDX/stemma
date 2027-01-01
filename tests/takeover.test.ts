@@ -1,5 +1,3 @@
-// `takeover` from a Word chapter to records, the Stemma copy, `check`, and the
-// first report. All text is invented, and no file saved by a real tool is tested.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -83,7 +81,6 @@ function project(): { dir: string; root: string; file: (name: string, parts: Par
   };
 }
 
-/** Every project file outside .stemma, by path, with its content. */
 function tree(root: string, at = ""): Record<string, string> {
   return Object.fromEntries(readdirSync(join(root, at), { withFileTypes: true }).filter((e) => !e.name.startsWith(".")).flatMap((e) => {
     const path = at ? `${at}/${e.name}` : e.name;
@@ -125,10 +122,8 @@ describe("takeover of a Word chapter (US-099, US-113)", () => {
     expect(texts).toContain("Subject to *asterisks*, <angles>, {braces} & more_underscores! See [@fake] and `ticks`.");
     expect(texts.some((t) => t.startsWith("# The toll"))).toBe(true);
     expect(texts.some((t) => t.includes("(1516–1850)"))).toBe(true);
-    // The reference list is carried as sources, not copied.
     expect(texts.join("\n")).not.toContain("Never cited");
     expect(chapter.blocks.filter((b) => b.noteKind === "endnote").map((b) => b.text)).toEqual(["Ibid., 9."]);
-    // A table, and a note that only a table refers to, are kept as text no check reads.
     expect(chapter.blocks.filter((b) => b.kind === "unconverted").map((b) => b.text)).toEqual([
       "| Year | Toll (Adair 2017) |", "footnote 3: A table note (Adair 2017).",
     ]);
@@ -152,8 +147,6 @@ describe("takeover of a Word chapter (US-099, US-113)", () => {
     const claims = records(made.root, "claims");
     expect(claims.map((c) => c.id).sort()).toEqual(chapter.claims.flatMap((c) => c.ids).sort());
     expect(claims.every((c) => c.review.state === "unreviewed" && c.origins[0].document_position && !c.confidence && !c.reason)).toBe(true);
-    // A claim for each sentence that carries a citation, in a heading and in a discursive note too.
-    // The paragraph that is only a citation states nothing, so it has none.
     expect(claims.length).toBe(6);
   });
 
@@ -164,7 +157,6 @@ describe("takeover of a Word chapter (US-099, US-113)", () => {
     for (const reason of ["citation_no_entry", "comment", "list_entry", "list_entry_unread", "note_not_in_text", "note_without_author_date", "table", "year_range", "in_table"]) {
       expect(reasons).toContain(reason);
     }
-    // A note that cites nothing in a form that is read is listed, not dropped.
     expect(items.filter((i) => i.category === "unclassified_note").map((i) => i.as_found)).toEqual(["Ibid., 9."]);
     expect(items.find((i) => i.reason === "comment").as_found).toBe("R. Reader: Is that right?");
     expect(items.filter((i) => i.category === "year_parenthesis").length).toBe(report.author_date.unlinked);
@@ -175,7 +167,6 @@ describe("takeover of a Word chapter (US-099, US-113)", () => {
     const view = manuscriptView(corpus, [], () => true).chapters!;
     const citations = view.notes.flatMap((n) => n.citations);
     expect(citations.length).toBe(chapter.citations.length);
-    // Takeover captures no passage, so nothing is highlighted until one is.
     expect(new Set(citations.map((c) => c.view.state))).toEqual(new Set(["no_passage"]));
     for (const citation of citations) {
       expect(citation.original).toMatchObject({ file: "weirs.docx" });
@@ -213,7 +204,6 @@ describe("takeover run again, and further files (INT-09, INT-11, INT-12)", () =>
   const made = project();
   const first = made.file("weirs.docx", WEIRS);
   expect(command(made.root, "takeover", first).code).toBe(1);
-  // An author's own edit to the copy.
   const [path] = Object.keys(tree(made.root)).filter((f) => f.startsWith("manuscript/"));
   writeFileSync(join(made.root, path!), tree(made.root)[path!]!.replace("says no more", "says nothing more"));
   const kept = tree(made.root);
@@ -224,7 +214,6 @@ describe("takeover run again, and further files (INT-09, INT-11, INT-12)", () =>
       expect([again.code, again.out]).toEqual([0, expect.stringContaining("already taken over")]);
     }
     expect(tree(made.root)).toEqual(kept);
-    // Read again with nothing new to bind, it adds nothing, and the author's edit stands.
     const reread = command(made.root, "takeover", first, "--again");
     expect([reread.code, reread.out]).toEqual([0, expect.stringContaining("Nothing new to tell you")]);
     expect(tree(made.root)).toEqual(kept);
@@ -279,7 +268,6 @@ describe("takeover refusals (INT-08)", () => {
     const pdf = join(made.dir, "chapter.pdf");
     writeFileSync(pdf, "%PDF-1.7\n");
     expect(command(made.root, "takeover", pdf)).toMatchObject({ code: 3, err: expect.stringContaining("PDF") });
-    // A library that is not there, or whose name says no format, and --again on a file never taken over.
     expect(command(made.root, "takeover", made.file("a.docx", LOCKS), "--library", "refs.bib").code).toBe(5);
     expect(command(made.root, "takeover", made.file("a.docx", LOCKS), "--library", "refs.xml").code).toBe(2);
     expect(command(made.root, "takeover", made.file("a.docx", LOCKS), "--again")).toMatchObject({ code: 5, err: expect.stringContaining("these bytes were not") });

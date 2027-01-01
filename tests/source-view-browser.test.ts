@@ -1,6 +1,3 @@
-// The "In the source" panel in the built page, opened from a local file in
-// headless Chromium (US-116). Fetch the browser with ./scripts/dev.sh browsers;
-// without it these tests are skipped, and say so.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -24,7 +21,6 @@ try {
 }
 afterAll(async () => browser?.close());
 
-/** A page from a local file, offline, recording everything it should never do. */
 async function offline(path: string) {
   const context = await browser!.newContext({ offline: true, viewport: { width: 1400, height: 900 } });
   const page = await context.newPage();
@@ -47,13 +43,11 @@ async function offline(path: string) {
 }
 
 const panelOf = (page: Page) => page.getByRole("region", { name: "In the source" });
-/** The panel once it shows this record's view. */
 const opened = async (page: Page, id: string, state?: string) => {
   const panel = page.locator(`section.stemma-source[data-record="${id}"]${state ? `[data-state="${state}"]` : ""}`);
   await panel.waitFor();
   return panel;
 };
-/** Whether the first highlight lies inside what the panel and the window show. */
 const markVisible = (page: Page) => page.evaluate(() => {
   const panel = document.querySelector(".stemma-source")!.getBoundingClientRect();
   const mark = document.querySelector(".stemma-source mark")!.getBoundingClientRect();
@@ -75,7 +69,6 @@ describe.skipIf(!browser)("the worked example's source panel, as the built comma
     path = join(dir, "build/graph/author/explorer.html");
     const file = readFileSync(join(dir, "build/graph/author/stemma.sourceviews.json"), "utf8");
     views = JSON.parse(file).views;
-    // The measured size the new file adds to this export, and to its page.
     console.log(`worked example: stemma.sourceviews.json is ${Buffer.byteLength(file)} bytes of a ${readFileSync(path).length} byte page`);
     expect(Buffer.byteLength(file)).toBeLessThan(1_000_000);
     expect(readFileSync(path, "utf8")).toContain(file);
@@ -93,14 +86,12 @@ describe.skipIf(!browser)("the worked example's source panel, as the built comma
       await panel.locator("mark").waitFor();
       const passageView = views[view.passages[0].passage];
       expect(await panel.locator("mark").allTextContents()).toEqual(passageView.segments.map((s: any) => s.quoted));
-      // The whole page text stands around the mark, in order.
       expect(await panel.locator(".stemma-source-text").first().textContent()).toBe(passageView.segments[0].before + passageView.segments[0].quoted + passageView.segments[0].after);
       const words = await panel.innerText();
       for (const part of [view.citation.sentence, `Printed page ${passageView.segments[0].printed_label}`, "Converted or recognized text, not a reading of the page", "recorded quality unassessed", "The original, as recorded", "Original not shown: the offline file cannot show originals."]) {
         expect(words, view.id).toContain(part);
       }
       expect(await markVisible(page)).toBe(true);
-      // The first page's printed label is on screen beside its highlight.
       expect(await panel.locator(".stemma-page-heading").first().evaluate((e) => {
         const [h, box] = [e.getBoundingClientRect(), e.closest(".stemma-source")!.getBoundingClientRect()];
         return h.top >= box.top - 1 && h.bottom <= Math.min(box.bottom, window.innerHeight) + 1;
@@ -127,7 +118,6 @@ describe.skipIf(!browser)("the worked example's source panel, as the built comma
     expect(await page.locator("mark").count()).toBe(0);
     await page.goBack();
     await (await opened(page, id, "highlighted")).locator("mark").first().waitFor();
-    // From one record straight to another: only the second's highlight is ever left.
     await page.goto(`${url}#/explore/stemma/Citation/cit-darwinreefs0001`);
     await opened(page, "cit-darwinreefs0001", "highlighted");
     await page.evaluate(() => { window.location.hash = "#/explore/stemma/Citation/cit-darwinreefs0003"; });
@@ -136,7 +126,6 @@ describe.skipIf(!browser)("the worked example's source panel, as the built comma
     const third = views[views["cit-darwinreefs0003"].passages[0].passage].segments.map((s: any) => s.quoted);
     expect(third.join(" ").replaceAll("\n", " ")).toBe("I have invariably used in this volume the term");
     expect(await next.locator("mark").allTextContents()).toEqual(third);
-    // The `browse` alias is rewritten without a hashchange, and the panel still follows.
     await page.goto("about:blank");
     await page.goto(`${url}#/browse/stemma/Citation/cit-darwinreefs0004`);
     await (await opened(page, "cit-darwinreefs0004", "highlighted")).locator("mark").waitFor();
@@ -221,12 +210,10 @@ describe.skipIf(!browser)("hostile text and the states, in a synthetic page", ()
     expect(words).toContain("<script>window.__ran=1</script>");
     expect(words).toContain("<mark>fake</mark>");
     expect(words).toContain("U+2067isolateU+2069U+200F");
-    // No hidden character reaches the panel's text, in the page text or the citing sentence.
     expect(await panel.textContent()).not.toMatch(/[‎‏‪-‮⁦-⁩]/);
     const pieces = await panel.locator(".stemma-source-text > span, .stemma-source-text > mark > span").evaluateAll((all) => all.map((e) => [e.getAttribute("dir"), getComputedStyle(e).unicodeBidi]));
     expect(pieces).toEqual([["auto", "isolate"], ["auto", "isolate"], ["auto", "isolate"]]);
     expect(await panel.locator("script, img, iframe").count()).toBe(0);
-    // Every link is to a record, or to the passage where it stands in its source's text.
     expect(await panel.getByRole("link").evaluateAll((all) => all.map((a) => a.getAttribute("href")!).filter((h) => !h.startsWith("#/explore/") && !/^#\/documents\/passage\/psg-[a-z0-9]+$/.test(h)))).toEqual([]);
     expect(await panel.innerText()).toContain("javascript:window.__ran=3");
     expect(await page.evaluate(() => (window as unknown as { __ran?: number }).__ran)).toBeUndefined();

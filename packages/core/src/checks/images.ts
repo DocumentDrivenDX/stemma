@@ -1,8 +1,3 @@
-// The image checks that `check` runs on each figure of the chapter files
-// (CONTRACT-002 C, "Image checks"): its alternative text, its record's credit
-// and permission, the resolution a raster picture has at its placed size, and
-// what its file's metadata tells. Metadata is reported by kind: no value, a
-// position above all, is ever repeated.
 import type { Corpus, JsonObject } from "@stemma/records";
 import { isObject } from "@stemma/records";
 import { type Figure, type FigureImage, figureImages, effectivePpi, IMAGE_PROBLEMS, placedSize, printThreshold, trimOf } from "../figures.ts";
@@ -15,12 +10,10 @@ export const figureEvidence = (figure: Figure): Evidence[] => [
   { name: "figure", class: "location", value: figure.id },
 ];
 
-/** A finding is about one figure and one file: another file at the figure is another finding. */
 export const figureLocus = (figure: Figure): string => `${figure.chapter}#${figure.id}#${figure.sha256}`;
 
 const fileEvidence = (image: FigureImage): Evidence[] => (image.file === undefined ? [] : [{ name: "image_file", class: "location", value: image.file }]);
 
-/** The result of one check that could not read the image, with why. */
 const unread = (check: string, image: FigureImage): Result => result({
   check, outcome: "unverifiable", reason: "image_unreadable", subject: image.figure.path, locus: figureLocus(image.figure),
   evidence: [
@@ -39,7 +32,6 @@ export const altResults = (corpus: Corpus): Result[] => sortResults(figureImages
 
 const said = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
-/** Which field of an image record states a permission, if one does. A licence is a stated basis for use; whether it covers this use is not judged. */
 export function permissionField(record: JsonObject): string | undefined {
   if (said(record.permission)) return "permission";
   const rights = isObject(record.rights) ? record.rights : {};
@@ -70,12 +62,10 @@ export function resolutionResults(corpus: Corpus): Result[] {
   const trim = trimOf(corpus);
   return sortResults(figureImages(corpus).flatMap((image) => {
     const { figure, facts } = image;
-    // A drawing has no resolution of its own.
     if (facts && !RASTER_FORMATS.includes(facts.format)) return [];
     if (!facts || !facts.width || !facts.height || image.problem) return [unread(check, image)];
     const size = placedSize(trim, figure, facts);
     const ppi = effectivePpi(facts.width, size.width);
-    // Compared as it is shown, so that a finding never reads "300, below 300".
     const low = Math.round(ppi) < threshold.ppi;
     return [result({
       check, outcome: low ? "fail" : "pass", ...(low ? { reason: "below_threshold" } : {}), subject: figure.path, locus: figureLocus(figure),
@@ -92,7 +82,6 @@ export function resolutionResults(corpus: Corpus): Result[] {
 
 const tells = (metadata: Metadata, kinds: readonly string[]): boolean => kinds.some((kind) => metadata.kinds.has(kind as never));
 
-/** Which finding a file's metadata gives, if any: a place above all, then what can name someone. */
 export const metadataReason = (metadata: Metadata): "location_metadata" | "personal_metadata" | undefined =>
   (tells(metadata, PLACE_METADATA) ? "location_metadata" : tells(metadata, PERSONAL_METADATA) ? "personal_metadata" : undefined);
 

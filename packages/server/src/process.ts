@@ -1,12 +1,8 @@
-// The child that holds a snapshot, and the messages between it and the command.
-// The child gets the project's directory and the calls to answer; it never gets
-// the secret or the code, and opens no listener.
 import type { Answer, Built, SnapshotProcess } from "./snapshots.ts";
 
 type Request = { id: number } & ({ op: "build" } | { op: "identity" } | { op: "ask"; route: string; body: unknown });
 type Reply = { id: number } & ({ ok: unknown } | { error: { code: string; message: string } });
 
-/** A failure the child reported, with the code the command line gives it. */
 export class BuildFailure extends Error {
   constructor(readonly code: string, message: string) {
     super(message);
@@ -56,7 +52,6 @@ export function spawnSnapshotProcess(command: string[], root: string): SnapshotP
     build: () => call<Built>({ op: "build", root }),
     identity: () => call<string>({ op: "identity", root }),
     ask: (route, body) => call<Answer>({ op: "ask", route, body }),
-    // It holds no file and writes nothing, so it can be ended at once, even in the middle of a build.
     stop: () => child.kill("SIGKILL"),
     ended: done,
   };
@@ -67,7 +62,6 @@ export interface ChildWork {
   identity(root: string): Promise<string>;
 }
 
-/** The child's side. It ends when the command that started it is gone. */
 export function serveSnapshot(work: ChildWork): void {
   let answer: ((route: string, body: unknown) => Promise<Answer>) | undefined;
   const reply = (message: Reply) => process.send!(message);

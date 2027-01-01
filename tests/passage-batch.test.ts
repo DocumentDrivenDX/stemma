@@ -1,7 +1,3 @@
-// Capturing table rows by their label, and many passages in one run (FR-90,
-// FR-102; CONTRACT-002 B). A row keeps its table's header rows. A run captures
-// only what stands in one place, lists the rest with what was found, and writes
-// only with --save. Every page and project here is invented.
 import { describe, expect, test } from "bun:test";
 import { readBatch } from "@stemma/core";
 import { Book, bundleCli, of, AUTHOR, ACQUIRED } from "./sources-book.ts";
@@ -53,7 +49,6 @@ describe("a table row by its label", () => {
     expect(record.layout).toEqual([{ role: "table", start: 0, end: 24, table: "| Invented SQL | 1,204 | 48.2% |", columns: "| Database | Respondents | Share |\n| --- | --- | --- |" }]);
     expect(book.run("passage", "capture", "--source", source, "--row", "Invented SQL", "--table", "wanted", ...AUTHOR).out).toContain("| Database | Share |");
 
-    // The header rows are checked with the rest of the layout; a record made before the field, without them, still passes.
     const path = `records/passages/${made.json.passage}.json`;
     book.add("citation", { passage: made.json.passage, sentence: { text: "Invented SQL led." } });
     const failed = () => of(book.check(), "quote.present").filter((r) => r.outcome !== "pass")
@@ -108,7 +103,6 @@ describe("many passages in one run", () => {
     expect(text).toContain("Would capture 2 passage(s). Nothing was written");
     expect(text).toContain("line 2: not captured, “Respondents” in survey: the words stand in more than one place");
 
-    // An actor is needed only to save.
     expect(book.run("passage", "capture", "--input", input, "--save").code).toBe(2);
     const saved = book.json("passage", "capture", "--input", input, "--save", ...AUTHOR);
     expect(saved.code).toBe(1);
@@ -116,7 +110,6 @@ describe("many passages in one run", () => {
     expect(saved.json.lines.filter((l: { outcome: string }) => l.outcome === "captured").map((l: { passage: string }) => l.passage).sort())
       .toEqual(passages(book).map((p) => p.replace(/^.*\/|\.json$/g, "")).sort());
 
-    // Run again, nothing is captured twice.
     const again = book.json("passage", "capture", "--input", input, "--save", ...AUTHOR);
     expect(again.json.lines.slice(0, 1).concat(again.json.lines[4]).map((l: { outcome: string }) => l.outcome)).toEqual(["already", "already"]);
     expect(passages(book).length).toBe(2);

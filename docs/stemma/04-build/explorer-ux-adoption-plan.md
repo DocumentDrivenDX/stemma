@@ -44,10 +44,19 @@ None of the five found. What follows has not been looked at.
 
 ## Not yet assessed
 
-UX-07 and UX-11 in the source panel and manuscript, 24 by 24 pixel targets on
-the page controls, focus return when the source panel closes, text at 200% zoom,
-and the served page's views. UX-06, UX-08 and UX-09 were not reviewed view by
-view.
+Now covered by tests: the served page's views, in light and dark and on a phone
+(UX-01, UX-10, `tests/explorer-appearance.test.ts`, "the served explorer's
+appearance"), and the phone layout of the documents view (UX-01,
+`tests/documents-browser.test.ts`).
+
+Still not assessed: UX-07 and UX-11 in the source panel and manuscript, 24 by 24
+pixel targets on the page controls, focus return when the source panel closes,
+and text at 200% zoom. UX-06, UX-08 and UX-09 were not reviewed view by view.
+
+## Status
+
+The five gaps are closed and tested on main; the items under "Not yet assessed"
+that are still listed there stay open.
 
 ## Done means
 

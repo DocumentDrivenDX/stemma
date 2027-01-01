@@ -5,7 +5,7 @@
     "width": 880,
     "title": "check: the first three findings in the test fixture",
     "alt": "Output of stemma check: an OPEN FINDINGS summary, then numbered findings, each with why it matters, what to do and where.",
-    "input_sha256": "71e5a5706b039b858bbbb37bb3149c5c0c6d5ff4a8c8478d80fa33ed582bda76",
+    "input_sha256": "802298adb9d8665280a8d81f96e0eacc51100db4799567a76e88ec14e725a672",
     "png_sha256": "d0c88355ef3afdcb04434cbac5a6e4e9fbeef14a4a5e4a1a7c4fd3c66c6c637c"
   },
   {
@@ -14,7 +14,7 @@
     "width": 880,
     "title": "check: the first three findings in the test fixture",
     "alt": "Output of stemma check: an OPEN FINDINGS summary, then numbered findings, each with why it matters, what to do and where.",
-    "input_sha256": "395c7844d87cf719c2132f7178478f7d9245bdaaf214b4a5024a9a4c3d802b28",
+    "input_sha256": "ef7363814b9cee1ccbb0b47a7c3826e6e73af7be04670691555ccb0ffea2d084",
     "png_sha256": "c60ecab4a51eacd5efb7891a35209cc67116496816bda3c9404192a40d96c80a"
   },
   {
@@ -23,7 +23,7 @@
     "width": 375,
     "title": "check: findings at phone width",
     "alt": "The same findings wrapped to a narrow page.",
-    "input_sha256": "cd1b1f7ebe834b0a4f429365b7a9de4b04a577dbcb8a274a8f7b26cc2cab37fa",
+    "input_sha256": "567d18fa2e897b2710c4ee7ce58ee6f0666aa159daef99732c334ad076048422",
     "png_sha256": "7d1a5b9774b5a9abce496b3e98019fc676caeaf321fb58ccafa0c16f378e5157"
   },
   {
@@ -32,7 +32,7 @@
     "width": 880,
     "title": "check: a mistyped citation key",
     "alt": "Output of stemma check in the demo: an uncited source, a citation key no source holds, a file not in canonical form, and a cited source that is not in the project.",
-    "input_sha256": "be33647be5c5f0691651f4450861439d9be989503b81498884461391c981a2d6",
+    "input_sha256": "7a8ce61797040063480cbf3303d08372cdc7c1f17da4ce5186d1c7af8b2fcd7b",
     "png_sha256": "ca1ec0502697c50cadb95f77dd515c379551f67eb95c5d4df5a5b9c6ce9c2e02"
   },
   {
@@ -41,7 +41,7 @@
     "width": 880,
     "title": "check: a quotation that differs, and a page outside the source",
     "alt": "Output of stemma check: a cited page outside the source files, quoted words that are not on the cited page, a quotation shown beside the closest source text, a short coverage summary, and a note that one quotation matched after joining a word split at a line end.",
-    "input_sha256": "cb3dd2bdeb3ebd31f855269a1c8f95d98a37eb683057a9d53fed55fb95f0c2f3",
+    "input_sha256": "54154d6e8c8d690e036c0da4dbe6c76c4085c73630ae7010b1647e48a0bf2a4d",
     "png_sha256": "a09fa8488b58d9198ec1b37dab4e8f0982d9616ece765be6b8257f5e78b4f9c3"
   },
   {
@@ -50,7 +50,7 @@
     "width": 880,
     "title": "check: checked clean, with nothing cited",
     "alt": "Output of stemma check saying CHECKED CLEAN, followed by what that label does not mean.",
-    "input_sha256": "490021bd7dc9821964c2038f81769ca642040a792c63fc7a71ccb083ac2dc438",
+    "input_sha256": "785d4b80e7f4610093a91c8fbab6d271bcf85efddc973b6403ea18e0b6eed8ca",
     "png_sha256": "5b2865f856e7f605162ae45c340a1ed4da42c576b43819468aa5ef6ae1c28f00"
   }
 ]

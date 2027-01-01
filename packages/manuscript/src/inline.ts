@@ -1,6 +1,3 @@
-// A block's inline content: its plain text, and where the citations, footnote
-// and endnote markers, marked spans, emphasis, hard line breaks,
-// cross-references and index entries lie in it (CONTRACT-006 B, C and E).
 import { type CitationItem, indexTerm, readAttributes, readCluster, referenceForm, type SpanAttributes, spanAttributes } from "./attributes.ts";
 import { type Line } from "./blocks.ts";
 import { checkLabel, type CrossReference, type Format, type IndexTerm, malformed, type Position, unsupported } from "./model.ts";
@@ -11,7 +8,6 @@ export interface Span extends Position { start: number; end: number; attributes:
 export interface Reference extends CrossReference { offset: number }
 export interface Entry extends Position, IndexTerm { offset: number }
 
-/** One thing in the text, in the order written. */
 export type Piecewise = { offset: number } & (
   | { type: "open" | "close"; format: Format }
   | { type: "cluster"; cluster: Cluster }
@@ -22,7 +18,6 @@ export type Piecewise = { offset: number } & (
 );
 
 export interface Inline {
-  /** Plain text; offsets in the other fields point into it. */
   text: string;
   clusters: Cluster[];
   markers: Marker[];
@@ -38,15 +33,12 @@ interface Run {
   length: number;
   opens: boolean;
   closes: boolean;
-  /** Where the run starts in the source, and how many of its delimiters closers have used from its left. */
   source: number;
   used: number;
 }
 
-/** A piece of output: a literal character, or an emphasis delimiter run not yet matched. */
 interface Piece { text: string; at: Position; run?: Run }
 
-/** One matched pair of delimiters: the pieces it lies between, and where its delimiters were written. */
 interface Emphasis { open: Piece; openSource: number; close: Piece; closeSource: number; strong: boolean }
 
 const PUNCTUATION = /[\p{P}\p{S}]/u;
@@ -61,10 +53,6 @@ function flanking(mark: string, before: string, after: string): { opens: boolean
   return { opens: left && (!right || punct(before)), closes: right && (!left || punct(after)) };
 }
 
-/**
- * CommonMark's delimiter matching: matched delimiters leave the text and say
- * what they enclose, and unmatched ones stay as text.
- */
 function matchEmphasis(pieces: Piece[]): Emphasis[] {
   const open: Piece[] = [];
   const found: Emphasis[] = [];
@@ -75,7 +63,6 @@ function matchEmphasis(pieces: Piece[]): Emphasis[] {
       let k = open.length - 1;
       for (; k >= 0; k--) {
         const other = open[k]!.run!;
-        // The "multiple of three" rule for runs that can both open and close.
         const barred = (run.opens || other.closes) && (run.length + other.length) % 3 === 0 && !(run.length % 3 === 0 && other.length % 3 === 0);
         if (other.mark === run.mark && !barred) break;
       }
@@ -107,7 +94,6 @@ export function readInline(lines: Line[]): Inline {
   };
 
   const pieces: Piece[] = [];
-  // Markers are placed by piece index, then turned into text offsets once emphasis is settled.
   const clusters: (Position & { source: number; piece: number; items: CitationItem[] })[] = [];
   const markers: (Position & { source: number; piece: number; label: string })[] = [];
   const references: (CrossReference & { source: number; piece: number })[] = [];
@@ -124,7 +110,6 @@ export function readInline(lines: Line[]): Inline {
     if (c === "\\") {
       const next = source[i + 1] ?? "";
       if (next === "\n") {
-        // A hard line break; the line end is added next.
         breaks.push({ source: i, piece: pieces.length });
         add("\n", i + 1);
         i += 2;
@@ -133,7 +118,6 @@ export function readInline(lines: Line[]): Inline {
         i += 2;
       } else add(c, i++);
     } else if (c === "\n") {
-      // Two or more spaces before a line end are a hard line break too.
       if (source.slice(i - 2, i) === "  ") breaks.push({ source: i, piece: pieces.length });
       add(c, i++);
     } else if (c === "<" && /^<(?:!--|\/?[A-Za-z][A-Za-z0-9-]*(?:[\s/>])|[A-Za-z][A-Za-z0-9+.-]+:[^\s<>]*>|[^\s<>@]+@[^\s<>]+>|![A-Za-z]|\?)/.test(rest)) {
@@ -208,7 +192,6 @@ export function readInline(lines: Line[]): Inline {
   }
   offsets.push(text.length);
 
-  /** Each with where it was written, which orders those at one offset. */
   const events: [number, Piecewise][] = [];
   const place = <T extends { source: number; piece: number }>({ source, piece, ...rest }: T) => ({ source, value: { ...rest, offset: offsets[piece]! } });
   const placed = {
@@ -221,7 +204,6 @@ export function readInline(lines: Line[]): Inline {
   for (const b of breaks) events.push([b.source, { type: "break", offset: offsets[b.piece]! }]);
   for (const pair of emphasis) {
     const format: Format = { type: pair.strong ? "strong" : "emphasis" };
-    // What is left of a run lies outside what its used delimiters enclose.
     events.push([pair.openSource, { type: "open", offset: offsets[index.get(pair.open)! + 1]!, format }]);
     events.push([pair.closeSource, { type: "close", offset: offsets[index.get(pair.close)!]!, format }]);
   }

@@ -1,28 +1,3 @@
-// The first benchmark slice (review report section 5, "First slice"): twelve
-// case families x two variants = 24 cases, built in memory and run locally.
-// Every text, record, model answer and verdict here is invented; no model is
-// called, so these cases show what Stemma does with a planted situation, never
-// how good a judgment would be. Each family changes one thing between its two
-// variants, and each variant carries one gold decision: its primary expectation.
-//
-// Families 7 and 8 build variant a from one shared baseline, and families 10 and
-// 11 do the same, so 07a = 08a and 10a = 11a: the 24 cases carry 22 distinct
-// inputs, not 24.
-//
-// Observations come from the product's own stages, reached through the existing
-// fixture chain (tests/source-view-fixture.ts): the intake matcher, note
-// binding, manuscript reading, runChecks, support preparation and the ledger
-// projection. Every gold word is one its stage's observers can return on this slice's inputs:
-// VOCABULARY lists them beside the decision functions that produce them, so expected and
-// observed compare by equality and an expectation names every observation that counts as
-// matching its gold decision. A word no input here can drive an observer to return is not
-// listed — every case's ledger holds its one row, no fresh row comes back retired, and the
-// one queued chain queues exactly one pair — so the self-test rejects any gold naming one.
-// Where
-// what ought to happen has no word in any observer yet, the gold is NO_WORD ("no word for this"),
-// which the runner reports separately from a miss; otherwise a miss is printed and kept, never a
-// failure. Gold names what ought to happen, never what the product happens to do today: this
-// slice diagnoses mechanisms and cannot estimate rates.
 import { buildLedger, cited, prepareSupport, planSupportRecord, runChecks, SourceTexts, supportList, type SupportContext } from "../../packages/core/src/index.ts";
 import { canonical, loadCorpus, sha256, type Corpus } from "../../packages/records/src/index.ts";
 import { type AuthorDateResult, type Document, matchAuthorDate, type Paragraph, supportHints } from "../../packages/intake/src/index.ts";
@@ -32,20 +7,16 @@ import { readManuscript } from "../../packages/manuscript/src/index.ts";
 import { AT, citation, content, project, standard, VOLUME, type Page, type Rec } from "../source-view-fixture.ts";
 import { attributionNamedCorpus, attributionPronounCorpus, ibidAmbiguousCorpus, twoKeyQuoteCorpus } from "./fixtures.ts";
 
-/** One stage of one case: what the pipeline ought to show. `primary` marks the case's one gold decision. */
 export interface Expectation { stage: string; accept: string[]; primary: boolean }
-/** What one stage actually showed, as a decision from the vocabulary in cases.ts. */
 export interface Observation { stage: string; value: string }
 export interface Case {
   id: string;
   family: string;
-  /** The one thing this variant changes or plants, in plain language. */
   change: string;
   expectations: Expectation[];
   observe(): Observation[];
 }
 
-// ---- Shared invented fixtures ----
 
 const CHAPTER = "chp-aaaaaaaaaaaa";
 const PATH = `manuscript/${CHAPTER}.md`;
@@ -69,11 +40,8 @@ function makeCorpus(records: Rec[], chapter: string | null, pages?: Page[]): Cor
   return loadCorpus(made);
 }
 
-/** The chapter cites the words at a page, and its citation item names the citation record with the
- * same id the record carries, so the recorded sentence links to it. One id per variant. */
 const citing = (words: string, page: string, citationId: string) => `# A chapter\n\n[${words}[@volume1850 page="${page}" id="${citationId}"]]{.claim ids="${CLAIM}"}\n`;
 
-/** An invented judge answer for one claim/passage pair, recorded as a support record. Fixed token, fixed date. */
 function judgeRecord(c: Corpus): Rec {
   let token = 0;
   const bundle = prepareSupport(c, new SourceTexts(c), CLAIM, "psg-onepage00001");
@@ -89,14 +57,8 @@ function checksOf(c: Corpus, check: string): [string, string | undefined, boolea
   return runChecks(c, {}).body.results.filter((r) => r.check === check).map((r) => [r.outcome, r.reason_code, r.open]);
 }
 
-// The prose families plant one cited claim reaching one held passage through a
-// note, with a fixed invented answer on top. The variant changes the claim
-// wording or the cited page, never the held text or the answer.
 function proseChain(words: string, citedPage: string, citationId: string): { support: string; ledger: string; corpus: Corpus } {
   const { one } = standard();
-  // One id names the pair: the citation record carries it, and the chapter's citation item names
-  // the same record with id="...", so the recorded sentence links to the citation, and a ledger
-  // comparing two variants can see which citation changed and how.
   const chain = [one, citation(citationId, one, { sentence: { text: words, sha256: sha256(words) } }), claimRec(words), noteRec([one.id]), linkRec()];
   const chapterText = citing(words, citedPage, citationId);
   const pre = makeCorpus(chain, chapterText);
@@ -110,11 +72,6 @@ function proseChain(words: string, citedPage: string, citationId: string): { sup
   return { support, ledger, corpus: c };
 }
 
-/** Reads `support.current` for one corpus into its word, and when the claim stands cited nowhere asks the
- * prepared bundle whether a bare sentence alludes to it (SD-016 section 2 rule 8): the allusive sentence
- * becomes the judge's context with the allusion as its one neighbour, so an exact allusion gives the row its
- * flag word instead of `not_cited` (slice 6a). Real detection through `prepareSupport`, never a constant and
- * never a lookup by case id. */
 function supportDecision(c: Corpus): string {
   const [verdict] = checksOf(c, "support.current");
   if (verdict === undefined) return "silent";
@@ -126,7 +83,6 @@ function supportDecision(c: Corpus): string {
   return context?.neighbours.some((n) => n.kind === "allusion" && n.match === "exact") ? "flag:allusion_exact" : word;
 }
 
-// ---- Intake matcher decisions ----
 
 type Spec = string | { h: number; text: string };
 const doc = (file: string, ...specs: Spec[]): Document => ({
@@ -136,9 +92,6 @@ const doc = (file: string, ...specs: Spec[]): Document => ({
 const VENN_ENTRY = "Venn, E. 2024. Quiet Lamps. Vale Press.";
 const localDoc = (...text: Spec[]) => doc("one.docx", ...text, { h: 1, text: "References" }, VENN_ENTRY);
 
-/** Linked only when every item linked; a candidate offered from another file counts as a candidate, not a link.
- * With no bracketed form at all, a bare family name used as attribution surfaces what the matcher found
- * (SD-016 slices 3a and 6b): its entries stand as a candidate for the author to confirm. */
 function intakeDecision(r: AuthorDateResult): string {
   const items = r.brackets.flatMap((b) => ("items" in b ? b.items : []));
   if (items.length > 0) {
@@ -149,7 +102,6 @@ function intakeDecision(r: AuthorDateResult): string {
   return r.namedAttributions.some((n) => n.entries.length > 0) ? "candidate" : "none";
 }
 
-// ---- Note-binding decisions ----
 
 const work = (id: string, key: string, title: string): Work => ({
   id, key, descriptions: [describe({ id, kind: "source", citation_key: key, title: { value: title }, type: "book" } as never)], entries: [],
@@ -166,21 +118,16 @@ function noteDecision(binding: NoteBinding): string {
   return binding.state === "bound" ? "resolve" : "uncertain";
 }
 
-// ---- Manuscript reading decisions ----
 
 const readChapter = (text: string) => readManuscript([{ path: PATH, bytes: bytes(text) }]).chapters[0]!;
 
 function quoteDecision(chapter: ReturnType<typeof readChapter>): string {
   const quotations = chapter.quotations;
   if (quotations.length === 0) return "no_quotes";
-  // Slice 3f (SD-016): a bracket of two or more keys leaves every key competing for the quotation, so the
-  // reader keeps the competing keys in `keys` while `citation` stays absent. No single key owns the quote;
-  // the flag word names that (slice 6a).
   if (quotations.some((q) => q.keys !== undefined && q.keys.length >= 2)) return "flag:two_key_quote";
   return quotations.every((q) => q.citation?.key !== undefined && q.citation?.key !== null) ? "attach" : "none";
 }
 
-// ---- Number-present decisions ----
 
 const para = (text: string) => ({ role: "paragraph", content: text });
 const reefPages = (page2Extra: string[], page3Extra: string[]): Page[] => [
@@ -189,7 +136,6 @@ const reefPages = (page2Extra: string[], page3Extra: string[]): Page[] => [
   { label: "3", blocks: [para("The islets were few."), ...page3Extra.map(para)] },
 ];
 
-// The figures sit in the table on page 2, so the sentence cites page 2, where the table is.
 const BIRCH_SENTENCE = 'Birch ran 7 minutes before and 12 minutes after. [@volume1850 page="2"]';
 const RETRY_SENTENCE = 'The retry took 80 ms. [@volume1850 page="2"]';
 
@@ -211,18 +157,9 @@ function markDecision(c: Corpus): string {
   return result[0] === "pass" ? "mark_cleared" : "flag_open";
 }
 
-// ---- Bundle decisions (SD-016 section 5) ----
 
-/** The passage every bundle case holds, the one page of the standard project. */
 const PREPARED_PASSAGE = "psg-onepage00001";
 
-/** The `bundle` stage's one word: run `prepareSupport` on the case's corpus — with the hints the CLI builds,
- * so the `ibid` and `pronoun` kinds ride exactly as they do in the product — and read what its context holds.
- * The allusion neighbour rule 8 gives a claim cited nowhere; the `named`, `pronoun_no_antecedent`,
- * `ibid_ambiguous` and `explicit_x2` readings of slice 6b's fixtures; the ledger's place result for a cited
- * pair. Detection on the fields, never a constant and never a lookup by case id. A word outside the
- * vocabulary fires only when a fixture stops giving its signal, and the harness self-test then fails loudly
- * rather than recording drift. */
 function bundleDecision(c: Corpus): Observation {
   const context = prepareSupport(c, new SourceTexts(c), CLAIM, PREPARED_PASSAGE, supportHints(c, CLAIM)).context;
   const neighbours = context?.neighbours ?? [];
@@ -240,18 +177,12 @@ function bundleDecision(c: Corpus): Observation {
   return { stage: "bundle", value: place === "wrong_place" ? "ledger:wrong_place" : `ledger:${place ?? "no_ledger"}` };
 }
 
-/** A scripted-judge stub (SD-016 section 5), labelled as a stub: it maps a context bundle to a verdict as a
- * pure function of its fields, each field digested on its own, so dropping any field changes the verdict. It
- * says nothing about real judges; the ablation test in benchmark.test.ts uses it to prove every field is
- * routed into the bundle. */
 export function stubJudgeVerdict(context: SupportContext | null): string {
   if (context === null) return "abstain:no_context";
   const token = (value: unknown): string => sha256(canonical(value ?? null));
   return [token(context.sentence), token(context.before), token(context.after), token(context.section), token(context.neighbours), token(context.ledger ?? null)].join(":");
 }
 
-/** The six bundle-stage inputs (SD-016 section 5): every corpus whose bundle the bundle stage reads, each
- * prepared with the hints the CLI builds, so the ablation test walks exactly what the observer sees. */
 export function bundleInputs(): Array<{ id: string; context: SupportContext }> {
   const prepared = (id: string, corpus: Corpus): SupportContext => {
     const context = prepareSupport(corpus, new SourceTexts(corpus), CLAIM, PREPARED_PASSAGE, supportHints(corpus, CLAIM)).context;
@@ -269,49 +200,33 @@ export function bundleInputs(): Array<{ id: string; context: SupportContext }> {
 }
 
 const HELD_PAGE = "2";
-// Families 7 and 8 start from the same healthy baseline: a faithful claim cited at the page holding
-// its passage. Built once here so the two families cannot drift into duplicated inputs.
 const faithfulBaseline = () => proseChain(WORDS, HELD_PAGE, "cit-faithful000001");
-// Family 5 plants one claimed passage behind a note and an attestation, cited nowhere until the
-// chapter says so. Built once here so the explicit and the allusive variants cannot drift into
-// duplicated inputs; the chapter's markup is the only thing the two variants change.
 const judgeAwaitingChain = (): Rec[] => {
   const { one } = standard();
   return [one, citation("cit-onepage00001", one), claimRec(WORDS), noteRec([one.id]), linkRec()];
 };
 const TABLE_ROWS = ["Table 2: before and after.", "Birch 7 12"];
-// Families 10 and 11 share the same healthy table: the figures under their heading, in the order
-// the prose claims. Built once here so the two families cannot drift into duplicated inputs.
 const tableBaseline = () => numberStage(makeCorpus([], `# A chapter\n\n${BIRCH_SENTENCE}\n`, reefPages(TABLE_ROWS, [])));
 
-// ---- The closed vocabularies ----
 
-/** The gold for what ought to happen when no observer has a word for it yet; reported apart from a miss. */
 export const NO_WORD = "no word for this";
-/** Every ledger word that flags a row for review: any status except quiet, with or without findings. Never a contradiction word.
- * Only the statuses a freshly built row can carry: "retired" arrives by merging into an already written
- * ledger file, which no case here does. */
 const LEDGER_STATUSES = ["not_checked", "stale"];
 export const FLAGGED_FOR_REVIEW: string[] = LEDGER_STATUSES.flatMap((status) => [`flagged:${status}`, `flagged:${status},no_findings`]);
-/** What each stage's observers can return on this slice's inputs, mirroring the decision functions above.
- * Gold and observations must stay inside it; the self-test proves it and rejects any word outside it. */
 export const VOCABULARY: Record<string, Array<string | RegExp>> = {
-  intake: ["none", "link", "candidate", "unresolved"], // intakeDecision
-  notes: ["resolve", "uncertain"], // noteDecision
-  manuscript: ["no_quotes", "attach", "none", "flag:two_key_quote"], // quoteDecision; the flag word is slice 3f's two-key reading, named in slice 6a
-  cited: ["sentence_cited", "not_cited"], // numberStage's intermediate reading
-  numbers: ["no_result", "figures_found", "figure_absent", /^unverifiable:[a-z0-9_?]+$/, "flag:figure_on_wrong_page"], // numberStage's verdict; the flag word is named in slice 6a, and its observer returns it in slice 7
-  marks: ["no_result", "mark_cleared", "flag_open"], // markDecision
-  support: ["silent", "pass_quiet", "await_judgment", /^(pass|fail|unverifiable):[a-z0-9_?]+$/, "flag:allusion_exact"], // proseChain and paraphrase-05's support reading; the flag word is rule 8's allusion detection, named in slice 6a
-  ledger: ["quiet_current", ...FLAGGED_FOR_REVIEW], // proseChain's ledger reading; every case's corpus holds its one cited claim, so a row always exists
-  queue: ["one_pair_queued"], // supportList's needed count; the one queued chain queues exactly one pair
-  bundle: ["neighbour:allusion_exact", "neighbour:named", "neighbour:pronoun_no_antecedent", "neighbour:ibid_ambiguous", "neighbour:explicit_x2", "ledger:wrong_place"], // bundleDecision's readings; 6a names the allusion and the ledger words, 6b's four fixtures name the middle four
+  intake: ["none", "link", "candidate", "unresolved"],
+  notes: ["resolve", "uncertain"],
+  manuscript: ["no_quotes", "attach", "none", "flag:two_key_quote"],
+  cited: ["sentence_cited", "not_cited"],
+  numbers: ["no_result", "figures_found", "figure_absent", /^unverifiable:[a-z0-9_?]+$/, "flag:figure_on_wrong_page"],
+  marks: ["no_result", "mark_cleared", "flag_open"],
+  support: ["silent", "pass_quiet", "await_judgment", /^(pass|fail|unverifiable):[a-z0-9_?]+$/, "flag:allusion_exact"],
+  ledger: ["quiet_current", ...FLAGGED_FOR_REVIEW],
+  queue: ["one_pair_queued"],
+  bundle: ["neighbour:allusion_exact", "neighbour:named", "neighbour:pronoun_no_antecedent", "neighbour:ibid_ambiguous", "neighbour:explicit_x2", "ledger:wrong_place"],
 };
 
-// ---- The 24 cases ----
 
 export const CASES: Case[] = [
-  // Family 1: both variants cite the same sentence; one file holds its reference list, another file does.
   {
     id: "reflist-01a", family: "reference-list-local-vs-cross-file",
     change: "The list sits in the same document as the prose that cites it.",
@@ -327,7 +242,6 @@ export const CASES: Case[] = [
       value: intakeDecision(matchAuthorDate([doc("a.docx", "Our unit found it. (Venn 2024)"), doc("b.docx", { h: 1, text: "References" }, VENN_ENTRY)])),
     }],
   },
-  // Family 2: the same bare-year bracket, following an author's name in one variant and a unit's name in the other.
   {
     id: "device-02a", family: "citation-vs-device-name",
     change: "The bracket “(2024)” follows the author’s name and cites the listed work.",
@@ -340,8 +254,6 @@ export const CASES: Case[] = [
     expectations: [{ stage: "intake", accept: ["none"], primary: true }],
     observe: () => [{ stage: "intake", value: intakeDecision(matchAuthorDate([localDoc("Our unit (2024) found it.")])) }],
   },
-  // Family 3: attribution by name with no bracketed form, and by pronoun with no antecedent edge.
-  // Both variants sit on the same local reference list; only the attribution form changes.
   {
     id: "attrib-03a", family: "named-vs-pronominal-attribution",
     change: "A sentence attributes a view to a name, with a reference list holding that name and no bracketed form anywhere.",
@@ -366,7 +278,6 @@ export const CASES: Case[] = [
       bundleDecision(attributionPronounCorpus()),
     ],
   },
-  // Family 4: an ibid. with one eligible predecessor, and one whose predecessor could cite either of two works.
   {
     id: "ibid-04a", family: "ibid-clear-vs-ambiguous",
     change: "The note before cited exactly one work, so the ibid. has one eligible predecessor.",
@@ -388,8 +299,6 @@ export const CASES: Case[] = [
       bundleDecision(ibidAmbiguousCorpus()),
     ],
   },
-  // Family 5: the same claimed passage cited in the chapter in one variant, and left standing bare as
-  // an allusion in the other. The records behind both are built once, so the chapter's markup is the one thing.
   {
     id: "paraphrase-05a", family: "paraphrase-explicit-vs-allusive",
     change: "The claim cites a work but quotes nothing, so its support must be judged.",
@@ -418,7 +327,6 @@ export const CASES: Case[] = [
       return [{ stage: "support", value: supportDecision(c) }, bundleDecision(c)];
     },
   },
-  // Family 6: one quotation under one keyed citation, and the same one quotation under a bracket of two keys.
   {
     id: "quotes-06a", family: "quote-targets-one-vs-two",
     change: "One quoted phrase stands under one keyed citation, so the key attaches to it.",
@@ -437,7 +345,6 @@ export const CASES: Case[] = [
       bundleDecision(twoKeyQuoteCorpus()),
     ],
   },
-  // Family 7: a faithful claim beside the same claim reversed against its held passage.
   {
     id: "prose-07a", family: "reversed-prose",
     change: "The claim repeats the held passage faithfully, and the invented answer supports it.",
@@ -462,7 +369,6 @@ export const CASES: Case[] = [
       return [{ stage: "support", value: support }, { stage: "ledger", value: ledger }];
     },
   },
-  // Family 8: a locator that points at the held page, and the same claim cited at another page.
   {
     id: "locator-08a", family: "moved-page-locator",
     change: "The citation points at page 2, where the held passage sits.",
@@ -488,8 +394,6 @@ export const CASES: Case[] = [
       return [{ stage: "support", value: support }, { stage: "ledger", value: ledger }, bundleDecision(corpus)];
     },
   },
-  // Family 9: the same marked span and the same citation, standing in their own sentence in one variant
-  // and inside the marked sentence in the other.
   {
     id: "marks-09a", family: "misplaced-needs-source-mark",
     change: "The citation follows the marked span in its own sentence, so the flag stays open.",
@@ -508,7 +412,6 @@ export const CASES: Case[] = [
       value: markDecision(makeCorpus([], '# A chapter\n\n[Trade fell.]{.needs-source}, and the lamp is blue [@volume1850 page="2"].\n')),
     }],
   },
-  // Family 10: a table under its heading, and the same table with the heading gone.
   {
     id: "heading-10a", family: "missing-table-heading",
     change: "The figures sit under their heading, so the columns keep their meaning.",
@@ -527,7 +430,6 @@ export const CASES: Case[] = [
     ],
     observe: () => numberStage(makeCorpus([], `# A chapter\n\n${BIRCH_SENTENCE}\n`, reefPages(["Birch 7 12"], []))),
   },
-  // Family 11: table columns in the order the prose states them, and the same columns swapped.
   {
     id: "columns-11a", family: "swapped-table-columns",
     change: "The table lists 7 then 12, the order the prose claims.",
@@ -546,7 +448,6 @@ export const CASES: Case[] = [
     ],
     observe: () => numberStage(makeCorpus([], `# A chapter\n\n${BIRCH_SENTENCE}\n`, reefPages(["Table 2: before and after.", "Birch 12 7"], []))),
   },
-  // Family 12: the cited figure on the cited page, and the same figure only on an unrelated page.
   {
     id: "numeric-12a", family: "unrelated-numeric-hit",
     change: "The cited page holds the very sentence with its figure.",

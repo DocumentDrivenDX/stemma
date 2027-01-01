@@ -1,7 +1,3 @@
-// `build draft` and `build camera-ready` as far as the Typst source and the
-// build's own checks (CONTRACT-002 F, CONTRACT-006 G, "Building chapter
-// files"). Nothing is typeset here: chapter-build-cli.test.ts runs Typst. All
-// text is invented.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -17,17 +13,13 @@ import { bookCorpus, CHAPTER_ONE, chapterRecord, FIRST, SECOND } from "./chapter
 import { temporary } from "./helpers.ts";
 import { AT, source } from "./source-view-fixture.ts";
 
-/** The figures as a build places them where no image record names a file. */
 const unrecorded = (corpus: Parameters<typeof figuresOf>[0]) => figuresOf(corpus).map((figure) => ({ figure, reason: "no_image_record" as const, why: "no record" }));
 const LITERAL = /"(?:[^"\\\n]|\\.)*"/g;
-/** The Typst source with every string literal emptied: what Typst reads as markup and code. */
 const code = (typ: string): string => typ.split("\n").filter((line) => !line.startsWith("//")).join("\n").replace(LITERAL, '""');
-/** The string literals, as the words Typst shows or is given. */
 const words = (typ: string): string => [...typ.matchAll(LITERAL)].map((m) => m[0].slice(1, -1).replace(/\\(.)/g, "$1")).join("");
 
 const one = (chapter: string, change: Parameters<typeof bookCorpus>[0] = {}): Book => buildBook(bookCorpus({ chapters: { [FIRST]: chapter }, ...change }), "camera-ready");
 const body = (book: Book): string => book.typ.slice(book.typ.indexOf("\n\n"));
-/** Where the footnotes stand and the words they hold, in the order set. */
 const footnotes = (book: Book): { n: number; words: string }[] => [...body(book).matchAll(/#stemma-footnote\((\d+), \[(.*?)\]\);(?=#|$|\n)/gm)]
   .map((m) => ({ n: Number(m[1]), words: words(m[2]!) }));
 
@@ -61,7 +53,6 @@ describe("what the book holds", () => {
   test("footnotes and endnotes are each numbered through the book, and where both stand an endnote's number is bracketed", () => {
     expect(footnotes(book).map((f) => f.n)).toEqual([1, 2, 3, 4]);
     expect(body(book).match(/#super\[#"\[\d\]";\];/g)).toEqual(['#super[#"[1]";];', '#super[#"[2]";];']);
-    // Each chapter's endnotes follow it.
     expect(body(book).indexOf('#stemma-endnote("[1]")')).toBeLessThan(body(book).indexOf('#"The Lagoon"'));
     expect(body(book).indexOf('#stemma-endnote("[2]")')).toBeGreaterThan(body(book).indexOf('#"The Lagoon"'));
     expect(book.counts).toMatchObject({ chapters: 2, footnotes: 4, endnotes: 2, converted_citations: 3, bibliography_entries: 2 });
@@ -117,7 +108,6 @@ describe("what the book holds", () => {
 });
 
 describe("nothing from a chapter or a record is read as Typst", () => {
-  // Each would run or change the layout if it reached Typst as markup.
   const hostile = '#panic("zzz") $zzz$ @zzz <zzz> /* zzz */ // zzz = zzz - zzz *zzz* _zzz_ `zzz ]; #read("zzz")';
   const escaped = hostile.replace(/[\\`*_[\]<>{}@]/g, "\\$&").replace(/<(?=\/)/g, "\\<");
   const attribute = hostile.replace(/[\\"]/g, "\\$&");
@@ -144,7 +134,6 @@ describe("nothing from a chapter or a record is read as Typst", () => {
     expect(code(made.typ)).not.toContain("zzz");
     expect(code(made.typ)).not.toMatch(/panic|read\(/);
     expect(words(made.typ)).toContain('#panic("zzz") $zzz$ @zzz <zzz>');
-    // The processor sets a record's straight quotation marks as curly ones, as in every citation.
     expect(words(made.typ)).toContain("#panic(“zzz”)");
   });
 
@@ -237,7 +226,6 @@ describe("citations become notes", () => {
     expect(early.notes.join("\n")).toContain(`manuscript/${FIRST}.md: volume1850`);
     const late = one('# A\n\nFirst[@volume1850 page="3"]. Second.[^en-x]\n\n[^en-x]: See [@volume1850 page="1"].\n');
     expect(late.notes.join("\n")).not.toMatch(ahead);
-    // An endnote of an earlier chapter is printed before the footnote, so nothing is ahead of the reader.
     const across = buildBook(bookCorpus({ chapters: { [FIRST]: '# A\n\nFirst.[^en-x]\n\n[^en-x]: See [@volume1850 page="1"].\n', [SECOND]: '# B\n\nSecond[@volume1850 page="3"].\n' } }), "draft");
     expect(across.notes.join("\n")).not.toMatch(ahead);
   });
@@ -251,7 +239,6 @@ describe("citations become notes", () => {
   });
 
   test("what Typst quotes from a line that holds a restricted value is not passed on", () => {
-    // An invented position.
     const geometry = { type: "Point", positions: [{ lat: "-12.345678", lon: "98.765432" }] };
     const store = { present: true, unreadable: [], entries: [{ location_id: "loc-invented00001", geometry, strings: [], earlier: [] }] };
     for (const code of ["", "note_numbering_mismatch "]) {

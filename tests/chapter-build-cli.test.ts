@@ -1,6 +1,3 @@
-// `build draft` and `build camera-ready` through the command line, with the
-// pinned Typst (CONTRACT-002 F). The PDF's own text is read back to see that
-// every word reached the pages. All text is invented.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,7 +13,6 @@ const DATA = join(ROOT, ".tools");
 let cli = "";
 beforeAll(async () => {
   cli = await builtCli();
-  // Fetched into .tools/ on first use and checked there, as `dev.sh report` does.
   await obtainTypst(DATA, (line) => process.stderr.write(`${line}\n`));
 }, 180_000);
 
@@ -61,7 +57,6 @@ describe("build draft and build camera-ready", () => {
     writeFileSync(join(root, "notes.md"), "uncommitted\n");
     const ready = run(root, "build", "camera-ready", "--format", "json");
     expect(ready.code).toBe(1);
-    // One JSON document and nothing else.
     const said = JSON.parse(ready.out);
     expect(said.report.body.results.filter((r: { check: string; outcome: string }) => r.check === "build.uncommitted").map((r: { outcome: string }) => r.outcome)).toEqual(["fail"]);
     expect(said.build.uncommitted).toBe(true);
@@ -75,7 +70,6 @@ describe("build draft and build camera-ready", () => {
       expect([words, squeezed(clean).includes(words)]).toEqual([words, true]);
     }
 
-    // Building again replaces the build's own output, and an explanation can be written on a build's finding.
     const finding = said.report.body.results.find((r: { check: string }) => r.check === "image.placement").finding_key;
     expect(run(root, "annotate", "--finding", finding, "--effect", "explain", "--reason", "the map is coming", "--actor", "person:Author").code).toBeLessThan(2);
     expect(run(root, "annotate", "list").out).toContain("applies: the finding it was written on is reported and still open");
@@ -97,7 +91,6 @@ describe("build draft and build camera-ready", () => {
   }, 120_000);
 
   test("a character no built-in face holds is named, with the line that has it", () => {
-    // No family Stemma looks for holds cuneiform, so it is missing whatever this computer has installed.
     const root = project({ chapters: { [FIRST]: "# A\n\nA plain line.\n\nA sign \u{12000} in the text.\n" } });
     const done = run(root, "build", "draft");
     expect(done.out).toContain("MISSING CHARACTERS");
@@ -120,7 +113,6 @@ describe("build draft and build camera-ready", () => {
     expect(done.err).toBe("");
     const record = read(root, "build/draft/build.json").fonts as { faces: string[]; from_this_computer: string[]; named: string[]; not_found: string[] };
     expect([record.named, record.not_found]).toEqual([[], []]);
-    // Which fonts a computer has is its own. Each face beyond Typst's is named where one is used, and a character none holds is a finding.
     if (record.from_this_computer.length > 0) {
       expect(done.out).toContain(`FONTS FROM THIS COMPUTER: the PDF uses ${record.from_this_computer.join(", ")}`);
       expect(record.faces).toEqual(expect.arrayContaining(record.from_this_computer));
@@ -129,8 +121,6 @@ describe("build draft and build camera-ready", () => {
       expect(done.out.includes("MISSING CHARACTERS") || done.out.includes("DejaVuSansMono")).toBe(true);
     }
     expect(openOf(root, "build/draft").filter((r) => r.reason_code === "not_identified")).toEqual([]);
-    // The notes typed in English read left to right, the one marked inside the Arabic quotation too.
-    // The reader of the PDF puts invisible direction characters into text of mixed direction.
     const shown = squeezed(await pdfText(join(root, "build/draft/book.pdf"))).replace(/\p{Cf}/gu, "");
     for (const words of ["Firstnote,inEnglish.", "Secondnote,inEnglish(seepage2).", "Ἀθῆναι"]) expect([words, shown.includes(words)]).toEqual([words, true]);
   }, 120_000);
@@ -150,7 +140,6 @@ describe("build draft and build camera-ready", () => {
     const root = join(temporary(), "glyphs");
     mkdirSync(root, { recursive: true });
     expect(run(root, "init").code).toBe(0);
-    // Two characters on two pages, one of them also in a note, and a block takeover left as it was.
     writeFileSync(join(root, `manuscript/${FIRST}.md`),
       `# A harbour\n\nA sign \u{12000} here.\n\n::: unconverted {id="itm-aaaaaaaaaaaa"}\n| a | b |\n:::\n`);
     writeFileSync(join(root, `manuscript/chp-bbbbbbbbbbbb.md`), "# Another\n\nAn old sign \u{13000} here.[^a]\n\n[^a]: Again \u{12000} in a note.\n");
@@ -170,7 +159,6 @@ describe("build draft and build camera-ready", () => {
         `manuscript_position=manuscript/${FIRST}.md, line 5; block=itm-aaaaaaaaaaaa`,
       ]);
     }
-    // The typesetter writes no PDF/A with a character no face holds, which is a finding of its own.
     const archival = (read(root, "build/camera-ready/report.json").body.results as Found[]).filter((r) => r.open && r.check === "build.archival_pdf");
     expect(archival.map((r) => r.reason_code)).toEqual(["tool_limit"]);
     expect(existsSync(join(root, "build/camera-ready/archival-a2b.pdf"))).toBe(false);
@@ -180,7 +168,6 @@ describe("build draft and build camera-ready", () => {
       expect(noted.code, noted.out + noted.err).toBe(0);
       if (noted.err) notices.push(noted.err);
     }
-    // The second write sees the first uncommitted legacy annotation and says why conversion did not run once.
     expect(notices).toHaveLength(1);
     expect(notices[0]).toContain("Automatic storage conversion did not run");
     expect(run(root, "annotate", "list").out).toContain("4 annotation(s), 4 applying");
@@ -188,7 +175,6 @@ describe("build draft and build camera-ready", () => {
     git(root, "commit", "-qm", "notes");
     const after = run(root, "build", "camera-ready");
     expect([after.code, after.err]).toEqual([0, ""]);
-    // A dismissal is of the lines it was written on: the character in a new line is open again.
     writeFileSync(join(root, `manuscript/${FIRST}.md`), "# A harbour\n\nAnother \u{12000} line.\n");
     expect(run(root, "build", "camera-ready").code).toBe(1);
     expect(openOf(root, "build/camera-ready").map((r) => r.check)).toContain("build.missing_character");
@@ -208,7 +194,6 @@ describe("build draft and build camera-ready", () => {
     expect(done.out).not.toContain("MISSING CHARACTERS");
     expect(done.out).not.toContain("also uses the face");
     expect(read(root, "build/camera-ready/build.json")).toMatchObject({ label: "checked_clean", uncommitted: false });
-    // The build's own output is not an uncommitted change.
     expect(run(root, "build", "camera-ready").code).toBe(0);
   }, 120_000);
 

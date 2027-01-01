@@ -1,5 +1,3 @@
-// US-117 at the layout reader and matcher: PDF manuscripts built here from
-// invented text. No PDF that a real program saved is tested.
 import { describe, expect, test } from "bun:test";
 import { PdfRefused } from "@stemma/core";
 import { PDF_COVERAGE } from "../packages/intake/src/index.ts";
@@ -7,10 +5,8 @@ import {
   FULL, heading, indented, INDENT, kinds, match, MARGIN, outcomes, placed, readPages, run, small, spaced, type Spec, texts, up,
 } from "./pdf-layout-pages.ts";
 
-/** A hanging-indent entry: its first line at the margin, the rest indented. */
 const entry = (first: string, ...rest: string[]): (string | Spec)[] => [first, ...rest.map(indented)];
 
-/** Lines enough to show how a page's lines are usually spaced. */
 const usual: string[] = ["The lower reach had three locks.", "Each lock had its own keeper.", "Each keeper had a toll book."];
 
 describe("US-117-AC1: a whole chapter", () => {
@@ -260,8 +256,6 @@ describe("US-117-AC7: doubtful layout", () => {
     ]);
     expect(kinds(reading)).toEqual(["order_uncertain", "unpaired_marker", "unpaired_foot_text"]);
     expect(reading.pages[0]!.orderDoubts).toContain("side_by_side");
-    // Across the cells and columns of one printed line nothing links. After the
-    // unpaired "7" the names do not stand before the brackets, so that one stays unlinked as before.
     expect(outcomes(reading)).toEqual([...Array(3).fill("(2017) => unlinked uncertain_layout"), "(2017) => unlinked no_author_form"]);
     expect(texts(reading).join(" ")).toContain("as in Adair 7(2017) it did.");
   });
@@ -334,7 +328,6 @@ describe("US-117-AC8: what a PDF holds besides page text", () => {
 });
 
 describe("US-117-AC17 and AC19: endnotes", () => {
-  /** Enough body text that the notes' smaller size is not taken for the body's. */
   const prose = Array.from({ length: 6 }, (_, i) => `Invented sentence ${"abcdef"[i]} of the body fills a line of its own here.`);
   const body: (string | Spec)[] = [
     { text: [run("A full reference follows."), up("1"), run(" Then a short form."), up("2"), run(" Then more."), up("3")] },
@@ -403,7 +396,6 @@ describe("US-117-AC17 and AC19: endnotes", () => {
       [heading("Notes"), note("1", "An unreferred note."), note("2", "An endnote.")],
     ]);
     expect(reading.document.paragraphs.filter((p) => p.location !== "body").map((p) => [p.location, p.note, p.text])).toEqual([
-      // The note nothing refers to follows the last paragraph of the text, after the notes that paragraph refers to.
       ["footnote", "p1-1", "A footnote."], ["endnote", "e1-2", "An endnote."], ["endnote", "e1-1", "An unreferred note."],
     ]);
   });
@@ -426,7 +418,6 @@ describe("US-117-AC17 and AC19: endnotes", () => {
 });
 
 describe("US-117-AC18: ligatures", () => {
-  // WinAnsi has no ligature, so the reading's paragraphs are changed as a file mapping one would give them.
   test.each([["entry"], ["citation"]])("a family name with U+FB01 in the %s links, and the character stays", async (where) => {
     const reading = await readPages([["The point holds (Delfino 2001) here.", heading("References"), ...entry("Delfino, K. 2001. Weirs, in an entry long enough that it has to run over on to a", "second line.")]]);
     const target = reading.document.paragraphs[where === "entry" ? 2 : 0]!;

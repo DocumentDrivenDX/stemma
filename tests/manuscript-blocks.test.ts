@@ -1,6 +1,3 @@
-// The rest of CONTRACT-006 E in the reader: the structure and inline events a
-// renderer reads, and how quotations, citations and claims fall in each kind of
-// block. All manuscript content here is invented.
 import { describe, expect, test } from "bun:test";
 import { type Block, type Chapter, type InlineEvent, type Node, readManuscript } from "@stemma/manuscript";
 
@@ -17,7 +14,6 @@ const DIGEST = "0123456789abcdef".repeat(4);
 const FIGURE = `::: figure {#fig-mole sha256="${DIGEST}" media="image/svg+xml" alt="A plan of the mole" width="80%"}`;
 const claim = (n: number) => `clm-fixture0claim00${n}`;
 
-/** The tree with each block shown by its kind and text, and positions left out. */
 function outline(read: Chapter, nodes: Node[] = read.body): unknown[] {
   const text = (n: number) => `${read.blocks[n]!.kind}: ${read.blocks[n]!.text}`;
   return nodes.map((node) => {
@@ -38,7 +34,6 @@ function outline(read: Chapter, nodes: Node[] = read.body): unknown[] {
   });
 }
 
-/** A block's text with its events written into it, as a renderer walks them. */
 function rendered(read: Chapter, block: Block): string {
   const word = (event: InlineEvent): string => {
     switch (event.type) {

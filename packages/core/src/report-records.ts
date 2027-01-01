@@ -1,11 +1,3 @@
-// `report record` (CONTRACT-002 B11; FR-105): the records behind a report, made
-// in one run from one file of notes, claims, attestations, citations, and the
-// report's sentences with the passages each cites. Each entry is made as `record
-// add` makes a record, then checked against the record rules beside everything
-// else the run writes. An entry that cannot be made, or breaks a rule, is not
-// written and is said, with why, as is every entry that rests on it. Quotations
-// and places are copied from passage records. Nothing the file leaves out is
-// filled in with a guess: no confidence, reason, stance, role, or link.
 import {
   type Corpus, isObject, isRetired, type JsonObject, JsonUnreadable, KINDS, loadCorpus, parseJson, type ProjectContent,
 } from "@stemma/records";
@@ -14,11 +6,9 @@ import { type Actor, fileOf, InvalidInput, prepareRecord, validateFiles } from "
 import { copiedFrom } from "./passages.ts";
 import type { Result } from "./report.ts";
 
-/** The lists a file may hold, in the order they are made. */
 export const REPORT_LISTS = { notes: "note", claims: "claim", attestations: "attestation", citations: "citation" } as const;
 const SENTENCES = "sentences";
 
-/** What the run fills in itself, or copies, so that no entry gives it. */
 const FILLED: Record<string, string> = {
   id: "the run makes each ID; give a `ref` to name an entry from another one",
   schema: "the run fills it", kind: "the list an entry is in says its kind", created: "the run records --actor and the time",
@@ -35,15 +25,12 @@ export interface ReportRecords {
 }
 
 interface Entry {
-  /** Where it is in the file, such as `claims[1]`. */
   entry: string;
   ref?: string;
   kind: string;
   id: string;
   fields: JsonObject;
-  /** The entries of this file it names, by their place in the file. */
   needs: Entry[];
-  /** For a citation of a report sentence: the sentence's citations, itself among them. */
   together?: Entry[];
   made?: { path: string; text: string };
   why?: string;
@@ -55,7 +42,6 @@ const list = (value: unknown, name: string): unknown[] => {
   return value;
 };
 
-/** The file's entries, each with an ID, and the ones that cannot be read as entries with why. */
 function read(input: string, token: () => string): Entry[] {
   let parsed;
   try {
@@ -113,7 +99,6 @@ function read(input: string, token: () => string): Entry[] {
   return entries;
 }
 
-/** Puts the new record's ID wherever an entry names another entry by its `ref`. */
 function link(entries: Entry[]): void {
   const refs = new Map<string, Entry[]>();
   for (const one of entries) if (one.ref !== undefined) refs.set(one.ref, [...refs.get(one.ref) ?? [], one]);
@@ -127,7 +112,6 @@ function link(entries: Entry[]): void {
       one.needs.push(...named);
       return named[0]!.id;
     };
-    // Only the fields of these kinds that name a record the same run can make.
     const fields = one.kind === "attestation" ? ["claim", "evidence"] : one.kind === "citation" ? ["claims"] : [];
     for (const name of fields) {
       const value = one.fields[name];
@@ -136,7 +120,6 @@ function link(entries: Entry[]): void {
   }
 }
 
-/** A note's words and place, where a script can copy them from its passage. */
 function noteFields(corpus: Corpus, texts: SourceTexts, fields: JsonObject): void {
   const extract = fields.type === "extract";
   if (extract && fields.body !== undefined) throw new InvalidInput(`An extract's \`body\` is the source's words: ${COPIED}. Leave it out.`);
@@ -152,7 +135,6 @@ function noteFields(corpus: Corpus, texts: SourceTexts, fields: JsonObject): voi
   if (fields.source !== passage.source) throw new InvalidInput(`Its \`source\` is not the source of its passage, which is ${String(passage.source)}.`);
 }
 
-/** Makes one entry's record, or says why not. */
 function make(corpus: Corpus, texts: SourceTexts, one: Entry, actor: Actor, now: Date): void {
   const fields = structuredClone(one.fields);
   for (const name of Object.keys(fields)) if (Object.hasOwn(FILLED, name)) throw new InvalidInput(`An entry does not give \`${name}\`: ${FILLED[name]}.`);
@@ -160,12 +142,10 @@ function make(corpus: Corpus, texts: SourceTexts, one: Entry, actor: Actor, now:
   const sentence = fields.sentence;
   if (isObject(sentence) && sentence.sha256 !== undefined) throw new InvalidInput("An entry does not give a sentence's digest: the run computes it.");
   if (one.kind === "note") noteFields(corpus, texts, fields);
-  // A citation that names a passage gets its quotation and place here, as `record add` copies them.
   const made = prepareRecord({ kind: one.kind, input: JSON.stringify({ ...fields, id: one.id }), corpus, texts, actor, now, token: () => "" });
   one.made = { path: made.path, text: made.text };
 }
 
-/** What a finding about a new record says is wrong with it, in the entry's own terms. */
 function problemSaid(result: Result): string {
   const value = (name: string) => result.evidence.find((e) => e.name === name)?.value;
   const where = value("field")?.replace(/^\//, "");
@@ -206,7 +186,6 @@ export function planReportRecords(request: ReportRecordsRequest): ReportRecords 
         one.why = `it names ${lost.entry}${lost.ref === undefined ? "" : ` (${lost.ref})`}, which was not written; it is not written without that link`;
         changed = true;
       }
-      // A sentence written with some of its citations would read as resting on those alone.
       for (const one of entries) {
         const lost = one.why === undefined ? one.together?.find((other) => other.why !== undefined) : undefined;
         if (!lost) continue;
@@ -215,8 +194,6 @@ export function planReportRecords(request: ReportRecordsRequest): ReportRecords 
       }
     }
   };
-  // The record rules are asked of the project as it would be. Leaving one record out can break another that
-  // names it, so the rest are asked again until nothing more is left out.
   for (;;) {
     spread();
     const kept = entries.filter((one) => one.why === undefined);

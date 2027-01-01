@@ -1,9 +1,3 @@
-// What takeover of a PDF manuscript adds to the takeover of a Word file
-// (CONTRACT-003 I; SD-015, step P5): places by page and line, what the layout
-// reader reported as intake items and in the report, the words in which a
-// line-end hyphen was kept (BR-1535), and the extra care that the reader's
-// marks ask of typed notes (BR-1529). Everything else is the same path for both
-// formats (BR-1527).
 import { fold as quoteFold, type PdfFactsPort } from "@stemma/core";
 import type { Document, LinePlace, Paragraph } from "./document.ts";
 import { dehyphenate } from "./marks.ts";
@@ -26,31 +20,24 @@ export const PDF_TAKEOVER_COVERAGE = [
   "Only double quotation marks are read as quotations. A quotation with no marks, such as an indented block, is not read as one.",
 ];
 
-/** Reads a PDF manuscript through the page-facts port. It throws `PdfRefused` for a file that is not read at all. */
 export async function readPdfManuscript(facts: PdfFactsPort, file: { name: string; bytes: Uint8Array }): Promise<PdfReading> {
   return readPdfLayout(file.name, await facts(file.bytes));
 }
 
-/** The reading as the coordinator takes one from either format. A PDF holds no reference-manager fields. */
 export function asManuscript(reading: PdfReading, file: { bytes: Uint8Array }, sha256: string): Pick<WordReading,
   "sha256" | "size" | "support" | "fields" | "comments" | "items" | "parts" | "revisions" | "coverage" | "document" | "unkept"> & { revisionView: string } {
   return {
-    // The PDF reader assigns no formatting, lists, or quotations, so it has none to report as not kept.
     sha256, size: file.bytes.length, support: reading.support, fields: [], comments: [], items: [], parts: [], revisions: [], unkept: [],
     revisionView: PDF_REVISION_VIEW, coverage: reading.coverage, document: reading.document,
   };
 }
 
-// ---- Places ----
-
-/** The lines of a paragraph that hold any of the characters from `start` to `end`; all of them with no stretch. */
 function linesOf(paragraph: Paragraph, start?: number, end?: number): LinePlace[] {
   const all = paragraph.lines ?? [];
   const some = start === undefined ? all : all.filter((l) => l.end > start && l.start < (end ?? start + 1));
   return some.length > 0 ? some : all;
 }
 
-/** `page 2, line 3`, `page 2, lines 3-5`, or `page 2, line 40 to page 3, line 2`. */
 export function pageAndLine(lines: LinePlace[]): string {
   const [first] = lines;
   if (!first) return "page unknown";
@@ -61,18 +48,12 @@ export function pageAndLine(lines: LinePlace[]): string {
   return `page ${first.page}, ${low === high ? `line ${low}` : `lines ${low}-${high}`}`;
 }
 
-/** A PDF note's label in the author's words. The reader labels footnotes `p<page>-<marker>` and endnotes `e<section>-<number>`. */
 function noteName(note: Pick<NoteIn, "kind" | "number">): string {
   const dash = note.number.indexOf("-");
   const [group, number] = [note.number.slice(1, dash), note.number.slice(dash + 1)];
   return note.kind === "footnote" ? `footnote ${number}` : `endnote ${number} of section ${group}`;
 }
 
-/**
- * Where a paragraph or a stretch of it is: page and line first (SD-015, "the
- * origin's document_position form for PDF"), then the note and the paragraph's
- * number, and the character offsets.
- */
 export function pdfPositions(document: Document, found: Layout): (paragraph: number, start?: number, end?: number) => string {
   const note = new Map(found.notes.flatMap((n) => n.paragraphs.map((i) => [i, `${noteName(n)}, `] as const)));
   return (paragraph, start, end) =>
@@ -83,11 +64,6 @@ export function pdfPositions(document: Document, found: Layout): (paragraph: num
 const wordsAt = (text: string, from = 0): { word: string; start: number; end: number }[] =>
   [...text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].map((m) => ({ word: m[0], start: from + m.index, end: from + m.index + m[0].length }));
 
-/**
- * Where a sentence of the copy stands in its paragraph as read: the run of words
- * that is the sentence once the stretches replaced by citation markers are left
- * out, the one nearest `near`. Undefined where no run is the sentence.
- */
 export function sentenceStretch(
   text: string, cuts: { start: number; end: number }[], sentence: string, near: number,
 ): { start: number; end: number } | undefined {
@@ -106,18 +82,9 @@ export function sentenceStretch(
   return best;
 }
 
-// ---- Typed notes under the reader's marks ----
-
-/** What the reader could not vouch for, which typed notes have to respect (BR-1529: doubt only withholds). */
 export interface NoteDoubts {
-  /** Whether something may have been read as other than a note, or not read, so that an earlier note may be unaccounted for. */
   earlierUnbound: boolean;
-  /** Whether where the note's text begins, ends, or joins is in doubt, so that it is not rewritten. */
   divided: (note: NoteIn) => boolean;
-  /**
-   * The note before this one of the same kind, and whether it is shown to be the
-   * one printed before it, so that "ibid." may refer to it.
-   */
   previous: (note: NoteIn) => { note: NoteIn; shown: boolean } | undefined;
 }
 
@@ -135,14 +102,12 @@ export function pdfNoteDoubts(reading: PdfReading, found: Layout): NoteDoubts {
       const same = found.notes.filter((n) => n.kind === note.kind);
       const at = same.indexOf(note);
       if (note.kind === "endnote") {
-        // Within its section, the numbers give the notes' order (BR-1536).
         const before = same.find((n) => group(n) === group(note) && Number(numberOf(n)) === Number(numberOf(note)) - 1);
         return before ? { note: before, shown: !divided(before) } : undefined;
       }
       const before = same[at - 1];
       if (!before) return undefined;
       const [from, to] = [pageOf(before), pageOf(note)];
-      // The number before it, with no page between left unread and no foot text that may be the rest of that note.
       const follows = /^\d+$/.test(numberOf(note)) && Number(numberOf(before)) === Number(numberOf(note)) - 1;
       const between = reading.reported.some((r) => (r.kind === "unread_page" || r.kind === "unpaired_foot_text") && r.page > from && r.page <= to);
       return { note: before, shown: follows && !between && !divided(before) };
@@ -150,20 +115,11 @@ export function pdfNoteDoubts(reading: PdfReading, found: Layout): NoteDoubts {
   };
 }
 
-/** The paragraph read with every kept line-end hyphen removed, for the rule that both readings must agree (BR-1530). */
 export const withoutHyphens = (paragraph: Paragraph): string | undefined =>
   paragraph.hyphens?.length ? dehyphenate(paragraph.text, paragraph.hyphens) : undefined;
 
-// ---- Kept hyphens (BR-1535) ----
-
 const EDGES = /^[^\p{L}\p{M}\p{N}|]+|[^\p{L}\p{M}\p{N}|]+$/gu;
 
-/**
- * Each word of these paragraphs in which a hyphen was kept at a line end: the
- * text between the white space on either side, without surrounding punctuation,
- * folded as `quote-fold/0` folds a quotation, with `|` after each kept hyphen.
- * A soft hyphen is not listed: quotation checks already leave it out.
- */
 export function keptHyphenWords(paragraphs: Paragraph[]): string[] {
   const words = new Set<string>();
   for (const { text, hyphens = [] } of paragraphs) {
@@ -182,17 +138,13 @@ export function keptHyphenWords(paragraphs: Paragraph[]): string[] {
   return [...words].sort();
 }
 
-// ---- What the reader reported ----
-
 export interface PdfItemSaid { reason: string; as_found: string; position: string }
 
 const STATE_WORDS: Record<string, string> = { no_text: "no text layer", invisible_text: "text drawn invisibly" };
 
-/** Everything the reader reported, removed from the text, or did not convert, that needs the author or was not read. */
 export function pdfItems(reading: PdfReading, at: (paragraph: number) => string): PdfItemSaid[] {
   const placed = (r: PdfReported) => (r.paragraphs?.length ? at(r.paragraphs[0]!) : `page ${r.page}`);
   return [
-    // An endnote that nothing refers to is kept as unconverted text, which has its own item.
     ...reading.reported.filter((r) => r.kind !== "unreferenced_note").map((r): PdfItemSaid => {
       if (r.kind === "unread_page") {
         const state = reading.pages[r.page - 1]!.state;
@@ -217,7 +169,6 @@ export function pdfItems(reading: PdfReading, at: (paragraph: number) => string)
 const imagesOf = (reading: PdfReading): { page: number; images: number }[] =>
   reading.pages.flatMap((p) => (p.images > 0 ? [{ page: p.page, images: p.images }] : []));
 
-/** What the chapter does not carry, kept in the import batch and printed. */
 export function pdfNotConverted(reading: PdfReading, emptyNotes: number): string[] {
   const images = imagesOf(reading).reduce((n, p) => n + p.images, 0);
   return [
@@ -231,33 +182,27 @@ export function pdfNotConverted(reading: PdfReading, emptyNotes: number): string
   ];
 }
 
-/** Each removed line, for the batch: its page, rule, and text. A download stamp's words are never recorded. */
 export const pdfRemovedLosses = (reading: PdfReading): { path: string; note: string }[] =>
   reading.removed.map((r, i) => ({
     path: `pdf/removed/${i + 1}`,
     note: `Removed from page ${r.page} by the ${r.rule} rule${r.text === undefined ? ` (${r.stamp})` : `: ${r.text}`}`,
   }));
 
-/** The title of the chapter: the first top-level heading that is not a list's or a notes section's title. */
 export const pdfTitle = (document: Document): string | undefined => document.paragraphs.find((p) =>
   p.note === undefined && p.location === "body" && p.headingLevel === 1 && !isStart(p.text) && !/^(?:end)?notes$/i.test(p.text.trim()))
   ?.text.replace(/\s+/g, " ").trim();
 
-/** The PDF's own part of the intake report. */
 export interface PdfIntake {
   layout_profile: typeof PDF_PROFILE;
   producer?: string;
   creator?: string;
   tool: { name: string; version: string };
   pages: number;
-  /** Whether any page was not read, so that the import is partial. */
   partial: boolean;
   unread_pages: { page: number; state: string; invisible_characters?: number }[];
-  /** Pages whose reading order is in doubt. */
   order_uncertain_pages: number[];
   lists: { title: string; page: number; separable: boolean; message?: string }[];
   removed: PdfReading["removed"];
-  /** What the reader could not establish or did not convert. Paragraph numbers count from 1, as in positions. */
   reported: PdfReported[];
   comments: number;
   form_values: PdfReading["forms"];

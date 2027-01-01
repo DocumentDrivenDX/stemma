@@ -1,18 +1,13 @@
-// The block structure of the CommonMark subset and the fenced blocks of
-// CONTRACT-006 E. Anything outside them is refused with its position, never
-// dropped or passed through.
 import { isRecordId } from "@stemma/records";
 import { type Attributes, readAttributes } from "./attributes.ts";
 import { a, type BlockKind, checkLabel, type ColumnAlignment, malformed, noteKindOf, type Position, unsupported } from "./model.ts";
 
-/** One line of a block's content, with where its first character lies in the file. */
 export interface Line extends Position { text: string }
 
 export interface QuoteGroup extends Position { attributes?: Attributes }
 
 type FenceKind = "figure" | "table" | "alternatives";
 
-/** A fenced block holding others. Blocks of one fence share one object. */
 export interface Fence { kind: FenceKind }
 
 export interface RawBlock extends Position {
@@ -20,17 +15,14 @@ export interface RawBlock extends Position {
   lines: Line[];
   level?: number;
   id?: string;
-  /** The outermost block quote holding this block. */
   quote?: QuoteGroup;
   list: boolean;
   note?: string;
   fence?: Fence;
 }
 
-/** The structure over the blocks, in the shape of the model's tree. */
 export type RawNode = Position & (
   | { type: "block"; block: RawBlock }
-  /** `group` is the outermost quote's, and is given only on that quote. */
   | { type: "quote"; group?: QuoteGroup; children: RawNode[] }
   | { type: "list"; ordered: boolean; start?: number; delimiter: string; tight: boolean; items: RawNode[][] }
   | { type: "figure"; id: string; sha256: string; media: string; alt?: string; width?: string; caption?: RawBlock }
@@ -63,11 +55,9 @@ const indentOf = (text: string) => /^ */.exec(text)![0].length;
 const cut = (line: Line, n: number): Line => ({ text: line.text.slice(n), line: line.line, column: line.column + n });
 const where = (line: Line): Position => ({ line: line.line, column: line.column + indentOf(line.text) });
 
-/** Whether a line starts a block that ends the paragraph before it. */
 function interrupts(text: string): boolean {
   if (HEADING.test(text) || QUOTE.test(text) || text.startsWith(":::") || NOTE.test(text)) return true;
   const item = LIST.exec(text);
-  // As in CommonMark, an empty item or a list not starting at 1 continues the paragraph.
   return item !== null && item[3] !== undefined && (/^[-+*]$/.test(item[2]!) || /^1[.)]$/.test(item[2]!));
 }
 
@@ -80,7 +70,6 @@ function refuseOtherSyntax(line: Line, afterParagraph: boolean): void {
   if (TABLE_RULE.test(text)) throw unsupported("table outside a `::: table {#tbl-id}` block", where(line));
 }
 
-/** An attribute line read whole. */
 function attributeLine(line: Line): { attributes: Attributes; at: Position } {
   const at = where(line);
   const text = line.text.trimEnd();
@@ -89,7 +78,6 @@ function attributeLine(line: Line): { attributes: Attributes; at: Position } {
   return { attributes, at };
 }
 
-/** Bullet lists change with their bullet, and ordered lists with `.` or `)`. */
 const delimiterOf = (marker: string): string => marker.at(-1)!;
 
 export function readBlocks(source: Line[]): RawChapter {
@@ -106,7 +94,6 @@ function rawBlock(context: Context, kind: BlockKind, at: Position, lines: Line[]
   };
 }
 
-/** Reads `lines` into blocks and nodes. `spaced` says whether a blank line separates two of the nodes read here. */
 function parse(lines: Line[], context: Context, chapter: RawChapter, out: RawBlock[], nodes: RawNode[]): { spaced: boolean } {
   let i = 0;
   let pending: { attributes: Attributes; at: Position } | undefined;
@@ -128,7 +115,6 @@ function parse(lines: Line[], context: Context, chapter: RawChapter, out: RawBlo
     spaced ||= gap;
     if (pending && !QUOTE.test(line.text)) throw malformed("an attribute line must stand directly before or after a block quote", pending.at);
 
-    // An attribute line names the quotation or language of the block quote below it.
     if (ATTRIBUTE_LINE.test(line.text)) {
       if (!lines[i + 1] || !QUOTE.test(lines[i + 1]!.text)) {
         throw malformed("an attribute line must stand directly before or after a block quote", where(line));
@@ -165,7 +151,6 @@ function parse(lines: Line[], context: Context, chapter: RawChapter, out: RawBlo
         else if (interrupts(next.text)) break;
         else throw unsupported(`${kind} continuation line that is not indented`, where(next));
       }
-      // Continuation lines share one indentation; the first line has already lost its label.
       const indent = Math.min(...content.slice(1).filter((l) => !blank(l)).map((l) => indentOf(l.text)));
       const body = content.map((l, n) => (n === 0 || blank(l) ? l : cut(l, indent)));
       const made: RawNote = { at: where(line), blocks: [], nodes: [] };
@@ -190,7 +175,6 @@ function parse(lines: Line[], context: Context, chapter: RawChapter, out: RawBlo
       const at = where(line);
       const inner: Line[] = [];
       for (; i < lines.length && QUOTE.test(lines[i]!.text); i++) inner.push(cut(lines[i]!, QUOTE.exec(lines[i]!.text)![0].length));
-      // The attribute line may also stand directly under the last quoted line.
       if (lines[i] && ATTRIBUTE_LINE.test(lines[i]!.text)) {
         const below = attributeLine(lines[i]!);
         if (lines[i + 1] && QUOTE.test(lines[i + 1]!.text)) {
@@ -221,7 +205,6 @@ function parse(lines: Line[], context: Context, chapter: RawChapter, out: RawBlo
       for (;;) {
         const first = lines[i]!;
         const spaces: number = item[3]?.length ?? 1;
-        // Five or more spaces after the marker would start a code block inside the item.
         if (spaces > 4) throw unsupported("indented code block", where(first));
         const width = item[1]!.length + item[2]!.length + spaces;
         const content = [cut(first, Math.min(width, first.text.length))];
@@ -266,17 +249,14 @@ function parse(lines: Line[], context: Context, chapter: RawChapter, out: RawBlo
   return { spaced };
 }
 
-/** The index of the line that closes the fence opened at `from`, or the number of lines. */
 function closing(lines: Line[], from: number, nested: boolean): number {
   for (let j = from + 1; j < lines.length; j++) {
     if (FENCE_CLOSE.test(lines[j]!.text)) return j;
-    // What a fence inside holds is skipped whole, so that its end does not close the outer one.
     if (nested && lines[j]!.text.startsWith(":::")) j = closing(lines, j, false);
   }
   return lines.length;
 }
 
-/** What each fence's attributes may say besides its ID. */
 const FENCES: Record<FenceKind, { prefix: string; required: string[]; optional: string[] }> = {
   figure: { prefix: "fig-", required: ["sha256", "media"], optional: ["alt", "width"] },
   table: { prefix: "tbl-", required: [], optional: [] },
@@ -311,7 +291,6 @@ function fenceAttributes(kind: FenceKind, line: Line, from: number): { id: strin
   return { id, values };
 }
 
-/** A figure's or a table's caption: one paragraph, or none. */
 function caption(lines: Line[], context: Context, chapter: RawChapter, out: RawBlock[], at: Position): RawBlock | undefined {
   const stray = lines.find((l) => ROW.test(l.text));
   if (stray) throw unsupported("table rows in a caption (a table block holds one table, then its caption)", where(stray));
@@ -326,7 +305,6 @@ function caption(lines: Line[], context: Context, chapter: RawChapter, out: RawB
   return first.block;
 }
 
-/** The bars that divide a table row: those with an even number of backslashes before them. */
 function bars(text: string): number[] {
   const found: number[] = [];
   let slashes = 0;
@@ -337,7 +315,6 @@ function bars(text: string): number[] {
   return found;
 }
 
-/** The cells of a row that begins with `|`; the closing bar may be left out. */
 function cells(line: Line): Line[] {
   const text = line.text.trimEnd();
   const at = bars(text);
@@ -350,7 +327,6 @@ function cells(line: Line): Line[] {
 
 interface Table { columns: ColumnAlignment[]; head: RawBlock[]; rows: RawBlock[][]; after: number }
 
-/** The pipe table that opens a table block: a header row, a delimiter row, then the rows that begin with `|`. */
 function pipeTable(lines: Line[], context: Context, out: RawBlock[], at: Position): Table {
   let i = 0;
   while (i < lines.length && blank(lines[i]!)) i++;
@@ -378,12 +354,10 @@ function pipeTable(lines: Line[], context: Context, out: RawBlock[], at: Positio
   const rows: RawBlock[][] = [];
   for (i += 2; i < lines.length && ROW.test(lines[i]!.text); i++) rows.push(row(lines[i]!));
   const next = lines[i];
-  // A line with a bar here would be a row to a reader of other Markdown, so it is not taken for the caption.
   if (next && !blank(next) && bars(next.text).length > 0) throw malformed("a table row begins with `|`", where(next));
   return { columns, head, rows, after: i };
 }
 
-/** Reads the fenced block that opens at `from`, and returns the index of the line after it. */
 function fenced(lines: Line[], from: number, context: Context, chapter: RawChapter, out: RawBlock[], nodes: RawNode[]): number {
   const line = lines[from]!;
   const at = where(line);

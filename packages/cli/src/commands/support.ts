@@ -1,6 +1,3 @@
-// `support list`, `support prepare` and `support record` (CONTRACT-002 B and H).
-// None calls a model. The agent gets the bundle to a judge in a separate
-// context, and `record` saves what that judge answered.
 import { planSupportRecord, prepareSupport, SourceTexts, StaleSupport, type SupportList, supportList, validateFiles, type NeighbourHint } from "@stemma/core";
 import { supportHints as neighbourHints } from "@stemma/intake";
 import { canonical, isObject, parseJson, showControls, type Corpus } from "@stemma/records";
@@ -10,7 +7,6 @@ import { type CommandGroup, STRING } from "./command.ts";
 
 const line = (value: string): string => showControls(value).replace(/[\n\t]+/g, " ");
 
-/** The implicit references section (SD-016 slice 4c): IDs and loci only, no text, as the rest of the list holds none; `check` explains each finding on the claim record. */
 const implicitLines = (list: SupportList): string[] =>
   list.implicit.length === 0 ? [] : ["", "Implicit references, claims cited nowhere whose wording a bare manuscript sentence repeats (`check` explains each):",
     ...list.implicit.map((p) => `   ${line(p.claim)}  ${p.kind} at ${line(p.locus)}`)];
@@ -38,8 +34,6 @@ function list(options: Options): number {
   return 0;
 }
 
-/** Best-effort read of a bundle's claim ID, for the hint builder alone: `planSupportRecord` is what validates
- * the input, so anything unusable here yields no claim and the real error comes from there. */
 function bundleClaim(input: string): string {
   try {
     const value = parseJson(input).value;
@@ -49,15 +43,10 @@ function bundleClaim(input: string): string {
   }
 }
 
-/** The neighbour hints a bundle carries (SD-016 section 3): intake's `ibid` classifier fills this in (slice 3d),
- * and slice 3e extends the same function with `pronoun`. It returns no hints where nothing is classifiable, so
- * those two kinds are simply absent; the one function feeds both `prepare()` and `save()`, so a recorded bundle
- * sees the neighbours `prepare` gave it. */
 function supportHints(corpus: Corpus, claim: string): NeighbourHint[] {
   return neighbourHints(corpus, claim);
 }
 
-/** The bundle is the output in both formats: it is given to the judge as it is. */
 function prepare(options: Options, claim: string | undefined): number {
   if (!claim || !options.passage) throw usageError("support prepare needs a claim ID and --passage <passage id>, as `support list` gives them.");
   const corpus = openCorpus(requireProject(options));

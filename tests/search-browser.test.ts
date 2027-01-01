@@ -1,6 +1,3 @@
-// Search without result limits in the served explorer, in headless Chromium
-// (US-120-AC2 to AC4 and AC7). Fetch the browser with ./scripts/dev.sh
-// browsers; without it these tests are skipped, and say so.
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -34,7 +31,6 @@ const CHAPTER = id("chp", 0);
 const CITATION = id("cit", 0);
 const claims = Array.from({ length: LINKS }, (_, i) => id("clm", i));
 
-/** A synthetic project with one chapter that very many claims name, and one citation that names them all. */
 function project(): string {
   const dir = join(temporary(), "large");
   const files = syntheticProject({ sources: 60, pages: [[2, 3], [3, 4]], variety: false });
@@ -80,7 +76,6 @@ async function opened(dir: string) {
 }
 
 const total = (page: Page) => page.getByTestId("stemma-search-total");
-/** The record keys listed, once the page of results that starts at `first` is shown. */
 async function listed(page: Page, first: number): Promise<string[]> {
   await page.locator(`.stemma-hits li[value="${first}"]`).first().waitFor();
   return page.locator(".stemma-hits li code").allInnerTexts();
@@ -101,7 +96,6 @@ describe.skipIf(!browser)("US-120 search without result limits, in a browser", (
     expect(expected.keys.length).toBeGreaterThan(250);
     const { run, context, page, seen } = await opened(dir);
     try {
-      // arras's own box, with more matches than it lists.
       await toRecords(page);
       await page.getByRole("textbox", { name: /Search/ }).fill("claim");
       const status = page.getByTestId("gb-status");
@@ -111,13 +105,11 @@ describe.skipIf(!browser)("US-120 search without result limits, in a browser", (
       expect(await page.locator(".gb-hits li").count()).toBe(200);
       await page.getByRole("radio", { name: new RegExp(`^All\\s*${expected.keys.length}$`) }).waitFor();
       await page.getByRole("radio", { name: new RegExp(`^Claims\\s*${expected.counts.get("Claim")}$`) }).waitFor();
-      // The query the pinned arras sends is the one the server knows, with the page's limit.
       const sent = seen.queries.find((q) => q.variables?.text === "claim")!;
       expect(sent.query).toBe(BROWSER_QUERY);
       expect(ARRAS_SEARCH_QUERY.test(sent.query)).toBe(true);
       expect(sent.variables).toEqual({ text: "claim", types: null, limit: 200 });
 
-      // The Search view takes the typed text, and every page of it.
       await page.getByRole("link", { name: "Search", exact: true }).click();
       await total(page).filter({ hasText: `${count} records match “claim”. Listed here: 1 to 50` }).waitFor();
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -134,7 +126,6 @@ describe.skipIf(!browser)("US-120 search without result limits, in a browser", (
       await pager.getByRole("spinbutton", { name: "Go to page" }).fill("3");
       await pager.getByRole("button", { name: "Go" }).click();
       const third = await listed(page, 101);
-      // A record opens, and Back returns to the same page of results.
       await page.locator(".stemma-hits li a").first().click();
       await page.getByRole("main").getByRole("heading", { level: 1 }).waitFor();
       expect(page.url()).toContain("#/explore/stemma/");
@@ -146,10 +137,8 @@ describe.skipIf(!browser)("US-120 search without result limits, in a browser", (
       await total(page).filter({ hasText: "There is no such page." }).waitFor();
       await pager.getByRole("link", { name: "Last" }).click();
       await listed(page, (pages - 1) * 50 + 1);
-      // One type.
       await page.getByRole("navigation", { name: "Narrow by type" }).getByRole("link", { name: /^Citation:/ }).click();
       await total(page).filter({ hasText: `${expected.counts.get("Citation")} ${expected.counts.get("Citation") === 1 ? "record matches" : "records match"} of the type Citation (of ${count} of all types)` }).waitFor();
-      // Nothing matches, and a search the server refuses says why.
       const box = page.getByRole("searchbox", { name: "Search all records" });
       await box.fill("qqqzzzxxx");
       await box.press("Enter");
@@ -157,10 +146,8 @@ describe.skipIf(!browser)("US-120 search without result limits, in a browser", (
       await box.fill("a b c d e f g h i j k l m n o p q");
       await box.press("Enter");
       await page.getByRole("alert").filter({ hasText: "A search is 1 to 200 characters and at most 16 words." }).waitFor();
-      // The browser notes that refusal's status, and nothing else.
       expect(seen.errors.splice(0)).toEqual(["Failed to load resource: the server responded with a status of 400 (Bad Request)"]);
 
-      // AC7: hostile text, in a record and in the box, stays text.
       await box.fill("hostileneedle");
       await box.press("Enter");
       await page.locator(".stemma-hits li").filter({ hasText: "<img src=x onerror" }).first().waitFor();
@@ -181,7 +168,6 @@ describe.skipIf(!browser)("US-120 search without result limits, in a browser", (
       for (const [type, key] of [["Citation", CITATION], ["Chapter", CHAPTER]] as const) {
         await page.goto(`${info.address}#/explore/stemma/${type}/${key}`);
         await page.getByRole("main").getByRole("heading", { level: 1 }).waitFor();
-        // The rows of the record's lists of links, not the picture beside them.
         const rows = "a.gb-rel-row[href*='/stemma/Claim/']";
         const linked = () => page.locator(rows).evaluateAll((links) => [...new Set(links.map((a) => decodeURIComponent(a.getAttribute("href")!.split("/").at(-1)!)))]);
         await page.locator(rows).first().waitFor();
@@ -190,12 +176,9 @@ describe.skipIf(!browser)("US-120 search without result limits, in a browser", (
           if ((await linked()).length === LINKS) break;
           await more.first().waitFor();
           const before = (await linked()).length;
-          // The button is disabled while rows load and goes with the last of them, so
-          // a click can come too late. The assertion below still wants every link.
           await more.first().click({ timeout: 5000 }).catch((error) => {
             if (!String(error).includes("TimeoutError")) throw error;
           });
-          // Until the list has grown, or its button has gone or changed.
           await page.waitForFunction(([selector, n]) => new Set([...document.querySelectorAll(selector as string)].map((a) => a.getAttribute("href"))).size > (n as number), [rows, before], { timeout: 5000 }).catch(() => {});
         }
         expect([type, (await linked()).sort()]).toEqual([type, claims]);

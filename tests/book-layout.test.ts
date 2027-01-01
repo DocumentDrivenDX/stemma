@@ -1,8 +1,3 @@
-// The book apparatus of a chapter build (CONTRACT-006 G, "Book layout"): contents
-// and running heads where the settings ask, an index where the chapters hold
-// index entries, and front matter numbered apart. Most of it is read from the
-// Typst source; the last tests typeset with the pinned Typst and read the pages
-// back. All text is invented.
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -44,7 +39,6 @@ const BOOK: BookChange = {
   records: [chapterRecord(FIRST, 1), chapterRecord(SECOND, 2), chapterRecord(THIRD, 1, { matter: "front" })],
   settings: LAYOUT,
 };
-/** bookCorpus makes a chapter record for each chapter, so the ones given here are the only ones. */
 function corpus(change: BookChange = BOOK) {
   const made = bookCorpus({ chapters: change.chapters!, settings: change.settings ?? {} });
   if (!change.records) return made;
@@ -74,12 +68,10 @@ describe("what the apparatus holds, and when it is made", () => {
     const lines = [...book.typ.matchAll(/^#stemma-contents-line\((\d), "contents-\d+", \[(.*)\]\)$/gm)]
       .map((m) => [Number(m[1]), [...m[2]!.matchAll(/#"((?:[^"\\]|\\.)*)";/g)].map((w) => w[1]).join("")]);
     expect(lines).toEqual([[1, "Preface"], [1, "The Reef"], [2, "Depths"], [1, "The Lagoon"], [1, "Index"], [1, "Index: people"]]);
-    // A heading's note is set once, with the heading: not in the contents or the running head.
     expect(book.typ.match(/A note on the title/g)).toHaveLength(1);
     expect(book.typ.match(/#stemma-footnote\(\d+,/g)).toHaveLength(2);
     expect(book.typ).toContain('#stemma-head([#"The ";#emph[#"Reef";];])');
     expect(book.typ).toContain("header: stemma-running-head");
-    // The contents stand first, the front matter next, and the numbers start again after it.
     const at = ['#"Contents";', '#stemma-mark("contents-1");', "#counter(page).update(1)", '#stemma-mark("contents-2")'].map((t) => body(book).indexOf(t));
     expect(at.every((n) => n >= 0)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
@@ -172,10 +164,8 @@ describe("typeset by the pinned Typst", () => {
 
   test("page numbers in the contents, cross-references and index are those the pages print, with no blank page", async () => {
     const pages = await typeset(BOOK);
-    // Contents, preface, two chapters, two indexes: each starts a page, and none is blank.
     expect(pages).toHaveLength(6);
     const squeezed = pages.map((page) => page.replace(/[ .]/g, ""));
-    // The contents: the preface is page ii, and the numbers start again at the first chapter.
     expect(pages[0]).toContain("Contents");
     expect(squeezed[0]).toMatch(/Prefaceii.*TheReef1.*Depths1.*TheLagoon2.*Index3.*Index:people4/);
     expect(pages[0]).not.toContain("quoted heading");
@@ -183,13 +173,10 @@ describe("typeset by the pinned Typst", () => {
     expect(pages[1]!.endsWith("ii")).toBe(true);
     expect(pages[2]!.endsWith("1")).toBe(true);
     expect(pages[3]!.endsWith("2")).toBe(true);
-    // A page cross-reference prints the number as that page prints it.
     expect(squeezed[2]).toContain("Seepage2andpageii");
-    // The index: each page once, in book order, roman where the page is roman.
     for (const line of ["eel,2", "young,1", "Étang,1", "tides,ii,1,2", "zebramussel,1"]) expect([line, squeezed[4]!.includes(line)]).toEqual([line, true]);
     expect(squeezed[4]!.indexOf("eel,2")).toBeLessThan(squeezed[4]!.indexOf("Étang,1"));
     expect(squeezed[5]).toContain("Adair,2");
-    // An opening page has no running head.
     expect(pages.filter((page) => page.startsWith("The Lagoon The Lagoon"))).toEqual([]);
   }, 120_000);
 

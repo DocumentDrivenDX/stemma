@@ -1,7 +1,3 @@
-// The first page's drawing: one footnote of the PostgreSQL worked example, with
-// the line of descent from the page it quotes. Every name, number and quoted
-// word is read from the example's records and report, so the drawing cannot say
-// what they do not.
 import { escape } from "./html.ts";
 import { followed } from "./postgres.ts";
 

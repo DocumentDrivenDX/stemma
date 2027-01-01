@@ -1,8 +1,3 @@
-// Which version of a changing source was read, and how that was learned (FR-99;
-// CONTRACT-001 G, "Versions"). Every source is invented. Nothing uses the
-// network: an address with a name in it is only ever read as text, and where a
-// request would be made, `fetch` is replaced and the address is written as
-// numbers so that no name is looked up.
 import { afterEach, describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -20,7 +15,6 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-/** Answers each address as given and lists what was asked; an address not named fails like a dead one. */
 function fakeFetch(answers: Record<string, { body?: string; to?: string }>): string[] {
   const asked: string[] = [];
   globalThis.fetch = (async (input: string | URL) => {
@@ -34,7 +28,6 @@ function fakeFetch(answers: Record<string, { body?: string; to?: string }>): str
 }
 
 async function runIngest(book: Book, plan: string, more: Partial<Options> = {}) {
-  // With --full, which prints each step that these tests read.
   const options: Options = { project: book.project, format: "text", actor: "person:author", plan, full: true, ...more };
   const write = process.stdout.write;
   let out = "";
@@ -161,7 +154,6 @@ describe("what a capture records (FR-99)", () => {
     expect(book.read(`records/passages/${passage}.json`)).toBe(record);
     expect(held(manifest(book, "sources/manual-2").original)).toEqual(["17", "postgresql_docs_address"]);
 
-    // A version not recorded is coverage: `coverage` says it, and no finding does.
     const coverage = book.run("coverage").out;
     expect(coverage).toContain("sources/moving: not recorded");
     expect(coverage).toContain("sources/manual-2: 17 (read from the address");
@@ -224,7 +216,6 @@ describe("what a capture records (FR-99)", () => {
     book.convert(b, rfc);
     expect(held(manifest(book, "sources/rfc").original)).toEqual(["RFC 9110", "rfc_address"]);
 
-    // A capture recorded before Stemma kept the basis: its version is carried, and no basis is made up.
     const c = book.file("c.txt", "Gamma.\n");
     capture(old, c, "--source-version", "3");
     const upstream = upstreams(book).find((u) => u.source === old);
@@ -236,7 +227,6 @@ describe("what a capture records (FR-99)", () => {
     expect(held(manifest(book, "sources/old").original)).toEqual(["3", undefined]);
     expect(book.run("coverage").out).toContain("sources/old: 3 (how it was learned is not recorded)");
 
-    // With no capture, the address the author names at conversion is read; a moving one says nothing.
     const d = book.file("d.txt", "Delta.\n");
     const made = book.run("source", "convert", d, "--source", bare, ...ACQUIRED, ...AUTHOR, "--origin", "https://arxiv.org/abs/2101.00001");
     expect(made.out).toContain("version: not recorded");

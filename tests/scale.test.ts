@@ -1,14 +1,9 @@
-// `check`, `graph export`, `unreviewed list` and `reviewed` must grow in proportion to a project. Work is
-// counted, not timed: every read of a property of a loaded record. A rescan of
-// all records for each item makes that count grow with the square of the size,
-// so twice the project reads about four times as much.
 import { expect, test } from "bun:test";
 import { planAnnotation, planReviewed, runChecks, unreviewedListing } from "@stemma/core";
 import { exportGraph } from "@stemma/graph";
 import { type Corpus, digest, idOf, isRetired, loadCorpus, type LoadedFile, type ProjectContent } from "@stemma/records";
 import { syntheticProject } from "../scripts/synthetic-project.ts";
 
-/** A synthetic project with small pages, held in memory, with a note on one finding in three. */
 function load(sources: number, unmatched: number): Corpus {
   const files = syntheticProject({ sources, unmatched, pages: [[2, 4], [6, 8]] });
   const content = (): ProjectContent => {
@@ -28,26 +23,15 @@ function load(sources: number, unmatched: number): Corpus {
   return loadCorpus(content());
 }
 
-/** Array methods that compare the item they are given, and those that call back for each item. */
 const BY_ITEM = ["includes", "indexOf", "lastIndexOf"] as const;
 const BY_CALLBACK = ["every", "filter", "find", "findIndex", "findLast", "findLastIndex", "some"] as const;
 
 interface Counted {
   corpus: Corpus;
   reads: () => number;
-  /** Runs `work`, counting too the searches it makes of arrays of records. */
   watch: (work: () => unknown) => void;
 }
 
-/**
- * The same corpus, counting what is read of its records. A scan that only
- * compares records by identity, as `records.includes(file)` does, reads nothing
- * of any record, so two more things count: each place read from the list of
- * records itself, and, while `watch` runs, the length of any array of records
- * that is searched, the lists made from that one included. A search is counted
- * whole even where it stops early. A loop written out over such a list that only
- * compares is still not seen.
- */
 function counted(corpus: Corpus): Counted {
   let reads = 0;
   const wrapped = new Map<LoadedFile, LoadedFile>();
@@ -103,7 +87,6 @@ test("a scan that only compares records by identity is counted", () => {
     const files = Array.from({ length: size }, (_, i) => ({ path: `records/${i}` }) as unknown as LoadedFile);
     const empty = { records: files, byId: new Map(), texts: new Map() } as unknown as Corpus;
     return [
-      // Over the corpus's own list, and over a list made from it.
       (c: Corpus) => { for (let i = 0; i < c.records.length; i++) c.records.indexOf(c.records[i]!); },
       (c: Corpus) => { const kept = c.records.filter(() => true); for (const file of kept) kept.includes(file); },
       (c: Corpus) => { const kept = c.records.filter(() => true); for (const file of kept) kept.find((other) => other === file); },
@@ -116,7 +99,6 @@ test("a scan that only compares records by identity is counted", () => {
   sizes[1]!.forEach((large, i) => expect(large / sizes[0]![i]!).toBeGreaterThan(12));
 });
 
-/** Every record that can be marked, named as `reviewed` takes it. */
 const targets = (corpus: Corpus): string[] => corpus.records.flatMap((file) => {
   const data = file.data;
   if (!data || !["note", "claim", "attestation"].includes(String(data.kind)) || isRetired(data)) return [];
@@ -139,7 +121,6 @@ for (const unmatched of [0, 100]) {
       a.watch(() => run(a.corpus, wanted));
       b.watch(() => run(b.corpus, more));
       expect(a.reads()).toBeGreaterThan(small.records.length);
-      // Four times the project: in proportion is about 4, with the square about 16.
       expect(`${name} ${(b.reads() / a.reads() < 5)} ${(b.reads() / a.reads()).toFixed(1)}`).toStartWith(`${name} true`);
     }
   });

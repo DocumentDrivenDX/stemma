@@ -1,8 +1,5 @@
-// The canonical text form of CONTRACT-001 D. It uses nothing of the runtime, so
-// that the reviewer's page writes a comment file in the same form.
 
 export function compareCodePoints(a: string, b: string): number {
-  // No arrays are made: this runs for every key of every record written.
   let i = 0;
   for (; i < a.length && i < b.length; ) {
     const left = a.codePointAt(i)!;
@@ -10,12 +7,10 @@ export function compareCodePoints(a: string, b: string): number {
     if (difference !== 0) return difference;
     i += left > 0xffff ? 2 : 1;
   }
-  // What is left of the longer one, in code points.
   const points = (text: string) => { let n = 0; for (let at = i; at < text.length; at += text.codePointAt(at)! > 0xffff ? 2 : 1) n++; return n; };
   return points(a) - points(b);
 }
 
-/** Fields whose exact code points are kept (CONTRACT-001 D). */
 const EXACT_STRINGS = /^\/legacy\/\d+\/(entry_text|fields\/\d+\/value)$|^\/blocks\/\d+\/text$/;
 
 export function write(value: unknown, indent: string, field: string): string {

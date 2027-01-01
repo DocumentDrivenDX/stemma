@@ -1,4 +1,3 @@
-// The migration plan is bound to Git and to the bytes the reader will use.
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
@@ -32,7 +31,6 @@ const textOf = (file: SourceFile): string => {
 
 const AUTO_CONVERT_NOTICE = ".stemma/auto-convert-notice.json";
 
-/** Whether `root` lies inside a Git repository or linked worktree. */
 export function hasGitCheckout(root: string): boolean {
   let at = realpathSync(root);
   for (;;) {
@@ -43,7 +41,6 @@ export function hasGitCheckout(root: string): boolean {
   }
 }
 
-/** Fast check for legacy record files or legacy per-part source directories before inspecting Git. */
 export function hasLegacyStorage(root: string): boolean {
   if (listFiles(root, "records").some((file) => file.path.endsWith(".json"))) return true;
   return listFiles(root, "sources").some((file) => /\/(?:pages|sections)\//.test(file.path));
@@ -126,7 +123,6 @@ export function planMigration(root: string) {
       invalid.push(`${path} needs a record with a kind and a nonempty ID and no forbidden fields.`);
       continue;
     }
-    // Unknown fields survive the move and keep their original record finding.
     if (validateRecord(body, headPath(body)).problems.some((problem) => problem.reason === "record_invalid" && problem.code !== "unknown_field")) {
       invalid.push(`${path} does not hold a valid record. Run check for the record rules it breaks.`);
       continue;
@@ -289,8 +285,6 @@ export function planMigration(root: string) {
       sources: overlay(content.sources, "sources/"),
       catalog,
       ...(catalog.length ? { catalogExpectation: { paths: catalog.map((file) => file.path) } } : {}),
-      // Pending output can be checked against the proposed tree. The existing
-      // commit still reports its own losses until the author commits the repair.
       ...(history && "loss" in history ? { catalogHistory: { ...history, loss: [], resurrected: [] } } : {}),
     };
     const result = loadCorpus(preview);
@@ -312,12 +306,21 @@ export function planMigration(root: string) {
     }
   }
   if (changes.length > 0) validate(changes);
+  const byPathThenContent = (a: { path?: string }, b: { path?: string }): number => {
+    const pa = a.path ?? "";
+    const pb = b.path ?? "";
+    if (pa !== pb) return pa < pb ? -1 : 1;
+    const sa = JSON.stringify(a);
+    const sb = JSON.stringify(b);
+    return sa === sb ? 0 : sa < sb ? -1 : 1;
+  };
   const digest = sha256(canonical({
     origin: origin ?? {},
     inputs: [...content.records, ...content.sources, ...content.catalog ?? [], content.settings]
       .map((file) => [file.path, sha256(file.bytes!)]).sort(([a], [b]) => a! < b! ? -1 : a! > b! ? 1 : 0),
-    changes: changes.map(({ path, before, bytes }) => ({ path, before, after: sha256(bytes) })),
-    remove, left,
+    changes: changes.map(({ path, before, bytes }) => ({ path, before, after: sha256(bytes) })).sort(byPathThenContent),
+    remove: [...remove].sort(byPathThenContent),
+    left: [...left].sort(byPathThenContent),
   }));
   const previouslyReverted = !content.catalogExpectation && records.size > 0
     && Boolean(history && !("unverifiable" in history) && (history.reverted.size > 0 || (history.rolledBack?.size ?? 0) > 0));
@@ -357,32 +360,22 @@ function shouldNotifyRefusal(root: string, head: string, code: AutoConvertRefusa
   try {
     const existing = JSON.parse(readFileSync(noticePath, "utf8")) as Partial<AutoConvertNotice>;
     if (existing.worktree === worktree && existing.head === head && (existing.code === code || code === "uncommitted_changes")) return false;
-  } catch { /* First notice, or unreadable notice file. */ }
+  } catch {}
   try {
-    // writeProjectFile replaces through a random temp file opened with `wx`,
-    // so a link planted at the notice path is never followed.
     writeProjectFile(root, AUTO_CONVERT_NOTICE, `${JSON.stringify({ worktree, head, code })}\n`);
-  } catch { /* Local notice tracking is advisory only. */ }
+  } catch {}
   return true;
 }
 
 function clearAutoConvertNotice(root: string): void {
   try {
     rmSync(join(root, AUTO_CONVERT_NOTICE), { force: true });
-  } catch { /* Ignore cleanup failure on notice file. */ }
+  } catch {}
 }
 
-/**
- * Automatically convert an eligible old project using the exact same
- * `planMigration` and `writeMigration` path as `stemma migrate`. Must only be
- * called while holding the project write lock.
- */
 export function autoConvertProject(root: string): AutoConvertResult {
   assertWriteLock(root, ".stemma/journal.json");
   if (!hasLegacyStorage(root)) return { status: "not_needed" };
-  // An already-converted project with stray/conflicted legacy records (e.g. a
-  // stopped rebase or older-Stemma write) is a mixed-layout problem, not an
-  // eligible legacy checkout.
   if (listCatalogFiles(root).length > 0 && listFiles(root, "records").some((file) => file.path.endsWith(".json"))) {
     return { status: "not_needed" };
   }

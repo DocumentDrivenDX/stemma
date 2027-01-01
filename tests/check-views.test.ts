@@ -1,10 +1,8 @@
-// The text forms of a check report: in full, by check, and one check alone.
 import { describe, expect, test } from "bun:test";
 import { renderReport, type Result, runChecks } from "@stemma/core";
 import { loadCorpus } from "@stemma/records";
 import { citation, content, project, standard } from "./source-view-fixture.ts";
 
-/** Many citations of works the project does not hold, so that each work is a cause of its own. */
 function body() {
   const { one } = standard();
   const records = Array.from({ length: 40 }, (_, n) => citation(`cit-unknownwork${String(n).padStart(3, "0")}`, one, { key: `invented-${n}` }));

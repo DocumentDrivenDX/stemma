@@ -1,6 +1,3 @@
-// One record, its connections, and the search over records, as pure functions
-// over the projection the explorer shows (CONTRACT-002 B, "Reading records";
-// FR-49). What the author export leaves out, these leave out too, and say so.
 import { recordStates, type RecordStates } from "@stemma/core";
 import { compareCodePoints, type Corpus, isObject, isRetired, type Json, KIND_TYPES } from "@stemma/records";
 import { exportBlockers, UnreadableProject } from "./export.ts";
@@ -12,7 +9,6 @@ export interface Inspected {
   states: RecordStates;
 }
 
-/** The projection and states of the served explorer. `states` is empty where a caller shows none. */
 export function inspect(corpus: Corpus, options: { states: boolean; search?: boolean }): Inspected {
   const blockers = exportBlockers(corpus);
   if (blockers.length > 0) throw new UnreadableProject(blockers);
@@ -20,22 +16,14 @@ export function inspect(corpus: Corpus, options: { states: boolean; search?: boo
   return { states, projection: project(corpus, states, options.search ? { search: true } : {}) };
 }
 
-/** What the served explorer's search reads (CONTRACT-005 M, "Search"). The projection was made with `search`. */
 export const searchData = (projection: Projection) => ({
   types: projection.types.map((type) => ({ type, label: typeLabel(type) })),
   entries: projection.entities.map((e, i) => ({ type: e.type, key: e.key, label: String(e.properties.heading), text: projection.search![i]! })),
 });
 
-/** The type name of a record kind, as the explorer lists it. */
 export const typeOfKind = (kind: string): string | undefined => (Object.hasOwn(KIND_TYPES, kind) ? KIND_TYPES[kind] : undefined);
 
-// ---------- why something is not shown ----------
 
-/**
- * Why a record that something names is not among those shown: `missing`, no
- * readable record has the ID; `broken`, it is retired; `withheld`, the explorer
- * leaves it out because it cannot be read whole or breaks a record rule.
- */
 export interface NotShown { status: "missing" | "broken" | "withheld"; why: string; path?: string; replaced_by?: string }
 
 export function whyNotShown(corpus: Corpus, id: string): NotShown {
@@ -52,33 +40,26 @@ export function whyNotShown(corpus: Corpus, id: string): NotShown {
   return { status: "withheld", path: file.path, why: "it cannot be read whole or breaks a record rule, so the explorer leaves it out; `check` says what is wrong" };
 }
 
-// ---------- one record ----------
 
 export interface Named { type: string; id: string; label: string; states: string[] }
 
 export interface Connection extends Named {
-  /** The relationship's name in the explorer's graph, and the field that holds the reference. */
   relationship: string;
   field: string;
 }
 
-/** A reference this record holds to something the explorer does not show. */
 export interface Unshown extends NotShown { field: string; id: string }
 
 export interface RecordPage extends Named {
   type_label: string;
-  /** Its fields as the explorer's record page has them. */
   fields: Record<string, Json>;
-  /** What it refers to. */
   forward: Connection[];
-  /** What refers to it. */
   reverse: Connection[];
   not_shown: Unshown[];
 }
 
 const keyed = (type: string, key: string) => `${type}\0${key}`;
 
-/** The projection's entities by type and key, and the links of each. */
 function index({ projection }: Inspected) {
   const entities = new Map(projection.entities.map((e) => [keyed(e.type, e.key), e]));
   const relationships = new Map(projection.relationships.map((r) => [r.name, r]));
@@ -103,12 +84,10 @@ const named = (made: Inspected, e: Entity): Named => ({
   type: e.type, id: e.key, label: String(e.properties.heading), states: made.states.records.get(e.key) ?? [],
 });
 
-/** The entities with this ID: one record, or link entries of several types that share an ID. */
 const withId = (made: Inspected, id: string): Entity[] => made.projection.entities.filter((e) => e.key === id);
 
 const HIDDEN = new Set(["searchText", "heading", "recordId", "stemmaStates"]);
 
-/** The record's page, or undefined when the explorer shows no record of this ID (`whyNotShown` says why). */
 export function recordPage(corpus: Corpus, made: Inspected, id: string): RecordPage | undefined {
   const entity = withId(made, id)[0];
   if (!entity) return undefined;
@@ -131,7 +110,6 @@ export function recordPage(corpus: Corpus, made: Inspected, id: string): RecordP
   };
 }
 
-// ---------- neighbours ----------
 
 export interface Neighbor extends Named { distance: number }
 
@@ -139,23 +117,16 @@ export interface Neighborhood {
   center: Named;
   depth: number;
   limit: number;
-  /** Nearest first, then in the explorer's type order and by ID. */
   neighbors: Neighbor[];
-  /** Each link between two records listed here, in the direction of the reference. */
   links: { from: string; to: string; relationship: string; field: string }[];
   left_out: {
-    /** Records within the depth that the limit left out. */
     over_limit: number;
-    /** Records one step past the depth, linked to one within it. More may lie beyond them. */
     past_depth: number;
-    /** Links from a listed record to one that is not listed. */
     links: number;
-    /** References the center holds to records the explorer does not show. */
     not_shown: Unshown[];
   };
 }
 
-/** The records connected to one record by links either way, out to `depth` steps. */
 export function neighborhood(corpus: Corpus, made: Inspected, id: string, depth: number, limit: number): Neighborhood | undefined {
   const page = recordPage(corpus, made, id);
   if (!page) return undefined;
@@ -172,7 +143,6 @@ export function neighborhood(corpus: Corpus, made: Inspected, id: string, depth:
     within.push(...next);
     frontier = next;
   }
-  // Where the walk ran out first, nothing lies past the depth.
   const past = new Set(frontier.flatMap(around).filter((n) => !distance.has(n)));
   const listed = new Set([start, ...within.slice(0, limit)]);
   const links: Neighborhood["links"] = [];

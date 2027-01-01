@@ -1,9 +1,3 @@
-// The argument map and the places map drawn in headless Chromium (US-095,
-// US-096), from the offline page and from the served one: the kinds told apart
-// without color, every item and link in words and reached by keyboard, record
-// text inert, no restricted position, no request, and a large map that says it is
-// partial. Everything is invented. Fetch the browser with ./scripts/dev.sh
-// browsers; without it these tests are skipped, and say so.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,7 +19,6 @@ afterAll(async () => {
 
 const RECORDS: Value[] = [...ARGUMENT, ...PLACES, claim("clm-hostile0000001", "objection", { text: `Zebra ${HOSTILE}` })];
 
-/** More of each than a drawing holds. */
 const LARGE: Value[] = [
   ...ARGUMENT, ...PLACES,
   ...Array.from({ length: 200 }, (_, i) => claim(`clm-many${String(i).padStart(10, "0")}`, "claim")),
@@ -77,7 +70,6 @@ const nav = (page: Page, name: string) => page.getByRole("navigation", { name: "
 const heading = (page: Page, name: string | RegExp) => page.getByRole("heading", { level: 1, name });
 const counts = async (page: Page) => (await page.getByTestId("stemma-map-counts").innerText()).match(/\d+/g)!.map(Number);
 
-/** axe finds nothing in the map or the views, in light and in dark. */
 async function accessible(page: Page) {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
@@ -86,14 +78,12 @@ async function accessible(page: Page) {
   }
 }
 
-/** Nothing a record says ran, was loaded, or became markup, and no restricted position is anywhere in the page. */
 async function inert(page: Page) {
   expect(await page.evaluate(() => (window as { __ran?: number }).__ran)).toBeUndefined();
   expect(await page.locator('img, iframe, main script, main a[href^="http"]').count()).toBe(0);
   expect(await page.content()).not.toContain(SECRET);
 }
 
-/** The argument map in either page: the drawing, the same items and links in words, a chapter's scope, and a record opened and left. */
 async function argumentMapWorks(page: Page) {
   await nav(page, "Argument map").click();
   await heading(page, /^Argument map: the whole project/).waitFor();
@@ -103,7 +93,6 @@ async function argumentMapWorks(page: Page) {
   const drawing = page.locator("svg.stemma-map");
   await drawing.waitFor();
   expect([await drawing.locator("a[data-node]").count(), await drawing.locator("g[data-link]").count()]).toEqual([items!, links!]);
-  // Without color: the kinds are named in words, and their outlines and lines differ.
   const said = await drawing.textContent();
   for (const words of ["Thesis", "Claim", "Rival reading", "Objection", "Note", "Construct", "Relation: attacks", "contradicts", "? unverified"]) expect(said).toContain(words);
   const boxes = (id: string) => drawing.locator(`a[data-node="${id}"] .stemma-map-box`);
@@ -113,7 +102,6 @@ async function argumentMapWorks(page: Page) {
   expect(await boxes("con-invented00001").evaluate((e) => e.tagName)).toBe("polygon");
   const against = drawing.locator('g[data-link="att-against0000001"] path');
   expect([await against.getAttribute("marker-end"), await against.getAttribute("stroke-dasharray")]).toEqual(["url(#stemma-end-bar)", "2 4"]);
-  // There is nothing to change.
   expect(await page.locator("main input, main textarea, main [contenteditable]").count()).toBe(0);
   await accessible(page);
   await page.getByRole("button", { name: "Zoom in" }).click();
@@ -126,7 +114,6 @@ async function argumentMapWorks(page: Page) {
   for (const part of ["Rival readings and objections", "contradicts", "unverified: no review is recorded for it; support is not judged for this stance", "<script>window.__ran=1</script>"]) {
     expect(words).toContain(part);
   }
-  // The hidden character in the hostile text is shown as its code point.
   expect(words).toContain("U+202E");
   await accessible(page);
 
@@ -136,7 +123,6 @@ async function argumentMapWorks(page: Page) {
   expect((await counts(page))[0]).toBeLessThan(items!);
   await page.getByRole("button", { name: "Map", exact: true }).click();
 
-  // By keyboard: from the drawing to the record, and back to the same scope.
   const box = page.locator('svg.stemma-map a[data-node="clm-rival000000001"]');
   await box.focus();
   await page.keyboard.press("Enter");
@@ -157,7 +143,6 @@ async function placesMapWorks(page: Page) {
   expect(await main.innerText()).toContain("show a public location beside a restricted one");
   const drawing = page.locator("svg.stemma-map-places");
   expect(await drawing.locator("a[data-mark]").count()).toBe(3);
-  // A circle only for the one stated distance; the released area is hatched and says so.
   expect(await drawing.locator("ellipse").count()).toBe(1);
   const hidden = drawing.locator('a[data-mark="loc-area0000000001"]');
   expect(await hidden.locator("polygon").getAttribute("fill")).toBe("url(#stemma-hatch)");
@@ -173,7 +158,6 @@ async function placesMapWorks(page: Page) {
   const where = () => drawing.locator('a[data-mark="loc-one00000000001"] circle').getAttribute("cx");
   const before = await where();
   await page.getByRole("button", { name: "Move east" }).click();
-  // What has left the view is out of the drawing and of the keyboard's way, and is said to be.
   expect(await main.innerText()).toContain("lie outside this view");
   await page.getByRole("button", { name: "Zoom out" }).click();
   expect(Number(await where())).not.toBe(Number(before));

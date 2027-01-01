@@ -1,4 +1,3 @@
-// Research notes (CONTRACT-001 L): the derived index, and what checks read.
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

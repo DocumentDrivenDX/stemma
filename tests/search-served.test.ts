@@ -1,6 +1,3 @@
-// The served explorer's search (CONTRACT-005 M, "Search"; US-120-AC1, AC2, AC5
-// to AC7): complete and ranked as a brute-force scan says, every page, every
-// type, mixed scripts, and bounded.
 import { describe, expect, test } from "bun:test";
 import { createStaticClient, loadStore } from "@documentdrivendx/arras-ui/static";
 import { type Served, servedData } from "@stemma/graph";
@@ -22,7 +19,6 @@ function synthetic(): Served {
 }
 
 type Search = ReturnType<typeof createSearch>;
-/** Every page of a search, and what each page said. */
 function everyPage(search: Search, sent: string, type: string | undefined, size: number) {
   const query = queryOf(sent)!;
   const keys: string[] = [];
@@ -53,7 +49,6 @@ describe("US-120 the served data's search", () => {
       expect(text.startsWith(searchFold(label))).toBe(true);
       if (listed.has(record.type!)) expect(text).toBe(String(record.properties.searchText));
     }
-    // Types arras does not search are searched by their records' own words.
     const search = createSearch(served.search);
     for (const [type, property] of [["Upstream", "url"], ["Resolution", "recordQuery"], ["ComparisonRun", "against"], ["TextReview", "against"], ["Contribution", "heading"]] as const) {
       expect(listed.has(type)).toBe(false);
@@ -63,7 +58,6 @@ describe("US-120 the served data's search", () => {
       const found = everyPage(search, query.text, type, 200).keys;
       expect([type, found.includes(`${type} ${record.key}`)]).toEqual([type, true]);
     }
-    // Every type is reached by a record's ID, which puts that record first.
     for (const { type } of served.search.types) {
       const record = graph.find((r) => r.type === type)!;
       expect([type, search.page(queryOf(record.key.toUpperCase())!, type, 0, 1).hits[0]?.key]).toEqual([type, record.key]);
@@ -90,7 +84,6 @@ describe("US-120 the served data's search", () => {
     for (const [i, sent] of queries.entries()) {
       if (!queryOf(sent)) continue;
       const expected = scan(data.entries, sent, types);
-      // All pages for all types, at a size that changes, so that pages break in many places.
       const { keys, first } = everyPage(search, sent, undefined, expected.keys.length > 2000 ? SEARCH_LIMITS.page : [1, 7, 50, 200][i % 4]!);
       if (keys.join() !== expected.keys.join()) expect({ sent, keys }).toEqual({ sent, keys: expected.keys });
       expect(new Set(keys).size).toBe(keys.length);
@@ -242,7 +235,6 @@ describe("US-120-AC6 bounds", () => {
     const few = (await call("query", { module: "stemma", query: BROWSER_QUERY, variables: { text: served.search.entries[0]!.key, types: ["Source"], limit: 200 } })).json.result.data._search;
     expect(few.text).toBe(served.search.entries[0]!.key);
     expect(few.counts.map((c: { type: string }) => c.type)).toEqual(["Source"]);
-    // What arras itself would not accept gets arras's own words for it.
     const arras = createStaticClient(await loadStore(served.moduleText, served.graphText), served.moduleText);
     for (const text of ["x", "a b c d e f g", "y".repeat(201)]) {
       const mine = (await call("query", { module: "stemma", query: BROWSER_QUERY, variables: { text, types: null, limit: 200 } })).json.result;
@@ -253,10 +245,8 @@ describe("US-120-AC6 bounds", () => {
     for (const variables of [{ text: "ka", limit: 501 }, { text: "ka", limit: 0 }, { text: "ka", types: ["Nothing"] }, { text: 1 }, { text: "ka", more: 1 }]) {
       expect([variables, (await call("query", { module: "stemma", query: BROWSER_QUERY, variables })).status]).toEqual([variables, 400]);
     }
-    // Padding does not push a search arras accepts into arras's limited one.
     const padded = (await call("query", { module: "stemma", query: BROWSER_QUERY, variables: { text: `${" ".repeat(450)}ka`, types: null, limit: 200 } })).json.result.data._search;
     expect([padded.hits, padded.counts]).toEqual([found.hits, found.counts]);
-    // No other query reaches arras's search.
     for (const query of ["query { _search(text: \"ka\") { truncated } }", "query { a: _search(text: \"ka\") { truncated } }", `${BROWSER_QUERY} `, BROWSER_QUERY.replace("limit: $limit", "limit: 50")]) {
       expect((await call("query", { module: "stemma", query, variables: { text: "ka" } })).json.error?.code).toBe("unsupported_search");
     }

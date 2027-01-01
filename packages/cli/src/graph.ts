@@ -1,5 +1,3 @@
-// `graph export` and `graph status` (CONTRACT-002 B; CONTRACT-005 B and C). The
-// export is rebuilt from the record files on request and never committed.
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -15,15 +13,10 @@ import { storeForChecks } from "./restricted-store.ts";
 
 const TEMPLATE = "explorer.template.html";
 
-/**
- * The page template ships beside the built command line. Only a run from this
- * repository's source, which has no built file beside it, makes one.
- */
 export async function pageTemplate(): Promise<string> {
   const shipped = join(import.meta.dir, TEMPLATE);
   if (existsSync(shipped)) return readFileSync(shipped, "utf8");
   if (/[\\/]packages[\\/]cli[\\/]src[\\/]graph\.ts$/.test(import.meta.path)) {
-    // Not a literal, so that the built command line holds no bundler and nothing of the explorer's sources.
     const builder = join(import.meta.dir, "../../explorer/build.ts");
     return ((await import(builder)) as { buildTemplate: () => Promise<string> }).buildTemplate();
   }
@@ -37,7 +30,6 @@ function audienceOf(options: Options): "author" | "reviewer" {
 
 const outputOf = (root: string, options: Options): string => resolve(root, options.out ?? `build/graph/${options.audience ?? "author"}`);
 
-/** What a reviewer export is made with, and the findings that say its files may give a restricted site away. */
 function reviewerRequest(options: Options, root: string, corpus: Corpus) {
   const store = storeForChecks(options, root, corpus);
   const checked = runChecks(corpus, tools(), store);
@@ -65,7 +57,6 @@ function manuscriptLines({ manuscript }: Export): string[] {
   return [`Manuscript: ${manuscript.inputs!.template} and report/report.json, as read now: ${manuscript.notes.length} notes; ${shown} of ${quotations.length} quotations open highlighted in their source.`];
 }
 
-/** What to say when the project cannot be read well enough to show it. */
 export function blockedMessage(blockers: Blocker[]): string {
   const listed = blockers.slice(0, 20).map((b) => `  ${b.path}: ${b.problems.slice(0, 3).join(", ")}`).join("\n");
   return `The project cannot be read, so a graph of it would be wrong. Nothing was written. Run \`check\` for what is wrong and how to fix it.\n${listed}`;
@@ -85,11 +76,9 @@ export async function graphExport(options: Options): Promise<number> {
     if (chapter?.data?.kind !== "chapter" || chapter.data.retired !== undefined) throw new InvalidInput("--chapter names no chapter record in effect.");
   }
   const template = options.page ? await pageTemplate() : undefined;
-  // A reviewer export leaves the project, so its checks run first, for the warnings it carries and prints.
   const reviewer = audience === "reviewer" ? reviewerRequest(options, root, corpus) : undefined;
   let made: Export;
   try {
-    // `graph` does not import `publish`: the report builder reaches it here.
     const include = corpus.settings.data?.bibliography_include;
     made = exportGraph(corpus, {
       version: VERSION, ...(template === undefined ? {} : { template }),
@@ -103,7 +92,6 @@ export async function graphExport(options: Options): Promise<number> {
   }
   const left = reviewer ? exportLeakResults(corpus, reviewer.request.scrub, made) : [];
   const out = outputOf(root, options);
-  // Every name an export may write or remove.
   const names: string[] = [...Object.values(FILES), PAGE, MANIFEST];
   try {
     checkOutputDirectory(root, out, names);
@@ -113,22 +101,15 @@ export async function graphExport(options: Options): Promise<number> {
   }
   const previous = readOutputFile(out, MANIFEST);
   const own = new Set(previous ? exportOwnFiles(new TextDecoder().decode(previous)) : []);
-  // A name that is there as anything but a plain file of an earlier export is someone else's.
   const others = names.filter((name) => outputExists(out, name) && !(own.has(name) && readOutputFile(out, name)));
   if (others.length > 0) {
     throw new CommandError(5, "output_refused", `Nothing was written to ${out}. It already holds ${others.join(", ")}, which no export manifest there lists as an export's own, so Stemma will not overwrite or remove it. Choose another directory with --out, or move what is there.`, [out]);
   }
-  // A file left from an earlier export would show earlier data beside this one, and
-  // one of an author export would send with a reviewer export what it must not hold.
   const writing = new Set(made.files.map((f) => f.name));
   if (!options.page) removeOutputFile(out, PAGE);
   for (const name of own) if (!writing.has(name)) removeOutputFile(out, name);
-  // The manifest goes first: an export cut short still owns its files, so it can
-  // be made again, and never reads as current, since their digests differ.
   writeOutputFiles(out, [...made.files].sort((a, b) => Number(b.name === MANIFEST) - Number(a.name === MANIFEST)));
   const { manifest } = made;
-  // Something is open when the graph leaves out, or cannot follow, what it should show,
-  // or a warning needs the author's eye. A size limit reached is not.
   const open = manifest.warnings.some((w) => w.code !== "large_graph" && w.code !== "source_views_cut" && w.code !== "reviewer_withheld") || left.length > 0;
   if (reviewer) {
     const warned = [...renderFindings([...reviewer.coordinates, ...left])];

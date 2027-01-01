@@ -1,6 +1,3 @@
-// What the local server serves (US-119-AC2 to AC4; CONTRACT-005 M): the
-// export's own data with no size cap, arras's own answers over it, and never
-// data older than the record files.
 import { afterAll, describe, expect, test } from "bun:test";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join, basename } from "node:path";
@@ -17,9 +14,7 @@ import { smallProject } from "./small-project.ts";
 
 afterAll(endRuns);
 
-/** The small invented project: what is tested with it does not depend on what the worked example says. */
 const project = (): string => smallProject();
-/** The worked example, where a search finds many matches. */
 const example = (): string => copyExample(join(temporary(), "coral"));
 
 const filesOf = (dir: string, under: string) => (readdirSync(join(dir, under), { recursive: true }) as string[]).sort().map((f) => join(dir, under, f)).filter((f) => lstatSync(f).isFile());
@@ -45,7 +40,6 @@ describe("US-119-AC2 the served data is the export's, with no cap", () => {
     expect(served.views).toEqual(exported.sourceViews);
     expect(served.manuscript).toEqual(exported.manuscript);
     expect(served.data_identity).toBe(exported.manifest.data_identity);
-    // The module differs only in what it says of itself.
     const module = exported.files.find((f) => f.name === FILES.module)!.text;
     expect(served.moduleText).toBe(module.replace("as they were when exported", "as Stemma last read them from its files"));
   }, 60_000);
@@ -101,7 +95,6 @@ describe("US-119-AC3 the server answers as arras's static client does", () => {
 });
 
 describe("US-119-AC4 which snapshot may answer", () => {
-  /** A project that is a number: each build reads it, and takes as long as the test says. */
   function pretend() {
     let files = 1;
     let research = "";
@@ -145,7 +138,6 @@ describe("US-119-AC4 which snapshot may answer", () => {
     p.set(3);
     p.release();
     await settle();
-    // The build of 2 has ended, but 3 is what there is.
     expect((await snapshots.check()).state).toBe("rebuilding");
     await settle();
     p.release();
@@ -175,7 +167,6 @@ describe("US-119-AC4 which snapshot may answer", () => {
     slow = true;
     const first = snapshots.check();
     await settle();
-    // This change comes while the first scan runs; calls made now must not be answered by that scan.
     files = 2;
     p.set(2);
     const second = snapshots.check();
@@ -217,11 +208,9 @@ describe("US-119-AC4 which snapshot may answer", () => {
       change();
       return mayShowTheSame(before, await scanInputs(dir));
     };
-    // A touch, a research note rewritten, and a report's outputs rebuilt may leave the data as it was.
     expect(await then(() => utimesSync(record, new Date(), new Date()))).toBe(true);
     expect(await then(() => writeFileSync(join(dir, "research/note.md"), "# A longer note\n"))).toBe(true);
     expect(await then(() => writeFileSync(join(dir, "report/report.md"), "rebuilt\n"))).toBe(true);
-    // A record that changed size, a file that came or went, and another set of research files cannot.
     expect(await then(() => writeFileSync(record, `${was}\n`))).toBe(false);
     expect(await then(() => writeFileSync(join(dir, "rules.md"), "# Rules\n"))).toBe(false);
     expect(await then(() => rmSync(record))).toBe(false);
@@ -254,7 +243,6 @@ describe("US-120 search through the built command", () => {
   test("AC1, AC6: it is signed and proved like every call, bounded, and never older than the files", async () => {
     const dir = example();
     const one = await Browsing.start(dir);
-    // `Browsing.call` fails unless the answer carries its right proof.
     const first = await one.call("/api/search", ask);
     expect([first.status, first.proved, first.json.data_identity]).toEqual([200, true, one.info.data_identity]);
     const served = (() => {

@@ -50,8 +50,8 @@ const NOTES: Record<string, { summary: string; limits: string }> = {
     limits: "It applies only to notes the conversion could determine. It says nothing about pages whose notes are marked as undetermined.",
   },
   "source.original": {
-    summary: "Each source file must be tied to an original that its source's upstream records name, and a recorded fresh conversion of that original must still apply and agree.",
-    limits: "It reads the recorded comparison: it does not open the original. A conversion that agrees repeats any mistake already in the original's text layer.",
+    summary: "Each source file must be tied to an original that its source's upstream records name, and converting that original again, or a recorded comparison, must have given the same text.",
+    limits: "When the original is held on this computer it converts it again, or remembers that it agreed; when it is not held it reads a recorded comparison. With neither, it reports that the text was not compared with its original. Converting again repeats any mistake already in the original's text layer.",
   },
   "quote.present": {
     summary: "Each quotation in the manuscript files, or in a project without them held by a citation record, must be in the text of the cited source's files, apart from six harmless differences: white space and line breaks, soft hyphens, Latin ligatures, two Unicode spellings of the same characters, straight against curly quotation marks of the same level, and a word the text splits with a hyphen at a line end. Captured passages, note extracts and the quoted words of anchored passages are compared too. A close but different passage is shown beside the quotation.",

@@ -1,33 +1,17 @@
-// Text whose layout is part of what it says (FR-107, FR-108): preformatted text,
-// such as code, command output and configuration, and tables. Which words of a
-// passage are such text is read from the source file's blocks, and a passage
-// record keeps it, so that a copy without the text can print it too
-// (CONTRACT-007 H; CONTRACT-001 G, "Passages").
 import { type Block, isObject, type JsonObject, pipeCells, recordedConverter, rulesFor, tableRows } from "@stemma/records";
 import { renderQuotation } from "./matching/quote-fold.ts";
 import { codePoints, layoutRegions, slicePoints, type TextView } from "./matching/texts.ts";
 
 export interface LayoutPiece {
   role: "preformatted" | "table";
-  /** Where the piece lies in the passage's exact words, in code points. */
   start: number;
   end: number;
-  /** The whole rows quoted, as pipe rows. Absent for a table of which part of a row is quoted, whose cells are then not kept. */
   table?: string;
-  /**
-   * Where `table` holds only body rows of a table with header rows: the header
-   * rows, with the delimiter row after them, so that the cells can be read with
-   * what their columns mean. Not words of the quotation.
-   */
   columns?: string;
 }
 
 const pipeRow = (cells: string[]): string => `| ${cells.map((c) => c.replace(/\|/g, "\\|")).join(" | ")} |`;
 
-/**
- * What of a stretch of a table block is quoted, from offsets in its text.
- * Undefined for words within one cell, which have no rows or cells to keep.
- */
 function tablePart(block: Block, from: number, to: number): { table?: string; columns?: string } | undefined {
   const { rows, header } = tableRows(block);
   let at = 0;
@@ -59,11 +43,6 @@ function tablePart(block: Block, from: number, to: number): { table?: string; co
   };
 }
 
-/**
- * Whether the converter of this text can have marked preformatted text, as
- * converter rules 3 do for these originals. A passage of such a text records its
- * layout even where it has none, so that a copy without the text can tell.
- */
 export function keepsLayout(manifest: JsonObject): boolean {
   const recorded = recordedConverter(manifest);
   const files = isObject(manifest.original) && Array.isArray(manifest.original.files) ? manifest.original.files.filter(isObject) : [];
@@ -71,7 +50,6 @@ export function keepsLayout(manifest: JsonObject): boolean {
     && files.some((f) => ["text/html", "application/xhtml+xml", "text/markdown", "application/pdf"].includes(String(f.media_type)));
 }
 
-/** The pieces of a stretch of a joined stream that are preformatted text or rows of a table. Notes keep no layout. */
 export function layoutOf(view: TextView, stream: "main" | "notes", start: number, end: number): LayoutPiece[] {
   if (stream !== "main") return [];
   const text = view.streams.main.text;
@@ -86,7 +64,6 @@ export function layoutOf(view: TextView, stream: "main" | "notes", start: number
   });
 }
 
-/** The layout a passage record keeps, where it is well formed. */
 export function recordedLayout(passage: JsonObject): LayoutPiece[] | undefined {
   if (!Array.isArray(passage.layout)) return undefined;
   let at = 0;
@@ -101,14 +78,8 @@ export function recordedLayout(passage: JsonObject): LayoutPiece[] | undefined {
   return pieces;
 }
 
-/** Preformatted words as they stand: every line, indent and space, with one style of line ending. */
 export const keptLines = (text: string): string => text.replace(/\r\n?/g, "\n").replace(/^(?:[ \t]*\n)+/, "").replace(/\s+$/u, "");
 
-/**
- * The quotation a passage yields (CONTRACT-002 D). Preformatted words keep their
- * line breaks, indentation and spacing; all other words are given as
- * `renderQuotation` gives them.
- */
 export function quotationText(exact: string, pieces: LayoutPiece[]): string {
   const kept = pieces.filter((p) => p.role === "preformatted");
   if (kept.length === 0) return renderQuotation(exact);
@@ -122,14 +93,8 @@ export function quotationText(exact: string, pieces: LayoutPiece[]): string {
   return chunks.filter((chunk) => chunk !== "").join("\n");
 }
 
-/** The cells of the rows a table piece keeps. */
 export const pieceRows = (table: string): { rows: string[][]; header: number } => pipeCells(table);
 
-/**
- * The layout recomputed from the text, as a record that keeps this layout would
- * hold it: a piece recorded without `columns`, as before the field, is compared
- * without it.
- */
 export function asRecorded(now: LayoutPiece[], recorded: unknown): LayoutPiece[] {
   const kept = Array.isArray(recorded) ? recorded : [];
   return now.map((piece, i) => {

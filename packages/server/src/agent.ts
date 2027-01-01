@@ -1,22 +1,14 @@
-// What a snapshot gives for an agent's model (CONTRACT-005 N, "Results" and
-// "What a result may hold"): IDs, labels, short excerpts and bounded source
-// views, with text that holds a recognized coordinate form withheld. It is made
-// in the snapshot's process, so that a form is looked for in whole texts, before
-// anything is cut. All of it is quoted data; the caller marks it so.
 import { findCoordinates } from "../../core/src/checks/coordinates.ts";
 import type { PageSegment, SourceView, WorkName } from "../../core/src/source-view.ts";
 
-/** Code points, but `pages`. */
 export const AGENT_LIMITS = { hits: 20, defaultHits: 10, label: 200, context: 300, quoted: 2_000, pages: 5, passages: 20, sentence: 500, why: 600, value: 200 };
 
 export const WITHHELD = "(withheld: it holds what looks like a coordinate; the explorer shows it to the author)";
 
-/** Whether a recognized coordinate form is in the text, one broken over lines included. */
 export const holdsCoordinate = (text: string): boolean =>
   text.split("\n").some((line) => findCoordinates(line).length > 0) || findCoordinates(text.replace(/\s+/gu, " ")).length > 0;
 
 const cut = (text: string, most: number): string => {
-  // Two UTF-16 units a code point at most, so a long text is not spread out whole.
   if (text.length <= most) return text;
   const points = Array.from(text.slice(0, most * 2 + 2));
   return points.length <= most ? text : `${points.slice(0, most - 1).join("")}…`;
@@ -27,14 +19,12 @@ const tail = (text: string, most: number): string => {
   return points.length <= most && points.join("") === text ? text : `…${points.slice(-(most - 1)).join("")}`;
 };
 
-/** A value from a record, made fit to give: withheld whole, or cut and marked with `…`. */
 export const given = (value: string, most: number): string => (holdsCoordinate(value) ? WITHHELD : cut(value, most));
 const maybe = <K extends string>(name: K, value: string | undefined, most: number): { [k in K]?: string } =>
   (value === undefined ? {} : { [name]: given(value, most) }) as { [k in K]?: string };
 
 interface Entry { type: string; key: string; label: string; text: string }
 
-/** The entries of a snapshot, looked up by type and ID, or by ID alone. An ID is only compared, never read as anything else. */
 export function agentRecordOf(entries: Entry[]) {
   const byKey = new Map<string, Entry>();
   const byBoth = new Map<string, Entry>();
@@ -44,7 +34,6 @@ export function agentRecordOf(entries: Entry[]) {
   }
   return {
     entry: (type: string, key: string): Entry | undefined => byBoth.get(`${type}\0${key}`),
-    /** What `open` may go to, with its label as it may be given. */
     shown(key: string): { type: string; key: string; label: string } | null {
       const found = byKey.get(key);
       return found ? { type: found.type, key: found.key, label: given(found.label, AGENT_LIMITS.label) } : null;
@@ -58,7 +47,6 @@ interface Page {
   hits: { rank: number; type: string; key: string; label: string; excerpt: { text: string }[] }[];
 }
 
-/** One page of a search as an agent gets it. `entry` gives a hit's whole search text. */
 export function agentSearch(page: Page, entry: (type: string, key: string) => Entry | undefined) {
   return {
     total: page.total, all_types: page.all, offset: page.offset,
@@ -104,12 +92,6 @@ function page(segment: PageSegment, withheld: boolean) {
   };
 }
 
-/**
- * A citation's or passage's source view, bounded. Page text is given only of a
- * passage view that is highlighted, and for a citation only when the citation
- * is too (CONTRACT-005 K). Quoted words are never cut: over a limit, no page
- * text is given.
- */
 export function agentView(views: Record<string, SourceView>, id: string) {
   const view = Object.hasOwn(views, id) ? views[id]! : undefined;
   if (!view) return null;

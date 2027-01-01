@@ -195,7 +195,7 @@ pattern, so it can miss a path or take other text for one.
 
 **Limits** (CONTRACT-003 G): library file 100 MiB; 100,000 entries; JSON or
 brace depth 64; one field 1 MiB (SD-015). This design adds: expanded text over
-a whole file 100 MiB, and at most 100 faults listed from one file.
+a whole file 104,857,600 UTF-16 code units, and at most 100 faults listed from one file.
 
 **Export.** `legacy-export` is given every readable record of the project with
 what each names, so that its loss report can list dependent records, other

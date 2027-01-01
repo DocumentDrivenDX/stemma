@@ -1,7 +1,3 @@
-// The manuscript view (CONTRACT-005 L; US-118): the assembled report as an export
-// reads it, over invented reports and over the worked example. Every link in it
-// must come from the report builder's own data, and every doubt must take the
-// text, the link or the highlight away.
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,7 +13,6 @@ import { anchorOf, citation, content, LETTER, OTHER, PAGES, passage, project, ty
 const VERSION = "9.9.9-test";
 const bytes = (text: string) => new TextEncoder().encode(text);
 
-/** The fixture's sources, with the letter as one printed in the volume. */
 const printed = (change: Record<string, Rec> = {}): Rec[] => sources().map((s) => ({
   ...s, ...(s.id === LETTER ? { type: "personal_communication" } : {}), ...change[String(s.id)],
 }));
@@ -109,7 +104,6 @@ describe("the view is made from what the report is built from", () => {
     expect(view.bibliography.map((e) => e.source)).toEqual([VOLUME]);
     expect(view.bibliography[0]!.places).toEqual([{ note: 1, citation: 0 }, { note: 2, citation: 0 }, { note: 3, citation: 0 }, { note: 3, citation: 1 }]);
     expect(view.notes[1]!.citations[0]).toMatchObject({ source: LETTER, entry: VOLUME });
-    // The comment's quotation has no citation of its own, so it is listed apart.
     expect(view.bibliography[0]!.quoted).toEqual([{ quotation: "note", note: 2 }]);
     expect(view.works[LETTER]).toMatchObject({ key: "letter1850", part_of: { id: VOLUME } });
   });
@@ -131,7 +125,6 @@ describe("the view is made from what the report is built from", () => {
     const spec = { manuscript: "report.src", quotations: LIST } as ReportSpec;
     const held = buildReport(loadCorpus(base), spec, TEMPLATE);
     expect([...held.quotations.values()].filter((q) => q.uncompared)).toEqual([]);
-    // The manifest stays and its page files do not, as when a text is left out of a repository.
     const away = buildReport(loadCorpus({ ...base, sources: base.sources.slice(0, 1) }), spec, TEMPLATE);
     expect(away.files["report.md"]).toBe(held.files["report.md"]!);
     expect([...away.quotations.values()].map((q) => q.uncompared)).toEqual(LIST.map(() => true));
@@ -146,7 +139,6 @@ describe("the view is made from what the report is built from", () => {
     expect(built.files["report.md"]).toContain("para. 7");
     expect(built.files["verification.md"]).toContain("| Place |");
     expect(built.files["verification.md"]).toContain("| paragraph 7 |");
-    // One citation cannot give two kinds of place, and "note" marks a note on a page.
     const mixed = { manuscript: "report.src", quotations: [quotation("both", "volume1850", [one.id, two.id])] } as ReportSpec;
     expect(() => buildReport(corpus, mixed, "{{q:both}}[^both]\n")).toThrow(ReportError);
     const onPage = { manuscript: "report.src", quotations: [quotation("one", "volume1850", [one.id], { note: true })] } as ReportSpec;
@@ -168,13 +160,11 @@ describe("the view is made from what the report is built from", () => {
     for (const changed of [corpusWith({ template: `${TEMPLATE}\nMore.` }), corpusWith({ quotations: [...LIST, quotation("unused", "volume1850", [one.id])] })]) {
       expect(exportStaleness(manifest, dataIdentity(changed), VERSION, read)).toMatchObject({ fresh: false, reasons: ["data_changed"] });
     }
-    // So is a template renamed with its text the same, and why a report is not read.
     for (const change of [(c: Corpus) => (c.report!.template!.path += ".old"), (c: Corpus) => (c.report!.problem = "report is not a plain directory.")]) {
       const other = corpusWith();
       change(other);
       expect(dataIdentity(other).data_identity).not.toBe(dataIdentity(corpusWith()).data_identity);
     }
-    // A template that has gone is a change too.
     const gone = corpusWith();
     delete gone.report!.template!.bytes;
     expect(dataIdentity(gone).data_identity).not.toBe(dataIdentity(corpusWith()).data_identity);

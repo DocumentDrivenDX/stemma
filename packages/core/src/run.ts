@@ -1,4 +1,3 @@
-// One run over one parsed corpus, and the single label rule (CONTRACT-002 C).
 import { type Corpus, compareCodePoints, corpusDigest, idOf, sha256 } from "@stemma/records";
 import { SENTENCE_PROFILE } from "@stemma/manuscript";
 import { annotate } from "./annotations.ts";
@@ -42,7 +41,6 @@ export function recordResults(corpus: Corpus): Result[] {
   return [corpus.settings, ...corpus.records, ...corpus.partFiles].flatMap(fileResults).concat(rulesResults(corpus));
 }
 
-/** A check that throws is reported as unverifiable, never dropped or passed. */
 export function guarded(check: string, corpus: Corpus, run: (c: Corpus) => Result[], errors: string[]): Result[] {
   try {
     return run(corpus);
@@ -62,10 +60,8 @@ export function unreviewedItems(corpus: Corpus): Unreviewed[] {
     seen.add(location);
     reached.set(record, entry);
   };
-  // The first claim in effect with each ID.
   const claimsById = new Map([...active(corpus, "claim")].reverse().map((c) => [idOf(c) as unknown, c]));
   const listed = new Map<string, Set<string>>();
-  // What the manuscript or the citation records reach: each citation, and in a chapter each claim span.
   const reaches = cited(corpus).uses.map((use) => ({
     location: use.written && use.subject === use.path ? use.where[0]!.value : use.locus, matches: use.matches, claims: use.claims,
   }));
@@ -85,7 +81,6 @@ export function unreviewedItems(corpus: Corpus): Unreviewed[] {
       }
     }
   }
-  // The plans in use: the outline, and the specification of each chapter the manuscript has a file for.
   if (hasManuscript(corpus)) {
     const files = manuscriptOf(corpus).chapters;
     for (const plan of active(corpus, "plan")) {
@@ -104,15 +99,12 @@ export function label(results: Result[], skipped: NotRun[]): ReportBody["label"]
 
 export interface CheckContext {
   texts: SourceTexts;
-  /** The versions of the tools this program has, which decide whether a recorded comparison is current. */
   tools: Record<string, string>;
-  /** What was read of the restricted store outside the project. Nothing made from records reads it. */
   restricted?: RestrictedRead;
-  /** Source files whose original was converted again for this run, by source file ID. */
   fresh?: ReadonlyMap<string, FreshComparison>;
+  unheld?: ReadonlySet<string>;
 }
 
-/** An error here could quote what was compared, so its message is dropped. */
 function guardedRestricted(corpus: Corpus, store: RestrictedRead): Result[] {
   try {
     return restrictedResults(corpus, store);
@@ -121,7 +113,6 @@ function guardedRestricted(corpus: Corpus, store: RestrictedRead): Result[] {
   }
 }
 
-/** The checks this version runs. The check reference on the website is generated from this. */
 export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckContext) => Result[]> = {
   "record.valid": (c) => [...recordResults(c), ...manuscriptFileResults(c)],
   "project.binary": binaryResults,
@@ -129,7 +120,7 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "source.pages": pageResults,
   "source.labels": labelResults,
   "source.footnotes": footnoteResults,
-  "source.original": (c, x) => originalResults(c, x.tools, x.fresh),
+  "source.original": (c, x) => originalResults(c, x.tools, x.fresh, x.unheld),
   "source.changed": (c, x) => changedResults(c, x.texts),
   "cite.key": citeKeyResults,
   "bib.uncited": uncitedResults,
@@ -164,15 +155,14 @@ export const IMPLEMENTED_CHECKS: Record<string, (corpus: Corpus, context: CheckC
   "image.resolution": resolutionResults,
 };
 
-export function runChecks(corpus: Corpus, tools: Record<string, string>, restricted: RestrictedRead = NO_STORE, fresh?: ReadonlyMap<string, FreshComparison>): { body: ReportBody; errors: string[] } {
+export function runChecks(corpus: Corpus, tools: Record<string, string>, restricted: RestrictedRead = NO_STORE, fresh?: ReadonlyMap<string, FreshComparison>, unheld?: ReadonlySet<string>): { body: ReportBody; errors: string[] } {
   const errors: string[] = [];
-  const context: CheckContext = { texts: new SourceTexts(corpus), tools, restricted, ...(fresh ? { fresh } : {}) };
+  const context: CheckContext = { texts: new SourceTexts(corpus), tools, restricted, ...(fresh ? { fresh } : {}), ...(unheld ? { unheld } : {}) };
   const results = annotate(corpus, sortResults(Object.entries(IMPLEMENTED_CHECKS)
     .flatMap(([check, run]) => guarded(check, corpus, (c) => run(c, context), errors))));
   const skipped = notRun(corpus);
   const unreviewed = unreviewedItems(corpus);
   const takeover = openTakeover(corpus);
-  // Words an author marked as not a quotation are compared with nothing, so the report says where they are.
   const notQuotes = hasManuscript(corpus)
     ? manuscriptOf(corpus).chapters.flatMap((chapter) => chapter.notQuotes.map(({ line, column }) => ({ path: chapter.path, line, column })))
     : [];

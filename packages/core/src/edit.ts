@@ -1,7 +1,3 @@
-// Changing records that exist (CONTRACT-002 B): `record edit`, `source admit`
-// and `source reject`, and `key rename`. Each change says who made it. A review
-// mark records what a person said, so a person's edit keeps it and a model's or
-// script's edit ends it (CONTRACT-001 G).
 import {
   canonical, type CatalogLine, type Corpus, headPath, hidesGeometry, idOf, isObject, isRetired, type Json, type JsonObject, JsonUnreadable, maybeRestricted,
   KINDS, type LoadedFile, loadFile, normalizeSentence, parseJson, RECORD_SCHEMA, recordPath, sha256,
@@ -20,7 +16,6 @@ import { carriesReview, isReviewed } from "./review.ts";
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
 
-/** A record that exists, can be rewritten without changing a value, and is in effect. */
 function editable(corpus: Corpus, id: string): LoadedFile {
   const file = corpus.byId.get(id);
   if (!file?.data) throw new InvalidInput(`No readable record has the ID ${id}.`);
@@ -30,9 +25,7 @@ function editable(corpus: Corpus, id: string): LoadedFile {
   return file;
 }
 
-// ---------- record edit ----------
 
-/** Kinds that no edit changes, beside those only a command makes, with what to do instead. */
 const NOT_EDITED: Record<string, string> = {
   source_text: "A source file's manifest is written by the `source` commands; `source seal` records a person's edit to its text.",
   passage: "A passage's words and locator are copied from its source file. Capture another with `passage capture` and retire this one.",
@@ -43,14 +36,12 @@ const NOT_EDITED: Record<string, string> = {
   plan: "A plan is changed with `plan record`, which writes a new version and keeps the earlier one. A new version the author wrote keeps a reviewed plan reviewed.",
 };
 
-/** Fields no edit sets, whatever the kind. */
 const BOOKKEEPING: Record<string, string> = {
   schema: "it names the record format", id: "records are linked by it", kind: "a record keeps its kind",
   created: "it says who made the record", changed: "the command writes it", legacy: "it keeps what was imported",
   review: "a review mark is made by `reviewed`", retired: "a record is retired by `retire`",
 };
 
-/** Fields of one kind that another command changes. */
 const OWNED: Record<string, Record<string, string>> = {
   source: {
     admission: "the author's decision is recorded by `source admit` or `source reject`",
@@ -60,14 +51,12 @@ const OWNED: Record<string, Record<string, string>> = {
   },
   upstream: { locations: "`source locate` adds and compares locations" },
   place_location: { sensitivity: "`restricted mark` changes the mark and release, moves an exact position out of the record, and lets only a person make a location public" },
-  // Only `handled` is the author's to set: the rest is what the reviewer sent.
   review_comment: Object.fromEntries(["claim", "claim_sha256", "comment_id", "text", "reviewer", "commented_at", "file_sha256", "package_corpus_digest"]
     .map((name) => [name, "it is what the reviewer's comment file held, which is kept as it came; retire the record to drop it"])),
   construct: { origins: "they are passages a command copied from a chapter" },
   method: { origins: "they are passages a command copied from a chapter" },
 };
 
-/** What a chapter file is authoritative for, so that a citation record it names keeps what was found (CONTRACT-001 G). */
 const IN_THE_MANUSCRIPT = ["key", "locator", "quotation", "sentence", "claims", "passage"];
 
 export interface EditRequest { id: string; input: string; actor: Actor; now: Date; corpus: Corpus }
@@ -75,19 +64,11 @@ export interface EditRequest { id: string; input: string; actor: Actor; now: Dat
 export interface EditPlan {
   id: string;
   kind: string;
-  /** The record as it will be, or nothing when the edit changes nothing. */
   record?: RecordWrite;
-  /** The fields whose values differ. */
   fields: string[];
-  /**
-   * What became of the review mark: a person's edit `kept` it; a model's or
-   * script's edit `ended` it; the record was `not_reviewed` before and is not now;
-   * or the kind carries `none`.
-   */
   review: "kept" | "ended" | "not_reviewed" | "none";
 }
 
-/** `{"set": {"<field>": <value>}, "unset": ["<field>"]}`, with at least one of the two. */
 function parseEdit(input: string): { set: JsonObject; unset: string[] } {
   let parsed;
   try {
@@ -117,7 +98,6 @@ export function planEdit(request: EditRequest): EditPlan {
   if (Object.hasOwn(NOT_EDITED, kind) || Object.hasOwn(MADE_BY_COMMAND, kind)) {
     throw new InvalidInput(NOT_EDITED[kind] ?? `A ${kind} record is made by \`${MADE_BY_COMMAND[kind]}\`, which copies or computes what it holds, so it is not edited. Retire it and make another.`);
   }
-  // Any edit of it would compute or keep a digest made from the position it wrongly holds.
   if (hidesGeometry(data)) {
     throw new InvalidInput(`${id} holds a restricted position in its file, so nothing in it is edited. Move the value to the restricted store first: \`restricted mark ${id} --class restricted --release withhold --actor <kind>:<name>\`.`);
   }
@@ -130,7 +110,6 @@ export function planEdit(request: EditRequest): EditPlan {
       : Object.hasOwn(OWNED, kind) && Object.hasOwn(OWNED[kind]!, name) ? OWNED[kind]![name] : undefined;
     if (why !== undefined) throw new InvalidInput(`\`record edit\` does not change ${name}: ${why}.`);
   }
-  // Spread, so that each field is the record's own, whatever its name.
   const next: JsonObject = { ...data, ...structuredClone(set) };
   for (const name of unset) delete next[name];
 
@@ -143,7 +122,6 @@ export function planEdit(request: EditRequest): EditPlan {
 
   if (kind === "citation") {
     if (manuscriptOf(corpus).chapters.some((chapter) => chapter.citations.some((c) => c.id === id))) {
-      // Taking out which passage the record names overwrites nothing that was found or written.
       const held = named.find((name) => IN_THE_MANUSCRIPT.includes(name) && !(name === "passage" && unset.includes(name)));
       if (held !== undefined) {
         throw new InvalidInput(`A chapter file names ${id}, so what is written there is what is cited, and the record keeps what was first found. ${held === "passage"
@@ -188,7 +166,6 @@ export function planEdit(request: EditRequest): EditPlan {
     }
   }
   if (kind === "source") {
-    // Logged as replaced even where the field was absent, so that `source.changed` never takes an edit here for a mere addition.
     const shown = (value: Json) => (typeof value === "string" ? value : JSON.stringify(value));
     const log = fields.map((field) => ({
       ...stamp, field, ...(next[field] === undefined
@@ -200,7 +177,6 @@ export function planEdit(request: EditRequest): EditPlan {
   return { id, kind, fields, review, record: { id, path: file.path, text: canonical(next) } };
 }
 
-/** Keep the chosen body and its own review, while logging what changed from every live head. */
 export function planKeep(chosen: CatalogLine, heads: CatalogLine[], actor: Actor, now: Date): RecordWrite {
   const { id, body } = chosen;
   const path = headPath(body);
@@ -236,11 +212,9 @@ export function planKeep(chosen: CatalogLine, heads: CatalogLine[], actor: Actor
   return { id, path, text: canonical(next) };
 }
 
-// ---------- source admit and reject ----------
 
 export interface AdmissionRequest {
   source: string; outcome: "admitted" | "rejected"; reason?: string; actor: Actor; now: Date; token: () => string;
-  /** The search the decision is recorded with, which must list the source. Left out, it is the first search that does. */
   search?: string;
 }
 
@@ -249,15 +223,11 @@ export interface AdmissionPlan {
   outcome: "admitted" | "rejected";
   previous: string;
   decision: string;
-  /** The search the decision is recorded with: the query that found the source. */
   search?: string;
-  /** Other searches that also list the source. */
   other_searches: string[];
-  /** A new decision record, and the source with its admission. They are written together. */
   files: FileWrite[];
 }
 
-/** The author's decision on a source: a `decision` record, which keeps the history, and `admission`, its current value. */
 export function planAdmission(corpus: Corpus, request: AdmissionRequest): AdmissionPlan {
   const { actor, outcome } = request;
   if (actor.kind !== "person") {
@@ -271,7 +241,6 @@ export function planAdmission(corpus: Corpus, request: AdmissionRequest): Admiss
     throw new InvalidInput(`${request.search} is not a recorded search in effect that lists ${source} among its candidates.`);
   }
   const search = request.search ?? listing[0];
-  // Written to the millisecond, so that of two decisions made one after the other the later one is the latest.
   const decided = { at: request.now.toISOString(), by: { ...actor } };
   const created = { at: stampTime(request.now), by: { ...actor } };
   const id = `${KINDS.decision!.prefix}${request.token()}`;
@@ -291,7 +260,6 @@ export function planAdmission(corpus: Corpus, request: AdmissionRequest): Admiss
   };
 }
 
-// ---------- key rename ----------
 
 export interface KeyRenameRequest { source: string; key: string; actor: Actor; now: Date }
 
@@ -299,7 +267,6 @@ export interface KeyRenamePlan {
   source: string;
   previous?: string;
   key: string;
-  /** The aliases the source will hold. */
   aliases: string[];
   record?: RecordWrite;
 }

@@ -1,4 +1,3 @@
-// The CONTRACT-006 reader. All manuscript content here is invented.
 import { describe, expect, test } from "bun:test";
 import { readManuscript, splitSentences } from "@stemma/manuscript";
 
@@ -14,7 +13,6 @@ function chapter(text: string) {
 
 const keys = (items: { key: string }[]) => items.map((c) => c.key);
 
-// The example in CONTRACT-006.
 const EXAMPLE = `# Harbours {#sec-harbours}
 
 [The mole was rebuilt at least once.[@example-1987 page="41"]]{.claim ids="clm-4q7m2c9x0b5ke8dn1v3a"}
@@ -98,7 +96,6 @@ describe("sentences (SD-007 BR-711 to BR-713)", () => {
   });
 
   test("an endnote is read as a footnote is, and each note keeps its kind", () => {
-    // Labels of equal length, so that every position is the same in both.
     const text = (first: string, second: string) =>
       `[The toll rose.[^${first}]]{.claim ids="clm-fixture0claim001"} It fell.[^${second}]\n\n`
       + `[^${first}]: [@a1 page="3"].\n[^${second}]: The roll says "less" there.[@b2 page="4"]\n\n  It says no more.\n`;
@@ -194,9 +191,6 @@ describe("quotations", () => {
     const targets = (text: string) => chapter(text).quotations.map((q) => [q.form, q.keys]);
     expect(targets('One says "Bright" [@venn2024] and "Dim" [@hue2023].\n')).toEqual([["double", undefined], ["double", undefined]]);
     expect(targets('One says ["Bright"]{.quote} [@venn2024] and ["Dim"]{.quote} [@hue2023].\n')).toEqual([["marked", undefined], ["marked", undefined]]);
-    // Each quotation reads the bracket written after it (the review of b49db2bb): Bright keeps the two-key
-    // bracket's competition, while Dim stands under its own single-key bracket, cites it, and competes with
-    // nothing — an earlier bracket of the sentence belongs to the quotation before it.
     const mixed = chapter('One says "Bright" [@venn2024; @hue2023] and "Dim" [@other1850].\n').quotations;
     expect(mixed.map((q) => q.keys)).toEqual([["venn2024", "hue2023"], undefined]);
     expect(mixed.map((q) => q.citation?.key ?? null)).toEqual([null, "other1850"]);
@@ -206,11 +200,8 @@ describe("quotations", () => {
     const targets = (text: string) => chapter(text).quotations.map((q) => [q.form, q.citation?.key ?? null, q.keys]);
     expect(targets('Per [@a1], he said ["small"]{.quote}.\n')).toEqual([["marked", "a1", undefined]]);
     expect(targets('Smith [@a1 page="3"] says "text" here.\n')).toEqual([["double", "a1", undefined]]);
-    // The second quote has no bracket after it, so the sentence's sole citation attributes it again, while the
-    // single-key bracket before it competes with nothing.
     expect(chapter('He said "a" [@a1] and said "b".\n').quotations.map((q) => [q.text, q.citation?.key ?? null, q.keys]))
       .toEqual([["a", "a1", undefined], ["b", "a1", undefined]]);
-    // With nothing following, a two-or-more-key bracket before the quotation still holds its competition.
     expect(targets('[@a1; @b2] He said "x".\n')).toEqual([["double", null, ["a1", "b2"]]]);
   });
 

@@ -1,11 +1,3 @@
-// How far back a removed catalog line is checked (CONTRACT-001 Catalog).
-// The selected commit's own tree must still hold every line that a reachable parent
-// segment lost or replaced, unless an authorized revert removed it, left valid links,
-// and no descendant of that revert in the selected history contains the line.
-// A reverted line that is still in the selected tree is reported when a walk back
-// through prev from a current head reaches it. The walk stops at a save whose
-// after_revert names that line. Pending saves are not part of this check.
-// A shallow history, or a blob the walk needs, is unverifiable.
 import { canonical, isObject, parseJson, type CatalogLine, type CatalogRevertFinding, type CatalogLoss, linkProblem, currentHeads, revertedHeads, segmentHash, segmentLines, sha256, versionsById } from "@stemma/records";
 import { catalogEntries, catalogGit as git, readBlobs } from "./catalog-git.ts";
 
@@ -31,13 +23,12 @@ function lineSet(bytes: Buffer): Set<string> {
     if (end > start) lines.add(sha256(bytes.subarray(start, end)));
     start = end + 1;
   }
-  // A complete row may have lost only its final LF. A torn JSON suffix is not a row.
   if (start < bytes.length) {
     const last = bytes.subarray(start);
     try {
       JSON.parse(last.toString("utf8"));
       lines.add(sha256(last));
-    } catch { /* incomplete final row */ }
+    } catch {}
   }
   return lines;
 }
@@ -55,7 +46,6 @@ function headLines(root: string, entries: Map<string, string>): Set<string> | un
   return lines;
 }
 
-/** Reuse immutable blob evidence across reverts in this read. Nothing is cached on disk. */
 class HistoryTrees {
   private readonly bytes = new Map<string, Buffer>();
   private readonly raw = new Map<string, Set<string>>();
@@ -162,8 +152,6 @@ function legacyRecords(root: string, commit: string): Map<string, string> | unde
   return files;
 }
 
-/** Identify the operations that carried the restored legacy records into the
- * catalog. A save included beside the conversion still counts as a revert. */
 function conversionRollback(root: string, base: string, converted: string, revert: string, added: Map<string, string>, trees: HistoryTrees, earlier: ReadonlySet<string>): Set<string> {
   const none = new Set<string>();
   const old = legacyRecords(root, base);
@@ -199,14 +187,6 @@ function conversionRollback(root: string, base: string, converted: string, rever
   return migrated;
 }
 
-/**
- * Lines the reverted commit introduced relative to the parent it names.
- * Absence is excused only for those this revert itself removed, and only when
- * the revert left a catalog whose links still resolve. Git's revert text may
- * wrap. Both object IDs must be complete. A named mainline must be a parent of
- * the reverted commit. A message whose target was unreachable from the revert
- * contributes no evidence.
- */
 function classifiedRevert(root: string, commit: string, body: string, trees: HistoryTrees, touches: Map<string, Touch>, earlier: ReadonlySet<string>): { introduced: string[]; excused: string[]; rollback?: Set<string> } | "no" | "unverifiable" {
   const match = new RegExp(`^This reverts commit (${FULL_OID})(?:,\\s+reversing\\s+changes made to\\s+(${FULL_OID}))?\\.$`, "m").exec(body);
   if (!match) return "no";
@@ -230,8 +210,6 @@ function classifiedRevert(root: string, commit: string, body: string, trees: His
   if (introduced.length === 0 || removals.size === 0) return { introduced, excused: [] };
   const prior = parentsOf(root, commit);
   if (!prior?.length) return "unverifiable";
-  // A merge diff contains changes to every parent. Use its first parent's tree
-  // when determining what this revert itself removed.
   const firstParent = prior.length > 1 ? catalogEntries(root, prior[0]!) : undefined;
   if (prior.length > 1 && !firstParent) return "unverifiable";
   const removed = trees.hashes([...(firstParent?.values() ?? removals.keys())]);
@@ -259,7 +237,6 @@ function unionMaps(into: Map<string, Set<string>>, from: Map<string, Set<string>
   for (const [key, members] of from) addMembers(into, key, members);
 }
 
-/** Reverted lines present in HEAD that a current head still reaches. Empty when the catalog itself cannot be read. */
 function resurrectedAt(tree: Map<string, string>, reverted: Map<string, Set<string>>, trees: HistoryTrees): CatalogRevertFinding[] | undefined {
   const records = trees.records(tree);
   if (!records) return undefined;
@@ -274,7 +251,6 @@ function catalogTouches(root: string): Map<string, Touch> | undefined {
     .map((touch) => [touch.commit, touch]));
 }
 
-/** Look up named historical catalog operations without opening each historical tree. */
 export function historicalVersions(root: string, wanted: ReadonlySet<string>, byExactLine = false): CatalogLine[] {
   if (wanted.size === 0) return [];
   const touches = catalogTouches(root);
@@ -294,13 +270,6 @@ export function historicalVersions(root: string, wanted: ReadonlySet<string>, by
   return [...found.values()];
 }
 
-/**
- * Loss is a line removed anywhere in HEAD's reachable history that the selected
- * tree no longer holds and that no authorized revert still excuses. A revert's
- * excuse ends once any descendant contains the line. Pending saves cannot fill
- * that gap. Without Git, or with a shallow clone, the check is unverifiable
- * once a catalog exists. A project that has never had a catalog is fine.
- */
 export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, string> | undefined): CatalogHistory {
   if (!tree) return onDisk ? { unverifiable: true } : NO_HISTORY;
   const touches = catalogTouches(root);
@@ -337,7 +306,6 @@ export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, 
       return prior;
     });
     const touch = touches.get(commit);
-    // An ordinary commit on one branch contributes no new catalog evidence.
     if (!touch && priorStates.length === 1) {
       state.set(commit, priorStates[0]!);
       continue;
@@ -364,8 +332,6 @@ export function catalogHistory(root: string, onDisk: boolean, tree: Map<string, 
         }
       }
     }
-    // An excuse can be voided only when a descendant adds a segment containing the line.
-    // A commit with no catalog additions cannot return a line absent from all its parents.
     if (excused.size > 0 && touch?.added.size) {
       const added = blobLines(root, [...touch.added.values()]);
       if (!added) return { unverifiable: true };

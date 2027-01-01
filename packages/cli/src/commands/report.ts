@@ -1,5 +1,3 @@
-// `report record` (CONTRACT-002 B11; FR-105): the records behind a report, in
-// one run from one file.
 import { planReportRecords, printable } from "@stemma/core";
 import { randomToken, readProject, writeStaged } from "@stemma/workspace";
 import { emit, openCorpus, type Options, readInput, requireActor, requireProject, underWriteLock, usageError } from "../context.ts";
@@ -11,11 +9,9 @@ function reportRecord(options: Options): Promise<number> {
   const root = requireProject(options);
   const input = readInput(root, options.input);
   return underWriteLock(options, () => {
-    // Said where the project cannot be read, as for every command.
     openCorpus(root);
     const content = readProject(root);
     const { files, written, not_written } = planReportRecords({ content, input, actor, now: new Date(), token: randomToken });
-    // Together or not at all, and only as new files.
     if (files.length > 0) writeStaged(root, files, new Map());
     const name = (one: { entry: string; ref?: string }) => `${one.entry}${one.ref === undefined ? "" : ` (${printable(one.ref)})`}`;
     const lines = [

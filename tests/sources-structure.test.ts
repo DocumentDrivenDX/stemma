@@ -1,5 +1,3 @@
-// Structure checks on source files, run through the built
-// command line. Every source here is invented, and nothing uses the network.
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +22,6 @@ describe("structure checks (FR-87)", () => {
     book.write(page(7), saved);
     expect(verdicts(book.check(), "source.pages")).toEqual(["fail part_unlisted"]);
     rmSync(join(book.project, page(7)));
-    // Two pages swapped: both digests and both indexes disagree.
     const third = book.read(page(3));
     book.write(page(3), saved);
     book.write(page(2), third);
@@ -62,7 +59,6 @@ describe("structure checks (FR-87)", () => {
     expect(labelled(explicit(["1", "2", "9", "10"]))).toContain("fail label_jump");
   });
 
-  /** Four pages numbered 1, 2, 9 and 10, whose second and third are given here. */
   function jump(second: string[], third: string[], more: { last?: string; elsewhere?: string; labels?: string[]; coverage?: string } = {}) {
     const book = new Book();
     const source = book.source("jump");
@@ -86,14 +82,11 @@ describe("structure checks (FR-87)", () => {
 
   test("a jump stays a problem when nothing shows that the text runs on, as where pages are missing", () => {
     const open = (made: ReturnType<typeof jump>) => verdicts(made.report, "source.labels").filter((v) => v !== "pass");
-    // Pages lost from the middle of a sentence or between paragraphs.
     expect(open(jump(["The water was deep and"], ["we returned to the ship."]))).toEqual(["fail label_jump"]);
     expect(open(jump(["That ends the account."], ["Northern Shoals.\u2014These differ from the reef."]))).toEqual(["fail label_jump"]);
     expect(open(jump([...announced[0]], ["Southern Shoals.\u2014These differ from the reef."]))).toEqual(["fail label_jump"]);
     expect(open(jump([...announced[0]], ["The Northern Shoals differ from the reef."]))).toEqual(["fail label_jump"]);
-    // A split word that the source never writes whole.
     expect(open(jump(["The swell broke with great vio-"], ["lence all that night."]))).toEqual(["fail label_jump"]);
-    // The numbers do not run in step on both sides.
     expect(open(jump([...announced[0]], ["Northern Shoals.\u2014These differ from the reef."], { labels: ["1", "2", "9", "12"] }))).toContain("fail label_jump");
   });
 

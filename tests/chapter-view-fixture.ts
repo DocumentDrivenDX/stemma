@@ -1,6 +1,3 @@
-// A taken-over chapter as the browser reads it: invented sources, passages and
-// citation records (source-view-fixture.ts), and one chapter file whose
-// citations agree with their passages, disagree with them, or have none.
 import { loadCorpus, type Corpus, normalizeSentence, sha256 } from "@stemma/records";
 import { AT, citation, content, project, type Rec, sources, standard } from "./source-view-fixture.ts";
 
@@ -11,10 +8,8 @@ const created = { at: AT, by: { kind: "software", name: "takeover" }, import: BA
 
 export const { one, two, note } = standard();
 
-/** The sentence the first citation stands in, as takeover would have read it. */
 const FIRST = "The record says nothing more is known of it .";
 
-/** A citation record as takeover or capture leaves it. */
 export const cites = (id: string, passage: Rec | undefined, more: Rec = {}): Rec => {
   const made: Rec = { ...citation(id, passage ?? one), chapter: CHAPTER, created, ...more };
   if (!passage) {

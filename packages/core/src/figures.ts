@@ -1,20 +1,13 @@
-// The figures of the chapter files, the image file each names, and the size it
-// is placed at (CONTRACT-006 G, "Images"). A figure names its file by SHA-256;
-// an image record with that digest says where in the project the file is. The
-// checks and the build read the same bytes, once for one reading of a project.
 import type { Node } from "@stemma/manuscript";
 import { type AssetProblem, type Corpus, isObject, isRetired, type JsonObject, sha256 } from "@stemma/records";
 import { manuscriptOf } from "./checks/cited.ts";
 import { type ImageFacts, imageFacts, MOST_PIXELS } from "./images.ts";
 
-/** The text area of each trim size, in points: its width and height. The build's pages have these (CONTRACT-006 G). */
 export const TEXT_AREA: Record<string, { width: number; height: number }> = {
   "6x9in": { width: 322, height: 532 }, "5.5x8.5in": { width: 293, height: 504 }, a5: { width: 315, height: 481 },
 };
 export const DEFAULT_TRIM = "6x9in";
-/** What an alternatives block takes of the text's width, in points. */
 const ALTERNATIVES_INSET = 10;
-/** The share of the text's height a figure's image may take, which leaves room for its caption. */
 const HEIGHT_SHARE = 0.8;
 
 export const DEFAULT_PRINT_THRESHOLD = 300;
@@ -24,7 +17,6 @@ export const trimOf = (corpus: Corpus): string => {
   return typeof stated === "string" && Object.hasOwn(TEXT_AREA, stated) ? stated : DEFAULT_TRIM;
 };
 
-/** The pixels per inch below which a placed raster picture is reported, and whether the project set it. */
 export function printThreshold(corpus: Corpus): { ppi: number; set: boolean } {
   const style = corpus.settings.data?.book_style;
   const stated = isObject(style) ? style.print_threshold_ppi : undefined;
@@ -40,12 +32,10 @@ export interface Figure {
   sha256: string;
   media: string;
   alt?: string;
-  /** The percentage of the text's width asked for. */
   width?: string;
   inAlternatives: boolean;
 }
 
-/** Why a figure's image cannot be read as one. */
 export type ImageProblem =
   | "no_image_record" | "record_differs" | "no_file_path" | "file_differs" | "unknown_format" | "image_broken" | "too_many_pixels" | AssetProblem;
 
@@ -68,15 +58,11 @@ export const IMAGE_PROBLEMS: Record<ImageProblem, string> = {
 
 export interface FigureImage {
   figure: Figure;
-  /** The image record in effect that has the figure's SHA-256. */
   record?: JsonObject;
-  /** The project path of the file, where a record gives one. */
   file?: string;
-  /** The file's bytes and what they are, where it could be read as the file the figure names. */
   bytes?: Uint8Array;
   facts?: ImageFacts;
   problem?: ImageProblem;
-  /** What more there is to say of the problem, from the reader's own words. */
   detail?: string;
 }
 
@@ -107,7 +93,6 @@ export function figureImages(corpus: Corpus): FigureImage[] {
   let held = read.get(corpus);
   if (held) return held;
   const records = corpus.records.flatMap((f) => (f.state === "ok" && f.data?.kind === "image" && !isRetired(f.data) ? [f.data] : []));
-  /** Each file once, however many figures or records name it. */
   const files = new Map<string, ReturnType<typeof load>>();
   const load = (path: string) => {
     const found = corpus.asset(path);
@@ -117,7 +102,6 @@ export function figureImages(corpus: Corpus): FigureImage[] {
     return { bytes: found.bytes, digest, ...(facts ? { facts } : {}) };
   };
   const one = (figure: Figure): FigureImage => {
-    // A record that names this figure is preferred among those with the file's digest.
     const matching = records.filter((r) => r.file_sha256 === figure.sha256)
       .sort((a, b) => Number(b.figure_id === figure.id) - Number(a.figure_id === figure.id));
     const record = matching[0];
@@ -146,12 +130,10 @@ export function figureImages(corpus: Corpus): FigureImage[] {
 }
 
 export interface PlacedSize {
-  /** In points. The height is absent where the picture's own size is not known. */
   width: number;
   height?: number;
 }
 
-/** The size a figure's image is set at: the width asked for, made narrower where it would be too tall for the page. */
 export function placedSize(trim: string, figure: Figure, size: { width?: number | undefined; height?: number | undefined }): PlacedSize {
   const area = TEXT_AREA[trim] ?? TEXT_AREA[DEFAULT_TRIM]!;
   const percent = figure.width === undefined ? 100 : Number.parseFloat(figure.width);
@@ -162,5 +144,4 @@ export function placedSize(trim: string, figure: Figure, size: { width?: number 
   return height <= most ? { width, height } : { width: (most * size.width) / size.height, height: most };
 }
 
-/** The pixels of a raster picture for each inch of its placed width. */
 export const effectivePpi = (pixels: number, placedPoints: number): number => pixels / (placedPoints / 72);

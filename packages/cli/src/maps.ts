@@ -1,6 +1,3 @@
-// `map argument` and `map places` (CONTRACT-002 B13): the maps' data on the
-// command line, as text or JSON. They write nothing, report no finding, and
-// never read the restricted store.
 import { printable } from "@stemma/core";
 import {
   ARGUMENT_LEGEND, argumentMap, type ArgumentMap, inspect, type Inspected, MAPS_SCHEMA, PLACE_REASONS, PLACES_LEGEND, type PlacesMap, placesMap, UnreadableProject,
@@ -30,7 +27,6 @@ function made(options: Options): { corpus: Corpus; inspected: Inspected } {
   }
 }
 
-/** The projection's own warnings that bear on a map, and one where its words, not its positions, look like a coordinate. */
 function warningsOf(inspected: Inspected, words: string[]): string[] {
   return [
     ...inspected.projection.warnings.filter((w) => w.code === "restricted_in_project" || w.code === "records_left_out").map((w) => w.message),
@@ -54,7 +50,6 @@ function argumentLines(map: ArgumentMap): string[] {
   ];
 }
 
-/** A geometry's positions as written, longitude then latitude. They are public, or an area chosen to be shown. */
 function geometryWords(geometry: Json): string {
   const { type, positions } = geometry as { type: string; positions: { lon: string; lat: string }[] };
   return `${type} ${positions.map((p) => `(lon ${printable(p.lon)}, lat ${printable(p.lat)})`).join(" ")}`;

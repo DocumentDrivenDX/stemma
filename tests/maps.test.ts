@@ -1,6 +1,3 @@
-// The argument map and the places map (CONTRACT-005 J; FR-66, FR-67; US-095 and
-// US-096): their data, and where the explorer's drawings put things. Every
-// claim, place and position here is invented (maps-fixture.ts).
 import { describe, expect, test } from "bun:test";
 import { InvalidInput, recordStates } from "@stemma/core";
 import { argumentMap, branchOf, exportGraph, FILES, inspect, type LocationAssertion, type MapLink, type MapNode, type MapScope, mapsData, placesMap, servedData } from "@stemma/graph";
@@ -22,7 +19,6 @@ const argued = (records: Value[], scope: MapScope = {}) => {
 };
 const records = ARGUMENT;
 
-/** The fixture with more to walk: evidence as a premise, an undercut of an undercut, a circle, and related constructs. */
 const tangled: Value[] = [
   ...records.filter((r) => r.kind !== "construct"),
   { ...base("con-invented00001", "construct"), label: { value: "invented construct" }, ownership: "author", definition: "Made up.", ...unreviewed },
@@ -156,12 +152,10 @@ describe("where the drawings put things", () => {
 
   test("an argument drawing is bounded, keeps what is joined together, and no two boxes overlap", () => {
     const nodes = Array.from({ length: 400 }, (_, i) => node(i, i === 399 ? "thesis" : "claim"));
-    // A chain to the thesis, a circle, and many claims of nothing.
     const links = [...nodes.slice(0, 5).map((n, i) => link(n, i === 0 ? nodes[399]! : nodes[i - 1]!)), link(nodes[10]!, nodes[11]!), link(nodes[11]!, nodes[10]!)];
     const layout = layoutArgument(nodes, links);
     expect(layout.placed.length).toBe(MOST_DRAWN_NODES);
     const at = new Map(layout.placed.map((p) => [p.node.id, p]));
-    // The thesis is at the left, and each premise one column further to the right.
     expect([399, 0, 1, 2].map((i) => at.get(nodes[i]!.id)!.x)).toEqual([0, 1, 2, 3].map((c) => BOX.margin + c * (BOX.width + BOX.across)));
     for (const a of layout.placed) {
       expect(a.x + BOX.width).toBeLessThanOrEqual(layout.width);
@@ -174,7 +168,6 @@ describe("where the drawings put things", () => {
 
   test("a line that passes a column runs beside its boxes, and links that end at one item end apart", () => {
     const [thesis, middle, other, premise] = [node(0, "thesis"), node(1), node(2), node(3)];
-    // The premise bears on the thesis both directly and through another claim.
     const layout = layoutArgument([thesis, middle, other, premise], [link(middle, thesis), link(other, thesis), link(premise, middle), link(premise, thesis)]);
     const long = layout.drawn.find((d) => d.link.from === premise.id && d.link.to === thesis.id)!;
     expect(long.by.length).toBe(1);
@@ -204,7 +197,6 @@ describe("where the drawings put things", () => {
     const shapes = shapesOf([asserted(point("11.500001", "22.500001"))]);
     expect(fitView(shapes).span).toBe(LEAST_FITTED);
     expect([0, 25, 26, 701, 702].map(letterOf)).toEqual(["A", "Z", "AA", "ZZ", "AAA"]);
-    // North is up and east is right.
     const view = fitView(shapesOf([asserted(area)]));
     const [low, high] = [project(view, 40, 10), project(view, 50, 20)];
     expect([high[0] > low[0], high[1] < low[1], inside([low, high])]).toEqual([true, true, true]);

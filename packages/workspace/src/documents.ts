@@ -1,15 +1,9 @@
-// Reads the documents outside the manuscript that `stemma.json` names
-// (CONTRACT-001 G, ADR-013). They may lie outside the project folder and may be
-// sealed by the tool that governs them, so this only lists and reads: nothing
-// here opens a file for writing, and no symbolic link is followed.
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { compareCodePoints, type DocumentsRead, patternBase, patternMatches } from "@stemma/records";
 
-/** At this many files under one pattern's folder, the search stops, so that a pattern such as `../**` cannot walk a whole disk. */
 const MOST_FILES = 50_000;
 
-/** The files under `start` (a path relative to the project), as paths relative to the project. Names that begin with `.` are left out unless the pattern names one. */
 function filesUnder(root: string, start: string[], dotted: boolean): string[] {
   const out: string[] = [];
   const walk = (parts: string[]) => {

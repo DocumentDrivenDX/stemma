@@ -1,5 +1,3 @@
-// `catalog discard-pending` (CONTRACT-002 B). Compaction and merge repair are named and not built.
-// Discarding removes one pending-save entry. It does not delete a segment or change Git.
 import { discardPendingSave } from "@stemma/workspace";
 import { CommandError, emit, type Options, requireProject, usageError } from "../context.ts";
 import { type CommandGroup } from "./command.ts";

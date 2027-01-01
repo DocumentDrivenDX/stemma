@@ -1,4 +1,3 @@
-// `ingest`.
 import { ingest } from "../ingest.ts";
 import { check } from "./check.ts";
 import { type CommandGroup, FLAG, LIST, STRING } from "./command.ts";

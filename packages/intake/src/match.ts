@@ -1,7 +1,3 @@
-// The author-date matcher: finds every bracketed year outside the reference
-// lists, reads its citation forms, and links, leaves unresolved, or leaves
-// unlinked with a reason (CONTRACT-003 H; SD-015 BR-1522 to BR-1524). Only
-// these rules decide. It is a pure function of the documents it is given.
 import { isAttributionVerb } from "@stemma/core";
 import type { Document, Location, Paragraph, Position } from "./document.ts";
 import { type Authors, type Entry, readReferenceLists, type ReferenceList } from "./lists.ts";
@@ -17,14 +13,11 @@ export type UnlinkedReason = "in_table" | "year_range" | "no_author_form" | "mix
 export const UNLINKED_REASONS: UnlinkedReason[] = ["in_table", "year_range", "no_author_form", "mixed_parts", "unrecognized_form", "uncertain_layout"];
 export const UNRESOLVED_REASONS: UnresolvedReason[] = ["no_list", "list_incomplete", "several_entries", "unread_entry", "no_entry"];
 
-/** A reference-list entry, named by its file and paragraph. */
 export interface EntryRef { file: string; paragraph: number; asFound: string }
 export type Candidate = EntryRef & { why: "matches" | "could_fit" | "other_list" };
 
 export interface Cited {
-  /** The family names in order, or none when the words read only as one whole name. */
   names: string[] | undefined;
-  /** All the names with their joining words, without `et al.`. */
   whole: string;
   etAl: boolean;
 }
@@ -33,48 +26,37 @@ export type CitationItem = Cited & {
   year: string;
   suffix: string;
   narrative: boolean;
-  /** The part of the brackets it came from, from 0. A lead-in belongs to its part, not to each year. */
   part: number;
   prefix?: string;
-  /** A page locator, as printed. */
   locator?: string;
-  /** The author's bracketed working markers that follow this item, exactly as typed. */
   marker?: string;
   candidates: Candidate[];
 } & ({ state: "linked"; entry: EntryRef } | { state: "unresolved"; reason: UnresolvedReason });
 
 export interface PartReading { text: string; read: "citation" | "years_only" | "not_citation" }
 
-/** A part of a cited bracket that is no citation form, kept with the citation exactly as typed. */
 export interface KeptPart {
   part: number;
   text: string;
   year: boolean;
-  /** Present for a part that is only years: the first name of the citation they follow. */
   yearsOf?: string;
 }
 
 export type Bracket = Position & {
   location: Location;
-  /** The brackets and what they hold, as typed. */
   text: string;
 } & (
   | { state: "linked" | "unresolved"; items: CitationItem[]; kept?: KeptPart[] }
   | { state: "unlinked"; reason: UnlinkedReason; parts: PartReading[]; possibleNarrative: boolean }
 );
 
-/** A family name used as attribution with no bracket, and the entries of the document's own lists it could name (SD-016 slice 3a). Several matches are all listed. */
 export interface NamedAttribution {
   file: string;
   paragraph: number;
-  /** Where the name stands in the paragraph text. */
   start: number;
   end: number;
-  /** The name as typed, capitalized in its sentence, without a trailing possessive. */
   text: string;
-  /** The sentence it stands in, as typed and trimmed. */
   sentence: string;
-  /** The entries whose first author carries the name, each a match by family name alone. */
   entries: Candidate[];
 }
 
@@ -82,11 +64,8 @@ export interface AuthorDateResult {
   profile: typeof PROFILE;
   lists: ReferenceList[];
   files: { file: string; lists: number }[];
-  /** In file and document order. */
   brackets: Bracket[];
-  /** Brackets with no partner that a year form follows. They are outside the counts. */
   unpaired: (Position & { location: Location })[];
-  /** Bare family names used as attribution with no bracket, in file and paragraph order (SD-016 slice 3a). */
   namedAttributions: NamedAttribution[];
   counts: {
     examined: number;
@@ -95,12 +74,10 @@ export interface AuthorDateResult {
     unlinked: number;
     unlinkedByReason: Record<UnlinkedReason, number>;
     items: { linked: number; unresolved: number; unresolvedByReason: Record<UnresolvedReason, number> };
-    /** Cited brackets with other words kept beside a citation, and the kept parts that hold a year. */
     kept: { brackets: number; partsWithYear: number };
   };
 }
 
-// ---- Brackets ----
 
 interface Pair { start: number; end: number; nested: boolean; own: string }
 
@@ -128,7 +105,6 @@ function pairs(text: string): { pairs: Pair[]; unpaired: number[] } {
     }
   }
   alone.push(...stack.map((s) => s.start));
-  // Text inside any pair does not count as following a bracket that has no partner.
   const outside = found.reduce((t, p) => t.slice(0, p.start) + " ".repeat(p.end - p.start) + t.slice(p.end), text);
   return {
     pairs: found.filter((p) => yearForms(p.own).length > 0).sort((a, b) => a.start - b.start),
@@ -136,11 +112,9 @@ function pairs(text: string): { pairs: Pair[]; unpaired: number[] } {
   };
 }
 
-// ---- Parts and citation forms ----
 
 interface YearItem { year: string; suffix: string; locator?: string; marker?: string }
 
-/** A part without the working markers that end it, and those markers as typed. */
 function withoutMarkers(part: string): { body: string; marker?: string } {
   let body = part;
   for (;;) {
@@ -151,7 +125,6 @@ function withoutMarkers(part: string): { body: string; marker?: string } {
   return body === part ? { body } : { body, marker: part.slice(body.length).trim() };
 }
 
-/** Parts are split at semicolons, except those inside square brackets. */
 const splitParts = (content: string): string[] => content.split(/;(?![^[\]]*\])/);
 
 const PAGE = String.raw`(?:\d+(?:ff?\.?(?![\p{L}]))?|[ivxlc]+)(?![\p{L}\p{N}])`;
@@ -186,7 +159,6 @@ function locatorAt(text: string, at: number): { printed: string; end: number } |
 
 const RANGE_END = /^\s*[-‐‑–—/]\s*(?:\d|present)/;
 
-/** Year forms, each with an optional locator, filling the rest of a part. */
 function yearItems(text: string, at: number): YearItem[] | undefined {
   const items: YearItem[] = [];
   for (let year: YearForm | undefined = yearAt(text, at); year; ) {
@@ -204,7 +176,6 @@ function yearItems(text: string, at: number): YearItem[] | undefined {
 
 const SERIES = /(\s*,\s*(?:(?:and\s+|&\s*))?|\s+(?:and\s+|&\s*))/;
 
-/** The names in a series: one, two joined by `and` or `&`, a series ending so, or any of these before `et al.` */
 function series(whole: string, etAl: boolean): string[] | undefined {
   const split = whole.split(SERIES);
   const names = split.filter((_, i) => i % 2 === 0).map((s) => s.trim());
@@ -217,20 +188,16 @@ function series(whole: string, etAl: boolean): string[] | undefined {
 const ET_AL = /,?\s+et al\.?$/;
 
 interface Known {
-  /** Folded family names and whole names in every list of the project. */
   families: Set<string>;
   wholes: Set<string>;
-  /** Folded first authors written with their given names, as an entry types them. */
   given: Set<string>;
 }
 
-/** The words before a year in brackets, read as names. */
 function namesInBrackets(text: string, known: Known): Cited | undefined {
   const etAl = ET_AL.test(text);
   const whole = words(text.replace(ET_AL, "")).join(" ");
   if (!whole) return undefined;
   let names = series(whole, etAl);
-  // A corporate name that does not divide into names is read only if a list has it.
   if (!names && !(known.wholes.has(fold(whole)) && !etAl)) return undefined;
   const first = words(names?.[0] ?? whole);
   if (SENTENCE_WORDS.has(fold(first[0]!))) return undefined;
@@ -271,21 +238,16 @@ function readCitation(raw: string, known: Known): Part {
 
 const ERA = /(?<![\p{L}])(?:BCE|CE|BC|AD)(?![\p{L}])/gu;
 
-/** A range of dates and no part that holds names, that is, no capitalized word. */
 const isDateRange = (parts: string[]): boolean =>
   parts.some((p) => yearForms(p).some((y) => /^\d/.test(y.year) && RANGE_END.test(p.slice(y.end)) && !/(?::|(?<![\p{L}])pp?\.)\s*$/u.test(p.slice(0, y.start)))) &&
   parts.every((p) => !/(?<![\p{L}])\p{Lu}/u.test(p.replace(ERA, "")));
 
-// ---- Narrative names ----
 
-/** The names that stand directly before a bracket, with only spaces between, and where in `text` they start. */
 function namesBefore(text: string, known: Known): { cited: Cited; at: number } | undefined {
-  // A name phrase is short; this bounds the work in a very long paragraph.
   const tail = text.slice(-400);
   const found = [...tail.trimEnd().matchAll(/,|[^\s,]+/g)];
   const tokens: string[] = found.map((m) => m[0]);
   const startOf = (token: number) => text.length - tail.length + found[token]!.index;
-  // A possessive, as in `Corso's (2001)`, is no part of the last name.
   const last = tokens.pop();
   if (last !== undefined) tokens.push(last.replace(/(?<=.)['’]s$|(?<=s)['’]$/u, ""));
   let at = tokens.length - 1;
@@ -295,7 +257,6 @@ function namesBefore(text: string, known: Known): { cited: Cited; at: number } |
     at -= 2;
     if (tokens[at] === ",") at--;
   }
-  // Collected backwards: each name's words, with where each stands, and what joins it to the next.
   const names: { word: string; at: number }[][] = [[]];
   const joins: string[] = [];
   let joinedByAnd = false;
@@ -311,7 +272,6 @@ function namesBefore(text: string, known: Known): { cited: Cited; at: number } |
       if (names.at(-1)!.length === 0 && joins.at(-1) !== undefined && !joins.at(-1)!.startsWith(",")) {
         joins.push(`, ${joins.pop()!}`);
       } else if ((joinedByAnd || etAl) && names.at(-1)!.length > 0) {
-        // A sentence word before a comma is no member of a series.
         const earlier = tokens[at - 1] ?? "";
         if (SENTENCE_WORDS.has(fold(earlier))) break;
         joins.push(",");
@@ -322,7 +282,6 @@ function namesBefore(text: string, known: Known): { cited: Cited; at: number } |
       if (bare !== token) break;
     } else break;
   }
-  // Drop a join that no name stands before.
   if (names.at(-1)!.length === 0) {
     names.pop();
     joins.pop();
@@ -346,23 +305,18 @@ function namesBefore(text: string, known: Known): { cited: Cited; at: number } |
   return { cited: { names: series(whole, etAl), whole, etAl }, at: start };
 }
 
-/** The names a first author's given names and family name make, as the entry types them. */
 const withGiven = (entry: Authors): string[] =>
   (entry.whole ? [] : entry.firstGiven ?? []).map((given) => `${given} ${entry.authors[0]!}`);
 
-/** Whether any name, or its last word, is a family name in some list, or the names are a listed author with given names. */
 const anyKnown = (cited: Cited, known: Known): boolean =>
   known.given.has(fold(cited.whole)) || [cited.whole, ...cited.whole.split(SERIES).filter((_, i) => i % 2 === 0)]
     .some((n) => known.families.has(fold(n)) || known.families.has(fold(words(n).at(-1) ?? "")));
 
-// ---- Matching ----
 
 const wholeNames = (entry: Authors): string[] => [entry.authors[0]!, ...(entry.alias ? [entry.alias] : [])];
 
-/** Every form of the family name of the author at `position`. */
 const forms = (entry: Authors, position: number): string[] => [entry.authors[position]!, ...(entry.longer?.[position] ?? [])];
 
-/** Whether the cited names are, in order, those of the entry's first authors. */
 const namesFirst = (entry: Authors, names: string[]): boolean =>
   names.every((name, i) => i < entry.authors.length && forms(entry, i).some((form) => fold(form) === fold(name)));
 
@@ -379,15 +333,12 @@ function matches(entry: Entry, cited: Cited, year: string, suffix: string): bool
   return names !== undefined && entry.authors.length === names.length && namesFirst(entry, names);
 }
 
-/** The same form citing the first author of `entry` by family name alone. */
 const byFamily = (cited: Cited, entry: Authors): Cited => ({ names: [entry.authors[0]!], whole: entry.authors[0]!, etAl: cited.etAl });
 
-/** Whether one cited name is the entry's first author with given names, every word as the entry types it. */
 const matchesByGiven = (entry: Entry, cited: Cited, year: string, suffix: string): boolean =>
   entry.status === "read" && cited.names?.length === 1 &&
   withGiven(entry).some((name) => fold(name) === fold(cited.whole)) && matches(entry, byFamily(cited, entry), year, suffix);
 
-/** Whether an entry that does not match could still be the one meant. */
 function couldFit(entry: Entry, cited: Cited, year: string, suffix: string): boolean {
   const first = cited.names?.[0] ?? cited.whole;
   if (entry.status === "read") {
@@ -404,9 +355,7 @@ const reference = (list: ReferenceList, entry: Entry): EntryRef => ({ file: list
 function link(cited: Cited, narrative: boolean, item: YearItem, own: ReferenceList | undefined, lists: ReferenceList[]):
   { candidates: Candidate[] } & ({ state: "linked"; entry: EntryRef } | { state: "unresolved"; reason: UnresolvedReason }) {
   const { year, suffix } = item;
-  // Only running text may write given names.
   const named = (e: Entry) => matches(e, cited, year, suffix) || (narrative && matchesByGiven(e, cited, year, suffix));
-  // A given name picks no entry over another that the family name alone could mean.
   const families = narrative ? (own?.entries.filter((e) => matchesByGiven(e, cited, year, suffix)) ?? [])
     .map((e) => byFamily(cited, e as Authors)) : [];
   const fits: Entry[] = own?.entries.filter((e) => named(e) || families.some((f) => matches(e, f, year, suffix))) ?? [];
@@ -424,13 +373,7 @@ function link(cited: Cited, narrative: boolean, item: YearItem, own: ReferenceLi
   return { state: "unresolved", reason, candidates };
 }
 
-// ---- Bare named attribution (SD-016 slice 3a) ----
 
-/**
- * The sentences of a paragraph: split after `.`, `!`, or `?` with their closing marks, at whitespace
- * or the end. An abbreviation such as `U.S.` may open a false sentence; that only asks for an extra
- * verb where one was not needed, and drops nothing.
- */
 function sentences(text: string): { start: number; end: number }[] {
   const found: { start: number; end: number }[] = [];
   let start = 0;
@@ -446,12 +389,10 @@ function sentences(text: string): { start: number; end: number }[] {
 const WORD_TOKENS = /[\p{L}\p{N}'’\-]+/gu;
 const POSSESSIVE = /(?<=.)['’]s$|(?<=s)['’]$/u;
 
-/** Every word token of `text`, with where each stands, possessives stripped as `namesBefore` strips them. */
 function tokens(text: string): { word: string; start: number; end: number }[] {
   return [...text.matchAll(WORD_TOKENS)].map((m) => ({ word: m[0].replace(POSSESSIVE, ""), start: m.index, end: m.index + m[0].length }));
 }
 
-/** Folded family names of the first authors of a document's own lists, and the entries they name. */
 function ownFamilies(own: ReferenceList[]): Map<string, Candidate[]> {
   const byName = new Map<string, Candidate[]>();
   const add = (name: string, candidate: Candidate): void => {
@@ -472,15 +413,8 @@ function ownFamilies(own: ReferenceList[]): Map<string, Candidate[]> {
   return byName;
 }
 
-/** The keyed citations of a paragraph: where each pair of brackets stands and the folded names it cites. */
 type KeyedBracket = { start: number; end: number; names: Set<string> };
 
-/**
- * The bare family names used as attribution in one prose paragraph (SD-016 §3): a whole-word match
- * of a listed family of at least three letters, written capitalized, that is not the sentence's
- * first word unless the next word is an attribution verb, and that no keyed citation in the sentence
- * already names. Multi-word family forms are not matched here; a single capitalized word is.
- */
 function namedAttributionsIn(file: string, paragraph: number, text: string, byName: Map<string, Candidate[]>, keyed: KeyedBracket[]): NamedAttribution[] {
   const found: NamedAttribution[] = [];
   const all = tokens(text);
@@ -494,7 +428,6 @@ function namedAttributionsIn(file: string, paragraph: number, text: string, byNa
       if ((folded.match(/\p{L}/gu) ?? []).length < 3) continue;
       const entries = byName.get(folded);
       if (!entries || seen.has(folded)) continue;
-      // The first word of a sentence attributes only behind a verb; elsewhere the name stands as it is.
       if (i === 0 && !isAttributionVerb(fold(inSentence[1]?.word ?? ""))) continue;
       if (citedHere.some((k) => k.names.has(folded))) continue;
       seen.add(folded);
@@ -504,31 +437,22 @@ function namedAttributionsIn(file: string, paragraph: number, text: string, byNa
   return found;
 }
 
-// ---- Reading the project ----
 
 interface CitedPart { part: number; cited: Cited; prefix?: string; narrative: boolean; items: YearItem[] }
 
 type Reading =
-  /** `namesAt` is where the narrative names before the brackets start, when the brackets are read with them. */
   | { cited: CitedPart[]; kept: KeptPart[]; parts: PartReading[]; namesAt?: number }
   | { reason: UnlinkedReason; parts: PartReading[]; possibleNarrative: boolean };
 
-/** Words in quotation marks would leave the reach of the quotation checks if kept with a citation. */
 const QUOTATION_MARK = /["“”«»„]/u;
 
 const firstName = (cited: Cited): string => cited.names?.[0] ?? cited.whole;
 
-/**
- * A bracket that holds a citation beside other words. It is cited when at least
- * one of its citations names an author of some list, or could be an unread entry
- * of its own list; otherwise words such as a place and a date would become one.
- */
 function mixed(raw: string[], parts: Part[], narrative: Cited | undefined, own: ReferenceList | undefined, known: Known):
   { cited: CitedPart[]; kept: KeptPart[] } | undefined {
   const cited: CitedPart[] = [];
   const kept: KeptPart[] = [];
   let anchored = false;
-  /** The citation that years alone would continue: the one in the part just before, or before a run of such parts. */
   let running: CitedPart | undefined;
   for (const [n, part] of parts.entries()) {
     const typed = raw[n]!.trim();
@@ -541,15 +465,12 @@ function mixed(raw: string[], parts: Part[], narrative: Cited | undefined, own: 
       anchored ||= anyKnown(part.cited, known) || part.items.some((item) =>
         [...own?.entries ?? []].some((e) => e.status === "unread" && couldFit(e, part.cited, item.year, item.suffix)));
     } else if (part.read === "years_only" && n === 0 && narrative) {
-      // Years that open the bracket belong to the names before it.
       running = { part: n, cited: narrative, narrative: true, items: part.items };
       cited.push(running);
       anchored = true;
     } else if (part.read === "years_only") {
       const previous = cited.at(-1);
-      // With no citation before them, these years could only be written in front of another work's citation.
       if (!previous) return undefined;
-      // They are that author's only where every one of them links to an entry by the same names.
       if (before && part.items.every((item) => link(before.cited, before.narrative, item, own, []).state === "linked")) {
         running = { part: n, cited: before.cited, narrative: before.narrative, items: part.items };
         cited.push(running);
@@ -603,20 +524,13 @@ function readBracket(text: string, pair: Pair, location: Location, own: Referenc
   return unlinked(!pair.nested && parts.some((p) => p.read === "citation") ? "mixed_parts" : "unrecognized_form");
 }
 
-// ---- Linking under a reader's marks (CONTRACT-003 I) ----
 
 type Linked = ReturnType<typeof link>;
 
-/** The lists as first read, which decide how brackets are read, and as the marks leave them, which decide what may link. */
 interface Served { plain: ReferenceList | undefined; marked: ReferenceList | undefined; plainAll: ReferenceList[]; markedAll: ReferenceList[] }
 
-/**
- * A link that stands both without the marks and with them. Marks can only take
- * a link away: one that the marked lists alone would make is not made.
- */
 function linkUnderMarks(cited: Cited, narrative: boolean, item: YearItem, served: Served): Linked {
   const marked = link(cited, narrative, item, served.marked, served.markedAll);
-  // With no marks there is one reading of the lists, and nothing to compare.
   if (served.marked === served.plain && served.markedAll.every((list, i) => list === served.plainAll[i])) return marked;
   const plain = link(cited, narrative, item, served.plain, served.plainAll);
   if (served.marked?.incomplete) return { state: "unresolved", reason: "list_incomplete", candidates: marked.candidates };
@@ -631,19 +545,15 @@ const itemsOf = (reading: Extract<Reading, { cited: CitedPart[] }>, served: Serv
     ...linkUnderMarks(part.cited, part.narrative, item, served),
   })));
 
-/** What a hyphen may not change: the state, and each item's entry, year, suffix, and locator. */
 const linksOf = (items: CitationItem[]): string =>
   JSON.stringify(items.map((i) => [i.state === "linked" ? i.entry.paragraph : i.state, i.year, i.suffix, i.locator ?? ""]));
 
-/** Whether a seam lies in the brackets, or, for a narrative form, from the end of the word before the names to the brackets. */
 function seamDivides(paragraph: Paragraph, pair: Pair, namesAt: number | undefined): boolean {
   const from = namesAt === undefined ? undefined : paragraph.text.slice(0, namesAt).trimEnd().length;
   return (paragraph.seams ?? []).some((s) => (s > pair.start && s < pair.end) || (from !== undefined && s >= from && s <= pair.start));
 }
 
-/** Whether removing a line-end hyphen in the brackets or near before them would change what links. */
 function hyphenDecides(paragraph: Paragraph, pair: Pair, items: CitationItem[], served: Served, known: Known): boolean {
-  // As far back as narrative names are looked for.
   const near = (paragraph.hyphens ?? []).filter((h) => h > pair.start - 400 && h <= pair.end);
   if (near.length === 0) return false;
   const choices = [...near.map((h) => [h]), ...(near.length > 1 ? [near] : [])];
@@ -657,7 +567,6 @@ function hyphenDecides(paragraph: Paragraph, pair: Pair, items: CitationItem[], 
   });
 }
 
-/** Fails unless every examined pair of brackets ended in exactly one state (BR-1523). */
 export function checkAccount(result: AuthorDateResult, examined: number): void {
   const { counts, brackets } = result;
   const places = new Set(brackets.map((b) => JSON.stringify([b.file, b.paragraph, b.start])));
@@ -669,10 +578,8 @@ export function checkAccount(result: AuthorDateResult, examined: number): void {
   }
 }
 
-/** Reads the reference lists of every file in a project and accounts for every bracketed year outside them. */
 export function matchAuthorDate(documents: Document[]): AuthorDateResult {
   if (new Set(documents.map((d) => d.file)).size !== documents.length) throw new Error("two documents have the same file name");
-  // Brackets are read with the lists as first read, so that a mark cannot change what a bracket is taken to say.
   const plain = documents.map(readReferenceLists);
   const plainAll = plain.flat();
   const lists = documents.flatMap((d, i) => markLists(d, plain[i]!));
@@ -700,9 +607,7 @@ export function matchAuthorDate(documents: Document[]): AuthorDateResult {
     const byName = ownFamilies(own);
     for (const [index, paragraph] of document.paragraphs.entries()) {
       const { text, location } = paragraph;
-      // A list's start and its entries are not examined; notes, tables, and captions inside it are.
       if (location === "body" && own.some((l) => index >= l.start && index < l.end && (index === l.start || !l.subheadings.includes(index)))) continue;
-      // The text of a list that could not be separated is that list's, whatever else serves the text around it.
       const serving = own.find((l) => l.unseparatedTo !== undefined && index > l.start && index < l.unseparatedTo) ??
         own.find((l) => index >= l.serves.from && index < l.serves.to);
       const served: Served = {
@@ -737,7 +642,6 @@ export function matchAuthorDate(documents: Document[]): AuthorDateResult {
           ...(reading.kept.length > 0 ? { kept: reading.kept } : {}),
         });
       }
-      // Running prose, not the text of a table or a caption, may attribute by a bare name.
       if (byName.size > 0 && (location === "body" || location === "footnote" || location === "endnote")) {
         named.push(...namedAttributionsIn(document.file, index, text, byName, keyed));
       }

@@ -1,6 +1,3 @@
-// Attributes, `{ .class #id name="value" }` (CONTRACT-006 B), citation
-// clusters (C), and the attributes of cross-references and index entries (E).
-// An unknown class or attribute is refused.
 import { isRecordId, LOCATOR_TERMS } from "@stemma/records";
 import { type Citation, type IndexTerm, type Language, malformed, type Mark, type Position, type ReferenceForm, unsupported } from "./model.ts";
 
@@ -8,7 +5,6 @@ export interface Attributes { classes: string[]; ids: string[]; values: Map<stri
 
 const NAME = /^[A-Za-z][A-Za-z0-9-]*/;
 
-/** `name="value"`, where the value escapes `"` and `\` with `\`. */
 function quotedValue(text: string, from: number, at: Position): { value: string; end: number } {
   if (text[from] !== '"') throw malformed("an attribute value must be in double quotes", at);
   let value = "";
@@ -22,7 +18,6 @@ function quotedValue(text: string, from: number, at: Position): { value: string;
 
 const space = (text: string, i: number) => i + /^\s*/.exec(text.slice(i))![0].length;
 
-/** Reads from the `{` at `from`; `end` is the index after the `}`. */
 export function readAttributes(text: string, from: number, at: Position): { attributes: Attributes; end: number } {
   const attributes: Attributes = { classes: [], ids: [], values: new Map() };
   let i = space(text, from + 1);
@@ -55,7 +50,6 @@ export interface SpanAttributes extends Language { mark?: Mark; claims?: string[
 
 const MARKS: Record<string, string[]> = { quote: ["cite"], claim: ["ids"], "needs-source": [], "not-quote": [] };
 
-/** Refuses anything but one expected class, no ID, and the named attributes, none of them empty. */
 function only(attributes: Attributes, name: string, allowed: string[], at: Position): void {
   const [first, second] = attributes.classes;
   if (first !== name || second !== undefined) throw unsupported("unknown class", at);
@@ -85,7 +79,6 @@ export function indexTerm(attributes: Attributes, at: Position): IndexTerm {
   return out;
 }
 
-/** What a span, or a block quote's attribute line, may say in this version. */
 export function spanAttributes(attributes: Attributes, at: Position): SpanAttributes {
   const [mark, second] = attributes.classes;
   if (attributes.ids.length > 0) throw unsupported("an ID on a span or block quote", at);
@@ -114,10 +107,6 @@ const KEY = /^[A-Za-z0-9_](?:[A-Za-z0-9_:.-]{0,126}[A-Za-z0-9_])?/;
 
 export type CitationItem = Omit<Citation, "sentence" | "ordinal" | "line" | "column">;
 
-/**
- * Reads the cluster whose `[` is at `from`; `end` is the index after its `]`.
- * `places` holds where each item stands, from its `@` to its last character.
- */
 export function readCluster(text: string, from: number, at: Position): { items: CitationItem[]; end: number; places: { start: number; end: number }[] } {
   const items: CitationItem[] = [];
   const places: { start: number; end: number }[] = [];

@@ -1,4 +1,3 @@
-// `takeover`.
 import { takeover } from "../takeover.ts";
 import { type CommandGroup, FLAG, LIST, STRING } from "./command.ts";
 

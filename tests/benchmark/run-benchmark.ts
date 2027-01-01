@@ -1,20 +1,9 @@
-// Runs the benchmark slice and prints the paired expected-vs-observed table.
-// Pure TypeScript on Bun, in memory, no model called and nothing written: the
-// same inputs always give the same rows, so running it twice must give identical
-// counts. A miss is a row of this report, not a failure: the slice diagnoses
-// mechanisms today and says nothing about population rates (report section 5).
-//
-// Slice 9 (SD-016 section 5) adds the gate metrics: `--baseline <file>` measures
-// the accept thresholds against a saved baseline run and prints each with pass or
-// fail. The gate stays advisory, like the run above it: a missed threshold fails
-// review, never the run (ADR-007), so the exit code stays zero either way.
 import { readFileSync } from "node:fs";
 import { CONTEXT_BOUNDS, prepareSupport, SourceTexts, type SupportContext } from "../../packages/core/src/index.ts";
 import { canonical, loadCorpus, sha256, type Corpus } from "../../packages/records/src/index.ts";
 import { AT, citation, content, project, standard, VOLUME } from "../source-view-fixture.ts";
 import { bundleInputs, CASES, NO_WORD, type Case } from "./cases.ts";
 
-/** One printed line: a case's stage, its gold decision, what the stage showed, and whether they agree. */
 export interface Row {
   id: string;
   family: string;
@@ -32,12 +21,10 @@ export interface Totals {
   matchedCases: number;
   missedCases: number;
   missedIds: string[];
-  /** Cases whose gold has no producible word yet; reported apart from the misses above. */
   noWordIds: string[];
 }
 export interface BenchmarkRun { rows: Row[]; totals: Totals }
 
-/** Runs every case once. Observations are deterministic, so this is repeatable. */
 export function runBenchmark(): BenchmarkRun {
   const rows: Row[] = [];
   for (const testCase of CASES) {
@@ -80,19 +67,16 @@ export function runBenchmark(): BenchmarkRun {
 
 const cell = (value: string, width: number) => value + " ".repeat(Math.max(0, width - visibleWidth(value)));
 
-/** Code-point width, so the table lines up even where a glyph is wide or an emoji surrogate pair appears. */
 function visibleWidth(value: string): number {
   return Array.from(value).length;
 }
 
-/** Whether this row matched, and how the last column names it: a miss, or a gold with no word yet. */
 function verdictFor(row: Row): string {
   if (row.match) return row.primary ? "gold ok" : "ok";
   if (row.expected.split(" | ").includes(NO_WORD)) return "no word";
   return row.primary ? "MISS" : "miss";
 }
 
-/** The paired failure table: one line per stage, grouped by family, with the totals last. */
 export function renderTable(run: BenchmarkRun): string {
   const header = ["CASE", "CHANGE", "STAGE", "GOLD", "OBSERVED", ""];
   const body = run.rows.map((row) => [row.id, row.change, row.stage, row.expected, row.observed, verdictFor(row)]);
@@ -132,23 +116,15 @@ export function renderTable(run: BenchmarkRun): string {
   return out.join("\n");
 }
 
-// ---- SD-016 slice 9: the gate metrics (section 5, "Thresholds to accept") ----
 
-/** Section 4 group A, the seven judge-context cases. Six take a `bundle` row; prose-07b takes none. */
 export const A_CASES = ["attrib-03a", "attrib-03b", "ibid-04b", "paraphrase-05b", "quotes-06b", "prose-07b", "locator-08b"];
-/** Section 4 group C, the thirteen controls: their observations must not change between the two runs. */
 export const CONTROLS = [
   "reflist-01a", "reflist-01b", "device-02a", "device-02b", "ibid-04a", "paraphrase-05a", "quotes-06a",
   "prose-07a", "locator-08a", "marks-09a", "heading-10a", "columns-11a", "numeric-12a",
 ];
-/** The five cases whose gold was `no word for this` at baseline (section 4). Three close by slice 9; the
- * other two keep their wordless golds, which section 5 names. Used only when no baseline run is given. */
 export const NO_WORD_CASES = ["paraphrase-05b", "quotes-06b", "heading-10b", "columns-11b", "numeric-12b"];
-/** Metric 6's inputs: the faithful baselines that must never flag. 07a = 08a and 10a = 11a share one input
- * each, so the five cases stand for four distinct inputs. */
 export const FALSE_FLAG_CASES = ["prose-07a", "locator-08a", "numeric-12a", "heading-10a", "columns-11a"];
 
-/** One measured threshold: what it counted, what the design requires, and whether it holds. */
 export interface GateMetric {
   id: string;
   label: string;
@@ -162,22 +138,16 @@ export interface GateReport {
   allPass: boolean;
 }
 
-/** The case's one gold decision row, when it has one. */
 function primaryRow(run: BenchmarkRun, id: string): Row | undefined {
   return run.rows.find((row) => row.id === id && row.primary);
 }
 
-/** Every observation of one run keyed by case and stage, for the drift comparison. */
 function observationsByCell(run: BenchmarkRun): Map<string, string> {
   const map = new Map<string, string>();
   for (const row of run.rows) map.set(`${row.id}\u0000${row.stage}`, row.observed);
   return map;
 }
 
-/** The bounds of section 2 measured against one prepared bundle: one phrase per violation, empty when the
- * bundle fits. The whole-bundle caps measure the canonical JSON of the fields with `ledger` in and
- * `context_sha256` out, the shape `CONTEXT_BOUNDS` documents; the neighbour count comes from section 2's
- * table, which the bounds constant does not carry. */
 export function boundViolations(id: string, context: SupportContext): string[] {
   const bad: string[] = [];
   const cps = (text: string): number => [...text].length;
@@ -209,10 +179,6 @@ const GATE_WORDS = "Nothing more is known of the lagoon.";
 const GATE_INVERTED = "Everything is known of the lagoon.";
 const GATE_PATH = "manuscript/chp-aaaaaaaaaaaa.md";
 
-/** Mirrors `proseChain`'s record chain and chapter markup in cases.ts, down to the chain without its judge
- * record: metric 5 reads the bundles `prepareSupport` gives these corpora, and the judgement record sits on
- * top of them, so it changes nothing the bounds measure. Kept beside the metric instead of exported from
- * cases.ts, because slice 9 touches run-benchmark.ts and the baseline file only. */
 function gatePreCorpus(words: string, page: string, citationId: string): Corpus {
   const { one } = standard();
   const created = { at: AT, by: { kind: "model", name: "invented-drafter" } };
@@ -231,8 +197,6 @@ function gatePreCorpus(words: string, page: string, citationId: string): Corpus 
   return loadCorpus(made);
 }
 
-/** The bundles metric 5 counts beyond the six bundle-stage inputs: the three distinct chains the prose and
- * locator families reach `prepareSupport` through while their fixtures build (cases.ts `proseChain`). */
 function fixtureBundles(): Array<{ id: string; context: SupportContext | null }> {
   const prepare = (id: string, words: string, page: string, citationId: string) => {
     const corpus = gatePreCorpus(words, page, citationId);
@@ -245,21 +209,15 @@ function fixtureBundles(): Array<{ id: string; context: SupportContext | null }>
   ];
 }
 
-/** Parses the machine-readable rows appendix of a baseline file: the first line beginning `{` after the
- * table. Throws with a plain reason when the file holds none. */
 export function parseBaseline(text: string): BenchmarkRun {
   const line = text.split("\n").find((candidate) => candidate.startsWith("{"));
   if (line === undefined) throw new Error("baseline file holds no machine-readable rows (expected a line starting with '{')");
   return JSON.parse(line) as BenchmarkRun;
 }
 
-/** Measures the metrics of section 5 against one branch run and, when given, the baseline run.
- * `identicalRuns` reports whether two branch runs gave byte-identical tables. Nothing here tunes or
- * re-decides anything: each metric compares a counted number with the fixed threshold of section 5. */
 export function computeGateMetrics(branch: BenchmarkRun, baseline: BenchmarkRun | null, identicalRuns: boolean): GateReport {
   const metrics: GateMetric[] = [];
 
-  // Metric 1: primary match of 24, at least 21 (baseline 16).
   const matched = branch.totals.matchedCases;
   const details: string[] = [];
   if (baseline !== null) {
@@ -274,7 +232,6 @@ export function computeGateMetrics(branch: BenchmarkRun, baseline: BenchmarkRun 
     ...(details.length > 0 ? { detail: details.join("; ") } : {}),
   });
 
-  // Metric 2: A-case primary match of 7 (6 of 7, all but prose-07b) and bundle rows of 6.
   const aMissed = A_CASES.filter((id) => {
     const row = primaryRow(branch, id);
     return row === undefined || !row.match;
@@ -295,8 +252,6 @@ export function computeGateMetrics(branch: BenchmarkRun, baseline: BenchmarkRun 
     pass: bundleRows.length === 6 && bundleMatched === 6,
   });
 
-  // Metric 3: no-word closed of 5, at least 3. A case closes when the baseline held its gold without a word
-  // and the branch's observer now returns one that matches.
   const wordless = baseline !== null ? baseline.totals.noWordIds : NO_WORD_CASES;
   const closed = wordless.filter((id) => {
     const row = primaryRow(branch, id);
@@ -315,7 +270,6 @@ export function computeGateMetrics(branch: BenchmarkRun, baseline: BenchmarkRun 
     detail: detail3.join("; "),
   });
 
-  // Metric 4: control drift of 13, required 0. Needs both runs: drift is an observation that moved.
   if (baseline === null) {
     metrics.push({ id: "4", label: "control drift", value: "unmeasured", required: "0 of 13", pass: false, detail: "needs a baseline run (--baseline)" });
   } else {
@@ -334,7 +288,6 @@ export function computeGateMetrics(branch: BenchmarkRun, baseline: BenchmarkRun 
     });
   }
 
-  // Metric 5: bound violations over the six bundle-stage inputs and every case reaching prepareSupport.
   const bundles: Array<{ id: string; context: SupportContext | null }> = [
     ...bundleInputs().map(({ id, context }) => ({ id, context: (context ?? null) as SupportContext | null })),
     ...fixtureBundles(),
@@ -349,7 +302,6 @@ export function computeGateMetrics(branch: BenchmarkRun, baseline: BenchmarkRun 
     detail: [...violations, ...(omitted.length > 0 ? [`degraded to null, within rule 2: ${omitted.join(", ")}`] : [])].join("; "),
   });
 
-  // Metric 6: false flags over the faithful baselines, required 0.
   const flagged = FALSE_FLAG_CASES.filter((id) =>
     branch.rows.some((row) => row.id === id && (row.observed.startsWith("flag:") || row.observed.startsWith("flagged:"))));
   metrics.push({
@@ -360,13 +312,11 @@ export function computeGateMetrics(branch: BenchmarkRun, baseline: BenchmarkRun 
     ...(flagged.length > 0 ? { detail: `flagged: ${flagged.join(", ")}` } : {}),
   });
 
-  // Threshold: two runs byte-identical.
   metrics.push({ id: "7", label: "two runs byte-identical", value: identicalRuns ? "yes" : "no", required: "yes", pass: identicalRuns });
 
   return { metrics, allPass: metrics.every((metric) => metric.pass) };
 }
 
-/** The gate report as plain lines: one per threshold, then the summary. */
 export function renderGate(report: GateReport): string {
   const out = ["GATE — SD-016 section 5 thresholds (advisory: a missed threshold fails review, never the run)."];
   for (const metric of report.metrics) {

@@ -1,5 +1,3 @@
-// Where generated files may be written (CONTRACT-005 C): never where git would
-// take them in, and never among the files the project is made of.
 import { segmentHash } from "@stemma/records";
 import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -8,7 +6,6 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 
 export class RefusedOutput extends Error {}
 
-/** The path with every existing part followed to where it really is. */
 function realOf(path: string): string {
   let head = resolve(path);
   const rest: string[] = [];
@@ -24,21 +21,13 @@ const within = (base: string, path: string): boolean => {
   return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
 };
 
-/** Directories whose files are the project itself. */
 const PROJECT_CONTENT = ["records", "sources", "manuscript", "research"];
 
-/** A generated file or directory must not occupy a path reserved for a segment. */
 export function isCatalogOutputPath(project: string, target: string): boolean {
   const [directory, entry] = relative(project.toLowerCase(), target.toLowerCase()).split(sep);
   return directory === "catalog" && entry !== undefined && segmentHash(`catalog/${entry}`) !== undefined;
 }
 
-/**
- * Throws unless every named file may be generated in `directory`. In a git work
- * tree, git must ignore each file, which it never does for a tracked one. With no
- * repository, a directory inside the project must be under `build/`, which is
- * what `init` makes git ignore.
- */
 export function checkOutputDirectory(root: string, directory: string, names: string[]): void {
   const refuse = (why: string): never => {
     throw new RefusedOutput(why);
@@ -68,11 +57,6 @@ export function checkOutputDirectory(root: string, directory: string, names: str
   }
 }
 
-/**
- * Where a write to `path` would land: every symbolic link in it followed, one
- * that leads to nothing and the last part included. `realOf` follows only what
- * exists. Undefined where the links go round.
- */
 function leadsTo(path: string, links = 0): string | undefined {
   const full = resolve(path);
   if (dirname(full) === full) return full;
@@ -87,17 +71,12 @@ const refuse = (why: string): never => {
   throw new RefusedOutput(why);
 };
 
-/** Throws unless one new file the author names may be written at `path`. */
 export function checkNewFile(root: string, path: string): void {
   let landing: string | undefined;
   try {
     landing = leadsTo(path);
-  } catch {
-    // A part of the path is a file, or cannot be looked at.
-  }
+  } catch {}
   if (landing === undefined) refuse("It cannot be written there.");
-  // Compared without case, as the file system may be. Where it would land is looked at first, so
-  // that a link into the project's files is called that, not a file already there.
   const project = realpathSync(root).toLowerCase();
   const target = landing!.toLowerCase();
   if (isCatalogOutputPath(project, target) || [...PROJECT_CONTENT, ".git", ".stemma"].some((name) => within(join(project, name), target))
@@ -107,11 +86,6 @@ export function checkNewFile(root: string, path: string): void {
   if (lstatSync(path, { throwIfNoEntry: false }) !== undefined) refuse("A file of that name is already there, and it is never overwritten.");
 }
 
-/**
- * Writes one new file the author names, such as an exported library. It never
- * overwrites, so an original cannot be lost to it, and it writes nothing among
- * the files the project is made of.
- */
 export function writeNewFile(root: string, path: string, text: string): void {
   checkNewFile(root, path);
   try {
@@ -122,11 +96,6 @@ export function writeNewFile(root: string, path: string, text: string): void {
   }
 }
 
-/**
- * Writes generated files, each through a temporary file, which replaces a link
- * rather than following it. A file's content is its bytes in pieces, written one
- * after another.
- */
 export function writeOutputFiles(directory: string, files: { name: string; content: Uint8Array[] }[]): void {
   mkdirSync(directory, { recursive: true });
   for (const { name, content } of files) {
@@ -146,7 +115,6 @@ export function writeOutputFiles(directory: string, files: { name: string; conte
   }
 }
 
-/** A plain file in a generated directory, or undefined. */
 export function readOutputFile(directory: string, name: string): Uint8Array | undefined {
   try {
     const path = join(directory, name);
@@ -156,7 +124,6 @@ export function readOutputFile(directory: string, name: string): Uint8Array | un
   }
 }
 
-/** Whether anything, a link or a directory included, has this name. */
 export const outputExists = (directory: string, name: string): boolean => lstatSync(join(directory, name), { throwIfNoEntry: false }) !== undefined;
 
 export const removeOutputFile = (directory: string, name: string): void => rmSync(join(directory, name), { force: true });

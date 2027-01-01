@@ -1,26 +1,16 @@
-// The reading of a page of an original to place a highlight (CONTRACT-005 M,
-// "Highlighting on originals", "Bounds"). A PDF is a file from outside, so each
-// page is read in a process of its own, which gets the bytes and what to look
-// for, no secret, and no listener, and is ended once it answers or takes too
-// long. It ends itself past a bound on its memory. One runs at a time and few
-// wait. Nothing is kept.
 import { createHash } from "node:crypto";
 import { type Highlight, type HighlightTarget, noHighlight } from "../../core/src/highlight.ts";
 import { endedForMemory } from "../../core/src/memory-end.ts";
 
-/** `memory` is the resident bytes at which the reading process ends itself (the same process reads whole originals, under a bound of its own). */
 export const HIGHLIGHT_LIMITS = { ms: 20_000, waiting: 8, memory: 1536 * 1024 * 1024 };
 
 export type LoadedOriginal = { bytes: Buffer; release(): void } | { refused: "original_not_held" | "original_changed" };
 
 export interface Highlighter {
-  /** `load` is called when this one's turn has come; `gone` says that nobody waits for the answer any more. */
   place(target: HighlightTarget, load: () => Promise<LoadedOriginal>, gone?: () => boolean): Promise<Highlight>;
-  /** Ends the process that is reading, and any that waits gets no box. */
   close(): void;
 }
 
-/** What the process is sent. */
 export interface HighlightWork { target: HighlightTarget; bytes: Uint8Array; memory: number }
 
 export function createHighlighter(command: string[], limits: Partial<typeof HIGHLIGHT_LIMITS> = {}): Highlighter {
@@ -33,21 +23,18 @@ export function createHighlighter(command: string[], limits: Partial<typeof HIGH
   const read = (work: HighlightWork) => new Promise<Highlight>((resolve) => {
     let answer: Highlight | undefined;
     let late = false;
-    // Whether this side ended it. One killed otherwise was ended by its memory guard, or by the system.
     let ended = false;
     const end = () => {
       ended = true;
       child.kill("SIGKILL");
     };
     const child = Bun.spawn(command, {
-      // What the PDF library prints could quote the file, so it goes nowhere.
       stdin: "ignore", stdout: "ignore", stderr: "ignore", serialization: "advanced",
       ipc(reply: Highlight) {
         answer = reply;
         end();
       },
       onExit(done) {
-        // A process already gone is reported while `Bun.spawn` is still running, before the lines after it.
         queueMicrotask(() => {
           clearTimeout(timer);
           stop = undefined;
@@ -72,7 +59,6 @@ export function createHighlighter(command: string[], limits: Partial<typeof HIGH
     const found = await load();
     if ("refused" in found) return noHighlight(found.refused === "original_changed" ? "changed" : "not_held");
     try {
-      // The bytes read for this must be the recorded ones, whoever gave them.
       if (createHash("sha256").update(found.bytes).digest("hex") !== target.sha256) return noHighlight("changed");
       return closed ? noHighlight("failed") : await read({ target, bytes: found.bytes, memory: bounds.memory });
     } finally {

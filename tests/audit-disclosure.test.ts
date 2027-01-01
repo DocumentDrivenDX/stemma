@@ -1,5 +1,3 @@
-// `audit record` and `disclosure` (FR-43, FR-45; US-064, US-066; CONTRACT-002
-// B14). Every project, claim, chapter and model here is invented.
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -69,7 +67,6 @@ describe("audit record", () => {
     const root = onDisk();
     const repair = { chapter: CHAPTER, stage: "citation_repair", findings: [{ text: "The page looks wrong." }] };
     expect(() => audit(root, repair)).toThrow("rival readings before citation repair");
-    // A stage that found no rival reading still counts as run, and makes no claim.
     const none = audit(root, { chapter: CHAPTER, stage: "rival_reading", findings: [{ text: "Examined the one claim; found no rival reading." }] });
     expect([none.files.length, none.findings[0]!.rival]).toEqual([1, undefined]);
     expect(audit(root, repair).findings[0]).toMatchObject({ status: "suspected", basis: "none" });
@@ -107,7 +104,6 @@ describe("audit record", () => {
     expect(done.findings.map((f) => [f.status, f.basis])).toEqual([["confirmed", "failed_check"], ["suspected", "evidence"], ["suspected", "evidence"], ["suspected", "none"]]);
     expect(done.findings[0]!.result).toMatchObject({ check: failing.check, outcome: "fail", message: failing.message });
     expect(done.unexamined_sources).toEqual(["src-other0000001"]);
-    // US-064-AC3 and AC4: no result, note or manuscript file changed.
     const after = checksNow(root);
     expect(after.find((r) => r.finding_key === failing.finding_key)).toMatchObject({ outcome: "fail", open: true });
     expect(load(root).records.filter((f) => f.data?.kind === "annotation").length).toBe(0);
@@ -131,7 +127,6 @@ describe("audit record", () => {
     audit(root, RIVAL);
     const claimFile = fileOfRecord(root, HELD).path;
     const real = checksNow(root)[0]!;
-    // Each of these is a failure, about what its name says.
     const about = [`manuscript/${CHAPTER}.md`, "cit-marked000001", "cit-loose0000001", HELD, claimFile, SECOND,
       `manuscript/${OTHER}.md`, "cit-other0000001", ELSEWHERE, "project", "src-volume1850aa"];
     const results = () => about.map((subject, i): Result => ({ ...real, outcome: "fail", subject, finding_key: String(i).padStart(64, "0") }));
@@ -175,7 +170,6 @@ describe("audit record", () => {
     expect(codes(forged)).toContain("confirmed_without_result");
     expect(codes({ ...forged, stage: "citation_repair", passages: [PASSAGE] })).toContain("confirmed_without_result");
     expect(codes({ ...forged, status: "suspected", found: { at: AT, by: AUTHOR } })).toEqual(["finding_not_by_model"]);
-    // A forged record is left out of the disclosure's counts and named.
     put(root, `records/audit-findings/${entry!.record}.json`, canonical(forged as never));
     expect(disclose(root).audit).toMatchObject({ confirmed: 0, rival_readings: 0, not_counted: [`records/audit-findings/${entry!.record}.json`] });
   });
@@ -219,7 +213,6 @@ describe("disclosure", () => {
     const body = runChecks(load(root), {}).body;
     expect([d.findings.open, d.findings.dismissed]).toEqual([body.summary.open, 1]);
     expect(d.annotations.applying).toMatchObject([{ id: note.id, effect: "dismiss", reason: "An invented reason.", finding_open: false }]);
-    // A model declared the mark, and the statement says who declared it.
     expect(d.authorship_marks).toEqual([{ version: "one", authorship: "human_written", declared_by: "model invented-model", marks: 1 }]);
     const words = renderDisclosure(d);
     expect(words).toContain("were not rerun at a build");
@@ -229,10 +222,8 @@ describe("disclosure", () => {
     expect(words).toContain("prompt version unknown");
     expect(words).toContain("1 mark(s) declare human_written, declared by model invented-model.");
     expect(d.not_recorded).toContain("Prompt version unknown for 1 of 1 record(s) of AI work.");
-    // The same records give the same statement.
     expect(canonical(disclose(root) as never)).toBe(canonical(d as never));
 
-    // US-066 edge: an annotation that has ended is not said to apply.
     const claim = fileOfRecord(root, open.item!.record);
     put(root, claim.path, canonical({ ...claim.data!, text: "A claim worded again." }));
     expect(disclose(root).annotations.applying).toEqual([]);

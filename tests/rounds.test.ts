@@ -1,5 +1,3 @@
-// `rounds status` and `rounds choose` over a taken-over chapter (US-102, US-103,
-// US-114; SD-015 BR-1514 to BR-1518, BR-1525 and BR-1526). All text is invented.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -50,7 +48,6 @@ const choose = (project: Project, asked: Asked) => withWriteLock(project.root, (
   writeStaged(project.root, made.files, made.replacing);
   return made;
 });
-/** Every project file, to show that nothing changed. */
 const everything = (project: Project) => {
   const content = readProject(project.root);
   return [content.settings, ...content.records, ...content.manuscript].map((f) => `${f.path}\n${new TextDecoder().decode(f.bytes)}`).sort();
@@ -69,7 +66,6 @@ describe("the worklist (BR-1514)", () => {
     const unsettled = records(project, "intake_item").filter((i) => i.category !== "year_parenthesis").map((i) => String(i.id));
     expect(items.sort()).toEqual(unsettled.sort());
     expect(status.causes.map((c) => c.count)).toEqual(status.causes.map((c) => c.count).toSorted((a, b) => b - a));
-    // One source that is not held is one cause, with every place it affects.
     expect(status.causes.filter((c) => c.check === "source.held").map((c) => c.count).sort()).toEqual([1, 1, 2]);
     expect(status.causes.every((c) => c.why !== "" && c.suggestions.length > 0)).toBe(true);
   });
@@ -103,12 +99,10 @@ describe("choices on a citation (US-102)", () => {
     const [choice] = records(project, "round_choice");
     expect(choice).toMatchObject({ action: "remove", citation: target.id!, claims: [claim], previous_source: source(project, "adair2017").id! });
     expect((choice!.recheck as JsonObject[]).some((r) => r.check === "takeover.removal" && r.outcome === "fail")).toBe(true);
-    // A round records no annotation, and every rule holds on what it wrote.
     expect(records(project, "annotation")).toEqual([]);
     expect(open(project, "record.valid")).toEqual([]);
     expect(roundsStatus(corpusOf(project), resultsOf(corpusOf(project))).left_uncited.map((u) => u.claim)).toEqual([claim]);
 
-    // Rewording the claim ends the report; nothing says it is then supported.
     withWriteLock(project.root, () => {
       const held = corpusOf(project).byId.get(claim)!;
       writeProjectFile(project.root, held.path, canonical({ ...held.data!, text: "A narrower claim." }));
@@ -175,7 +169,6 @@ describe("choices on a citation (US-102)", () => {
     expect(chapter(project).citations.find((c) => c.id === target.id)).toMatchObject({ key: "brel2001", locator: { value: "21" } });
     expect(records(project, "citation").find((c) => c.id === target.id)).toEqual(found);
     expect(made.choices[0]).toMatchObject({ previous_source: source(project, "adair2017").id, new_source: source(project, "brel2001").id });
-    // The new failure is shown with the recheck.
     expect(made.choices[0]!.recheck.some((r) => r.check === "source.held" && r.outcome === "fail")).toBe(true);
     expect(() => plan(project, { action: "repoint", citation: target.id!, source: "brel2001" })).toThrow("nothing to change");
     expect(() => plan(project, { action: "repoint", citation: target.id!, locator: "leaf-of=2" })).toThrow("--locator");
@@ -198,7 +191,6 @@ describe("choices on a citation (US-102)", () => {
 
     const brel = cites(project, "brel2001")[0]!;
     const made = choose(project, { action: "restore_text", citation: brel.id! });
-    // The whole marker goes, with a record of the choice for each citation it held.
     expect(made.choices.map((c) => c.action)).toEqual(["restore_text", "restore_text"]);
     expect(chapter(project).blocks.map((b) => b.text)).toContain("Others doubt it (cf. Brel 2001: 4-5; Corso 1999).");
     expect(made.retired.length).toBe(2);
@@ -249,7 +241,6 @@ describe("choices on a citation (US-102)", () => {
       expect(bind).toThrow(why!);
       expect(bind).toThrow(`line ${line}, column 5`);
     }
-    // Written as text, a backtick or a bracket does not stand in the way, and only the typed words change.
     const literal = sound.replace("The gate was", "The \\`gate\\` \\[old\\] was");
     writeFileSync(path, literal);
     const made = choose(project, { action: "bind", item: gate, source: "corso1999", prefix: "in" });
@@ -274,7 +265,6 @@ describe("choices on a citation (US-102)", () => {
     const found = open(project, "cite.key")[0]!;
     const made = choose(project, { action: "remove", finding: found.finding_key });
     expect(made.choices[0]).toMatchObject({ citation: found.subject, finding_key: found.finding_key });
-    // The item that named the citation is settled by the same choice.
     expect(made.choices[0]!.item).toBe(item(project, "(Dune 2010)"));
   });
 });
@@ -329,7 +319,6 @@ describe("bind and close (US-114)", () => {
     expect(written).toMatchObject({ key: "corso1999", prefix: "see the survey of", mode: "suppress-author" });
     expect(records(project, "citation").find((c) => c.id === written.id)).toMatchObject({ as_found: "(see the survey of 1999)", chapter: chapter(project).id });
     expect(open(project, "record.valid")).toEqual([]);
-    // restore_text takes it back.
     choose(project, { action: "restore_text", citation: written.id! });
     expect(chapter(project).blocks.map((b) => b.text)).toContain("A vague one stands (see the survey of 1999).");
   });
@@ -344,7 +333,6 @@ describe("bind and close (US-114)", () => {
     choose(project, { action: "bind", item: gate, source: "corso1999", prefix: "in", occurrence: 2 });
     expect(copy(project)).toMatch(/then \(in 1999\)\. So was the lock \[@corso1999 /);
 
-    // An item as takeover leaves one for a note it could bind to more than nothing.
     withWriteLock(project.root, () => writeProjectFile(project.root, "records/intake-items/itm-aaaaaaaaaaaa.json", canonical({
       schema: "stemma.record/0", kind: "intake_item", id: "itm-aaaaaaaaaaaa",
       created: { at: "2026-01-05T09:00:00Z", by: { kind: "software", name: "test" }, import: String(records(project, "import_batch")[0]!.id) },
@@ -376,7 +364,6 @@ describe("bind and close (US-114)", () => {
     const status = roundsStatus(corpusOf(project), resultsOf(corpusOf(project)));
     expect(status.causes.filter((c) => c.repeats).map((c) => c.entries.map((e) => e.id).sort())).toEqual([repeated]);
 
-    // A list entry takes the author's named source; one that cannot be written to fails the whole group.
     withWriteLock(project.root, () => writeProjectFile(project.root, "records/sources/src-bbbbbbbbbbbb.json", canonical({
       schema: "stemma.record/0", kind: "source", id: "src-bbbbbbbbbbbb", created: { at: "2026-01-05T10:00:00Z", by: { kind: "person", name: "A" } },
       type: "book", intake: "raw", admission: "candidate",
@@ -439,7 +426,6 @@ describe("the commands", () => {
     expect(done.out).toContain("before: ");
     expect(done.out).toContain("Claims with no citation after a removal");
     expect(command("check").out).toContain("takeover.removal");
-    // A new session sees the same: the choices are in the project files.
     const again = JSON.parse(command("rounds", "status", "--format", "json").out).rounds;
     expect([again.made.length, again.left_uncited.length]).toEqual([1, 1]);
     expect(digest()).toBe(hash);

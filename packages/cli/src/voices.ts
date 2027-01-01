@@ -1,6 +1,3 @@
-// The shipped voice profiles, built into the command line from the files the
-// plugin holds (CONTRACT-004 A). A released version is never edited: a change is
-// a new file, listed here beside the ones before it.
 import { parseShippedProfile, type ShippedProfile } from "@stemma/core";
 import academic1 from "../../../skills/stemma/voices/academic/1.md" with { type: "text" };
 import history1 from "../../../skills/stemma/voices/history/1.md" with { type: "text" };

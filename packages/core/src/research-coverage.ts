@@ -1,8 +1,3 @@
-// The coverage review (FR-18; SD-004 BR-409): the searches and decisions that
-// were logged, grouped by the language, period and region they were recorded
-// with. A value that is not recorded counts as unknown and is never worked out
-// from anything else. It covers what was logged and says nothing of the
-// literature.
 import { type Corpus, idOf, isObject, type JsonObject } from "@stemma/records";
 import { activeRecords } from "./corpus-index.ts";
 import { bibValue, compareLimits, type LimitReport } from "./research-record.ts";
@@ -34,17 +29,13 @@ export interface LoggedSearch extends LimitReport {
 
 export interface LoggedDecision { decision: string; source: string; outcome: string; decided: string; by: string; search?: string; reason?: string }
 
-/** One value and the searches recorded with it. `unknown` is the searches recorded with none. */
 export interface Group { values: { value: string; searches: string[] }[]; unknown: string[] }
 
 export interface CoverageReport {
   searches: LoggedSearch[];
   decisions: LoggedDecision[];
-  /** Searches outside the project only: a search of the project's own sources widens no coverage. */
   by: { language: Group; period: Group; region: Group };
-  /** Searches whose every recorded location failed or was not run, which are in no group. */
   nowhere: string[];
-  /** The works those searches found, by the language each source record states. */
   candidates_by_language: (Standing & { value: string; sources: number })[];
   candidates_unknown_language: Standing & { sources: number };
   statements: string[];

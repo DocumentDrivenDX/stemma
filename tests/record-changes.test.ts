@@ -1,6 +1,3 @@
-// `record edit`, `source admit` and `reject`, `key rename`, and the CSL and
-// decision record rules (FR-12, FR-17, FR-23; CONTRACT-001 C and G; CONTRACT-002
-// B3). All records are invented.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +21,6 @@ const token = () => `recordchange${String(++tokens).padStart(8, "0")}`;
 const base = (id: string, kind: string): Value => ({ schema: "stemma.record/0", id, kind, created: { at: AT, by: model } });
 const source = (id: string, key: string, more: Value = {}): Value =>
   ({ ...base(id, "source"), citation_key: key, type: "book", intake: "raw", admission: "candidate", title: { value: "An invented book" }, ...more });
-/** CONTRACT-001 E: a mark on the record as it is now. */
 const reviewed = (record: Value): Value => {
   const { review: _r, created: _c, ...content } = record;
   return { ...record, review: { state: "reviewed", content_sha256: digest(content), decided: { at: AT, by: person } } };
@@ -39,7 +35,6 @@ const project = (records: Value[], more: Partial<ProjectContent> = {}): ProjectC
   sources: [], manuscript: [], research: [], ...more,
 });
 const load = (records: Value[], more: Partial<ProjectContent> = {}): Corpus => loadCorpus(project(records, more));
-/** The records with these files written over or added. */
 const after = (records: Value[], files: { path: string; text: string }[]): Corpus => {
   const content = project(records);
   for (const file of files) {
@@ -97,7 +92,6 @@ describe("record edit and review marks (FR-23)", () => {
       ["clm-reviewed0", { set: { created: {} } }, "who made"],
       [BOOK, { set: { admission: "admitted" } }, "source admit"],
       [BOOK, { set: { citation_key: "other" } }, "key rename"],
-      // Dropping an alias would orphan citations, and adding one could take another source's key.
       [BOOK, { set: { key_aliases: ["jones2002"] } }, "key rename"],
       [BOOK, { unset: ["key_aliases"] }, "key rename"],
       ["dec-aaaaaaaa", { set: { reason: "later" } }, "history"],
@@ -136,7 +130,6 @@ describe("record edit and review marks (FR-23)", () => {
     const written = load(named, { manuscript: [{ path: `manuscript/${chapter}.md`, bytes: bytes(`# A chapter\n\nOne.[@adair id="cit-aaaaaaaa"]\n`) }] });
     const change = (corpus: Corpus, set: object) => () => planEdit({ corpus, id: "cit-aaaaaaaa", input: JSON.stringify({ set }), actor: person, now: NOW });
     expect(change(written, { key: "other" })).toThrow("chapter file");
-    // With no chapter naming it, the record is what is cited.
     expect(change(load(named), { key: "other" })().fields).toEqual(["key"]);
     const sentence = change(load(named), { sentence: { text: "  Another   sentence. " } })();
     expect(after(named, [sentence.record!]).byId.get("cit-aaaaaaaa")!.problems).toEqual([]);
@@ -157,7 +150,6 @@ describe("source admit and reject, and the decision rules (FR-17)", () => {
     expect(found(once, "record.valid").filter((r) => r.outcome !== "pass")).toEqual([]);
     expect(run(once).not_run.map((n) => n.check)).not.toContain("record.valid");
     expect(run(once).unreviewed.map((u) => u.reason)).not.toContain("not_admitted");
-    // A quarter of a second later the author changes their mind, and the history keeps both.
     const held = [...records, JSON.parse(first.files[0]!.text) as Value, JSON.parse(first.files[1]!.text) as Value].filter((r) => r !== records[0]);
     const second = decide(load(held), "rejected", new Date(NOW.getTime() + 250));
     expect(second.previous).toBe("admitted");
@@ -192,7 +184,6 @@ describe("source admit and reject, and the decision rules (FR-17)", () => {
     expect([problem!.reason_code, problem!.open, value(problem!, "points_at")]).toEqual(["admission_disagrees", true, "records/decisions/dec-aaaaaaaa.json"]);
     expect(exportGraph(corpus, { version: "0" }).projection.entities.map((e) => e.key)).toContain(BOOK);
     expect(found(corpus, "cite.key").map((r) => r.outcome)).toEqual(["pass"]);
-    // With no decision record, what the source says stands.
     expect(load([source(BOOK, "adair", { admission: "admitted" })]).byId.get(BOOK)!.problems).toEqual([]);
   });
 });
@@ -233,7 +224,6 @@ describe("key rename (CONTRACT-001 C)", () => {
       expect(plan("adair2017")).toThrow("records/sources/src-dddddddd.json");
       expect(plan("adair-old")().aliases).toEqual(["adair"]);
     }
-    // A file of another kind that cannot be read holds no source's key.
     const elsewhere = after(records, [{ path: "records/notes/nte-aaaaaaaa.json", text: "{" }]);
     expect(planKeyRename(elsewhere, { source: "adair", key: "adair2017", actor: person, now: NOW }).key).toBe("adair2017");
   });
@@ -285,7 +275,6 @@ describe("CSL names (FR-12)", () => {
       ["csl_term", true, "/locator/label"], ["csl_term", true, "/locator_label"], ["csl_term", true, "/type"],
     ]);
     for (const problem of problems) expect(problem.suggestions.join(" ")).toContain("record edit");
-    // Nothing is left out of what is made from the records.
     expect(exportGraph(corpus, { version: "0" }).projection.entities.map((e) => e.key).sort()).toEqual(["cit-aaaaaaaa", BOOK]);
   });
 
@@ -298,7 +287,6 @@ describe("CSL names (FR-12)", () => {
     const imported = source(BOOK, "adair", { type: "xdata", legacy: [{ import: "imp-aaaaaaaa", ordinal: 0, native_type: "XData", fields: [] }] });
     const batch = { ...base("imp-aaaaaaaa", "import_batch"), format: "biblatex" };
     expect(load([imported, batch]).byId.get(BOOK)!.problems.filter((p) => p.reason === "csl_term")).toEqual([]);
-    // An import explains only the type it kept: another one is reported.
     expect(load([{ ...imported, type: "web-page" }, batch]).byId.get(BOOK)!.problems.map((p) => p.code)).toContain("unknown_csl_type");
   });
 
@@ -358,7 +346,6 @@ describe("the command line", () => {
     const edited = command("record", "edit", BOOK, "--input", input({ set: { title: { value: "A better title" } } }), "--actor", "person:A");
     expect([edited.code, edited.err]).toEqual([0, ""]);
     expect(edited.out).toContain(`Changed ${BOOK} (source): title`);
-    // A kept mark rests on the actor as given, so the output names it.
     const added = command("record", "add", "claim", "--input", input({ id: "clm-reviewed0", text: "A claim", role: "claim", review: { state: "reviewed" } }), "--actor", "person:A");
     expect(added.err).toBe("");
     const kept = command("record", "edit", "clm-reviewed0", "--input", input({ set: { text: "A narrower claim" } }), "--actor", "person:Someone Else");
@@ -379,13 +366,11 @@ describe("the command line", () => {
       return child.exited;
     };
     for (const key of ["shared1", "shared2"]) {
-      // Each is refused as busy (3) or as a held key (5) unless it was first.
       const codes = await Promise.all([rename(BOOK, key), rename(other, key)]);
       expect(codes.filter((code) => code === 0).length).toBeLessThanOrEqual(1);
       const holders = [BOOK, other].map((id) => stored(recordPath("source", id))).filter((s) => [s.citation_key, ...((s.key_aliases as string[]) ?? [])].includes(key));
       expect(holders.length).toBeLessThanOrEqual(1);
     }
-    // While another running command holds the lock, a rename reads and writes nothing.
     mkdirSync(join(root, ".stemma"), { recursive: true });
     writeFileSync(join(root, ".stemma/write.lock"), `${process.pid}\n`);
     expect(command("key", "rename", other, "brel2003", "--actor", "person:A").code).toBe(3);

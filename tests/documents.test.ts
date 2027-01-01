@@ -1,6 +1,3 @@
-// The documents view's data (CONTRACT-005 O): each source as a document, with
-// its passages and what uses each; the text it shows, from the source views or
-// from the files; the served calls; and the view's routes.
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import {
@@ -24,7 +21,6 @@ const reefs = () => {
 const made = reefs();
 const views = new Map(Object.entries(made.out.sourceViews));
 const viewOf = (id: string) => views.get(id);
-/** Every passage of every source, with its source. */
 const everyPassage = () => made.documents.page({ limit: MOST_DOCUMENT_ROWS }).sources.flatMap((s) => made.documents.document(s.id)!.passages.map((p) => ({ source: s.id, p })));
 
 describe("each source as a document", () => {
@@ -60,7 +56,6 @@ describe("each source as a document", () => {
         for (const note of use!.notes) expect(manuscript.notes.some((n) => n.number === note)).toBe(true);
       }
     }
-    // Each citation record and each note that names a passage is listed under it, with the claims the note is evidence for.
     const citations = made.records.filter((r) => r.relationship === "citationPassagePassage");
     for (const link of citations) expect(everyPassage().find(({ p }) => p.id === link.target)!.p.citations.some((c) => c.id === link.source)).toBe(true);
   });
@@ -103,7 +98,6 @@ describe("each source as a document", () => {
   });
 });
 
-/** Each mark's words are exactly what the passage's own view quotes. */
 function marksAreQuoted(text: DocumentText, passages: DocumentPassage[]) {
   let marks = 0;
   for (const part of text.parts) {
@@ -159,7 +153,6 @@ describe("the text a document shows", () => {
       source_text: { id: "txt-a", method: "m", level: "l", paged: true, coverage: "all" },
     });
     const passage = (id: string, start: number, end: number): DocumentPassage => ({ id, text: "txt-a", anchor: [{ index: 3, stream: "main", start, end }], report: [], chapters: [], citations: [], notes: [] });
-    // The page: "Xaaa🙂bbbbCCCCddddEEEEffff…", in code points; the emoji is two UTF-16 units.
     const ps = [passage("psg-1", 5, 9), passage("psg-2", 17, 21), passage("psg-3", 40, 41)];
     const given = new Map<string, SourceView | undefined>([
       ["psg-1", view("psg-1", segment("aaa🙂", "bbbb", "CCCCdd", { trimmed_before: true }))],
@@ -172,7 +165,6 @@ describe("the text a document shows", () => {
     expect(runs.map((r) => ("gap" in r ? r.gap : r.text))).toEqual(["before", "aaa🙂bbbbCCCCddddEEEEff", "between", "xyz", "after"]);
     const joined = runs[1] as { text: string; marks: { passage: string; from: number; to: number }[] };
     expect(joined.marks.map((m) => joined.text.slice(m.from, m.to))).toEqual(["bbbb", "EEEE"]);
-    // Where two stretches disagree about the text they share, they are not joined.
     given.set("psg-2", view("psg-2", segment("CCCCdXdd", "EEEE", "ff")));
     expect(excerptText("txt-a", ps, given).parts[0]!.runs.filter((r) => "gap" in r && r.gap === "between")).toHaveLength(2);
   });
@@ -214,7 +206,6 @@ describe("the served calls", () => {
     expect((await result(answer("document", { passage: document.passages[0]!.id }))).json.result).toEqual(document);
     expect((await result(answer("document", { id: "src-nosuch" }))).json.result).toBeNull();
     expect((await result(answer("document-text", { source: first.id, text: document.files[0]!.id }))).json.result).toEqual({ text: "x", whole: true, parts: [] });
-    // A source file of another source is not read.
     const other = made.documents.page({ limit: MOST_DOCUMENT_ROWS }).sources.map((s) => made.documents.document(s.id)!).find((d) => d.source.id !== first.id && d.files.length > 0)!;
     expect((await result(answer("document-text", { source: first.id, text: other.files[0]!.id }))).json.result).toBeNull();
   });
@@ -231,7 +222,6 @@ describe("the served calls", () => {
     const first = made.documents.document(made.documents.page({ limit: 1 }).sources[0]!.id)!;
     const stale = await result(answer("document-text", { source: first.source.id, text: first.files[0]!.id }));
     expect([stale.status, stale.json.error?.code]).toEqual([503, "index_stale"]);
-    // Without a reader of files, the page shows what the source views hold.
     expect((await result((await data())("document-text", { source: first.source.id, text: first.files[0]!.id }))).json.result).toBeNull();
   });
 });

@@ -1,13 +1,7 @@
-// What an image file is, read from its bytes with no image library (CONTRACT-006
-// G, "Images"): its format and size, the metadata it holds by kind, what a
-// vector drawing would lose, and a copy without the metadata a PDF would
-// otherwise carry. Nothing here changes a file: a copy is new bytes. What is
-// read from an image is untrusted: every offset is checked and nothing is run.
 import { inflateSync } from "node:zlib";
 
 export type ImageFormat = "png" | "jpeg" | "gif" | "webp" | "svg" | "pdf" | "tiff" | "eps";
 
-/** The formats the pinned Typst reads itself, so that they are placed with no conversion. */
 export const PLACED_FORMATS: readonly ImageFormat[] = ["png", "jpeg", "gif", "webp", "svg", "pdf"];
 export const RASTER_FORMATS: readonly ImageFormat[] = ["png", "jpeg", "gif", "webp", "tiff"];
 
@@ -16,10 +10,8 @@ export const MEDIA_TYPES: Record<ImageFormat, string[]> = {
   tiff: ["image/tiff"], eps: ["application/postscript", "application/eps", "image/eps", "image/x-eps"],
 };
 
-/** The largest side of a picture that is placed (a design assumption of SD-008). */
 export const MOST_PIXELS = 20_000;
 
-// What metadata can tell, by kind. Values are never reported.
 export const METADATA_KINDS = {
   gps: "a GPS position",
   place_names: "the names of places",
@@ -35,46 +27,34 @@ export const METADATA_KINDS = {
   other: "other embedded data that was not decoded",
 } as const;
 export type MetadataKind = keyof typeof METADATA_KINDS;
-/** The kinds that say where something was. */
 export const PLACE_METADATA: readonly MetadataKind[] = ["gps", "place_names"];
-/** The kinds that can say who or what, beyond when and with which program. */
 export const PERSONAL_METADATA: readonly MetadataKind[] = ["person", "serial", "text", "thumbnail", "maker_note", "file_path", "appended"];
 
 export interface Metadata {
   kinds: Set<MetadataKind>;
-  /** Positions in degrees, for comparing with stored restricted values only. Never printed. */
   positions: [number, number][];
-  /** The metadata's own words, for the same comparison only. Never printed. */
   strings: string[];
 }
 
 export interface VectorFacts {
-  /** The file names another file or address to load: such a drawing is not placed. */
   external: boolean;
-  /** What the pinned typesetter would draw as pixels, drop, or may set in another face, in plain words. */
   rasterized: string[];
   dropped: string[];
-  /** The font families the drawing's text names; empty names for text that names none. Undefined where it has no text. */
   text?: string[];
-  /** It holds pictures made of pixels, whose resolution is not worked out. */
   pictures: boolean;
 }
 
 export interface ImageFacts {
   format: ImageFormat;
-  /** Pixels for a raster picture, and the drawing's own units for a vector one, as it is shown: turned as its orientation says. */
   width?: number;
   height?: number;
-  /** The Exif orientation, 1 to 8. */
   orientation: number;
-  /** For a raster picture: its colour channels and bits for each, whether it is CMYK, and how many pictures the file holds. */
   channels?: number;
   bits?: number;
   cmyk?: boolean;
   pages?: number;
   metadata: Metadata;
   vector?: VectorFacts;
-  /** Why the file cannot be read as the format its start says it is. */
   broken?: string;
 }
 
@@ -104,7 +84,6 @@ const concat = (parts: Uint8Array[]): Uint8Array => {
   return out;
 };
 
-/** The format a file's first bytes show, whatever its name says. */
 export function imageFormat(bytes: Uint8Array): ImageFormat | undefined {
   if (bytes[0] === 0x89 && starts(bytes, "PNG", 1)) return "png";
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpeg";
@@ -116,8 +95,6 @@ export function imageFormat(bytes: Uint8Array): ImageFormat | undefined {
   const head = ascii(bytes, 0, 65_536).replace(/^ï»¿/, "").trimStart();
   return head.startsWith("<") && /<(?:[\w.-]+:)?svg[\s/>]/.test(head) ? "svg" : undefined;
 }
-
-// Exif, which is a TIFF directory; also the directories of a TIFF file itself.
 
 interface IfdEntry { tag: number; type: number; count: number; at: number; length: number }
 const TYPE_SIZES: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
@@ -141,7 +118,6 @@ function readIfd(bytes: Uint8Array, at: number, little: boolean): { entries: Map
 const numberOf = (bytes: Uint8Array, entry: IfdEntry | undefined, little: boolean): number | undefined =>
   entry && entry.count > 0 ? uint(bytes, entry.at, Math.min(TYPE_SIZES[entry.type] ?? 1, 4), little) : undefined;
 
-/** Degrees from the three rationals of a GPS latitude or longitude. */
 function degrees(bytes: Uint8Array, entry: IfdEntry | undefined, little: boolean): number | undefined {
   if (!entry || entry.type !== 5 || entry.count < 1) return undefined;
   let total = 0;
@@ -153,7 +129,6 @@ function degrees(bytes: Uint8Array, entry: IfdEntry | undefined, little: boolean
   return total;
 }
 
-/** The tags that tell something, by the directory they stand in. */
 const TOLD_TAGS: Record<number, MetadataKind> = {
   0x010e: "text", 0x010f: "device", 0x0110: "device", 0x0131: "device", 0x013c: "device", 0x0132: "date", 0x013b: "person", 0x8298: "person",
   0x9c9b: "text", 0x9c9c: "text", 0x9c9d: "person", 0x9c9e: "text", 0x9c9f: "text",
@@ -165,7 +140,6 @@ function tellTags(bytes: Uint8Array, entries: Map<number, IfdEntry>, told: Metad
     const kind = TOLD_TAGS[entry.tag];
     if (kind === undefined || entry.length === 0) continue;
     const held = bytes.subarray(entry.at, entry.at + entry.length);
-    // A field of blanks says nothing.
     if (held.every((b) => b === 0 || b === 0x20)) continue;
     told.kinds.add(kind);
     if (kind === "text" || kind === "person") keep(told, entry.tag >= 0x9c9b && entry.tag <= 0x9c9f ? new TextDecoder("utf-16le").decode(held) : utf8(held));
@@ -174,7 +148,6 @@ function tellTags(bytes: Uint8Array, entries: Map<number, IfdEntry>, told: Metad
 
 interface Tiff { entries: Map<number, IfdEntry>; next: number; little: boolean }
 
-/** Reads a TIFF structure, telling what its tags say. Undefined where it is none. */
 function readTiffStructure(bytes: Uint8Array, told: Metadata): Tiff | undefined {
   const little = starts(bytes, "II");
   if ((!little && !starts(bytes, "MM")) || uint(bytes, 2, 2, little) !== 42) return undefined;
@@ -186,7 +159,6 @@ function readTiffStructure(bytes: Uint8Array, told: Metadata): Tiff | undefined 
   const gpsAt = numberOf(bytes, entries.get(0x8825), little);
   if (gpsAt !== undefined) {
     const gps = readIfd(bytes, gpsAt, little).entries;
-    // Tag 0 is only the version of the block.
     if ([...gps.keys()].some((tag) => tag !== 0)) told.kinds.add("gps");
     for (const [latRef, lat, lonRef, lon] of [[1, 2, 3, 4], [19, 20, 21, 22]] as const) {
       const north = degrees(bytes, gps.get(lat), little);
@@ -210,7 +182,6 @@ const orientationOf = (bytes: Uint8Array, tiff: Tiff): number => {
   return value >= 1 && value <= 8 ? value : 1;
 };
 
-/** An Exif block: its tags, a preview picture where it holds one, and its orientation. */
 function tellExif(bytes: Uint8Array, told: Metadata): number {
   const tiff = readTiffStructure(bytes, told);
   if (!tiff) {
@@ -231,7 +202,6 @@ const XMP_NAMES: [RegExp, MetadataKind][] = [
   [/(?:xmp:(?:CreateDate|ModifyDate)|photoshop:DateCreated|exif:DateTimeOriginal|dc:date)\b/, "date"],
 ];
 
-/** An XMP packet, which is XML: the kinds its property names show, and its positions. */
 function tellXmp(text: string, told: Metadata): void {
   let any = false;
   for (const [pattern, kind] of XMP_NAMES) {
@@ -257,7 +227,6 @@ const IPTC_KINDS: Record<number, MetadataKind> = {
   122: "person", 90: "place_names", 92: "place_names", 95: "place_names", 100: "place_names", 101: "place_names", 26: "place_names", 27: "place_names",
 };
 
-/** IPTC records of the picture, wherever they are wrapped: each starts with the bytes 1C 02. */
 function tellIptc(bytes: Uint8Array, told: Metadata): void {
   for (let at = 0; at + 5 <= bytes.length; ) {
     if (bytes[at] !== 0x1c || bytes[at + 1] !== 0x02) {
@@ -274,11 +243,8 @@ function tellIptc(bytes: Uint8Array, told: Metadata): void {
   }
 }
 
-// JPEG: a chain of segments, then the picture's coded data with more segments between its scans.
-
 interface Segment { marker: number; at: number; end: number; data: Uint8Array }
 
-/** The segments of the JPEG that starts at `from`, and where its end mark ends. Undefined where the chain breaks. */
 function jpegSegments(bytes: Uint8Array, from = 0): { segments: Segment[]; scans: [number, number][]; end: number } | undefined {
   if (bytes[from] !== 0xff || bytes[from + 1] !== 0xd8) return undefined;
   const segments: Segment[] = [];
@@ -303,7 +269,6 @@ function jpegSegments(bytes: Uint8Array, from = 0): { segments: Segment[]; scans
     segments.push({ marker, at, end, data: bytes.subarray(at + 4, end) });
     at = end;
     if (marker !== 0xda) continue;
-    // Coded data: it ends at a marker that is neither a stuffed byte nor a restart.
     let next = at;
     while (next + 1 < bytes.length) {
       next = bytes.indexOf(0xff, next);
@@ -322,20 +287,14 @@ const EXIF_HEAD = "Exif\0\0";
 const XMP_HEAD = "http://ns.adobe.com/xap/1.0/\0";
 const FRAME_MARKERS = [0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf];
 
-/** A JFIF header without a preview: its name, version, density, and a preview of 0 by 0 pixels. */
 const JFIF_BYTES = 14;
 const isJfif = (s: Segment): boolean => s.marker === 0xe0 && starts(s.data, "JFIF\0") && s.data.length >= JFIF_BYTES;
 
-/** Whether a segment is one a copy keeps: not an application's own data or a comment. JFIF's header, a colour profile and Adobe's colour transform are needed to draw it. */
 const needed = (s: Segment): boolean => (s.marker < 0xe0 || s.marker > 0xef) && s.marker !== 0xfe
   || isJfif(s)
   || s.marker === 0xe2 && starts(s.data, "ICC_PROFILE\0")
   || s.marker === 0xee && starts(s.data, "Adobe");
 
-/**
- * An APP0 segment. A JFIF header can carry a small preview after it, and a JFXX
- * segment is a preview or more of one. Neither is needed to draw the picture.
- */
 function tellApp0(s: Segment, told: Metadata): void {
   if (isJfif(s)) {
     if (s.data[12] !== 0 && s.data[13] !== 0) told.kinds.add("thumbnail");
@@ -344,14 +303,12 @@ function tellApp0(s: Segment, told: Metadata): void {
   else if (s.data.some((b) => b !== 0)) told.kinds.add("other");
 }
 
-/** A kept segment as a copy holds it: a JFIF header ends at its 16th byte, with no preview. */
 function copied(bytes: Uint8Array, s: Segment): Uint8Array {
   if (!isJfif(s)) return bytes.subarray(s.at, s.end);
   return concat([new Uint8Array([0xff, 0xe0, 0, JFIF_BYTES + 2]), s.data.subarray(0, JFIF_BYTES - 2), new Uint8Array(2)]);
 }
 
 function tellSegment(s: Segment, told: Metadata): number | undefined {
-  // A segment overwritten with zeros says nothing.
   if (!needed(s) && s.data.every((b) => b === 0)) return undefined;
   if (s.marker === 0xe0) {
     tellApp0(s, told);
@@ -389,12 +346,10 @@ function inspectJpeg(bytes: Uint8Array, facts: ImageFacts): void {
   if (!facts.width || !facts.height) facts.broken = "it states no size";
 }
 
-/** The smallest Exif block that says only how the picture is turned, which the typesetter follows. */
 const orientationOnly = (orientation: number): Uint8Array => new Uint8Array([
   0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0,
 ]);
 
-/** A copy of a JPEG with the same coded picture, byte for byte, and without its metadata. */
 function stripJpeg(bytes: Uint8Array, orientation: number): Uint8Array | undefined {
   const read = jpegSegments(bytes);
   if (!read) return undefined;
@@ -413,7 +368,6 @@ function stripJpeg(bytes: Uint8Array, orientation: number): Uint8Array | undefin
   ]);
 }
 
-/** Where JPEG pictures stand in other bytes, such as those a PDF holds as they are. */
 function* jpegsWithin(bytes: Uint8Array): Generator<Segment[]> {
   for (let at = bytes.indexOf(0xff); at >= 0 && at + 3 < bytes.length; at = bytes.indexOf(0xff, at + 1)) {
     if (bytes[at + 1] !== 0xd8 || bytes[at + 2] !== 0xff) continue;
@@ -424,18 +378,11 @@ function* jpegsWithin(bytes: Uint8Array): Generator<Segment[]> {
   }
 }
 
-/**
- * A copy of the same length in which the metadata of every JPEG found as it
- * stands is overwritten with zeros, so that nothing that counts bytes breaks.
- * Orientation goes with it: a PDF takes no turning from a picture's metadata.
- * A picture a PDF holds compressed a second time is not reached.
- */
 export function blankEmbeddedMetadata(bytes: Uint8Array): Uint8Array {
   const out = new Uint8Array(bytes);
   for (const segments of jpegsWithin(bytes)) {
     for (const segment of segments) {
       if (!needed(segment)) out.fill(0, segment.at + 4, segment.end);
-      // The preview's size and pixels, which stand after the rest of a JFIF header.
       else if (isJfif(segment)) out.fill(0, segment.at + 4 + JFIF_BYTES - 2, segment.end);
     }
   }
@@ -452,11 +399,6 @@ const inflated = (bytes: Uint8Array): Uint8Array | undefined => {
   }
 };
 
-/**
- * The metadata of the JPEG pictures held in a PDF's bytes, as they stand or
- * (`compressed`) also inside its compressed streams. It looks at no other
- * metadata of the PDF.
- */
 export function embeddedPictureMetadata(bytes: Uint8Array, compressed = false): Metadata {
   const told = emptyMetadata();
   const look = (held: Uint8Array) => {
@@ -476,8 +418,6 @@ export function embeddedPictureMetadata(bytes: Uint8Array, compressed = false): 
   return told;
 }
 
-// PNG: a chain of named chunks.
-
 interface Chunk { name: string; at: number; end: number; data: Uint8Array }
 
 function pngChunks(bytes: Uint8Array): { chunks: Chunk[]; end: number } | undefined {
@@ -493,10 +433,8 @@ function pngChunks(bytes: Uint8Array): { chunks: Chunk[]; end: number } | undefi
   return undefined;
 }
 
-/** The chunks that say how the picture is drawn. Every other one is left out of a copy. */
 const PNG_DRAWN = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "cHRM", "gAMA", "iCCP", "sBIT", "sRGB", "cICP", "bKGD", "pHYs", "hIST", "sPLT", "acTL", "fcTL", "fdAT"]);
 
-/** One text chunk: its keyword, and its words where they can be had. */
 function pngText(chunk: Chunk): { keyword: string; text: string } | undefined {
   const zero = chunk.data.indexOf(0);
   if (zero < 0) return undefined;
@@ -523,7 +461,6 @@ function tellPngText(chunk: Chunk, told: Metadata): void {
   const { keyword, text } = found;
   const profile = /^Raw profile type (exif|iptc|xmp|app1|8bim)$/i.exec(keyword);
   if (profile) {
-    // ImageMagick writes a profile as its name, its length, and then hexadecimal.
     const hex = text.trim().split(/\n/).slice(2).join("").replace(/\s/g, "");
     const held = new Uint8Array(Buffer.from(hex, "hex"));
     if (starts(held, EXIF_HEAD)) tellExif(held.subarray(EXIF_HEAD.length), told);
@@ -570,7 +507,6 @@ const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
 const crc = (bytes: Uint8Array): number => (bytes.reduce((c, b) => CRC_TABLE[(c ^ b) & 0xff]! ^ (c >>> 8), 0xffffffff) ^ 0xffffffff) >>> 0;
 const word = (n: number): Uint8Array => new Uint8Array([n >>> 24, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff]);
 
-/** A copy of a PNG with the same pixel chunks, byte for byte, and without its metadata. */
 function stripPng(bytes: Uint8Array, orientation: number): Uint8Array | undefined {
   const read = pngChunks(bytes);
   if (!read) return undefined;
@@ -583,8 +519,6 @@ function stripPng(bytes: Uint8Array, orientation: number): Uint8Array | undefine
   return concat([bytes.subarray(0, 8), ...kept]);
 }
 
-// GIF and WebP. The typesetter decodes both and carries none of their metadata.
-
 function inspectGif(bytes: Uint8Array, facts: ImageFacts): void {
   facts.width = uint(bytes, 6, 2, true);
   facts.height = uint(bytes, 8, 2, true);
@@ -593,7 +527,6 @@ function inspectGif(bytes: Uint8Array, facts: ImageFacts): void {
   let pages = 0;
   const table = (flags: number) => (flags & 0x80 ? 3 * 2 ** ((flags & 7) + 1) : 0);
   let at = 13 + table(bytes[10] ?? 0);
-  /** The sub-blocks from `at`, each with its length first, up to an empty one. */
   const blocks = (): Uint8Array => {
     const held: Uint8Array[] = [];
     while (at < bytes.length && bytes[at] !== 0) {
@@ -613,7 +546,6 @@ function inspectGif(bytes: Uint8Array, facts: ImageFacts): void {
       at += 2;
       const xmp = label === 0xff && starts(bytes, "XMP DataXMP", at + 1);
       if (xmp) {
-        // The packet is written as it stands, not in sub-blocks, so it is read up to its own end.
         const from = at + 12;
         const held = ascii(bytes, from, bytes.length);
         const end = held.indexOf("<?xpacket end");
@@ -682,7 +614,6 @@ function inspectTiff(bytes: Uint8Array, facts: ImageFacts): void {
   for (let next = tiff.next; next !== 0 && !seen.has(next) && seen.size < 1000; ) {
     seen.add(next);
     const page = readIfd(bytes, next, tiff.little);
-    // A directory marked as a smaller copy of another is not a picture of its own.
     if (page.entries.size > 0 && ((numberOf(bytes, page.entries.get(0x00fe), tiff.little) ?? 0) & 1) === 0) pages++;
     else if (page.entries.size > 0) facts.metadata.kinds.add("thumbnail");
     next = page.next;
@@ -707,9 +638,6 @@ function inspectEps(bytes: Uint8Array, facts: ImageFacts): void {
   }
 }
 
-// SVG, which is XML. It is read with a small tag reader: what keeps the build
-// inside its own folder is the typesetter's root, not this reader.
-
 interface Tag { name: string; attributes: [string, string][]; closing: boolean; at: number; end: number }
 
 const XML_NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
@@ -719,7 +647,6 @@ const unescaped = (value: string): string => value.replace(/&(#x[0-9a-fA-F]+|#\d
   return code <= 0x10ffff ? String.fromCodePoint(code) : all;
 });
 
-/** Comments, CDATA and processing instructions, with their places kept so that offsets still hold. */
 const SKIPPED = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>/g;
 
 function tags(text: string): Tag[] {
@@ -735,7 +662,6 @@ function tags(text: string): Tag[] {
 
 const local = (name: string): string => name.slice(name.indexOf(":") + 1);
 const attribute = (tag: Tag, name: string): string | undefined => tag.attributes.find(([n]) => n === name)?.[1];
-/** The elements whose `href` the typesetter loads. */
 const LOADS = new Set(["image", "feImage", "use"]);
 const DATA_PICTURE = /^data:image\/(png|jpe?g|gif|webp)[;,]/i;
 
@@ -753,7 +679,6 @@ function inspectSvg(bytes: Uint8Array, facts: ImageFacts): void {
   const text = utf8(bytes);
   const vector: VectorFacts = { external: false, rasterized: [], dropped: [], pictures: false };
   facts.vector = vector;
-  // An entity of the file's own could write any reference in another form.
   if (/<!ENTITY/i.test(text)) facts.broken = "it declares XML entities of its own, which Stemma does not follow";
   const found = tags(text);
   const root = found.find((t) => local(t.name) === "svg" && !t.closing);
@@ -809,13 +734,11 @@ function inspectSvg(bytes: Uint8Array, facts: ImageFacts): void {
   if (texts) vector.text = [...families].filter((f) => f !== "");
 }
 
-/** The bytes of a picture an SVG holds in a `data:` address written in base64. */
 function dataPicture(address: string): { type: string; bytes: Uint8Array } | undefined {
   const found = /^data:(image\/[a-z+.-]+)(?:;[^;,]*)*;base64,([A-Za-z0-9+/=\s]*)$/i.exec(address);
   return found ? { type: found[1]!.toLowerCase(), bytes: new Uint8Array(Buffer.from(found[2]!, "base64")) } : undefined;
 }
 
-/** A copy of an SVG whose embedded JPEG and PNG pictures are without their metadata. The typesetter carries no other metadata of an SVG. */
 function stripSvg(bytes: Uint8Array): Uint8Array | undefined {
   const text = utf8(bytes);
   let out = "";
@@ -845,7 +768,6 @@ function stripSvg(bytes: Uint8Array): Uint8Array | undefined {
   return from === 0 ? bytes : new TextEncoder().encode(out + text.slice(from));
 }
 
-/** What a file is, or undefined where it is none of the formats Stemma reads. */
 export function imageFacts(bytes: Uint8Array): ImageFacts | undefined {
   const format = imageFormat(bytes);
   if (!format) return undefined;
@@ -858,17 +780,10 @@ export function imageFacts(bytes: Uint8Array): ImageFacts | undefined {
   else if (format === "eps") inspectEps(bytes, facts);
   else if (format === "svg") inspectSvg(bytes, facts);
   else facts.metadata = embeddedPictureMetadata(bytes);
-  // A picture turned a quarter is as wide as it was high.
   if (facts.orientation >= 5 && facts.width && facts.height) [facts.width, facts.height] = [facts.height, facts.width];
   return facts;
 }
 
-/**
- * The copy of a file that a PDF is made from: the same picture, not resampled or
- * coded again, without the metadata the typesetter would carry into the PDF.
- * Undefined where no such copy can be made, so that the file is not placed. The
- * file itself is never changed.
- */
 export function placedCopy(bytes: Uint8Array, facts: ImageFacts): Uint8Array | undefined {
   if (facts.broken !== undefined) return undefined;
   if (facts.format === "jpeg") return stripJpeg(bytes, facts.orientation);
@@ -878,6 +793,5 @@ export function placedCopy(bytes: Uint8Array, facts: ImageFacts): Uint8Array | u
   return facts.format === "gif" || facts.format === "webp" ? bytes : undefined;
 }
 
-/** The kinds a picture's metadata tells, in plain words and in a fixed order. Never a value. */
 export const toldKinds = (metadata: Metadata): string[] => (Object.keys(METADATA_KINDS) as MetadataKind[])
   .filter((kind) => metadata.kinds.has(kind)).map((kind) => METADATA_KINDS[kind]);

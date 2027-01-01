@@ -4,7 +4,6 @@
 @import "./tokens.css";
 @import "./report.css";
 
-/* No Tailwind default palette: every color is a role token. */
 @theme inline {
   --color-*: initial;
   --color-ground: var(--arras-color-ground);
@@ -23,8 +22,6 @@
   --radius-card: var(--arras-radius-card);
 }
 
-/* The page is set like an edition: a margin for headings and labels, a text
-   column beside it. The margin folds away below 56rem. */
 @layer base {
   body { background: var(--arras-color-ground); color: var(--arras-color-text); font: 400 1rem/1.65 var(--stm-font-sans); }
   h1, h2, h3 { font-family: var(--stm-font-serif); font-optical-sizing: auto; font-weight: 600; line-height: 1.2; text-wrap: balance; }
@@ -43,7 +40,6 @@
   .skip { position: absolute; left: var(--stm-space-2); top: var(--stm-space-2); background: var(--arras-color-surface); padding: var(--stm-space-2) var(--stm-space-4); transform: translateY(-200%); z-index: 10; }
   .skip:focus { transform: none; }
 
-  /* Frame */
   .shell { width: 100%; max-width: 70rem; margin-inline: auto; padding-inline: 1rem; }
   @media (min-width: 40rem) { .shell { padding-inline: 2rem; } }
   .masthead { background: var(--arras-color-surface); border-bottom: 1px solid var(--arras-color-border); }
@@ -62,8 +58,6 @@
   .colophon .shell { padding-block: 1.5rem 2rem; }
   .colophon p + p { margin-top: var(--stm-space-2); }
 
-  /* A page opens on the surface color, across the whole window and joined to
-     the header. The spread shadow, cut to the sides, only widens the fill. */
   .opening, .hero { background: var(--arras-color-surface); box-shadow: 0 0 0 100vmax var(--arras-color-surface); clip-path: inset(0 -100vmax); border-bottom: 1px solid var(--arras-color-border); }
   .opening { padding-block: 2.75rem 2.25rem; margin-bottom: 1rem; }
   .opening-text { min-width: 0; }
@@ -71,7 +65,6 @@
   .opening h1 { max-width: 24ch; }
   .opening .numbers { padding-top: var(--stm-space-2); }
 
-  /* The first page: the title, and beside it from 62rem one footnote traced back. */
   .hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; align-items: center; padding-block: 2.5rem 3rem; margin-bottom: 1rem; }
   .hero-text { min-width: 0; }
   .hero-text > * + * { margin-top: 1.5rem; }
@@ -80,8 +73,6 @@
     .hero { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); column-gap: 3.5rem; padding-block: 3.5rem; }
   }
 
-  /* The traced footnote: a line of descent, as in the mark. The filled node is
-     the original, which the rest descend from; the sentence is the largest. */
   .trace { font-size: 0.875rem; line-height: 1.5; }
   .plate.trace { background: var(--arras-color-ground); padding: 1.5rem 1.25rem var(--stm-space-4); }
   .trace li { position: relative; padding: 0 0 1.25rem 2rem; }
@@ -99,7 +90,7 @@
 
   .statement { font: 400 clamp(1.375rem, 3vw, 1.75rem)/1.4 var(--stm-font-serif); text-wrap: pretty; }
   .band-body > p.statement { max-width: 36rem; }
-  /* A numbered sequence: the three steps happen in this order. */
+
   .steps { counter-reset: step; }
   .steps li { counter-increment: step; display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); column-gap: var(--stm-space-4); padding-block: var(--stm-space-4); border-top: 1px solid var(--arras-color-border); }
   .steps li:first-child { border-top: 0; padding-top: 0; }
@@ -110,7 +101,7 @@
   .steps .ask span { display: block; font: 650 0.8125rem/1.6 var(--stm-font-sans); color: var(--arras-color-text-muted); }
   .steps .more, .steps .excerpt { margin-top: var(--stm-space-3); }
   .steps .more p.record { overflow-wrap: anywhere; }
-  /* A section that needs the whole width, for the drawing. */
+
   .spread { border-top: 1px solid var(--arras-color-border); padding-block: 3rem; }
   .spread > * + * { margin-top: var(--stm-space-4); }
   .spread > p { max-width: 40rem; }
@@ -118,13 +109,11 @@
   .page { counter-reset: plate; }
   .numeral { display: block; font: 400 2.5rem/1 var(--stm-font-serif); color: var(--arras-color-text-muted); margin-bottom: var(--stm-space-2); }
 
-  /* Plates: the tinted panel a full-width figure sits in. Numbered on each page. */
   .plate { padding: var(--stm-space-3); background: var(--arras-color-surface); border: 1px solid var(--arras-color-border); border-radius: var(--arras-radius-card); }
   @media (min-width: 40rem) { .plate { padding: var(--stm-space-4) 1.25rem; } }
   .plate > figcaption { max-width: 44rem; margin-top: var(--stm-space-4); font-size: 0.8125rem; line-height: 1.55; color: var(--arras-color-text-muted); text-align: left; }
   .plate > figcaption::before { counter-increment: plate; content: "Figure " counter(plate) ". "; font: 600 0.875rem/1.5 var(--stm-font-serif); color: var(--arras-color-text); }
 
-  /* Generated diagrams: the renderer's classes, drawn in the page's tokens. */
   .drawing svg.lini { display: block; width: 100%; height: auto; margin-inline: auto; font-family: var(--stm-font-sans); font-size: 15px; font-weight: 500; }
   .drawing-narrow { display: none; }
   @media (max-width: 35.99rem) {
@@ -132,10 +121,10 @@
     .drawing-narrow { display: block; }
   }
   .drawing-scroll { overflow-x: auto; }
-  /* Said only where a drawing is wider than its plate. */
+
   .scroll-hint { display: none; margin-bottom: var(--stm-space-2); font: italic 400 0.9375rem/1.4 var(--stm-font-serif); color: var(--arras-color-text-muted); }
   @media (max-width: 49.99rem) { .scrolls .scroll-hint { display: block; } }
-  /* The renderer's outermost group is dashed, and children would inherit it. */
+
   .lini :is(g, rect, path, line, polygon) { stroke-dasharray: none; }
   .lini .lini-block { fill: none; stroke: none; }
   .lini .lini-box, .lini .lini-path { fill: var(--arras-color-surface); stroke: var(--stm-color-line-strong); stroke-width: 1.5; }
@@ -154,7 +143,6 @@
   .legend .line-opposing { border-top: 2px dashed var(--arras-color-text); position: relative; }
   .legend .line-opposing::after { content: ""; position: absolute; right: 0; top: -7px; height: 12px; border-right: 3px solid var(--arras-color-text); }
 
-  /* The text equivalent of a diagram: numbered or ruled entries, always in view. */
   .equivalent > :is(ol, ul) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--stm-space-4) 1.5rem; counter-reset: entry; }
   .equivalent li { border-top: 1px solid var(--stm-color-line-strong); padding-top: var(--stm-space-2); font-size: 0.875rem; line-height: 1.55; min-width: 0; overflow-wrap: break-word; }
   .equivalent li > p:not(.equivalent-term, .equivalent-checks) { color: var(--arras-color-text-muted); }
@@ -168,7 +156,6 @@
   .equivalent-evidence li:first-child { grid-column: 1 / -1; }
   .equivalent-evidence li:first-child p:last-child { max-width: 44rem; font: 400 1.125rem/1.55 var(--stm-font-serif); }
 
-  /* A narrow drawing and its list, side by side where there is room. */
   .paired { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem 2.5rem; align-items: start; }
   .paired > .equivalent { min-width: 0; }
   @media (min-width: 62rem) {
@@ -176,18 +163,15 @@
     .paired > .equivalent > :is(ol, ul) { grid-template-columns: minmax(0, 1fr); gap: var(--stm-space-3); }
   }
 
-  /* Kinds of technical source */
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 1.5rem; }
   .tiles li { border-top: 2px solid var(--arras-color-text); padding-top: var(--stm-space-3); font-size: 0.9375rem; line-height: 1.55; }
   .tiles h3 { font-size: 1.125rem; margin-bottom: var(--stm-space-2); }
 
-  /* A short row of large figures, each read from records or a run. */
   .numbers { display: flex; flex-wrap: wrap; gap: var(--stm-space-4) 1.25rem; }
   .numbers > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; flex: 0 1 6rem; min-width: 4rem; }
   .numbers dt { font-size: 0.8125rem; line-height: 1.4; color: var(--arras-color-text-muted); }
   .numbers dd { font: 400 2.75rem/1.1 var(--stm-font-serif); font-optical-sizing: auto; }
 
-  /* Worked examples */
   .cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
   .spread > .cards { margin-top: 1.5rem; }
   .card { display: flex; flex-direction: column; gap: var(--stm-space-3); background: var(--arras-color-surface); border: 1px solid var(--stm-color-line-strong); border-radius: var(--arras-radius-card); padding: 1.5rem 1.25rem; }
@@ -212,7 +196,6 @@
   .contents ul { display: flex; flex-wrap: wrap; column-gap: 1.25rem; font-size: 0.875rem; }
   .contents a { display: inline-block; padding: var(--stm-space-1) 0; }
 
-  /* Sections with marginal headings */
   .band { border-top: 1px solid var(--arras-color-border); padding-block: 3rem; display: grid; grid-template-columns: minmax(0, 1fr); row-gap: var(--stm-space-4); }
   .band-head > * + * { margin-top: var(--stm-space-3); }
   .band-body { min-width: 0; }
@@ -229,7 +212,6 @@
   :is(.hero, .opening) + :is(.band, .spread) { border-top: 0; padding-top: 2rem; }
   .spread > h2 { font-size: clamp(1.625rem, 3vw, 2rem); }
 
-  /* Lists of entries: a term in its own column, what is said of it beside it */
   .entries > div { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.5rem; padding-block: var(--stm-space-4); border-top: 1px solid var(--arras-color-border); }
   .entries > div:first-child { border-top: 0; padding-top: 0; }
   .entries dt { font: italic 500 1.25rem/1.4 var(--stm-font-serif); }
@@ -256,17 +238,16 @@
   }
 
   .work { font-size: 1.125rem; }
-  /* Words quoted from a report, a record or a source. */
+
   .quote { max-width: 38rem; border-left: 3px solid var(--stm-color-line-strong); padding-left: var(--stm-space-4); font: 400 1.1875rem/1.6 var(--stm-font-serif); }
-  /* Theses considered, in the order they were taken up. */
+
   .revisions { counter-reset: revision; }
   .revisions li { padding-block: var(--stm-space-4); border-top: 1px solid var(--arras-color-border); }
   .revisions li > * + * { margin-top: var(--stm-space-2); }
   .revisions li > p:not(.sentence) { max-width: 40rem; }
   .revision-name { counter-increment: revision; font: 600 1.0625rem/1.4 var(--stm-font-serif); }
   .revision-name::before { content: counter(revision) ". "; color: var(--arras-color-text-muted); font-weight: 400; }
-  /* A report's works, and the places recorded for one original: entries, so that
-     nothing is out of sight on a narrow screen. */
+
   .works li { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.5rem; padding-block: var(--stm-space-2); border-top: 1px solid var(--arras-color-border); }
   .work-title { font-weight: 600; overflow-wrap: anywhere; }
   .work-title code { font-weight: 400; color: var(--arras-color-text-muted); }
@@ -278,11 +259,10 @@
   .places-tried dt { overflow-wrap: anywhere; }
   .places-tried dd { margin-top: var(--stm-space-1); font-weight: 600; }
 
-  /* The report's sections, which carry their own numbers. */
   .outline { columns: 15rem 2; column-gap: 2rem; max-width: 40rem; }
   .outline li { break-inside: avoid; padding-block: 2px; }
   .revisions .sentence q { font-size: inherit; }
-  /* A footnote as the report gives it. */
+
   .footnote { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.5rem; padding-block: var(--stm-space-4); border-block: 1px solid var(--arras-color-border); font-size: 0.9375rem; overflow-wrap: anywhere; }
   .footnote > div { max-width: 38rem; }
   .footnote > div > p + p { margin-top: var(--stm-space-2); }
@@ -294,7 +274,6 @@
   .record { margin-top: var(--stm-space-2); font-size: 0.8125rem; color: var(--arras-color-text-muted); overflow-wrap: anywhere; }
   @media (min-width: 40rem) { .citations > li { grid-template-columns: 6rem minmax(0, 1fr); } }
 
-  /* Checks and findings */
   .check-name { border-bottom: 2px solid var(--arras-color-text); padding-bottom: var(--stm-space-2); }
   .band-body > .check-name { margin-top: 2.5rem; padding-top: 0; }
   .band-body > .check-name:first-child { margin-top: 0; }
@@ -317,8 +296,6 @@
   .finding > * + * { margin-top: var(--stm-space-3); }
   .finding .evidence { border-left: 3px solid var(--stm-color-line-strong); padding-left: var(--stm-space-3); font: 400 0.8125rem/1.6 var(--stm-font-mono); overflow-wrap: anywhere; list-style: none; }
 
-  /* Line of descent. Narrow: an indented tree. Wide: branches side by side.
-     --node is a node's size; lines run through the node centers. */
   .descent { --node: 15px; --stem: 7px; --node-fill: var(--arras-color-surface); }
   .plate.descent { padding-block: 1.5rem; padding-inline: 1rem; }
   @media (min-width: 40rem) { .plate.descent { padding-inline: 1.5rem; } }
@@ -333,7 +310,7 @@
   .descent-title cite { font-size: 1em; }
   .descent-kind { font-weight: 650; }
   .held { position: relative; }
-  /* Joins the original's node to its source files. Side by side, the words are in the way. */
+
   .held::after { content: ""; position: absolute; left: -1.25rem; top: 1.1rem; bottom: -1rem; border-left: 2px solid var(--stm-color-line-strong); }
   .descent-tree li .descent-kind::before { content: ""; position: absolute; width: var(--node); height: var(--node); border: 2px solid var(--arras-color-text); border-radius: 50%; background: var(--node-fill); z-index: 1; }
   .descent-tree > li > .held > .descent-kind::before { left: -1.75rem; top: 0.2rem; }
@@ -354,7 +331,7 @@
   @media (min-width: 62rem) {
     .descent-tree { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
     .descent-tree > li, .descent-tree > li:last-child { padding: 3.25rem 1.25rem 0 0; }
-    /* The bar joins one branch to the next; each branch drops from it. */
+
     .descent-tree > li::before, .descent-tree > li:last-child::before { left: var(--stem); right: calc(-1 * var(--stem)); top: 0; bottom: auto; height: 0; border-left: 0; border-top: 2px solid var(--stm-color-line-strong); }
     .descent-tree > li:last-child::before { display: none; }
     .descent-tree > li::after { top: 0; width: 0; height: 2rem; border-top: 0; border-left: 2px solid var(--stm-color-line-strong); left: calc(var(--stem) - 1px); }
@@ -368,7 +345,6 @@
     .descent-tree ul li::before { left: var(--stem); top: -2rem; width: 0; height: 2rem; border-bottom: 0; }
   }
 
-  /* Detail folded away until asked for. Works without scripts. */
   .more > summary { cursor: pointer; min-height: 24px; padding: var(--stm-space-1) 0; color: var(--arras-color-accent); font-weight: 550; font-size: 0.9375rem; }
   .more > summary:hover { text-decoration: underline; }
   .more > :not(summary) { margin-top: var(--stm-space-3); }
@@ -376,14 +352,12 @@
   .plain-list { list-style: disc; padding-left: 1.25rem; max-width: 40rem; }
   .plain-list li + li { margin-top: var(--stm-space-2); }
 
-  /* The research cycle: five steps in order, with the way back drawn under
-     them. Narrow: the way back runs up the left side. */
   .cycle ol { counter-reset: turn; display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 1.75rem; margin-left: 1.5rem; }
   .cycle li { counter-increment: turn; position: relative; border: 1px solid var(--stm-color-line-strong); border-radius: var(--arras-radius-card); background: var(--arras-color-surface); padding: var(--stm-space-3) var(--stm-space-4); font-size: 0.9375rem; line-height: 1.5; }
   .cycle h3 { font-size: 1.125rem; }
   .cycle h3::before { content: counter(turn) ". "; color: var(--arras-color-text-muted); font-weight: 400; }
   .cycle .who { margin-block: var(--stm-space-1) var(--stm-space-2); font: italic 400 1rem/1.4 var(--stm-font-serif); color: var(--arras-color-text-muted); }
-  /* An arrow to the next step: a stalk and a head. */
+
   .cycle li:not(:last-child)::after { content: ""; position: absolute; left: calc(50% - 5px); top: calc(100% + 8px); width: 8px; height: 8px; border: solid var(--arras-color-text); border-width: 0 2px 2px 0; transform: rotate(45deg); }
   .cycle li:first-child::before, .cycle li:last-child::before { content: ""; position: absolute; right: calc(100% + 1px); top: 1.5rem; width: 1.25rem; border-top: 2px solid var(--arras-color-text); }
   .cycle ol { position: relative; }
@@ -395,7 +369,7 @@
   @media (min-width: 62rem) {
     .cycle ol { grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 1.75rem; margin-left: 0; padding-bottom: 2rem; }
     .cycle li:not(:last-child)::after { left: calc(100% + 8px); top: 1.55rem; transform: rotate(-45deg); }
-    /* The way back: down from the last step, across, and up into the first. */
+
     .cycle ol::before { left: 10%; right: 10%; top: auto; bottom: 0; height: 2rem; border: solid var(--arras-color-text); border-width: 0 2px 2px 2px; }
     .cycle ol::after { display: none; }
     .cycle li:first-child::before, .cycle li:last-child::before { display: none; }
@@ -403,7 +377,6 @@
     .cycle-return { text-align: center; }
   }
 
-  /* Successive checks of one project */
   .rounds ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--stm-space-4); }
   .rounds li { border-top: 3px solid var(--arras-color-text); padding-top: var(--stm-space-3); font-size: 0.9375rem; line-height: 1.5; }
   .rounds h3 { font-size: 1.0625rem; }
@@ -413,7 +386,6 @@
   .rounds dd { font: 500 1.375rem/1.4 var(--stm-font-serif); }
   @media (min-width: 62rem) { .rounds ol { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
-  /* Where material is kept, and an original's pages */
   .places > ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--stm-space-4); }
   .places > ul > li { border: 1px solid var(--stm-color-line-strong); border-radius: var(--arras-radius-card); background: var(--arras-color-surface); padding: var(--stm-space-4); font-size: 0.9375rem; }
   .places h3 { font-size: 1.125rem; }
@@ -440,6 +412,5 @@
   .specimen-mono { font: 400 0.875rem/1.6 var(--stm-font-mono); }
 }
 
-/* Outside the layers, so that it wins over report.css, which sets margin: 0. */
 .band-body > :is(.excerpt, .shot):not(:first-child), .more > :is(.excerpt, .shot) { margin-top: var(--stm-space-4); }
 .band-body > .shot + .shot { margin-top: 2rem; }

@@ -1,7 +1,3 @@
-// The part digests of converter rules version 3 for PDF (CONTRACT-007 I and J).
-// A source file records version 3, and a later restore converts its original
-// again under that version, so the same bytes must give the same parts for as
-// long as a build says it has those rules. Every page here is invented.
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -88,7 +84,6 @@ describe("PDF source rules version 3", () => {
     const columns = await named("two columns");
     expect(columns.parts.map((p) => p.columns)).toEqual(["2", "2"]);
     expect(noteLabels(columns.parts[1]!.blocks)).toEqual(["1", "2", "3"]);
-    // The file writes the columns in turn: only the reading order puts the notes after all the text.
     expect(streamsOf(columns.parts[1]!.blocks).main).toEndWith("The left column ends.\nNotes");
   });
 

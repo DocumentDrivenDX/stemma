@@ -1,9 +1,3 @@
-// The chapter files in the manuscript browser (CONTRACT-005 L, "The chapter
-// files"; US-118): the text as the checks read it, with each citation and
-// bibliography entry opening its source. The page finds no link: it follows what
-// the view holds. Everything from a chapter, a record or the citation processor
-// is a text node: nothing in it is read as markup, run, or loaded. The source is
-// shown with the record panel's own parts and rules.
 import { Fragment, type ReactNode, useContext, useRef } from "react";
 import type {
   ChapterCitation, ChapterNode, ChapterNote, ChapterPart, ChaptersView, FormattedRun,
@@ -23,7 +17,6 @@ const Words = ({ citation }: { citation: ChapterCitation }) => (
   citation.text === undefined ? <>[Citation not shown. <Text value={citation.withheld ?? ""} />]</> : <Formatted runs={citation.text} />
 );
 
-/** An item of a cluster that holds several, which the processor formats together. */
 const itemName = (citation: ChapterCitation) => `${citation.key}${citation.locator === undefined ? "" : `, ${citation.locator}`}`;
 
 interface Reading {
@@ -31,7 +24,6 @@ interface Reading {
   open: string;
 }
 
-/** One cluster in its note: the passage's words where the build gives them, then the citation. Each opens its source. */
 function ClusterLinks({ note, items, open }: { note: ChapterNote; items: number[]; open: string }) {
   const link = (index: number, className: string, children: ReactNode, more: Record<string, string> = {}) => {
     const to = href({ kind: "citation", note: note.number, index });
@@ -155,7 +147,6 @@ function NoteList({ reading, notes, label }: { reading: Reading; notes: ChapterN
   );
 }
 
-/** What the reader is reading: the chapter files as read, never the printed PDF. */
 function Statement() {
   const served = useContext(Served);
   return (
@@ -196,7 +187,6 @@ function ChapterTexts({ view, open }: { view: ChaptersView; open: string }) {
   );
 }
 
-/** Where takeover found the citing sentence, as the records say. */
 function InOriginal({ citation }: { citation: ChapterCitation }) {
   const place = citation.original;
   return (
@@ -214,7 +204,6 @@ function InOriginal({ citation }: { citation: ChapterCitation }) {
   );
 }
 
-/** One citation in its source, as the chapter cites it now. */
 function CitationSource({ citation, getView }: { citation: ChapterCitation; getView: GetSourceView }) {
   const found = useLoaded<Loaded>(
     citation.view.id,
@@ -257,11 +246,9 @@ function CitationPane({ view, note, index, getView }: { view: ChaptersView; note
   );
 }
 
-/** One bibliography entry's work: a first citation of it in its source, and every place the chapters cite it. */
 function EntryPane({ view, source, getView }: { view: ChaptersView; source: string; getView: GetSourceView }) {
   const entry = view.bibliography.find((e) => e.source === source)!;
   const at = (place: { note: number; citation: number }) => ({ note: view.notes[place.note - 1]!, citation: view.notes[place.note - 1]!.citations[place.citation]! });
-  // The first place that opens highlighted, else the first of all. No text is matched to choose it.
   const first = entry.places.find((place) => at(place).citation.view.state === "highlighted") ?? entry.places[0];
   return (
     <>

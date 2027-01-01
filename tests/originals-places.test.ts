@@ -1,5 +1,3 @@
-// Machine-local saved originals places (`originals add|remove|list`, `browse`,
-// and MCP `open`; CONTRACT-002 B; CONTRACT-005 M & N, "Originals"; SEC-038, SEC-041).
 import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -65,7 +63,6 @@ describe("machine-local originals store (CONTRACT-005 M)", () => {
     expect(readSavedOriginals(data, root)).toEqual([pdfFolder]);
     if (!WINDOWS) expect(statSync(savedPath).mode & 0o777).toBe(0o600);
 
-    // A planted file inside the project is ignored.
     mkdirSync(join(root, ".stemma"), { recursive: true });
     writeFileSync(join(root, ".stemma/originals.json"), JSON.stringify({ schema: "stemma.originals/0", places: ["/etc"] }));
     expect(readSavedOriginals(data, root)).toEqual([pdfFolder]);
@@ -77,8 +74,6 @@ describe("machine-local originals store (CONTRACT-005 M)", () => {
 
   test("reads the older file, adds, and removes all without changing that file or bringing it back", () => {
     const { root, data, pdfFolder } = makeProject();
-    // realpathSync and realpathSync.native agree on this computer, so the test
-    // passes both resolved paths itself. `legacy` is only a second spelling.
     const native = realpathSync.native(root);
     const legacy = `${native}/.`;
     const nativePath = join(data, "originals", `${createHash("sha256").update(native).digest("hex")}.json`);
@@ -110,7 +105,6 @@ describe("machine-local originals store (CONTRACT-005 M)", () => {
     const savedPath = savedOriginalsPath(data, root);
     mkdirSync(join(data, "originals"), { recursive: true });
 
-    // Unknown schema & damaged JSON are distinguished from absent
     writeFileSync(savedPath, JSON.stringify({ schema: "stemma.originals/1", places: [pdfFolder] }));
     expect(inspectSavedOriginals(data, root).state).toBe("unusable");
     expect(readSavedOriginals(data, root)).toEqual([]);
@@ -118,17 +112,14 @@ describe("machine-local originals store (CONTRACT-005 M)", () => {
     writeFileSync(savedPath, "{not-json");
     expect(inspectSavedOriginals(data, root).state).toBe("unusable");
 
-    // Relative path in store is unusable
     writeFileSync(savedPath, JSON.stringify({ schema: "stemma.originals/0", places: ["relative/dir"] }));
     expect(inspectSavedOriginals(data, root).state).toBe("unusable");
 
-    // Oversized write is refused before writing
     rmSync(savedPath, { force: true });
     const huge = Array.from({ length: 400 }, (_, i) => resolve("/", "tmp", `very-long-directory-name-for-originals-store-size-limit-test-${String(i).padStart(4, "0")}-${"x".repeat(160)}`));
     expect(() => writeSavedOriginals(data, root, huge)).toThrow(OriginalsStoreError);
     expect(existsSync(savedPath)).toBe(false);
 
-    // mergeOriginalPlaces preserves order and deduplicates
     expect(mergeOriginalPlaces(["/a", "/b"], ["/b", "/c"])).toEqual(["/a", "/b", "/c"]);
 
     if (linkable) {
@@ -156,15 +147,12 @@ describe("originals CLI (CONTRACT-002 B)", () => {
     expect(JSON.parse(added.stdout)).toEqual({ places: [realFolder], added: [realFolder], already_saved: [] });
     const aliasList = await runCli(["originals", "list", "--project", realpathSync.native(root), "--format", "json"], env);
     expect(JSON.parse(aliasList.stdout)).toEqual({ places: [realFolder], valid: [realFolder], warnings: [] });
-    // Nothing written inside the project.
     expect(existsSync(join(root, ".stemma/originals.json"))).toBe(false);
 
-    // Adding the same folder again is idempotent.
     const again = await runCli(["originals", "add", pdfFolder, "--project", root, "--format", "json"], env);
     expect(again.exit).toBe(0);
     expect(JSON.parse(again.stdout)).toEqual({ places: [realFolder], added: [], already_saved: [realFolder] });
 
-    // Listing reports valid places, and warns if the folder later disappears without deleting the entry.
     const listed = await runCli(["originals", "list", "--project", root, "--format", "json"], env);
     expect(listed.exit).toBe(0);
     expect(JSON.parse(listed.stdout)).toEqual({ places: [realFolder], valid: [realFolder], warnings: [] });
@@ -177,7 +165,6 @@ describe("originals CLI (CONTRACT-002 B)", () => {
     expect(afterData.valid).toEqual([]);
     expect(afterData.warnings).toHaveLength(1);
 
-    // Removing a deleted folder still works, and unknown paths are reported in not_listed.
     const removed = await runCli(["originals", "remove", pdfFolder, "/no/such/place", "--project", root, "--format", "json"], env);
     expect(removed.exit).toBe(0);
     expect(JSON.parse(removed.stdout)).toEqual({ places: [], removed: [realFolder], not_listed: ["/no/such/place"] });
@@ -200,7 +187,6 @@ describe("originals CLI (CONTRACT-002 B)", () => {
       expect(readSavedOriginals(data, root)).toEqual([]);
     }
 
-    // One good path and one bad path saves nothing
     const mixed = await runCli(["originals", "add", pdfFolder, join(root, "nope"), "--project", root], env);
     expect(mixed.exit).toBe(5);
     expect(readSavedOriginals(data, root)).toEqual([]);
@@ -212,11 +198,9 @@ describe("originals CLI (CONTRACT-002 B)", () => {
     const snap = (dir: string): string[] => readdirSync(dir, { recursive: true }).map(String).sort();
     const beforeFiles = snap(root);
 
-    // STEMMA_DATA unset exits 4
     const noData = await runCli(["originals", "list", "--project", root], {});
     expect(noData.exit).toBe(4);
 
-    // 8 simultaneous adds all succeed without losing any entry
     const base = temporary();
     const folders = Array.from({ length: 8 }, (_, i) => {
       const dir = join(base, `lib-${i}`);
@@ -234,7 +218,6 @@ describe("originals CLI (CONTRACT-002 B)", () => {
     expect(exits).toEqual(Array(8).fill(0));
     expect(readSavedOriginals(data, root)).toHaveLength(8);
 
-    // Case variants on macOS/Windows deduplicate to one saved place
     if (platform() === "darwin" || platform() === "win32") {
       const upper = join(base, "CaseDir");
       mkdirSync(upper);
@@ -246,7 +229,6 @@ describe("originals CLI (CONTRACT-002 B)", () => {
       expect(parsed.already_saved).toHaveLength(1);
     }
 
-    // Remove through a symlinked ancestor whose intermediate folder was later deleted
     if (linkable) {
       const realParent = join(base, "real-parent");
       const realLeaf = join(realParent, "nested", "leaf");
@@ -260,7 +242,6 @@ describe("originals CLI (CONTRACT-002 B)", () => {
       expect(JSON.parse(removed.stdout).removed).toHaveLength(1);
     }
 
-    // Unknown schema file: list warns, add/remove refuse with exit 5 and leave file intact
     const savedPath = savedOriginalsPath(data, root);
     const foreign = JSON.stringify({ schema: "stemma.originals/99", places: [pdfFolder] });
     writeFileSync(savedPath, foreign);
@@ -274,7 +255,6 @@ describe("originals CLI (CONTRACT-002 B)", () => {
     expect(removeBad.exit).toBe(5);
     expect(readFileSync(savedPath, "utf8")).toBe(foreign);
 
-    // Unwritable data directory gives clean exit 5 (not 70)
     if (!WINDOWS) {
       const roData = join(temporary(), "ro-data");
       mkdirSync(roData, { mode: 0o500 });
@@ -286,7 +266,6 @@ describe("originals CLI (CONTRACT-002 B)", () => {
       }
     }
 
-    // Project directory completely untouched
     expect(snap(root)).toEqual(beforeFiles);
   });
 });

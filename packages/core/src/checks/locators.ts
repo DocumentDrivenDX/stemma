@@ -1,10 +1,3 @@
-// locator.extent (CONTRACT-002 C; SD-007 BR-715): a cited page or other locator
-// falls inside the work. A recorded extent for the locator's term governs, and
-// where a page extent is not recorded a saved Crossref page range does;
-// otherwise the printed pages, chapters or paragraphs of the source's files.
-// A page range that meets two chapters of the book fails, and a chapter's
-// pages that fall in another chapter of the same book fail. It tests range
-// only: quote.page tests where quoted words are.
 import { type Corpus, fromRoman, groupedByKey, idOf, isObject, isRetired, type Json, type JsonObject, type LoadedFile, toRoman } from "@stemma/records";
 import { SourceTexts } from "../matching/texts.ts";
 import { activeRecords, activeWhere, once } from "../corpus-index.ts";
@@ -18,7 +11,6 @@ import { judgeSections, sectionedViews, sectionsOf } from "../sections.ts";
 type Style = "arabic" | "roman_lower" | "roman_upper";
 export interface Numbered { style: Style; value: number }
 
-/** A printed label as a number in its numbering style; labels such as `12r` have none. */
 export function numberOf(label: string): Numbered | undefined {
   if (/^[1-9]\d{0,6}$/.test(label)) return { style: "arabic", value: Number(label) };
   const lower = fromRoman(label.toLowerCase());
@@ -32,7 +24,6 @@ export const writeAs = (style: Style, value: number): string =>
 
 interface Part { first: string; last: string }
 
-/** `41`, `41-43` or `41, 45`, with an optional separate end. `known` labels are taken whole. */
 export function locatorParts(value: string, end: unknown, known: Set<string> = new Set()): Part[] {
   const whole = value.trim();
   if (typeof end === "string") return [{ first: whole, last: end.trim() }];
@@ -45,7 +36,6 @@ export function locatorParts(value: string, end: unknown, known: Set<string> = n
 
 const PAGE_TERMS = new Set(["page", "folio"]);
 
-/** The printed labels a page locator names, when it is plain enough to list. */
 export function citedPages(locator: Json | undefined): string[] | undefined {
   if (!isObject(locator) || !PAGE_TERMS.has(String(locator.label)) || typeof locator.value !== "string") return undefined;
   const labels: string[] = [];
@@ -59,25 +49,18 @@ export function citedPages(locator: Json | undefined): string[] | undefined {
   return labels;
 }
 
-/**
- * A page or folio locator that cites pages `citedPages` cannot list, such as a range of a hundred pages
- * or more or a range written in two styles. Such a locator names pages that stay unknown.
- */
 export function citesUnlisted(locator: Json | undefined): boolean {
   return isObject(locator) && PAGE_TERMS.has(String(locator.label)) && citedPages(locator) === undefined;
 }
 
 export interface Mapped {
   labels: Set<string>;
-  /** The source files whose parts gave the labels. */
   from: LoadedFile[];
-  /** Pages, in those source files, that have no label. */
   unmapped: number;
 }
 
 const places = new WeakMap<SourceTexts, Map<string, Mapped>>();
 
-/** The printed page labels, chapters, or paragraph numbers of a source's source files, read once for each source and term. */
 export function mappedPlaces(texts: SourceTexts, source: string, term: string): Mapped {
   const made = places.get(texts) ?? new Map<string, Mapped>();
   places.set(texts, made);
@@ -100,7 +83,6 @@ function readPlaces(texts: SourceTexts, source: string, term: string): Mapped {
   return out;
 }
 
-/** `ix-xii, 31-60`, with labels that are not plain numbers listed as they are. */
 export function describeLabels(labels: Iterable<string>): string {
   const numbered = new Map<Style, number[]>();
   const other: string[] = [];
@@ -123,7 +105,6 @@ export function describeLabels(labels: Iterable<string>): string {
 
 type Where = "inside" | "outside" | "gap" | "unparsable" | "no_style";
 
-/** Where one part lies against ranges of numbers, each in one style. */
 function against(part: Part, ranges: { style: Style; first: number; last: number }[]): Where {
   const [first, last] = [numberOf(part.first), numberOf(part.last)];
   if (!first || !last || first.style !== last.style || last.value < first.value) return "unparsable";
@@ -135,7 +116,6 @@ function against(part: Part, ranges: { style: Style; first: number; last: number
   return first.value >= low && last.value <= high ? "gap" : "outside";
 }
 
-/** Runs of consecutive mapped numbers, by style. */
 function runs(labels: Set<string>): { style: Style; first: number; last: number }[] {
   const values = [...labels].flatMap((l) => numberOf(l) ?? []).sort((a, b) => a.style.localeCompare(b.style) || a.value - b.value);
   const out: { style: Style; first: number; last: number }[] = [];
@@ -153,7 +133,6 @@ interface Verdict { outcome: "pass" | "fail" | "unverifiable"; reason?: Reason; 
 const meta = (name: string, value: string): Evidence => ({ name, class: "metadata", value });
 const unverifiable = (reason: Reason, ...evidence: Evidence[]): Verdict => ({ outcome: "unverifiable", reason, evidence });
 
-/** Several parts: any outside fails; otherwise any that cannot be judged keeps it open. */
 function overall(wheres: Where[], outside: Reason): { outcome: Verdict["outcome"]; reason?: Reason } {
   if (wheres.includes("outside")) return { outcome: "fail", reason: outside };
   if (wheres.includes("unparsable")) return { outcome: "unverifiable", reason: "unparsable_locator" };
@@ -167,7 +146,6 @@ const TERMS = new Set(["page", "folio", "chapter", "paragraph", "line"]);
 interface PagePart { first: number; last: number }
 interface Chapter { label: string; first: number; last: number; source?: string }
 
-/** A dashed catalogue page range. A single number is a count, not an extent. `143-75` is `143-175`. */
 function pageSpan(text: string): PagePart | undefined {
   const folded = text.trim().replace(/[\u2013\u2014]/g, "-").replace(/\s/g, "");
   const match = /^(\d+)-(\d+)$/.exec(folded);
@@ -185,7 +163,6 @@ function pageSpan(text: string): PagePart | undefined {
   return { first, last };
 }
 
-/** Page locators only. Anything else, including an abbreviated end, is left to the extent comparison. */
 function arabicPages(value: string, end: unknown): PagePart[] | undefined {
   const parts = locatorParts(value, end);
   if (parts.length === 0) return undefined;
@@ -228,7 +205,6 @@ function responseOf(data: JsonObject): JsonObject | undefined {
   }
 }
 
-/** The newest saved Crossref page range for this work. A chapter list has no work page. A bare count is not a range. */
 function catalogueExtent(corpus: Corpus, source: string): PagePart | undefined {
   for (const file of [...activeWhere(corpus, "resolution", "source", source)].sort(newestFirst)) {
     if (String(file.data!.resolver) !== "crossref") continue;
@@ -260,13 +236,6 @@ function listSpans(response: JsonObject | undefined): Chapter[] | undefined {
   });
 }
 
-/**
- * Chapters of one book: each source that is part of it, from its recorded page
- * extent or else its Crossref page range, then the newest saved chapter list.
- * The same first and last from two records is one chapter, so a duplicate
- * catalogue row does not make a range that merely runs past that chapter look
- * as if it crossed two.
- */
 function chapterIndex(texts: SourceTexts): Map<string, Chapter[]> {
   return once(texts.corpus, "chapter spans", () => {
     const byBook = new Map<string, Chapter[]>();
@@ -319,7 +288,6 @@ const named = (chapters: Chapter[]): Evidence[] => {
   return out;
 };
 
-/** One span where every part lies inside it. Nested or differing spans are not one chapter. */
 function heldChapters(parts: PagePart[], chapters: Chapter[]): Chapter[] {
   const holders = chapters.filter((chapter) => parts.every((part) => part.first >= chapter.first && part.last <= chapter.last));
   const seen = new Set<string>();
@@ -334,7 +302,6 @@ function heldChapters(parts: PagePart[], chapters: Chapter[]): Chapter[] {
   return holders.filter((chapter) => chapter.first === one.first && chapter.last === one.last);
 }
 
-/** `inside` when every part lies in one chapter, `crosses` when a part meets two that are not the same span. */
 function judgeChapters(parts: PagePart[], chapters: Chapter[]): "inside" | "crosses" | "outside" {
   const seen = new Set<string>();
   const unique = chapters.filter((chapter) => {
@@ -382,7 +349,6 @@ export function judgeLocator(texts: SourceTexts, source: JsonObject, locator: Js
     const wheres = locatorParts(value, locator.end).map((p): Where => {
       if (compared.some((e) => p.first === p.last && (p.first === e.first || p.first === e.last))) return "inside";
       const where = against(p, ranges);
-      // A recorded extent is the whole of the work, so a number between two of its ranges is outside it.
       return where === "gap" ? "outside" : where;
     });
     const judged = overall(wheres, "outside_extent");
@@ -417,8 +383,6 @@ export function judgeLocator(texts: SourceTexts, source: JsonObject, locator: Js
   const mapped = TERMS.has(term) ? mappedPlaces(texts, String(source.id), term) : undefined;
   if (!mapped || mapped.labels.size === 0) {
     const unpaged = (term === "page" || term === "folio") && ids.length > 0 && ids.every((id) => !texts.view(id)!.paged);
-    // No source file and no extent: a book citation that lies inside one known chapter can still be placed.
-    // A file with no page labels stays no_extent, and so does a page in none of the chapters.
     if (!unpaged && pages && placed === "inside" && !parentBook(source) && ids.length === 0) {
       const held = heldChapters(pages, chapters);
       if (held.length > 0) return { outcome: "pass", evidence: named(held) };

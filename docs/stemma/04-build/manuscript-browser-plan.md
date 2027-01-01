@@ -1,5 +1,11 @@
 # Implementation plan: large projects and the manuscript browser (26 and 25)
 
+Status: stages A, B and C are done, on main (build iterations, rows 25 and 26).
+Stage B's disposable SQLite index under `.stemma/` was superseded by ADR-012: the
+local server runs arras's static executor in memory over the export, and
+CONTRACT-005 H says it builds no index. A SQLite query engine remains the later
+FEAT-011 engine.
+
 Requirements and measurements: [build iterations](build-iterations.md),
 iterations 25 and 26. Each stage is committed and mergeable on its own.
 
@@ -91,7 +97,7 @@ Specs first: a new ADR for a localhost server with MCP; amend ADR-008, FEAT-012
 security documents. The offline single file stays, for reviewer packages and
 for use without the server, with its stated limits.
 
-- `stemma browse`: builds or refreshes a disposable SQLite index under
+- `stemma browse` (superseded: no SQLite index is built; see the status above): builds or refreshes a disposable SQLite index under
   `.stemma/` from the record files (the `GraphStore` port; never canonical;
   never answers stale), then serves the explorer.
 - The page uses its own `ArrasClient` over HTTP, passed to `GraphBrowser`. It

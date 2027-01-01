@@ -1,7 +1,3 @@
-// The chapter files in the built page, opened from a local file in headless
-// Chromium: a citation and a bibliography entry open their source, only what the
-// view says is highlighted, and chapter text stays words. Fetch the browser with
-// ./scripts/dev.sh browsers; without it these tests are skipped, and say so.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -66,7 +62,6 @@ const quiet = { requests: [], errors: [], dialogs: [] };
 describe.skipIf(!browser)("the chapter files in the offline page", () => {
   test("a citation opens its source with the passage highlighted, and its place in the original", async () => {
     const { page, seen, pane } = await offline();
-    // A report there is not: the chapters are the only manuscript.
     expect(await page.getByRole("link", { name: "Manuscript", exact: true }).count()).toBe(0);
     await page.locator('a.stemma-citation[data-state="highlighted"]').first().click();
     await pane.locator("mark").first().waitFor();

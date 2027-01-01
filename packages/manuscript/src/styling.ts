@@ -1,11 +1,5 @@
-// How the writer puts emphasis, strong emphasis and language spans into markup
-// (CONTRACT-006 E). It decides nothing about meaning: it takes stretches of a
-// block's plain text and finds delimiters that the one reader reads back as
-// those stretches. A stretch it cannot write that way is left out and returned,
-// so that the caller reports it. White space carries no formatting.
 import { type Inline, readInline } from "./inline.ts";
 
-/** A stretch of a block's plain text, in UTF-16 units, with what holds over it. */
 export type Styling = { start: number; end: number } & (
   | { style: "emphasis" }
   | { style: "strong" }
@@ -14,10 +8,8 @@ export type Styling = { start: number; end: number } & (
 
 export type Style = Styling["style"];
 
-/** A stretch whose formatting could not be written. */
 export interface Unwritten { style: Style; text: string }
 
-/** One way of writing: which kind is split where two cross, and the delimiters. */
 export interface Variant { first: "strong" | "emphasis"; emphasis: "*" | "_"; strong: "**" | "__" }
 
 const VARIANTS: Variant[] = (["*", "_"] as const).flatMap((emphasis) => (["**", "__"] as const).flatMap((strong) =>
@@ -27,7 +19,6 @@ const keyOf = (s: Styling): string => (s.style === "language" ? JSON.stringify([
 const SPACE = /\s/u;
 const WORD = /[\p{L}\p{N}\p{M}]/u;
 
-/** The stretch without what `drop` matches at either end, or nothing. */
 function trimmed(text: string, s: Styling, drop: (c: string) => boolean): Styling | undefined {
   let { start, end } = s;
   while (start < end && drop(text[start]!)) start++;
@@ -37,7 +28,6 @@ function trimmed(text: string, s: Styling, drop: (c: string) => boolean): Stylin
 
 const spaceless = (text: string, s: Styling): Styling | undefined => trimmed(text, s, (c) => SPACE.test(c));
 
-/** Each kind's stretches joined where only white space lies between them, without white space at their ends. */
 export function normalizeStyles(text: string, styles: Styling[]): Styling[] {
   const out: Styling[] = [];
   const open = new Map<string, Styling>();
@@ -55,18 +45,12 @@ export function normalizeStyles(text: string, styles: Styling[]): Styling[] {
   return out.sort((a, b) => a.start - b.start || b.end - a.end);
 }
 
-/**
- * The stretches divided so that any two nest or stand apart, and none reaches
- * over an edge of `fixed`, which are the claim spans. Language spans are placed
- * first, then one kind of emphasis, then the other, and a later one is divided.
- */
 function nested(text: string, styles: Styling[], fixed: { start: number; end: number }[], first: Variant["first"]): Styling[] {
   const rank = (s: Styling) => (s.style === "language" ? 0 : s.style === first ? 1 : 2);
   const placed: { start: number; end: number }[] = [];
   const out: Styling[] = [];
   for (const s of [...styles].sort((a, b) => rank(a) - rank(b) || a.start - b.start)) {
     const cuts = [
-      // A claim span's brackets are written whole, so nothing opens on one side of an edge and closes on the other.
       ...fixed.flatMap((other) => [other.start, other.end].filter((edge) => s.start < edge && edge < s.end)),
       ...placed.flatMap((other) => {
         const entersFrom = other.start < s.start && s.start < other.end && other.end < s.end;
@@ -94,9 +78,7 @@ const attributes = (s: Extract<Styling, { style: "language" }>): string => [
   ...(s.dir !== undefined ? [`dir="${s.dir}"`] : []),
 ].join(" ");
 
-/** What to write and where. At one place every closing delimiter comes before every opening one. */
 export function delimiters(text: string, styles: Styling[], fixed: { start: number; end: number }[], variant: Variant): Delimiter[] {
-  // Outermost first: of two that open together the longer, and of equal ones a language span.
   const ordered = nested(text, styles, fixed, variant.first)
     .sort((a, b) => a.start - b.start || b.end - a.end || (a.style === "language" ? -1 : b.style === "language" ? 1 : 0));
   const markup = (s: Styling, closing: boolean): string =>
@@ -108,7 +90,6 @@ export function delimiters(text: string, styles: Styling[], fixed: { start: numb
   ].sort((a, b) => a.at - b.at || Number(b.closing) - Number(a.closing));
 }
 
-/** What holds over each character that is not white space. */
 export function signature(text: string, styles: Styling[]): string {
   if (styles.length === 0) return "";
   const over: Set<string>[] = Array.from({ length: text.length }, () => new Set<string>());
@@ -117,7 +98,6 @@ export function signature(text: string, styles: Styling[]): string {
     .filter((part) => part !== "").join(",");
 }
 
-/** The formatting a reading of a block holds, claim spans and other marks aside. */
 export function stylesRead(events: ({ offset: number; type: string; format?: { type: string; mark?: string; lang?: string; dir?: "ltr" | "rtl" } })[]): Styling[] {
   const open = new Map<string, number[]>();
   const out: Styling[] = [];
@@ -135,7 +115,6 @@ export function stylesRead(events: ({ offset: number; type: string; format?: { t
   return out;
 }
 
-/** Whether the markup of one block reads back as its text with exactly this formatting. */
 function readsAs(markup: string, text: string, styles: Styling[]): boolean {
   let read: Inline;
   try {
@@ -146,7 +125,6 @@ function readsAs(markup: string, text: string, styles: Styling[]): boolean {
   return read.text === text && signature(text, stylesRead(read.events)) === signature(text, styles);
 }
 
-/** The stretches of `wanted` that `kept` leaves without their formatting. */
 function unwritten(text: string, wanted: Styling[], kept: Styling[]): Unwritten[] {
   const out: Unwritten[] = [];
   for (const s of wanted) {
@@ -165,11 +143,6 @@ function unwritten(text: string, wanted: Styling[], kept: Styling[]): Unwritten[
   return out;
 }
 
-/**
- * The markup of one block with as much of its formatting as reads back exactly.
- * `render` writes the block with the delimiters it is given; `inline` takes off
- * what stands before the block's own content, such as a heading's `#` marks.
- */
 export function writeStyled(
   text: string, wanted: Styling[], fixed: { start: number; end: number }[],
   render: (marks: Delimiter[]) => string, inline: (markup: string) => string,
@@ -185,11 +158,9 @@ export function writeStyled(
   };
   const whole = attempt(styles);
   if (whole !== undefined) return { markup: whole, styles, unwritten: [] };
-  // One stretch at a time, so that one that cannot be written takes no other with it.
   let kept: Styling[] = [];
   let markup = render([]);
   for (const s of styles) {
-    // Where the whole cannot be written, its words alone often can: Markdown bars some delimiters beside punctuation.
     for (const candidate of [s, trimmed(text, s, (c) => !WORD.test(c))]) {
       const made = candidate && attempt([...kept, candidate]);
       if (made !== undefined) {

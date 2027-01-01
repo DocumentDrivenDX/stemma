@@ -1,10 +1,3 @@
-// A search and what it found (FR-16 to FR-18; SD-004; CONTRACT-001 G,
-// "Searches"; CONTRACT-002 B8). Stemma calls no search service: whoever searched
-// reports the query, the limits, where was searched and what came back, and this
-// code records it. A result becomes a `source` the author has not decided on,
-// beside the `search` record that says where it was found. Everything in a result
-// is data: this makes only candidate sources and one search record, and never an
-// admission, a change to a limit, or a change to a record that exists.
 import {
   canonical, citationKeys, type Corpus, idOf, isObject, isRecordId, isRetired, isSiteName, type Json, type JsonObject,
   JsonUnreadable, KINDS, normalizeSentence, parseJson, type Problem, RECORD_SCHEMA, recordPath, validateRecord,
@@ -19,15 +12,12 @@ import { isCorpusSearch } from "./corpus-search.ts";
 const list = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isObject) : []);
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
 
-/** The most candidates one search records, so that a runaway result list is not written out as records. */
 export const SEARCH_CANDIDATES = 200;
 
 const SEARCH_KEYS = ["query", "tool", "limits", "bounds", "languages", "periods", "regions", "performed_at", "locations", "gaps", "candidates"];
 const CANDIDATE_KEYS = ["source", "location", "record", "supplied_fields", "distinct"];
-/** What a search result may say of a work. Nothing here can set admission, rights, relations or a review. */
 const RECORD_KEYS = ["type", "citation_key", "title", "contributions", "issued", "dates", "bib", "identifiers", "locator_label"];
 
-/** Identifiers that name one work. An ISBN or ISSN is shared by chapters or issues, so it is left to the likeness rule. */
 const ONE_WORK = ["doi", "arxiv", "pmid", "pmcid", "ia"];
 
 export type Likeness = "same" | "possible" | "different";
@@ -38,30 +28,23 @@ export interface ResearchRecordRequest {
   now: Date;
   token: () => string;
   corpus: Corpus;
-  /** Whether two source records describe one work, by title, authors and year (`compareWorks`, which takeover uses). */
   likeness: (a: JsonObject, b: JsonObject) => Likeness;
 }
 
 export interface RecordedCandidate {
   source: string;
-  /** Whether this search added the source record. Otherwise the result matched one that was there. */
   added: boolean;
   admission: string;
   key?: string;
   title?: string;
   locations: string[];
-  /** Why the result was taken for a source already held, and any others it also matched. */
   matched?: { by: string; also: string[] }[];
-  /** Sources a new candidate is like, without being taken for them. */
   near?: { source: string; by: string }[];
-  /** Details the result gave that differ from the source's record. The record was not changed. */
   differs: { field: string; recorded: string; offered: string }[];
 }
 
 export interface LimitReport {
-  /** What was recorded as found, or searched, outside a limit. */
   outside: string[];
-  /** What no limit could be compared with, and why. */
   not_compared: string[];
 }
 
@@ -72,9 +55,7 @@ export interface ResearchRecordPlan extends LimitReport {
   files: FileWrite[];
 }
 
-// ---------- limits ----------
 
-/** The host of a web address or of a bare site name; nothing for a name that is neither, such as "the library catalogue". */
 export function hostOf(value: string): string | undefined {
   const text = value.trim();
   if (!/^https?:\/\//i.test(text) && !isSiteName(text)) return undefined;
@@ -102,12 +83,6 @@ const yearOf = (source: JsonObject): string | undefined =>
 
 const titleOf = (source: JsonObject): string | undefined => (isObject(source.title) && typeof source.title.value === "string" ? source.title.value : undefined);
 
-/**
- * Compares what a search records with the limits it records. It reads only what
- * the records say: it cannot know where else was searched, so a search with
- * nothing outside its limits is not shown to have stayed inside them. Candidates
- * are compared with their source records as these are now.
- */
 export function compareLimits(search: JsonObject, sourceOf: (id: string) => JsonObject | undefined): LimitReport {
   const outside = new Set<string>();
   const uncompared = new Set<string>();
@@ -157,7 +132,6 @@ export function compareLimits(search: JsonObject, sourceOf: (id: string) => Json
   return { outside: [...outside], not_compared: [...uncompared] };
 }
 
-// ---------- recording ----------
 
 const only = (value: JsonObject, keys: string[], what: string): void => {
   const extra = Object.keys(value).find((key) => !keys.includes(key));
@@ -176,7 +150,6 @@ const optionalText = (value: Json | undefined, what: string): string | undefined
   return value;
 };
 
-/** What in the input says where something is: there, any whole value that is a path is refused too. */
 function refuseUnsafePlaces(input: JsonObject): void {
   list(input.locations).forEach((l, i) => refuseUnsafe(l.name, `locations/${i}/name`, true));
   list(input.candidates).forEach((candidate, i) => {
@@ -204,19 +177,12 @@ function parse(input: string): JsonObject {
   return parsed.value;
 }
 
-/** What the result's location is said to have given of a work, field by field. */
 const fieldsOf = (record: JsonObject): string[] => Object.keys(record).filter((k) => k !== "citation_key" && k !== "type")
   .flatMap((k) => (k === "bib" ? list(record.bib).map((f) => `bib.${String(f.name)}`) : [k])).sort();
 
 const sameWords = (a: string | undefined, b: string | undefined): boolean =>
   (a === undefined ? "" : normalizeSentence(a).toLowerCase()) === (b === undefined ? "" : normalizeSentence(b).toLowerCase());
 
-/**
- * How a result is like a source that is already there, or nothing. With `merge`
- * it is taken for that source. Without it, it is only near: a likeness that is
- * no more than possible, or a shared address where the title or version differs,
- * which two versions of one page do.
- */
 function matchOf(offered: JsonObject, held: JsonObject, likeness: ResearchRecordRequest["likeness"]): { by: string; merge: boolean } | undefined {
   const like = likeness(offered, held);
   if (like === "same") return { by: "the same work by its identifier, or by its title, authors and year", merge: true };
@@ -225,13 +191,11 @@ function matchOf(offered: JsonObject, held: JsonObject, likeness: ResearchRecord
     .filter((i) => ONE_WORK.includes(String(i.scheme).toLowerCase()))
     .map((i) => `${String(i.scheme).toLowerCase()}:${String(i.value).trim().toLowerCase()}`);
   const theirs = identifiers(held);
-  // Two DOIs that differ are two works, whatever else they share.
   const doi = (all: string[]) => all.filter((i) => i.startsWith("doi:"));
   if (doi(theirs).length > 0 && doi(identifiers(offered)).length > 0 && !doi(identifiers(offered)).some((i) => theirs.includes(i))) {
     return like === "possible" ? possible : undefined;
   }
   const shared = identifiers(offered).find((i) => theirs.includes(i));
-  // A shared DOI does not settle what the comparison found only possible: a book's DOI is copied onto its chapters.
   if (shared !== undefined && !(like === "possible" && shared.startsWith("doi:"))) return { by: `the same identifier, ${shared}`, merge: true };
   if (like === "possible") return possible;
   const address = bibValue(offered, "URL");
@@ -256,7 +220,6 @@ export function planResearchRecord(request: ResearchRecordRequest): ResearchReco
   const { corpus, actor, now, token } = request;
   const input = parse(request.input);
   only(input, SEARCH_KEYS, "A search");
-  // A project may be public: no text of a search or of its results saves a local path or a secret.
   refuseUnsafePlaces(input);
   for (const [name, value] of Object.entries(input)) refuseUnsafe(value, name);
   const query = optionalText(input.query, "query");
@@ -327,7 +290,6 @@ export function planResearchRecord(request: ResearchRecordRequest): ResearchReco
       if (!isObject(item.record)) throw new InvalidInput(`${what}/record is an object.`);
       const offered = item.record;
       only(offered, RECORD_KEYS, `${what}/record`);
-      // A link ID is bookkeeping, so one is given where the result's entry has none.
       const contributions = Array.isArray(offered.contributions)
         ? offered.contributions.map((c, n) => (isObject(c) && c.lid === undefined ? { lid: `a${n + 1}`, ...c } : c)) : offered.contributions;
       const described: JsonObject = { ...offered, ...(contributions === undefined ? {} : { contributions }) };
@@ -339,12 +301,10 @@ export function planResearchRecord(request: ResearchRecordRequest): ResearchReco
         const found = matchOf(described, held, request.likeness);
         return found === undefined ? [] : [{ held, ...found }];
       });
-      // Only a match that says the works are one is taken for the source held. A near one is named beside a new candidate.
       const matches = alike.filter((m) => m.merge);
       const match = matches[0];
       if (match) {
         entry = candidate(match.held, added.some((a) => a.data === match.held));
-        // Two results of one new work in one search are two places it was found, which is nothing to settle.
         if (!entry.added) (entry.matched ??= []).push({ by: match.by, also: alike.filter((m) => m !== match).map((m) => String(m.held.id)) });
         for (const d of disagreements(described, match.held)) {
           if (!entry.differs.some((e) => e.field === d.field && e.offered === d.offered)) entry.differs.push(d);
@@ -388,7 +348,6 @@ export function planResearchRecord(request: ResearchRecordRequest): ResearchReco
     ["languages", textList(input.languages, "`languages`")], ["periods", textList(input.periods, "`periods`")], ["regions", textList(input.regions, "`regions`")],
     ["gaps", optionalText(input.gaps, "gaps")],
     ["candidates", found.size > 0 ? [...found.keys()] : undefined], ["candidate_origins", origins.length > 0 ? origins : undefined],
-    // A person's own search says nothing here; a model's or a script's says an agent ran it.
     ["run_by", actor.kind === "person" ? undefined : "agent"],
   ];
   const search: JsonObject = {
@@ -410,14 +369,11 @@ export function planResearchRecord(request: ResearchRecordRequest): ResearchReco
   const all = new Map([...sources, ...added.map((a) => a.data)].map((s) => [String(s.id), s]));
   return {
     search: id, candidates: [...found.values()], notes, ...compareLimits(search, (source) => all.get(source)),
-    // The sources come first, so that the search never lists one that is not there.
     files: [...added.map(({ path: at, text: written }) => ({ path: at, text: written })), { path, text }],
   };
 }
 
-// ---------- the searches that found a source ----------
 
-/** The searches in effect that list a source as a candidate, the first performed first. */
 export function searchesListing(corpus: Corpus, source: string): string[] {
   const at = (data: JsonObject) => (isObject(data.performed) ? Date.parse(String(data.performed.at)) || 0 : 0);
   return activeRecords(corpus, "search")

@@ -1,17 +1,10 @@
-// Where the two maps' drawings put things. Pure: no drawing, no page. The
-// argument map is laid out in columns from the links the records state; the
-// places map is a plain longitude and latitude grid with no background. Both
-// draw a bounded number of things and say how many they left to the list.
 import type { LocationAssertion, MapLink, MapNode } from "../../graph/src/maps.ts";
 
-/** The most items an argument drawing holds. A drawing of 300 claims could not be read. */
 export const MOST_DRAWN_NODES = 120;
 export const MOST_DRAWN_LINKS = 360;
-/** The most locations a places drawing holds. */
 export const MOST_DRAWN_MARKS = 300;
 
 export const BOX = { width: 220, height: 62, across: 130, down: 22, margin: 16 };
-/** The room a line takes in a column it only passes, and the most such places before lines are let run behind boxes. */
 const PASSING = 18;
 const MOST_PASSING = 600;
 
@@ -20,9 +13,7 @@ export interface Drawn {
   link: MapLink;
   from: Placed;
   to: Placed;
-  /** Where the line passes each column between its ends, in the order it runs: the middle of the room kept for it. */
   by: { x: number; y: number }[];
-  /** Where it ends, down its target's side: links that end at one item end apart. */
   end: number;
 }
 
@@ -36,10 +27,6 @@ export interface ArgumentLayout {
 const ORDER: Record<string, number> = { thesis: 0, claim: 1, rival_reading: 2, objection: 3 };
 const rank = (node: MapNode): number => (node.kind === "claim" ? ORDER[node.role ?? "claim"] ?? 1 : 4);
 
-/**
- * Which items are drawn when there are too many: the thesis first, then claims,
- * each with what is joined to it, so that what is drawn hangs together.
- */
 function chosen(nodes: MapNode[], links: MapLink[], most: number): MapNode[] {
   if (nodes.length <= most) return nodes;
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -69,11 +56,6 @@ function chosen(nodes: MapNode[], links: MapLink[], most: number): MapNode[] {
   return nodes.filter((n) => taken.has(n.id));
 }
 
-/**
- * Columns, with what is concluded at the left and what bears on it to the right,
- * so that an arrow runs from a premise or evidence to what it bears on.
- * Constructs stand in a last column of their own.
- */
 export function layoutArgument(nodes: MapNode[], links: MapLink[], most = MOST_DRAWN_NODES, mostLinks = MOST_DRAWN_LINKS): ArgumentLayout {
   const some = chosen(nodes, links, most);
   const byId = new Map(some.map((n) => [n.id, n]));
@@ -85,7 +67,6 @@ export function layoutArgument(nodes: MapNode[], links: MapLink[], most = MOST_D
     if (held) held.push(to);
     else targets.set(from, [to]);
   }
-  // The longest way to something that bears on nothing; a circle of relations is cut where it closes.
   const depths = new Map<string, number>();
   const walking = new Set<string>();
   const depth = (id: string): number => {
@@ -101,11 +82,9 @@ export function layoutArgument(nodes: MapNode[], links: MapLink[], most = MOST_D
   for (const node of some) if (node.kind !== "construct") depth(node.id);
   const deepest = Math.max(-1, ...depths.values());
   const wanted = some.map((n) => (n.kind === "construct" ? deepest + 1 : depths.get(n.id)!));
-  // No column is empty: they are numbered as they are filled.
   const used = [...new Set(wanted)].sort((a, b) => a - b);
   const columnOf = new Map(some.map((n, i) => [n.id, used.indexOf(wanted[i]!)]));
 
-  // One slot for each item, and one for each column a line passes, each knowing what it follows from the left.
   interface Slot { id?: MapNode; after: Slot[]; y: number; order: number }
   const columns: Slot[][] = used.map(() => []);
   const slotOf = new Map<string, Slot>();
@@ -128,14 +107,12 @@ export function layoutArgument(nodes: MapNode[], links: MapLink[], most = MOST_D
       }
     }
     if (a !== b) slotOf.get(high)!.after.push(last);
-    // In the order the line runs, from the item it starts at.
     return { between: a < b ? between : between.reverse(), columns: between.map((_, i) => (a < b ? a + i + 1 : a - i - 1)) };
   });
 
   const left = (column: number) => BOX.margin + column * (BOX.width + BOX.across);
   let height = BOX.height + 2 * BOX.margin;
   for (const held of columns) {
-    // Beside what it follows, as far as the columns before it say.
     const near = new Map(held.map((s) => [s, s.after.length > 0 ? s.after.reduce((sum, one) => sum + one.y, 0) / s.after.length : Number.POSITIVE_INFINITY]));
     held.sort((a, b) => {
       const [x, y] = [near.get(a)!, near.get(b)!];
@@ -143,7 +120,6 @@ export function layoutArgument(nodes: MapNode[], links: MapLink[], most = MOST_D
     });
     let y = BOX.margin;
     for (const slot of held) {
-      // A slot's place is its middle, so that a line and a box are compared alike.
       const tall = slot.id ? BOX.height : PASSING;
       slot.y = y + tall / 2;
       y += tall + (slot.id ? BOX.down : 4);
@@ -155,7 +131,6 @@ export function layoutArgument(nodes: MapNode[], links: MapLink[], most = MOST_D
     link, from: placed.get(link.from)!, to: placed.get(link.to)!, end: BOX.height / 2,
     by: routes[i]!.between.map((slot, at) => ({ x: left(routes[i]!.columns[at]!), y: slot.y })),
   }));
-  // Down each side of an item, the links that end there are spread apart, in the order they come from.
   const ending = new Map<string, Drawn[]>();
   for (const one of drawn) {
     const side = `${one.link.to} ${one.from.x < one.to.x}`;
@@ -170,39 +145,30 @@ export function layoutArgument(nodes: MapNode[], links: MapLink[], most = MOST_D
   return {
     placed: some.map((n) => placed.get(n.id)!),
     drawn,
-    // Room at the right for a link between two items of one column.
     width: 2 * BOX.margin + Math.max(1, used.length) * (BOX.width + BOX.across) - BOX.across + 60,
     height,
   };
 }
 
-/** Opposing links are drawn apart from the others (DESIGN.md, "Encoding for graphs and maps"). */
 export const OPPOSING: ReadonlySet<string> = new Set(["contradicts", "attacks", "undercuts"]);
 
-// ---------- places ----------
-
 export const SHEET = { width: 800, height: 500 };
-/** The least height of a fitted view, in degrees of latitude, so that one location does not read as a site plan. */
 export const LEAST_FITTED = 2;
 export const NARROWEST = 0.02;
 export const WIDEST = 400;
 const METRES_PER_DEGREE = 111_320;
 
 export interface Shape {
-  /** A, B, and so on: the same in the drawing and the list. */
   letter: string;
   assertion: LocationAssertion;
   area: boolean;
-  /** Longitude then latitude. Longitudes are continuous across the 180th meridian, so one may lie beyond it. */
   points: [number, number][];
 }
 
 export interface View {
   lon: number;
   lat: number;
-  /** The degrees of latitude from the bottom of the drawing to its top. */
   span: number;
-  /** How wide a degree of longitude is drawn beside a degree of latitude, true at the middle of the fitted view. */
   stretch: number;
 }
 
@@ -225,14 +191,8 @@ const positionsOf = (geometry: unknown): [number, number][] => {
   });
 };
 
-/** The same longitude, within half a turn of `beside`. */
 const near = (lon: number, beside: number): number => lon - 360 * Math.round((lon - beside) / 360);
 
-/**
- * Each location as the drawing has it, lettered in the order the data gives. The
- * turn of the globe is cut where the widest stretch holds nothing, so that
- * places on both sides of the 180th meridian stay beside each other.
- */
 export function shapesOf(assertions: LocationAssertion[]): Shape[] {
   const read = assertions.map((assertion, i) => ({
     letter: letterOf(i), assertion, area: (assertion.geometry as { type?: unknown }).type === "Polygon", points: positionsOf(assertion.geometry),
@@ -252,16 +212,13 @@ export function shapesOf(assertions: LocationAssertion[]): Shape[] {
   });
 }
 
-/** How far a stated distance reaches, in degrees. A flat drawing holds this only roughly, and less so far from the equator. */
 export function reach(metres: number, lat: number): { lon: number; lat: number } {
   const across = Math.max(Math.cos((lat * Math.PI) / 180), 0.05);
   return { lon: Math.min(metres / (METRES_PER_DEGREE * across), 180), lat: Math.min(metres / METRES_PER_DEGREE, 90) };
 }
 
-/** A circle is drawn only for a distance stated for a point: an area has no point to put one about. */
 export const circled = (shape: Shape): boolean => !shape.area && shape.assertion.uncertainty_m !== undefined;
 
-/** The view that holds every shape given, with its stated distance. It uses nothing else. */
 export function fitView(shapes: Shape[]): View {
   let [west, east, south, north] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
   for (const shape of shapes) {
@@ -308,7 +265,6 @@ function lines(from: number, to: number, label: (value: number) => string): Grid
 
 const named = (value: number, positive: string, negative: string): string => (value === 0 ? "0°" : `${Math.abs(value)}° ${value > 0 ? positive : negative}`);
 
-/** The grid's own lines and names. They are computed for the view, and are no record's position. */
 export function gridOf(view: View): { lon: GridLine[]; lat: GridLine[] } {
   const half = (view.span * SHEET.width) / SHEET.height / view.stretch / 2;
   const turned = (lon: number) => {
@@ -316,7 +272,6 @@ export function gridOf(view: View): { lon: GridLine[]; lat: GridLine[] } {
     return Math.abs(within) === 180 ? "180°" : named(within, "E", "W");
   };
   return {
-    // No more than one turn of the globe.
     lon: lines(view.lon - Math.min(half, 180), view.lon + Math.min(half, 180), turned),
     lat: lines(Math.max(-90, view.lat - view.span / 2), Math.min(90, view.lat + view.span / 2), (v) => named(v, "N", "S")),
   };

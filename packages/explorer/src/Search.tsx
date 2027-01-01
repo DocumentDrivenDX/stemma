@@ -1,6 +1,3 @@
-// The served explorer's Search view (CONTRACT-005 M): every match of a search,
-// with its true total, in rank order, a page at a time. The server searches; this
-// shows one page. Everything from a record or a search is a text node.
 import { useState } from "react";
 import { recordHref, type SearchRoute, searchHref } from "./route.ts";
 import { Text, useLoaded } from "./SourcePanel.tsx";
@@ -114,13 +111,11 @@ function Answered({ read, route }: { read: Read; route: SearchRoute }) {
   return <p role="alert">The search was not answered. <Text value={found.failed.replace(/^(Error: )?(bad_request: )?/, "")} /></p>;
 }
 
-/** The form's text starts as the route's; give the view a key of it, so that Back brings the right one. */
 function Form({ route }: { route: SearchRoute }) {
   const [text, setText] = useState(route.text);
   return (
     <form role="search" className="stemma-search-form" onSubmit={(event) => {
       event.preventDefault();
-      // A new search is of all types again.
       window.location.hash = searchHref({ type: undefined, page: 1, text });
     }}>
       <label htmlFor="stemma-search-text">Search all records</label>

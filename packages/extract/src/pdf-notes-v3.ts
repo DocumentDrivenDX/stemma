@@ -1,27 +1,13 @@
-// The notes-section rule of the PDF source converter, rules version 3
-// (CONTRACT-007 I, "Endnotes in PDF"). It began as the PDF manuscript reader's
-// rule (CONTRACT-003 I, "Removed lines", "Reading order", "Footnotes" and
-// "Endnotes") and is the converter's own copy, so that a change to the reader
-// cannot change the text a source's original gives.
-//
-// FROZEN. A source file that records version 3 is restored with these rules. A
-// change here, or in core/pdf-layout, that changes a part file is a new rules
-// version, which keeps this one as it is. tests/pdf-rules-pinned.test.ts pins
-// what version 3 gives.
 import {
   columnSide, columnsOf, edgeLettersOf, edgesOf, isRaised, lineSize, NOTE_MARKER, pairFootnotes, type PdfLine, PDF_RULES,
   raisedMarkers, recurringHeads,
 } from "../../core/src/pdf-layout.ts";
 
 export interface Row {
-  /** The page, counted from 1, and the line's place among the page's lines as the file gives them. */
   page: number;
   at: number;
-  /** The line without the white-space pieces that open it. */
   line: PdfLine;
-  /** The line's text with runs of space made one, and none at its ends. */
   text: string;
-  /** For each piece of `line`, where its text lies in `text`. */
   spans: { start: number; end: number }[];
   size: number;
   left: number;
@@ -48,11 +34,8 @@ export function rowOf(page: number, at: number, line: PdfLine): Row {
   return { page, at, line: trimmed, text, spans, size: lineSize({ items: inked, text: trimmed.text }), left: Math.min(...inked.map((i) => i.x)) };
 }
 
-// ---- Numbers ----
-
 const ROMAN = /^(?=[ivxlc])(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$/;
 
-/** The number a lower-case Roman numeral up to 99 writes, or nothing. */
 function romanValue(text: string): number | undefined {
   if (!ROMAN.test(text)) return undefined;
   const worth: Record<string, number> = { i: 1, v: 5, x: 10, l: 50, c: 100 };
@@ -66,7 +49,6 @@ interface NumberStart {
   numeral: Numeral;
   value: number;
   label: string;
-  /** How much of the row's text the number takes, with the full stop after it. */
   length: number;
 }
 
@@ -76,7 +58,6 @@ function numberOf(label: string): { numeral: Numeral; value: number } | undefine
   return roman === undefined ? undefined : { numeral: "roman", value: roman };
 }
 
-/** The note number a line begins with: raised, or followed by a full stop or a space. */
 export function numberStart(row: Row): NumberStart | undefined {
   const first = row.line.items[0]!;
   const raised = first.text.trim();
@@ -89,36 +70,27 @@ export function numberStart(row: Row): NumberStart | undefined {
   return typed && number ? { form: typed[2] ? "stop" : "space", ...number, label: typed[1]!, length: typed[0].length } : undefined;
 }
 
-// ---- Headings and titles ----
-
 const isSizeHeading = (row: Row, body: number): boolean =>
   body > 0 && row.size >= body * PDF_RULES.heading_ratio && row.text.length <= PDF_RULES.heading_characters;
 
-/** Case, diacritics, and apostrophe and hyphen forms folded away. */
 const fold = (text: string): string =>
   text.normalize("NFKD").replace(/\p{M}/gu, "")
     .replace(/[’‘ʼ′´`＇]/g, "'")
     .replace(/[‐‑‒–—―−﹘﹣－]/g, "-")
     .toLowerCase().replace(/\s+/g, " ").trim();
 
-/** A line's text with no raised piece after its first, so that a title keeps its words when a note marker follows it. */
 const unmarked = (row: Row): string => row.spans
   .map((span, i) => (i > 0 && isRaised(row.line, i) ? "" : row.text.slice(span.start, span.end))).join("").trim();
 
-/** A line that is only `Notes` or `Endnotes`. */
 const isNotesTitle = (row: Row): boolean => ["notes", "endnotes"].includes(fold(unmarked(row)));
 
-/** The titles that start a reference list. */
 const LIST_TITLES = [
   "references", "bibliography", "references cited", "works cited", "literature cited", "cited references", "cited works",
   "reference list", "list of references", "select bibliography", "selected bibliography",
 ];
 
-/** A line that is only a reference list's title. A section number and a closing colon are no part of it. */
 const isListTitle = (row: Row): boolean =>
   LIST_TITLES.includes(fold(unmarked(row)).replace(/^(?:\d{1,3}(?:\.\d{1,3})*\.?|[ivxl]{1,6}\.)\s+/, "").replace(/\s*:$/, ""));
-
-// ---- Removed lines and reading order ----
 
 const PAGE_NUMBER = /^(?:\d{1,4}|[ivxlcdm]+|[IVXLCDM]+)$/;
 
@@ -129,13 +101,8 @@ const pageNumberValue = (text: string): { kind: Numeral; value: number } | undef
   return value === undefined ? undefined : { kind: "roman", value };
 };
 
-/**
- * Takes out running heads and feet and page numbers. `pages` are the rows of
- * each page. A list or notes title is no running head here.
- */
 export function removeFurniture(pages: Row[][]): Row[][] {
   const heads = recurringHeads(pages.map((rows) => rows.map((r) => r.line)));
-  /** By how much a page number differs from its page's index, with the pages it does so on. */
   const offsets = new Map<string, Set<number>>();
   const edges = pages.map((rows) => new Set(edgesOf(rows.map((r) => r.line))));
   const offsetOf = (row: Row) => {
@@ -156,28 +123,21 @@ export function removeFurniture(pages: Row[][]): Row[][] {
   }));
 }
 
-/** A page's rows in reading order: the file's order, except that a page of two columns is read left column, then right. */
 export function readingOrder(rows: Row[], width: number): Row[] {
   if (columnsOf(rows.map((r) => r.line), width) !== "2") return rows;
   return ["1", "2"].flatMap((column) => rows.filter((r) => columnSide(r.line, width) === column));
 }
 
-// ---- Notes ----
-
-/** One note's lines. */
 interface NoteLines { rows: Row[] }
 
 export interface NotesSection {
-  /** The `Notes` or `Endnotes` line, where one heads the section. */
   heading?: Row;
   numeral: Numeral;
-  /** The notes in order, numbered from 1. */
   notes: (NoteLines & { value: number })[];
 }
 
 export interface Unrecognized { heading: Row; rule: string }
 
-/** A paired note marker in a line of text: the line, the piece, and the endnote or footnote it refers to. */
 export interface Marker { row: Row; piece: number; note: { kind: "footnote" } | { kind: "endnote"; section: number; value: number } }
 
 export interface Notes {
@@ -191,7 +151,6 @@ const SAME_LEFT = 2;
 
 const sameSize = (a: Row, b: Row): boolean => Math.abs(a.size - b.size) <= SAME_SIZE;
 
-/** A run of lines read as one notes section, or the rule it breaks. */
 function sectionOf(run: Row[], heading: Row | undefined): NotesSection | { rule: string } {
   const first = run[0] ? numberStart(run[0]) : undefined;
   if (!first || first.value !== 1) return { rule: "its first line does not begin with note number 1" };
@@ -211,7 +170,6 @@ function sectionOf(run: Row[], heading: Row | undefined): NotesSection | { rule:
   return { ...(heading ? { heading } : {}), numeral: first.numeral, notes };
 }
 
-/** Whether a line after the section's end starts, in its form, with its next number, before another section's first note. */
 function endInDoubt(section: NotesSection, after: Row[]): boolean {
   const opening = numberStart(section.notes[0]!.rows[0]!)!;
   for (const row of after) {
@@ -223,7 +181,6 @@ function endInDoubt(section: NotesSection, after: Row[]): boolean {
   return false;
 }
 
-/** The runs of lines that can be notes sections, in order. */
 function findSections(rows: Row[], body: number): { sections: NotesSection[]; unrecognized: Unrecognized[] } {
   const sections: NotesSection[] = [];
   const unrecognized: Unrecognized[] = [];
@@ -241,8 +198,6 @@ function findSections(rows: Row[], body: number): { sections: NotesSection[]; un
       for (const row of rows.slice(i, end)) taken.add(row);
     }
   }
-  // With no heading line, as a word processor prints its endnotes: raised numbers to the end of the file.
-  // Only the lines of one size that reach the end of the file can be such a section.
   const last = rows.at(-1);
   let tail = rows.length;
   while (tail > 0 && !taken.has(rows[tail - 1]!) && sameSize(rows[tail - 1]!, last!) && !isSizeHeading(rows[tail - 1]!, body)) tail--;
@@ -259,11 +214,9 @@ function findSections(rows: Row[], body: number): { sections: NotesSection[]; un
   return { sections, unrecognized };
 }
 
-/** Whether a foot line begins with a note's marker, and not with a longer number that starts the same way. */
 const beginsWith = (row: Row, label: string): boolean =>
   row.text.startsWith(label) && !(/\d$/.test(label) && /^\d/.test(row.text.slice(label.length)));
 
-/** The footnotes of one page's lines, which are paired before the endnotes are. */
 function pageFootnotes(rows: Row[], body: number): { notes: NoteLines[]; markers: Marker[] } {
   const lines = rows.map((r) => r.line);
   const byLine = new Map(rows.map((r) => [r.line, r]));
@@ -279,21 +232,18 @@ function pageFootnotes(rows: Row[], body: number): { notes: NoteLines[]; markers
     const note = notes.at(-1)!;
     const next = numberStart(row);
     const opening = numberStart(note.rows[0]!);
-    // A line that opens as another note does is not the rest of this one.
     if (next && (next.form === "raised" || (opening && next.form === opening.form && next.value === opening.value + 1 && Math.abs(row.left - note.rows[0]!.left) <= SAME_LEFT))) cut.add(label);
     if (!cut.has(label)) note.rows.push(row);
   }
   return { notes, markers: found.markers.map((m): Marker => ({ row: rows[m.line]!, piece: m.at, note: { kind: "footnote" } })) };
 }
 
-/** The raised numbers in the text that can mark a note, whether paired or not. */
 const raisedIn = (row: Row): { piece: number; label: string }[] => {
   const markers = raisedMarkers(row.line, new RegExp(`${NOTE_MARKER.source}|^[ivxlc]+$`)).map((m) => ({ piece: m.at, label: m.label }));
   const opening = numberStart(row);
   return opening?.form === "raised" ? [{ piece: 0, label: opening.label }, ...markers] : markers;
 };
 
-/** Pairs each section's notes with raised numbers that stand after the section before and before it. */
 function pairEndnotes(rows: Row[], sections: NotesSection[], taken: Set<Row>, paired: Marker[]): Marker[] {
   const order = new Map(rows.map((row, i) => [row, i]));
   const used = new Set(paired.map((m) => `${order.get(m.row)}:${m.piece}`));
@@ -309,7 +259,6 @@ function pairEndnotes(rows: Row[], sections: NotesSection[], taken: Set<Row>, pa
       return found.length === 1 ? found : [];
     });
     const place = (m: (typeof only)[number]) => order.get(m.row)! * 10_000 + m.piece;
-    // The paired numbers rise in reading order: any that are out of it with another are not paired.
     const rising = only.filter((m) => only.every((o) => o === m || (o.value < m.value) === (place(o) < place(m))));
     markers.push(...rising.map((m): Marker => ({ row: m.row, piece: m.piece, note: { kind: "endnote", section: s, value: m.value } })));
     from = order.get(section.notes.at(-1)!.rows.at(-1)!)! + 1;
@@ -317,7 +266,6 @@ function pairEndnotes(rows: Row[], sections: NotesSection[], taken: Set<Row>, pa
   return markers;
 }
 
-/** The notes of a file whose lines are `rows`, in reading order. `body` is the size most text is set in. */
 export function readNotes(rows: Row[], body: number): Notes {
   let { sections, unrecognized } = findSections(rows, body);
   for (;;) {
@@ -330,7 +278,6 @@ export function readNotes(rows: Row[], body: number): Notes {
     const endMarkers = pairEndnotes(rows, sections, inNotes, footMarkers);
     const unpaired = sections.filter((_, s) => !endMarkers.some((m) => m.note.kind === "endnote" && m.note.section === s));
     if (unpaired.length === 0) return { sections, markers: [...footMarkers, ...endMarkers], unrecognized };
-    // A section with no paired note is not a notes section: its lines are ordinary lines, and the pairing starts again.
     unrecognized = [...unrecognized, ...unpaired.flatMap((s) => (s.heading ? [{ heading: s.heading, rule: "no raised number in the text before it pairs with any of its notes" }] : []))];
     sections = sections.filter((s) => !unpaired.includes(s));
   }

@@ -1,7 +1,3 @@
-// Takeover with reference libraries, typed footnote and endnote binding,
-// embedded reference-manager fields, and `--again` (CONTRACT-003 F; SD-015
-// BR-1504 to BR-1511 and BR-1519). Every work, name, and file is invented. No
-// file saved by Word or by a reference manager is tested.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -15,7 +11,6 @@ import { readProject } from "../packages/workspace/src/index.ts";
 import { ROOT, temporary, zip } from "./helpers.ts";
 import { NO_CONFIG_FLAG } from "../packages/cli/src/runtime.ts";
 
-// ---- Invented Word files ----
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -32,7 +27,6 @@ const list = (...entries: string[]) => p(r("References"), "H1") + entries.map((e
 
 interface Parts { body: string; footnotes?: Record<number, string>; endnotes?: Record<number, string> }
 
-/** A note is its text, or runs already made. */
 function docx({ body, footnotes = {}, endnotes = {} }: Parts): Uint8Array {
   const notes = (tag: string, all: Record<number, string>) =>
     `<w:${tag}s ${W}>${Object.entries(all).map(([id, text]) => `<w:${tag} w:id="${id}">${p(text.startsWith("<w:") ? text : r(text))}</w:${tag}>`).join("")}</w:${tag}s>`;
@@ -44,7 +38,6 @@ function docx({ body, footnotes = {}, endnotes = {} }: Parts): Uint8Array {
   });
 }
 
-// ---- Invented libraries ----
 
 const LIBRARY = `
 @book{adair-salt, author = {Adair, Mary}, title = {Rivers of Salt}, date = {2017}, publisher = {Heron Press}, location = {Eastham}, doi = {10.5555/salt.17}}
@@ -57,7 +50,6 @@ const FERRY = { type: "book", title: "The Ferry at Dusk", author: [{ family: "Ni
 const zotero = (items: { itemData: object; locator?: string; prefix?: string }[], extra = {}) =>
   ` ADDIN ZOTERO_ITEM CSL_CITATION ${JSON.stringify({ citationID: "x1", citationItems: items.map((i, n) => ({ id: n + 1, ...i })), ...extra })} `;
 
-// ---- A project and the command line ----
 
 const command = (project: string, ...args: string[]) => {
   const done = spawnSync(process.execPath, ["--no-install", "--no-env-file", NO_CONFIG_FLAG, join(ROOT, "dist/stemma.js"), ...args, "--project", project], { encoding: "utf8" });
@@ -96,7 +88,6 @@ const items = (root: string, reason: string) => records(root, "intake-items").fi
 const recordProblems = (root: string) => JSON.parse(command(root, "check", "--format", "json").out).body.results.filter((x: any) => x.check === "record.valid" && x.open);
 const titled = (root: string, title: string) => records(root, "sources").filter((s) => s.title?.value === title);
 
-/** Takes over one file and returns the intake report's body. */
 function takeover(root: string, ...args: string[]): any {
   const done = command(root, "takeover", ...args, "--format", "json");
   expect([done.err, done.code === 0 || done.code === 1]).toEqual(["", true]);
@@ -129,7 +120,6 @@ describe("takeover with a reference library (US-100, BR-1507, BR-1508)", () => {
     expect(report.counts.sources).toBe(2);
     expect(records(made.root, "sources")).toHaveLength(5);
     expect(JSON.parse(tree(made.root)["stemma.json"]!).bibliography_include).toHaveLength(4);
-    // The typed text of a bound entry is kept on the import's record.
     const losses = records(made.root, "imports").find((b) => b.format === "docx").losses.filter((l: any) => l.class === "representation_change");
     expect(losses.map((l: any) => l.note).join(" ")).toContain("Eastham: Heron Press.");
     expect(recordProblems(made.root)).toEqual([]);
@@ -258,18 +248,15 @@ describe("typed footnotes and endnotes (US-099-AC12, BR-1508 to BR-1511, BR-1536
     expect(notes["3"]).toBe('[@brel-weirs page="17" prefix="See"]');
     expect(notes["4"]).toBe('[@adair-salt page="20"; @brel-weirs page="21"]');
     expect(notes["en-1"]).toBe('[@brel-weirs page="18"]');
-    // The endnote before the second endnote holds one citation; the footnotes between do not count.
     expect(notes["en-2"]).toBe("[@brel-weirs]");
   });
 
   test("keeps each other note exactly as typed, with candidates where a rule found any", () => {
     for (const label of ["5", "6", "7", "8", "9", "10"]) expect(notes[label]!.replace(/\\/g, "")).toBe(NOTES.footnotes![Number(label)]!);
-    // `Ibid.` after two citations, and after a note that holds other words.
     expect(items(made.root, "note_ibid").map((i) => i.as_found).sort()).toEqual(["Ibid.", "Ibid., 3."]);
     const [words] = items(made.root, "note_reference_words");
     expect(words.as_found).toContain("which says the opposite");
     expect(words.candidates).toEqual([titled(made.root, "Locks and Their Keepers")[0].id]);
-    // `op. cit.`, a longer title, and another year bind nothing.
     expect(items(made.root, "note_without_author_date").map((i) => i.as_found).sort())
       .toEqual([NOTES.footnotes![8], NOTES.footnotes![10], NOTES.footnotes![9]].sort());
     expect(report.bindings).toMatchObject({ notes_written: 6, notes_to_check: 3 });
@@ -326,12 +313,10 @@ describe("embedded reference-manager fields (INT-04, BR-1504, BR-1507)", () => {
 
   test("makes one provisional source for each work, which its list entry then binds to", () => {
     expect(report.bindings).toMatchObject({ field_sources: 4, list_entries: { bound: 4, several: 0 } });
-    // Four from field data, and one for the list entry no field names.
     expect(records(made.root, "sources")).toHaveLength(5);
     for (const title of ["Rivers of Salt", "The Ferry at Dusk", "Weirs of the North", "Locks and Their Keepers"]) {
       expect(titled(made.root, title)).toMatchObject([{ admission: "candidate", intake: "parsed" }]);
     }
-    // A path on someone's computer in the embedded data is copied nowhere.
     expect(Object.values(tree(made.root)).join("")).not.toContain("someone");
     expect(recordProblems(made.root)).toEqual([]);
   });
@@ -401,7 +386,6 @@ describe("takeover --again (BR-1519, US-117-AC15)", () => {
     footnotes: { 1: "Lena Corso, Locks and Their Keepers (Eastham: Heron Press, 1999), 4.", 2: "Ibid., 5." },
   }));
   expect(command(made.root, "takeover", original).code).toBe(1);
-  // The author's own work on the copy, and one record they retired.
   const [path] = Object.keys(tree(made.root)).filter((f) => f.startsWith("manuscript/"));
   writeFileSync(join(made.root, path!), tree(made.root)[path!]!.replace("were patched", "were often patched"));
   const kept = tree(made.root);
@@ -420,12 +404,10 @@ describe("takeover --again (BR-1519, US-117-AC15)", () => {
     for (const [file, text] of Object.entries(kept)) expect(now[file]).toBe(text);
     const added = Object.keys(now).filter((f) => !(f in kept));
     expect(added.filter((f) => !/^records\/(imports|sources|intake-items)\//.test(f))).toEqual([]);
-    // The two works the takeover made from list entries stand; the library adds only the one it did not hold.
     expect(JSON.parse(done.out).body.libraries).toMatchObject([{ entries: 3, added: 1, held: 2 }]);
     expect(titled(made.root, "Locks and Their Keepers")).toHaveLength(1);
     expect(records(made.root, "sources")).toHaveLength(3);
     const reasons = JSON.parse(done.out).body.added.map((a: any) => a.reason).sort();
-    // The full reference binds now, and so does the `ibid.` after it. Neither is written into the chapter.
     expect(reasons).toEqual(["again_citation", "again_citation"]);
     expect(items(made.root, "again_citation").map((i) => i.as_found).sort()).toEqual(["Ibid., 5.", expect.stringContaining("Lena Corso")]);
     expect(items(made.root, "again_citation").flatMap((i) => i.candidates)).toEqual(Array(2).fill(titled(made.root, "Locks and Their Keepers")[0].id));
@@ -449,7 +431,6 @@ describe("takeover --again (BR-1519, US-117-AC15)", () => {
     expect(first.libraries).toMatchObject([{ added: 1, held: 1 }]);
     expect(first.added).toEqual([]);
 
-    // The author then imports another library themselves, which does make a second record.
     expect(command(later.root, "import", later.file("own.bib", "@book{adair-own, author = {Adair, Mary}, title = {Rivers of Salt}, date = {2017}}\n"), "--kind", "biblatex").code).toBeLessThan(2);
     const start = tree(later.root);
     const second = JSON.parse(command(later.root, "takeover", file, "--again", "--format", "json").out).body;
@@ -551,7 +532,6 @@ describe("the binding rules themselves", () => {
     expect(bindNote("Smith, History, 45.", context)).toMatchObject({ state: "bound", parts: [{ work: { id: "src-1" } }] });
     expect(bindNote("Smith, History, 45.", { ...context, earlierUnbound: true }))
       .toEqual({ state: "ambiguous", reason: "note_reference_several", candidates: ["src-1", "src-2"] });
-    // Where only one work fits, a note left as typed says nothing against it.
     expect(bindNote("Smith, History of Weirs, 45.", { ...context, earlierUnbound: true })).toMatchObject({ state: "bound" });
   });
 
@@ -569,7 +549,6 @@ describe("the binding rules themselves", () => {
         3: "Smith, History, 45.",
       },
     })), "--library", library);
-    // The second note stays as typed, its parenthesis listed as unresolved; the third binds nothing.
     expect(chapter(made.root).citations.flatMap((c) => (c.key === "?" ? [] : [[c.key, c.locator?.value]]))).toEqual([["smith-weirs", "3"]]);
     expect(items(made.root, "note_reference_several").map((i) => [i.as_found, i.candidates.length])).toEqual([["Smith, History, 45.", 2]]);
   });

@@ -1,6 +1,3 @@
-// What the offline page and the served page share: the record browser with the
-// open record's source beside it, and the move between it, the manuscript, and
-// the served page's Search view. How data reaches them is each page's own.
 import type { ReactNode } from "react";
 import type { BannerData } from "../../graph/src/export.ts";
 import { GraphBrowser } from "@documentdrivendx/arras-ui/browser";
@@ -15,10 +12,6 @@ import {
 } from "./route.ts";
 import { type GetSourceView, SourcePanel } from "./SourcePanel.tsx";
 
-/**
- * What arras calls itself on this page. Its bar is the record view's, under
- * Stemma's frame, so what it shows in place of a product name is the view's.
- */
 const BRAND = { name: "Stemma", wordmark: "Records", title: "Stemma explorer" };
 
 export interface BrowserData {
@@ -27,18 +20,14 @@ export interface BrowserData {
   getView: GetSourceView;
 }
 
-/** The types of record that a sentence on a typeset page can rest on. */
 const TRACED_TYPES = ["Claim", "Attestation", "Note", "Passage", "Source", "Citation"];
 
-/** A reviewer's comments, which only the offline page of a reviewer export has. */
 export interface Commenting {
   count: number;
-  /** What stands above a claim's record page. */
   beside(claim: string): ReactNode;
   view(): ReactNode;
 }
 
-/** The record browser, with the open citation's or passage's source beside it, or below it on a narrow screen. */
 function Records({ client, schemaApi, getView, typeset, commenting }: BrowserData & { typeset: boolean; commenting: Commenting | undefined }) {
   const [at, onLocation] = useLocationOfBrowser();
   const route = sourceRouteOf(at, "stemma");
@@ -64,22 +53,15 @@ function Records({ client, schemaApi, getView, typeset, commenting }: BrowserDat
 
 export interface Search {
   view(route: SearchRoute): ReactNode;
-  /** The text last typed in the record browser's own search box. */
   last(): string;
 }
 
-/** The map views, and which of them there is anything for. */
 export interface Maps {
   argument: boolean;
   places: boolean;
   view(route: MapRoute): ReactNode;
 }
 
-/**
- * The frame and the data notice, then the documents view, where the page opens,
- * or the record browser, or the manuscript when the project has a report, or
- * its chapter files when it has any, or a map, or the served page's Search view.
- */
 export function Explorer({ banner, served = false, manuscript, chapters, maps, pages, search, commenting, documents, ...records }: BrowserData & {
   banner: BannerData; served?: boolean; commenting?: Commenting; manuscript: ((route: ManuscriptRoute) => ReactNode) | undefined;
   chapters: ((route: ManuscriptRoute) => ReactNode) | undefined; maps: Maps | undefined; pages?: ((route: PagesRoute) => ReactNode) | undefined; search?: Search;

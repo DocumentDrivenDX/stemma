@@ -1,5 +1,3 @@
-// `audit record` and `disclosure` (CONTRACT-002 B14). Neither calls a model,
-// and nothing waits for an audit or a disclosure.
 import { annotationListing, type AuditEntry, type AuditPlan, CONFIRMED_WHAT, disclosureOf, planAuditRecord,renderDisclosure, runChecks, withholdValues } from "@stemma/core";
 import { showControls } from "@stemma/records";
 import { randomToken, writeStaged } from "@stemma/workspace";
@@ -53,7 +51,6 @@ function auditRecord(options: Options): Promise<number> {
   });
 }
 
-/** Writes nothing. Exit 1 says that the checks it ran leave findings open. */
 function disclosure(options: Options): number {
   const root = requireProject(options);
   const corpus = openCorpus(root);
@@ -63,7 +60,6 @@ function disclosure(options: Options): number {
     process.stderr.write(`A check failed to run. This is a Stemma defect, so no disclosure was made.\n${errors.join("\n")}\n`);
     return 70;
   }
-  // A summary, a reason or a title written before a value was stored can hold it.
   const made = withholdValues(disclosureOf({ corpus, checks: body, annotations: annotationListing(corpus, body.results), stemma: VERSION }), corpus, store);
   emit(options, made, renderDisclosure(made));
   return body.label === "checked_clean" ? 0 : 1;

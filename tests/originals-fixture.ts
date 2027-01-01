@@ -1,6 +1,3 @@
-// An invented project with invented originals, written to disk, for the original
-// pages the served explorer shows (US-121). The records are the source view's
-// invented ones; the originals are made here and nothing of them is real.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
@@ -11,7 +8,6 @@ import { anchorOf, citation, content, LETTER, PAGES, passage, project, type Proj
 
 export const sha = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
-/** Three pages whose words are those of the fixture's pages, and large enough to be seen. */
 export const pdfPages: PdfOptions["pages"] = [
   [{ segments: [{ text: "THE REEF 1" }], size: 28 }, { segments: [{ text: "The reef was old. We saw the la-" }], size: 28, y: 700 }],
   [{ segments: [{ text: "goon was deep, and nothing more is known of it." }], size: 22, y: 700 }, { segments: [{ text: "1 An invented note about soundings." }], size: 14, y: 80 }],
@@ -20,7 +16,6 @@ export const pdfPages: PdfOptions["pages"] = [
 
 export const originalPdf = (more: Partial<PdfOptions> = {}): Uint8Array => makePdf({ pages: pdfPages, ...more });
 
-/** A page image: a coloured band over white, its colour telling which page it is. */
 export const originalPng = (index: number): Uint8Array =>
   makePng(600, 800, (_x, y) => (y > 100 && y < 300 ? ([[200, 0, 0], [0, 140, 0], [0, 0, 200]] as const)[index % 3]!.slice() as [number, number, number] : [255, 255, 255]));
 
@@ -55,7 +50,6 @@ const written = (dir: string, path: string, bytes: Uint8Array | string) => {
   writeFileSync(join(dir, path), bytes);
 };
 
-/** The project's files with a source file tied to `tie`. Written again over the same directory, it changes the project. */
 export function writeOriginalsProject(tie: Tie, change: { manifest?: Rec; paged?: boolean; pages?: Project["pages"]; records?: Rec[] } = {}, dir = join(temporary(), "reef")): string {
   const made = content(project({
     sources: sources().map((s) => (s.id === LETTER ? { ...s, type: "personal_communication" } : s)),
@@ -73,7 +67,6 @@ export function writeOriginalsProject(tie: Tie, change: { manifest?: Rec; paged?
 
 export const VOLUME_ID = VOLUME;
 
-/** A directory holding the given files, outside any project. */
 export function folderOf(files: Record<string, Uint8Array>, dir = join(temporary(), "originals")): string {
   mkdirSync(dir, { recursive: true });
   for (const [name, bytes] of Object.entries(files)) written(dir, name, bytes);

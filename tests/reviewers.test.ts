@@ -1,6 +1,3 @@
-// review.listed and Project.reviewers (CONTRACT-001 G, "Reviewers"; CONTRACT-002
-// B1 and C): a project's list of reviewers is reported against, never enforced.
-// All names here are invented.
 import { describe, expect, test } from "bun:test";
 import { isReviewed, planAnnotation, planReviewed, renderReport, type Result, runChecks, unreviewedListing } from "@stemma/core";
 import { canonical, type Corpus, digest, loadCorpus } from "@stemma/records";
@@ -9,7 +6,6 @@ import { AT, content, project, type Rec } from "./source-view-fixture.ts";
 const bytes = (text: string) => new TextEncoder().encode(text);
 const LISTED = { kind: "person" as const, name: "Ada Listed" };
 const OFF = { kind: "person" as const, name: "Bo Unlisted" };
-/** The fixture's source file names its writer `Author`. */
 const LIST = ["Ada Listed", "Author"];
 const MODEL = { kind: "model", name: "an invented model" };
 
@@ -17,7 +13,6 @@ const claim = (id: string, more: Rec = {}): Rec => ({
   schema: "stemma.record/0", id, kind: "claim", created: { at: AT, by: MODEL }, text: `An invented claim ${id}.`, role: "claim",
   review: { state: "unreviewed" }, ...more,
 });
-/** The claim marked reviewed by this person, on its current content. */
 function marked(record: Rec, by: Rec): Rec {
   const { review: _r, created: _c, changed: _m, ...rest } = record;
   return { ...record, review: { state: "reviewed", content_sha256: digest(rest), decided: { at: AT, by } } };
@@ -32,7 +27,6 @@ function corpus(records: Rec[], reviewers?: unknown): Corpus {
   return loadCorpus(made);
 }
 const run = (c: Corpus) => runChecks(c, {}).body;
-/** The results for claims: the fixture's sources are read too, and have their own test. */
 const listed = (c: Corpus) => run(c).results.filter((r) => r.check === "review.listed" && r.subject.startsWith("records/claims/"));
 const value = (r: Result, name: string) => r.evidence.find((e) => e.name === name)?.value;
 

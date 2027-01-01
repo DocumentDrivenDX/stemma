@@ -1,7 +1,3 @@
-// takeover.removal (CONTRACT-002 C; SD-015 BR-1518): a claim that lost a
-// citation by a `remove` choice is reported on every run until it is cited
-// again, rewritten or retired. A person may dismiss the finding. The check
-// reads the choices and what is cited now, never what a sentence says.
 import { type Corpus, idOf, isObject, type LoadedFile, sha256 } from "@stemma/records";
 import { result } from "../findings.ts";
 import type { Evidence, Result } from "../report.ts";
@@ -15,7 +11,6 @@ const chosenAt = (choice: LoadedFile): number => {
   return Number.isNaN(at) ? 0 : at;
 };
 
-/** The latest choice on each citation, by `chosen.at` (CONTRACT-001 G). */
 function latestByCitation(corpus: Corpus): LoadedFile[] {
   const latest = new Map<string, LoadedFile>();
   for (const choice of active(corpus, "round_choice")) {
@@ -39,7 +34,6 @@ export function removalResults(corpus: Corpus): Result[] {
     const digests = Array.isArray(data.claim_sha256) ? data.claim_sha256.map(String) : [];
     return named.flatMap((id, n) => {
       const claim = claims.get(id);
-      // A retired claim has no further effect; claim.inactive reports text still linked to it.
       if (!claim) return [];
       const text = String(claim.data!.text ?? "");
       const rewritten = digests[n] !== undefined && sha256(text) !== digests[n];

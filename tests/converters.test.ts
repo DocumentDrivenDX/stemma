@@ -1,21 +1,21 @@
-// Converters and the source-file format (CONTRACT-007), on invented originals.
 import { describe, expect, test } from "bun:test";
+import { crc32 } from "node:zlib";
 import {
   type Block, decodeText, encodeText, parseBlocks, serializePart, splitFrontMatter, streamsOf, textDigest,
 } from "@stemma/records";
 import {
-  convertDocx, convertEpub, convertHtml, convertMarkdown, convertPdf, convertText, type Converted, PDFJS_VERSION, readPdf, Unconvertible,
+  convertDocx, convertEpub, convertHtml, convertMarkdown, convertMarkupOrText, convertPdf, convertText, type Converted, PDFJS_VERSION, readPdf, Unconvertible,
 } from "@stemma/extract";
 import { mediaType } from "@stemma/workspace";
 import { renderQuotation } from "@stemma/core";
 import { zip } from "./helpers.ts";
+import { readZip, ZIP_LIMITS } from "../packages/extract/src/zip.ts";
 import { makePdf, type PdfLineSpec } from "./pdf.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const blocksOf = (converted: Converted) => converted.parts.flatMap((p) => p.blocks);
 const mainOf = (converted: Converted) => converted.parts.map((p) => streamsOf(p.blocks).main).filter(Boolean).join("\n");
 const roles = (converted: Converted) => blocksOf(converted).map((b) => b.role);
-/** The part files a conversion gives, as written. */
 const written = (converted: Converted) => converted.parts.map((p) => serializePart({ index: p.index }, p.blocks)).join("\u0000");
 
 describe("the source file format", () => {
@@ -115,7 +115,6 @@ describe("text-native converters (FR-84)", () => {
     expect(mainOf(made)).not.toMatch(/license|Gutenberg|Footnote|Illustration/);
     expect(made.parts.map((p) => streamsOf(p.blocks).furniture).join(" ")).toContain("license text");
     expect(roles(made)).toContain("figure");
-    // A bracketed number with no matching note stays as text.
     expect(mainOf(made)).toContain("See page [2].");
     expect(written(convertText(GUTENBERG))).toBe(written(made));
   });
@@ -172,10 +171,8 @@ describe("text-native converters (FR-84)", () => {
   });
 
   test("DocBook footnote markers are markers, and only the note is a note", () => {
-    // The shape DocBook's HTML stylesheets give, as on postgresql.org: marker and note share the class "footnote".
     const made = convertHtml('<html><body><p>One value. <a href="#ftn.n1" class="footnote"><sup class="footnote" id="n1">[7]</sup></a> More.</p>' +
       '<table><tr><td>cell<a href="#ftn.n2" class="footnote"><sup class="footnote" id="n2">[a]</sup></a></td></tr></table>' +
-      // A marker that no paragraph holds.
       '<div><a href="#ftn.n3" class="footnote"><sup class="footnote" id="n3">[8]</sup></a></div>' +
       '<div class="footnotes"><hr><div id="ftn.n1" class="footnote"><p><a href="#n1" class="para"><sup class="para">[7]</sup></a> The first note.</p></div>' +
       '<div id="ftn.n2" class="footnote"><p><a href="#n2" class="para"><sup class="para">[a]</sup></a> The table note.</p></div>' +
@@ -192,7 +189,6 @@ describe("text-native converters (FR-84)", () => {
   });
 
   test("kramdown footnotes are markers and notes, paired by the link when the note prints no number", () => {
-    // The shape kramdown gives, as on pgbouncer.org: the note's number is the list's, and is not printed in it.
     const note = (n: number, words: string) => `<li id="fn:${n}" role="doc-endnote"><p>${words} <a href="#fnref:${n}" class="reversefootnote" role="doc-backlink">&#8617;</a></p></li>`;
     const mark = (n: number, shown: number) => `<sup id="fnref:${n}" role="doc-noteref"><a href="#fn:${n}" class="footnote" rel="footnote">${shown}</a></sup>`;
     const made = convertHtml(`<html><body><table><tr><td>Parameters ${mark(0, 1)}</td></tr></table><p>Yes ${mark(1, 2)}</p>` +
@@ -204,7 +200,6 @@ describe("text-native converters (FR-84)", () => {
   });
 
   test("a link of the class footnote to a place in the page is never a note body", () => {
-    // With neither a superscript nor a role, nothing says it is a marker, so it stays text.
     const made = convertHtml('<html><body><div><a href="#fn:1" class="footnote" rel="footnote">1</a></div></body></html>');
     expect(blocksOf(made).map((b) => [b.role, b.content])).toEqual([["paragraph", "1"]]);
   });
@@ -231,6 +226,89 @@ describe("text-native converters (FR-84)", () => {
     expect(() => convertDocx(bytes("PK\u0003\u0004 not an archive"))).toThrow(Unconvertible);
   });
 
+  test("SEC-007 a stored entry cannot pass the entry cap by stating a small size", () => {
+    const limits = { ...ZIP_LIMITS, entry_bytes: 1024, total_bytes: 8192 };
+    const stored = (name: string, text: string, stated?: number): Uint8Array => {
+      const raw = Buffer.from(text);
+      const local = Buffer.alloc(30);
+      local.writeUInt32LE(0x04034b50, 0);
+      local.writeUInt32LE(crc32(raw) >>> 0, 14);
+      local.writeUInt32LE(raw.length, 18);
+      local.writeUInt32LE(stated ?? raw.length, 22);
+      local.writeUInt16LE(name.length, 26);
+      const central = Buffer.alloc(46);
+      central.writeUInt32LE(0x02014b50, 0);
+      central.writeUInt32LE(crc32(raw) >>> 0, 16);
+      central.writeUInt32LE(raw.length, 20);
+      central.writeUInt32LE(stated ?? raw.length, 24);
+      central.writeUInt16LE(name.length, 28);
+      const end = Buffer.alloc(22);
+      end.writeUInt32LE(0x06054b50, 0);
+      end.writeUInt16LE(1, 10);
+      end.writeUInt32LE(central.length + name.length, 12);
+      end.writeUInt32LE(local.length + name.length + raw.length, 16);
+      return new Uint8Array(Buffer.concat([local, Buffer.from(name), raw, central, Buffer.from(name), end]));
+    };
+    const liar = stored("word/document.xml", `<w:document>${"x".repeat(2048)}</w:document>`, 10);
+    expect(() => readZip(liar, limits).text("word/document.xml")).toThrow(Unconvertible);
+    const honest = stored("mimetype", "application/epub+zip");
+    expect(readZip(honest, limits).text("mimetype")).toBe("application/epub+zip");
+  });
+
+  test("SEC-007 a container that lists one name twice is refused", () => {
+    const part = (text: string) => `<w:document><w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`;
+    const two = zip({ "word/document.xml": part("The reef grows."), "word/documenu.xml": part("The reef shrinks.") });
+    const twice = new Uint8Array(Buffer.from(Buffer.from(two).toString("latin1").replaceAll("word/documenu.xml", "word/document.xml"), "latin1"));
+    expect(mainOf(convertDocx(two))).toBe("The reef grows.");
+    expect(() => convertDocx(twice)).toThrow(Unconvertible);
+  });
+
+  test("SEC-007 the directory is the one whose end record ends the file", () => {
+    const archive = Buffer.from(zip({ "word/document.xml": "The reef grows." }));
+    const commented = (comment: Buffer) => {
+      const out = Buffer.concat([archive, comment]);
+      out.writeUInt16LE(comment.length, archive.length - 2);
+      return new Uint8Array(out);
+    };
+    const another = Buffer.alloc(40);
+    another.writeUInt32LE(0x06054b50, 0);
+    for (const held of [commented(Buffer.from("An invented comment.")), commented(another)]) {
+      const read = readZip(held);
+      expect(read.names).toEqual(["word/document.xml"]);
+      expect(read.text("word/document.xml")).toBe("The reef grows.");
+    }
+    const apart = Buffer.from(archive);
+    apart.writeUInt32LE(apart.readUInt32LE(apart.length - 10) - 1, apart.length - 10);
+    expect(() => readZip(new Uint8Array(apart))).toThrow(Unconvertible);
+    expect(() => readZip(new Uint8Array(Buffer.concat([archive, Buffer.from("more")])))).toThrow(Unconvertible);
+  });
+
+  test("HTML is known by its opening, past any comments, or by its name", () => {
+    const page = '<!-- saved -->\n<!DOCTYPE html><html><body><h1>Reefs</h1><p>The reef grows slowly.</p></body></html>';
+    const type = mediaType(bytes(page), "page")!;
+    expect(type).toBe("text/html");
+    const made = convertMarkupOrText(bytes(page), type);
+    expect(blocksOf(made).map((b) => [b.role, b.content])).toEqual([["heading", "Reefs"], ["paragraph", "The reef grows slowly."]]);
+    expect(mediaType(bytes(`<!-- ${"saved ".repeat(400)}--> <!-- again --><html>`), "page")).toBe("text/html");
+    expect(mediaType(bytes("<title>Reefs</title><p>The reef grows.</p>"), "page.html")).toBe("text/html");
+    expect(mediaType(bytes("<title>Reefs</title>"), "PAGE.HTM")).toBe("text/html");
+    expect(mediaType(bytes('<?xml version="1.0"?>\n<html xmlns="http://www.w3.org/1999/xhtml"></html>'), "page.html")).toBe("application/xhtml+xml");
+    expect(mediaType(bytes("# Pages\n\nA page starts with <html>.\n"), "notes.md")).toBe("text/markdown");
+    expect(mediaType(bytes("A page starts with <html>.\n"), "notes.txt")).toBe("text/plain");
+    expect(mediaType(bytes("<!-- never closed <html>"), "notes.txt")).toBe("text/plain");
+  });
+
+  test("an EPUB's chapter addresses are decoded, and one that cannot be is refused", () => {
+    const book = (href: string) => zip({
+      mimetype: "application/epub+zip",
+      "META-INF/container.xml": '<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>',
+      "OPS/book.opf": `<package><manifest><item id="a" href="${href}"/></manifest><spine><itemref idref="a"/></spine></package>`,
+      "OPS/chapter one.xhtml": "<html><body><p>First.</p></body></html>",
+    });
+    expect(mainOf(convertEpub(book("chapter%20one.xhtml")))).toBe("First.");
+    expect(() => convertEpub(book("chapter%ZZ.xhtml"))).toThrow(Unconvertible);
+  });
+
   test("empty text is refused rather than captured", () => {
     for (const make of [() => convertText("  \n"), () => convertHtml("<html><body></body></html>"), () => convertMarkdown("")]) {
       expect(make).toThrow(Unconvertible);
@@ -238,7 +316,6 @@ describe("text-native converters (FR-84)", () => {
   });
 });
 
-/** Three invented pages with a running head, a heading, a raised note marker, its note, and a folio. */
 export const structured = (): (string | PdfLineSpec)[][] => ["Of Salt", "Of Fields", "Of Ships"].map((heading, i) => [
   { segments: [{ text: "THE HARBOUR BOOK" }], y: 780 },
   { segments: [{ text: heading }], size: 16, y: 740 },

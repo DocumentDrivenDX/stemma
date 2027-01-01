@@ -1,6 +1,3 @@
-// The built explorer page, opened from a local file in headless Chromium
-// (US-090, US-094). Fetch the browser with ./scripts/dev.sh browsers; without
-// it these tests are skipped, and say so.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,7 +27,6 @@ test("US-094-AC1, US-090-AC6 the explorer Stemma wrote is TypeScript, bundled wi
   expect(readFileSync(join(ROOT, "packages/explorer/src/app.tsx"), "utf8")).toContain('import { GraphBrowser } from "@documentdrivendx/arras-ui/browser";');
   const { inputs } = await bundleHost();
   expect(inputs.some((path) => /arras-ui\/dist\/browser\.js$/.test(path))).toBe(true);
-  // Of arras, only the browser and the static client and what they load.
   expect(inputs.filter((path) => /arras-ui\/dist\/(index|shell|testkit|ArrasConsole)/.test(path))).toEqual([]);
 });
 
@@ -40,7 +36,6 @@ test("without headless Chromium, the check's last word is that the explorer page
     const done = Bun.spawnSync([process.execPath, join(ROOT, "scripts/browser-note.ts")], { cwd: ROOT, env });
     return [done.exitCode, done.stdout.toString()];
   };
-  // A copy without the PostgreSQL example's text says that too, on a line before this one.
   const [code, said] = note(temporary()) as [number, string];
   expect([code, said.trimEnd().split("\n").at(-1)]).toEqual([0, expect.stringMatching(/^NOT TESTED IN A BROWSER: the explorer page\./)]);
   if (browser) {
@@ -49,7 +44,6 @@ test("without headless Chromium, the check's last word is that the explorer page
     expect(said).not.toContain("NOT TESTED IN A BROWSER");
   }
   const script = readFileSync(join(ROOT, "scripts/dev.sh"), "utf8");
-  // Both the quick check and the full tests say it, after their tests.
   for (const [from, to, tests] of [["check", "tests", "run test $files"], ["tests", "all", "run test ./tests"]] as const) {
     const part = script.slice(script.indexOf(`\n  ${from})`), script.indexOf(`\n  ${to})`));
     expect(part.indexOf(tests)).toBeGreaterThan(-1);
@@ -61,7 +55,6 @@ test("every package whose code is in the page ships its license", async () => {
   const bundledIn = async (entry: "host.tsx" | "served.tsx") =>
     [...new Set((await bundleHost(entry)).inputs.flatMap((path) => /.*node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(path)?.[1] ?? []))].sort();
   const shared = ["@documentdrivendx/arras-ui", "@tanstack/query-core", "@tanstack/react-query", "react", "react-dom", "scheduler"];
-  // The offline page holds no PDF library. The served one does, and its licenses ship beside it.
   expect(await bundledIn("host.tsx")).toEqual(shared);
   expect(await bundledIn("served.tsx")).toEqual([...shared, "pdfjs-dist"].sort());
   expect(Object.keys(servedLicenses()).sort()).toEqual(["core-js.txt", "jbig2.txt", "openjpeg.txt", "pdfjs-dist.txt", "pdfjs-jbig2.txt", "pdfjs-openjpeg.txt"]);
@@ -94,7 +87,6 @@ describe.skipIf(!browser)("the explorer page from a local file", () => {
   const main = () => page.getByRole("main");
   const settled = async (heading: string | RegExp) => main().getByRole("heading", { level: 1, name: heading }).waitFor();
   const visit = async (type: string, key: string) => page.goto(`${url}#/explore/stemma/${type}/${key}`);
-  /** Searches from a fresh load, and waits for the answer to these words and no earlier one. */
   const search = async (words: string) => {
     await page.goto("about:blank");
     await page.goto(`${url}#/explore/stemma`);
@@ -103,7 +95,6 @@ describe.skipIf(!browser)("the explorer page from a local file", () => {
     await box.press("Enter");
     await page.waitForFunction((query) => document.querySelector("main")?.textContent?.includes(query), searchFold(words));
   };
-  /** Follows the link to a record from the relationship lists of the open record. */
   const follow = async (key: string) => page.getByRole("complementary").getByRole("listitem").getByRole("link").filter({ hasText: key }).first().click();
   const at = (type: string, key: string) => page.waitForURL((u) => u.hash === `#/explore/stemma/${type}/${key}`);
 
@@ -160,14 +151,12 @@ describe.skipIf(!browser)("the explorer page from a local file", () => {
     for (const part of ["default-src 'none'", "script-src 'sha256-", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"]) expect(policy).toContain(part);
     expect(policy).not.toContain("unsafe-eval");
     expect(await page.evaluate(() => fetch("https://example.invalid/").then(() => "sent", () => "refused"))).toBe("refused");
-    // The refusal the policy logs for that probe is the test's own.
     errors.length = 0;
     outside.length = 0;
   });
 
   test("US-090-AC4, AC5 the banner names the data, what is not shown, and what a support result is", async () => {
     const banner = page.getByRole("region", { name: "About this export" });
-    // The app frame names the project, the audience and the data; the notice under it says the rest.
     const frame = page.getByRole("region", { name: "Stemma", exact: true });
     expect(await frame.getByTestId("data-identity").innerText()).toBe(out.manifest.data_identity.slice(0, 12));
     expect(await frame.innerText()).toContain("fixtureshapes");
@@ -216,7 +205,6 @@ describe.skipIf(!browser)("the explorer page from a local file", () => {
     await at("Attestation", attestation);
     await follow(claim);
     await at("Claim", claim);
-    // And the other way along the same links.
     await follow(attestation);
     await at("Attestation", attestation);
     await follow(note);
@@ -239,7 +227,6 @@ describe.skipIf(!browser)("the explorer page from a local file", () => {
     await list.waitFor();
     for (let i = 0; i < 20 && (await list.getByRole("button", { name: /Show more/ }).count()) > 0; i++) {
       const before = await list.getByRole("link").count();
-      // The button can go between being counted and being clicked. The assertion below still wants every link.
       await list.getByRole("button", { name: /Show more/ }).first().click({ timeout: 5000 }).catch((error) => {
         if (!String(error).includes("TimeoutError")) throw error;
       });

@@ -1,20 +1,13 @@
-// The only network use in Stemma: fetching an original or a catalogue response
-// when a command asks for it (SEC-013). HTTPS only, bounded, with redirects
-// followed by hand and each address checked. Only the address and a user agent
-// naming Stemma and its version are sent. A refusal is reported, never worked
-// around.
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { isIP, isIPv6 } from "node:net";
 
 export const FETCH_LIMITS = { bytes: 200 * 1024 * 1024, milliseconds: 300_000, redirects: 5 };
 
-/** How much of a kept status's body is kept; the rest is never read into memory. */
 const KEPT_START = 4096;
 
 export class FetchRefused extends Error {}
 
 export const privateAddress = (address: string): boolean => {
-  // An IPv4 address written inside IPv6 (::ffff:7f00:1, ::7f00:1, 64:ff9b::7f00:1) is judged as the IPv4 address it reaches.
   const embedded = /^(?:::(?:ffff:(?:0:)?)?|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(address);
   if (embedded) {
     const [high, low] = [parseInt(embedded[1]!, 16), parseInt(embedded[2]!, 16)];
@@ -29,7 +22,7 @@ export const privateAddress = (address: string): boolean => {
   return /^(::1?$|f[cd]|fe[89ab]|ff)/i.test(address);
 };
 
-async function checkAddress(url: URL): Promise<void> {
+async function checkAddress(url: URL): Promise<string[]> {
   if (url.protocol !== "https:") throw new FetchRefused(`Only https addresses are fetched, not ${url.protocol}//.`);
   if (url.username || url.password) throw new FetchRefused("An address with a user name or password is not fetched.");
   const host = url.hostname.replace(/^\[|\]$/g, "");
@@ -40,13 +33,46 @@ async function checkAddress(url: URL): Promise<void> {
     throw new FetchRefused(`The host ${host} could not be found.`);
   }
   if (addresses.some(privateAddress)) throw new FetchRefused(`${host} is a local or private address, which is not fetched.`);
+  return addresses;
 }
 
-/**
- * `url` is the address that answered, after any redirects. A status in `kept`
- * (404 unless the caller names others) is returned with the start of its body;
- * any other status but success is refused.
- */
+async function fetchChecked(url: URL, addresses: string[], userAgent: string, signal: AbortSignal): Promise<Response> {
+  const options = { redirect: "manual", signal } as const;
+  if (isIP(url.hostname.replace(/^\[|\]$/g, ""))) return fetch(url, { ...options, headers: { "user-agent": userAgent } });
+  let failure: unknown;
+  for (const address of addresses) {
+    const target = new URL(url);
+    target.hostname = isIPv6(address) ? `[${address}]` : address;
+    try {
+      return await fetch(target, { ...options, headers: { "user-agent": userAgent, host: url.host }, tls: { serverName: url.hostname } });
+    } catch (error) {
+      failure = error;
+      if (signal.aborted) break;
+    }
+  }
+  throw failure;
+}
+
+const timedOut = (url: URL) => new FetchRefused(`The request to ${url.host} ran past the limit of ${FETCH_LIMITS.milliseconds / 1000} seconds.`);
+
+async function readBody(response: Response, kept: boolean, limit: number): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+    if (kept) {
+      const piece = chunk.subarray(0, KEPT_START - size);
+      chunks.push(piece);
+      size += piece.length;
+      if (size >= KEPT_START) break;
+      continue;
+    }
+    size += chunk.length;
+    if (size > limit) throw new FetchRefused(`The response passed the limit of ${Math.round(limit / 1048576)} MiB.`);
+    chunks.push(chunk);
+  }
+  return new Uint8Array(Buffer.concat(chunks));
+}
+
 export async function fetchBytes(address: string, userAgent: string, limit = FETCH_LIMITS.bytes, kept: readonly number[] = [404]): Promise<{ bytes: Uint8Array; status: number; url: string }> {
   let url: URL;
   try {
@@ -56,11 +82,12 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
   }
   const signal = AbortSignal.timeout(FETCH_LIMITS.milliseconds);
   for (let hop = 0; hop <= FETCH_LIMITS.redirects; hop++) {
-    await checkAddress(url);
+    const addresses = await checkAddress(url);
     let response: Response;
     try {
-      response = await fetch(url, { redirect: "manual", signal, headers: { "user-agent": userAgent } });
+      response = await fetchChecked(url, addresses, userAgent, signal);
     } catch (error) {
+      if (signal.aborted) throw timedOut(url);
       throw new FetchRefused(`The request to ${url.host} failed: ${error instanceof Error ? error.message : "no response"}.`);
     }
     const next = response.headers.get("location");
@@ -68,27 +95,14 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
       url = new URL(next, url);
       continue;
     }
-    if (kept.includes(response.status)) {
-      // Only the start of the body is kept: it is streamed to that point and then stopped, so a large body is never buffered.
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
-        const piece = chunk.subarray(0, KEPT_START - size);
-        chunks.push(piece);
-        size += piece.length;
-        if (size >= KEPT_START) break;
-      }
-      return { bytes: new Uint8Array(Buffer.concat(chunks)), status: response.status, url: url.href };
+    if (!kept.includes(response.status) && !response.ok) throw new FetchRefused(`${url.host} answered ${response.status}, so nothing was fetched.`);
+    try {
+      return { bytes: await readBody(response, kept.includes(response.status), limit), status: response.status, url: url.href };
+    } catch (error) {
+      if (error instanceof FetchRefused) throw error;
+      if (signal.aborted) throw timedOut(url);
+      throw new FetchRefused(`The response from ${url.host} broke off: ${error instanceof Error ? error.message : "no reason given"}.`);
     }
-    if (!response.ok) throw new FetchRefused(`${url.host} answered ${response.status}, so nothing was fetched.`);
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-      size += chunk.length;
-      if (size > limit) throw new FetchRefused(`The response passed the limit of ${Math.round(limit / 1048576)} MiB.`);
-      chunks.push(chunk);
-    }
-    return { bytes: new Uint8Array(Buffer.concat(chunks)), status: response.status, url: url.href };
   }
   throw new FetchRefused("Too many redirects.");
 }

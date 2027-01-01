@@ -1,9 +1,3 @@
-// The reference libraries read with a takeover (`--library`; CONTRACT-003 B and
-// F; SD-015 BR-1505). Each file goes through the same import as `import`, with
-// one difference: an entry shown to be a work the project already holds makes no
-// second source record. It is kept whole in an intake item that names that
-// record, and its values still help to find the record. Nothing is merged and no
-// earlier record is changed.
 import { citationKeys, type Corpus, idOf, isObject, isRetired, type JsonObject, KINDS, RECORD_SCHEMA } from "@stemma/records";
 import { type Actor, importLibrary, type ImportResult, parseLibrary } from "./legacy-import.ts";
 import { mapEntry } from "./legacy-map.ts";
@@ -12,7 +6,6 @@ import { describe, matchesFor, projectWorks, type Work, workOf } from "./works.t
 
 export interface LibraryFile { name: string; bytes: Uint8Array; format: LegacyFormat }
 
-/** A library that cannot be read. Nothing of the takeover is written. */
 export class LibraryFailed extends Error {
   constructor(readonly library: string, readonly result: Extract<ImportResult, { status: "failed" }>) {
     super(`${result.code}: ${library}`);
@@ -23,25 +16,18 @@ export interface LibraryOutcome {
   name: string;
   format: LegacyFormat;
   support: "untested";
-  /** `already_imported`: these bytes were imported before, and that import's sources are used. */
   status: "imported" | "already_imported";
   batch: string;
   entries: number;
-  /** New candidate sources made. */
   added: number;
-  /** Entries that are works the project already holds, so that no second record was made. */
   held: number;
-  /** New sources that look like another one, which was not merged with them. */
   similar: number;
-  /** Citation keys the file's entries could not be given, and new sources with none. */
   key_collisions: string[];
   without_key: number;
 }
 
 export interface Libraries {
-  /** The records to write: import batches, new sources, and intake items. */
   records: JsonObject[];
-  /** The works a reference may be bound to, with what the libraries say of each. */
   works: Work[];
   outcomes: LibraryOutcome[];
 }
@@ -52,7 +38,6 @@ export function readLibraries(corpus: Corpus, libraries: LibraryFile[], request:
   const formats = new Map(batches.map((b) => [String(b.id), String(b.format)]));
   const sources = data("source");
   const works = projectWorks(sources, formats);
-  // A rejected source is bound to nothing, and still stands for its work, so that a library does not make it again.
   const rejected = sources.filter((f) => !isRetired(f.data!) && f.data!.admission === "rejected").map((f) => workOf({ ...f.data!, id: idOf(f)! }, formats));
   const keys = new Set(sources.flatMap((f) => citationKeys(f.data!)));
   const imported: JsonObject[] = sources.filter((f) => !isRetired(f.data!)).map((f) => ({ ...f.data!, id: idOf(f)! }));
@@ -70,7 +55,6 @@ export function readLibraries(corpus: Corpus, libraries: LibraryFile[], request:
     const outcome = { name: library.name, format: library.format, support: "untested" as const, added: 0, held: 0, similar: 0, key_collisions: [] as string[], without_key: 0 };
 
     if (result.status === "already_imported") {
-      // The entries that made no source then are looked for again, so that what they say still finds their record.
       const decoded = decodeText(library.bytes);
       const parsed = "text" in decoded ? parseLibrary(library.format, decoded.text).entries : [];
       let entries = 0;
@@ -106,7 +90,6 @@ export function readLibraries(corpus: Corpus, libraries: LibraryFile[], request:
     for (const source of result.sources) {
       const entry = (source.legacy as JsonObject[])[0]!;
       const description = describe(source);
-      // Entries of one file are compared only with what was there before it: a codec merges nothing (CONTRACT-003 B4).
       const matches = matchesFor([...works, ...rejected], description, { format: library.format, text: String(entry.entry_text) });
       if (matches.same.length > 0) {
         const made = item("library_entry_in_project", entry, matches.same.map((w) => w.id));

@@ -39,7 +39,7 @@ Idris runs separate sessions for research and drafting. Plain-text rules with id
 - [ ] **US-003-AC1** — Given a project with standing rules, when a session starts, then the assistant reads the current rules before project work.
 - [ ] **US-003-AC2** — Given a rule set, when a check or report refers to a rule, then it cites an identifier that resolves to exactly one rule.
 - [ ] **US-003-AC3** — Given two rules with the same identifier, when the rules are checked, then the duplication is reported with both rules.
-- [ ] **US-003-AC4** — Given a project begun by takeover in M1, when takeover completes, then it has standing rules with identifiers.
+- [ ] **US-003-AC4** — Given a project begun by takeover in M1, when takeover completes, then it has a standing rules file that explains how to write a rule and holds no rule until the author writes one. Each rule the author writes has an identifier.
 
 ## Edge Cases
 
@@ -55,7 +55,7 @@ Inputs are synthetic.
 | Loaded | US-003-AC1 | Rules file with 3 rules, one edited since last session | Start a session | The session shows the 3 current rules were read |
 | Cited | US-003-AC2 | Report refers to the rule about quoting translations | Follow the identifier | Exactly one rule is found |
 | Duplicate | US-003-AC3 | Two rules share one identifier | Check rules | Both are reported |
-| Takeover rules | US-003-AC4 | Chapter taken over into an empty folder | Finish takeover | A standing rules file with identified rules exists |
+| Takeover rules | US-003-AC4 | Chapter taken over into an empty folder | Finish takeover | A standing rules file exists that explains how to write a rule and holds none |
 
 ## Dependencies
 

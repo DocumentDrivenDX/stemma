@@ -1,6 +1,3 @@
-// Adding a location to an upstream record, or recording what one gave (FR-98;
-// CONTRACT-002 B). Only the upstream record changes: no source file, passage or
-// other record is written, and a location already listed is not added twice.
 import { canonical, type Corpus, idOf, isLocationAddress, isLocationLabel, isObject, isRecordId, isRetired, type JsonObject, type LoadedFile } from "@stemma/records";
 import { assertValid } from "./capture.ts";
 import { findSource, type Written } from "./enrich.ts";
@@ -11,7 +8,6 @@ export type LocationKind = (typeof LOCATION_KINDS)[number];
 
 const upstreams = (corpus: Corpus) => corpus.records.filter((f) => f.state === "ok" && f.data?.kind === "upstream" && !isRetired(f.data));
 
-/** An upstream record named by its ID, or by a source that has just one. */
 export function findUpstream(corpus: Corpus, name: string): LoadedFile {
   if (isRecordId("upstream", name)) {
     const found = upstreams(corpus).find((f) => idOf(f) === name);
@@ -27,13 +23,11 @@ export function findUpstream(corpus: Corpus, name: string): LoadedFile {
 }
 
 export interface LocationRequest {
-  /** An upstream ID, or a source ID or citation key. */
   upstream: string;
   kind: LocationKind;
   url?: string;
   label?: string;
   note?: string;
-  /** The digest of what this location gave just now, when it was compared. */
   gave?: string;
   actor: Actor;
   now: Date;
@@ -43,7 +37,6 @@ export interface LocationPlan {
   upstream: string;
   source: string;
   added: boolean;
-  /** What the record now says this location gave, compared with the original. */
   bytes: "same" | "different" | "not_compared";
   notes: string[];
   record?: Written;
@@ -76,7 +69,6 @@ export function planLocation(corpus: Corpus, request: LocationRequest): Location
   } else {
     if (held.kind !== kind) notes.push(`It is already listed with the kind ${String(held.kind)}, which was kept.`);
     if (request.note && held.note !== request.note) notes.push("It is already listed; its recorded note was kept.");
-    // The same answer as before is not recorded again.
     const before = isObject(held.compared) ? held.compared.sha256 : undefined;
     next = compared && before !== compared.sha256 ? { ...held, compared } : held;
   }

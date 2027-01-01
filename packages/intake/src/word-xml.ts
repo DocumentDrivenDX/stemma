@@ -1,11 +1,5 @@
-// A strict XML reader for the parts of a Word file. It refuses what is not
-// well-formed, so a damaged part never reads as a shorter whole one. It reads no
-// document type declaration, so no entity is defined and nothing is fetched.
-// Namespaces are resolved: a known one gets its usual prefix, whatever prefix
-// the file writes.
 import { overLimit, unreadable, type WordLimits } from "./word-zip.ts";
 
-/** What became of one text value, for the reader's account. */
 export type Disposition = "converted" | "removed" | "reported" | "layout" | "duplicate";
 
 export interface XmlText {
@@ -18,9 +12,7 @@ export interface XmlElement {
   attrs: Record<string, string>;
   children: (XmlElement | XmlText)[];
   parent?: XmlElement;
-  /** Its place among the siblings of the same name, from 1. */
   nth: number;
-  /** For `mc:Choice`, the namespaces it requires, as usual prefixes or addresses. */
   requires?: string[];
 }
 
@@ -47,7 +39,6 @@ const NAMESPACES = new Map<string, string>([
   [`${WORD}2010/wordprocessingDrawing`, "wp14"], [`${WORD}2010/wordml`, "w14"], [`${WORD}2012/wordml`, "w15"],
 ]);
 
-/** Elements and attributes whose values are embedded data, with the larger cap. */
 const EMBEDDED_TEXT = new Set(["w:instrText", "w:delInstrText", "w:fldData"]);
 const embeddedAttribute = (element: string, attribute: string): boolean =>
   attribute === "o:gfxdata" || (element === "w:fldSimple" && attribute === "w:instr") || (element === "w:tag" && attribute === "w:val");
@@ -65,7 +56,6 @@ function decode(raw: string): string {
   });
 }
 
-/** A part's text: UTF-8, or UTF-16 with a byte order mark. */
 export function decodePart(bytes: Uint8Array): string {
   try {
     const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe ? "le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "be" : undefined;
@@ -83,7 +73,6 @@ const NAME = /[^\s/>=<"'&]+/y;
 const ATTRIBUTE = /\s+([^\s/>=<"'&]+)\s*=\s*(?:"([^<"]*)"|'([^<']*)')/y;
 const TAG_END = /\s*(\/?)>/y;
 
-/** Elements read so far in one file, so that the cap covers all its parts. */
 export interface XmlBudget { elements: number }
 
 export function parseXml(bytes: Uint8Array, limits: WordLimits, budget: XmlBudget): XmlElement {
@@ -98,7 +87,6 @@ export function parseXml(bytes: Uint8Array, limits: WordLimits, budget: XmlBudge
   const rootScope: Record<string, string> = Object.create(null);
   const stack: Open[] = [{ element: top, written: "", scope: rootScope, counts: new Map() }];
   let rooted = false;
-  /** The text node being built, with its size, across comments and CDATA sections. */
   let last: { node: XmlText; bytes: number } | undefined;
 
   const addText = (text: string) => {
@@ -180,7 +168,6 @@ export function parseXml(bytes: Uint8Array, limits: WordLimits, budget: XmlBudge
         scope[key === "xmlns" ? "" : key.slice(6)] = value;
       }
       const usual = (uri: string): string => NAMESPACES.get(uri) ?? `{${uri}}`;
-      /** An undeclared prefix is kept as written. */
       const resolve = (name: string, attribute: boolean): string => {
         const colon = name.indexOf(":");
         const prefix = colon < 0 ? "" : name.slice(0, colon);
@@ -216,7 +203,6 @@ export function parseXml(bytes: Uint8Array, limits: WordLimits, budget: XmlBudge
   return top.children.find(isElement)!;
 }
 
-/** Where an element stands in its part, such as `w:body/w:p[3]/w:r[1]`. */
 export function pathOf(element: XmlElement): string {
   const steps: string[] = [];
   for (let at: XmlElement | undefined = element; at?.parent; at = at.parent) steps.push(`${at.name}[${at.nth}]`);

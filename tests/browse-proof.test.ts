@@ -1,7 +1,3 @@
-// The proofs that let the served page and its server know each other
-// (CONTRACT-005 M, "Proofs"; US-119-AC10), with the page's own signing and
-// checking against the real server, and against another program that answers in
-// its place. No browser is needed.
 import { describe, expect, test } from "bun:test";
 import { createSession, listen, type Session, type Verdict } from "@stemma/server";
 import { TAGS, type TagPair } from "../packages/core/src/browse-proof.ts";
@@ -14,7 +10,6 @@ const verdict: Verdict = {
   process: { build: async () => ({ data_identity: "", entries: 0, warnings: [] }), identity: async () => "", stop: () => {}, ended: new Promise<void>(() => {}), ask: async () => ({ status: 200, body: RECORD }) },
 };
 
-/** A sender to one address, as the browser sends from the page there. */
 const to = (address: string) => {
   const origin = address.replace(/\/$/, "");
   return (path: string, init: { headers: Record<string, string>; body: string }) =>
@@ -41,7 +36,6 @@ describe("the page believes the server that holds the key", () => {
       expect(await provedPost(to(address), secret, TAGS.call, "/api/query", "{}")).toEqual({ status: 200, text: RECORD });
       expect((await provedPost(to(address), secret, TAGS.call, "/api/query", "not json"))!.status).toBe(400);
       expect(JSON.parse((await provedPost(to(address), session.code, TAGS.code, "/api/session", "{}"))!.text).error.code).toBe("code_used");
-      // Another key, and the right key put to the other use, get nothing.
       for (const [key, tags] of [["x".repeat(43), TAGS.call], [secret, TAGS.code], [session.code, TAGS.call]] as [string, TagPair][]) {
         expect(await provedPost(to(address), key, tags, "/api/query", "{}")).toBeUndefined();
       }
@@ -75,7 +69,6 @@ describe("the page believes the server that holds the key", () => {
 });
 
 describe("US-119-AC10 the page believes no other program", () => {
-  /** Answers every request 200 with plausible data, and keeps what it was sent. */
   async function withImpostor(proof: (path: string) => string | undefined, run: (address: string, got: string[]) => Promise<void>) {
     const got: string[] = [];
     const server = Bun.serve({
@@ -101,7 +94,6 @@ describe("US-119-AC10 the page believes no other program", () => {
       expect(await provedPost(to(address), code, TAGS.code, "/api/session", "{}")).toBeUndefined();
       expect(got).toHaveLength(1);
       expect(got[0]).not.toContain(code);
-      // What it was sent signs one exchange of one code, and no server of another run takes it.
       const [, headers, body] = JSON.parse(got[0]!) as [string, Record<string, string>, string];
       await served(async (real, session) => {
         const replay = await to(real)("/api/session", { headers: { "x-stemma-nonce": headers["x-stemma-nonce"]!, "x-stemma-mac": headers["x-stemma-mac"]! }, body });

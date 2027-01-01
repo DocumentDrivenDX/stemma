@@ -1,9 +1,7 @@
-// Filesystem adapter for one project directory. It never follows a symbolic
-// link out of the project, and replaces files through a temporary file.
 import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
-  appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync,
+  appendFileSync, closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync,
   renameSync, rmSync, writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -45,7 +43,6 @@ function sourceFile(root: string, path: string): SourceFile {
   }
 }
 
-/** Every non-hidden file below `directory`; links and special files are listed without content. */
 export function listFiles(root: string, directory: string): SourceFile[] {
   let stat;
   try {
@@ -67,7 +64,6 @@ export function listFiles(root: string, directory: string): SourceFile[] {
   });
 }
 
-/** List direct segment entries only. Other files in catalog/ belong to the author. */
 export function listCatalogFiles(root: string): SourceFile[] {
   const directory = join(root, "catalog");
   try {
@@ -79,7 +75,6 @@ export function listCatalogFiles(root: string): SourceFile[] {
   }
 }
 
-/** The start of a file is enough to tell: git also takes a NUL byte there to mean binary. */
 function isBinary(path: string): boolean {
   let handle: number | undefined;
   try {
@@ -112,10 +107,6 @@ function walk(root: string, directory = ""): string[] {
   });
 }
 
-/**
- * The files git tracks or would add under the project. Without git, every file
- * outside hidden and build directories.
- */
 function repositoryFiles(root: string): string[] {
   const git = spawnSync("git", ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
     { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
@@ -132,15 +123,9 @@ const kind = (path: string): "directory" | "file" | "other" | "missing" => {
   }
 };
 
-/**
- * The assembled report in `report/` (CONTRACT-005 L): report.json and the
- * template it names. Nothing is read through a link, or from outside `report/`,
- * since an export puts this text into a page the author may pass on.
- */
 function readReport(root: string): ProjectContent["report"] {
   const path = "report/report.json";
   const directory = kind(join(root, "report"));
-  // A link in place of the directory is looked through only to say that a report is there.
   if (directory === "missing" || !existsSync(join(root, path))) return undefined;
   if (directory !== "directory") return { spec: { path }, problem: "report is not a plain directory, so nothing in it is read." };
   const spec = sourceFile(root, path);
@@ -181,7 +166,6 @@ export function readProject(root: string): ProjectContent {
     ...(saves.length > 0 ? { catalogSaves: saves } : {}),
     manuscript: listFiles(root, "manuscript"),
     research: listFiles(root, "research"),
-    // Those under records/ and sources/ are already reported as misplaced.
     binaries: () => repositoryFiles(root).filter((path) => !/^(records|sources)\//.test(path) && !segmentHash(path) && isBinary(join(root, path))).sort(),
     asset: (path) => readAsset(root, path),
     documents: (patterns) => readDocuments(root, patterns),
@@ -199,7 +183,6 @@ const inside = (root: string, path: string): boolean => {
   return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
 };
 
-/** The project-relative form of a path the caller named. */
 export function projectRelative(root: string, path: string): string {
   const full = resolve(root, path);
   const real = existsSync(full) ? realpathSync.native(full) : full;
@@ -212,7 +195,6 @@ export function projectRelative(root: string, path: string): string {
 export function safeTarget(root: string, path: string): string {
   const full = resolve(root, path);
   if (!inside(root, full)) throw new UnsafePath(path);
-  // The deepest existing parent must really be inside the project.
   let parent = dirname(full);
   while (!existsSync(parent)) parent = dirname(parent);
   if (!inside(realpathSync.native(root), realpathSync.native(parent))) throw new UnsafePath(path);
@@ -224,7 +206,6 @@ export function safeTarget(root: string, path: string): string {
   return full;
 }
 
-/** What the project is made of. It is written only under the write lock; generated files under `.stemma/` need none. */
 const PROJECT_CONTENT_PATH = /^(?:(?:records|sources|manuscript)\/|(?:stemma\.json|rules\.md)$)/;
 
 export function writeProjectFile(root: string, path: string, text: string): void {
@@ -254,10 +235,8 @@ export function writeProjectFile(root: string, path: string, text: string): void
 
 const BASE32 = "0123456789abcdefghjkmnpqrstvwxyz";
 
-/** 20 random lowercase Crockford base32 characters (CONTRACT-001 C). */
 export const randomToken = (): string => Array.from(randomBytes(20), (byte) => BASE32[byte % 32]).join("");
 
-/** The `rules.md` a project starts with: where rules go, and no rule of its own. */
 export const RULES = `# Standing rules
 
 Write each rule under a level-two heading with a number that is never reused,
@@ -265,7 +244,6 @@ for example "RULE-001 Spell the town as the charter does".
 `;
 
 const ATTRIBUTES = ["stemma.json", "rules.md", "records/**", "catalog/seg-*.jsonl", "manuscript/**", "sources/**", "research/**/*.md"].map((p) => `${p} text eol=lf`);
-/** Originals in these formats stay out of git even when they are put in the project folder. */
 const ORIGINAL_FORMATS = ["pdf", "doc", "docx", "odt", "rtf", "pages", "epub", "mobi", "ppt", "pptx", "key", "xls", "xlsx", "numbers", "zip"];
 const anyCase = (extension: string) => [...extension].map((c) => `[${c}${c.toUpperCase()}]`).join("");
 const IGNORED = [".stemma/", "build/", ...ORIGINAL_FORMATS.map((e) => `*.${anyCase(e)}`)];
@@ -276,16 +254,17 @@ function addLines(root: string, path: string, lines: string[]): boolean {
   const have = new Set(present.split(/\r?\n/));
   const missing = lines.filter((line) => !have.has(line));
   if (missing.length === 0) return false;
-  appendFileSync(full, `${present && !present.endsWith("\n") ? "\n" : ""}${missing.join("\n")}\n`);
+  const temporary = `${full}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    if (existsSync(full)) copyFileSync(full, temporary, constants.COPYFILE_EXCL);
+    appendFileSync(temporary, `${present && !present.endsWith("\n") ? "\n" : ""}${missing.join("\n")}\n`);
+    renameSync(temporary, full);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
   return true;
 }
 
-/**
- * Writes a new source directory and the new records that go with it as one
- * staged write, so that an interrupted conversion leaves all of them or, once the
- * next command has run, none or all. An existing directory is never overwritten.
- * Call it only while holding the write lock.
- */
 export function writeSourceDirectory(root: string, directory: string, files: { path: string; text: string }[], records: { path: string; text: string }[] = []): void {
   if (existsSync(join(root, directory))) throw new UnsafePath(`${directory} already exists`);
   writeStaged(root, [...records, ...files], new Map());
@@ -293,13 +272,11 @@ export function writeSourceDirectory(root: string, directory: string, files: { p
 
 export class AlreadyInitialized extends Error {}
 
-/** Creates a project. It overwrites nothing; existing files are kept. */
 export function initProject(root: string): { project_id: string; written: string[] } {
   if (existsSync(join(root, "stemma.json"))) throw new AlreadyInitialized(root);
   mkdirSync(join(root, "records"), { recursive: true });
   mkdirSync(join(root, "manuscript"), { recursive: true });
   return withWriteLock(root, () => {
-    // Looked for again: another init may have finished while this one waited to take the lock.
     if (existsSync(join(root, "stemma.json"))) throw new AlreadyInitialized(root);
     return writeNewProject(root);
   });

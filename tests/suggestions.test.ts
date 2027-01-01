@@ -1,6 +1,3 @@
-// `suggestion record` (FR-82; CONTRACT-002 B10) over an invented Word chapter
-// taken over in this process: what is recorded, from which passages, what is
-// refused, and that a suggestion stays a model's unreviewed proposal.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -45,27 +42,22 @@ describe("suggestion record", () => {
     expect(plan.suggestions.map((s) => [s.kind, s.state])).toEqual([["construct", "recorded"], ["method", "recorded"]]);
     const [construct, method] = plan.files.map((f) => recordAt(held, f.path));
     const batch = corpusOf(held).records.find((f) => f.data?.kind === "import_batch")!.data!.id;
-    // The whole sentence is copied from the chapter, not the words the input gave.
     expect(construct.origins).toEqual([{ import: batch, document_position: expect.stringContaining(`manuscript/${chapter}.md, line `), text: FIRST }]);
     expect(construct).toMatchObject({ created: { by: MODEL }, review: { state: "unreviewed" }, chapters: [chapter] });
     expect(method.origins[0].text).toContain("Each case is read against the next one");
     expect(method.review).toEqual({ state: "unreviewed" });
-    // Nothing of the author's is changed: no chapter text, and no claim is linked to a suggestion.
     expect(readFileSync(join(held.root, `manuscript/${chapter}.md`), "utf8")).toBe(before);
     expect(corpusOf(held).records.some((f) => f.data?.kind === "claim" && (f.data.constructs !== undefined || f.data.methods !== undefined))).toBe(false);
     expect(resultsOf(corpusOf(held)).filter((r) => r.check === "record.valid" && r.open)).toEqual([]);
 
-    // The register, drafting and a check have it, and each shows it as unreviewed.
     const listed = unreviewedListing(corpusOf(held)).items.find((i) => i.record === construct.id)!;
     expect(listed.origins).toEqual([expect.objectContaining({ type: "manuscript", text: FIRST })]);
     const bundle = planBundle({ corpus: corpusOf(held), shipped: SHIPPED_VOICES, chapter });
     expect([bundle.constructs[0]!.review, bundle.methods[0]!.review]).toEqual(["unreviewed", "unreviewed"]);
     const [complete] = resultsOf(corpusOf(held)).filter((r) => r.check === "construct.complete");
     expect(complete!.evidence.find((e) => e.name === "review_mark")!.value).toContain("unreviewed");
-    // Whose it is, only the author says, so the suggestion is incomplete until they do.
     expect([complete!.outcome, complete!.evidence.find((e) => e.name === "missing")!.value]).toEqual(["fail", "ownership"]);
     expect(complete!.suggestions.join(" ")).toContain("only the author can say");
-    // No originator was recorded, so no credit result rests on the suggestion.
     expect(resultsOf(corpusOf(held)).filter((r) => r.check === "construct.credit" && (r.outcome === "pass" || r.open))).toEqual([]);
   });
 
@@ -75,7 +67,6 @@ describe("suggestion record", () => {
       constructs: [
         { label: "invented tide", passages: [{ chapter, text: "words the chapter never says" }] },
         { label: "bare idea" },
-        // Words that stand in two places name neither of them.
         { label: "reef", passages: [{ chapter, text: "patient reef" }, { chapter, text: "It grows upward." }] },
       ],
     });
@@ -91,9 +82,7 @@ describe("suggestion record", () => {
     for (const field of ["originators", "origin_source", "origins", "review"]) {
       expect(() => suggest(held, { constructs: [{ label: "x", [field]: [], passages: [{ chapter, text: FIRST }] }] })).toThrow("The input is");
     }
-    // Whose a concept is, only the author says, so a suggestion is incomplete until they do.
     expect(() => suggest(held, { constructs: [{ label: "x", ownership: "author", passages: [{ chapter, text: FIRST }] }] })).toThrow("leave `ownership` out");
-    // A model's own words save no path on anyone's computer.
     expect(() => suggest(held, { constructs: [{ label: "x", definition: "From /Users/someone/notes.txt.", passages: [{ chapter, text: FIRST }] }] })).toThrow("path on a computer");
     expect(() => suggest(held, { method: { statement: "m", applies_to: "file:///Users/someone/x", passages: [{ chapter, text: FIRST }] } })).toThrow(InvalidInput);
     expect(() => suggest(newProject(), both(chapter))).toThrow("No chapter in this project was taken over");

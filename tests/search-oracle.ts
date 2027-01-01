@@ -1,5 +1,3 @@
-// A brute-force reading of CONTRACT-005 M, "Search", for tests: it shares no
-// code with the server's search but `search-fold`, and is as plain as it can be.
 import { searchFold } from "@stemma/records";
 
 export interface OracleEntry { type: string; key: string; label: string; text: string }
@@ -23,5 +21,4 @@ export function scan(entries: OracleEntry[], sent: string, types: string[]): { k
   return { keys: found.map((f) => f.id), counts };
 }
 
-/** The record browser's search query as arras 0.8.1 sends it, taken from a run of the served page. */
 export const BROWSER_QUERY = "query($text: String!, $types: [String!], $limit: Int) { _search(text: $text, types: $types, limit: $limit) { text hits { type key score label excerpt { text mark } matched entity { key type  } } counts { type count atLeast } notSearched { type reason backend } truncated freshness { backend asOf at consistency } } }";

@@ -1,12 +1,8 @@
-// Figures' images (CONTRACT-006 G, "Images"; CONTRACT-002 C, "Image checks"):
-// what is read from a file's bytes, the copy a PDF is made from, the files a
-// record may name, the checks, and what a build places. Nothing is typeset
-// here: images-cli.test.ts runs Typst. Every picture is made by the test.
 import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync,symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
-  blankEmbeddedMetadata, embeddedPictureMetadata, figureImages, imageFacts, METADATA_KINDS, placedCopy, placedSize, renderReport, runChecks,
+  blankEmbeddedMetadata, embeddedPictureMetadata, figureImages, imageFacts, LIMITS, METADATA_KINDS, placedCopy, placedSize, renderReport, runChecks,
 } from "@stemma/core";
 import { bleedOf, buildBook, converterArguments, findConverter } from "@stemma/publish";
 import { type Corpus, isImagePath, loadCorpus, sha256 } from "@stemma/records";
@@ -14,6 +10,7 @@ import { readAsset, readProject } from "@stemma/workspace";
 import { planImages } from "../packages/cli/src/figure-images.ts";
 import { bookFiles, FIRST } from "./chapter-book.ts";
 import { temporary } from "./helpers.ts";
+import { unpacksLarge } from "./highlight-pdf.ts";
 import { exifBlock, makeEps, makeJpeg, makeSvg, makeTiff, OWNER, pngWith, POSITION, SERIAL, textChunk } from "./image-fixtures.ts";
 import { makePdf } from "./pdf.ts";
 import { AT, type Rec } from "./source-view-fixture.ts";
@@ -45,14 +42,12 @@ describe("what is read from a file", () => {
     expect([...after.metadata.kinds]).toEqual([]);
     expect(after.metadata.positions).toEqual([]);
     expect(sha256(original)).toBe(before);
-    // A picture that is not turned needs no Exif at all.
     const upright = makeJpeg(16, 16, { position: true });
     expect(text(placedCopy(upright, imageFacts(upright)!)!)).not.toContain("Exif");
   });
 
   test("a JFIF preview and a JFXX segment are told and left out, and the JFIF header ends at its 16th byte", () => {
     const base = makeJpeg(16, 16);
-    // Any JFIF segment of the made picture is dropped, and these two stand in its place.
     const rest = base.subarray(2)[1] === 0xe0 ? base.subarray(4 + (base[4]! << 8 | base[5]!)) : base.subarray(2);
     const app0 = (body: Buffer) => Buffer.concat([Buffer.from([0xff, 0xe0, (body.length + 2) >> 8, (body.length + 2) & 0xff]), body]);
     const header = (x: number, y: number, pixels = "") => app0(Buffer.concat([Buffer.from("JFIF\0\x01\x02\x01\0\x48\0\x48", "latin1"), Buffer.from([x, y]), Buffer.from(pixels)]));
@@ -65,7 +60,6 @@ describe("what is read from a file", () => {
     expect(text(copy)).not.toContain("INVENTED-EXTENSION");
     expect(copy.subarray(2, 20)).toEqual(new Uint8Array(header(0, 0)));
     expect([...imageFacts(copy)!.metadata.kinds]).toEqual([]);
-    // In a PDF, where nothing may move, the preview is overwritten.
     const around = new Uint8Array(Buffer.concat([Buffer.from("%PDF-1.7\nstream\n"), original, Buffer.from("\nendstream\n%%EOF")]));
     expect([...embeddedPictureMetadata(around).kinds]).toEqual(["thumbnail"]);
     const blank = blankEmbeddedMetadata(around);
@@ -73,7 +67,6 @@ describe("what is read from a file", () => {
     expect(text(blank)).not.toContain("SECRET");
     expect(text(blank)).not.toContain("INVENTED-EXTENSION");
     expect([...embeddedPictureMetadata(blank).kinds]).toEqual([]);
-    // Either segment alone is told, and so is any other APP0 segment; a header with no preview is not.
     const alone = (segment: Buffer) => [...imageFacts(new Uint8Array(Buffer.concat([Buffer.from([0xff, 0xd8]), segment, rest])))!.metadata.kinds];
     expect(alone(jfxx)).toEqual(["thumbnail"]);
     expect(alone(app0(Buffer.from("INVENTED\0data")))).toEqual(["other"]);
@@ -219,7 +212,6 @@ const imageRecord = (n: number, digest: string, more: Rec = {}): Rec => ({
 
 interface Pictured { id: string; file: Uint8Array; path?: string; media?: string; record?: Rec | null; attributes?: string }
 
-/** A project on disk whose one chapter holds a figure for each picture, with its record. */
 function pictured(pictures: Pictured[], settings: Rec = {}): { root: string; corpus: () => Corpus } {
   const root = join(temporary(), "book");
   const chapter = `# One\n\n${pictures.map((p) => figure(p.id, sha256(p.file), p.media, p.attributes)).join("\n")}`;
@@ -309,7 +301,6 @@ describe("what a build places", () => {
     expect(text(plan.placed[0]!.bytes)).not.toContain(OWNER);
     const book = buildBook(corpus, "camera-ready", [], new Map(plan.placed.map((p) => [p.key, p])));
     expect(book.typ).toContain('#image("assets/figure-1.jpg", width: ');
-    // Half of the text's 322 points, for a drawing twice as wide as high.
     expect(book.typ).toContain('#image("assets/figure-2.svg", width: 161.000pt, height: 80.500pt, fit: "contain"');
     expect(book.typ).toContain('alt: "An invented picture")');
     expect(book.placedFigures).toBe(2);
@@ -325,6 +316,26 @@ describe("what a build places", () => {
     expect(plan.placed[0]!.size.height).toBeGreaterThan(0);
     expect(plan.notes.join()).toContain("only the first is placed");
   });
+
+  test("a PDF figure that passes a reading limit is not placed and says which, one that is damaged says so, and the others are placed", async () => {
+    const made = pictured([
+      { id: "fig-heavy", file: unpacksLarge(512), media: "application/pdf" }, { id: "fig-cut", file: makePdf({ pages: [["x"]] }).slice(0, 200), media: "application/pdf" },
+      { id: "fig-plain", file: pngWith(8, 8) },
+    ]);
+    const shipped = LIMITS.pdf_memory_bytes;
+    let plan;
+    try {
+      LIMITS.pdf_memory_bytes = process.memoryUsage.rss() + 512 * 1048576;
+      plan = await planImages(made.corpus(), made.root);
+    } finally {
+      LIMITS.pdf_memory_bytes = shipped;
+    }
+    expect(plan.placed.map((p) => p.figure.id)).toEqual(["fig-plain"]);
+    expect(plan.unplaced.map((u) => [u.figure.id, u.reason, u.why])).toEqual([
+      ["fig-heavy", "format_not_placed", expect.stringMatching(/^reading the PDF needed more than the limit of [\d.]+ GiB of memory/)],
+      ["fig-cut", "format_not_placed", "the PDF cannot be read: it may be damaged or protected by a password"],
+    ]);
+  }, 60_000);
 
   test("a TIFF or EPS is not converted unless the command names a converter, and the project's settings cannot", async () => {
     const made = pictured([{ id: "fig-tiff", file: makeTiff(8, 8), media: "image/tiff" }, { id: "fig-eps", file: makeEps(), media: "application/postscript" }],
@@ -366,13 +377,11 @@ describe("what a build places", () => {
     expect(existsSync(join(tools, "mine.calls"))).toBe(false);
     symlinkSync(write("gs"), join(tools, "linked"));
     expect(findConverter(join(tools, "linked"), project)).toMatchObject({ name: "linked", calledAs: "gs", version: "gs 1.0" });
-    // With no figure that needs it, a named program is not run at all.
     const made = pictured([{ id: "fig-png", file: pngWith(8, 8), media: "image/png" }]);
     const plan = await planImages(made.corpus(), made.root, { tiff: join(tools, "mine"), eps: join(tools, "mine") });
     expect([plan.ran, existsSync(join(tools, "mine.calls"))]).toEqual([undefined, false]);
   });
 
-  // The converters here are shell scripts the test writes.
   test.skipIf(process.platform === "win32")("a named converter is recorded, its losses said, and a changed pixel size or a drawing gone to pixels is not hidden", async () => {
     const tiff = makeTiff(8, 8, { photometric: 5, position: true });
     const made = pictured([{ id: "fig-tiff", file: tiff, media: "image/tiff" }, { id: "fig-eps", file: makeEps(), media: "application/postscript" }]);
@@ -383,7 +392,6 @@ describe("what a build places", () => {
       chmodSync(join(tools, name), 0o755);
       return join(tools, name);
     };
-    // One that writes over its input harms no file of the author's.
     const good = script("keeps-size", pngWith(8, 8, [textChunk("Author", OWNER)]), 'echo spoiled > "$1"\n');
     const plan = await planImages(made.corpus(), made.root, { tiff: good, eps: good });
     expect(plan.unplaced).toEqual([]);
@@ -393,7 +401,6 @@ describe("what a build places", () => {
     });
     expect(text(plan.placed[0]!.bytes)).not.toContain(OWNER);
     expect(sha256(readFileSync(join(made.root, "images/fig-tiff")))).toBe(sha256(tiff));
-    // An EPS that comes back as pixels did not stay a drawing.
     expect(plan.vector).toEqual([expect.objectContaining({ check: "image.vector", outcome: "fail", reason: "content_changes", detail: expect.stringContaining("did not stay vector") })]);
 
     const scaled = await planImages(made.corpus(), made.root, { tiff: script("scales", pngWith(16, 16)) });

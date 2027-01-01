@@ -1,5 +1,3 @@
-// The built `browse` as the files under it change (US-119-AC4; CONTRACT-005 M):
-// it never answers from data older than the record files.
 import { afterAll, describe, expect, test } from "bun:test";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join, basename } from "node:path";
@@ -14,9 +12,7 @@ import { smallProject } from "./small-project.ts";
 
 afterAll(endRuns);
 
-/** The small invented project: what is tested here does not depend on what the worked example says. */
 const project = (): string => smallProject();
-/** The worked example, which takes long enough to read again to be asked while it is. */
 const example = (): string => copyExample(join(temporary(), "coral"));
 
 const filesOf = (dir: string, under: string) => (readdirSync(join(dir, under), { recursive: true }) as string[]).sort().map((f) => join(dir, under, f)).filter((f) => lstatSync(f).isFile());
@@ -41,7 +37,6 @@ describe("US-119-AC4 the served data is never older than the files", () => {
     const titleNow = async () => (await one.query(`query { source(key: "${source.id}") { title } }`)).json.result?.data?.source?.title as string | undefined;
     const write = (path: string, change: (text: string) => string) => writeFileSync(path, change(readFileSync(path, "utf8")));
 
-    /** `moves`: whether the data identity changes. */
     const after = async (what: string, change: () => void, moves: boolean) => {
       change();
       const first = await one.call("/api/source-view", { id: source.id });
@@ -59,7 +54,6 @@ describe("US-119-AC4 the served data is never older than the files", () => {
     }), true);
     expect(await titleNow()).toBe("Zebra retitled work");
 
-    // Rewritten to the same size with its modification time put back, as some tools do.
     const before = lstatSync(sourceFile);
     await after("same size and mtime", () => {
       write(sourceFile, (t) => t.replace("Zebra retitled work", "Okapi retitled work"));
@@ -94,10 +88,8 @@ describe("US-119-AC4 the served data is never older than the files", () => {
 
     const chapter = join(dir, "manuscript/chp-aaaaaaaaaaaa.md");
     await after("a chapter added", () => writeFileSync(chapter, "# A chapter\n\nZebra.\n"), true);
-    // Nothing but the name changes, and the name is the chapter's ID.
     await after("a chapter renamed", () => renameSync(chapter, join(dir, "manuscript/chp-bbbbbbbbbbbb.md")), true);
 
-    // The export counts research notes, so the data identity covers how many there are, and nothing they say.
     const omitted = async () => ((await one.call("/api/boot")).json.result.banner.omissions as { type: string; count: number }[]).find((o) => o.type === "ResearchNote")?.count ?? 0;
     const notes = await omitted();
     await after("a research note added", () => {
@@ -106,13 +98,11 @@ describe("US-119-AC4 the served data is never older than the files", () => {
     }, true);
     expect(await omitted()).toBe(notes + 1);
 
-    // Bytes touched with nothing changed: taken out of service, then served again without a rebuild.
     const rebuilds = () => one.run.stderr.split("Read again in").length;
     const built = rebuilds();
     await after("a file only touched", () => utimesSync(sourceFile, new Date(), new Date()), false);
     expect([rebuilds(), one.run.stderr.includes("the data is the same")]).toEqual([built, true]);
 
-    // A hidden file, as an editor leaves beside what it edits, is no input.
     const hidden = join(dirname(sourceFile), ".swap");
     writeFileSync(hidden, "x");
     expect((await one.call("/api/boot")).status).toBe(200);

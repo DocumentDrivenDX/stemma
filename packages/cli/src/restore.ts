@@ -1,9 +1,3 @@
-// Writing again the text of a source file whose parts are not here (FR-104;
-// CONTRACT-007 H). The committed manifest is the authority: parts are written
-// only when a conversion gives exactly the files it lists, each with its
-// recorded digest. Otherwise nothing is written. What is converted is the
-// original, or bytes a recorded address gave that differ from it, as a page
-// does that differs on each request; the digests decide in both cases.
 import { InvalidInput, LIMITS, parsePageMap, partTexts, printable } from "@stemma/core";
 import { assembleMarkedText, isObject, type JsonObject, type LoadedText, recordedConverter, rulesFor, serializeManifest, splitFrontMatter } from "@stemma/records";
 import { type Original, runBeforeProjectWrite, writeProjectFile, writeStaged } from "@stemma/workspace";
@@ -13,11 +7,6 @@ import { canConvertAgain } from "./sources.ts";
 
 const list = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isObject) : []);
 
-/**
- * The ways page labels may have been set. The manifest does not record labels
- * (the parts hold them), so each is tried and the digests decide. `entry` is a
- * supplied plan's entry for this original, with paths relative to `base`.
- */
 function settings(media: string, entry: JsonObject | undefined, base: string): { how: string; options: () => ConversionOptions }[] {
   const convert = entry && isObject(entry.convert) ? entry.convert : {};
   const named = (path: unknown) => (typeof path === "string" ? namedFile(base, path, LIMITS.page_map_bytes) : undefined);
@@ -33,10 +22,6 @@ function settings(media: string, entry: JsonObject | undefined, base: string): {
   ];
 }
 
-/**
- * Restores one source file's parts, and says in a sentence what was done. With
- * `from`, the bytes converted are not the original: that address gave them.
- */
 export async function restoreText(
   root: string, text: LoadedText, original: Original & { name: string }, entry: JsonObject | undefined, base: string, markedLayout = false, from?: string,
 ): Promise<{ restored: boolean; said: string }> {

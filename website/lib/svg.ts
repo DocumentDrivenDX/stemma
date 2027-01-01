@@ -1,17 +1,9 @@
-// The site's treatment of a drawing Lini made, so that it can be written into a
-// page: its embedded stylesheet and title caption come out, the view box is
-// trimmed to the drawing, colors become tokens, and it gets a name for a screen
-// reader. site.css colors what is left (DESIGN.md, Generated diagrams). Anything
-// this does not expect fails, so that a change in the renderer is seen. Pure text
-// work: it loads nothing.
 import { escape } from "./html.ts";
 
-/** Colors Lini writes into some forms, as the tokens that stand for them. */
 export const COLORS: Record<string, string> = {
   "var(--lini-stroke)": "var(--stm-color-line-strong)",
 };
 
-/** The classes of the renderer that site.css styles. Another one fails the run. */
 const CLASSES = new Set([
   "lini-scene", "lini-links", "lini-node", "lini-block", "lini-group", "lini-box", "lini-text", "lini-link",
   "lini-marker", "lini-marker-arrow", "lini-path", "lini-note", "lini-cyl", "lini-cell",
@@ -19,7 +11,6 @@ const CLASSES = new Set([
 const STYLE_PROPERTIES = new Set(["font-family", "fill", "stroke", "stroke-width", "stroke-dasharray"]);
 const NUMBERS = /^[0-9., ]+$/;
 
-/** What may never be in a drawing written into a page. */
 export const UNSAFE: [RegExp, string][] = [
   [/<(script|style|foreignObject|iframe|image|use|a|object|embed)\b/i, "an element that is not allowed"],
   [/\son[a-z]+\s*=/i, "an event handler"],
@@ -31,29 +22,23 @@ export const UNSAFE: [RegExp, string][] = [
 ];
 
 export interface Treatment {
-  /** Unique among the drawings of a page. */
   key: string;
   title: string;
   desc: string;
-  /** Each box: the renderer's ID for it, its label, and whether it takes a double or heavier border. */
   nodes: { native: string; label: string; focus?: boolean; doubled?: boolean }[];
-  /** Lines drawn dashed with a bar end, by the renderer's IDs of the boxes they join. */
   opposing: { from: string; to: string }[];
 }
 
 const INSET = 28;
-/** An opposing line's bar: its length against the arrowhead's base, and how far from the base to the tip it stands. */
 const BAR_WIDTH = 1.7;
 const BAR_AT = 0.35;
 
-/** Replaces each style attribute's declarations with allowed ones. */
 function styles(svg: string): string {
   return svg.replace(/ style="([^"]*)"/g, (_whole, value: string) => {
     const kept = value.split(";").map((d) => d.trim()).filter(Boolean).flatMap((declaration) => {
       const at = declaration.indexOf(":");
       const [property, set] = [declaration.slice(0, at).trim(), declaration.slice(at + 1).trim()];
       if (!STYLE_PROPERTIES.has(property)) throw new Error(`unknown style property in a drawing: ${property}`);
-      // The page sets the font.
       if (property === "font-family") return [];
       if (property === "fill" || property === "stroke") {
         if (set === "none") return [`${property}: none`];
@@ -68,7 +53,6 @@ function styles(svg: string): string {
   });
 }
 
-/** Where the group opened before `from` closes. */
 function closing(svg: string, from: number): number {
   const tags = /<g\b[^>]*?(\/?)>|<\/g>/g;
   tags.lastIndex = from;
@@ -90,7 +74,6 @@ const attribute = (tag: string, name: string): number => {
   return Number(found[1]);
 };
 
-/** The pairs of numbers at which a path made of M, L and A commands arrives. */
 function pathPoints(d: string): [number, number][] {
   return [...d.matchAll(/([MLA])([^MLA]*)/g)].map(([, command, rest]) => {
     const values = rest!.trim().split(/[ ,]+/).map(Number);
@@ -100,9 +83,7 @@ function pathPoints(d: string): [number, number][] {
 }
 
 export function treat(raw: string, t: Treatment): string {
-  // The renderer's stylesheet and its empty definitions.
   let svg = raw.replace(/\s*<style>[\s\S]*?<\/style>/, "").replace(/\s*<defs\/>/, "");
-  // The title, drawn as a caption: the figure's own caption says it.
   svg = svg.replace(/\s*<g class="lini-node lini-caption lini-block"[^>]*>(?:(?!<g\b)[\s\S])*?<\/g>/g, "");
 
   for (const found of svg.matchAll(/\sclass="([^"]*)"/g)) {
@@ -116,7 +97,6 @@ export function treat(raw: string, t: Treatment): string {
   svg = svg.replace(/ lini-style-e\d+/g, "");
   if (/\sid="/.test(svg)) throw new Error("a drawing has an ID of the renderer's own, which would repeat on a page");
 
-  // The view box: the outermost group's rectangle, less its padding.
   const root = /data-id="visual"[^>]*>\s*(<rect [^>]*\/>)/.exec(svg);
   if (!root) throw new Error("a drawing has no outermost group");
   const box = {
@@ -130,7 +110,6 @@ export function treat(raw: string, t: Treatment): string {
     if (/^M [^a-zA-Z]*( [LA] [^a-zA-Z]*)*$/.test(d!.trim())) for (const point of pathPoints(d!)) within(point, "a line");
   }
 
-  // Boxes: found by the renderer's ID, checked for their label, and marked.
   for (const node of t.nodes) {
     const open = new RegExp(`<g class="([^"]*)" data-id="${node.native}"((?: style="[^"]*")?) transform="translate\\((-?[0-9.]+),(-?[0-9.]+)\\)">`).exec(svg);
     if (!open) throw new Error(`the box ${node.native} is not in the drawing`);
@@ -150,14 +129,12 @@ export function treat(raw: string, t: Treatment): string {
     svg = svg.slice(0, open.index) + marked + body + svg.slice(end);
   }
 
-  // Opposing lines: dashed by the stylesheet, and the arrowhead becomes a bar.
   for (const link of t.opposing) {
     const group = new RegExp(`<g class="lini-link" data-from="visual\\.${link.from}" data-to="visual\\.${link.to}">([\\s\\S]*?)</g>`).exec(svg);
     const head = group && /<polygon class="lini-marker lini-marker-arrow" points="([^"]*)"\/>/.exec(group[1]!);
     if (!group || !head) throw new Error(`the opposing line from ${link.from} to ${link.to} is not in the drawing`);
     const [tip, a, b] = head[1]!.split(" ").map((p) => p.split(",").map(Number) as [number, number]) as [[number, number], [number, number], [number, number]];
     const reach: [number, number] = [tip[0] - (a[0] + b[0]) / 2, tip[1] - (a[1] + b[1]) / 2];
-    // Short of the box's edge, so that the bar stands clear of the border.
     const end = (p: [number, number]) => {
       const middle: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       return `${round(middle[0] + (p[0] - middle[0]) * BAR_WIDTH + reach[0] * BAR_AT)},${round(middle[1] + (p[1] - middle[1]) * BAR_WIDTH + reach[1] * BAR_AT)}`;
@@ -167,7 +144,6 @@ export function treat(raw: string, t: Treatment): string {
     svg = svg.replace(group[0], () => `<g class="lini-link stm-opposing" data-from="visual.${link.from}" data-to="visual.${link.to}">${group[1]!.replace(head[0], bar)}</g>`);
   }
 
-  // The root element: a name and a description, and a size the page can shrink.
   const open = /<svg [^>]*>/.exec(svg)?.[0];
   if (!open) throw new Error("not a drawing");
   const width = round(box.width);

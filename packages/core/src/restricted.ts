@@ -1,6 +1,3 @@
-// `restricted set` and `restricted mark`, and what no command may write into a
-// restricted record (CONTRACT-001 H; CONTRACT-002 B12). No message made here
-// holds any part of a position.
 import {
   canonical, checkShape, type Corpus, geometryProblems, hidesGeometry, idOf, isObject, isRetired, type Json, type JsonObject, JsonUnreadable,
   KIND_TYPES, type LoadedFile, maybeRestricted, parseJson, type Problem, releasedArea, TYPES,
@@ -12,17 +9,11 @@ import { type Actor, InvalidInput, stampTime } from "./operations.ts";
 import type { RestrictedEntry } from "./restricted-match.ts";
 import { isReviewed } from "./review.ts";
 
-/** Said wherever places are recorded (FR-81, LOC-08). */
 export const PUBLIC_NOTICE = "A location not marked restricted is public: its position will be shown on maps and written into exports. To hide it, run `restricted mark <location id> --class restricted --release withhold`.";
 export const MARK_LIMITS = "The mark covers this location only. A place's name, a gazetteer identifier, a relation such as near, another public location of the place, prose, images, git history, and text already sent to a model can still disclose the site.";
 
 const HOW = "Record the location with `sensitivity` {\"class\": \"restricted\", \"release\": \"withhold\"} and no geometry, then store the exact position outside the project with `restricted set <location id> --input -`. A file you wrote for this command may hold the position: delete it.";
 
-/**
- * Refuses a restricted record that would put a position into the project: its
- * geometry, unless it is a broad area a person released, or a field the format
- * does not have, which could hold one. `record add` and `record edit` ask this.
- */
 export function refuseRestrictedWrite(record: JsonObject): void {
   if (record.kind !== "place_location" || !maybeRestricted(record)) return;
   if (hidesGeometry(record)) {
@@ -36,7 +27,6 @@ export function refuseRestrictedWrite(record: JsonObject): void {
   }
 }
 
-/** A location record that can be rewritten without changing a value. */
 function location(corpus: Corpus, id: string, retiredToo: boolean): LoadedFile {
   const file = corpus.byId.get(id);
   if (file?.data?.kind !== "place_location") throw new InvalidInput(`No readable location record (place_location) has the ID ${id}.`);
@@ -46,11 +36,9 @@ function location(corpus: Corpus, id: string, retiredToo: boolean): LoadedFile {
   return file;
 }
 
-// ---------- restricted set ----------
 
 const SET_SHAPE = 'The input is {"geometry": {"type": "Point" or "Polygon", "positions": [{"lon": "<decimal>", "lat": "<decimal>"}]}, "strings": ["<other written form to look for>"]}; `strings` may be left out.';
 
-/** The entry `restricted set` stores, which keeps whatever it replaces so that the scan still looks for it. */
 export function planRestrictedSet(corpus: Corpus, id: string, input: string, held: RestrictedEntry | undefined): RestrictedEntry {
   const file = location(corpus, id, false);
   const { sensitivity } = file.data!;
@@ -69,7 +57,6 @@ export function planRestrictedSet(corpus: Corpus, id: string, input: string, hel
   const { geometry, strings = [] } = value;
   const problems: Problem[] = [];
   checkShape("Geometry", geometry, "", "geometry", problems, []);
-  // Only the rule broken is named: a field's own name could be part of what was typed.
   const broken = [...new Set([...parsed.forbidden.map((f) => PROBLEMS[f.problem]), ...problems.map((p) => PROBLEMS[p.code]), ...geometryProblems(geometry as Json).map((p) => PROBLEMS[p.code])])];
   if (broken.length > 0) throw new InvalidInput(`The geometry cannot be stored: ${broken.join("; ")}.`);
   if (!Array.isArray(strings) || strings.some((s) => typeof s !== "string" || s.trim().length < 3)) {
@@ -86,11 +73,9 @@ function replaced(held: RestrictedEntry | undefined, id: string, geometry: JsonO
   return { location_id: id, geometry, strings: [...new Set([...held.strings, ...strings])], earlier };
 }
 
-// ---------- restricted mark ----------
 
 export interface MarkRequest {
   corpus: Corpus; id: string; class: string; release: string; actor: Actor; now: Date; reason?: string;
-  /** What the store holds for this location now. */
   held: RestrictedEntry | undefined;
 }
 
@@ -98,16 +83,11 @@ export interface MarkPlan {
   id: string;
   class: "public" | "restricted";
   release: "exact" | "area" | "withhold";
-  /** The record and any note bound to it, written together. Empty when nothing differs. */
   files: RecordWrite[];
-  /** The entry to write to the store before the record changes, so that the value is never lost. */
   store?: RestrictedEntry;
-  /** Whether an exact position left the record, or a released area did. */
   moved: boolean;
   area_removed: boolean;
-  /** Notes whose digest of the earlier record was cleared. */
   notes_cleared: string[];
-  /** Other files that hold a digest made from the earlier record. */
   digest_in: string[];
 }
 
@@ -130,7 +110,6 @@ export function planRestrictedMark(request: MarkRequest): MarkPlan {
   const data = file.data!;
   const previous = isObject(data.sensitivity) ? data.sensitivity : {};
   const isArea = releasedArea(data);
-  // Whatever a record holds that is not a released area is the exact position.
   const moved = kind === "restricted" && data.geometry !== undefined && !isArea;
   const areaRemoved = kind === "restricted" && isArea && release === "withhold";
   const nothing: MarkPlan = { id, class: kind, release, files: [], moved: false, area_removed: false, notes_cleared: [], digest_in: [] };
@@ -149,7 +128,6 @@ export function planRestrictedMark(request: MarkRequest): MarkPlan {
     },
   };
   if (moved || areaRemoved) delete next.geometry;
-  // A mark's old digest may be made from the position that is leaving, so it is never carried over.
   next.review = { state: "unreviewed" };
   if (actor.kind === "person" && isReviewed(file)) {
     next.review = { ...(data.review as JsonObject), content_sha256: itemOf({ ...file, data: next })!.content_sha256 };
@@ -159,7 +137,6 @@ export function planRestrictedMark(request: MarkRequest): MarkPlan {
   const cleared: string[] = [];
   let digestIn: string[] = [];
   if (moved) {
-    // A note bound to this record holds a digest of it, which a guess of the position could be tested against.
     for (const note of corpus.records) {
       const item = note.data?.kind === "annotation" && note.formattable && isObject(note.data.item) ? note.data.item : undefined;
       if (item?.record !== id || item.content_sha256 === CLEARED || idOf(note) === undefined) continue;

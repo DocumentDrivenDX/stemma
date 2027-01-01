@@ -1,11 +1,9 @@
-// The `research` commands.
 import { researchIndex } from "@stemma/core";
 import { emit, openCorpus, type Options, requireProject } from "../context.ts";
 import { researchAdmission } from "../edit.ts";
 import { researchCorpus, researchCoverageCommand, researchRecord } from "../research.ts";
 import { type CommandGroup, FLAG, STRING } from "./command.ts";
 
-/** Names and headings are text from the project: control characters and line separators never reach the terminal. */
 const printable = (text: string): string => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ");
 
 function researchList(options: Options): number {

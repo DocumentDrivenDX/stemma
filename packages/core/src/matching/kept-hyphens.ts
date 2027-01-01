@@ -1,8 +1,3 @@
-// The one exception to "a quotation's own hyphens are never joined" (CONTRACT-002
-// D, "Quotations from a PDF chapter"; SD-015 BR-1535). A PDF does not say
-// whether a hyphen at a line end belongs to the word, so takeover keeps it and
-// lists the word. A quotation that holds such a word matches as printed or with
-// any of those hyphens removed. Nothing else of the matching changes.
 import { fold, type Folded } from "./quote-fold.ts";
 
 const EDGES = /^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu;
@@ -11,20 +6,16 @@ const HYPHEN = /[-‐‑]/gu;
 const folded = (text: string): string => fold(text, "quotation").text;
 
 export interface KeptHyphen {
-  /** Where the hyphen stands in the quotation. */
   at: number;
-  /** The word as listed, with `|` after this hyphen only. */
   word: string;
 }
 
-/** The hyphens of a quotation that a listed word says were kept at a line end. `words` mark each with `|` after it. */
 export function keptHyphensIn(quotation: string, words: string[]): KeptHyphen[] {
   const listed = new Map<string, Set<number>>();
   for (const word of words) {
     const plain = word.replaceAll("|", "");
     const which = listed.get(plain) ?? new Set<number>();
     listed.set(plain, which);
-    // Which of the word's hyphens each mark follows, counted from 0.
     word.split("|").slice(0, -1).reduce((before, piece) => {
       const count = before + (piece.match(HYPHEN)?.length ?? 0);
       which.add(count - 1);
@@ -44,15 +35,8 @@ export function keptHyphensIn(quotation: string, words: string[]): KeptHyphen[] 
   });
 }
 
-/** A reading of the quotation with some of those hyphens removed, and which. */
 export interface HyphenReading { quotation: string; removed: string[] }
 
-/**
- * The readings of the quotation, with at least one kept hyphen removed, that the
- * stored text could hold. Each is found by following the text from each place
- * the quotation's first piece stands, so that many hyphens do not multiply the
- * readings tried. Whether a reading matches is for `findQuotation` to say.
- */
 export function readingsWithout(stored: Folded, quotation: string, hyphens: KeptHyphen[]): HyphenReading[] {
   if (hyphens.length === 0) return [];
   const pieces = [0, ...hyphens.map((h) => h.at + 1)].map((from, i) => folded(quotation.slice(from, hyphens[i]?.at ?? quotation.length)));

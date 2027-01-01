@@ -1,18 +1,14 @@
-// What a build does with each figure's image (CONTRACT-006 G, "Images"): the
-// copy it places, made without resampling and without the metadata the PDF would
-// carry; the conversion of a TIFF or EPS by a converter the author names; what a
-// vector figure keeps; and why any other figure is set as a labelled box. The
-// author's files are only read.
 import {
-  effectivePpi, type Figure, type FigureImage, figureImages, IMAGE_PROBLEMS, imageFacts, type ImageFacts, type ImageFormat, type ImageProblem,
+  effectivePpi, type Figure, type FigureImage, figureImages, IMAGE_PROBLEMS, imageFacts, type ImageFacts, type ImageFormat, type ImageProblem, LIMITS,
   MEDIA_TYPES, PDF_METADATA_COVERAGE, placedCopy, PLACED_FORMATS, placedSize, type PlacementReason, RASTER_FORMATS, toldKinds, trimOf,
   type UnplacedFigure, type VectorFinding,
 } from "@stemma/core";
-import { assetDirectory, openPdf } from "@stemma/extract";
 import { type Converter, type ConvertedFrom, convertImage, figureKey, findConverter, type SetImage } from "@stemma/publish";
 import { type Corpus, sha256 } from "@stemma/records";
+import type { PdfFigure } from "../../extract/src/pdf-figure.ts";
+import { workerCommand } from "./browse.ts";
+import { memoryShare, readInOwnProcess } from "./pdf-reading.ts";
 
-/** The converters the command names: nothing in the project can name one. */
 export interface ConverterNames { tiff?: string; eps?: string }
 
 export interface Conversion {
@@ -30,10 +26,8 @@ export interface PlacedImage extends SetImage {
   format: ImageFormat;
   input_sha256: string;
   ppi?: number;
-  /** The kinds of metadata the author's file holds, which the copy placed leaves out as far as the notes say. */
   metadata: string[];
   conversion?: Conversion;
-  /** A picture of four colour channels, which may be CMYK. */
   cmyk: boolean;
 }
 
@@ -42,7 +36,6 @@ export interface ImagePlan {
   unplaced: UnplacedFigure[];
   vector: VectorFinding[];
   notes: string[];
-  /** The converters that were run, whether or not what they wrote was placed. */
   ran?: string[];
 }
 
@@ -55,20 +48,8 @@ const REASONS: Record<ImageProblem, PlacementReason> = {
   unknown_format: "format_not_placed", image_broken: "format_not_placed", too_many_pixels: "format_not_placed",
 };
 
-/** The faces the typesetter holds itself, so that a drawing's text in one of them is set in it. */
 const BUILT_IN_FAMILIES = new Set(["libertinus serif", "new computer modern", "new computer modern math", "dejavu sans mono"]);
 
-interface PdfFigure {
-  pages: number;
-  width: number;
-  height: number;
-  /** The first page paints pictures and draws and writes nothing. */
-  picturesOnly: boolean;
-  pictures: number;
-  unembedded: string[];
-}
-
-/** The library says of the drawing module the plugin does not ship, on the stream a --format json answer has to itself. */
 export async function quietly<T>(work: () => Promise<T>): Promise<T> {
   const { log, warn } = console;
   console.log = console.warn = () => {};
@@ -79,31 +60,8 @@ export async function quietly<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-async function readPdfFigure(bytes: Uint8Array): Promise<PdfFigure> {
-  const { pdfjs, task } = await openPdf(bytes, assetDirectory(), true, true);
-  try {
-    const document = await task.promise;
-    const page = await document.getPage(1);
-    const { width, height } = page.getViewport({ scale: 1 });
-    const operators = await page.getOperatorList();
-    const { OPS } = pdfjs;
-    const paints = new Set<number>([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageXObjectRepeat, OPS.paintImageMaskXObject]);
-    const pictures = operators.fnArray.filter((fn) => paints.has(fn)).length;
-    const draws = operators.fnArray.some((fn) => fn === OPS.constructPath || fn === OPS.showText || fn === OPS.shadingFill);
-    const fonts = new Set(operators.fnArray.flatMap((fn, i) => (fn === OPS.setFont ? [String(operators.argsArray[i][0])] : [])));
-    const unembedded = [...fonts].flatMap((id) => {
-      const font = page.commonObjs.has(id) ? page.commonObjs.get(id) as { name?: string; missingFile?: boolean } : undefined;
-      return font?.missingFile ? [font.name ?? "an unnamed font"] : [];
-    });
-    return { pages: document.numPages, width, height, picturesOnly: pictures > 0 && !draws, pictures, unembedded: [...new Set(unembedded)].sort() };
-  } finally {
-    await task.destroy();
-  }
-}
-
 const extension = (format: ImageFormat): string => (format === "jpeg" ? "jpg" : format);
 
-/** What a conversion from TIFF did not keep, from what both files state. */
 function lossesOf(from: ImageFacts, to: ImageFacts): string[] {
   return [
     ...(from.cmyk ? ["CMYK colour is not kept: a PNG holds none"] : []),
@@ -115,6 +73,18 @@ function lossesOf(from: ImageFacts, to: ImageFacts): string[] {
 
 class Unplaced {
   constructor(readonly reason: PlacementReason, readonly why: string) {}
+}
+
+async function readPdfFigure(bytes: Uint8Array): Promise<PdfFigure> {
+  const reply = await readInOwnProcess(workerCommand("highlight-worker"), {
+    job: "figure", bytes, memory: memoryShare(), limits: { milliseconds: LIMITS.conversion_seconds * 1000 },
+  });
+  if ("figure" in reply) return reply.figure;
+  if ("failed" in reply) throw new Error(reply.failed);
+  throw new Unplaced("format_not_placed", reply.problem === "too_much_memory"
+    ? `reading the PDF needed more than the limit of ${LIMITS.pdf_memory_bytes / 1073741824} GiB of memory for the whole command`
+    : reply.problem === "too_slow" ? `reading the PDF passed the time limit of ${LIMITS.conversion_seconds} seconds`
+      : "the PDF cannot be read: it may be damaged or protected by a password");
 }
 
 export async function planImages(corpus: Corpus, root: string, named: ConverterNames = {}): Promise<ImagePlan> {
@@ -156,7 +126,6 @@ export async function planImages(corpus: Corpus, root: string, named: ConverterN
       if (!after || after.broken !== undefined || !fits.includes(after.format)) {
         throw new Unplaced("conversion_failed", `what ${converter.name} wrote is not a ${fits.join(" or ").toUpperCase()} file that can be read`);
       }
-      // Pixels are placed as the author's file has them: a converter that scales them has resampled the picture.
       if (from === "tiff" && (after.width !== original.width || after.height !== original.height)) {
         throw new Unplaced("conversion_failed", `${converter.name} gave ${after.width} by ${after.height} pixels for a picture of ${original.width} by ${original.height}, so it is not placed`);
       }
@@ -172,14 +141,7 @@ export async function planImages(corpus: Corpus, root: string, named: ConverterN
     }
     const copy = placedCopy(bytes, facts);
     if (!copy) throw new Unplaced("format_not_placed", "a copy without the file's metadata could not be made, since a picture inside it cannot be read");
-    let pdf: PdfFigure | undefined;
-    if (facts.format === "pdf") {
-      try {
-        pdf = await quietly(() => readPdfFigure(copy));
-      } catch {
-        throw new Unplaced("format_not_placed", "the PDF cannot be read: it may be damaged or protected by a password");
-      }
-    }
+    const pdf = facts.format === "pdf" ? await readPdfFigure(copy) : undefined;
     const size = placedSize(trim, figure, pdf ?? facts);
     const raster = RASTER_FORMATS.includes(facts.format);
     plan.placed.push({
@@ -229,7 +191,6 @@ export async function planImages(corpus: Corpus, root: string, named: ConverterN
   return plan;
 }
 
-/** What the report and the screen say of the images a build placed. */
 export function imageNotes(plan: ImagePlan): string[] {
   if (plan.placed.length === 0) return plan.notes;
   const converted = plan.placed.filter((p) => p.conversion);
@@ -244,7 +205,6 @@ export function imageNotes(plan: ImagePlan): string[] {
   ];
 }
 
-/** The images as the build record lists them. */
 export const imageRecords = (plan: ImagePlan) => plan.placed.map((p) => ({
   figure: p.figure.id, chapter: p.figure.chapter, file: p.file, input_sha256: p.input_sha256, placed_sha256: sha256(p.bytes), format: p.format,
   width_pt: p.size.width.toFixed(2), ...(p.size.height === undefined ? {} : { height_pt: p.size.height.toFixed(2) }),

@@ -1,13 +1,9 @@
-// Catalogue lookups (FR-33): the addresses asked, and what is read from the
-// responses. The caller does the fetching; these functions only read text. A
-// response is data, never instructions.
 import { canonical, isObject, type Json, type JsonObject, parseJson, KINDS, recordPath, RECORD_SCHEMA, sha256 } from "@stemma/records";
 import { type Actor, InvalidInput } from "./operations.ts";
 
 export const RESOLVERS = ["crossref", "internet_archive"] as const;
 export type Resolver = (typeof RESOLVERS)[number];
 
-/** Which catalogue answers for an identifier scheme. */
 export const resolverFor = (scheme: string): Resolver | undefined =>
   scheme === "doi" ? "crossref" : scheme === "ia" ? "internet_archive" : undefined;
 
@@ -56,12 +52,10 @@ function readFound(resolver: Resolver, kept: JsonObject): JsonObject {
 
 export interface Lookup { outcome: "found" | "not_found" | "error"; response?: string; found?: JsonObject }
 
-/** Reads one response. Large parts a check never reads, such as reference lists, are not kept. */
 export function readLookup(resolver: Resolver, status: number, body: Uint8Array): Lookup {
   if (status === 404) return { outcome: "not_found" };
   let value: Json;
   try {
-    // Catalogue responses may hold decimals and nulls, which records do not; read them plainly.
     value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body)) as Json;
   } catch {
     return { outcome: "error" };
@@ -75,7 +69,6 @@ export function readLookup(resolver: Resolver, status: number, body: Uint8Array)
   return { outcome: "found", response, found: readFound(resolver, kept) };
 }
 
-/** Every key at any depth, so that the saved text has one stable key order. */
 function flatten(value: Json, keys: Record<string, true> = {}): Record<string, true> {
   if (Array.isArray(value)) value.forEach((v) => flatten(v, keys));
   else if (isObject(value)) {
@@ -106,19 +99,12 @@ export function planResolution(request: {
   };
 }
 
-/** Crossref's chapter list for one ISBN. The ISBN is stored without hyphens. */
 export function chapterListAddress(isbn: string): string {
   const bare = isbn.replace(/[-\s]/g, "");
   if (!/^(?:\d{9}[\dXx]|\d{13})$/.test(bare)) throw new InvalidInput(`${isbn} is not an ISBN.`);
   return `https://api.crossref.org/works?filter=isbn:${bare},type:book-chapter&rows=1000&select=DOI,title,page`;
 }
 
-/**
- * Reads a Crossref works list as a chapter list. Items with no title or no page
- * are dropped. The saved response has no `found` identity, so it is not a
- * catalogue comparison of the book. `total` is kept only when Crossref reports
- * more works than this response holds.
- */
 export function readChapterList(status: number, body: Uint8Array): Lookup {
   if (status === 404) return { outcome: "not_found" };
   let value: Json;

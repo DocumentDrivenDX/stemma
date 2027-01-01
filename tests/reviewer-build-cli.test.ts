@@ -1,7 +1,3 @@
-// `build reviewer` through the command line with the pinned Typst, and the
-// package's page in a browser with the network off, from a comment to its
-// import (FR-46, FR-79; US-067, US-069, US-104). All text and every place is
-// invented.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -34,17 +30,12 @@ try {
 }
 afterAll(async () => browser?.close());
 
-/** Invented words an extract note holds, which the chapter then copies out at length. */
 const COPIED = "Every islet of the invented atoll rests upon a rim that has grown while its floor went down";
 const SECRET = { lat: "-12.34567", lon: "98.76543" };
 const CLAIM = "clm-packageclaim001";
 const made = (id: string, kind: string, more: Rec): Rec => ({ schema: "stemma.record/0", id, kind, created: { at: AT, by: { kind: "person", name: "Quill Placeholder" } }, ...more });
 const unreviewed = { review: { state: "unreviewed" } };
 
-/**
- * A one-page PDF figure that holds a photograph with an invented GPS position,
- * compressed a second time, so that a build cannot take the position out.
- */
 function pictureHolding(): Uint8Array {
   const photo = Buffer.from(deflateSync(makeJpeg(64, 32, { position: true }))).toString("latin1");
   return rawPdf({
@@ -126,7 +117,6 @@ describe("build reviewer", () => {
   test("no part Stemma writes holds the source text, the coordinate, a name, a local path or the AI record's words", () => {
     for (const name of readdirSync(join(root, PACKAGE)).filter((n) => n !== "book.pdf")) {
       const text = readFileSync(join(root, PACKAGE, name), "utf8");
-      // The page carries Stemma's own code and styles; its data elements are what hold the project's words.
       for (const secret of ["rests upon a rim", "RESTS UPON A RIM", SECRET.lat, SECRET.lon, "Quill Placeholder", "SECRETSUMMARY", "nothing more is known", root, ROOT]) {
         expect({ name, secret, found: text.includes(secret) }).toEqual({ name, secret, found: false });
       }
@@ -159,7 +149,6 @@ describe("build reviewer", () => {
       .find((r) => r.reason_code === "source_text_in_part")!;
     const noted = run(root, "annotate", "--finding", leak.finding_key, "--effect", "dismiss", "--reason", "SECRETREASON: printed on purpose", "--actor", "person:Quill Placeholder");
     expect(noted.code, noted.out + noted.err).toBe(0);
-    // Automatic conversion refuses once because this fixture deliberately holds invalid legacy records.
     expect(noted.err).toContain("Automatic storage conversion did not run");
     expect(run(root, "annotate", "list").out).toContain("applies: the finding it was written on is dismissed");
     const again = run(root, "build", "reviewer");
@@ -187,7 +176,6 @@ describe("build reviewer", () => {
     await page.goto(`${pathToFileURL(join(root, PACKAGE, "explorer.html")).href}#/explore/stemma/Claim/${CLAIM}`);
     await page.getByText("Stemma reviewer export.").waitFor();
     await page.getByText("Comment on this claim", { exact: false }).first().click();
-    // What `review import` would not save is refused here, with why, and the words stay to be changed.
     await page.getByLabel("Your comment on this claim").fill("See /Users/someone/notes.txt");
     await page.getByRole("button", { name: "Add comment" }).click();
     await page.getByText("The comment cannot be added: it holds a path to a file on a computer", { exact: false }).waitFor();
@@ -201,7 +189,6 @@ describe("build reviewer", () => {
     await page.getByRole("button", { name: "Save comment file" }).click();
     await page.getByText("Your comments are all still here.", { exact: false }).waitFor();
     await page.getByLabel(/Your name/).fill("A Reader");
-    // Delete, undo, then save.
     await page.getByRole("button", { name: `Delete comment on claim ${CLAIM}` }).click();
     await page.getByRole("button", { name: "Undo" }).click();
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save comment file" }).click()]);
@@ -211,7 +198,6 @@ describe("build reviewer", () => {
     expect(outside).toEqual([]);
     expect(errors).toEqual([]);
     expect(existsSync(file)).toBe(true);
-    // The saved file is in the one form, and the command line reads it.
     const saved = readFileSync(file, "utf8");
     expect(saved).toBe(canonical(JSON.parse(saved)));
     const imported = run(root, "review", "import", file);
@@ -223,7 +209,6 @@ describe("build reviewer", () => {
   }, 60_000);
 
   test("picture data that book.pdf still carries is printed with the disclosures, and the package warns of it", () => {
-    // Without such a picture nothing is said of one.
     expect(said.out).not.toContain("image.metadata");
     const pictured = project(pictureHolding());
     const built = run(pictured, "build", "reviewer");

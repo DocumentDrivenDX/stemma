@@ -1,6 +1,3 @@
-// `suggestion record` (CONTRACT-002 B10): a model's suggested constructs and
-// method for a taken-over chapter. Nothing waits for a suggestion or for what
-// the author makes of it.
 import { type NotRecorded, planSuggestions, printable, type Suggestion, validateFiles } from "@stemma/core";
 import { showControls } from "@stemma/records";
 import { randomToken, writeStaged } from "@stemma/workspace";

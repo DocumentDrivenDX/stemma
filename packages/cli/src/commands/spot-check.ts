@@ -1,4 +1,3 @@
-// `spot-check`.
 import { spotCheckCommand } from "../spot-check.ts";
 import { type CommandGroup, LIST, STRING } from "./command.ts";
 

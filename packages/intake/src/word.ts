@@ -1,11 +1,3 @@
-// The Word reader (FR-71, reading part; CONTRACT-003 F, "The Word reader";
-// SD-015 BR-1502 and BR-1503). It takes a .docx file's bytes and returns the
-// neutral document and everything beside it that it reports. It writes nothing,
-// fetches nothing, and treats all file text as data.
-//
-// Every element is converted, removed by the revision view, or reported. An
-// element it does not know is reported with the text it holds. At the end it
-// checks that every text value in the parts it examined has one of those ends.
 import { createHash } from "node:crypto";
 import { normalizeStyles, type Styling } from "@stemma/manuscript";
 import type { ListPlace, Paragraph } from "./document.ts";
@@ -28,41 +20,30 @@ type NoteKind = "footnote" | "endnote";
 
 interface Format { level?: number; caption?: boolean; numbered?: boolean }
 
-/** What a style gives: a paragraph's, or a run's for a character style. */
 interface Style extends Format {
   quote?: boolean;
   numbering?: string;
   numberingLevel?: number;
-  /** Run settings by element name, the nearest style's first. */
   run: Map<string, XmlElement>;
 }
 
-/** A paragraph being built. */
 interface Building {
   text: string;
   bytes: number;
-  /** Places in this paragraph, which get their index when it ends. */
   places: Place[];
   notes: { kind: NoteKind; id: string; label: string; at: number }[];
   format: Format;
   element?: XmlElement;
-  /** What its paragraph style sets. */
   style?: Style;
   styleId?: string;
   numbering?: { id: string; level?: number };
   styles: Styling[];
 }
 
-/** The style names that make a paragraph a block quotation. */
 const QUOTE_STYLE = /^(?:quote|intense quote|block text|block quote|block quotation|quotation|quotations)$/i;
 
 interface OpenField { instruction: string; bytes: number; data?: string; from?: Place }
 
-/**
- * A run of content with its own paragraphs. `document` content becomes document
- * paragraphs, `comment` content a comment's text, and `collect` content the text
- * of one reported item.
- */
 interface Story {
   part: string;
   mode: "document" | "comment" | "collect";
@@ -72,7 +53,6 @@ interface Story {
   lines: string[];
   fields: OpenField[];
   tables: { table: number; row: number; cell: number }[];
-  /** For content inside the document's flow, the story whose paragraph holds it. */
   host?: Story;
   comment?: string;
 }
@@ -82,7 +62,6 @@ interface Anchor { start?: Place; end?: Place; mark?: Place; removed?: true }
 const set = (names: string): Set<string> => new Set(names.split(" ").map((n) => (n.includes(":") ? n : `w:${n}`)));
 
 const CONTAINERS = set("document body sdtContent smartTag customXml dir bdo rubyBase");
-/** Elements that hold settings and no text. A text value inside one is reported. */
 const PROPERTIES = set("pPr rPr tblPr tblPrEx trPr tcPr sectPr sdtPr sdtEndPr tblGrid smartTagPr customXmlPr rubyPr altChunkPr background");
 const MARKERS = set(
   "bookmarkEnd proofErr permStart permEnd moveFromRangeStart moveFromRangeEnd moveToRangeStart moveToRangeEnd " +
@@ -92,11 +71,8 @@ const MARKERS = set(
 );
 const GENERATED = set("pgNum dayShort dayLong monthShort monthLong yearShort yearLong");
 const REMOVED = set("del moveFrom");
-/** Elements whose text is read exactly, spaces included. */
 const INLINE_TEXT = new Set(["w:t", "a:t", "m:t"]);
-/** Elements whose value places a drawing and is not text. */
 const LAYOUT = new Set(["wp:posOffset", "wp:align", "wp14:pctWidth", "wp14:pctHeight", "wp14:pctPosHOffset", "wp14:pctPosVOffset"]);
-/** Namespaces whose alternative form the reader takes. */
 const UNDERSTOOD = new Set(["w", "a", "pic", "m", "v", "o", "wp", "wp14", "wps", "wpg", "wpc", "wpi", "w14", "w15"]);
 
 const blank = (text: string): boolean => !/\S/.test(text);
@@ -105,7 +81,6 @@ const mark = (node: XmlText, disposition: Disposition): void => {
 };
 const on = (element: XmlElement | undefined): boolean =>
   element !== undefined && !["0", "false", "off", "none"].includes(element.attrs["w:val"] ?? "");
-/** Whether settings say that what they belong to is deleted or moved away. */
 const marksRemoval = (settings: XmlElement | undefined): boolean =>
   settings !== undefined && childElements(settings).some((c) => REMOVED.has(c.name));
 const value = (element: XmlElement | undefined, name: string): string | undefined => childNamed(element, name)?.attrs["w:val"];
@@ -114,9 +89,7 @@ const stated = (attrs: Record<string, string>) => ({
   ...(attrs["w:date"] !== undefined ? { date: attrs["w:date"] } : {}),
 });
 
-// ---- Styles ----
 
-/** What a paragraph style gives, its own or from the styles it is based on. */
 function styleReader(styles: Map<string, XmlElement>): (id: string | undefined) => Style {
   const known = new Map<string, Style>();
   return (id) => {
@@ -158,7 +131,6 @@ function styleReader(styles: Map<string, XmlElement>): (id: string | undefined) 
   };
 }
 
-// ---- The reader ----
 
 class Reader {
   readonly paragraphs: Paragraph[] = [];
@@ -169,15 +141,12 @@ class Reader {
   readonly notes: Record<NoteKind, Map<string, XmlElement>> = { footnote: new Map(), endnote: new Map() };
   readonly noteParts: Record<NoteKind, string> = { footnote: "", endnote: "" };
   readonly usedNotes = new Set<XmlElement>();
-  /** Notes referred to by text the revision view removes. */
   readonly removedNotes = new Set<XmlElement>();
   private readonly labels: Record<NoteKind, number> = { footnote: 0, endnote: 0 };
   private tables = 0;
   format: (id: string | undefined) => Style = () => ({ run: new Map() });
-  /** Targets of the main document's relationships, by ID. */
   targets = new Map<string, string>();
   numbering = new Numbering();
-  /** For each part read as document text, the addresses outside the file its relationships name, by ID. */
   readonly external = new Map<string, Map<string, string>>();
   readonly unkept: WordUnkept[] = [];
 
@@ -187,7 +156,6 @@ class Reader {
     return { part, mode, location: "body", lines: [], fields: [], tables: [], ...extra };
   }
 
-  /** A story for content gathered into one item, at the current place of `parent`. */
   private gathering(parent: Story, fields: OpenField[] = []): Story {
     const host = parent.mode === "document" ? parent : parent.host;
     return this.story(parent.part, "collect", {
@@ -196,7 +164,6 @@ class Reader {
     });
   }
 
-  /** Reads what stands in a notes or comments part outside any note or comment. */
   readOutside(root: XmlElement, entries: Set<XmlElement>, story: Story): void {
     for (const child of root.children) {
       if (!isElement(child)) this.loose(root, child, story);
@@ -205,7 +172,6 @@ class Reader {
     this.finish(story);
   }
 
-  /** Reads a whole story and returns its text. Its fields must close. */
   read(element: XmlElement, story: Story): string {
     this.walk(element, story);
     return this.finish(story);
@@ -239,7 +205,6 @@ class Reader {
     return (story.building ??= { text: "", bytes: 0, places: [], notes: [], format: {}, styles: [] });
   }
 
-  /** Ends the paragraph being built. Each note it refers to follows it. */
   private flush(story: Story): void {
     const built = story.building;
     if (!built) return;
@@ -248,7 +213,6 @@ class Reader {
       if (!blank(built.text)) story.lines.push(built.text);
       return;
     }
-    // Counted before an empty paragraph is left out: Word numbers it all the same.
     const counted: ListPlace | undefined = built.numbering && this.numbering.next(built.numbering.id, built.numbering.level, built.styleId);
     if (blank(built.text) && built.notes.length === 0) {
       for (const place of built.places) {
@@ -262,7 +226,6 @@ class Reader {
     const location = table ? "table" : story.location === "body" && built.format.caption ? "caption" : story.location;
     const index = this.paragraphs.length;
     const heading = location === "body" && built.format.level !== undefined && !blank(built.text);
-    // A heading, a caption, or a table cell is that, whatever its numbering or style says besides.
     const running = !heading && location !== "table" && location !== "caption";
     const styles = normalizeStyles(built.text, built.styles);
     this.paragraphs.push({
@@ -285,7 +248,6 @@ class Reader {
     }
   }
 
-  /** Adds visible text. Inside a field's instruction it is part of the instruction. */
   private write(story: Story, text: string, source?: XmlText): void {
     const instruction = story.fields.findLast((f) => f.from === undefined);
     if (instruction) {
@@ -314,14 +276,12 @@ class Reader {
     }
   }
 
-  /** A text value that stands where the reader expects no converted text. */
   private loose(parent: XmlElement, node: XmlText, story: Story): void {
     if (INLINE_TEXT.has(parent.name) && story.mode === "collect") {
       this.write(story, node.text, node);
     } else if (!blank(node.text)) {
       if (LAYOUT.has(parent.name)) mark(node, "layout");
       else if (story.mode === "collect") {
-        // In gathered content each other value stands on its own line.
         this.flush(story);
         this.write(story, node.text, node);
         this.flush(story);
@@ -332,7 +292,6 @@ class Reader {
     }
   }
 
-  /** The text of an element that only holds text, such as `w:t`. */
   private textElement(element: XmlElement, story: Story, take: (node: XmlText) => void): void {
     for (const child of element.children) {
       if (isElement(child)) this.visit(child, story);
@@ -365,7 +324,6 @@ class Reader {
       case "w:ins": case "w:moveTo":
         this.revision(name === "w:ins" ? "insertion" : "move_to", element, story);
         return this.walk(element, story);
-      // Removed text outside a tracked change is still removed text.
       case "w:delText": case "w:delInstrText": return this.remove(element, story);
       case "w:hyperlink": {
         if (attrs["w:tooltip"]) this.item("attribute_text", attrs["w:tooltip"], this.place(story, element), "w:tooltip");
@@ -441,23 +399,19 @@ class Reader {
         return this.walk(element, story);
       }
     }
-    // Gathered content takes everything under it. Elsewhere, what is not known is reported.
     if (story.mode === "collect") return this.walk(element, story);
     if (name === "m:oMath" || name === "m:oMathPara") return this.reported(element, story, "equation");
     this.reported(element, story, "unknown_element", name);
   }
 
-  /** Reports an element with the text under it, none of it converted. */
   private reported(element: XmlElement, story: Story, kind: WordItemKind, detail?: string): void {
     const place = this.place(story, element);
-    // A field may begin or end inside such an element, so its fields are the surrounding ones.
     const inner = this.gathering(story, story.fields);
     this.walk(element, inner);
     this.flush(inner);
     this.item(kind, inner.lines.join("\n"), place, detail);
   }
 
-  /** Records the tracked changes in a settings element, and reports any text in it. */
   private properties(element: XmlElement, story: Story): void {
     const visit = (node: XmlElement) => {
       for (const child of childElements(node)) {
@@ -484,7 +438,6 @@ class Reader {
     }
   }
 
-  /** Content the revision view removes. Only where its notes and comments were is kept. */
   private remove(element: XmlElement, story: Story): void {
     for (const node of textNodes(element)) mark(node, "removed");
     for (const inner of descendants(element)) {
@@ -499,7 +452,6 @@ class Reader {
 
   private paragraph(element: XmlElement, story: Story): void {
     const properties = childNamed(element, "w:pPr");
-    // Opened first, so that a change in the settings is placed in this paragraph.
     const built = this.building(story);
     if (properties) this.properties(properties, story);
     const styleId = value(properties, "w:pStyle");
@@ -518,7 +470,6 @@ class Reader {
     if (numbered && list !== undefined) built.numbering = { id: list, ...(listLevel !== undefined ? { level: listLevel } : {}) };
     else delete built.numbering;
     this.walk(element, story, properties);
-    // A paragraph whose mark is removed stays open, and the next one joins it.
     if (!marksRemoval(childNamed(properties, "w:rPr"))) this.flush(story);
   }
 
@@ -538,16 +489,13 @@ class Reader {
     }
   }
 
-  /** What is set on a run's text: kept with the paragraph where the copy can hold it, and reported where it cannot. */
   private formatted(element: XmlElement, story: Story, built: Building, from: number): void {
     if (blank(built.text.slice(from))) return;
     const settings = childNamed(element, "w:rPr");
     const character = this.format(value(settings, "w:rStyle")).run;
-    /** What is set on the text itself or by its character style. */
     const own = (name: string): XmlElement | undefined => childNamed(settings, name) ?? character.get(name);
     const base = (name: string): boolean => on(built.style?.run.get(name));
     const rtl = on(own("w:rtl"));
-    // Right-to-left and complex-script text takes its italic and bold from settings of its own.
     const complex = rtl || on(own("w:cs"));
     const [italic, bold] = complex ? ["w:iCs", "w:bCs"] as const : ["w:i", "w:b"] as const;
     const end = built.text.length;
@@ -562,14 +510,11 @@ class Reader {
       place.start = from;
       this.unkept.push({ kind, place });
     };
-    // Italic and bold are toggles: a character style that sets one where the paragraph's
-    // style sets it too turns it off. Set on the text itself, it is what it says.
     const toggled = (name: string): boolean => childNamed(settings, name) === undefined && on(character.get(name)) && base(name);
     if (toggled(italic) || (own(italic) && !on(own(italic)) && base(italic))) unkept("roman_in_italic");
     if (toggled(bold)) unkept("unbold_in_bold");
     let linked = false;
     for (let at = element.parent; at && !linked; at = at.parent) linked = at.name === "w:hyperlink";
-    // A link is commonly drawn underlined, and is reported as a link.
     if (!linked && on(own("w:u"))) unkept("underline");
     if (on(own("w:strike")) || on(own("w:dstrike"))) unkept("strikethrough");
     const raised = own("w:vertAlign")?.attrs["w:val"];
@@ -685,7 +630,6 @@ class Reader {
     const note = this.notes[kind].get(id);
     const unread = (item: WordItemKind) => this.item(item, "", this.place(story, element), `${kind} ${id}`);
     if (!note) return unread("missing_note");
-    // Only body text may bring a note into the document.
     if (story.mode !== "document" || story.location !== "body" || story.fields.some((f) => f.from === undefined)) {
       return unread("unread_note_reference");
     }
@@ -695,13 +639,11 @@ class Reader {
     built.notes.push({ kind, id, label: String(++this.labels[kind]), at: built.text.length });
   }
 
-  /** A text box is a story of its own: its fields open and close inside it. */
   private textBox(element: XmlElement, story: Story): void {
     const place = this.place(story, element);
     this.item("text_box", this.read(element, this.gathering(story)), place);
   }
 
-  /** A drawing, shape, or object: its text boxes and other text are reported. */
   private graphic(element: XmlElement, story: Story, kind: "drawing" | "embedded_object"): void {
     const place = this.place(story, element);
     const before = this.items.length;
@@ -736,11 +678,6 @@ class Reader {
     if (kind === "embedded_object" || this.items.length === before) this.item(kind, "", place);
   }
 
-  /**
-   * One element offered in several forms. The reader takes the first whose
-   * requirements it knows, else the fallback. Another form is reported when its
-   * text differs, so that nothing it alone holds is dropped.
-   */
   private alternate(element: XmlElement, take: (branch: XmlElement) => void, story: Story): void {
     const branches = childElements(element).filter((c) => c.name === "mc:Choice" || c.name === "mc:Fallback");
     const chosen = branches.find((b) => b.name === "mc:Choice" && b.requires!.every((r) => UNDERSTOOD.has(r))) ??
@@ -763,7 +700,6 @@ class Reader {
   }
 }
 
-/** The text values under an element in the revision view, to compare alternative forms. */
 function plainText(element: XmlElement): string {
   let text = "";
   const visit = (node: XmlElement) => {
@@ -782,11 +718,9 @@ function plainText(element: XmlElement): string {
   return text;
 }
 
-// ---- The package ----
 
 interface Relationship { id: string; type: string; target: string }
 
-/** Parts that are taken to hold no document text. */
 const SUPPORT = /^(?:\[Content_Types\]\.xml|(?:.*\/)?_rels\/[^/]*\.rels|word\/(?:styles|stylesWithEffects|settings|fontTable|webSettings|numbering|people|commentsExtended|commentsIds|commentsExtensible)\.xml|word\/theme\/[^/]+\.xml|customXml\/itemProps\d*\.xml)$/;
 const TEXT_PART = /\.(?:html?|xhtml|mht|mhtml|rtf|txt)$/i;
 
@@ -800,7 +734,6 @@ const PART_KINDS: [RegExp, WordItemKind][] = [
   [/(?:^|\/)diagrams?\//i, "diagram"],
 ];
 
-/** The relationships of a part, or undefined when it has no relationship part. */
 function relationships(source: string, zip: WordZip, parse: (name: string) => XmlElement): Relationship[] | undefined {
   const slash = source.lastIndexOf("/") + 1;
   const folder = source.slice(0, slash);
@@ -809,7 +742,6 @@ function relationships(source: string, zip: WordZip, parse: (name: string) => Xm
   const found: Relationship[] = [];
   for (const element of childElements(parse(name))) {
     const { Id: id, Type: type, Target: target, TargetMode: mode } = element.attrs;
-    // An external target is never fetched.
     if (!id || !type || !target || mode === "External") continue;
     const steps: string[] = [];
     for (const step of (target.startsWith("/") ? target.slice(1) : folder + target).split("/")) {
@@ -822,7 +754,6 @@ function relationships(source: string, zip: WordZip, parse: (name: string) => Xm
   return found;
 }
 
-/** The addresses outside the file that a part's relationships name, by ID. None is ever fetched. */
 function externalTargets(source: string, zip: WordZip, parse: (name: string) => XmlElement): Map<string, string> {
   const slash = source.lastIndexOf("/") + 1;
   const name = `${source.slice(0, slash)}_rels/${source.slice(slash)}.rels`;
@@ -833,10 +764,6 @@ function externalTargets(source: string, zip: WordZip, parse: (name: string) => 
   }));
 }
 
-/**
- * The file's numbering definitions. A part that cannot be read gives none, so
- * that the file is still read, with its numbered paragraphs as ordinary ones.
- */
 function numberingOf(name: string | undefined, parse: (name: string) => XmlElement): Numbering {
   if (name === undefined) return new Numbering();
   try {
@@ -847,13 +774,11 @@ function numberingOf(name: string | undefined, parse: (name: string) => XmlEleme
   }
 }
 
-/** Joins what one kind says about neighbouring stretches of one paragraph. */
 function joined(unkept: WordUnkept[], paragraphs: Paragraph[]): WordUnkept[] {
   const out: WordUnkept[] = [];
   const last = new Map<string, WordUnkept>();
   for (const one of unkept) {
     const { paragraph, start, end } = one.place;
-    // Formatting of a paragraph left out of the reading is of nothing.
     if (paragraph === undefined) continue;
     const key = JSON.stringify([one.kind, one.detail, paragraph]);
     const before = last.get(key);
@@ -867,7 +792,6 @@ function joined(unkept: WordUnkept[], paragraphs: Paragraph[]): WordUnkept[] {
   return out;
 }
 
-/** Entries with an ID under a part's root, such as notes or comments. */
 function byId(root: XmlElement, name: string): { entries: Map<string, XmlElement>; others: XmlElement[] } {
   const entries = new Map<string, XmlElement>();
   const others: XmlElement[] = [];
@@ -884,13 +808,7 @@ function byId(root: XmlElement, name: string): { entries: Map<string, XmlElement
   return { entries, others };
 }
 
-/**
- * Reads one Word file. `file` is the name the document is known by. Throws
- * `WordError` (`docx_unreadable` or `input_limit`); a failed read returns
- * nothing. `limits` may only be lowered, for tests.
- */
 export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = WORD_LIMITS): WordReading {
-  // A Markdown or other file handed to takeover is no damaged Word file, and the message should not call it one.
   if (!/\.docx$/i.test(file) && !startsLikeContainer(bytes)) {
     throw new WordError("docx_unreadable", "takeover reads a Word .docx file or a PDF, and this file is neither. Another format, such as Markdown, has to be saved as .docx or PDF first.");
   }
@@ -967,10 +885,8 @@ export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = W
   if (commentsPart) examined.add(commentsPart);
 
   const chunks = new Set((related ?? []).filter((r) => r.type.endsWith("/aFChunk")).map((r) => r.target));
-  // Every other part. Comment places inside them are found before comments are read.
   const parts: PartReport[] = zip.names.map((name) => {
     if (examined.has(name)) return { name, disposition: "read" };
-    // An imported chunk is text wherever it is kept.
     if (name === stylesPart || (SUPPORT.test(name) && !chunks.has(name))) return { name, disposition: "support" };
     const kind = PART_KINDS.find(([pattern]) => pattern.test(name))?.[1] ?? "other_part";
     if (/\.xml$/i.test(name)) {
@@ -981,8 +897,6 @@ export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = W
       return { name, disposition: "reported" };
     }
     if (TEXT_PART.test(name)) {
-      // A part in another text format, such as an imported chunk. Its source is reported
-      // as it stands. It may be in another encoding, which is not damage.
       const text = new TextDecoder().decode(zip.bytes(name));
       if (!blank(text)) reader.item(kind, text, { part: name, path: "" });
       return { name, disposition: "reported" };
@@ -1021,7 +935,6 @@ export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = W
     if (!known.has(id)) reader.item("missing_comment", "", (anchor.start ?? anchor.mark ?? anchor.end)!, `comment ${id}`);
   }
 
-  // A link written as a field, which stores its address in its instruction.
   const linkFields = reader.fields.flatMap((f): WordUnkept[] => {
     const address = f.kind === "other" ? /^\s*HYPERLINK\s+([\s\S]*?)\s*$/i.exec(f.instruction)?.[1] : undefined;
     if (address === undefined || f.from.comment !== undefined) return [];
@@ -1039,7 +952,6 @@ export function readWord(file: string, bytes: Uint8Array, limits: WordLimits = W
   };
 }
 
-/** Fails unless every text value in the parts examined has exactly one end (BR-1502). */
 export function account(parts: [string, XmlElement][]): WordAccount {
   const counts: WordAccount = { values: 0, converted: 0, removed: 0, reported: 0, layout: 0, duplicate: 0 };
   for (const [name, root] of parts) {

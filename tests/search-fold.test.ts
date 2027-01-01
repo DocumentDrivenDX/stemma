@@ -7,16 +7,13 @@ test.each([
   ["Qur’ān", "quran"],
   ["François Müller", "francois muller"],
   ["Søren Łódź Straße", "soren lodz strasse"],
-  // Greek: polytonic accents and breathings, and final sigma however it was typed.
   ["ὈΔΥΣΣΕΎΣ", "οδυσσευσ"],
   ["λόγος", "λογοσ"],
-  // Arabic: vowel signs, shadda, hamza carriers and tatweel.
   ["مُحَمَّد", "محمد"],
   ["أَحْمَد", "احمد"],
   ["كـتاب", "كتاب"],
 ])("search-fold turns %s into %s", (stored, folded) => {
   expect(searchFold(stored)).toBe(folded);
-  // A query typed without the marks folds to the same key, and folding twice changes nothing.
   expect(searchFold(folded)).toBe(folded);
 });
 

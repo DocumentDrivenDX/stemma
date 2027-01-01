@@ -1,5 +1,3 @@
-// The served page's tries when its server cannot be reached (CONTRACT-005 M,
-// rule 9), with an invented network in place of one: no browser, no waiting.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHmac, createHash } from "node:crypto";
 import { MAC_SHAPE, NONCE_HEADER, PROOF_HEADER, responseMessage, TAGS } from "../packages/core/src/browse-proof.ts";
@@ -26,7 +24,6 @@ afterAll(() => {
   globalThis.fetch = real.fetch;
 });
 
-/** An answer proved as the server proves it. */
 function proved(init: RequestInit): Response {
   const body = '{"state":"current"}';
   const nonce = new Headers(init.headers).get(NONCE_HEADER)!;
@@ -36,7 +33,6 @@ function proved(init: RequestInit): Response {
   return new Response(body, { headers: { [PROOF_HEADER]: proof } });
 }
 
-/** A page whose network fails the first `failures` tries, and then answers as `answer` does. */
 function page(failures: number, answer: (init: RequestInit) => Response = proved) {
   kept.set("stemma.secret", SECRET);
   const nonces: string[] = [];

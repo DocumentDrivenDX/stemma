@@ -20,7 +20,7 @@ ddx:
 **Priority**: P0
 **Owner**: product owner
 **Covered PRD Subsystem(s)**: 7. Verification and reports
-**Covered PRD Requirements**: FR-29, FR-30, FR-31, FR-32, FR-33, FR-34, FR-52, FR-53, FR-54, FR-74, FR-107, FR-110
+**Covered PRD Requirements**: FR-29, FR-30, FR-31, FR-32, FR-33, FR-34, FR-52, FR-53, FR-54, FR-74, FR-107, FR-110, FR-112
 **Cross-Subsystem Rationale**: None — single subsystem.
 
 ## Overview
@@ -156,6 +156,8 @@ BLK-05 (FR-53, P0, M1). A build must check whether support records are present a
 BLK-08 (FR-53, P0, M1). Reports must show a citation linked to no recorded claim, so that the author can link it, and text linked to a retired claim.
 
 BLK-09 (FR-110, P1, M2). A script must be able to ask, for the passages and sources it names, whether each passage still checks and what it rests on (source file, original, capture time, version, who recorded it, a person's current review, a newer capture), as JSON with a `schema_version` whose fields are documented and are not renamed or removed within a version. The answer must write nothing, and its exit code must not depend on what it finds. **Built** (CONTRACT-002 B16).
+
+BLK-10 (FR-112, P1, M2). Commands run in a disposable clone (a base commit checked out from a full clone, the files under review committed locally, nothing pushed) must give the results they give in the repository at that commit, as far as those rest on files git holds and on the ignore rules the project commits, and apart from the commit `build.uncommitted` names. What a clone lacks (originals held locally, source text and pictures kept out of git, the store of restricted locations' values, ignore rules that are not committed) must be stated with the differences seen. The results that differ in a clone with files left uncommitted, a shallow clone, a copy with no git, and a one-commit snapshot must be stated, and a copy that holds catalog files and whose history cannot be read must report the catalog checks as unverifiable, not passed. That `catalog.incomplete` gives no result in such a copy when it holds no catalog file, although earlier commits did, must be stated too. **Built** (CONTRACT-002 A, "A disposable clone").
 
 #### In-agent feedback
 

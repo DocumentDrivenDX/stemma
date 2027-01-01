@@ -125,7 +125,7 @@ if (import.meta.main) {
   cpSync(join(dist, "explorer-served"), join(release, "dist/explorer-served"), { recursive: true });
   cpSync(join(dist, "explorer-licenses"), join(release, "dist/explorer-licenses"), { recursive: true });
   cpSync(join(dist, "licenses"), join(release, "dist/licenses"), { recursive: true });
-  cpSync(join(root, "skills"), join(release, "skills"), { recursive: true });
+  cpSync(join(root, "skills/stemma"), join(release, "skills/stemma"), { recursive: true });
   // The launchers are the only scripts the plugin ships.
   mkdirSync(join(release, "scripts"));
   for (const launcher of LAUNCHERS) cpSync(join(root, launcher), join(release, launcher));

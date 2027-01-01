@@ -1,7 +1,3 @@
-// Previews typeset by the pinned Typst through the real worker (CONTRACT-005 M,
-// "Preview"; FR-65, PRV-02 to PRV-06): citations formatted before layout, the
-// new text after an edit, what is said to differ from print, no image converter
-// run, and nothing written in the project. All text and pictures are invented.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -59,13 +55,11 @@ describe("a preview", () => {
     expect(made.preview!.parity).toEqual({ state: "cannot_tell", reasons: [] });
     expect(made.comparison.state).toBe("same_lines");
     expect(Object.values(made.regions).filter((r) => r.length === 0)).toEqual([]);
-    // The note holds what the style makes of the record, its title recased, and not the chapter's mark.
     expect(text).toContain("The Volume1850 Book (n.d.), 2.");
     expect(text).not.toContain("[@volume1850");
     expect(text.replace(/\s+/g, "")).toContain(WATERMARK.replace(/\s+/g, ""));
     expect(everything(root)).toEqual(before);
 
-    // After an edit to the locator and a sentence, the preview of the new files shows them; the old one is gone.
     writeFileSync(join(root, `manuscript/${FIRST}.md`), CHAPTER.replace('page="2"', 'page="45"').replace("Another says so.", "Another one says so now."));
     const identity = identityOf(root);
     const after = await typeset(previewer, identity);

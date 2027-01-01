@@ -1,5 +1,3 @@
-// The pages that are photographed. Each holds real command output from a
-// generated transcript and says on its face that it is not a terminal window.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +22,6 @@ export function fontFaces(base: string): string {
     `@font-face{font-family:"${f.family}";font-style:${f.style};font-weight:${f.weight};font-display:block;src:url("${base}${fontFile(f.pkg, subset)}") format("woff2");unicode-range:${RANGES[subset]}}`)).join("\n");
 }
 
-/** Lines of a transcript from the first match up to, not including, the second. */
 function between(text: string, from: string, to?: string): string {
   const start = text.indexOf(from);
   const end = to ? text.indexOf(to, start + from.length) : text.length;
@@ -66,7 +63,6 @@ const SPECS: Spec[] = [
 ];
 
 export const LABEL = "Rendered page, not a terminal window.";
-// Change this when lib/capture.ts changes how a page is photographed.
 const CAPTURE = "capture 2: viewport 100 high, full page";
 
 export function screenshotPlan(files: Map<string, string>) {

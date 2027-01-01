@@ -1,5 +1,3 @@
-// A project holds text: binary files in its repository are reported and the
-// common original formats are ignored (CONTRACT-001 B, project.binary).
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";

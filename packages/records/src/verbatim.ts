@@ -1,12 +1,5 @@
-// Where words copied from a text stand in it. Two differences that a person or
-// a model copying the words cannot see are allowed, and nothing else:
-//   - a run of white space of any kind (a no-break, thin, figure or ideographic
-//     space, a tab, a line break) against any other run of white space
-//   - two Unicode spellings of the same characters (canonical equivalence)
-// Punctuation, quotation marks, letters and case must be the same.
 
 export interface VerbatimSpan {
-  /** Offsets in the text (UTF-16 units). `text.slice(start, end)` is the words as the text writes them. */
   start: number;
   end: number;
 }
@@ -17,14 +10,11 @@ const MARK = /\p{M}/u;
 
 interface Folded {
   text: string;
-  /** For each unit of `text`, the span of the original it came from. */
   from: number[];
   to: number[];
-  /** Whether the unit begins that span: a match may start here, or end just before it. */
   first: boolean[];
 }
 
-/** Each run of white space as one space; each character with its marks in its composed (NFC) spelling. */
 function fold(original: string): Folded {
   const out: string[] = [];
   const from: number[] = [];
@@ -46,7 +36,6 @@ function fold(original: string): Folded {
       i = end;
       continue;
     }
-    // One character with the marks that follow it, so a mark never stands apart from its letter.
     let end = i + String.fromCodePoint(original.codePointAt(i)!).length;
     while (end < original.length) {
       const next = String.fromCodePoint(original.codePointAt(end)!);
@@ -59,12 +48,6 @@ function fold(original: string): Folded {
   return { text: out.join(""), from, to, first };
 }
 
-/**
- * Where `words` stand in `text`, allowing only differences of white space and
- * of Unicode spelling; undefined when they do not. Words found exactly are
- * found where they first stand. White space at the ends of `words` is not
- * looked for, and a match never begins or ends inside a character.
- */
 export function findVerbatim(text: string, words: string): VerbatimSpan | undefined {
   const exact = text.indexOf(words);
   if (exact !== -1 && words !== "") return { start: exact, end: exact + words.length };

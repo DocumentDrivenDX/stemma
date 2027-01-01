@@ -1,7 +1,3 @@
-// Marking a passage on an original (CONTRACT-005 M, "Highlighting on originals";
-// US-123; SEC-043): boxes only where a page read again shows the quoted words,
-// and a reason for every doubt. All pages and words are invented. Boxes against
-// drawn pixels are in highlight-browser.test.ts.
 import { describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -29,7 +25,6 @@ const IMAGE = {
 };
 const draw = (box: string) => `q ${box} cm /Im Do Q`;
 const STATES = { resources: "/ExtGState << /Clear << /ca 0 >> /Half << /ca 0.5 >> /Blend << /BM /Multiply >> /Full << /ca 1 /BM /Normal >> >>" };
-/** The words in the quoted place, drawn after `before` and before `after`. */
 const around = (before: string, after = "", more: Partial<Raw> = {}): Raw => ({ ...more, content: `${before}\n${line(WORDS)}\n${after}` });
 
 const reason = async (raw: Raw, quote = QUOTE, more: Partial<HighlightTarget> = {}): Promise<string> => {
@@ -44,7 +39,6 @@ describe("US-123-AC1 boxes on plainly drawn words", () => {
     if (made.state !== "boxes") throw new Error(JSON.stringify(made));
     expect([made.page, made.page_count, made.boxes.length]).toEqual([1, 1, 1]);
     const [box] = made.boxes;
-    // Helvetica's widths at 24 units: "The tide " is 3,891 thousandths, and "table was kept" 6,392.
     expect(box!.left * 600).toBeCloseTo(40 + 93.384, 1);
     expect((box!.left + box!.width) * 600).toBeCloseTo(40 + 93.384 + 153.408, 1);
     expect((1 - box!.top - box!.height) * 800).toBeLessThan(700);
@@ -108,7 +102,6 @@ describe("US-123-AC3 geometry that is not plain gives no box", () => {
   });
 
   test("right-to-left text on a quoted line, and a quoted ligature", async () => {
-    // Helvetica told to give Hebrew letters for A and B.
     const cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T def 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfchar <41> <05D0> <42> <05D1> endbfchar endcmap end end";
     const hebrew: Raw = {
       content: `${line("The word follows", 700)}\nBT /H 24 Tf 40 660 Td (AB) Tj ET`, fonts: "/H 6 0 R",
@@ -116,7 +109,6 @@ describe("US-123-AC3 geometry that is not plain gives no box", () => {
     };
     const text = await pageText(rawPdf(hebrew));
     expect(await reason(hebrew, text.split("\n")[1]!)).toBe("right_to_left");
-    // The library reorders it, so no quotation anywhere on such a page agrees letter for letter.
     expect(await reason(hebrew, "word")).toBe("unclear_positions");
     const ligature: Raw = {
       content: `BT /L 24 Tf 40 700 Td (A \\001eld of reeds) Tj ET`, fonts: "/L 6 0 R",
@@ -141,12 +133,9 @@ describe("US-123-AC3 geometry that is not plain gives no box", () => {
       const made = targetRanges(view, index, "main", start, start + quote.length);
       return "refused" in made ? made.refused : "ranges";
     };
-    // Takes in a first half alone, with or without its hyphen; a second half alone; a part of either; a word going on to the
-    // next page; and one begun on the page before.
     for (const [index, quote] of [[0, "first ha-"], [0, "first ha"], [0, "lf of the"], [0, "f of the"], [0, "ha-\nl"], [0, "a-\nlf of"], [0, "and a la-"], [0, "and a la"], [1, "goon beyond"], [1, "oon"], [1, "kept"], [1, "well-"]] as const) {
       expect([quote, at(index, quote)]).toEqual([quote, "hyphen_split"]);
     }
-    // "well" alone is half of "well-kept" too.
     expect(at(1, "it, well")).toBe("hyphen_split");
     for (const [index, quote] of [[0, "The first"], [0, "of the word"], [0, "first ha-\nlf of"], [0, "ha-\nlf"], [1, "beyond it"], [1, "it, well-\nkept."], [1, "well-\nkept"]] as const) {
       expect([quote, at(index, quote)]).toEqual([quote, "ranges"]);
@@ -154,7 +143,6 @@ describe("US-123-AC3 geometry that is not plain gives no box", () => {
   });
 });
 
-/** One part's source text, and what a quotation of it is held to: as the server makes it from a passage. */
 function targetOf(text: string, quote: string, blocks = [{ role: "undetermined", content: text }]) {
   const view = viewOf([...corpusOf({ pages: [{ blocks }] as never, records: [] }).texts.values()][0]!);
   const words = view.part(0)!.streams.main;
@@ -163,12 +151,10 @@ function targetOf(text: string, quote: string, blocks = [{ role: "undetermined",
   return targetRanges(view, 0, "main", start, start + quote.length);
 }
 
-/** Courier, in which every character is 600 thousandths wide: at 20 units, 12 each. */
 const COURIER = { fonts: "/C 6 0 R", objects: ["<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>"] };
 const set = (text: string, y: number, x = 40, size = 20, font = "C"): string => `BT /${font} ${size} Tf ${x} ${y} Td (${text}) Tj ET`;
 const typed = (...lines: string[]): Raw => ({ ...COURIER, content: lines.map((l, i) => set(l, 700 - i * 24)).join("\n") });
 
-/** The answer to a quotation, from the offsets a passage would record to the reading of the page. */
 async function marked(raw: Raw, quote: string): Promise<string | [number, number, number][]> {
   const bytes = rawPdf(raw);
   const text = await pageText(bytes);
@@ -176,11 +162,9 @@ async function marked(raw: Raw, quote: string): Promise<string | [number, number
   if ("refused" in found) return found.refused;
   const made = await locateOnPage(bytes, { sha256: sha256(bytes), size: bytes.length, page: 1, page_count: 1, ...found });
   if (made.state !== "boxes") return made.state === "none" ? made.reason : made.state;
-  // Each box as its left and right edges and the baseline it lies about, in the page's units.
   return made.boxes.map((b) => [Math.round(b.left * 600), Math.round((b.left + b.width) * 600), Math.round((800 - (b.top + b.height) * 800 + 4.4) / 4) * 4]);
 }
 
-/** The box of the characters from `from` up to `to` of a Courier line that begins at `x`. */
 const cells = (from: number, to: number, y: number, x = 40): [number, number, number] => [x + from * 12, x + to * 12, y];
 
 describe("US-123-AC10 a word split at a line end, held whole", () => {
@@ -188,9 +172,7 @@ describe("US-123-AC10 a word split at a line end, held whole", () => {
     const page = typed("It can-", "not be done yet.");
     expect(await marked(page, "can-\nnot be")).toEqual([cells(3, 7, 700), cells(0, 6, 676)]);
     expect(await marked(page, "It can-\nnot")).toEqual([cells(0, 7, 700), cells(0, 3, 676)]);
-    // The words around are not taken in, and a word split twice is held whole.
     expect(await marked(typed("an in-", "ter-", "national pact"), "in-\nter-\nnational")).toEqual([cells(3, 6, 700), cells(0, 4, 676), cells(0, 8, 652)]);
-    // Punctuation around the split word may be left out.
     expect(await marked(typed("the \\(not-", "able\\), said"), "not-\nable")).toEqual([cells(5, 9, 700), cells(0, 4, 676)]);
   });
 
@@ -250,7 +232,6 @@ describe("US-123-AC10 a word split at a line end, held whole", () => {
 });
 
 describe("US-123-AC11 a ligature wholly inside the quotation", () => {
-  /** Courier whose code 1 draws its `fi` shape, and what the file's own map calls it, if it says. */
   const ligature = (text: string, map?: string): Raw => {
     const cmap = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T def 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <01> <${[...(map ?? "")].map((c) => c.charCodeAt(0).toString(16).padStart(4, "0")).join("")}> endbfchar endcmap end end`;
     return {
@@ -263,7 +244,6 @@ describe("US-123-AC11 a ligature wholly inside the quotation", () => {
   };
 
   test("as one character, or spelled out by the file's map: the boxes lie on exactly the quoted glyphs, the ligature as one", async () => {
-    // Twelve units a glyph: "A " is two glyphs, the ligature one, then "eld".
     for (const [map, word] of [[undefined, "ﬁeld"], ["ﬁ", "ﬁeld"], ["fi", "field"]] as const) {
       const raw = ligature("A \\001eld of reeds", map);
       expect(await pageText(rawPdf(raw))).toBe(`A ${word} of reeds`);
@@ -296,15 +276,11 @@ describe("US-123-AC11 a ligature wholly inside the quotation", () => {
 describe("US-123-AC4 words that may not be seen where the text layer places them", () => {
   test("invisible text, a scan's recognition layer, and text only stroked", async () => {
     expect(await reason(around("3 Tr"))).toBe("invisible_text");
-    // A scan's recognition layer gets no highlight, only an estimate (highlight-estimate.test.ts).
     expect(await reason(around(`${draw("600 0 0 800 0 0")} BT 3 Tr ET`, "", IMAGE))).toBe("estimate");
-    // The layer under the picture of the page, as well as over it.
     expect(await reason(around("3 Tr", draw("600 0 0 800 0 0"), IMAGE))).toBe("estimate");
-    // Over a picture of only a part of the page, it is not read as a scan.
     expect(await reason(around(`${draw("500 0 0 100 40 660")} BT 3 Tr ET`, "", IMAGE))).toBe("recognition_layer");
     expect(await reason(around("1 Tr"))).toBe("hidden_text");
     expect(await reason(around("2 Tr"))).toBe("hidden_text");
-    // Text used to clip what follows is not read further.
     expect(await reason(around("7 Tr"))).toBe("unknown_drawing");
     expect(await reason(around("4 Tr"))).toBe("unknown_drawing");
   });
@@ -314,11 +290,9 @@ describe("US-123-AC4 words that may not be seen where the text layer places them
       expect([before, await reason(around(before, "", STATES))]).toEqual([before, "hidden_text"]);
     }
     expect(await reason({ content: line(WORDS, 700, 3) })).toBe("hidden_text");
-    // Clipped away, cut through, and clipped by a shape that is not a rectangle.
     for (const clip of ["0 0 100 100 re W n", "0 710 600 80 re W n", "0 600 m 600 600 l 300 800 l h W n", "0 0 600 800 re 150 690 100 40 re W* n"]) {
       expect([clip, await reason(around(clip))]).toEqual([clip, "hidden_text"]);
     }
-    // The last letter the text content keeps begins on the page and ends past it.
     const over: Raw = { content: line("MMMMMMMM", 700, 24, 475) };
     expect(await reason(over, (await pageText(rawPdf(over))).trim())).toBe("hidden_text");
     expect(await reason({ content: line(WORDS, 798) })).toBe("hidden_text");
@@ -338,28 +312,23 @@ describe("US-123-AC4 words that may not be seen where the text layer places them
       ["a shading", around("/Sh sh", "", { resources: "/Shading << /Sh 6 0 R >>", objects: ["<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 600 0] /Function << /FunctionType 2 /Domain [0 1] /N 1 /C0 [0] /C1 [1] >> >>"] })],
     ];
     for (const [name, raw] of cases) expect([name, await reason(raw)]).toEqual([name, "covered"]);
-    // The same paint away from the words changes nothing.
     expect(await reason(around(draw("30 0 0 30 160 100"), "30 500 m 500 500 l S", IMAGE))).toBe("boxes");
   });
 
   test("other text over the words, an invisible second layer included", async () => {
     expect(await reason({ content: `${line(WORDS)}\n${line("another set of words laid over", 702)}` })).toBe("overlapping_text");
     expect(await reason({ content: `${line(WORDS)}\n3 Tr ${line("a second layer of other words", 700)}` })).toBe("overlapping_text");
-    // A copy laid over itself, as for a bold effect.
     expect(await reason({ content: `${line(WORDS)}\n${line(WORDS, 700, 24, 40.4)}` })).toBe("overlapping_text");
-    // A large letter whose font says it has no width reaches over the words from beside them.
     const unmeasured: Raw = {
       content: `${line(WORDS)}\nBT /Z 90 Tf 160 680 Td (W) Tj ET`, fonts: "/Z 6 0 R",
       objects: ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /FirstChar 87 /LastChar 87 /Widths [0] >>"],
     };
     expect(await reason(unmeasured)).toBe("overlapping_text");
-    // And a quoted letter whose shape is far outside its stated width is not marked.
     const narrow: Raw = {
       content: "BT /Z 24 Tf 40 700 Td (aWa) Tj ET", fonts: "/Z 6 0 R",
       objects: ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /FirstChar 87 /LastChar 97 /Widths [100 0 0 0 0 0 0 0 0 0 556] >>"],
     };
     expect(await reason(narrow, "W")).toBe("hidden_text");
-    // Drawn back over itself within the quotation.
     expect(await reason({ content: "BT /F1 24 Tf 40 700 Td [(The tide ta) 2000 (ble was kept)] TJ ET" }, "table was kept".slice(0, 2))).not.toBe("boxes");
   });
 
@@ -369,17 +338,14 @@ describe("US-123-AC4 words that may not be seen where the text layer places them
         content: line(WORDS).replace("/F1", "/S"), fonts: "/S 6 0 R",
         objects: [`<< /Type /Font /Subtype /Type1 /BaseFont /${name} >>`],
       };
-      // What the library reads as the text of such a font need not hold the words typed.
       const text = await pageText(rawPdf(raw));
       expect([name, await reason(raw, text.slice(0, 5).trim())]).toEqual([name, "symbol_font"]);
     }
-    // Only quoted words are held to this: a sign elsewhere on the page does not matter.
     const bullet: Raw = { content: `${line(WORDS)}\nBT /S 24 Tf 40 300 Td (l) Tj ET`, fonts: "/S 6 0 R", objects: ["<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>"] };
     expect(await reason(bullet)).toBe("boxes");
   });
 
   test("an annotation that may be seen where the words are", async () => {
-    // The words quoted lie from about x 133 to 287, with their baseline at 700.
     const note = (entries: string, objects: string[] = []): Raw => ({ content: line(WORDS), page: "/Annots [6 0 R]", objects: [`<< /Type /Annot ${entries} >>`, ...objects] });
     const over = "/Rect [100 680 320 740]";
     const appearance = stream("/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "0 g 0 0 10 10 re f");
@@ -485,7 +451,6 @@ describe("US-123 what the record says to look for", () => {
     expect(await answer(real, { passage: one.id, index: 0 })).toBe("no_segment");
     expect(await answer(real, { passage: "psg-nothing00000", index: 1 })).toBe("no_segment");
     expect(await answer(real, { passage: "__proto__", index: 1 })).toBe("no_segment");
-    // No highlight can be placed, but the page is still read, as it may be a scan.
     expect(await answer(real, { passage: two.id, index: 0 })).toMatchObject({ refused: "hyphen_split", page: 1, words: { quoted: made[two.id]!.segments[0]!.quoted } });
     expect(await answer({ [textId]: { ...tie, form: "page_images", files: [0, 1, 2].map((index) => ({ sha256: "c".repeat(64), size: 1, media_type: "image/png", index })) } }, { passage: one.id, index: 1 })).toBe("page_image");
     expect(await answer({ [textId]: { ...tie, page_count: undefined } }, { passage: one.id, index: 1 })).toBe("no_pdf_page");
@@ -512,12 +477,10 @@ describe("US-123-AC6 the server's call", () => {
       const body = { passage: "psg-one", index: 0 };
       expect((await post(server, "/api/original-highlight", body)).status).toBe(401);
       expect((await fetch(`${server.address}api/original-highlight`)).status).toBe(404);
-      // Larger than the server reads: the reader is not started.
       expect((await post(server, "/api/original-highlight", body, secret)).json.result).toEqual(noHighlight("too_large"));
       expect(placedCalls).toBe(0);
       target.size = 3;
       expect((await post(server, "/api/original-highlight", body, secret)).json).toEqual({ data_identity: "d", result: noHighlight("covered") });
-      // A passage no highlight can mark keeps that reason where the page cannot be read at all.
       target.refused = "hyphen_split";
       for (const [unread, told] of [["not_held", "hyphen_split"], ["changed", "hyphen_split"], ["page_count", "hyphen_split"], ["unreadable", "hyphen_split"], ["busy", "busy"], ["too_slow", "too_slow"], ["scan_weak_match", "scan_weak_match"]] as const) {
         read = unread;
@@ -572,7 +535,6 @@ describe("US-123-AC6 the reading is bounded", () => {
   });
 });
 
-/** A small PDF whose page draws `count` one-bit images, each of which unpacks to 200 MB. */
 function unpacksLarge(count: number): Uint8Array {
   const side = 40_000;
   const data = deflateSync(Buffer.alloc((side / 8) * side), { level: 9 }).toString("latin1");
@@ -596,7 +558,6 @@ describe("US-123-AC6 the reading's memory is bounded", () => {
     });
     child.send({ target: targetFor(bytes, WORDS, QUOTE), bytes, memory });
     await child.exited;
-    // Bytes on macOS; kilobytes where the system's own figure is passed on, as on Linux.
     const most = Number(child.resourceUsage()!.maxRSS);
     return { answer, signal: child.signalCode, code: child.exitCode, peak: most < 1e7 ? most * 1024 : most };
   };
@@ -606,7 +567,6 @@ describe("US-123-AC6 the reading's memory is bounded", () => {
     expect(bytes.length).toBeLessThan(4e6);
     const made = await read(bytes, HIGHLIGHT_LIMITS.memory);
     expect([made.answer, endedForMemory(made.signal, made.code)]).toEqual([undefined, true]);
-    // Past the bound by what is taken between two looks; unbounded it reaches about 4.3e9.
     expect(made.peak).toBeGreaterThan(1e8);
     expect(made.peak).toBeLessThan(HIGHLIGHT_LIMITS.memory + 768 * 1024 * 1024);
   });

@@ -1,6 +1,3 @@
-// A source file's whole text for the served documents view (CONTRACT-005 O),
-// read from the project's files, with each passage marked where its own view
-// says `highlighted` and its address gives exactly the words that view quotes.
 import type { Corpus } from "@stemma/records";
 import type { DocumentPart, DocumentText } from "./document-text.ts";
 import { markable } from "./document-text.ts";
@@ -8,7 +5,6 @@ import type { DocumentPassage } from "./evidence-documents.ts";
 import { placeOf, slicePoints, SourceTexts } from "./matching/texts.ts";
 import type { SourceView } from "./source-view.ts";
 
-/** The most UTF-16 units of text one answer gives; parts past it are counted, not given. */
 export const MOST_DOCUMENT_UNITS = 3_000_000;
 
 export function documentFileText(

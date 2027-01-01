@@ -1,4 +1,3 @@
-// `specialist export` and `specialist import` (CONTRACT-002 B18).
 import { specialistExport, specialistImport } from "../specialist.ts";
 import { type CommandGroup, STRING } from "./command.ts";
 

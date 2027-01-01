@@ -1,6 +1,3 @@
-// US-117 through many runs of the command: files that are not read, which file
-// this is across Word and PDF, libraries, and repeat runs. Every PDF is built
-// here from invented text.
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { PDF_MANUSCRIPT_LIMITS } from "@stemma/core";
@@ -35,7 +32,6 @@ describe("takeover of PDF files through the command", () => {
 
   test("US-117-AC13 and AC15: one file is compared with the files of either format", () => {
     const prose = "The lower reach had three locks, each with its own keeper and a toll book of its own, as the surveys of that year show.";
-    // Broken after a word, as a program breaks a line.
     const typed = (text: string) => pdf([[heading("Locks"), spaced(text.slice(0, text.indexOf(" and a toll"))), text.slice(text.indexOf(" and a toll") + 1)]]);
     const word = zip({
       "word/document.xml": `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${prose}</w:t></w:r></w:p></w:body></w:document>`,
@@ -80,7 +76,6 @@ describe("takeover of PDF files through the command", () => {
     expect([again.code, again.err]).toEqual([1, ""]);
     expect(again.out).toContain("No chapter file, citation, claim, source, setting, or earlier item was changed");
     for (const [name, text] of Object.entries(held)) expect(tree(root)[name]).toBe(text);
-    // The entry is the work its own source already stands for, so no second record is made.
     expect(records("intake-items").filter((i) => i.reason === "library_entry_in_project")).toHaveLength(1);
     const count = Object.keys(tree(root)).length;
     expect(command(root, "takeover", path, "--again", "--library", library).code).toBe(0);

@@ -1,5 +1,14 @@
 # Implementation plan: iteration 11, graph export and record browser
 
+Status: done, on main (iteration 11). The "Left to later iterations" list below
+is history. Iteration 23 built the reviewer audience and `--chapter`
+(`tests/reviewer-build-cli.test.ts`, `tests/graph-cli.test.ts`,
+`packages/cli/src/commands/graph.ts`), and iteration 22 built the maps
+(`stemma.maps.json` in the export, listed in `tests/graph-cli.test.ts`); `graph`
+is no longer in the CLI's `NOT_YET` set. A reviewer export still shows no typeset
+pages, manuscript view, source views or maps (build iterations, row 23). The
+spike section is the result at the time, kept as history.
+
 Governed by FEAT-012 (US-090, US-094), CONTRACT-005 A to G, ADR-006, ADR-008,
 SD-011 (graph export), SD-012 (record browser).
 
@@ -156,6 +165,8 @@ widgets are reported as observed. arras search returns the first 50 matches per
 type.
 
 ## Spike result
+
+History: run before the build; iterations 11 and 24 followed it.
 
 Run against `@documentdrivendx/arras-ui` 0.8.1 in headless Chromium, with a host
 page bundled into one file, under the page policy of amendment 9, opened from a

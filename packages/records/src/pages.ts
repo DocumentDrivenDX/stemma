@@ -1,6 +1,3 @@
-// Page maps (CONTRACT-001 PageSegment), as `source pages` proposes them and
-// `source label` applies them. A page gets a printed label only from a segment
-// that names its evidence; no label is ever worked out from a file position alone.
 import type { Json } from "./json.ts";
 
 export const LABEL_STYLES = ["arabic", "roman_lower", "roman_upper", "explicit", "unnumbered"] as const;
@@ -31,7 +28,6 @@ export function toRoman(value: number): string {
   return out;
 }
 
-/** The number a lowercase roman numeral written the usual way stands for. */
 export function fromRoman(text: string): number | undefined {
   let value = 0;
   let at = 0;
@@ -44,7 +40,6 @@ export function fromRoman(text: string): number | undefined {
   return value > 0 && at === text.length && toRoman(value) === text ? value : undefined;
 }
 
-/** The number a segment's first label stands for, if it fits the segment's style. */
 function firstNumber(style: string, label: unknown): number | undefined {
   if (typeof label !== "string") return undefined;
   if (style === "arabic") return /^[1-9]\d{0,6}$/.test(label) ? Number(label) : undefined;
@@ -58,7 +53,6 @@ const isIndex = (value: unknown): value is number => Number.isSafeInteger(value)
 const asObject = (value: Json): Record<string, Json> =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
 
-/** Rules on segments that the schema cannot express. Shape errors are reported elsewhere. */
 export function checkPageSegments(pages: Json): { code: PageProblem; index: number }[] {
   if (!Array.isArray(pages)) return [];
   const problems: { code: PageProblem; index: number }[] = [];
@@ -85,7 +79,6 @@ export function checkPageSegments(pages: Json): { code: PageProblem; index: numb
   return problems;
 }
 
-/** The printed label of each mapped file page. Pages in no segment have none. */
 export function pageLabels(segments: PageSegment[]): Map<number, string> {
   const labels = new Map<number, string>();
   for (const segment of segments) {

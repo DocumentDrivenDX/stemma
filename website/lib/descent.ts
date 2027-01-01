@@ -1,13 +1,8 @@
-// The worked example's records drawn as a stemma: the source record at the head,
-// the original and its source files on one branch, and each citation on its own.
-// A nested list with CSS lines, so the drawing and its text are the same thing.
-// Everything in it is read from the example's files.
 import { darwinBook } from "./example.ts";
 import { escape } from "./html.ts";
 
 const id = (value: string) => `<p class="record"><code>${escape(value)}</code></p>`;
 
-/** `onExample` drops the link when the drawing is on the worked example's own page. */
 export function descent(onExample = false): string {
   const { source, upstream, manifest, pages, citations } = darwinBook();
   if (manifest.conversion.method !== "ocr" || manifest.conversion.level !== "unassessed") throw new Error("the example's text is no longer unassessed character recognition; reword the drawing");

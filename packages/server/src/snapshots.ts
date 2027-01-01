@@ -1,11 +1,4 @@
-// Which snapshot may answer (CONTRACT-005 M, "Freshness"). A call is answered
-// only after a scan of the inputs that began after the call arrived found
-// nothing changed. A change takes the snapshot out of service. It comes back
-// when its data identity, computed again, is unchanged; otherwise a new one is
-// built. This knows nothing of records: the scan and the process that builds are
-// given.
 
-/** An answer as it is sent: an HTTP status and a JSON body. */
 export interface Answer {
   status: number;
   body: string;
@@ -13,27 +6,21 @@ export interface Answer {
 
 export interface Built {
   data_identity: string;
-  /** Entries in the graph, for the command's own report. */
   entries: number;
   warnings: { code: string; message: string; records: string[] }[];
 }
 
-/** One process holding, or about to hold, one snapshot. */
 export interface SnapshotProcess {
-  /** Reads the project and builds everything the snapshot answers from. */
   build(): Promise<Built>;
-  /** The data identity of the files as they are now. */
   identity(): Promise<string>;
   ask(route: string, body: unknown): Promise<Answer>;
   stop(): void;
-  /** Settles when the process has ended. */
   readonly ended: Promise<void>;
 }
 
 export interface Inputs<S> {
   scan(): Promise<S>;
   changed(since: S): Promise<boolean>;
-  /** Whether the data may be the same in both, so that computing its identity may spare a build. */
   mayShowTheSame(a: S, b: S): boolean;
 }
 
@@ -51,7 +38,6 @@ export type SnapshotEvent =
 interface Held<S> {
   process: SnapshotProcess;
   built: Built;
-  /** The scan made before the snapshot's files were read. */
   scan: S;
 }
 
@@ -61,7 +47,6 @@ export class Snapshots<S> {
   private held: Held<S> | undefined;
   private state: "current" | "rebuilding" | "failed" = "rebuilding";
   private message = "";
-  /** For a failed build, the scan made before it read anything. */
   private failedAt: S | undefined;
   private stopped = false;
   private starting: SnapshotProcess | undefined;
@@ -70,7 +55,6 @@ export class Snapshots<S> {
 
   constructor(private readonly inputs: Inputs<S>, private readonly spawn: () => SnapshotProcess, private readonly on: (event: SnapshotEvent) => void = () => {}) {}
 
-  /** Builds the first snapshot, and fails when it cannot be built. `stop` ends it at any point. */
   async start(): Promise<Built> {
     const scan = await this.inputs.scan();
     return (await this.buildFrom(scan)).built;
@@ -86,7 +70,6 @@ export class Snapshots<S> {
       const held = { process, built, scan };
       this.held = held;
       this.state = "current";
-      // A snapshot whose process ends on its own is replaced.
       void process.ended.then(() => {
         if (this.stopped || this.held !== held) return;
         this.held = undefined;
@@ -102,10 +85,6 @@ export class Snapshots<S> {
     }
   }
 
-  /**
-   * The verdict of a scan that begins after this call. Calls made while one is
-   * waiting to begin share it.
-   */
   check(): Promise<Verdict> {
     if (this.queued) return this.queued;
     const next = this.running.then(() => {
@@ -136,12 +115,10 @@ export class Snapshots<S> {
     return this.state === "failed" ? { state: "failed", message: this.message } : { state: "rebuilding" };
   }
 
-  /** Never throws: a failure is the state `failed`. */
   private async refresh(): Promise<void> {
     const began = Date.now();
     let scan: S | undefined;
     try {
-      // Before anything is read, so that a change during the work is seen afterwards.
       scan = await this.inputs.scan();
       const held = this.held;
       if (held && this.inputs.mayShowTheSame(held.scan, scan)) {
@@ -154,7 +131,6 @@ export class Snapshots<S> {
           return;
         }
       }
-      // The old one ends first, so that two are never held at once.
       this.held = undefined;
       held?.process.stop();
       await held?.process.ended;
@@ -172,7 +148,6 @@ export class Snapshots<S> {
     }
   }
 
-  /** Ends every process. Returns when they are gone. */
   async stop(): Promise<void> {
     this.stopped = true;
     const processes = [this.held?.process, this.starting].filter((p) => p !== undefined);

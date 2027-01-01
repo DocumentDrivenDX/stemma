@@ -1,6 +1,3 @@
-// The release file (SD-010 BR-1015; FEAT-010 DST-07): the command line as one
-// file, run alone with the pinned Bun, its digest, the release step that attaches
-// it, and the instructions for other repositories' CI.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,7 +7,6 @@ import { buildReleaseFile, DIGEST_FILE, licenses, RELEASE_FILE } from "../script
 import { builtCli, copyExample, ROOT, temporary, WINDOWS } from "./helpers.ts";
 
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
-/** The start flags as the Linux workflow and the instructions write them. */
 const POSIX_FLAGS = "--no-install --no-env-file --config=/dev/null";
 
 describe("the release file", () => {
@@ -35,7 +31,6 @@ describe("the release file", () => {
       expect(text).toContain(`// ==== ${name}`);
       expect(text).toContain(`// ${license.split("\n").find((line) => line.trim())!}`);
     }
-    // The PDF reader is inside it, not in a chunk beside it.
     expect(text).not.toMatch(/from ["']\.\/[^"']+\.js["']|import\(["']\.\/[^"']+\.js["']\)/);
   });
 
@@ -43,7 +38,6 @@ describe("the release file", () => {
     expect(await buildReleaseFile(join(temporary(), "again"))).toBe(digest);
   }, 60_000);
 
-  // Alone in a folder, started from another empty folder, it gives the report the plugin's bundle gives.
   test("runs check alone with the pinned Bun, with the plugin bundle's report", async () => {
     const alone = join(temporary(), "alone");
     mkdirSync(alone);
@@ -88,7 +82,6 @@ describe("the release-tag run attaches it (ADR-007)", () => {
     ]);
   });
 
-  // The step runs on Linux; here it is run with a Unix shell and a stand-in `gh`.
   test.skipIf(WINDOWS)("attaches both files, says so when the same file is there, and never replaces a different one", () => {
     const script = attach!.steps.find((step) => step.name === "Attach it to the release, never replacing a different file")!.run!;
     for (const [attached, code, uploaded] of [[undefined, 0, true], ["same", 0, false], ["other", 1, false]] as const) {
@@ -100,7 +93,6 @@ describe("the release-tag run attaches it (ADR-007)", () => {
       writeFileSync(join(work, RELEASE_FILE), "code\n");
       writeFileSync(join(work, DIGEST_FILE), `${"a".repeat(64)}  ${RELEASE_FILE}\n`);
       const held = attached === undefined ? "" : attached === "same" ? `${"a".repeat(64)}  ${RELEASE_FILE}` : `${"b".repeat(64)}  ${RELEASE_FILE}`;
-      // `gh release download --output <file>` writes the held digest, or fails when there is none; `upload` records its arguments.
       writeFileSync(join(bin, "gh"), `#!/bin/sh
 case "$2" in
   download) [ -n "${held}" ] || exit 1; while [ "$1" != --output ]; do shift; done; echo "${held}" > "$2" ;;
@@ -113,7 +105,7 @@ esac
       });
       expect([attached, done.exitCode]).toEqual([attached, code]);
       let sent = "";
-      try { sent = readFileSync(join(root, "uploaded"), "utf8"); } catch { /* nothing was uploaded */ }
+      try { sent = readFileSync(join(root, "uploaded"), "utf8"); } catch {}
       expect([attached, sent !== ""]).toEqual([attached, uploaded]);
       if (uploaded) expect(sent.trim()).toBe(`release upload v9.9.9 --repo example/stemma ${RELEASE_FILE} ${DIGEST_FILE}`);
     }
