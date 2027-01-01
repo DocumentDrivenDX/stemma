@@ -163,7 +163,6 @@ export function fewWords(converted: { parts: { blocks: Block[] }[] }, mediaType:
   };
 }
 
-/** Converts and writes one source file. Shared by `source convert` and `ingest`. */
 export async function convertAndWrite(request: ConvertRequest) {
   const { root, corpus, originals, options, actor } = request;
   const base = root;
