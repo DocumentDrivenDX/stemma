@@ -90,6 +90,78 @@ absent (exit 4 if it cannot) and then runs
   address, and `source locate --fetch` may use the network, and they send only the
   address or identifier and a user-agent naming Stemma and its version. Every
   other command MUST work offline.
+- **A disposable clone** (FR-112). Commands run in a clone made by another
+  service: cloned with full history, the base commit checked out (a detached
+  HEAD, with no branch, remote, or upstream), the files under review committed
+  locally on top, and the clone deleted afterwards. No built command commits,
+  stages, fetches, pushes, or changes git's configuration; every git command they
+  run only reads. In such a clone every check gives the result it gives in the
+  repository at the same commit, as far as it rests on files git holds and on
+  the ignore rules the project commits, except that `build.uncommitted` names the
+  local commit. A result that rests on anything else can differ. The differences
+  seen, and how other copies differ, are part of this contract:
+  - Files git does not hold are not in the clone. With no original in
+    `.stemma/originals/`, `source.original` makes no fresh conversion: where no
+    comparison is recorded it is `unverifiable` with `original_not_held`,
+    coverage, instead of a pass, and the report and evidence say how to make
+    `check` compare it (`ingest --fetch` from a recorded address, or `source
+    verify <text id> --original <file>` to record a comparison of a copy on this
+    computer); a comparison recorded in the project is still used. Where source
+    text is kept out of git (FR-104), checks that need it say it is not held:
+    `source.pages` is `unverifiable` with `not_held`, `source.changed` with
+    `record_unreadable`, `meta.source` with `text_not_held`, and
+    `support.current` with `text_unavailable`; `meta.resolver` can be
+    `unverifiable` with `set_date`; `source.footnotes` gives no result; and
+    `record.valid` gives no result for the text, page, and section files that are
+    absent, so one passing result fewer for each such file. Where a picture is
+    kept in an ignored folder, `image.resolution` and `image.metadata` are `unverifiable` with
+    `image_unreadable`. A clone does not cover these results unless the service
+    supplies those files.
+  - The restricted store is in the user's configuration folder. Where the user who
+    checks the clone does not have it and a location needs it, `restricted.leak`
+    is `unverifiable` with `store_absent`, and a stored value the repository
+    reports with `value_found` is not reported.
+  - Ignore rules in the repository's `.git/info/exclude` are not in the clone: the
+    `catalog.incomplete` findings with `ignored_segment` that they cause do not
+    appear there. A user-wide ignore file applies to whoever runs the check, so
+    where the service runs as another user or on another computer such findings
+    can appear in the repository or in the clone alone.
+  - Files under review written in and left uncommitted: a catalog segment Stemma
+    did not write in that clone fails `catalog.incomplete`, its records are not
+    read, so no check gives a result for them and a reference to one is
+    reported as to a missing record, and `record.clash` reports clashes only;
+    `build.uncommitted` fails with `uncommitted_changes`. Segments Stemma wrote there are pending saves (Data
+    Design, Consistency) and pass.
+  - A shallow clone, a copy with no `.git`, or a blobless clone that cannot fetch
+    an earlier segment the history walk needs, where it holds catalog segments
+    (a project still in the older format, with no catalog in its history, gets no
+    catalog result in any copy): `catalog.incomplete` and `catalog.revert_resurrected` are
+    `unverifiable` with `history_unavailable`, and `record.clash` reports clashes only.
+    Where the commit checked out holds no segment and earlier ones did, the
+    repository reports the loss, but `catalog.incomplete` gives no result in such a
+    copy; `catalog.revert_resurrected` is `unverifiable` in a clone whose history
+    shows the removal, and gives no result in the others. With no `.git`,
+    `build.uncommitted` fails with `no_commit`, and `project.binary` also reports
+    binary files that git would ignore and does not look at hidden files, or in
+    hidden, `build`, or `node_modules` folders, so a tracked binary file there is
+    not reported. In a blobless clone
+    that can fetch, git itself may fetch earlier segments from the remote while
+    Stemma reads the history.
+  - A new repository holding one commit of the files: the catalog checks cover
+    that commit only, so a line lost earlier in the real history is not found,
+    and `record.clash` passes records that get no passing result in the
+    repository after such a loss. Stemma cannot tell this from a new project and
+    does not try to: the service clones with full history (decided 2026-12-25).
+  - Each project in an older format is converted once, on a branch and as its own
+    reviewed change, before the service writes to it (decided 2026-12-25).
+    Without that, a write in a clone with a detached HEAD leaves the project in
+    the older format and says so once on standard error, and a write in a clean
+    clone on a branch converts it where it is eligible (B, `migrate`). No option
+    turns that off.
+  - The service runs the plugin tree's `dist/stemma.js`. The single release file
+    supports only `check`, `doctor`, and `version` (decided 2026-12-25).
+
+  The steps for such a service are in `docs/disposable-clone.md`.
 - On a Bun version other than the pinned one, a command exits 4. It
   MUST NOT download a package while running.
 - With `--format json`, standard output carries exactly one JSON document.
@@ -130,7 +202,7 @@ absent (exit 4 if it cannot) and then runs
 | `passage capture --input <file\|-> [--save --actor <kind>:<name>]` | Capture many passages in one run. The input is JSON lines, one object a line (blank lines and lines starting with `#` are skipped): `{"source": <id\|key>, "words": <text>}`, as `passage find` takes them, or `{"source": <id\|key>, "row": <label>, "table"?: <words>}`, as `--row` takes them. An entry of words is captured where they stand in exactly one place as given (an `exact` or `normalized` match); one of a row, where exactly one row fits. Every other entry is listed, captured in no form: with no such place, with the `loose` places found if any; with several, with each place's address, locator and quotation (up to 20). An entry whose passage is already recorded, the same text at the same address and not retired, is listed with that passage and not captured again, and so is one that repeats an earlier entry. A line that cannot be read is listed with its number and why. Without `--save` it writes nothing and lists what it would capture; with `--save` it writes every passage it captures together, or none. It exits 1 while any entry is left uncaptured, else 0 | M2 |
 | `passage link [--actor <kind>:<name>]` | For every citation of every chapter file, find the words the chapter quotes and attributes to it in the cited source's text, copy them into a `passage`, and name it in the citation record, only where the quotation stands in exactly one place that fits the cited place; list every other citation with why (B15). One staged write; chapter files are only read. Without `--actor`, the records name the software actor `stemma passage link`. Exit 1 when a quotation is left unlinked, a link no longer fits, or a chapter file cannot be read | M3 |
 | `cite format --input <file\|->` | Format notes in order and the bibliography from source records with citeproc-js and the pinned Chicago notes-and-bibliography style and locale (CONTRACT-006 G): input `{"notes": [[{"key", "locator", "label"?}], …]}`. A key that names no source is shown marked and reported as `cite.format` (exit 1); nothing is made up | M1 |
-| `build report [<dir>] [--check] [--pdf]` | Build the report in `<dir>` (default `report`) as CONTRACT-006 I defines: `report.md`, `report.typ`, `verification.md`, the evidence ledger `evidence.json` (CONTRACT-006 J), and with `--pdf` `report.pdf` typeset by the pinned Typst. `--check` writes nothing and exits 1 when a file differs from what the build gives or is missing; when every file compared is current it exits 0, and the warnings the build gives (such as `cite.format` and `quotation layout` lines) are printed and do not change that. A quotation that cannot be copied as recorded stops the build and writes nothing (exit 5); text that is not held is not such a case (CONTRACT-006 I). `--pdf` fetches the pinned Typst into the plugin's data directory once and checks its SHA-256 before use; a refused or failed fetch exits 4 after the text files are written | M1 |
+| `build report [<dir>] [--check] [--pdf]` | Build the report in `<dir>` (default `report`) as CONTRACT-006 I defines: `report.md`, `report.typ`, `verification.md`, the evidence ledger `evidence.json` (CONTRACT-006 J), and with `--pdf` `report.pdf` typeset by the pinned Typst. `--check` writes nothing and exits 1 only when a file is missing or differs from what the build gives; what the build reports (`cite.format`, `quotation layout`) is still printed and does not change that code, while a build that has any to report writes its files and exits 1. A quotation that cannot be copied as recorded stops the build and writes nothing (exit 5); text that is not held is not such a case (CONTRACT-006 I). `--pdf` fetches the pinned Typst into the plugin's data directory once and checks its SHA-256 before use; a refused or failed fetch exits 4 after the text files are written | M1 |
 | `source capture <original> [--source <id\|key>] --acquired-at <time> [--origin <text>] [--source-version <text>] [--repository <address> --commit <40 hex> --path <path>] --actor <kind>:<name>` | With the three repository options the original is a repository file (CONTRACT-001 G), and an `http` or `https` `--origin` must be its raw address at that commit (else exit 5). Record an original for a new or named source in an `upstream` record, and keep a copy in `.stemma/originals/`, without converting it. An original already held writes nothing unless another source is named. A later `source convert` of it must name the source (else `already_held`) and takes the time, origin, and version, with how the version was learned, from that record; a conversion identical to one the source holds writes nothing. Without `--source-version`, an `http` or `https` `--origin` is read by the version rules (CONTRACT-001 G, "Versions") | M1 |
 | `source locate <upstream id\|source id\|key> (--url <address> --kind publisher\|web_archive\|archive [--fetch] \| --private <label> [--original <file>]) [--note <text>] --actor <kind>:<name>` | Add a location to an upstream record, or compare one already listed (B2). A source is named only when it has one upstream record. It writes that upstream record and nothing else: no source file, passage, or other record changes. A location already listed is not added twice; its kind and note are kept. With `--fetch`, the address is requested once and the digest of what it gave is recorded; a refused or failed request leaves the location a reference and says so. With `--original`, the file is hashed and its digest recorded for the private copy; no path is recorded. Exit 1 when what was compared is not the original or could not be fetched | M1 |
 | `source refetch [<id\|key>]... --actor <kind>:<name>` | Fetch again the web pages captured from an address, for the named sources or for all, store a page that changed as a new capture beside the old one, and report each page as unchanged, changed, gone or not fetched, with its version and dates, and each passage on an old capture as at the same place, elsewhere, or not found (B2, "Fetching web pages again"). It always exits 0 when it ran | M2 |
@@ -786,8 +858,8 @@ CONTRACT-006 G; it is stored in `stemma.json` with the style file's digest and
 its locale. Any other is refused with the reason.
 
 - Each governing record of type `changelog`, `errata`, and `decision_log` with
-  none in effect is created, and `rules.md` is created when absent (the starter
-  of `init`). An existing one is left as it is. No register record is created:
+  none in effect is created, and `rules.md` is created when absent (the file `init`
+  writes). An existing one is left as it is. No register record is created:
   the claim and construct registers are views of those records.
 - The thesis is a `claim` with role `thesis`; the methodology a `method`; each
   construct a `construct`, matched by its exact label. New ones start
@@ -1818,7 +1890,7 @@ reviewed or not.
 | `source.pages` | FR-87 | A source file's part is missing (while others are present), edited without sealing, unlisted, out of sequence, or its pages do not run `0` to the original's page count minus one; or `text.md` and part files both exist; or a slice digest differs | a part cannot be read, or no listed part is here (`not_held`, FR-98) |
 | `source.labels` | FR-87 | A printed label repeats, goes backwards, or advances further than the pages do, or a folio differs from its page's label | none |
 | `source.footnotes` | FR-87 | A note marker has no note on its page or section, or a note has no marker, unless the note is continued. A note of a numbered notes section (basis `notes-section`, CONTRACT-007 I) may stand on any page: a marker with no note on its own page pairs with the first unpaired one of its number | none |
-| `source.original` | FR-85, FR-88 | A source file's original matches no upstream record of its source, or a fresh conversion of the original differs from it, person corrections undone. `check` makes that conversion itself for each source file whose original is in `.stemma/originals/`, and remembers on that computer (`.stemma/reconverted.json`, never committed) that a text agreed, until the text, the original or the rules change; a source file whose original is not held falls back to the newest current reconversion covering every part and says "none recorded" if there are no runs | recorded reconversions exist but none is current and covers every part, or the text is not held (`text_not_held`, coverage) |
+| `source.original` | FR-85, FR-88 | A source file's original matches no upstream record of its source, or a fresh conversion of the original differs from it, person corrections undone. `check` makes that conversion itself for each source file whose original is in `.stemma/originals/`, and remembers on that computer (`.stemma/reconverted.json`, never committed) that a text agreed, until the text, the original or the rules change; a source file whose original is not held falls back to the newest current reconversion covering every part; with neither an original held on this computer nor a recorded comparison it gives no pass, and says so as coverage, with guidance that `ingest --fetch` fetches a recorded address and `source verify <text id> --original <file>` records a comparison. An original that is held but cannot be converted again says so, and is not `original_not_held` | recorded reconversions exist but none is current and covers every part, the text is not held (`text_not_held`, coverage), or neither an original is held on this computer nor a comparison is recorded (`original_not_held`, coverage) |
 | `source.changed` | FR-10, FR-90 | A note, claim, passage, or citation depends on a retired source file or source, on a passage whose pages or sections changed (`text_changed`), or on a passage whose `source_record_sha256` differs from the source's current bibliographic digest | a record it depends on cannot be read |
 | `cite.key` | FR-29 | A citation key matches no source | a source record is unreadable |
 | `bib.uncited` | FR-29, FR-15 | A source in `bibliography_include` is cited nowhere. Cited sources enter the built bibliography automatically, so no other entry can be uncited | no manuscript to read |
@@ -3113,6 +3185,7 @@ exits 1, and labels the build `open_findings`.
 | `passage link` (B15) | Tests over an invented chapter taken over from an invented Word file, with invented page-numbered text: each link highlighted in headless Chromium from a local file, the reasons for leaving a citation, a second run, a reused passage, and the write lock, on one macOS system. One timing over synthetic records on one macOS system: 3,000 citations and 2,000 sources in about 10 s and 3.9 GB, where `check` of the same project took about 21 s and 4.3 GB | A chapter of an author's own: how many of its quotations link, above all where punctuation stands inside the closing mark; chapters from a PDF; a real source library |
 | `suggestion record` (B10) | Tests over an invented chapter taken over by the same agent's code, with made-up suggestions and no model called | A live model's suggestions: whether they are useful, or their passages support them |
 | `--no-install` | Observed to stop Bun's automatic package install | Linux, Windows |
+| A disposable clone (A, FR-112) | Tests over an invented project with Git 2.54 on one macOS system and Git 2.56.1 on one Linux system: a full clone detached at a base commit with its remote removed and a local commit, files left uncommitted, a clone without the original its repository holds, a shallow clone, a copy with no `.git`, a blobless clone with its remote reachable and then gone, and a one-commit snapshot that misses a lost catalog line. `build.uncommitted` is shown from the git state it reads, not from a typeset build. The clone without the original, and a citation of a source in files left uncommitted, are tested on Linux only. Seen by comparing a repository and its copy with Git 2.56.1 on one Linux system, with no test: source text and pictures kept out of git, a restricted store the checking user does not have, ignore rules in `.git/info/exclude` and in a user-wide file, a shallow clone, a cut-off blobless clone and a copy with no git after every catalog segment was removed, and tracked binary files where a copy with no git does not look. A source key that matches no source is refused in text and JSON (FEAT-002 ITR-05) | A service's real clones; Windows; other Linux systems and Git versions; `build draft` or `camera-ready` run in a clone |
 | This command surface, report, and exit codes | Partly built: `version`, `doctor`, `init`, `record add`, `record edit`, `report record` (B11, on invented records), `validate`, `fmt`, `rules check`, `ingest`, the `source` commands, `key rename`, `review`, `coverage`, `passage`, `resolve` (Crossref and Internet Archive), `excerpt`, `retire`, `research list`, `research record`, `research corpus`, `research admit`, `research reject`, `research coverage` (B8, on invented records and source files; no live search session, and admission fetches nothing), `graph export` for both audiences, with `--chapter` for a reviewer export, `graph status`, `setup`, `log add`, `ruling`, `voice`, `plan`, `activity record`, `suggestion record`, `rounds`, `audit record`, `disclosure`, `restricted`, `scan release`, `map argument` and `map places` for the `author` audience, `build reviewer`, `spot-check`, `specialist`, `review comment`, `review import`, `cite format`, `ledger`, `mcp`, `originals`, `record show`, `record search`, `record trace`, `graph neighbors` (B5), `browse` (its evidence and limits are in CONTRACT-005), `unreviewed list`, `reviewed`, `takeover` of a Word or PDF file, with `--library` and `--again` (on invented files only), `import` and `export` (on invented libraries only; CONTRACT-003), and `check` with `record.valid`, `claim.complete`, the `source.*` checks, `cite.key`, `bib.uncited`, `quote.present`, `quote.page`, `locator.extent`, `meta.source`, `meta.resolver`, `id.resolves`, `number.present`, `quote.self`, `build draft` and `build camera-ready` with `cite.format`, the `image.*` checks, the other `build.*` checks, and `package.leak` for `build reviewer` (over invented chapters), `takeover.removal`, `document.sentence` (on invented documents, ADR-013), `restricted.leak`, `claim.inactive`, `cite.unlinked`, `draft.marked`, `support.current`, `construct.complete`, `construct.credit`, and `coordinate.stray`, with the `support` commands, tested on one macOS system (Apple silicon). No change baseline is kept, so `check` always widens to `all`. `record.valid` checks CSL type, variable, and locator terms and the rules of `decision`, `support_record`, `inference`, `construct`, and `method` records, not the kind-specific rules of the record kinds this version does not all check. `annotate`, `annotate list`, and annotations are built; redaction is the reviewer export's (CONTRACT-005 E). Not built: `index`, `checkpoint`, `authorship`, `review baseline`, `review needed` (each exits 2), and `changelog.missing`. Which commands take the project write lock is under A, "The write lock". The commands of B3 and `annotate list` are tested over invented records | The other commands and checks; Linux, Windows; an author's real project |
 
 | Locations and text not held (B2, C) | Tests with invented sources and faked fetches on one macOS system; the PostgreSQL worked example's text was restored from its recorded addresses on one day | That a web address keeps giving the same bytes; restoring from supplied page maps in real use |

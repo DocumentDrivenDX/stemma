@@ -244,6 +244,27 @@ describe("locations of an original (FR-98)", () => {
     }
   });
 
+  test("ingest --fetch keeps the recorded original so a following check compares it, in a copy holding no original", async () => {
+    const { book } = page();
+    forget(book);
+    const before = book.json("check");
+    expect(verdicts(before.json, "source.original")).toEqual(["unverifiable original_not_held"]);
+    const shown = book.run("check", "--only", "source.original");
+    expect(shown.code, shown.err).toBe(0);
+    expect(shown.out).toContain("ingest --fetch --actor <kind>:<name>");
+    expect(shown.out).toContain("source verify <text id> --original <file> --actor <kind>:<name>");
+
+    fakeFetch({ [LIVE]: { body: PAGE } });
+    const done = await runIngest(book, { fetch: true });
+    expect(done.out).toContain("converted again; 2 of 2 parts agree");
+    expect(readFileSync(cached(book), "utf8")).toBe(PAGE);
+    const after = book.json("check");
+    expect(verdicts(after.json, "source.original")).toEqual(["pass"]);
+    const afterText = book.run("check", "--only", "source.original");
+    expect(afterText.code, afterText.err).toBe(0);
+    expect(afterText.out).not.toContain("is not compared with its original");
+  });
+
   test("source locate --fetch records what an address gave, and a refusal leaves a reference", async () => {
     const { book, record } = page();
     const locate = (url: string) => locked(book, () => sourceLocate(options(book, { url, kind: "web_archive", fetch: true }), "reefpage"));

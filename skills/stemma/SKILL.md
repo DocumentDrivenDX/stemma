@@ -464,7 +464,8 @@ page they were read from; a chapter, letter, preface or article in a volume gets
 a source record of its own with a `part_of` relation), capture each quotation
 with `passage capture`, name the passages in the report's `report.json`, and
 run `build report`. Each note gives the quotation, then its citation; text in
-the manuscript is never changed by the build.
+the manuscript is never changed by the build. For the shape of `report.json`,
+the template markers, and a minimal example, see Report files below.
 
 The build also writes `evidence.json`, a ledger of what is recorded behind each
 sentence. Report its counts with their total, never as a share of the text that
@@ -480,6 +481,95 @@ Authorship marks count only for the `version` that `report.json` names, spelled
 exactly, so ask the author what to call a version before marking. When they
 rename it, earlier marks stop applying, even to unchanged sentences; say so,
 and mark again only what they confirm for the new version.
+
+## Report files for `build report`
+
+A report is built from one directory holding `report.json`, its manuscript
+template, and the project's records. This template syntax belongs to the report
+only: it is not the chapter manuscript markup, where citations are written
+inline as `[@key page="44"]` (Building chapter files;
+[modes/draft.md](modes/draft.md)). In a report template no quotation or
+citation text is ever typed: quotations come from passage records captured with
+`passage capture`.
+
+**`report.json`.** Its keys:
+
+- `manuscript`: the template's file name. It may not be, in any letter case,
+  the name of a file the build writes — `report.md`, `report.typ`,
+  `verification.md`, `evidence.json`, `build/notes.json` or `report.pdf`; the
+  build stops with `invalid_input` (exit 5) and writes nothing. So never name
+  the template `report.md` or another output name.
+- `quotations`: one entry per quotation the template uses, each with:
+  - `id`: the name the template refers to;
+  - `cites`: the citation key of the quoted work;
+  - `passages`: passage IDs in order. A later passage may carry `join` (the
+    string placed between the passages, `" "` for a plain space) and
+    `join_note` (why the passages join, for example across a page break);
+  - `note`: `true` when the passage is a note on its page; the locator gains
+    `n`;
+  - `corrections`: printed corrections, each with `was`, `now`, `by` and
+    `basis`, each matching the source text exactly once;
+  - `italic`: words of the quotation to print in italic;
+  - `keep_hyphens`: line-end hyphenated words whose hyphens are kept, not
+    joined;
+  - `checked`: how the quotation was checked against the source, as text.
+- `verification.preamble`: paragraphs printed above the verification table.
+- `version`: optional, a non-blank name for this version of the report.
+  Authorship marks count only for the version it names.
+
+**The template.** Markdown paragraphs separated by blank lines; headings and
+emphasis pass through to the outputs. In `report.typ`, pipe tables with a
+heading row, bullet lists, which may nest by indent, code spans and bare
+links are typeset too; a code span ends at a line that starts a list item, a
+heading or a table row, and any other Markdown prints as typed. The markers:
+
+- `{{q:<id>}}`: replaced by the quotation, in curly double quotation marks.
+  Inside a code span or a fenced block, or after a backslash, `{{q:<id>}}`
+  and `[^<id>]` stay as typed.
+- `[^<id>]` or `[^<id>,<id>…]`: a note giving those quotations verbatim, then
+  their citation.
+- `[^<ids>|<comment>]`: the same, with the author's comment; the comment may
+  itself hold `{{q:<id>}}`.
+- `{{bibliography}}`: replaced by the bibliography.
+
+**Example.** Two minimal files in the report directory. `template.src`:
+
+```markdown
+## Finding
+
+The survey reports {{q:survey-fall}}.[^survey-fall]
+
+{{bibliography}}
+```
+
+`report.json`:
+
+```json
+{
+ "manuscript": "template.src",
+ "quotations": [
+  {
+   "id": "survey-fall",
+   "cites": "survey2024",
+   "passages": [{ "passage": "psg-example1" }],
+   "checked": "Quotation compared word by word with the page image; the page number read from it."
+  }
+ ],
+ "verification": {
+  "preamble": ["**Who checked.** Every comparison below was made by reading page images. No person has reviewed any quotation."]
+ }
+}
+```
+
+Build it with:
+
+```sh
+sh "${CLAUDE_PLUGIN_ROOT}/scripts/stemma.sh" "${CLAUDE_PLUGIN_DATA}" build report <the report directory> --project "<absolute project path>"
+```
+
+which writes `report.md`, `report.typ`, `verification.md` and `evidence.json`
+into that directory; `--pdf` also typesets a PDF, and `--check` writes nothing
+and exits 1 if the files are stale.
 
 ## Run Stemma
 

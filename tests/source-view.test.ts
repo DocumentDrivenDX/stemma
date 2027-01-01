@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { comparedDigest, sourceView, SourceViews, type SourceView, type SourceViewState } from "@stemma/core";
+import { comparedDigest, partSetDigestOf, sourceView, SourceViews, type SourceView, type SourceViewState } from "@stemma/core";
 import { isLocalPath, showControls, splitControls, textDigest } from "@stemma/records";
 import {
   anchorOf, AT, citation, corpusOf, LETTER, ORIGINAL, OTHER, PAGES, passage, project, type Rec, standard, TEXT, VOLUME,
@@ -260,6 +260,18 @@ describe("US-116-AC4 quality, as recorded and never as proof", () => {
     const now = comparedDigest("supplied_text", PAGES[1]!.blocks);
     expect(segment([run("run-current00001", now), run("run-stale0000001", "0".repeat(64))]).comparisons)
       .toEqual([{ run: "run-current00001", method: "supplied_text", against: "a second text", independent: true, agreement_permille: 990, words: 100, differing_words: 1 }]);
+  });
+
+  test("ADR-014 a short run shows a part it does not list as agreeing only while its part set is unchanged", () => {
+    const rows = PAGES.map((page, index) => ({ index, digest: comparedDigest("supplied_text", page.blocks) }));
+    const short = (id: string, digest: string, through = PAGES.length - 1) => ({
+      ...run(id, ""), scope: [{ from: 0, through }], part_set_sha256: digest, words: 30, agreed_words: 30, pages: [],
+    });
+    const whole = partSetDigestOf(rows);
+    expect(segment([short("run-short0000001", whole)]).comparisons)
+      .toEqual([{ run: "run-short0000001", method: "supplied_text", against: "a second text", independent: true, agreement_permille: 1000, words: 10, differing_words: 0 }]);
+    expect(segment([short("run-changed00001", "0".repeat(64))]).comparisons).toEqual([]);
+    expect(segment([short("run-outside00001", partSetDigestOf(rows.slice(0, 1)), 0)]).comparisons).toEqual([]);
   });
 });
 

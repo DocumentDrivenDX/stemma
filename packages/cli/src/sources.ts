@@ -396,17 +396,15 @@ async function compareAgain(corpus: Corpus, id: string, given: Original & { name
 
 export async function reconvert(
   root: string, corpus: Corpus, id: string, original: Original & { name: string }, actor: ConvertRequest["actor"],
-  standing?: JsonObject,
   keepClean = true,
 ) {
   const made = await compareAgain(corpus, id, original, actor);
   if (!made) return { reconvertible: false as const };
   const { plan } = made;
-  const repeats = standing !== undefined && canonical((parseJson(plan.record.text).value as JsonObject).pages!) === canonical(standing.pages!);
-  const record = !repeats && (keepClean || plan.differing.length > 0 || reconversions(corpus, id).length > 0);
+  const record = plan.same === undefined && (keepClean || plan.differing.length > 0 || reconversions(corpus, id).length > 0);
   if (record) writeProjectFile(root, plan.record.path, plan.record.text);
   return {
-    reconvertible: true as const, run: repeats ? String(standing.id) : record ? plan.record.id : undefined, recorded: record,
+    reconvertible: true as const, run: plan.same ?? (record ? plan.record.id : undefined), recorded: record,
     parts: plan.parts, differing: plan.differing,
   };
 }
@@ -425,7 +423,8 @@ export async function sourceVerify(options: Options, id: string | undefined): Pr
   }
   const lines = [
     "The file is the recorded original: its digest matches.",
-    `Converted it again and recorded ${done.run}: ${done.parts - done.differing.length} of ${done.parts} parts agree.`,
+    done.recorded ? `Converted it again and recorded ${done.run}: ${done.parts - done.differing.length} of ${done.parts} parts agree.`
+      : `Converted it again: ${done.parts - done.differing.length} of ${done.parts} parts agree, as ${done.run} already records, so nothing was written.`,
     ...done.differing.slice(0, 10).flatMap((p) => [`  index ${p.index}: ${p.differing_words} word(s) differ`,
       ...p.differences.slice(0, 3).map((d) => `    committed "${printable(d.reading)}" / fresh "${printable(d.other)}"`)]),
   ];
@@ -450,14 +449,15 @@ export function sourceCompare(options: Options, id: string | undefined): number 
     other_sha256: createHash("sha256").update(bytes).digest("hex"), tools: [{ name: "stemma-convert", version: CONVERTER_VERSION }],
     actor, now: new Date(), token: randomToken,
   });
-  writeProjectFile(root, plan.record.path, plan.record.text);
+  if (plan.same === undefined) writeProjectFile(root, plan.record.path, plan.record.text);
   const lines = [
-    `Recorded ${plan.record.id}: ${plan.parts - plan.differing.length} of ${plan.parts} compared parts agree word for word (main text only).`,
+    plan.same === undefined ? `Recorded ${plan.record.id}: ${plan.parts - plan.differing.length} of ${plan.parts} compared parts agree word for word (main text only).`
+      : `${plan.parts - plan.differing.length} of ${plan.parts} compared parts agree word for word (main text only), as ${plan.same} already records, so nothing was written.`,
     ...plan.differing.slice(0, 10).flatMap((p) => [`  index ${p.index}: ${p.differing_words} word(s) differ`,
       ...p.differences.slice(0, 5).map((d) => `    here "${printable(d.reading)}" / there "${printable(d.other)}"`)]),
     "Disagreement is not a finding: it shows where to look.",
   ];
-  emit(options, { text: id, run: plan.record.id, parts: plan.parts, differing: plan.differing }, `${lines.join("\n")}\n`);
+  emit(options, { text: id, run: plan.same ?? plan.record.id, recorded: plan.same === undefined, parts: plan.parts, differing: plan.differing }, `${lines.join("\n")}\n`);
   return 0;
 }
 
@@ -694,8 +694,9 @@ const CHECKING: ConvertRequest["actor"] = { kind: "software", name: "stemma chec
 
 interface Remembered { original_sha256: string; rules: string; pages: Record<string, string> }
 
-export async function freshComparisons(root: string, corpus: Corpus): Promise<Map<string, FreshComparison>> {
+export async function freshComparisons(root: string, corpus: Corpus): Promise<{ comparisons: Map<string, FreshComparison>; unheld: Set<string> }> {
   const out = new Map<string, FreshComparison>();
+  const unheld = new Set<string>();
   let memory: Record<string, Remembered> = {};
   try {
     const read = JSON.parse(readFileSync(resolve(root, REMEMBERED), "utf8")) as unknown;
@@ -716,9 +717,11 @@ export async function freshComparisons(root: string, corpus: Corpus): Promise<Ma
       next[id] = known;
       continue;
     }
+    let found = false;
     for (const file of files) {
       const path = typeof file.sha256 === "string" && typeof file.size === "number" ? findOriginal(root, { sha256: file.sha256, size: file.size }) : undefined;
       if (!path) continue;
+      found = true;
       try {
         const original = { ...readOriginal(path, LIMITS.input_bytes, isObject(tie) && isObject(tie.repository_file)), media_type: String(file.media_type), name: path };
         const made = await compareAgain(corpus, id, original, CHECKING);
@@ -729,7 +732,8 @@ export async function freshComparisons(root: string, corpus: Corpus): Promise<Ma
       } catch { /* an original that cannot be read or converted is as if it were not here */ }
       break;
     }
+    if (!out.has(id) && !found && files.length > 0) unheld.add(id);
   }
   if (canonical(next) !== canonical(memory)) writeProjectFile(root, REMEMBERED, canonical(next));
-  return out;
+  return { comparisons: out, unheld };
 }
