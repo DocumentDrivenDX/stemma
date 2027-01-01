@@ -3,6 +3,24 @@ import { isIP, isIPv6 } from "node:net";
 
 export const FETCH_LIMITS = { bytes: 200 * 1024 * 1024, milliseconds: 300_000, redirects: 5 };
 
+export const FETCH_RETRY = {
+  statuses: [429, 502, 503, 504],
+  delay_seconds: 2,
+  longest_wait_seconds: 60,
+  wait: (seconds: number, signal: AbortSignal) => new Promise<void>((done, fail) => {
+    if (signal.aborted) return fail(signal.reason);
+    const stop = () => {
+      clearTimeout(timer);
+      fail(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      done();
+    }, seconds * 1000);
+    signal.addEventListener("abort", stop, { once: true });
+  }),
+};
+
 const KEPT_START = 4096;
 
 export class FetchRefused extends Error {}
@@ -55,6 +73,23 @@ async function fetchChecked(url: URL, addresses: string[], userAgent: string, si
 
 const timedOut = (url: URL) => new FetchRefused(`The request to ${url.host} ran past the limit of ${FETCH_LIMITS.milliseconds / 1000} seconds.`);
 
+function secondsToWait(response: Response | undefined): number {
+  const asked = response?.headers.get("retry-after")?.trim();
+  const cap = FETCH_RETRY.longest_wait_seconds;
+  if (asked && /^\d+$/.test(asked)) return Math.min(Number(asked), cap);
+  const at = asked ? Date.parse(asked) : Number.NaN;
+  if (!Number.isNaN(at)) return Math.min(Math.max(0, Math.ceil((at - Date.now()) / 1000)), cap);
+  return FETCH_RETRY.delay_seconds;
+}
+
+async function askOnce(url: URL, addresses: string[], userAgent: string, signal: AbortSignal): Promise<{ response?: Response; failure?: unknown }> {
+  try {
+    return { response: await fetchChecked(url, addresses, userAgent, signal) };
+  } catch (failure) {
+    return { failure };
+  }
+}
+
 async function readBody(response: Response, kept: boolean, limit: number): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -81,15 +116,25 @@ export async function fetchBytes(address: string, userAgent: string, limit = FET
     throw new FetchRefused("That is not a web address.");
   }
   const signal = AbortSignal.timeout(FETCH_LIMITS.milliseconds);
+  let retried = false;
   for (let hop = 0; hop <= FETCH_LIMITS.redirects; hop++) {
     const addresses = await checkAddress(url);
-    let response: Response;
-    try {
-      response = await fetchChecked(url, addresses, userAgent, signal);
-    } catch (error) {
-      if (signal.aborted) throw timedOut(url);
-      throw new FetchRefused(`The request to ${url.host} failed: ${error instanceof Error ? error.message : "no response"}.`);
+    let answer = await askOnce(url, addresses, userAgent, signal);
+    if (signal.aborted && !answer.response) throw timedOut(url);
+    if (!retried && (answer.response ? FETCH_RETRY.statuses.includes(answer.response.status) : true)) {
+      retried = true;
+      const seconds = secondsToWait(answer.response);
+      await answer.response?.body?.cancel();
+      try {
+        await FETCH_RETRY.wait(seconds, signal);
+      } catch {
+        throw timedOut(url);
+      }
+      answer = await askOnce(url, addresses, userAgent, signal);
+      if (signal.aborted && !answer.response) throw timedOut(url);
     }
+    const response = answer.response;
+    if (!response) throw new FetchRefused(`The request to ${url.host} failed: ${answer.failure instanceof Error ? answer.failure.message : "no response"}.`);
     const next = response.headers.get("location");
     if (response.status >= 300 && response.status < 400 && next) {
       url = new URL(next, url);

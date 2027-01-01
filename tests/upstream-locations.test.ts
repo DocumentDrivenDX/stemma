@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { addressesOf, validateRecord } from "@stemma/records";
-import { fetchBytes, privateAddress } from "@stemma/workspace";
+import { FETCH_RETRY, fetchBytes, privateAddress } from "@stemma/workspace";
 import { ingest } from "../packages/cli/src/ingest.ts";
 import { sourceLocate } from "../packages/cli/src/locate.ts";
 import { type Options, underWriteLock } from "../packages/cli/src/context.ts";
@@ -19,12 +19,15 @@ const SNAPSHOT = "https://203.0.113.2/web/20260105000000id_/reef.html";
 const MIRROR = "https://203.0.113.3/reef.html";
 
 const realFetch = globalThis.fetch;
+const realWait = FETCH_RETRY.wait;
 afterEach(() => {
   globalThis.fetch = realFetch;
+  FETCH_RETRY.wait = realWait;
 });
 
 function fakeFetch(answers: Record<string, { status?: number; body?: string }>): string[] {
   const asked: string[] = [];
+  FETCH_RETRY.wait = async () => {};
   globalThis.fetch = (async (input: string | URL) => {
     const address = String(input);
     asked.push(address);
@@ -204,7 +207,7 @@ describe("locations of an original (FR-98)", () => {
     forget(book);
     asked = fakeFetch({ [SNAPSHOT]: { body: wrapped }, [MIRROR]: { status: 404, body: "gone" } });
     const none = await runIngest(book, { fetch: true });
-    expect(asked).toEqual([LIVE, SNAPSHOT, MIRROR]);
+    expect(asked).toEqual([LIVE, LIVE, SNAPSHOT, MIRROR]);
     expect(none.out).toContain("The request to 203.0.113.1 failed");
     expect(none.out).toContain("The address answered 404.");
     expect(none.out).toContain("no listed address gave the recorded original.");
@@ -226,6 +229,7 @@ describe("locations of an original (FR-98)", () => {
     const closed = gone.port;
     await gone.stop(true);
     const asked: string[] = [];
+    FETCH_RETRY.wait = async () => {};
     globalThis.fetch = ((input: string | URL, init?: RequestInit) => {
       const url = new URL(String(input));
       asked.push(url.href);
@@ -234,7 +238,7 @@ describe("locations of an original (FR-98)", () => {
     }) as unknown as typeof fetch;
     try {
       const done = await runIngest(book, { fetch: true });
-      expect(asked).toEqual([LIVE, SNAPSHOT, MIRROR]);
+      expect(asked).toEqual([LIVE, SNAPSHOT, SNAPSHOT, MIRROR]);
       expect(done.out).toContain(`location 1 of 3, ${LIVE}: 203.0.113.1 answered 403, so nothing was fetched.`);
       expect(done.out).toContain(`location 2 of 3, ${SNAPSHOT} (web_archive): The request to 203.0.113.2 failed`);
       expect(done.out).toContain(`location 3 of 3, ${MIRROR} (archive): it gave the recorded original.`);

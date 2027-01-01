@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pageDates } from "@stemma/extract";
 import { canonical, untraceableVersion, versionInAddress } from "@stemma/records";
+import { FETCH_RETRY } from "@stemma/workspace";
 import { ingest } from "../packages/cli/src/ingest.ts";
 import { sourceRefetch } from "../packages/cli/src/refetch.ts";
 import { type Options, underWriteLock } from "../packages/cli/src/context.ts";
@@ -11,12 +12,15 @@ import { Book, bundleCli } from "./sources-book.ts";
 bundleCli();
 
 const realFetch = globalThis.fetch;
+const realWait = FETCH_RETRY.wait;
 afterEach(() => {
   globalThis.fetch = realFetch;
+  FETCH_RETRY.wait = realWait;
 });
 
 function fakeFetch(answers: Record<string, string | number>): string[] {
   const asked: string[] = [];
+  FETCH_RETRY.wait = async () => {};
   globalThis.fetch = (async (input: string | URL) => {
     const address = String(input);
     asked.push(address);

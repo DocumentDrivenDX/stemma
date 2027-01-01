@@ -5,6 +5,9 @@ notes GitHub writes from its pull requests.
 
 ## Unreleased
 
+- A fetch whose site does not answer, or answers 429, 502, 503 or 504, asks the
+  same address once more (after its `Retry-After`, up to 60 seconds, else 2
+  seconds) within the same 300-second limit. Nothing else is retried.
 - `check` no longer passes `source.original` for a source file whose original is
   neither held on the computer running the check nor compared in a recorded
   comparison: the result is `unverifiable`, `original_not_held`, counted as
