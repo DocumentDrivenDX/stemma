@@ -64,6 +64,8 @@ esac
 
 dir="$data/bun-$version"
 bun="$dir/$exe"
+STEMMA_CALLER_DIR=$(pwd)
+export STEMMA_CALLER_DIR
 # From the plugin root, so no bunfig.toml or .env of another directory is near.
 cd "$root"
 

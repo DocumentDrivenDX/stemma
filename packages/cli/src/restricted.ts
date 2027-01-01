@@ -4,8 +4,7 @@ import {
 } from "@stemma/core";
 import type { Corpus } from "@stemma/records";
 import { insideProjectTree, writeStoreEntry, RefusedStore, StoreBusy, withEntryLock } from "@stemma/workspace";
-import { resolve } from "node:path";
-import { CommandError, emit, openCorpus, type Options, readInput, requireActor, requireProject, usageError, written } from "./context.ts";
+import { CommandError, emit, namedPath, openCorpus, type Options, readInput, requireActor, requireProject, usageError, written } from "./context.ts";
 import { stage } from "./edit.ts";
 import { readStore, storeDirectory } from "./restricted-store.ts";
 import { shownPath, shownResults } from "./scan.ts";
@@ -49,7 +48,7 @@ export function restrictedSet(options: Options, id: string | undefined): number 
   if (!id) throw usageError("restricted set needs a location ID.");
   if (!options.input) throw usageError("restricted set needs --input - (standard input), or --input <file> outside the project.");
   const root = requireProject(options);
-  if (options.input !== "-" && insideProjectTree(root, resolve(root, options.input))) {
+  if (options.input !== "-" && insideProjectTree(root, namedPath(root, options.input))) {
     throw new InvalidInput("The input file is inside the project, or the git repository that holds it, where git can take it in. Delete that file, check that git does not hold it, and pass the value on standard input (--input -).");
   }
   const input = readInput(root, options.input);

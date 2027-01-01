@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ActorNeeded, findCoordinates, groupResults, guarded, InvalidInput, label, prepareRecord, PROBLEMS, renderReport, runChecks, TEMPLATES } from "@stemma/core";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { canonical, loadCorpus } from "@stemma/records";
 import { readProject } from "@stemma/workspace";
 import { fixture } from "./helpers.ts";
@@ -43,6 +45,28 @@ describe("explanations", () => {
     const results = guarded("cite.key", run("clean") as never, () => { throw new Error("boom"); }, errors);
     expect(results.map((r) => [r.outcome, r.reason_code, r.open])).toEqual([["unverifiable", "check_error", true]]);
     expect(errors).toHaveLength(1);
+  });
+});
+
+describe("link IDs", () => {
+  test("a contribution with no `lid`, or a malformed one, is reported with what a link ID is", () => {
+    const root = fixture("clean");
+    const contributions = [
+      { role: "author", as_printed: { family: "Invented", given: "Ann" } },
+      { lid: "Not An ID", role: "editor", as_printed: { family: "Invented", given: "Bo" } },
+    ];
+    const made = prepareRecord({
+      kind: "source", input: JSON.stringify({ citation_key: "invented2001", type: "book", title: { value: "An invented book" }, contributions }),
+      now: new Date("2026-01-05T09:58:00Z"), token: () => "lidlidlid", actor: { kind: "person", name: "author" },
+    });
+    writeFileSync(join(root, made.path), made.text);
+    const results = runChecks(loadCorpus(readProject(root)), { stemma: "test" }).body.results
+      .filter((r) => r.check === "record.valid" && r.subject === "src-lidlidlid" && r.outcome === "fail");
+    const words = (field: string) => results.find((r) => r.evidence.some((e) => e.name === "field" && e.value === field))
+      ?.evidence.find((e) => e.name === "problem")?.value;
+    expect(words("/contributions/0/lid")).toStartWith("a required field is missing: each entry of this list needs its own `lid`");
+    expect(words("/contributions/1/lid")).toContain("1 to 32 lowercase letters or digits");
+    expect(words("/contributions/0/lid")).toContain('{"lid": "a1"');
   });
 });
 

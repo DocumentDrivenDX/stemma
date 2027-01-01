@@ -564,6 +564,14 @@
         ]
       },
       {
+        "reason": "root_matches_nothing_yet",
+        "message": "A pattern in `documents` in stemma.json matches no file yet, and no citation names a document, so there was nothing under it to check.",
+        "why": "Nothing is unchecked yet. Once citations are recorded for documents under this pattern, they can be compared with them only if the pattern matches the files.",
+        "suggestions": [
+          "If the documents are still to be written, nothing needs doing: this goes once a file matches. Otherwise check the pattern against where the documents are: it is relative to the folder that holds stemma.json, as in ../docs/**/*.md."
+        ]
+      },
+      {
         "reason": "document_not_in_roots",
         "message": "A citation record names a document that no pattern in `documents` in stemma.json matches, so the document was not read.",
         "why": "Stemma reads only the documents the project names, so this citation's sentence is unchecked.",

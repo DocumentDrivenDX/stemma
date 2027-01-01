@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { type Actor, InvalidInput, renderFindings, type Result, validateFiles } from "@stemma/core";
 import { CONVERTER_VERSION, PDFJS_VERSION } from "@stemma/extract";
 import { canonical, type Corpus, loadCorpus } from "@stemma/records";
@@ -62,7 +62,7 @@ export function emit(options: Options, json: unknown, text: string): void {
 }
 
 export function requireProject(options: Options): string {
-  const root = options.project ? resolve(options.project) : findProject(process.cwd());
+  const root = options.project ? resolve(callerDir(), options.project) : findProject(callerDir());
   if (!root) throw new CommandError(3, "no_project", "No stemma.json was found here or above. Pass --project <dir>, or run init.");
   if (options.project && !existsSync(join(root, "stemma.json"))) {
     const below = findProjectsBelow(root);
@@ -74,16 +74,39 @@ export function requireProject(options: Options): string {
 }
 
 export async function underWriteLock(options: Options, work: () => number | Promise<number>): Promise<number> {
-  const root = options.project ? resolve(options.project) : findProject(process.cwd());
+  const root = options.project ? resolve(callerDir(), options.project) : findProject(callerDir());
   return root && existsSync(join(root, "stemma.json")) ? holdWriteLock(root, work) : work();
 }
 
 export function readInput(root: string, input: string): string {
-  try {
-    return readFileSync(input === "-" ? 0 : resolve(root, input), "utf8");
-  } catch {
-    throw new InvalidInput("The input file cannot be read.");
+  if (input === "-") {
+    try {
+      return readFileSync(0, "utf8");
+    } catch {
+      throw new InvalidInput("Standard input cannot be read.");
+    }
   }
+  const path = namedPath(root, input);
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    throw new InvalidInput(`The input file cannot be read: ${unreadWhere(root, input)}.`);
+  }
+}
+
+export const callerDir = (): string => process.env.STEMMA_CALLER_DIR || process.cwd();
+
+export function namedPath(base: string, file: string): string {
+  if (isAbsolute(file)) return file;
+  const inBase = resolve(base, file);
+  if (existsSync(inBase)) return inBase;
+  return resolve(callerDir(), file);
+}
+
+function unreadWhere(base: string, file: string): string {
+  if (isAbsolute(file)) return file;
+  const tried = [...new Set([resolve(base, file), resolve(callerDir(), file)])];
+  return tried.length === 1 ? tried[0]! : `looked for ${tried.join(" and ")}`;
 }
 
 const autoConvertAttempted = new Set<string>();
@@ -192,7 +215,7 @@ export function requireActor(options: Options, why: string): Actor {
 
 export function namedFile(base: string, file: string | undefined, limit: number): Uint8Array | undefined {
   if (file === undefined) return undefined;
-  const path = resolve(base, file);
+  const path = namedPath(base, file);
   let stat;
   try {
     stat = statSync(path);

@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { basename, extname, join, resolve } from "node:path";
+import { basename, extname, join } from "node:path";
 import { type Actor, PDF_MANUSCRIPT_LIMITS, PdfRefused, renderTakeover, renderTakeoverAgain } from "@stemma/core";
 import {
   type AgainReport, type IntakeReport, LEGACY_LIMITS, type LegacyFormat, type LibraryFile, LibraryFailed, NotTakenOver, planTakeover,
@@ -8,7 +8,7 @@ import {
 import { canonical, sha256 } from "@stemma/records";
 import { randomToken, readProject, withWriteLock, writeProjectFile, writeStaged } from "@stemma/workspace";
 import { workerCommand } from "./browse.ts";
-import { actorOf, CommandError, emit, namedFile, openCorpus, type Options, requireProject, usageError, VERSION } from "./context.ts";
+import { actorOf, CommandError, emit, namedFile, namedPath, openCorpus, type Options, requireProject, usageError, VERSION } from "./context.ts";
 import { pdfFactsPort } from "./pdf-reading.ts";
 
 const SOFTWARE: Actor = { kind: "software", name: "stemma takeover" };
@@ -17,7 +17,7 @@ const LIBRARY_FORMATS: Record<string, LegacyFormat> = { ".bib": "biblatex", ".bi
 
 function readNamed(root: string, file: string, limit: number): Uint8Array {
   try {
-    const stat = statSync(resolve(root, file));
+    const stat = statSync(namedPath(root, file));
     if (stat.isFile() && stat.size > limit) {
       throw new CommandError(5, "input_limit", `The file ${file} is over the size limit of ${limit / 1048576} MiB. Nothing was written.`, [file]);
     }
@@ -57,7 +57,7 @@ export async function takeover(options: Options, named: string[]): Promise<numbe
   if (!file || named.length > 1) throw usageError("takeover needs one Word or PDF file: takeover <file.docx|file.pdf>. Run it once for each file of a manuscript.");
   const root = requireProject(options);
   openCorpus(root);
-  const path = resolve(root, file);
+  const path = namedPath(root, file);
   const limit = Math.max(WORD_LIMITS.file_bytes, PDF_MANUSCRIPT_LIMITS.file_bytes);
   const bytes = readNamed(root, file, limit);
   const libraryFiles = options.library ?? [];

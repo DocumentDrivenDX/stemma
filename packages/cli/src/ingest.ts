@@ -11,7 +11,7 @@ import {
 } from "@stemma/workspace";
 import { createHash } from "node:crypto";
 import { pageDatesIn, pageDateWords } from "@stemma/extract";
-import { CommandError, namedFile, openCorpus, type Options, requireActor, requireProject, tools, usageError, USER_AGENT } from "./context.ts";
+import { CommandError, namedFile, namedPath, openCorpus, type Options, requireActor, requireProject, tools, usageError, USER_AGENT } from "./context.ts";
 import { fetchOriginal, type Other, privateLabels } from "./locate.ts";
 import { restoreText } from "./restore.ts";
 import { convertAndWrite, heldAs, lookUp, reconvert, repositoryLines, repositoryOf, type SourceVersion } from "./sources.ts";
@@ -22,7 +22,7 @@ const active = (corpus: Corpus, kind: string) => corpus.records.filter((f) => f.
 
 function planEntries(options: Options, root: string): { entries: JsonObject[]; base: string } {
   if (!options.plan) return { entries: [], base: root };
-  const path = resolve(root, options.plan);
+  const path = namedPath(root, options.plan);
   const bytes = namedFile(root, options.plan, LIMITS.page_map_bytes)!;
   let value;
   try {
@@ -73,7 +73,7 @@ const during = <T>(work: Promise<T>): Promise<T> => work.catch((error) => {
 export async function ingest(options: Options, check: (options: Options) => number | Promise<number>): Promise<number> {
   const actor = requireActor(options, "ingest records who ran it");
   const root = requireProject(options);
-  const places = (options.originals ?? []).map((p) => resolve(root, p));
+  const places = (options.originals ?? []).map((p) => namedPath(root, p));
   const full = options.full === true;
   const say = (line: string) => {
     if (options.format === "text") process.stdout.write(`${line}\n`);
@@ -198,6 +198,7 @@ export async function ingest(options: Options, check: (options: Options) => numb
         },
       }));
       about(label, `${done.plan.parts} ${done.plan.paged ? "pages" : "sections"} written to ${done.plan.directory}/ (${done.converted.method}${done.plan.paged ? `, ${done.labelled} labelled` : ""})`);
+      if (!done.repeated && done.few) about(label, `warning: ${done.few.message}`, `warning: only ${done.few.words} word(s) of content; look at the page before citing it`);
     }
     writeProjectFile(root, recordPath("upstream", id), canonical(upstream));
     if (repositoryHeld && full) for (const line of repositoryLines(repositoryHeld)) say(line);
