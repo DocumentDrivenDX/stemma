@@ -1,6 +1,6 @@
 import { dirname, resolve } from "node:path";
 import {
-  assertValid, capturedTitle, checkRepositoryName, currentRun, InvalidInput, recordedValue, sourceIdOf, LIMITS, printable, reconversions, repositoryFile, type RepositoryName, type Resolver, RESOLVERS,
+  assertValid, capturedTitle, checkRepositoryName, currentRun, fullRun, InvalidInput, recordedValue, sourceIdOf, LIMITS, printable, reconversions, repositoryFile, type RepositoryName, type Resolver, RESOLVERS,
   resolverFor, sameRepositoryFile,
 } from "@stemma/core";
 import {
@@ -253,7 +253,7 @@ export async function ingest(options: Options, check: (options: Options) => numb
     const now = openCorpus(root);
     const todo = mine.map(([id]) => {
       const loaded = now.texts.get(id)!;
-      return { id, loaded, standing: reconversions(now, id).find((r) => currentRun(r.data!, loaded, tools()))?.data };
+      return { id, loaded, standing: reconversions(now, id).find((r) => currentRun(r.data!, loaded, tools()) && fullRun(r.data!, loaded))?.data };
     }).filter((m) => options.reconvert || !m.standing);
     current += mine.length - todo.length;
     if (!original) {
@@ -263,13 +263,13 @@ export async function ingest(options: Options, check: (options: Options) => numb
       continue;
     }
     if (mine.length > 0 && todo.length === 0) brief(label, "comparison current");
-    for (const { id, loaded, standing } of todo) {
+    for (const { id, loaded } of todo) {
       if (loaded.notHeld) continue;
       if (!loaded.usable) {
         about(label, `${loaded.directory} is damaged, so it was not compared.`);
         continue;
       }
-      const done = await during(reconvert(root, openCorpus(root), id, original, actor, standing, false));
+      const done = await during(reconvert(root, openCorpus(root), id, original, actor, false));
       if (!done.reconvertible) about(label, "its text was supplied, so it cannot be made again from the original.");
       else {
         compared++;

@@ -1860,8 +1860,8 @@
   },
   {
     "id": "source.original",
-    "summary": "Each source file must be tied to an original that its source's upstream records name, and a recorded fresh conversion of that original must still apply and agree.",
-    "limits": "It reads the recorded comparison: it does not open the original. A conversion that agrees repeats any mistake already in the original's text layer.",
+    "summary": "Each source file must be tied to an original that its source's upstream records name, and converting that original again, or a recorded comparison, must have given the same text.",
+    "limits": "When the original is held on this computer it converts it again, or remembers that it agreed; when it is not held it reads a recorded comparison. With neither, it reports that the text was not compared with its original. Converting again repeats any mistake already in the original's text layer.",
     "findings": [
       {
         "reason": "original_not_upstream",
@@ -1893,6 +1893,14 @@
         "why": "The chain from the original to your citation rests on the source file being what the original gives.",
         "suggestions": [
           "See the source.pages finding for this source file."
+        ]
+      },
+      {
+        "reason": "original_not_held",
+        "message": "No copy of a source file's original is held on this computer, and no comparison of it is recorded, so the text was not compared with its original.",
+        "why": "The chain from the original to your citation rests on the source file being what the original gives.",
+        "suggestions": [
+          "If the source has a recorded address, run `ingest --fetch --actor <kind>:<name>`; it fetches the original into .stemma/originals/, so `check` converts it again. If you have a copy of the original on this computer, run `source verify <text id> --original <file> --actor <kind>:<name>`; it converts the copy again and records a comparison that `check` uses. Without either, obtain the original first; no other command makes `check` compare it."
         ]
       },
       {

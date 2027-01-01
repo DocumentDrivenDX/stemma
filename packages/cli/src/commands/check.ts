@@ -26,7 +26,8 @@ export async function check(options: Options): Promise<number> {
   const started = new Date();
   const root = requireProject(options);
   const corpus = openCorpus(root);
-  const { body, errors } = checksOf(options, root, corpus, await freshComparisons(root, corpus));
+  const compared = await freshComparisons(root, corpus);
+  const { body, errors } = checksOf(options, root, corpus, compared.comparisons, compared.unheld);
   const report: CheckReport = {
     schema: "stemma.check-report/0",
     body,

@@ -129,13 +129,15 @@ heading("9. An excerpt: only the pages asked for, marked as quoted data");
 const shown = stemma(0, quoting, "excerpt", "--source", "src-demo0levybook1", "--pages", "2");
 expect(shown.includes("Some fields were abandoned") && !shown.includes("last ship"), "the excerpt should hold page 2 only");
 
-heading("10. A clone has everything the checks read: the originals are not needed");
+heading("10. A clone checks what git holds; a held original is not in it");
 const clone = join(base, "clone");
 cpSync(quoting, clone, { recursive: true });
 rmSync(join(clone, ".stemma"), { recursive: true });
 const cloned = stemma(1, clone, "check");
-const body = (text: string) => text.split("\nThe whole project is checked")[0];
-expect(body(cloned) === body(quoted), "the clone should give the same report");
+const findings = (text: string) => text.slice(text.indexOf("\n1. PROBLEM:"), text.indexOf("\nCoverage, for information"));
+expect(findings(cloned) === findings(quoted), "the clone should give the same problems");
+expect(cloned.includes("1 source file is not compared with its original"), "the clone should say the original is not held");
+expect(cloned.includes("ingest --fetch --actor <kind>:<name>") && cloned.includes("source verify <text id> --original <file>"), "the clone should say how to compare the original");
 
 heading("11. What checked clean looks like: sources recorded, nothing cited");
 const shelf = join(base, "reading-list");

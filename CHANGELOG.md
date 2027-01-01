@@ -8,6 +8,46 @@ notes GitHub writes from its pull requests.
 - A fetch whose site does not answer, or answers 429, 502, 503 or 504, asks the
   same address once more (after its `Retry-After`, up to 60 seconds, else 2
   seconds) within the same 300-second limit. Nothing else is retried.
+- `check` no longer passes `source.original` for a source file whose original is
+  neither held on the computer running the check nor compared in a recorded
+  comparison: the result is `unverifiable`, `original_not_held`, counted as
+  coverage, and excluded from the passing results. The report and evidence say
+  how to make `check` compare it: `ingest --fetch` fetches the recorded
+  original from its address, and `source verify --original` records a
+  comparison of a copy on this computer. A disposable clone holding no original
+  reports this instead of passing; its exit code and the `checked_clean` label
+  are unchanged (CONTRACT-002 A, PRD FR-112,
+  [docs/disposable-clone.md](docs/disposable-clone.md)).
+- Running Stemma in a disposable clone is now specified and tested
+  (CONTRACT-002 A, PRD FR-112): a full clone at a base commit with the files
+  under review committed locally checks as the repository does, as far as the
+  checks rest on files git holds and on the ignore rules the project commits.
+  [docs/disposable-clone.md](docs/disposable-clone.md) says what a clone lacks,
+  such as originals and source text kept out of git, and which checks were seen
+  to differ then. It also says which checks differ with files left uncommitted,
+  in a shallow or blobless clone, with no git, and in a one-commit snapshot, whose
+  catalog checks cover that commit only. Such a service clones with full
+  history, has each project in the older format converted once as its own
+  reviewed change before its worker writes, and runs passage and conversion
+  commands from the plugin tree. The CI example in
+  `docs/release-file.md` now fetches the whole history, since a shallow checkout
+  leaves the catalog checks of a project that holds catalog files unverifiable.
+- `build report` also refuses a `report.json` that links to one of the files the
+  build writes, and writes nothing. (#30)
+- `build report --check` exits 0 when the report's files are current, even where
+  the build has warnings, which it still prints. (#31)
+- `report.typ`, and so `report.pdf`, typesets the tables, bullet lists, bold,
+  code spans and fenced blocks of a report's manuscript instead of printing their
+  marks. A marker in code or after a backslash stays as typed. (#33)
+- `report.typ` sets a pipe table's columns left, centred or right, as the
+  colons in its delimiter row say, as `report.md` shows them. (#33)
+
+- A comparison of a source file with its original or a second text now stores
+  the range of parts it compared, one digest of those parts, word totals, and a
+  row only for each part that differs (ADR-014). `source verify` or `source
+  compare` of an unchanged source writes nothing when the same comparison is
+  already recorded. A comparison that lists every part is still read as before,
+  and is not rewritten.
 - `number.present` reads the citation records of one sentence together, as it
   reads a chapter's citations: two records that name one source give one result,
   so a figure the source lacks is reported. The result names the place of every

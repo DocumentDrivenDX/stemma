@@ -23,7 +23,7 @@ export type ProblemCode =
   | "response_digest_mismatch" | "bad_address" | "bad_binding" | "bad_location" | "note_without_passage"
   | "unknown_csl_type" | "unknown_csl_variable" | "unknown_csl_date" | "unknown_locator_term" | "untraceable_version" | "bad_repository_file"
   | PlaceProblem
-  | "origin_not_candidate" | "bad_site" | "bad_limit_date" | "limit_dates_reversed" | "decision_not_by_person" | "bad_comment" |"choice_not_by_person" | "choice_digests_differ" | "admission_differs" | "bad_date" | "bad_path" | "secret_in_address" | "activity_not_by_model" | "finding_not_by_model" | "confirmed_without_result" | "bad_guidance_id" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
+  | "origin_not_candidate" | "bad_site" | "bad_limit_date" | "limit_dates_reversed" | "decision_not_by_person" | "bad_comment" |"choice_not_by_person" | "choice_digests_differ" | "admission_differs" | "bad_date" | "bad_path" | "secret_in_address" | "activity_not_by_model" | "finding_not_by_model" | "confirmed_without_result" | "bad_guidance_id" | "bad_scope" | ArgumentProblemCode | SupportProblemCode | FormatProblem | PageProblem;
 
 export type ArgumentProblemCode = "repeated_entry" | "concludes_on_premise" | "wrong_conclusion_kind" | "relates_to_itself";
 
@@ -370,6 +370,34 @@ function placeRules(record: JsonObject, problems: Problem[]): void {
   for (const { code, field } of locationProblems(record)) problems.push(invalid(code, field));
 }
 
+function comparisonRules(record: JsonObject, problems: Problem[]): void {
+  if (record.scope === undefined) {
+    for (const name of ["part_set_sha256", "words", "agreed_words"] as const) if (record[name] !== undefined) problems.push(invalid("bad_scope", `/${name}`));
+    return;
+  }
+  for (const name of ["part_set_sha256", "words", "agreed_words"] as const) if (record[name] === undefined) problems.push(invalid("missing_field", `/${name}`));
+  const ranges = Array.isArray(record.scope) ? record.scope : [];
+  if (Array.isArray(record.scope) && ranges.length === 0) problems.push(invalid("bad_scope", "/scope"));
+  let last = -2;
+  const inside: [number, number][] = [];
+  ranges.forEach((range, i) => {
+    if (!isObject(range) || !Number.isSafeInteger(range.from) || !Number.isSafeInteger(range.through)) return;
+    const [from, through] = [range.from as number, range.through as number];
+    if (from < 0 || through < from || from <= last + 1) problems.push(invalid("bad_scope", `/scope/${i}`));
+    last = Math.max(last, through);
+    inside.push([from, through]);
+  });
+  if (Array.isArray(record.pages)) {
+    record.pages.forEach((page, i) => {
+      const index = isObject(page) ? page.index : undefined;
+      if (Number.isSafeInteger(index) && !inside.some(([from, through]) => (index as number) >= from && (index as number) <= through)) problems.push(invalid("bad_scope", `/pages/${i}/index`));
+    });
+  }
+  if (Number.isSafeInteger(record.words) && Number.isSafeInteger(record.agreed_words) && ((record.agreed_words as number) < 0 || (record.agreed_words as number) > (record.words as number))) {
+    problems.push(invalid("bad_scope", "/agreed_words"));
+  }
+}
+
 function checkRules(record: JsonObject, problems: Problem[]): void {
   placeRules(record, problems);
   governingRules(record, problems);
@@ -447,6 +475,7 @@ function checkRules(record: JsonObject, problems: Problem[]): void {
       problems.push(invalid("bad_original", "/original"));
     }
   }
+  if (record.kind === "comparison_run") comparisonRules(record, problems);
   if (record.kind === "text_review") {
     const reviewed = isObject(record.reviewed) && isObject(record.reviewed.by) ? record.reviewed.by.kind : undefined;
     if (reviewed === "model" && record.outcome !== "flagged") problems.push(invalid("model_verification", "/outcome"));

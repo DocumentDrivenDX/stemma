@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { cpSync, existsSync, readdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LIMITS, parsePageMap, planSourceText } from "@stemma/core";
 import { convertHtml } from "@stemma/extract";
 import { canonical, loadCorpus, sha256 } from "@stemma/records";
 import { readOriginal } from "@stemma/workspace";
+import { namedFile } from "../packages/cli/src/context.ts";
 import { catalogFixture } from "./small-project.ts";
 import { temporary, WINDOWS } from "./helpers.ts";
 import { ACQUIRED, AUTHOR, Book, bundleCli, of, reef, verdicts } from "./sources-book.ts";
@@ -195,5 +196,43 @@ describe("capture limits (SD-002 hostile input limits, BR-213)", () => {
   test("the page-map reader's guard: a map of exactly 5 MiB is parsed, and one byte more is refused", () => {
     expect(parsePageMap(new TextEncoder().encode("[]".padEnd(LIMITS.page_map_bytes, " ")))).toEqual([]);
     expect(() => parsePageMap(new Uint8Array(LIMITS.page_map_bytes + 1))).toThrow("larger than the limit of 5 MiB");
+  });
+
+  test("a named file that cannot be read is refused by name, whether missing or unopenable", () => {
+    const dir = temporary();
+    expect(() => namedFile(dir, "absent.txt", 1024)).toThrow("absent.txt cannot be read.");
+    if (!WINDOWS && process.getuid?.() !== 0) {
+      const locked = join(dir, "locked.txt");
+      writeFileSync(locked, "x");
+      chmodSync(locked, 0o000);
+      try {
+        expect(() => namedFile(dir, "locked.txt", 1024)).toThrow("locked.txt cannot be read.");
+      } finally {
+        chmodSync(locked, 0o644);
+      }
+    }
+  });
+
+  test("a named directory is refused as not a regular file", () => {
+    const dir = temporary();
+    mkdirSync(join(dir, "a-folder"));
+    expect(() => namedFile(dir, "a-folder", 1024)).toThrow("a-folder is not a regular file.");
+  });
+
+  test("a named file of exactly the limit is read, and one byte more is refused with the MiB cap named", () => {
+    const dir = temporary();
+    const file = join(dir, "edge.txt");
+    const limit = 1024 * 1024;
+    writeFileSync(file, "x".repeat(limit));
+    expect(namedFile(dir, "edge.txt", limit)).toHaveLength(limit);
+    writeFileSync(file, "x".repeat(limit + 1));
+    expect(() => namedFile(dir, "edge.txt", limit)).toThrow("edge.txt is larger than the limit of 1 MiB, so it is not read.");
+  });
+
+  test("a named file over a non-MiB limit is refused with the cap in bytes, grouped as English reads it", () => {
+    const dir = temporary();
+    const file = join(dir, "small.txt");
+    writeFileSync(file, "x".repeat(4097));
+    expect(() => namedFile(dir, "small.txt", 4096)).toThrow("small.txt is larger than the limit of 4,096 bytes, so it is not read.");
   });
 });
